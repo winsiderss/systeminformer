@@ -997,6 +997,15 @@ typedef PS_GET_SILO_CONTAINER_ID* PPS_GET_SILO_CONTAINER_ID;
 #define RTL_MAX_DRIVE_LETTERS 32
 #endif
 
+#ifndef DECLARE_CONST_ANSI_STRING
+#define DECLARE_CONST_ANSI_STRING(_var, _string) \
+const CHAR _var ## _buffer[] = _string; \
+__pragma(warning(push)) \
+__pragma(warning(disable:4221)) __pragma(warning(disable:4204)) \
+const ANSI_STRING _var = { sizeof(_string) - sizeof(CHAR), sizeof(_string), (PCHAR) _var ## _buffer } \
+__pragma(warning(pop))
+#endif
+
 #define RTL_WALK_USER_MODE_STACK 0x00000001
 #define RTL_WALK_VALID_FLAGS     0x00000001
 
