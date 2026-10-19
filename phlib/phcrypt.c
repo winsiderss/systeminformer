@@ -7883,7 +7883,7 @@ NTSTATUS NTAPI PhSymCryptMlDsaSign(
         ContextLength,
         0,
         (PBYTE)Signature,
-        SignatureCapacity
+        required
         ));
 }
 
