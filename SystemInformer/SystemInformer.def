@@ -144,6 +144,7 @@ EXPORTS
     PhHwGetSensorHistorySlots
     PhHwSensorsAvailable
     PhHwSensorsEnabled
+    PhHwSourceSensorsPresent
     PhIcmp6CreateFile
     PhIcmp6ParseReplies
     PhIcmp6SendEcho2
@@ -196,6 +197,7 @@ EXPORTS
     PhReferenceProcessRecordSafe
     PhReferenceServiceItem
     PhRegisterDialog
+    PhRegisterHardwareSensorSource
     PhRegisterMessageLoopFilter
     PhHideToast
     PhReleaseToast
@@ -247,6 +249,7 @@ EXPORTS
     PhSiUInt64LabelYFunction
     PhThawThread
     PhUnregisterDialog
+    PhUnregisterHardwareSensorSource
     PhUnregisterMessageLoopFilter
     PhUpdateProcessNode
     PhUpdateServiceNode
