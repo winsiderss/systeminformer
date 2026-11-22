@@ -129,6 +129,15 @@ EXPORTS
     PhHandleListViewNotifyBehaviors
     PhHandleListViewNotifyForCopy
     PhHandleTreeNewColumnMenu
+    PhHwCounterSensorsPresent
+    PhHwGetCapabilities
+    PhHwGetChipsetTemperature
+    PhHwGetCpuSensor
+    PhHwGetCpuTemperatureLimit
+    PhHwGetPackageCount
+    PhHwGetPackageSensor
+    PhHwSensorsAvailable
+    PhHwSensorsEnabled
     PhIcmp6CreateFile
     PhIcmp6ParseReplies
     PhIcmp6SendEcho2
