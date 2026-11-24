@@ -1516,6 +1516,8 @@ EXPORTS
     KphAlpcQueryCommunicationsNamesInfo
     KphAlpcQueryInformation
     KphDuplicateObject
+    KphHwDellIdentify
+    KphHwDellRead
     KphHwGpdReadFan
     KphHwLenovoWsRead
     KphHwSuperIoIdentify
