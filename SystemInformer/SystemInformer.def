@@ -1515,6 +1515,8 @@ EXPORTS
     KphAlpcQueryCommunicationsNamesInfo
     KphAlpcQueryInformation
     KphDuplicateObject
+    KphHwAsusWmiIdentify
+    KphHwAsusWmiRead
     KphHwDellIdentify
     KphHwDellRead
     KphHwGpdReadFan
