@@ -2219,13 +2219,18 @@ BOOLEAN KsiActivateDynData(
     }
     else if (!NT_SUCCESS(status))
     {
+        PCWSTR message = L"Failed to access the dynamic configuration.";
+
+        if (dynData)
+            message = L"Failed to activate the dynamic configuration.";
+
         PhShowKsiMessageEx(
             WindowHandle,
             TD_WARNING_ICON,
             status,
             FALSE,
             L"Reduced driver functionality",
-            dynData ? L"Failed to activate the dynamic configuration." : L"Failed to access the dynamic configuration."
+            message
             );
     }
 
