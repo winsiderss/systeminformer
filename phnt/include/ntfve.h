@@ -118,6 +118,21 @@ FveSetupTpmCallback(
     );
 
 /**
+ * Opaque HSTI results used by the NGSCB device-encryption checks.
+ */
+typedef struct _NGSCB_HSTI_RESULTS NGSCB_HSTI_RESULTS, *PNGSCB_HSTI_RESULTS;
+
+/**
+ * Opaque name/value collection returned by the NGSCB device-encryption checks.
+ */
+typedef struct _NGSCB_NAME_VALUE_COLLECTION NGSCB_NAME_VALUE_COLLECTION, *PNGSCB_NAME_VALUE_COLLECTION;
+
+/**
+ * Opaque HSTI parsing status. Its complete layout remains unrecovered.
+ */
+typedef struct _NGSCB_HSTI_PARSING_STATUS NGSCB_HSTI_PARSING_STATUS, *PNGSCB_HSTI_PARSING_STATUS;
+
+/**
  * Forward declaration of the predictions-updated context structure.
  */
 struct _PPF_PREDICTIONS_UPDATED_CONTEXT;
@@ -3821,6 +3836,157 @@ FveExternalDataDeleteEntries(
     _In_ HANDLE FveVolumeHandle,
     _In_ PCFVE_EXTERNAL_DATA_ENTRY_SELECT_V1 EntrySelect,
     _Out_ PUSHORT DeletedEntryCount
+    );
+
+// rev: export ABIs verified on x64 and WOW64 10.0.26100.9278.
+/**
+ * Retrieves an internal encryption-state result for the specified volume.
+ *
+ * \param[in] FveVolumeHandle A handle to the FVE volume.
+ * \return A 32-bit state value or an HRESULT error. The state-value interpretation is not assigned here.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+InternalFveIsVolumeEncrypted(
+    _In_ HANDLE FveVolumeHandle
+    );
+
+/**
+ * Checks DMA security for device encryption.
+ *
+ * \param[out] IsDmaSecure Receives the DMA-security result.
+ * \param[in,out] HstiResults The opaque HSTI results.
+ * \param[out] Information Optional output for an opaque name/value collection.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckDmaSecurity(
+    _Out_ PBOOLEAN IsDmaSecure,
+    _Inout_ PNGSCB_HSTI_RESULTS HstiResults,
+    _Outptr_opt_result_maybenull_ PNGSCB_NAME_VALUE_COLLECTION *Information
+    );
+
+/**
+ * Checks DMA security and obtains additional device-encryption information.
+ *
+ * \param[out] IsDmaSecure Receives the DMA-security result.
+ * \param[in,out] HstiResults The opaque HSTI results.
+ * \param[out] Information Optional output for an opaque information collection.
+ * \param[out] Capabilities Optional output for an opaque capabilities collection.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckDmaSecurityEx(
+    _Out_ PBOOLEAN IsDmaSecure,
+    _Inout_ PNGSCB_HSTI_RESULTS HstiResults,
+    _Outptr_opt_result_maybenull_ PNGSCB_NAME_VALUE_COLLECTION *Information,
+    _Outptr_opt_result_maybenull_ PNGSCB_NAME_VALUE_COLLECTION *Capabilities
+    );
+
+/**
+ * Checks whether the HSTI prerequisites are verified.
+ *
+ * \param[out] PrerequisitesVerified Receives the prerequisite-verification result.
+ * \param[in] HstiResults The opaque HSTI results.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckHSTIPrerequisitesVerified(
+    _Out_ PBOOLEAN PrerequisitesVerified,
+    _In_ PNGSCB_HSTI_RESULTS HstiResults
+    );
+
+/**
+ * Checks whether the device supports always-on, always-connected operation.
+ *
+ * \param[out] IsAoacDevice Receives the AOAC-device result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckIsAOACDevice(
+    _Out_ PBOOLEAN IsAoacDevice
+    );
+
+/**
+ * Checks whether HSTI is verified.
+ *
+ * \param[out] IsHstiVerified Receives the HSTI-verification result.
+ * \param[out] HstiResults Optional output for opaque HSTI results.
+ * \param[out] ParsingStatus Optional opaque parsing-status buffer.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckIsHSTIVerified(
+    _Out_ PBOOLEAN IsHstiVerified,
+    _Outptr_opt_result_maybenull_ PNGSCB_HSTI_RESULTS *HstiResults,
+    _Out_opt_ PNGSCB_HSTI_PARSING_STATUS ParsingStatus
+    );
+
+/**
+ * Checks whether device encryption is prevented.
+ *
+ * \param[out] PreventDeviceEncryption Receives the device-encryption restriction result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckPreventDeviceEncryption(
+    _Out_ PBOOLEAN PreventDeviceEncryption
+    );
+
+/**
+ * Checks whether device encryption is prevented for AAD.
+ *
+ * \param[out] PreventDeviceEncryption Receives the device-encryption restriction result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckPreventDeviceEncryptionForAad(
+    _Out_ PBOOLEAN PreventDeviceEncryption
+    );
+
+/**
+ * Retrieves the Windows recovery-environment configuration.
+ *
+ * \param[out] WinReAvailable Receives the Windows recovery-environment availability result.
+ * \param[out] Configuration Optional configuration buffer.
+ * \param[in] ConfigurationCch The configuration buffer capacity, in WCHARs.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbGetWinReConfiguration(
+    _Out_ PBOOLEAN WinReAvailable,
+    _Out_writes_opt_(ConfigurationCch) PWSTR Configuration,
+    _In_ ULONG ConfigurationCch
+    );
+
+/**
+ * Checks whether the host operating system resides on a roamable drive.
+ *
+ * \param[out] IsRoamable Receives the roamable-drive result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbIsHostOsOnRoamableDrive(
+    _Out_ PBOOL IsRoamable
     );
 
 /**
