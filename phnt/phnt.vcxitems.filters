@@ -7,6 +7,9 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntbcd.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)include\ntcbs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntd3dkmt.h">
       <Filter>Header Files</Filter>
     </ClInclude>
