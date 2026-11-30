@@ -570,7 +570,8 @@ NTSTATUS DiskDriveQueryStatisticsWmi(
         goto CleanupExit;
     }
 
-    if (!(allData->WnodeHeader.Flags & WNODE_FLAG_ALL_DATA) ||
+    if (bufferLength < sizeof(WNODE_ALL_DATA) ||
+        !(allData->WnodeHeader.Flags & WNODE_FLAG_ALL_DATA) ||
         allData->WnodeHeader.BufferSize > bufferLength)
     {
         status = STATUS_INFO_LENGTH_MISMATCH;
@@ -579,38 +580,68 @@ NTSTATUS DiskDriveQueryStatisticsWmi(
 
     status = STATUS_WMI_INSTANCE_NOT_FOUND;
 
-    for (ULONG i = 0; i < allData->InstanceCount; i++)
+    // Every offset and length below is provider supplied, so all arithmetic is
+    // overflow checked and every read is bounded by the returned buffer length.
     {
-        ULONG instanceOffset;
-        ULONG instanceLength;
-        PDISK_PERFORMANCE instanceData;
+        BOOLEAN fixedInstanceSize = FlagOn(allData->WnodeHeader.Flags, WNODE_FLAG_FIXED_INSTANCE_SIZE);
+        ULONG instanceCount = allData->InstanceCount;
+        ULONG i = 0;
 
-        if (FlagOn(allData->WnodeHeader.Flags, WNODE_FLAG_FIXED_INSTANCE_SIZE))
+        while (i < instanceCount)
         {
-            instanceOffset = allData->DataBlockOffset + (allData->FixedInstanceSize * i);
-            instanceLength = allData->FixedInstanceSize;
+            ULONG instanceOffset;
+            ULONG instanceLength;
+            ULONG instanceEnd;
+            PDISK_PERFORMANCE instanceData;
+
+            if (fixedInstanceSize)
+            {
+                ULONG relativeOffset;
+
+                if (!NT_SUCCESS(RtlULongMult(allData->FixedInstanceSize, i, &relativeOffset)))
+                    break;
+                if (!NT_SUCCESS(RtlULongAdd(allData->DataBlockOffset, relativeOffset, &instanceOffset)))
+                    break;
+
+                instanceLength = allData->FixedInstanceSize;
+            }
+            else
+            {
+                ULONG arrayOffset;
+                ULONG arrayEnd;
+
+                // The OffsetInstanceDataAndLength array must hold entry i.
+                if (!NT_SUCCESS(RtlULongMult(i, sizeof(OFFSETINSTANCEDATAANDLENGTH), &arrayOffset)))
+                    break;
+                if (!NT_SUCCESS(RtlULongAdd(FIELD_OFFSET(WNODE_ALL_DATA, OffsetInstanceDataAndLength), arrayOffset, &arrayEnd)))
+                    break;
+                if (!NT_SUCCESS(RtlULongAdd(arrayEnd, sizeof(OFFSETINSTANCEDATAANDLENGTH), &arrayEnd)))
+                    break;
+                if (arrayEnd > bufferLength)
+                    break;
+
+                instanceOffset = allData->OffsetInstanceDataAndLength[i].OffsetInstanceData;
+                instanceLength = allData->OffsetInstanceDataAndLength[i].LengthInstanceData;
+            }
+
+            i++;
+
+            if (instanceLength < sizeof(DISK_PERFORMANCE))
+                continue;
+            if (!NT_SUCCESS(RtlULongAdd(instanceOffset, sizeof(DISK_PERFORMANCE), &instanceEnd)))
+                continue;
+            if (instanceEnd > bufferLength)
+                continue;
+
+            instanceData = PTR_ADD_OFFSET(allData, instanceOffset);
+
+            if (instanceData->StorageDeviceNumber != deviceNumber)
+                continue;
+
+            result = instanceData;
+            status = STATUS_SUCCESS;
+            break;
         }
-        else
-        {
-            instanceOffset = allData->OffsetInstanceDataAndLength[i].OffsetInstanceData;
-            instanceLength = allData->OffsetInstanceDataAndLength[i].LengthInstanceData;
-        }
-
-        if (instanceOffset > bufferLength ||
-            instanceLength < sizeof(DISK_PERFORMANCE) ||
-            instanceOffset + sizeof(DISK_PERFORMANCE) > bufferLength)
-        {
-            continue;
-        }
-
-        instanceData = PTR_ADD_OFFSET(allData, instanceOffset);
-
-        if (instanceData->StorageDeviceNumber != deviceNumber)
-            continue;
-
-        result = instanceData;
-        status = STATUS_SUCCESS;
-        break;
     }
 
     if (NT_SUCCESS(status))
@@ -894,8 +925,185 @@ NTSTATUS DiskDriveQueryNvmeHealthInfo(
         protocolData->ProtocolDataLength < sizeof(NVME_HEALTH_INFO_LOG))
         return STATUS_UNSUCCESSFUL;
 
+    // ProtocolDataOffset is relative to ProtocolSpecificData and is driver supplied;
+    // the log must lie wholly inside the bytes that were returned.
+    {
+        ULONG logOffset;
+        ULONG logEnd;
+
+        if (!NT_SUCCESS(RtlULongAdd(FIELD_OFFSET(STORAGE_PROTOCOL_DATA_DESCRIPTOR, ProtocolSpecificData), protocolData->ProtocolDataOffset, &logOffset)))
+            return STATUS_UNSUCCESSFUL;
+        if (!NT_SUCCESS(RtlULongAdd(logOffset, sizeof(NVME_HEALTH_INFO_LOG), &logEnd)))
+            return STATUS_UNSUCCESSFUL;
+        if (logEnd > min(returnedLength, (ULONG)sizeof(buffer)))
+            return STATUS_UNSUCCESSFUL;
+    }
+
     *HealthInfo = *(PNVME_HEALTH_INFO_LOG)PTR_ADD_OFFSET(protocolData, protocolData->ProtocolDataOffset);
     return STATUS_SUCCESS;
+}
+
+/**
+ * Queries NVMe protocol specific data (log page or identify data).
+ *
+ * \param DeviceHandle A handle to the device.
+ * \param DataType The NVMe data type (NVMeDataTypeLogPage or NVMeDataTypeIdentify).
+ * \param RequestValue The log page identifier or identify CNS value.
+ * \param RequestSubValue The log page offset or identify namespace identifier.
+ * \param DataLength The number of bytes requested.
+ * \param Buffer A pointer to a variable that receives the allocated data. Free with PhFree.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS DiskDriveQueryNvmeProtocolData(
+    _In_ HANDLE DeviceHandle,
+    _In_ ULONG DataType,
+    _In_ ULONG RequestValue,
+    _In_ ULONG RequestSubValue,
+    _In_ ULONG DataLength,
+    _Out_ PVOID* Buffer
+    )
+{
+    NTSTATUS status;
+    ULONG returnedLength = 0;
+    ULONG bufferLength;
+    PVOID buffer;
+    PSTORAGE_PROPERTY_QUERY query;
+    PSTORAGE_PROTOCOL_SPECIFIC_DATA protocolData;
+    PSTORAGE_PROTOCOL_DATA_DESCRIPTOR protocolDataDescr;
+    ULONG dataOffset;
+    ULONG dataEnd;
+    PVOID data;
+
+    if (DataLength == 0 || DataLength > PAGE_SIZE * 16)
+        return STATUS_INVALID_PARAMETER;
+
+    bufferLength = FIELD_OFFSET(STORAGE_PROPERTY_QUERY, AdditionalParameters) + sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) + DataLength;
+    bufferLength = max(bufferLength, (ULONG)(sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR) + DataLength));
+    buffer = PhAllocateZero(bufferLength);
+
+    query = (PSTORAGE_PROPERTY_QUERY)buffer;
+    query->PropertyId = StorageDeviceProtocolSpecificProperty;
+    query->QueryType = PropertyStandardQuery;
+
+    protocolData = (PSTORAGE_PROTOCOL_SPECIFIC_DATA)query->AdditionalParameters;
+    protocolData->ProtocolType = ProtocolTypeNvme;
+    protocolData->DataType = DataType;
+    protocolData->ProtocolDataRequestValue = RequestValue;
+    protocolData->ProtocolDataRequestSubValue = RequestSubValue;
+    protocolData->ProtocolDataOffset = sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA);
+    protocolData->ProtocolDataLength = DataLength;
+
+    status = PhDeviceIoControlFile(
+        DeviceHandle,
+        IOCTL_STORAGE_QUERY_PROPERTY,
+        buffer,
+        bufferLength,
+        buffer,
+        bufferLength,
+        &returnedLength
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = STATUS_UNSUCCESSFUL;
+
+    if (returnedLength < sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR))
+        goto CleanupExit;
+
+    protocolDataDescr = (PSTORAGE_PROTOCOL_DATA_DESCRIPTOR)buffer;
+
+    if (protocolDataDescr->Version != sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR) ||
+        protocolDataDescr->Size != sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR))
+        goto CleanupExit;
+
+    protocolData = &protocolDataDescr->ProtocolSpecificData;
+
+    if (protocolData->ProtocolDataOffset < sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) ||
+        protocolData->ProtocolDataLength < DataLength)
+        goto CleanupExit;
+
+    // ProtocolDataOffset is driver supplied; the data must lie wholly inside the returned bytes.
+    if (!NT_SUCCESS(RtlULongAdd(FIELD_OFFSET(STORAGE_PROTOCOL_DATA_DESCRIPTOR, ProtocolSpecificData), protocolData->ProtocolDataOffset, &dataOffset)))
+        goto CleanupExit;
+    if (!NT_SUCCESS(RtlULongAdd(dataOffset, DataLength, &dataEnd)))
+        goto CleanupExit;
+    if (dataEnd > min(returnedLength, bufferLength))
+        goto CleanupExit;
+
+    data = PhAllocate(DataLength);
+    RtlCopyMemory(data, PTR_ADD_OFFSET(buffer, dataOffset), DataLength);
+    *Buffer = data;
+    status = STATUS_SUCCESS;
+
+CleanupExit:
+    PhFree(buffer);
+    return status;
+}
+
+/**
+ * Queries the NVMe error information log.
+ *
+ * \param DeviceHandle A handle to the device.
+ * \param Entries A pointer to a variable that receives the allocated error log entries. Free with PhFree.
+ * \param NumberOfEntries A pointer to a variable that receives the number of entries.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS DiskDriveQueryNvmeErrorInfoLog(
+    _In_ HANDLE DeviceHandle,
+    _Out_ PNVME_ERROR_INFO_LOG* Entries,
+    _Out_ PULONG NumberOfEntries
+    )
+{
+    NTSTATUS status;
+    PNVME_IDENTIFY_CONTROLLER_DATA identify;
+    ULONG numberOfEntries = 1;
+    PVOID entries;
+
+    // ELPE is a 0's based value of the maximum number of error log entries.
+    if (NT_SUCCESS(DiskDriveQueryNvmeProtocolData(
+        DeviceHandle,
+        NVMeDataTypeIdentify,
+        NVME_IDENTIFY_CNS_CONTROLLER,
+        0,
+        sizeof(NVME_IDENTIFY_CONTROLLER_DATA),
+        (PVOID*)&identify
+        )))
+    {
+        numberOfEntries = (ULONG)identify->ELPE + 1;
+        PhFree(identify);
+    }
+
+    status = DiskDriveQueryNvmeProtocolData(
+        DeviceHandle,
+        NVMeDataTypeLogPage,
+        NVME_LOG_PAGE_ERROR_INFO,
+        0,
+        numberOfEntries * sizeof(NVME_ERROR_INFO_LOG),
+        &entries
+        );
+
+    if (!NT_SUCCESS(status) && numberOfEntries > 1)
+    {
+        numberOfEntries = 1;
+
+        status = DiskDriveQueryNvmeProtocolData(
+            DeviceHandle,
+            NVMeDataTypeLogPage,
+            NVME_LOG_PAGE_ERROR_INFO,
+            0,
+            sizeof(NVME_ERROR_INFO_LOG),
+            &entries
+            );
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        *Entries = entries;
+        *NumberOfEntries = numberOfEntries;
+    }
+
+    return status;
 }
 
 /**

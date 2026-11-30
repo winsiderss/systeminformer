@@ -1077,21 +1077,25 @@ BOOLEAN AtpDeferRequest(
     )
 {
     PAT_DEFERRED_REQUEST request;
+    SIZE_T deferredBytes;
+    SIZE_T allocationSize;
 
     // A bounded queue: a client cannot grow the process by streaming requests into a wait.
     if (Connection->DeferredCount >= AT_MAX_DEFERRED_REQUESTS ||
-        Connection->DeferredBytes + Length > AT_MAX_DEFERRED_BYTES)
+        !NT_SUCCESS(RtlSizeTAdd(Connection->DeferredBytes, Length, &deferredBytes)) ||
+        deferredBytes > AT_MAX_DEFERRED_BYTES ||
+        !NT_SUCCESS(RtlSizeTAdd(UFIELD_OFFSET(AT_DEFERRED_REQUEST, Payload), Length, &allocationSize)))
     {
         return FALSE;
     }
 
-    request = PhAllocate(UFIELD_OFFSET(AT_DEFERRED_REQUEST, Payload) + Length);
+    request = PhAllocate(allocationSize);
     request->IdJson = PhReferenceObject(IdJson);
     request->Length = Length;
-    memcpy(request->Payload, Payload, Length);
+    RtlCopyMemory(request->Payload, Payload, Length);
     InsertTailList(&Connection->DeferredRequests, &request->ListEntry);
     Connection->DeferredCount++;
-    Connection->DeferredBytes += Length;
+    Connection->DeferredBytes = deferredBytes;
 
     return TRUE;
 }
@@ -1649,7 +1653,7 @@ AT_CONSENT_RESULT AtpElicitModern(
     ULONG64 identity[4] = { 0 };
 
     if (Target)
-        memcpy(identity, Target->Identity, sizeof(identity));
+        RtlCopyMemory(identity, Target->Identity, sizeof(identity));
 
     // A retry that carries our state and the client's answer.
 
@@ -1679,7 +1683,7 @@ AT_CONSENT_RESULT AtpElicitModern(
     PhQueryUnbiasedInterruptTime(&now);
     pending->Used = TRUE;
     pending->Action = Action->Action;
-    memcpy(pending->Identity, identity, sizeof(identity));
+    RtlCopyMemory(pending->Identity, identity, sizeof(identity));
     // A full 64 bits in one call.
     pending->Nonce = PhGenerateRandomNumber64();
     pending->Expiry.QuadPart = now.QuadPart + (LONGLONG)AT_PENDING_CONSENT_TIMEOUT_MS * PH_TIMEOUT_MS;

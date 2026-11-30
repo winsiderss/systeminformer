@@ -957,12 +957,12 @@ PhPtInRect(
 }
 
 /**
- * Retrieves a nonempty window rectangle in screen coordinates.
+ * Retrieves a window rectangle in screen coordinates.
  *
  * \param WindowHandle The window.
  * \param WindowRect Receives the window rectangle.
- * \return TRUE if retrieval succeeds and the rectangle is nonempty; otherwise FALSE.
- * \remarks WindowRect may be modified on failure, including when an empty rectangle is rejected.
+ * \return TRUE if retrieval succeeds; otherwise FALSE.
+ * \remarks Asserts if the retrieved rectangle is empty.
  */
 _Success_(return)
 FORCEINLINE
@@ -973,26 +973,20 @@ PhGetWindowRect(
     _Out_ PRECT WindowRect
     )
 {
-    // Note: GetWindowRect can return success with either invalid (0,0) or empty rects (40,40) and in some cases
-    // this results in unwanted clipping, performance issues with the CreateCompatibleBitmap double buffering and
-    // issues with MonitorFromRect layout and DPI queries, so ignore the return status and check the rect (dmex)
-
     if (!GetWindowRect(WindowHandle, WindowRect))
         return FALSE;
 
-    if (PhRectEmpty(WindowRect))
-        return FALSE;
 
     return TRUE;
 }
 
 /**
- * Retrieves a client rectangle with nonzero right and bottom coordinates.
+ * Retrieves a client rectangle.
  *
  * \param WindowHandle The window.
  * \param ClientRect Receives the rectangle in client coordinates.
- * \return TRUE if retrieval succeeds and both right and bottom are nonzero; otherwise FALSE.
- * \remarks ClientRect may be modified on failure, including when a zero dimension is rejected.
+ * \return TRUE if retrieval succeeds; otherwise FALSE.
+ * \remarks A window can have an empty client area during creation or layout.
  */
 _Success_(return)
 FORCEINLINE
@@ -1003,13 +997,7 @@ PhGetClientRect(
     _Out_ PRECT ClientRect
     )
 {
-    if (!GetClientRect(WindowHandle, ClientRect))
-        return FALSE;
-
-    if (!(ClientRect->right && ClientRect->bottom))
-        return FALSE;
-
-    return TRUE;
+    return !!GetClientRect(WindowHandle, ClientRect);
 }
 
 /**
@@ -1636,6 +1624,7 @@ FORCEINLINE VOID PhBringWindowToTop(
         0, 0, 0, 0,
         SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE
         );
+    UpdateWindow(WindowHandle);
 }
 
 #define IDC_DIVIDER MAKEINTRESOURCE(106) // comctl32.dll
@@ -2810,7 +2799,6 @@ PhIsWindowOverlapped(
     _In_ HWND WindowHandle
     );
 
-_Success_(return)
 PHLIBAPI
 NTSTATUS
 NTAPI

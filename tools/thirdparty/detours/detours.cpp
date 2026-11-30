@@ -3176,7 +3176,7 @@ BOOL WINAPI DetourVirtualProtectSameExecute(_In_  PVOID pAddress,
                                             _In_  DWORD dwNewProtect,
                                             _Out_ PDWORD pdwOldProtect)
 {
-    return DetourVirtualProtectSameExecuteEx(GetCurrentProcess(),
+    return DetourVirtualProtectSameExecuteEx(NtCurrentProcess(),
                                              pAddress, nSize, dwNewProtect, pdwOldProtect);
 }
 

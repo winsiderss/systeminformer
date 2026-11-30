@@ -224,13 +224,10 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
@@ -244,7 +241,6 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param pPosition Receives the item's position in view coordinates.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, GetItemPosition)
     STDMETHOD(GetItemPosition)(THIS_ _In_ LONG ItemIndex, _Out_ LPPOINT Position) PURE;
 
     /**
@@ -254,7 +250,6 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param Position The desired item position in view coordinates.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, SetItemPosition)
     STDMETHOD(SetItemPosition)(THIS_ _In_ LONG ItemIndex, _In_ POINT Position) PURE;
 
     /**
@@ -265,7 +260,6 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param TotalItemIndex Receives the control-wide item index.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, GetItemInGroup)
     STDMETHOD(GetItemInGroup)(THIS_ _In_ LONG GroupIndex, _In_ LONG GroupWideItemIndex, _Out_ PLONG TotalItemIndex) PURE;
 
     /**
@@ -276,7 +270,6 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param GroupIndex Receives the group's zero-based index.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, GetItemGroup)
     STDMETHOD(GetItemGroup)(THIS_ _In_ LONG ItemIndex, _In_ LONG OccurrenceIndex, _Out_ PLONG GroupIndex) PURE;
 
     /**
@@ -286,7 +279,6 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param OccurrenceCount Receives the number of occurrences.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, GetItemGroupCount)
     STDMETHOD(GetItemGroupCount)(THIS_ _In_ LONG ItemIndex, _Out_ PLONG OccurrenceCount) PURE;
 
     /**
@@ -296,7 +288,6 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param lastItem Last item to cache (group-wide index).
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IOwnerDataCallback, OnCacheHint)
     STDMETHOD(OnCacheHint)(THIS_ _In_ LVITEMINDEX FirstItem, _In_ LVITEMINDEX LastItem) PURE;
 
     END_INTERFACE
@@ -344,13 +335,10 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(ISubItemCallback, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(ISubItemCallback, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(ISubItemCallback, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
@@ -365,7 +353,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param BufferSize Buffer size in characters.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, GetSubItemTitle)
     STDMETHOD(GetSubItemTitle)(THIS_ _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize) PURE;
 
     /**
@@ -377,7 +364,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ppObject Receives the interface pointer for the subitem control.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, GetSubItemControl)
     STDMETHOD(GetSubItemControl)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) PURE; // IPropertyControl
 
     /**
@@ -390,7 +376,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ppObject Receives the interface pointer for the editing control.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, BeginSubItemEdit)
     STDMETHOD(BeginSubItemEdit)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) PURE; // IPropertyControl
 
     /**
@@ -402,7 +387,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param pPropertyControl The property control used during editing.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, EndSubItemEdit)
     STDMETHOD(EndSubItemEdit)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject) PURE; // IPropertyControl
 
     /**
@@ -413,7 +397,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ppObject Receives the interface pointer for the editing control.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, BeginGroupEdit)
     STDMETHOD(BeginGroupEdit)(THIS_ _In_ LONG GroupIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) PURE; // IPropertyControl
 
     /**
@@ -424,7 +407,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param pPropertyControl The property control used during editing.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, EndGroupEdit)
     STDMETHOD(EndGroupEdit)(THIS_ _In_ LONG GroupIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject) PURE; // IPropertyControl
 
     /**
@@ -434,7 +416,6 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param Verb The verb to invoke (wide string).
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(ISubItemCallback, OnInvokeVerb)
     STDMETHOD(OnInvokeVerb)(THIS_ _In_ LONG ItemIndex, _In_ LPCWSTR Verb) PURE;
 
     END_INTERFACE
@@ -477,47 +458,34 @@ DECLARE_INTERFACE_(IPropertyValue, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IPropertyValue, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IPropertyValue
     //
 
-    DECLSPEC_XFGVIRT(IPropertyValue, SetPropertyKey)
     STDMETHOD(SetPropertyKey)(THIS_ _In_ PROPERTYKEY const* PropertyKey) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, GetPropertyKey)
     STDMETHOD(GetPropertyKey)(THIS_ _Out_ PROPERTYKEY* PropertyKey) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, GetValue)
     STDMETHOD(GetValue)(THIS_ _Out_ PROPVARIANT* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, InitValue)
     STDMETHOD(InitValue)(THIS_ _In_ PROPVARIANT const* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, HasValue)
     STDMETHOD(HasValue)(THIS_ _In_ PROPVARIANT const* Value, _Out_ PLONG ValueIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, InsertValue)
     STDMETHOD(InsertValue)(THIS_ _In_ LONG ValueIndex, _In_ PROPVARIANT const* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, AppendValue)
     STDMETHOD(AppendValue)(THIS_ _In_ PROPVARIANT const* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, DeleteValue)
     STDMETHOD(DeleteValue)(THIS_ _In_ PROPVARIANT const* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, GetValueAt)
     STDMETHOD(GetValueAt)(THIS_ _In_ LONG ValueIndex, _Out_ PROPVARIANT* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyValue, GetCount)
     STDMETHOD(GetCount)(THIS_ _Out_ PLONG Count) PURE;
 
     END_INTERFACE
@@ -566,56 +534,40 @@ DECLARE_INTERFACE_(IPropertyControlBase, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IPropertyControlBase
     //
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, Initialize)
     STDMETHOD(Initialize)(THIS_ _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, GetSize)
     STDMETHOD(GetSize)(THIS_ _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC hdc, _In_opt_ SIZE const* Proposed, _Out_ SIZE* Size) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, SetWindowTheme)
     STDMETHOD(SetWindowTheme)(THIS_ _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, SetFont)
     STDMETHOD(SetFont)(THIS_ _In_opt_ HFONT Font) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, SetForeColor)
     STDMETHOD(SetForeColor)(THIS_ _In_ COLORREF ColorRef) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, GetFlags)
     STDMETHOD(GetFlags)(THIS_ _Out_ LV_PROPERTY_CONTROL_FLAGS* Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, SetFlags)
     STDMETHOD(SetFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, AdjustWindowRectPCB)
     STDMETHOD(AdjustWindowRectPCB)(THIS_ _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, SetValue)
     STDMETHOD(SetValue)(THIS_ _In_opt_ IUnknown* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, InvokeDefaultAction)
     STDMETHOD(InvokeDefaultAction)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, Destroy)
     STDMETHOD(Destroy)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, SetFormatFlags)
     STDMETHOD(SetFormatFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControlBase, GetFormatFlags)
     STDMETHOD(GetFormatFlags)(THIS_ _Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags) PURE;
 
     END_INTERFACE
@@ -670,23 +622,18 @@ DECLARE_INTERFACE_(IListViewFooterCallback, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IListViewFooterCallback, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooterCallback, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooterCallback, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IListViewFooterCallback
     //
 
-    DECLSPEC_XFGVIRT(IListViewFooterCallback, OnButtonClicked)
     STDMETHOD(OnButtonClicked)(THIS_ _In_ LONG ItemIndex, _In_ LPARAM ItemLParam, _Out_ PLONG RemoveFooter) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooterCallback, OnDestroyButton)
     STDMETHOD(OnDestroyButton)(THIS_ _In_ LONG ItemIndex, _In_ LPARAM ItemLParam) PURE;
 
     END_INTERFACE
@@ -719,38 +666,28 @@ DECLARE_INTERFACE_(IListViewFooter, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IListViewFooter, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IListViewFooter
     //
 
-    DECLSPEC_XFGVIRT(IListViewFooter, IsVisible)
     STDMETHOD(IsVisible)(THIS_ _Out_ PLONG Visible) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, GetFooterFocus)
     STDMETHOD(GetFooterFocus)(THIS_ _Out_ PLONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, SetFooterFocus)
     STDMETHOD(SetFooterFocus)(THIS_ _In_ LONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, SetIntroText)
     STDMETHOD(SetIntroText)(THIS_ _In_ PCWSTR Text) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, Show)
     STDMETHOD(Show)(THIS_ _In_ BOOL ShowFooter) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, RemoveAllButtons)
     STDMETHOD(RemoveAllButtons)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListViewFooter, InsertButton)
     STDMETHOD(InsertButton)(THIS_ _In_ LONG InsertAt, _In_ PCWSTR ButtonText, _In_opt_ PCWSTR SubText, _In_ LONG ImageIndex, _In_opt_ IUnknown* Context) PURE;
 
     END_INTERFACE
@@ -799,75 +736,54 @@ DECLARE_INTERFACE_(IDrawPropertyControl, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IPropertyControlBase
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, Initialize)
     STDMETHOD(Initialize)(THIS_ _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) PURE; // 2/calendar, 3/textbox
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, GetSize)
     STDMETHOD(GetSize)(THIS_ _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, SetWindowTheme)
     STDMETHOD(SetWindowTheme)(THIS_ _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, SetFont)
     STDMETHOD(SetFont)(THIS_ _In_opt_ HFONT Font) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, SetForeColor)
     STDMETHOD(SetForeColor)(THIS_ _In_ ULONG ColorRef) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, GetFlags)
     STDMETHOD(GetFlags)(THIS_ _Out_ PLONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, SetFlags)
     STDMETHOD(SetFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, AdjustWindowRectPCB)
     STDMETHOD(AdjustWindowRectPCB)(THIS_ _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, SetValue)
     STDMETHOD(SetValue)(THIS_ _In_opt_ IUnknown* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, InvokeDefaultAction)
     STDMETHOD(InvokeDefaultAction)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, Destroy)
     STDMETHOD(Destroy)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, SetFormatFlags)
     STDMETHOD(SetFormatFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, GetFormatFlags)
     STDMETHOD(GetFormatFlags)(THIS_ _Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags) PURE;
 
     //
     // IDrawPropertyControl
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, GetDrawFlags)
     STDMETHOD(GetDrawFlags)(THIS_ _Out_ PLONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, WindowlessDraw)
     STDMETHOD(WindowlessDraw)(THIS_ _In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, HasVisibleContent)
     STDMETHOD(HasVisibleContent)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, GetDisplayText)
     STDMETHOD(GetDisplayText)(THIS_ _Outptr_ PWSTR* Text) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControl, GetTooltipInfo)
     STDMETHOD(GetTooltipInfo)(THIS_ _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags) PURE;
 
     END_INTERFACE
@@ -932,87 +848,64 @@ DECLARE_INTERFACE_(IDrawPropertyControlWin10, IDrawPropertyControl)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IPropertyControlBase
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, Initialize)
     STDMETHOD(Initialize)(THIS_ _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, GetSize)
     STDMETHOD(GetSize)(THIS_ _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetWindowTheme)
     STDMETHOD(SetWindowTheme)(THIS_ _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetFont)
     STDMETHOD(SetFont)(THIS_ _In_opt_ HFONT Font) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetForeColor)
     STDMETHOD(SetForeColor)(THIS_ _In_ ULONG ColorRef) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, GetFlags)
     STDMETHOD(GetFlags)(THIS_ _Out_ PLONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetFlags)
     STDMETHOD(SetFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, AdjustWindowRectPCB)
     STDMETHOD(AdjustWindowRectPCB)(THIS_ _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetValue)
     STDMETHOD(SetValue)(THIS_ _In_opt_ IUnknown* Value) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, InvokeDefaultAction)
     STDMETHOD(InvokeDefaultAction)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, Destroy)
     STDMETHOD(Destroy)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetFormatFlags)
     STDMETHOD(SetFormatFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, GetFormatFlags)
     STDMETHOD(GetFormatFlags)(THIS_ _Out_ PLONG Flags) PURE;
 
     //
     // IDrawPropertyControl
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, GetDrawFlags)
     STDMETHOD(GetDrawFlags)(THIS_ _Out_ PLONG Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, WindowlessDraw)
     STDMETHOD(WindowlessDraw)(THIS_ _In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, HasVisibleContent)
     STDMETHOD(HasVisibleContent)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, GetDisplayText)
     STDMETHOD(GetDisplayText)(THIS_ _Outptr_ PWSTR* Text) PURE;
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, GetTooltipInfo)
     STDMETHOD(GetTooltipInfo)(THIS_ _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags) PURE;
 
     //
     // IDrawPropertyControlWin10
     //
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, SetWindowlessParentWindow)
     STDMETHOD(SetWindowlessParentWindow)(THIS_ _In_ HWND WindowHandle) PURE;
 
     // Win11
 
-    DECLSPEC_XFGVIRT(IDrawPropertyControlWin10, OnDPIChanged)
     STDMETHOD(OnDPIChanged)(THIS) PURE;
 
     END_INTERFACE
@@ -1081,38 +974,28 @@ DECLARE_INTERFACE_(IPropertyControl, IUnknown)
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IPropertyControl, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IPropertyControl
     //
 
-    DECLSPEC_XFGVIRT(IPropertyControl, GetValue)
     STDMETHOD(GetValue)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, Create)
     STDMETHOD(Create)(THIS_ _In_ HWND ParentWindowHandle, _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle, _In_ LV_PROPERTY_CONTROL_CREATE_FLAGS CreateFlags) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, SetPosition)
     STDMETHOD(SetPosition)(THIS_ _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, IsModified)
     STDMETHOD(IsModified)(THIS_ _Out_ PBOOL Modified) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, SetModified)
     STDMETHOD(SetModified)(THIS_ _In_ BOOL Modified) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, ValidationFailed)
     STDMETHOD(ValidationFailed)(THIS_ _In_ PCWSTR ValidationText) PURE;
 
-    DECLSPEC_XFGVIRT(IPropertyControl, GetState)
     STDMETHOD(GetState)(THIS_ _Out_ PULONG State) PURE;
 
     END_INTERFACE
@@ -1155,23 +1038,18 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     // IUnknown
     //
 
-    DECLSPEC_XFGVIRT(IListView, QueryInterface)
     STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, AddRef)
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, Release)
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 
     //
     // IOleWindow
     //
 
-    DECLSPEC_XFGVIRT(IListView, GetWindow)
     STDMETHOD(GetWindow)(THIS_ __RPC__in IOleWindow* window, __RPC__deref_out_opt HWND* WindowHandle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, ContextSensitiveHelp)
     STDMETHOD(ContextSensitiveHelp)(THIS_ __RPC__in IOleWindow* window, _In_ BOOL fEnterMode) PURE;
 
     //
@@ -1185,7 +1063,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param ImageList Pointer to a variable that receives the handle to the image list.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, GetImageList)
     STDMETHOD(GetImageList)(THIS_ _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageList) PURE;
 
     /**
@@ -1196,7 +1073,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param OldImageList Pointer to a variable that receives the handle to the previous image list.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, SetImageList)
     STDMETHOD(SetImageList)(THIS_ _In_ LONG ImageListType, _In_opt_ HIMAGELIST NewImageList, _Out_opt_ HIMAGELIST* OldImageList) PURE;
 
     /**
@@ -1205,7 +1081,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param Color Pointer to a variable that receives the background color (COLORREF).
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, GetBackgroundColor)
     STDMETHOD(GetBackgroundColor)(THIS_ _Out_ COLORREF* Color) PURE;
 
     /**
@@ -1214,7 +1089,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param color The new background color (COLORREF) to set.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, SetBackgroundColor)
     STDMETHOD(SetBackgroundColor)(THIS_ _In_ COLORREF Color) PURE;
 
     /**
@@ -1223,7 +1097,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[out] Color Pointer to a COLORREF variable that receives the current text color.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, GetForegroundColor)
     STDMETHOD(GetForegroundColor)(THIS_ _Out_ COLORREF* Color) PURE;
 
     /**
@@ -1232,7 +1105,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[in] Color The COLORREF value specifying the new text color.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, SetForegroundColor)
     STDMETHOD(SetForegroundColor)(THIS_ _In_ COLORREF Color) PURE;
 
     /**
@@ -1241,7 +1113,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[out] Color Pointer to a COLORREF variable that receives the current text background color.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, GetTextBackgroundColor)
     STDMETHOD(GetTextBackgroundColor)(THIS_ _Out_ COLORREF* Color) PURE;
 
     /**
@@ -1250,187 +1121,126 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[in] color The COLORREF value specifying the new text background color.
      * \return HRESULT indicating success or failure.
      */
-    DECLSPEC_XFGVIRT(IListView, SetTextBackgroundColor)
     STDMETHOD(SetTextBackgroundColor)(THIS_ _In_ COLORREF Color) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetHotLightColor)
     STDMETHOD(GetHotLightColor)(THIS_ _Out_ COLORREF* Color) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetHotLightColor)
     STDMETHOD(SetHotLightColor)(THIS_ _In_ COLORREF Color) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItemCount)
     STDMETHOD(GetItemCount)(THIS_ _Out_ PLONG ItemCount) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetItemCount)
     STDMETHOD(SetItemCount)(THIS_ _In_ LONG ItemCount, _In_ LV_LISTVIEW_SETITEMCOUNT_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItem)
     STDMETHOD(GetItem)(THIS_ _Inout_ LVITEMW* Item) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetItem)
     STDMETHOD(SetItem)(THIS_ _In_ LVITEMW* const Item) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItemState)
     STDMETHOD(GetItemState)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _Out_ LV_LISTVIEW_ITEM_STATE_FLAGS* State) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetItemState)
     STDMETHOD(SetItemState)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS State) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItemText)
     STDMETHOD(GetItemText)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetItemText)
     STDMETHOD(SetItemText)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ PCWSTR Text) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetBackgroundImage)
     STDMETHOD(GetBackgroundImage)(THIS_ _Inout_ LVBKIMAGEW* pBkImage) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetBackgroundImage)
     STDMETHOD(SetBackgroundImage)(THIS_ _In_ LVBKIMAGEW* const BkImage) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetFocusedColumn)
     STDMETHOD(GetFocusedColumn)(THIS_ _Out_ PLONG ColumnIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetSelectionFlags)
     STDMETHOD(SetSelectionFlags)(THIS_ _In_ LV_LISTVIEW_SELECTION_FLAGS Mask, _In_ LV_LISTVIEW_SELECTION_FLAGS Flags) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetSelectedColumn)
     STDMETHOD(GetSelectedColumn)(THIS_ _Out_ PLONG ColumnIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetSelectedColumn)
     STDMETHOD(SetSelectedColumn)(THIS_ _In_ LONG ColumnIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetView)
     STDMETHOD(GetView)(THIS_ _Out_ PULONG View) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetView)
     STDMETHOD(SetView)(THIS_ _In_ ULONG View) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, InsertItem)
     STDMETHOD(InsertItem)(THIS_ _In_ LVITEMW* const Item, _Out_ PLONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, DeleteItem)
     STDMETHOD(DeleteItem)(THIS_ _In_ LONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, DeleteAllItems)
     STDMETHOD(DeleteAllItems)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, UpdateItem)
     STDMETHOD(UpdateItem)(THIS_ _In_ LONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItemRect)
     STDMETHOD(GetItemRect)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetSubItemRect)
     STDMETHOD(GetSubItemRect)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, HitTestSubItem)
     STDMETHOD(HitTestSubItem)(THIS_ _Inout_ LVHITTESTINFO* HitTestData) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetIncrSearchString)
     STDMETHOD(GetIncrSearchString)(THIS_ _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize, _Out_ PLONG CopiedChars) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItemSpacing)
     STDMETHOD(GetItemSpacing)(THIS_ _In_ BOOL SmallIconView, _Out_ PLONG HorizontalSpacing, _Out_ PLONG VerticalSpacing) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetIconSpacing)
     STDMETHOD(SetIconSpacing)(THIS_ _In_ LONG HorizontalSpacing, _In_ LONG VerticalSpacing, _Out_opt_ PLONG OldHorizontalSpacing, _Out_opt_ PLONG OldVerticalSpacing) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetNextItem)
     STDMETHOD(GetNextItem)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ ULONG Flags, _Out_ LVITEMINDEX* NextItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, FindItem)
     STDMETHOD(FindItem)(THIS_ _In_ LVITEMINDEX StartItemIndex, _In_ LVFINDINFOW const* FindInfo, _Out_ LVITEMINDEX* FoundItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetSelectionMark)
     STDMETHOD(GetSelectionMark)(THIS_ _Out_ LVITEMINDEX* SelectionMark) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetSelectionMark)
     STDMETHOD(SetSelectionMark)(THIS_ _In_ LVITEMINDEX NewSelectionMark, _Out_opt_ LVITEMINDEX* OldSelectionMark) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetItemPosition)
     STDMETHOD(GetItemPosition)(THIS_ _In_ LVITEMINDEX ItemIndex, _Out_ POINT* Position) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetItemPosition)
     STDMETHOD(SetItemPosition)(THIS_ _In_ LONG ItemIndex, _In_ POINT const* Position) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, ScrollView)
     STDMETHOD(ScrollView)(THIS_ _In_ ULONG HorizontalScrollDistance, _In_ ULONG VerticalScrollDistance) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EnsureItemVisible)
     STDMETHOD(EnsureItemVisible)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ BOOL PartialOk) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EnsureSubItemVisible)
     STDMETHOD(EnsureSubItemVisible)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EditSubItem)
     STDMETHOD(EditSubItem)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, RedrawItems)
     STDMETHOD(RedrawItems)(THIS_ _In_ LONG FirstItemIndex, _In_ LONG LastItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, ArrangeItems)
     STDMETHOD(ArrangeItems)(THIS_ _In_ LONG Mode) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, RecomputeItems)
     STDMETHOD(RecomputeItems)(THIS_ _In_ LONG Mode) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetEditControl)
     STDMETHOD(GetEditControl)(THIS_ _Out_ HWND* EditWindowHandle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EditLabel)
     STDMETHOD(EditLabel)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_opt_ PCWSTR InitialEditText, _Out_ HWND* EditWindowHandle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EditGroupLabel)
     STDMETHOD(EditGroupLabel)(THIS_ _In_ LONG GroupIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, CancelEditLabel)
     STDMETHOD(CancelEditLabel)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetEditItem)
     STDMETHOD(GetEditItem)(THIS_ _Out_ LVITEMINDEX* ItemIndex, _Out_ PLONG SubItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, HitTest)
     STDMETHOD(HitTest)(THIS_ _Inout_ LVHITTESTINFO* HitTestData) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetStringWidth)
     STDMETHOD(GetStringWidth)(THIS_ _In_ PCWSTR String, _Out_ PLONG Width) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetColumn)
     STDMETHOD(GetColumn)(THIS_ _In_ LONG ColumnIndex, _Inout_ LVCOLUMNW* Column) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetColumn)
     STDMETHOD(SetColumn)(THIS_ _In_ LONG ColumnIndex, _In_ LVCOLUMNW* const Column) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetColumnOrderArray)
     STDMETHOD(GetColumnOrderArray)(THIS_ _In_ LONG NumberOfColumns, _Out_ PVOID* Columns) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetColumnOrderArray)
     STDMETHOD(SetColumnOrderArray)(THIS_ _In_ LONG NumberOfColumns, _In_ PVOID Columns) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetHeaderControl)
     STDMETHOD(GetHeaderControl)(THIS_ _Out_ HWND* HeaderWindowHandle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, InsertColumn)
     STDMETHOD(InsertColumn)(THIS_ _In_ LONG InsertAt, _In_ LVCOLUMNW* const Column, _Out_ PLONG ColumnIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, DeleteColumn)
     STDMETHOD(DeleteColumn)(THIS_ _In_ LONG ColumnIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, CreateDragImage)
     STDMETHOD(CreateDragImage)(THIS_ _In_ LONG ItemIndex, _In_opt_ POINT const* UpperLeft, _Out_ HIMAGELIST* ImageList) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetViewRect)
     STDMETHOD(GetViewRect)(THIS_ _Out_ RECT* Rectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetClientRectangle)
     STDMETHOD(GetClientRectangle)(THIS_ _In_ BOOL StyleAndClientRect, _Out_ RECT* ClientRectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetColumnWidth)
     STDMETHOD(GetColumnWidth)(THIS_ _In_ LONG ColumnIndex, _Out_ PLONG Width) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetColumnWidth)
     STDMETHOD(SetColumnWidth)(THIS_ _In_ LONG ColumnIndex, _In_ LONG Width) PURE;
 
     /*
@@ -1438,7 +1248,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * Mask directly correspond to the LVIS_* bitmask flags from the underlying LVM_GETCALLBACKMASK/LVM_SETCALLBACKMASK.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-getcallbackmask
      */
-    DECLSPEC_XFGVIRT(IListView, GetCallbackMask)
     STDMETHOD(GetCallbackMask)(THIS_ _Out_ PULONG Mask) PURE;
 
     /*
@@ -1446,22 +1255,16 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * Mask directly correspond to the LVIS_* bitmask flags from the underlying LVM_GETCALLBACKMASK/LVM_SETCALLBACKMASK.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-getcallbackmask
      */
-    DECLSPEC_XFGVIRT(IListView, SetCallbackMask)
     STDMETHOD(SetCallbackMask)(THIS_ _In_ ULONG Mask) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetTopIndex)
     STDMETHOD(GetTopIndex)(THIS_ _Out_ PLONG TopIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetCountPerPage)
     STDMETHOD(GetCountPerPage)(THIS_ _Out_ PLONG CountPerPage) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetOrigin)
     STDMETHOD(GetOrigin)(THIS_ _Out_ POINT* Origin) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetSelectedCount)
     STDMETHOD(GetSelectedCount)(THIS_ _Out_ PLONG SelectedCount) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SortItems)
     STDMETHOD(SortItems)(THIS_ _In_ BOOL SortingByIndex, _In_ LPARAM lParam, _In_ PFNLVCOMPARE ComparisonFunction) PURE;
 
     /*
@@ -1469,7 +1272,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * You can send this message explicitly or use the ListView_GetExtendedListViewStyle macro.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-getextendedlistviewstyle
      */
-    DECLSPEC_XFGVIRT(IListView, GetExtendedStyle)
     STDMETHOD(GetExtendedStyle)(THIS_ _Out_ PULONG Style) PURE;
 
     /*
@@ -1477,193 +1279,130 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * You can send this message explicitly or use the ListView_SetExtendedListViewStyle or ListView_SetExtendedListViewStyleEx macro.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-setextendedlistviewstyle
      */
-    DECLSPEC_XFGVIRT(IListView, SetExtendedStyle)
     STDMETHOD(SetExtendedStyle)(THIS_ _In_ ULONG Mask, _In_ ULONG Style, _Out_opt_ PULONG OldStyle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetHoverTime)
     STDMETHOD(GetHoverTime)(THIS_ _Out_ PULONG Time) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetHoverTime)
     STDMETHOD(SetHoverTime)(THIS_ _In_ ULONG Time, _Out_opt_ PULONG OldSetting) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetToolTip)
     STDMETHOD(GetToolTip)(THIS_ _Out_ HWND* ToolTipWindowHandle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetToolTip)
     STDMETHOD(SetToolTip)(THIS_ _In_ HWND ToolTipWindowHandle, _Out_opt_ HWND* OldToolTipWindowHandle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetHotItem)
     STDMETHOD(GetHotItem)(THIS_ _Out_ LVITEMINDEX* HotItem) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetHotItem)
     STDMETHOD(SetHotItem)(THIS_ _In_ LVITEMINDEX NewHotItem, _Out_opt_ LVITEMINDEX* OldHotItem) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetHotCursor)
     STDMETHOD(GetHotCursor)(THIS_ _Out_ HCURSOR* Cursor) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetHotCursor)
     STDMETHOD(SetHotCursor)(THIS_ _In_ HCURSOR Cursor, _Out_opt_ HCURSOR* OldCursor) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, ApproximateViewRect)
     STDMETHOD(ApproximateViewRect)(THIS_ _In_ LONG ItemCount, _Out_opt_ PLONG Width, _Out_opt_ PLONG Height) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetRangeObject)
     STDMETHOD(SetRangeObject)(THIS_ _In_ LONG RangeObjectType, _Inout_ void** Object) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetWorkAreas)
     STDMETHOD(GetWorkAreas)(THIS_ _In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) PRECT WorkAreas) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetWorkAreas)
     STDMETHOD(SetWorkAreas)(THIS_ _In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) RECT const* WorkAreas) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetWorkAreaCount)
     STDMETHOD(GetWorkAreaCount)(THIS_ _Out_ PLONG NumberOfWorkAreas) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, ResetEmptyText)
     STDMETHOD(ResetEmptyText)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EnableGroupView)
     STDMETHOD(EnableGroupView)(THIS_ _In_ BOOL Enable) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, IsGroupViewEnabled)
     STDMETHOD(IsGroupViewEnabled)(THIS_ _Out_ PBOOL IsEnabled) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SortGroups)
     STDMETHOD(SortGroups)(THIS_ _In_ PFNLVGROUPCOMPARE pComparisonFunction, _In_opt_ PVOID lParam) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetGroupInfo)
     STDMETHOD(GetGroupInfo)(THIS_ _In_ BOOL GetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _Inout_ LVGROUP* Group) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetGroupInfo)
     STDMETHOD(SetGroupInfo)(THIS_ _In_ BOOL SetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _In_ LVGROUP* const Group) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetGroupRect)
     STDMETHOD(GetGroupRect)(THIS_ _In_ BOOL GetGroupRectByIndex, _In_ LONG GroupIDOrIndex, _In_ LONG RectangleType, _Out_ PRECT pRectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetGroupState)
     STDMETHOD(GetGroupState)(THIS_ _In_ LONG GroupID, _In_ ULONG Mask, _Out_ PULONG State) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, HasGroup)
     STDMETHOD(HasGroup)(THIS_ _In_ LONG GroupID, _Out_ PBOOL HasGroup) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, InsertGroup)
     STDMETHOD(InsertGroup)(THIS_ _In_ LONG InsertAt, _In_ LVGROUP* const Group, _Out_ PLONG GroupID) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, RemoveGroup)
     STDMETHOD(RemoveGroup)(THIS_ _In_ LONG GroupID) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, InsertGroupSorted)
     STDMETHOD(InsertGroupSorted)(THIS_ _In_ LVINSERTGROUPSORTED const* Group, _Out_ PLONG GroupID) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetGroupMetrics)
     STDMETHOD(GetGroupMetrics)(THIS_ _Inout_ LVGROUPMETRICS* Metrics) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetGroupMetrics)
     STDMETHOD(SetGroupMetrics)(THIS_ _In_ LVGROUPMETRICS* const Metrics) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, RemoveAllGroups)
     STDMETHOD(RemoveAllGroups)(THIS) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetFocusedGroup)
     STDMETHOD(GetFocusedGroup)(THIS_ _Out_ PLONG GroupID) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetGroupCount)
     STDMETHOD(GetGroupCount)(THIS_ _Out_ PLONG Count) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetOwnerDataCallback)
     STDMETHOD(SetOwnerDataCallback)(THIS_ _In_opt_ IOwnerDataCallback* Callback) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetTileViewInfo)
     STDMETHOD(GetTileViewInfo)(THIS_ _Inout_ LVTILEVIEWINFO* Info) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetTileViewInfo)
     STDMETHOD(SetTileViewInfo)(THIS_ _In_ LVTILEVIEWINFO* const Info) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetTileInfo)
     STDMETHOD(GetTileInfo)(THIS_ _Inout_ LVTILEINFO* TileInfo) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetTileInfo)
     STDMETHOD(SetTileInfo)(THIS_ _In_ LVTILEINFO* const TileInfo) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetInsertMark)
     STDMETHOD(GetInsertMark)(THIS_ _Out_ LVINSERTMARK* InsertMarkDetails) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetInsertMark)
     STDMETHOD(SetInsertMark)(THIS_ _In_ LVINSERTMARK const* InsertMarkDetails) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetInsertMarkRect)
     STDMETHOD(GetInsertMarkRect)(THIS_ _Out_ LPRECT pInsertMarkRectangle) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetInsertMarkColor)
     STDMETHOD(GetInsertMarkColor)(THIS_ _Out_ COLORREF* Color) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetInsertMarkColor)
     STDMETHOD(SetInsertMarkColor)(THIS_ _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, HitTestInsertMark)
     STDMETHOD(HitTestInsertMark)(THIS_ _In_ POINT const* Point, _Out_ LVINSERTMARK* InsertMarkDetails) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetInfoTip)
     STDMETHOD(SetInfoTip)(THIS_ _In_ LVSETINFOTIP* const InfoTip) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetOutlineColor)
     STDMETHOD(GetOutlineColor)(THIS_ _Out_ COLORREF* Color) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetOutlineColor)
     STDMETHOD(SetOutlineColor)(THIS_ _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetFrozenItem)
     STDMETHOD(GetFrozenItem)(THIS_ _Out_ PLONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetFrozenItem)
     STDMETHOD(SetFrozenItem)(THIS_ _In_ LONG ItemIndexStart, _In_ LONG ItemIndexEnd) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetFrozenSlot)
     STDMETHOD(GetFrozenSlot)(THIS_ _Out_ RECT* Rect) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetFrozenSlot)
     STDMETHOD(SetFrozenSlot)(THIS_ _In_ LONG Slot, _In_ POINT const* Rect) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetViewMargin)
     STDMETHOD(GetViewMargin)(THIS_ _Out_ RECT* Margin) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetViewMargin)
     STDMETHOD(SetViewMargin)(THIS_ _In_ RECT const* Margin) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetKeyboardSelected)
     STDMETHOD(SetKeyboardSelected)(THIS_ _In_ LVITEMINDEX ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, MapIndexToId)
     STDMETHOD(MapIndexToId)(THIS_ _In_ LONG ItemIndex, _Out_ PLONG ItemID) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, MapIdToIndex)
     STDMETHOD(MapIdToIndex)(THIS_ _In_ LONG ItemID, _Out_ PLONG ItemIndex) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, IsItemVisible)
     STDMETHOD(IsItemVisible)(THIS_ _In_ LVITEMINDEX ItemIndex, _Out_ BOOL* Visible) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, EnableAlphaShadow)
     STDMETHOD(EnableAlphaShadow)(THIS_ _In_ BOOL Enable) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetGroupSubsetCount)
     STDMETHOD(GetGroupSubsetCount)(THIS_ _Out_ PLONG NumberOfRowsDisplayed) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetGroupSubsetCount)
     STDMETHOD(SetGroupSubsetCount)(THIS_ _In_ LONG NumberOfRowsToDisplay) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetVisibleSlotCount)
     STDMETHOD(GetVisibleSlotCount)(THIS_ _Out_ PLONG Count) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetColumnMargin)
     STDMETHOD(GetColumnMargin)(THIS_ _Out_ RECT* Margin) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetSubItemCallback)
     STDMETHOD(SetSubItemCallback)(THIS_ _In_opt_ LPVOID Callback) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, GetVisibleItemRange)
     STDMETHOD(GetVisibleItemRange)(THIS_ _Out_ LVITEMINDEX* FirstItem, _Out_ LVITEMINDEX* LastItem) PURE;
 
-    DECLSPEC_XFGVIRT(IListView, SetTypeAheadFlags)
     STDMETHOD(SetTypeAheadFlags)(THIS_ _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Mask, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Flags) PURE;
 
     // Windows 10
@@ -1675,7 +1414,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param [in] struct tagLVWORKAREAWITHDPI const* Pointer to an array of LVWORKAREAWITHDPI structures that define the work areas and their associated DPI settings.
      * \return HRESULT Returns S_OK if successful, or an error code otherwise.
      */
-    DECLSPEC_XFGVIRT(IListView, SetWorkAreasWithDpi)
     STDMETHOD(SetWorkAreasWithDpi)(THIS_ _In_ LONG Index, _In_ struct tagLVWORKAREAWITHDPI const* WorkAreasWithDpi) PURE;
 
     /**
@@ -1686,7 +1424,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      *
      * \return HRESULT indicating success or failure of the operation.
      */
-    DECLSPEC_XFGVIRT(IListView, GetWorkAreasWithDpi)
     STDMETHOD(GetWorkAreasWithDpi)(THIS_ _In_ LONG Index, _Out_ struct tagLVWORKAREAWITHDPI* WorkAreasWithDpi) PURE;
 
     /**
@@ -1698,7 +1435,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param [out] phOldImageList Pointer to a variable that receives the handle to the previous image list.
      * \return HRESULT Returns S_OK on success, or an error code otherwise.
      */
-    DECLSPEC_XFGVIRT(IListView, SetWorkAreaImageList)
     STDMETHOD(SetWorkAreaImageList)(THIS_ _In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _In_opt_ HIMAGELIST ImageListHandle, _Out_opt_ HIMAGELIST* OldImageListHandle) PURE;
 
     /**
@@ -1709,7 +1445,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param [out] phImageList Pointer to a HIMAGELIST that receives the handle to the image list.
      * \return HRESULT Returns S_OK on success, or an error code otherwise.
      */
-    DECLSPEC_XFGVIRT(IListView, GetWorkAreaImageList)
     STDMETHOD(GetWorkAreaImageList)(THIS_ _In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageListHandle) PURE;
 
     /**
@@ -1720,7 +1455,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param Mode Specifies the mode for icon bullying.
      * \return HRESULT indicating success or failure of the operation.
      */
-    DECLSPEC_XFGVIRT(IListView, EnableIconBullying)
     STDMETHOD(EnableIconBullying)(THIS_ _In_ LV_LISTVIEW_ICON_BULLYING_MODE Mode) PURE;
 
     /**
@@ -1729,7 +1463,6 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param Flags A bitmask of flags specifying which quirks to enable.
      * \return HRESULT indicating success or failure of the operation.
      */
-    DECLSPEC_XFGVIRT(IListView, EnableQuirks)
     STDMETHOD(EnableQuirks)(THIS_ _In_ LV_LISTVIEW_QUIRKS_FLAGS Flags) PURE;
 
     END_INTERFACE

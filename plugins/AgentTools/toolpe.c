@@ -165,7 +165,7 @@ PPH_STRING AtpGetCertificateSerialNumber(
         return NULL;
 
     // Two hex digits a byte, over a length the certificate chose.
-    if (!NT_SUCCESS(RtlSizeTMult(serial->cbData, 2 * sizeof(WCHAR), &length)))
+    if (!NT_SUCCESS(RtlSIZETMult(serial->cbData, 2 * sizeof(WCHAR), &length)))
         return NULL;
 
     string = PhCreateStringEx(NULL, length);
@@ -970,7 +970,7 @@ VOID AtpGetImageInfo(
 
         __try
         {
-            memcpy(&sectionCopy, &mappedImage.Sections[i], sizeof(sectionCopy));
+            RtlCopyMemory(&sectionCopy, &mappedImage.Sections[i], sizeof(sectionCopy));
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -980,7 +980,7 @@ VOID AtpGetImageInfo(
         CHAR name[IMAGE_SIZEOF_SHORT_NAME + 1];
         PVOID row;
 
-        memcpy(name, section->Name, IMAGE_SIZEOF_SHORT_NAME);
+        RtlCopyMemory(name, section->Name, IMAGE_SIZEOF_SHORT_NAME);
         name[IMAGE_SIZEOF_SHORT_NAME] = ANSI_NULL;
 
         row = PhCreateJsonObject();
@@ -1023,8 +1023,18 @@ VOID AtpRenderBytes(
     PSTR ascii;
     SIZE_T i;
 
-    hex = PhAllocate(Size * 2 + 1);
-    ascii = PhAllocate(Size + 1);
+    SIZE_T hexSize;
+    SIZE_T asciiSize;
+
+    if (!NT_SUCCESS(RtlSizeTMult(Size, 2, &hexSize)) ||
+        !NT_SUCCESS(RtlSizeTAdd(hexSize, 1, &hexSize)) ||
+        !NT_SUCCESS(RtlSizeTAdd(Size, 1, &asciiSize)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    hex = PhAllocate(hexSize);
+    ascii = PhAllocate(asciiSize);
 
     for (i = 0; i < Size; i++)
     {
@@ -1165,14 +1175,14 @@ BOOLEAN AtpBuildSearchPattern(
         if (bytes)
         {
             count = (ULONG)min(bytes->Length, AT_SEARCH_MAX_PATTERN);
-            memcpy(Pattern, bytes->Buffer, count);
+            RtlCopyMemory(Pattern, bytes->Buffer, count);
             PhDereferenceObject(bytes);
         }
     }
     else
     {
         count = (ULONG)min(utf16->Length, AT_SEARCH_MAX_PATTERN);
-        memcpy(Pattern, utf16->Buffer, count);
+        RtlCopyMemory(Pattern, utf16->Buffer, count);
     }
 
     if (count == 0)

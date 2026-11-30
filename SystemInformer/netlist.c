@@ -877,7 +877,7 @@ BOOLEAN NTAPI PhpNetworkTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_NETWORK_COPY, 0);
                 break;
             case VK_RETURN:
@@ -1113,7 +1113,7 @@ VOID PhInvalidateAllNetworkNodes(
         PhInvalidateTreeNewNode(&node->Node, TN_CACHE_COLOR);
     }
 
-    InvalidateRect(NetworkTreeListHandle, NULL, FALSE);
+    PhInvalidateRect(NetworkTreeListHandle, NULL, FALSE);
 }
 
 VOID PhInvalidateAllNetworkNodesHostnames(

@@ -2153,7 +2153,6 @@ BOOLEAN PhVerifyCertificateIsMicrosoftRootChain(
 }
 
 #include <mssip.h>
-#pragma comment(lib, "crypt32.lib")
 
 #include <pshpack1.h>
 typedef struct _SPC_PE_IMAGE_PAGE_HASHES_V1

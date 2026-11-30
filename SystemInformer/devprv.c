@@ -1173,7 +1173,7 @@ BOOLEAN PhpGetDevicePropertyString(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         ((devicePropertyType != DEVPROP_TYPE_STRING) &&
          (devicePropertyType != DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING)))
     {
@@ -1233,7 +1233,7 @@ BOOLEAN PhpGetDeviceInterfacePropertyString(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         ((devicePropertyType != DEVPROP_TYPE_STRING) &&
          (devicePropertyType != DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING)))
     {
@@ -1292,7 +1292,7 @@ BOOLEAN PhpGetClassPropertyString(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         ((devicePropertyType != DEVPROP_TYPE_STRING) &&
          (devicePropertyType != DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING)))
     {
@@ -1352,7 +1352,7 @@ BOOLEAN PhpGetDevicePropertyStringList(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         (devicePropertyType != DEVPROP_TYPE_STRING_LIST))
     {
         goto Exit;
@@ -1431,7 +1431,7 @@ BOOLEAN PhpGetDeviceInterfacePropertyStringList(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         (devicePropertyType != DEVPROP_TYPE_STRING_LIST))
     {
         goto Exit;
@@ -1509,7 +1509,7 @@ BOOLEAN PhpGetClassPropertyStringList(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         (devicePropertyType != DEVPROP_TYPE_STRING_LIST))
     {
         goto Exit;
@@ -1588,7 +1588,7 @@ BOOLEAN PhpGetDevicePropertyBinary(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         ((devicePropertyType != DEVPROP_TYPE_BINARY) &&
          (devicePropertyType != DEVPROP_TYPE_SECURITY_DESCRIPTOR)))
     {
@@ -1652,7 +1652,7 @@ BOOLEAN PhpGetDeviceInterfacePropertyBinary(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         ((devicePropertyType != DEVPROP_TYPE_BINARY) &&
          (devicePropertyType != DEVPROP_TYPE_SECURITY_DESCRIPTOR)))
     {
@@ -1715,7 +1715,7 @@ BOOLEAN PhpGetClassPropertyBinary(
         );
     if (result ||
         (requiredLength == 0) ||
-        (GetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
+        (PhGetLastError() != ERROR_INSUFFICIENT_BUFFER) ||
         ((devicePropertyType != DEVPROP_TYPE_BINARY) &&
          (devicePropertyType != DEVPROP_TYPE_SECURITY_DESCRIPTOR)))
     {

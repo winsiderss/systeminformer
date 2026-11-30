@@ -259,6 +259,7 @@ BOOLEAN ToolbarAddGraph(
             if (!IsWindowVisible(Graph->GraphHandle))
             {
                 ShowWindow(Graph->GraphHandle, SW_SHOW);
+                PhUpdateWindow(Graph->GraphHandle);
             }
         }
     }

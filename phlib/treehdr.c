@@ -60,8 +60,8 @@ RTL_ATOM PhHeaderNewInitialization(
     wcex.cbWndExtra = sizeof(PVOID);
     wcex.hInstance = NtCurrentImageBase();
     wcex.hCursor = PhLoadCursor(NULL, IDC_ARROW);
+    wcex.hbrBackground = PhGetThemeWindowBackgroundBrush();
     wcex.lpszClassName = PH_HEADERNEW_CLASSNAME;
-    //wcex.hbrBackground = PhThemeWindowBackgroundBrush;
 
     return RegisterClassEx(&wcex);
 }
@@ -133,7 +133,12 @@ VOID PhHeaderNewNormalizeOrder(
     // which is how SysHeader32 settles ambiguous orders. The item count is small
     // enough that anything cleverer than this is not worth the code.
 
-    ranks = PhAllocate(count * sizeof(LONG));
+    SIZE_T ranksAllocationSize;
+
+    if (!NT_SUCCESS(RtlSizeTMult(count, sizeof(LONG), &ranksAllocationSize)))
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
+    ranks = PhAllocate(ranksAllocationSize);
 
     for (i = 0; i < count; i++)
     {
@@ -208,7 +213,7 @@ VOID PhHeaderNewInvalidate(
     if (!Context->Redraw)
         return;
 
-    InvalidateRect(Context->WindowHandle, Rect, FALSE);
+    PhInvalidateRect(Context->WindowHandle, Rect, FALSE);
 }
 
 VOID PhHeaderNewInvalidateItem(
@@ -263,7 +268,7 @@ VOID PhHeaderNewUpdateHeight(
         if (oldFont)
             SelectFont(hdc, oldFont);
 
-        ReleaseDC(Context->WindowHandle, hdc);
+        PhReleaseDC(Context->WindowHandle, hdc);
     }
 
     height += Context->PaddingY * 2;
@@ -1715,7 +1720,7 @@ LRESULT PhHeaderNewOnUserMessage(
                 DeleteDC(bufferDc);
             }
 
-            ReleaseDC(WindowHandle, hdc);
+            PhReleaseDC(WindowHandle, hdc);
 
             return (LRESULT)imageList;
         }
@@ -1945,7 +1950,7 @@ LRESULT CALLBACK PhHeaderNewWndProc(
             context->Redraw = !!wParam;
 
             if (context->Redraw)
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         return 0;
     case WM_SETFONT:
@@ -1985,8 +1990,11 @@ LRESULT CALLBACK PhHeaderNewWndProc(
     case WM_THEMECHANGED:
     case WM_SYSCOLORCHANGE:
         {
+            BOOLEAN oldThemeDark = !!context->ThemeDark;
+
             PhHeaderNewUpdateTheme(context);
-            PhSetControlTheme(WindowHandle, context->ThemeDark ? L"DarkMode_ItemsView" : L"Explorer");
+            if (oldThemeDark != context->ThemeDark)
+                PhSetControlTheme(WindowHandle, context->ThemeDark ? L"DarkMode_ItemsView" : L"Explorer");
             PhHeaderNewUpdateHeight(context);
             PhHeaderNewLayoutItems(context);
             PhHeaderNewInvalidate(context, NULL);
@@ -2032,7 +2040,7 @@ LRESULT CALLBACK PhHeaderNewWndProc(
                 return TRUE;
             }
 
-            if (GetCursorPos(&point) && ScreenToClient(WindowHandle, &point))
+            if (PhGetCursorPos(&point) && PhScreenToClient(WindowHandle, &point))
             {
                 PhHeaderNewHitTest(context, &point, &flags);
 

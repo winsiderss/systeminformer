@@ -1460,7 +1460,7 @@ BOOLEAN NTAPI PhpEnvironmentTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(context->WindowHandle, WM_COMMAND, ID_ENV_COPY, 0);
                 break;
             case VK_DELETE:
@@ -2027,7 +2027,7 @@ INT_PTR CALLBACK PhpProcessEnvironmentDlgProc(
         {
             if (LOWORD(wParam) == 'K')
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     SetFocus(context->SearchWindowHandle);
                     return TRUE;

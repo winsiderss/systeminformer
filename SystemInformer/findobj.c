@@ -439,7 +439,7 @@ BOOLEAN NTAPI PhpHandleObjectTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(context->WindowHandle, WM_COMMAND, ID_OBJECT_COPY, 0);
                 break;
             case VK_DELETE:
@@ -476,8 +476,15 @@ BOOLEAN NTAPI PhpHandleObjectTreeNewCallback(
             data.DefaultSortOrder = NoSortOrder;
             PhInitializeTreeNewColumnMenuEx(&data, PH_TN_COLUMN_MENU_SHOW_RESET_SORT);
 
-            data.Selection = PhShowEMenu(data.Menu, WindowHandle, PH_EMENU_SHOW_LEFTRIGHT,
-                PH_ALIGN_LEFT | PH_ALIGN_TOP, data.MouseEvent->ScreenLocation.x, data.MouseEvent->ScreenLocation.y);
+            data.Selection = PhShowEMenu(
+                data.Menu, 
+                WindowHandle,
+                PH_EMENU_SHOW_LEFTRIGHT,
+                PH_ALIGN_LEFT | PH_ALIGN_TOP, 
+                data.MouseEvent->ScreenLocation.x, 
+                data.MouseEvent->ScreenLocation.y
+                );
+
             PhHandleTreeNewColumnMenu(&data);
             PhDeleteTreeNewColumnMenu(&data);
         }
@@ -677,7 +684,7 @@ VOID PhpUpdateDropdownThemeMetrics(
     if (oldFont)
         SelectFont(comboDc, oldFont);
 
-    ReleaseDC(Context->TypeWindowHandle, comboDc);
+    PhReleaseDC(Context->TypeWindowHandle, comboDc);
 
     // Add some padding for the vertical scroll bar and margins.
     maxLength += PhGetSystemMetrics(SM_CXVSCROLL, WindowDpi) * 2;
@@ -749,7 +756,7 @@ VOID PhpPopulateObjectTypes(
         if (oldFont)
             SelectFont(comboDc, oldFont);
 
-        ReleaseDC(Context->TypeWindowHandle, comboDc);
+        PhReleaseDC(Context->TypeWindowHandle, comboDc);
 
         maxLength += PhGetSystemMetrics(SM_CXVSCROLL, PhGetWindowDpi(Context->TypeWindowHandle)) * 2;
 

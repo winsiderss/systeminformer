@@ -1982,7 +1982,7 @@ LONG PhSelectComboBoxString(
 
         ComboBox_SetCurSel(WindowHandle, index);
 
-        InvalidateRect(WindowHandle, NULL, FALSE);
+        PhInvalidateRect(WindowHandle, NULL, FALSE);
 
         return index;
     }
@@ -4309,8 +4309,11 @@ VOID PhLayoutManagerLayout(
 
     Manager->LayoutNumber++;
 
-    if (!PhGetClientRect(Manager->RootItem.Handle, &Manager->RootItem.Rect))
+    if (!PhGetClientRect(Manager->RootItem.Handle, &Manager->RootItem.Rect) ||
+        PhRectEmpty(&Manager->RootItem.Rect))
+    {
         return;
+    }
 
     PhGetSizeDpiValue(&Manager->RootItem.Rect, Manager->WindowDpi, FALSE);
 
@@ -4333,7 +4336,7 @@ VOID PhLayoutManagerLayout(
 
         if (FlagOn(item->Anchor, PH_LAYOUT_FORCE_INVALIDATE))
         {
-            InvalidateRect(item->Handle, NULL, FALSE);
+            PhInvalidateRect(item->Handle, NULL, FALSE);
         }
         else if (FlagOn(item->Anchor, PH_LAYOUT_IMMEDIATE_RESIZE))
         {
@@ -5259,10 +5262,12 @@ NTSTATUS PhBuildHwndList(
 
     while (TRUE)
     {
-        if ((SIZE_T)entryCount > SIZE_MAX / sizeof(HWND))
+        SIZE_T allocationSize;
+
+        if (!NT_SUCCESS(RtlSizeTMult(entryCount, sizeof(HWND), &allocationSize)))
             return STATUS_INTEGER_OVERFLOW;
 
-        buffer = (HWND *)PhAllocateZeroSafe((SIZE_T)entryCount * sizeof(HWND));
+        buffer = (HWND *)PhAllocateZeroSafe(allocationSize);
         if (!buffer)
             return STATUS_NO_MEMORY;
 
@@ -5520,7 +5525,7 @@ VOID PhSetGroupBoxText(
     PhSetWindowText(WindowHandle, WindowText);
     SendMessage(WindowHandle, WM_SETREDRAW, TRUE, 0);
 
-    InvalidateRect(WindowHandle, NULL, FALSE);
+    PhInvalidateRect(WindowHandle, NULL, FALSE);
 }
 
 VOID PhSetWindowAlwaysOnTop(
@@ -5573,7 +5578,6 @@ BOOLEAN PhIsWindowOverlapped(
     return FALSE;
 }
 
-_Success_(return)
 NTSTATUS PhSendMessageTimeout(
     _In_ HWND WindowHandle,
     _In_ ULONG WindowMessage,
@@ -6958,10 +6962,16 @@ VOID PhCustomDrawTreeTimeLine(
     }
     else
     {
-        percent = (LONG)(
-            ((ULONG64)createTime.QuadPart * 100 + ((ULONG64)startTime.QuadPart / 2)) /
-            (ULONG64)startTime.QuadPart
+        ULONG64 timelinePercent = 0;
+
+        PhMultiplyDivide128(
+            createTime.QuadPart,
+            100,
+            startTime.QuadPart,
+            (ULONG64)startTime.QuadPart / 2, 
+            &timelinePercent
             );
+        percent = (LONG)timelinePercent;
 
         if (percent < 0) percent = 0;
         else if (percent > 100) percent = 100;
@@ -8790,6 +8800,21 @@ BOOLEAN PhBeginBufferedPaint(
     {
         HPAINTBUFFER paintBuffer;
         HDC paintHdc;
+        BP_PAINTPARAMS paintParams;
+        PBP_PAINTPARAMS paintParamsPointer = NULL;
+
+        if (PaintParams)
+        {
+            memset(&paintParams, 0, sizeof(paintParams));
+            paintParams.cbSize = sizeof(paintParams);
+            paintParams.dwFlags = PaintParams->Flags;
+            paintParams.prcExclude = (RECT*)PaintParams->ExcludeRect;
+
+            if (PaintParams->BlendFunction)
+                paintParams.pBlendFunction = (BLENDFUNCTION*)PaintParams->BlendFunction;
+
+            paintParamsPointer = &paintParams;
+        }
 
         if (!PhBufferedPaintInit())
             return FALSE;
@@ -8798,7 +8823,7 @@ BOOLEAN PhBeginBufferedPaint(
             TargetHdc,
             TargetRect,
             (BP_BUFFERFORMAT)Format,
-            (PBP_PAINTPARAMS)PaintParams,
+            paintParamsPointer,
             &paintHdc
             )))
         {

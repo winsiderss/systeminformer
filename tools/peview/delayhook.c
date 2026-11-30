@@ -222,7 +222,7 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
             if (PhEqualStringZ(windowClassName, L"CHECKLIST_ACLUI", FALSE))
             {
                 RECT rectClient;
-                GetClientRect(WindowHandle, &rectClient);
+                PhGetClientRect(WindowHandle, &rectClient);
                 PhInflateRect(&rectClient, 2, 2);
                 MapWindowRect(WindowHandle, ParentHandle, &rectClient);
                 InvalidateRect(ParentHandle, &rectClient, TRUE);     // fix the annoying white border left by the previous active control
@@ -250,7 +250,7 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
                     BOOLEAN buffered;
                     HDC bufferDc;
 
-                    GetClientRect(WindowHandle, &clientRect);
+                    PhGetClientRect(WindowHandle, &clientRect);
                     buffered = PhBeginBufferedPaint(hdc, &clientRect, PHBF_TOPDOWNDIB, NULL, &bufferedPaint, &bufferDc);
 
                     if (!buffered)
@@ -1282,7 +1282,7 @@ VOID PhRegisterDialogSuperClass(
     UnregisterClass(L"#32770", NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1302,7 +1302,7 @@ VOID PhRegisterMenuSuperClass(
     UnregisterClass(L"#32768", NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1322,7 +1322,7 @@ VOID PhRegisterRebarSuperClass(
     UnregisterClass(REBARCLASSNAME, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1342,7 +1342,7 @@ VOID PhRegisterComboBoxSuperClass(
     UnregisterClass(WC_COMBOBOX, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1362,7 +1362,7 @@ VOID PhRegisterStaticSuperClass(
     UnregisterClass(WC_STATIC, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1382,7 +1382,7 @@ VOID PhRegisterStatusBarSuperClass(
     UnregisterClass(STATUSCLASSNAME, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1402,7 +1402,7 @@ VOID PhRegisterEditSuperClass(
     UnregisterClass(WC_EDIT, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1422,7 +1422,7 @@ VOID PhRegisterHeaderSuperClass(
     UnregisterClass(WC_HEADER, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 

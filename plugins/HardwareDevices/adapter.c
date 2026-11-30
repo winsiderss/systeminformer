@@ -142,7 +142,7 @@ VOID NetworkDevicesUpdate(
         {
             MIB_IF_ROW2 interfaceRow;
 
-            if (NetworkAdapterQueryInterfaceRow(&entry->AdapterId, MibIfEntryNormal, &interfaceRow))
+            if (NT_SUCCESS(NetworkAdapterQueryInterfaceRow(&entry->AdapterId, MibIfEntryNormal, &interfaceRow)))
             {
                 networkInOctets = interfaceRow.InOctets;
                 networkOutOctets = interfaceRow.OutOctets;
@@ -198,13 +198,11 @@ VOID NetworkDevicesUpdate(
 
         if (RunCount != 0 && NetRateIntervalMs != 0)
         {
-            entry->CurrentNetworkSend = entry->NetworkSendDelta.Delta;
-            entry->CurrentNetworkReceive = entry->NetworkReceiveDelta.Delta;
+            entry->CurrentNetworkSend = 0;
+            entry->CurrentNetworkReceive = 0;
 
-            entry->CurrentNetworkSend *= 1000;
-            entry->CurrentNetworkSend /= NetRateIntervalMs;
-            entry->CurrentNetworkReceive *= 1000;
-            entry->CurrentNetworkReceive /= NetRateIntervalMs;
+            PhMultiplyDivide64(entry->NetworkSendDelta.Delta, 1000, NetRateIntervalMs, &entry->CurrentNetworkSend);
+            PhMultiplyDivide64(entry->NetworkReceiveDelta.Delta, 1000, NetRateIntervalMs, &entry->CurrentNetworkReceive);
 
             PhAddItemCircularBuffer_ULONG64(&entry->OutboundBuffer, entry->CurrentNetworkSend);
             PhAddItemCircularBuffer_ULONG64(&entry->InboundBuffer, entry->CurrentNetworkReceive);
@@ -303,7 +301,7 @@ VOID NetworkDeviceUpdateDeviceInfo(
 
             if (PhIsNullOrEmptyString(AdapterEntry->AdapterName))
             {
-                if (NetworkAdapterQueryInterfaceRow(&AdapterEntry->AdapterId, MibIfEntryNormalWithoutStatistics, &interfaceRow))
+                if (NT_SUCCESS(NetworkAdapterQueryInterfaceRow(&AdapterEntry->AdapterId, MibIfEntryNormalWithoutStatistics, &interfaceRow)))
                 {
                     if (PhIsNullOrEmptyString(AdapterEntry->AdapterName) && PhCountStringZ(interfaceRow.Description) > 0)
                     {

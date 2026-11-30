@@ -11,9 +11,11 @@
  */
 
 #include <ph.h>
+#include <ntintsafe.h>
 #include <hexedit.h>
 #include <guisup.h>
 #include <hexeditp.h>
+#include <uxtheme.h>
 
 // Code originally from http://www.codeguru.com/Cpp/controls/editctrl/article.php/c539
 
@@ -31,6 +33,7 @@ RTL_ATOM PhHexEditInitialization(
     wcex.cbWndExtra = sizeof(PVOID);
     wcex.hInstance = NtCurrentImageBase();
     wcex.hCursor = PhLoadCursor(NULL, IDC_ARROW);
+    wcex.hbrBackground = PhGetThemeWindowBackgroundBrush();
     wcex.lpszClassName = PH_HEXEDIT_CLASSNAME;
 
     return RegisterClassEx(&wcex);
@@ -142,14 +145,15 @@ LRESULT CALLBACK PhpHexEditWndProc(
             PAINTSTRUCT paintStruct;
             HDC hdc;
 
-            GetClientRect(hwnd, &clientRect);
+            PhGetClientRect(hwnd, &clientRect);
 
             if (hdc = BeginPaint(hwnd, &paintStruct))
             {
                 PH_BUFFERED_PAINT bufferedPaint;
+                PH_PAINTPARAMS paintParams = { sizeof(PH_PAINTPARAMS), BPPF_NOCLIP };
                 HDC bufferDc;
 
-                if (PhBeginBufferedPaint(hdc, &clientRect, PHBF_TOPDOWNDIB, NULL, &bufferedPaint, &bufferDc))
+                if (PhBeginBufferedPaint(hdc, &clientRect, PHBF_TOPDOWNDIB, &paintParams, &bufferedPaint, &bufferDc))
                 {
                     PhpHexEditOnPaint(hwnd, context, &clientRect, bufferDc);
                     PhEndBufferedPaint(&bufferedPaint, TRUE);
@@ -422,7 +426,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
 
                 // User is dragging.
 
-                GetClientRect(hwnd, &rect);
+                PhGetClientRect(hwnd, &rect);
 
                 if (!PhPtInRect(&rect, &cursorPos))
                 {
@@ -466,7 +470,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
             if (c == '\t')
                 goto DefaultHandler;
 
-            if (GetKeyState(VK_CONTROL) < 0)
+            if (PhGetKeyState(VK_CONTROL))
             {
                 switch (c)
                 {
@@ -545,7 +549,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
     case WM_KEYDOWN:
         {
             ULONG vk = (ULONG)wParam;
-            BOOLEAN shift = GetKeyState(VK_SHIFT) < 0;
+            BOOLEAN shift = PhGetKeyState(VK_SHIFT);
             BOOLEAN oldNoAddressChange = context->NoAddressChange;
             BOOLEAN noScrollIntoView = FALSE;
 
@@ -709,7 +713,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
                     if (!PhpHexEditHasSelected(context))
                         context->SelStart = context->CurrentAddress;
 
-                    if (GetKeyState(VK_CONTROL) < 0)
+                    if (PhGetKeyState(VK_CONTROL))
                     {
                         SendMessage(hwnd, WM_VSCROLL, SB_THUMBTRACK, 0);
                     }
@@ -731,7 +735,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
                     PhpHexEditSetSel(hwnd, context, -1, -1);
                 }
 
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     SendMessage(hwnd, WM_VSCROLL, SB_THUMBTRACK, 0);
                     context->CurrentAddress = 0;
@@ -753,7 +757,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
                     if (!PhpHexEditHasSelected(context))
                         context->SelStart = context->CurrentAddress;
 
-                    if (GetKeyState(VK_CONTROL) < 0)
+                    if (PhGetKeyState(VK_CONTROL))
                     {
                         context->CurrentAddress = context->Length - 1;
                         SendMessage(hwnd, WM_VSCROLL,
@@ -781,7 +785,7 @@ LRESULT CALLBACK PhpHexEditWndProc(
                     PhpHexEditSetSel(hwnd, context, -1, -1);
                 }
 
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     context->CurrentAddress = context->Length - 1;
 
@@ -811,8 +815,8 @@ LRESULT CALLBACK PhpHexEditWndProc(
 
                 break;
             case VK_INSERT:
-                PhpHexEditSelInsert(hwnd, context, context->CurrentAddress,
-                    max(1, context->SelEnd - context->SelStart));
+                PhpHexEditReplaceRange(hwnd, context, context->CurrentAddress, context->CurrentAddress,
+                    NULL, max(1, context->SelEnd - context->SelStart));
                 REDRAW_WINDOW(hwnd);
                 break;
             case VK_DELETE:
@@ -1037,7 +1041,7 @@ VOID PhpHexEditUpdateMetrics(
         freeHdc = TRUE;
     }
 
-    GetClientRect(hwnd, &clientRect);
+    PhGetClientRect(hwnd, &clientRect);
 
     if (UpdateLineHeight)
     {
@@ -1409,7 +1413,7 @@ VOID PhpHexEditRepositionCaret(
     Context->EditPosition.x = x;
     Context->EditPosition.y = y * Context->LineHeight;
 
-    GetClientRect(hwnd, &rect);
+    PhGetClientRect(hwnd, &rect);
 
     if (PhPtInRect(&rect, &Context->EditPosition))
     {

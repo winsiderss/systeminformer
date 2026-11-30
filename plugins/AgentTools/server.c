@@ -155,7 +155,7 @@ NTSTATUS AtpCreatePipeSecurityDescriptor(
     labelAce->Header.AceFlags = 0;
     labelAce->Header.AceSize = (USHORT)labelAceLength;
     labelAce->Mask = SYSTEM_MANDATORY_LABEL_NO_WRITE_UP;
-    memcpy(&labelAce->SidStart, labelSid, PhLengthSid(labelSid));
+    RtlCopyMemory(&labelAce->SidStart, labelSid, PhLengthSid(labelSid));
 
     if (!NT_SUCCESS(status = PhCreateAcl(sacl, saclLength, ACL_REVISION)))
         goto CleanupExit;
@@ -773,7 +773,7 @@ BOOLEAN AtpHandshake(
         return FALSE;
     }
 
-    memcpy(&hello, payload, sizeof(SIMCP_HELLO));
+    RtlCopyMemory(&hello, payload, sizeof(SIMCP_HELLO));
     PhFree(payload);
 
     helloStatus = AtpAuthenticateClient(Connection, &hello);

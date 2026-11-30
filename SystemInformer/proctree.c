@@ -863,9 +863,9 @@ VOID PhTickProcessNodes(
         // the client area then our InvalidateRect is a noop and we avoid the visual tearing. (dmex)
 
         if (viewParts.ScrollTickCount > 2000)
-            InvalidateRect(ProcessTreeListHandle, &rect, FALSE);
+            PhInvalidateRect(ProcessTreeListHandle, &rect, FALSE);
         else
-            InvalidateRect(ProcessTreeListHandle, NULL, FALSE);
+            PhInvalidateRect(ProcessTreeListHandle, NULL, FALSE);
     }
 
     if (ProcessTreeListHandle)
@@ -3525,8 +3525,8 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoReadDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoWriteDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoOtherDelta.Delta), &number);
-                        number *= 1000;
-                        number /= PhProcessProviderElapsedMilliseconds;
+                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
+                            number = 0;
                     }
 
                     if (number != 0)
@@ -3771,8 +3771,8 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     {
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoReadDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoOtherDelta.Delta), &number);
-                        number *= 1000;
-                        number /= PhProcessProviderElapsedMilliseconds;
+                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
+                            number = 0;
                     }
 
                     if (number != 0)
@@ -3793,8 +3793,8 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     if (processItem->IoReadDelta.Delta != processItem->IoReadDelta.Value)
                     {
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoWriteDelta.Delta), &number);
-                        number *= 1000;
-                        number /= PhProcessProviderElapsedMilliseconds;
+                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
+                            number = 0;
                     }
 
                     if (number != 0)
@@ -5448,17 +5448,17 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_PROCESS_COPY, 0);
                 break;
             case VK_DELETE:
-                if (GetKeyState(VK_SHIFT) >= 0)
+                if (!PhGetKeyState(VK_SHIFT))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_PROCESS_TERMINATE, 0);
                 else
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_PROCESS_TERMINATETREE, 0);
                 break;
             case VK_RETURN:
-                if (GetKeyState(VK_CONTROL) >= 0)
+                if (!PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_PROCESS_PROPERTIES, 0);
                 else
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_PROCESS_OPENFILELOCATION, 0);
@@ -5800,8 +5800,8 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     if (number == 0)
                         break;
 
-                    number *= 1000;
-                    number /= PhProcessProviderElapsedMilliseconds;
+                    if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
+                        number = 0;
                     PhInitFormatSize(&format[0], number);
                     PhInitFormatS(&format[1], L"/s");
 
@@ -5929,7 +5929,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
             PPH_TREENEW_MOUSE_EVENT mouseEvent = Parameter1;
             node = (PPH_PROCESS_NODE)mouseEvent->Node;
 
-            if (GetKeyState(VK_CONTROL) >= 0)
+            if (!PhGetKeyState(VK_CONTROL))
             {
                 PhDeselectAllProcessNodes();
             }
@@ -6361,7 +6361,7 @@ VOID PhInvalidateAllProcessNodes(
         node->IoGraphBuffers.Valid = FALSE;
     }
 
-    InvalidateRect(ProcessTreeListHandle, NULL, FALSE);
+    PhInvalidateRect(ProcessTreeListHandle, NULL, FALSE);
 }
 
 BOOLEAN PhSelectAndEnsureVisibleProcessNode(

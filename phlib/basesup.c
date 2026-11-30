@@ -2825,6 +2825,14 @@ VOID PhpResizeHashtable(
 
     for (i = 0; i < Hashtable->NextEntry; i++)
     {
+        if (i + 4 < Hashtable->NextEntry)
+        {
+            PPH_HASHTABLE_ENTRY lookahead = PTR_ADD_OFFSET(entry, 4 * entryStride);
+
+            if (lookahead->HashCode != ULONG_MAX)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, &Hashtable->Buckets[PhpIndexFromHash(Hashtable, lookahead->HashCode)]);
+        }
+
         if (entry->HashCode != ULONG_MAX)
         {
             ULONG index = PhpIndexFromHash(Hashtable, entry->HashCode);
@@ -2859,6 +2867,9 @@ FORCEINLINE PVOID PhpAddEntryHashtable(
         for (i = Hashtable->Buckets[index]; i != ULONG_MAX; i = entry->Next)
         {
             entry = PH_HASHTABLE_GET_ENTRY(Hashtable, i);
+
+            if (entry->Next != ULONG_MAX)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, PH_HASHTABLE_GET_ENTRY(Hashtable, entry->Next));
 
             if (entry->HashCode == hashCode && Hashtable->EqualFunction(&entry->Body, Entry))
             {
@@ -3033,6 +3044,9 @@ PVOID PhFindEntryHashtable(
     {
         entry = PH_HASHTABLE_GET_ENTRY(Hashtable, i);
 
+        if (entry->Next != ULONG_MAX)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, PH_HASHTABLE_GET_ENTRY(Hashtable, entry->Next));
+
         if (entry->HashCode == hashCode && Hashtable->EqualFunction(&entry->Body, Entry))
         {
             return &entry->Body;
@@ -3069,6 +3083,9 @@ BOOLEAN PhRemoveEntryHashtable(
     for (i = Hashtable->Buckets[index]; i != ULONG_MAX; i = entry->Next)
     {
         entry = PH_HASHTABLE_GET_ENTRY(Hashtable, i);
+
+        if (entry->Next != ULONG_MAX)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, PH_HASHTABLE_GET_ENTRY(Hashtable, entry->Next));
 
         if (entry->HashCode == hashCode && Hashtable->EqualFunction(&entry->Body, Entry))
         {
@@ -3300,7 +3317,12 @@ PVOID PhAllocateFromFreeList(
     }
     else
     {
-        entry = PhAllocate(UFIELD_OFFSET(PH_FREE_LIST_ENTRY, Body) + FreeList->Size);
+        SIZE_T allocationSize;
+
+        if (!NT_SUCCESS(RtlSizeTAdd(UFIELD_OFFSET(PH_FREE_LIST_ENTRY, Body), FreeList->Size, &allocationSize)))
+            PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
+        entry = PhAllocate(allocationSize);
     }
 
     return &entry->Body;

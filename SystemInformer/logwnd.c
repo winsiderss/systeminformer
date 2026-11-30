@@ -57,7 +57,10 @@ VOID PhShowLogDialog(
     }
 
     if (IsMinimized(PhLogWindowHandle))
+    {
         ShowWindow(PhLogWindowHandle, SW_RESTORE);
+        PhUpdateWindow(PhLogWindowHandle);
+    }
     else
         SetForegroundWindow(PhLogWindowHandle);
 }

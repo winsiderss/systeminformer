@@ -32,7 +32,7 @@ typedef struct _PV_RUNTIME_DEBUG_CONTEXT
     PPV_PROPPAGECONTEXT PropSheetContext;
 } PV_RUNTIME_DEBUG_CONTEXT, *PPV_RUNTIME_DEBUG_CONTEXT;
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 typedef struct _CLR_NATIVEAOT_RTR_SECTION
 {
     ULONG Type;
@@ -52,7 +52,7 @@ typedef struct _CLR_NATIVEAOT_RTR_HEADER
     UCHAR EntryType;
     CLR_NATIVEAOT_RTR_SECTION Sections[1];
 } CLR_NATIVEAOT_RTR_HEADER, *PCLR_NATIVEAOT_RTR_HEADER;
-#pragma pack(pop)
+#include <poppack.h>
 
 static LONG PvpRuntimeDebugCurrentGroup;
 

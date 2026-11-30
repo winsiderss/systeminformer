@@ -56,8 +56,8 @@ BOOLEAN WeIsPropertyAtom(
     )
 {
     SIZE_T length;
-    PWSTR endPtr;
-    ULONG value;
+    PH_STRINGREF digits;
+    LONG64 value;
 
     if (!PropertyNameOrAtom)
         return FALSE;
@@ -83,9 +83,25 @@ BOOLEAN WeIsPropertyAtom(
     if (length <= 1 || length > 7) // # + up to 5 digits + null
         return FALSE;
 
-    value = wcstoul(PropertyNameOrAtom + 1, &endPtr, 10);
-    
-    if (*endPtr != UNICODE_NULL || value > USHORT_MAX)
+    digits.Buffer = (PWSTR)(PropertyNameOrAtom + 1);
+    digits.Length = (length - 1) * sizeof(WCHAR);
+
+    while (digits.Length && PhIsWhiteSpaceUnicodeChar(digits.Buffer[0]))
+        PhSkipStringRef(&digits, sizeof(WCHAR));
+
+    SIZE_T digitStart = digits.Length && (digits.Buffer[0] == L'-' || digits.Buffer[0] == L'+');
+    SIZE_T digitCount = digits.Length / sizeof(WCHAR);
+
+    if (digitStart == digitCount)
+        return FALSE;
+
+    for (SIZE_T i = digitStart; i < digitCount; i++)
+    {
+        if (digits.Buffer[i] < L'0' || digits.Buffer[i] > L'9')
+            return FALSE;
+    }
+
+    if (!PhStringToInteger64(&digits, 10, &value) || value < 0 || value > USHORT_MAX)
         return FALSE;
 
     if (AtomValue)
@@ -230,7 +246,7 @@ HANDLE WeRemoveWindowProperty(
     
     // RemoveProp returns the property value or NULL on error
     // We need to check GetLastError to distinguish between "not found" and "error"
-    if (!result && GetLastError() != ERROR_SUCCESS)
+    if (!result && PhGetLastError() != ERROR_SUCCESS)
     {
         // Actual error occurred
         return NULL;
@@ -283,7 +299,7 @@ NTSTATUS WeGetWindowPropertyInfo(
     // Get the property value
     value = GetProp(WindowHandle, propertyName);
     
-    if (!value && GetLastError() != ERROR_SUCCESS)
+    if (!value && PhGetLastError() != ERROR_SUCCESS)
         return PhGetLastWin32ErrorAsNtStatus();
 
     // Return the results
@@ -409,7 +425,7 @@ NTSTATUS WeGetUxthemeProperty(
     // Get the property value
     value = GetProp(WindowHandle, MAKEINTRESOURCEW(Atom));
     
-    if (!value && GetLastError() != ERROR_SUCCESS)
+    if (!value && PhGetLastError() != ERROR_SUCCESS)
         return PhGetLastWin32ErrorAsNtStatus();
 
     // Return object type if requested

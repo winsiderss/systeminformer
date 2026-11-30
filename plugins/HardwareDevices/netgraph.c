@@ -81,7 +81,7 @@ BOOLEAN NetworkDeviceGraphMessageCallback(
      {
          MIB_IF_ROW2 interfaceRow;
  
-         if (NetworkAdapterQueryInterfaceRow(&Context->AdapterEntry->AdapterId, MibIfEntryNormal, &interfaceRow))
+         if (NT_SUCCESS(NetworkAdapterQueryInterfaceRow(&Context->AdapterEntry->AdapterId, MibIfEntryNormal, &interfaceRow)))
          {
              mediaState = interfaceRow.MediaConnectState;
              linkSpeedValue = interfaceRow.TransmitLinkSpeed;
@@ -687,6 +687,7 @@ INT_PTR CALLBACK NetworkDeviceDialogProc(
 
             context->PanelWindowHandle = PhCreateDialog(PluginInstance->DllBase, MAKEINTRESOURCE(IDD_NETADAPTER_PANEL), WindowHandle, NetworkDevicePanelDialogProc, context);
             ShowWindow(context->PanelWindowHandle, SW_SHOW);
+            PhUpdateWindow(context->PanelWindowHandle);
             PhAddLayoutItemExLogical(&context->LayoutManager, context->PanelWindowHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM, &panelItem->Margin);
 
             NetworkDeviceInitializeDialogDpi(context);

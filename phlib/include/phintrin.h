@@ -345,6 +345,8 @@ PhPopulationCount32(
 {
 #ifdef _ARM64_
     return _CountOneBits(Value);
+#elif defined(__clang__)
+    return (ULONG)__builtin_popcount(Value);
 #else
     return (ULONG)_mm_popcnt_u32(Value);
 #endif
@@ -372,6 +374,8 @@ PhPopulationCount64(
 {
 #ifdef _ARM64_
     return _CountOneBits64(Value);
+#elif defined(__clang__)
+    return (ULONG64)__builtin_popcountll(Value);
 #else
     return (ULONG64)_mm_popcnt_u64(Value);
 #endif
@@ -575,6 +579,8 @@ PhZeroUpper(
 {
 #ifdef _ARM64_
     // No-op on ARM64
+#elif defined(__clang__)
+    // Clang inserts vzeroupper itself when leaving AVX code.
 #else
     _mm256_zeroupper();
 #endif
@@ -1409,12 +1415,9 @@ PhOrINT128(
  * Byte-shuffle a 128-bit vector using per-byte indices (pshufb / tbl).
  *
  * \param[in] Value Source bytes to gather from.
- * \param[in] Indices Per-byte source index (0..15) for each output byte.
- * \return A vector whose byte i is Value[Indices[i] & 0x0f].
- * \remarks On x86 (_mm_shuffle_epi8) an index with the high bit set zeroes the
- * output byte; on ARM64 (vqtbl1q_u8) an index >= 16 zeroes the output byte.
- * These differ for out-of-range indices, so callers must keep indices in 0..15
- * for portable behaviour (every current caller masks to a nibble first).
+ * \param[in] Indices Per-byte source index in the low four bits.
+ * \return A vector whose byte i is Value[Indices[i] & 0x0f], or zero when
+ * the high bit of Indices[i] is set.
  */
 FORCEINLINE
 PH_INT128
@@ -1424,9 +1427,42 @@ PhShuffleINT128by8(
     )
 {
 #ifdef _ARM64_
-    return vreinterpretq_s64_u8(vqtbl1q_u8(vreinterpretq_u8_s64(Value), vreinterpretq_u8_s64(Indices)));
+    uint8x16_t indices = vandq_u8(vreinterpretq_u8_s64(Indices), vdupq_n_u8(0x8f));
+    return vreinterpretq_s64_u8(vqtbl1q_u8(vreinterpretq_u8_s64(Value), indices));
 #else
     return _mm_shuffle_epi8(Value, Indices);
+#endif
+}
+
+/**
+ * Multiply unsigned bytes from Left by signed bytes from Right and add
+ * adjacent products with signed 16-bit saturation.
+ */
+FORCEINLINE
+PH_INT128
+PhMultiplyAddSaturateUINT128by8(
+    _In_ PH_INT128 Left,
+    _In_ PH_INT128 Right
+    )
+{
+#ifdef _ARM64_
+    uint8x16_t leftBytes = vreinterpretq_u8_s64(Left);
+    int8x16_t rightBytes = vreinterpretq_s8_s64(Right);
+    int16x8_t lowProducts = vmulq_s16(
+        vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(leftBytes))),
+        vmovl_s8(vget_low_s8(rightBytes))
+        );
+    int16x8_t highProducts = vmulq_s16(
+        vreinterpretq_s16_u16(vmovl_u8(vget_high_u8(leftBytes))),
+        vmovl_s8(vget_high_s8(rightBytes))
+        );
+
+    return vreinterpretq_s64_s16(vcombine_s16(
+        vqmovn_s32(vpaddlq_s16(lowProducts)),
+        vqmovn_s32(vpaddlq_s16(highProducts))
+        ));
+#else
+    return _mm_maddubs_epi16(Left, Right);
 #endif
 }
 
@@ -1545,7 +1581,8 @@ PhSumBytesINT128(
  * Convert 128-bit float vector to unsigned 32-bit integers per lane.
  *
  * \param[in] A Float vector to convert.
- * \return A PH_INT128 containing converted unsigned 32-bit integers.
+ * \return A PH_INT128 containing values rounded in the current rounding mode.
+ * NaN and rounded values outside the unsigned 32-bit range yield UINT32_MAX.
  */
 FORCEINLINE
 PH_INT128
@@ -1554,10 +1591,35 @@ PhConvertFLOAT128ToUINT128(
     )
 {
 #ifdef _ARM64_
-    // Round to nearest even like _mm_cvtps_epu32 (vcvtq_u32_f32 truncates).
-    return vreinterpretq_s64_u32(vcvtnq_u32_f32(A));
+    float32x4_t rounded = vrndiq_f32(A);
+    uint32x4_t valid = vandq_u32(
+        vcgeq_f32(rounded, vdupq_n_f32(0.0f)),
+        vcltq_f32(rounded, vdupq_n_f32(0x1.0p32f))
+        );
+    return vreinterpretq_s64_u32(vorrq_u32(vcvtq_u32_f32(rounded), vmvnq_u32(valid)));
 #else
-    return _mm_cvtps_epu32(A); // _mm_cvtps_epi32
+    return _mm_cvtps_epu32(A);
+#endif
+}
+
+/**
+ * Convert 128-bit float vector to unsigned 32-bit integers, truncating toward zero
+ * like a C cast (for values in range).
+ *
+ * \param[in] A Float vector to convert.
+ * \return A PH_INT128 containing the truncated unsigned integers.
+ * \remarks x86 requires AVX-512F and AVX-512VL.
+ */
+FORCEINLINE
+PH_INT128
+PhConvertFLOAT128ToUINT128Truncate(
+    _In_ PH_FLOAT128 A
+    )
+{
+#ifdef _ARM64_
+    return vreinterpretq_s64_u32(vcvtq_u32_f32(A));
+#else
+    return _mm_cvttps_epu32(A);
 #endif
 }
 
