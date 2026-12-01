@@ -2644,7 +2644,7 @@ NtWow64QueryInformationProcess64(
  * \param ProcessInformationLength The size of the buffer pointed to by the ProcessInformation parameter.
  * \return NTSTATUS Successful or errant status.
  * \remarks The class determines the input contract and effects. ProcessPriorityBoost takes exactly 4 bytes :
- * nonzero disables dynamic priority boosting, rather than enabling it. Other selectors have separate
+ * nonzero disables dynamic priority boosting, rather than enabling it. Other Infoclass have separate
  * security, mitigation, accounting, and lifecycle requirements.
  */
 _Kernel_entry_
@@ -2707,7 +2707,8 @@ NtGetNextProcess(
  * \param Flags Flags that modify the behavior of the function. Unused and should be zero.
  * \param NewThreadHandle A pointer to a variable that receives the handle to the next thread.
  * \return NTSTATUS Successful or errant status.
- * \remarks Enumerates threads belonging to ProcessHandle, which requires PROCESS_QUERY_INFORMATION (0x400). A non-NULL ThreadHandle is a cursor and must belong to that process. Flags must be 0. Each
+ * \remarks Enumerates threads belonging to ProcessHandle, which requires PROCESS_QUERY_INFORMATION (0x400).
+ * A non-NULL ThreadHandle is a cursor and must belong to that process. Flags must be 0. Each
  * successful output is a separately owned handle with DesiredAccess; closing it is independent of closing the
  * cursor and process handles.
  */
@@ -2773,7 +2774,7 @@ NtCreateProcessStateChange(
  * \param Reserved Reserved for future use.
  * \return NTSTATUS Successful or errant status.
  * \remarks The state-change object and ProcessHandle must refer to the same process. State-change access is 0x1;
- * suspend/resume transitions require PROCESS_SUSPEND_RESUME (0x800). The selectors are 0 (suspend) and 1 (resume),
+ * suspend/resume transitions require PROCESS_SUSPEND_RESUME (0x800). The Infoclass are 0 (suspend) and 1 (resume),
  * ExtendedInformation must be NULL, its length 0, and Reserved 0. Resume without an outstanding freeze owned 
  * by this state object returns STATUS_INVALID_PARAMETER.
  */
@@ -3101,7 +3102,7 @@ NtQueryInformationThread(
  * \return NTSTATUS Successful or errant status.
  * \remarks Each selector has independent size/access and effect. ThreadPriorityBoost uses exactly 4 bytes, with nonzero
  * disabling dynamic boosts. ThreadNameInformation captures a counted Unicode name; it is not a pointer to a
- * raw NUL-terminated string. Security, context, TLS and lifecycle selectors must not be inferred from the
+ * raw NUL-terminated string. Security, context, TLS and lifecycle Infoclass must not be inferred from the
  * name/boost cases.
  */
 _Kernel_entry_
@@ -3968,7 +3969,7 @@ typedef union _PS_PROCESS_CREATION_SVE_VECTOR_LENGTH
 
 // private
 /**
- * Indices into the process mitigation option map, not PROCESS_MITIGATION_POLICY selectors.
+ * Indices into the process mitigation option map, not PROCESS_MITIGATION_POLICY Infoclass.
  * Values 34-39 retain their kernel-defined indices. Preserving
  * the retired XFG slot prevents CET, redirection, core-sharing and FSCTL options
  * from addressing the wrong policy bits.
@@ -4598,7 +4599,8 @@ NtTerminateJobObject(
  * \param ProcessHandle A handle to the process to be checked.
  * \param JobHandle An optional handle to the job object. If this parameter is NULL, the function checks if the process is associated with any job object.
  * \return NTSTATUS Successful or errant status.
- * \remarks This function can be used to determine if a process is running within a job object, which can be useful for managing process resources and constraints.
+ * \remarks This function can be used to determine if a process is running within a job object, which can be useful for
+ * managing process resources and constraints.
  * \remarks Returns STATUS_PROCESS_IN_JOB (0x124) or STATUS_PROCESS_NOT_IN_JOB (0x123), both successful NTSTATUS values.
  * NT_SUCCESS alone cannot distinguish membership. A non-NULL job handle requires JOB_OBJECT_QUERY (0x4); NULL
  * asks about association with any job. Explicit job membership also accounts for the parent-job
@@ -4622,7 +4624,8 @@ NtIsProcessInJob(
  * \param JobObjectInformationLength The size of the buffer pointed to by the JobObjectInformation parameter.
  * \param ReturnLength An optional pointer to a variable that receives the size of the data returned.
  * \return NTSTATUS Successful or errant status.
- * \remarks This function can be used to query various types of information about a job object, such as accounting information, limit information, and process ID list.
+ * \remarks This function can be used to query various types of information about a job object, such as accounting
+ * information, limit information, and process ID list.
  * \remarks The information class controls size, alignment and native/WoW64 conversion.
  * JobObjectBasicAccountingInformation is a 48-byte record; JobObjectExtendedLimitInformation contains
  * pointer-sized members and therefore differs by architecture. NULL JobHandle has current-job semantics for
@@ -4649,7 +4652,8 @@ NtQueryInformationJobObject(
  * \param JobObjectInformation A pointer to a buffer that contains the job object information.
  * \param JobObjectInformationLength The size of the buffer pointed to by the JobObjectInformation parameter.
  * \return NTSTATUS Successful or errant status.
- * \remarks This function can be used to set various types of information for a job object, such as limit information, UI restrictions, and security limit information.
+ * \remarks This function can be used to set various types of information for a job object, such as limit information,
+ * UI restrictions, and security limit information.
  * \remarks Changes limits or associations on the selected job, not on an arbitrary single process. Ordinary limit
  * updates require JOB_OBJECT_SET_ATTRIBUTES (0x2); class-specific rights and constraints can add requirements.
  * JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE makes closing the last job handle terminate associated processes, so
@@ -4734,7 +4738,7 @@ typedef enum _MEMORY_RESERVE_TYPE
  * \param[in, optional] ObjectAttributes Optional name and object attributes. NULL
  * creates an unnamed reserve; it is a supported input on native x64 and WoW64.
  * \param[in] Type MemoryReserveUserApc (0) or MemoryReserveIoCompletion (1).
- * Other selectors return STATUS_INVALID_PARAMETER.
+ * Other Infoclass return STATUS_INVALID_PARAMETER.
  * \return NTSTATUS describing allocation, not an APC or completion's eventual status.
  * \remarks A completion reserve can be in use for only one outstanding packet.
  * Removing that packet releases the in-use state for reuse. It is not a raw buffer
