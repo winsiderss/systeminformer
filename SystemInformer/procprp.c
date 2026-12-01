@@ -1844,7 +1844,8 @@ static BOOLEAN NTAPI PhpProcessPropertiesNewPreTranslate(
     {
     case VK_F5:
         SystemInformer_Refresh();
-        return TRUE;
+        // Not consumed: pages such as Memory refresh their own list on F5.
+        return FALSE;
     case VK_F6:
     case VK_PAUSE:
         SystemInformer_SetUpdateAutomatically(!SystemInformer_GetUpdateAutomatically());
