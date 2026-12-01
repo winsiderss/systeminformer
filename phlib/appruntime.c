@@ -586,6 +586,7 @@ static HRESULT PhQueryProcessSystemIdentification(
     _Out_ PPH_STRING* SystemIdForUser
     )
 {
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
     HRESULT status;
     __x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationStatics* systemIdStatics = NULL;
     __x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationInfo* systemIdPublisher;
@@ -606,6 +607,22 @@ static HRESULT PhQueryProcessSystemIdentification(
 
     if (FAILED(status))
         return status;
+
+    // The class keeps process-wide state in a named object keyed by
+    // GetCurrentProcessId and maps it on first use. Query once as ourselves,
+    // otherwise the redirected import maps the state of the target process.
+    if (PhBeginInitOnce(&initOnce))
+    {
+        if (HR_SUCCESS(__x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationStatics_GetSystemIdForPublisher(
+            systemIdStatics,
+            &systemIdPublisher
+            )))
+        {
+            __x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationInfo_Release(systemIdPublisher);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
 
     if (NT_SUCCESS(PhOpenProcessToken(
         Context->ProcessHandle,
