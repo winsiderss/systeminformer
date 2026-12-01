@@ -12919,10 +12919,15 @@ NTSTATUS PhUpdateProcThreadAttribute(
 
     return STATUS_SUCCESS;
 #else
+    ULONG64 presentFlag;
+
     if (AttributeList->LastAttribute >= AttributeList->AttributeCount)
         return STATUS_NO_MEMORY;
 
-    AttributeList->PresentFlags |= (1 << (AttributeNumber & PROC_THREAD_ATTRIBUTE_NUMBER));
+    // The system keeps the flags of attribute 32 and up in the spare field.
+    presentFlag = 1ULL << (AttributeNumber & PROC_THREAD_ATTRIBUTE_NUMBER);
+    AttributeList->PresentFlags |= (ULONG)presentFlag;
+    AttributeList->SpareUlong0 |= (ULONG)(presentFlag >> 32);
     AttributeList->Attributes[AttributeList->LastAttribute].Attribute = AttributeNumber;
     AttributeList->Attributes[AttributeList->LastAttribute].Size = BufferLength;
     AttributeList->Attributes[AttributeList->LastAttribute].Value = (ULONG_PTR)Buffer;
