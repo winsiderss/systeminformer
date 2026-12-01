@@ -133,7 +133,7 @@ typedef enum _PLUGPLAY_CONTROL_CLASS
 // MaximumLength is not used by these handlers. Device interface names use
 // the separate limit documented with PLUGPLAY_CONTROL_DEVICE_INTERFACE_ENABLED.
 
-// rev: selectors for PlugPlayControlProperty, not DEVICE_REGISTRY_PROPERTY or CM_DRP_*.
+// rev: Infoclass for PlugPlayControlProperty, not DEVICE_REGISTRY_PROPERTY or CM_DRP_*.
 // Values 0, 9 and 12 are not accepted by the handler.
 typedef enum _PLUGPLAY_CONTROL_PROPERTY_TYPE
 {
