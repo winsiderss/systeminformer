@@ -693,6 +693,38 @@ NTSTATUS PhGetTokenIsAppContainer(
 }
 
 /**
+ * Gets whether the token has tamper protection.
+ *
+ * \param TokenHandle A handle to a token. The handle must have TOKEN_QUERY access.
+ * \param IsTamperProtected Receives TRUE if the token has tamper protection.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhGetTokenIsTamperProtected(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsTamperProtected
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+    TOKEN_TAMPER_PROTECTION_INFORMATION tamperProtection;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenHasTamperProtection,
+        &tamperProtection,
+        sizeof(TOKEN_TAMPER_PROTECTION_INFORMATION),
+        &returnLength
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    *IsTamperProtected = !!tamperProtection.HasTamperProtection;
+
+    return status;
+}
+
+/**
  * Gets a value that includes the app container number for the token.
  *
  * \param TokenHandle A handle to a token. The handle must have TOKEN_QUERY access.
@@ -991,6 +1023,68 @@ NTSTATUS PhGetTokenAppContainerSid(
 }
 
 /**
+ * Gets the app identity SID of a tamper protected token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param AppIdentitySid Receives the PH_TOKEN_APPCONTAINER structure.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenAppIdentitySid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppIdentitySid
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenAppIdentitySid,
+        AppIdentitySid,
+        sizeof(PH_TOKEN_APPCONTAINER),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status) && !AppIdentitySid->AppContainer.Sid)
+    {
+        status = STATUS_NOT_FOUND;
+    }
+
+    return status;
+}
+
+/**
+ * Gets the app instance SID of a tamper protected token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param AppInstanceSid Receives the PH_TOKEN_APPCONTAINER structure.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenAppInstanceSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppInstanceSid
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenAppInstanceSid,
+        AppInstanceSid,
+        sizeof(PH_TOKEN_APPCONTAINER),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status) && !AppInstanceSid->AppContainer.Sid)
+    {
+        status = STATUS_NOT_FOUND;
+    }
+
+    return status;
+}
+
+/**
  * Gets a copy of a token's AppContainer SID.
  *
  * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
@@ -1220,7 +1314,7 @@ BOOLEAN PhGetTokenIsFullTrustPackage(
 
 /**
  * Determines whether a token is a process user service (SCM user service) by checking the WIN://SCMUserService attribute.
- * 
+ *
  * \param TokenHandle A handle to a token.
  * \param IsStronglyNamed Receives TRUE if the attribute exists.
  * \return NTSTATUS Successful or errant status.

@@ -1489,6 +1489,7 @@ VOID PhpFillProcessItem(
             TOKEN_ELEVATION_TYPE elevationType;
             BOOLEAN isElevated;
             BOOLEAN tokenIsUIAccessEnabled;
+            BOOLEAN tokenIsTamperProtected;
             PH_INTEGRITY_LEVEL integrityLevel;
             PPH_STRINGREF integrityString;
             PPH_STRING packageFullName;
@@ -1522,6 +1523,13 @@ VOID PhpFillProcessItem(
             if (NT_SUCCESS(PhGetTokenUIAccess(tokenHandle, &tokenIsUIAccessEnabled)))
             {
                 ProcessItem->IsUIAccessEnabled = !!tokenIsUIAccessEnabled;
+            }
+
+            // Tamper protection
+            if (WindowsVersion >= WINDOWS_11_24H2 &&
+                NT_SUCCESS(PhGetTokenIsTamperProtected(tokenHandle, &tokenIsTamperProtected)))
+            {
+                ProcessItem->IsTamperProtected = !!tokenIsTamperProtected;
             }
 
             // Package name

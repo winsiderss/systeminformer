@@ -1547,6 +1547,14 @@ PhGetTokenIsAppContainer(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhGetTokenIsTamperProtected(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsTamperProtected
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhGetTokenAppContainerNumber(
     _In_ HANDLE TokenHandle,
     _Out_ PULONG AppContainerNumber
@@ -1671,6 +1679,22 @@ NTAPI
 PhGetTokenAppContainerSid(
     _In_ HANDLE TokenHandle,
     _Out_ PPH_TOKEN_APPCONTAINER AppContainerSid
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenAppIdentitySid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppIdentitySid
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenAppInstanceSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppInstanceSid
     );
 
 PHLIBAPI

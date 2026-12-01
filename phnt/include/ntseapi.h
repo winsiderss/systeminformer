@@ -118,9 +118,9 @@ typedef enum _TOKEN_INFORMATION_CLASS
     TokenIsSandboxed,                     // q: TOKEN_SANDBOXED_INFORMATION // since 19H1
     TokenIsAppSilo,                       // q: TOKEN_APP_SILO_INFORMATION // since WIN11 22H2 // previously TokenOriginatingProcessTrustLevel // q: TOKEN_PROCESS_TRUST_LEVEL
     TokenLoggingInformation,              // q: TOKEN_LOGGING_INFORMATION // since 24H2
-    TokenLearningMode,                    // q: TOKEN_LEARNING_MODE // since 25H2
+    TokenLearningMode,                    // q: TOKEN_LEARNING_MODE // 50; since 25H2
     TokenIsSystemManagedAdmin,            // q: TOKEN_SYSTEM_MANAGED_ADMIN_INFORMATION
-    TokenIsInstaller,                     // s: TOKEN_INSTALLER_INFORMATION (exactly 4 bytes; feature-gated); query not dispatched 
+    TokenIsInstaller,                     // s: TOKEN_INSTALLER_INFORMATION (exactly 4 bytes; feature-gated); query not dispatched
     TokenHasTamperProtection,             // q: TOKEN_TAMPER_PROTECTION_INFORMATION
     TokenAppIdentitySid,                  // q: TOKEN_APPCONTAINER_INFORMATION
     TokenAppInstanceSid,                  // q: TOKEN_APPCONTAINER_INFORMATION
@@ -328,6 +328,13 @@ typedef struct _TOKEN_LOGGING_INFORMATION
     ULONG GroupsLength;
     PSID_AND_ATTRIBUTES Groups;
 } TOKEN_LOGGING_INFORMATION, *PTOKEN_LOGGING_INFORMATION;
+
+#else // (PHNT_MODE == PHNT_MODE_KERNEL)
+
+// The SDK TOKEN_INFORMATION_CLASS ends at TokenIsInstaller.
+#define TokenHasTamperProtection ((TOKEN_INFORMATION_CLASS)53) // q: TOKEN_TAMPER_PROTECTION_INFORMATION
+#define TokenAppIdentitySid ((TOKEN_INFORMATION_CLASS)54) // q: TOKEN_APPCONTAINER_INFORMATION
+#define TokenAppInstanceSid ((TOKEN_INFORMATION_CLASS)55) // q: TOKEN_APPCONTAINER_INFORMATION
 
 #endif // (PHNT_MODE == PHNT_MODE_KERNEL)
 

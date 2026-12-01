@@ -211,7 +211,8 @@ static_assert(RTL_NUMBER_OF(PhProtectedSignerStrings) == PsProtectedSignerMax, "
 
 PPH_STRING PhGetProcessProtectionString(
     _In_ PS_PROTECTION Protection,
-    _In_ BOOLEAN IsSecureProcess
+    _In_ BOOLEAN IsSecureProcess,
+    _In_ BOOLEAN IsTamperProtected
     )
 {
     if (Protection.Level)
@@ -272,6 +273,7 @@ PPH_STRING PhGetProcessProtectionString(
     else
     {
         static PPH_STRING PhpProtectionSecureIUMString = NULL;
+        static PPH_STRING PhpProtectionAntiTamperString = NULL;
 
         if (!PhpProtectionSecureIUMString)
             PhpProtectionSecureIUMString = PhCreateString(L"Secure (IUM)");
@@ -279,6 +281,14 @@ PPH_STRING PhGetProcessProtectionString(
         if (IsSecureProcess)
         {
             return PhReferenceObject(PhpProtectionSecureIUMString);
+        }
+
+        if (!PhpProtectionAntiTamperString)
+            PhpProtectionAntiTamperString = PhCreateString(L"Anti-tamper");
+
+        if (IsTamperProtected)
+        {
+            return PhReferenceObject(PhpProtectionAntiTamperString);
         }
     }
 

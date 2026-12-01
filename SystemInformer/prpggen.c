@@ -716,7 +716,11 @@ INT_PTR CALLBACK PhpProcessGeneralDlgProc(
 
             // Protection
 
-            PPH_STRING string = PhGetProcessProtectionString(processItem->Protection, (BOOLEAN)processItem->IsSecureProcess);
+            PPH_STRING string = PhGetProcessProtectionString(
+                processItem->Protection,
+                (BOOLEAN)processItem->IsSecureProcess,
+                (BOOLEAN)processItem->IsTamperProtected
+                );
             PhSetDialogItemText(hwndDlg, IDC_PROTECTION, PhpGetStringOrNa(string));
             PhClearReference(&string);
 
