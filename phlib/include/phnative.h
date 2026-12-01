@@ -1700,6 +1700,14 @@ PhGetTokenAppInstanceSid(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhGetTokenAppSuiteSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppSuiteSid
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhGetTokenSecurityAttributes(
     _In_ HANDLE TokenHandle,
     _Out_ PTOKEN_SECURITY_ATTRIBUTES_INFORMATION* SecurityAttributes

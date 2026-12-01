@@ -1085,6 +1085,38 @@ NTSTATUS PhGetTokenAppInstanceSid(
 }
 
 /**
+ * Gets the app suite SID of a tamper protected token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param AppSuiteSid Receives the PH_TOKEN_APPCONTAINER structure.
+ * \return NTSTATUS Successful or errant status. STATUS_NOT_FOUND when the
+ * token has no suite.
+ */
+NTSTATUS PhGetTokenAppSuiteSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppSuiteSid
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenAppSuiteSid,
+        AppSuiteSid,
+        sizeof(PH_TOKEN_APPCONTAINER),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status) && !AppSuiteSid->AppContainer.Sid)
+    {
+        status = STATUS_NOT_FOUND;
+    }
+
+    return status;
+}
+
+/**
  * Gets a copy of a token's AppContainer SID.
  *
  * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.

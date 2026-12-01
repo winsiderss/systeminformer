@@ -3438,6 +3438,16 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
                         PhSetListViewSubItem(context->ListViewHandle, tamperInstanceIndex, 1, PhGetStringOrDefault(tokenAppSidString, L"N/A"));
                         PhClearReference(&tokenAppSidString);
                     }
+
+                    if (NT_SUCCESS(PhGetTokenAppSuiteSid(tokenHandle, &tokenAppSid)))
+                    {
+                        LONG tamperSuiteIndex;
+
+                        tamperSuiteIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App suite SID", NULL);
+                        tokenAppSidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
+                        PhSetListViewSubItem(context->ListViewHandle, tamperSuiteIndex, 1, PhGetStringOrDefault(tokenAppSidString, L"N/A"));
+                        PhClearReference(&tokenAppSidString);
+                    }
                 }
 
                 //PTOKEN_GROUPS tokenLogonGroups;
