@@ -924,7 +924,7 @@ NtQueryInformationToken(
  * \param TokenInformationLength Class-specific input length in bytes. On x64, owner, primary-group and default-DACL inputs require at least 8 bytes; linked-token input requires exactly 8 bytes and session-ID input exactly 4 bytes.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationtoken
- * \remarks The information class selects independently validated input data and access. Most accepted selectors start
+ * \remarks The information class selects independently validated input data and access. Most accepted Infoclass start
  * with TOKEN_ADJUST_DEFAULT (0x80); TokenSessionId also requests TOKEN_ADJUST_SESSIONID (0x100), and
  * additional privilege/policy checks still apply. TokenDefaultDacl expects a TOKEN_DEFAULT_DACL containing a
  * pointer, not raw ACL bytes. Changing it affects the token default DACL, not the security descriptor
@@ -955,7 +955,8 @@ NtSetInformationToken(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges
  * \remarks Use TOKEN_ADJUST_PRIVILEGES (0x20), plus TOKEN_QUERY (0x8) when PreviousState is requested. ReturnLength is
  * required when PreviousState is non-NULL. An unknown privilege can produce STATUS_NOT_ALL_ASSIGNED (0x106)
- * even though NT_SUCCESS is true. This operation cannot add privileges that the token does not possess. An empty previous-state result clears the first declared LUID_AND_ATTRIBUTES slot as well
+ * even though NT_SUCCESS is true. This operation cannot add privileges that the token does not possess.
+ * An empty previous-state result clears the first declared LUID_AND_ATTRIBUTES slot as well
  * as PrivilegeCount; retain storage for the declared TOKEN_PRIVILEGES structure.
  */
 _Kernel_entry_
