@@ -57,10 +57,12 @@
 #include <appresolver.h>
 #include <actions.h>
 #include <lsasup.h>
+#include <mapldr.h>
 #include <phconsole.h>
 #include <phsvc.h>
 #include <phsvccl.h>
 #include <phsettings.h>
+#include <procprv.h>
 #include <settings.h>
 #include <svcsup.h>
 #include <mainwnd.h>
@@ -111,13 +113,91 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
     );
 
 NTSTATUS PhRunAsUpdateDesktop(
-    _In_ PSID UserSid
+    _In_ PSID UserSid,
+    _In_opt_ PCWSTR DesktopName
     );
 
 NTSTATUS PhRunAsUpdateWindowStation(
     _In_opt_ PSID UserSid,
-    _In_opt_ PSID LogonSid
+    _In_opt_ PSID LogonSid,
+    _In_opt_ PCWSTR DesktopName
     );
+
+static NTSTATUS (NTAPI* PhpLsaEnumerateLogonSessions)(
+    _Out_ PULONG LogonSessionCount,
+    _Out_ PLUID* LogonSessionList
+    );
+static NTSTATUS (NTAPI* PhpLsaFreeReturnBuffer)(
+    _In_ PVOID Buffer
+    );
+
+BOOLEAN PhpRunAsEnumerateLogonSessions(
+    _Out_ PLUID* SessionList,
+    _Out_ PULONG SessionCount
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    NTSTATUS status;
+
+    *SessionList = NULL;
+    *SessionCount = 0;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PVOID baseAddress = PhLoadLibrary(L"secur32.dll");
+
+        if (baseAddress)
+        {
+            PhpLsaEnumerateLogonSessions = PhGetDllBaseProcedureAddress(baseAddress, "LsaEnumerateLogonSessions", 0);
+            PhpLsaFreeReturnBuffer = PhGetDllBaseProcedureAddress(baseAddress, "LsaFreeReturnBuffer", 0);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    if (!PhpLsaEnumerateLogonSessions || !PhpLsaFreeReturnBuffer)
+        return FALSE;
+
+    status = PhpLsaEnumerateLogonSessions(SessionCount, SessionList);
+    if (!NT_SUCCESS(status) || !*SessionList)
+    {
+        if (*SessionList)
+            PhpLsaFreeReturnBuffer(*SessionList);
+        *SessionList = NULL;
+        *SessionCount = 0;
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+BOOLEAN PhpRunAsIsInactiveLogonSid(
+    _In_ PSID Sid,
+    _In_reads_(SessionCount) PLUID SessionList,
+    _In_ ULONG SessionCount
+    )
+{
+    ULONG i;
+
+    if (!SessionList || !PhValidSid(Sid) ||
+        *PhSubAuthorityCountSid(Sid) != SECURITY_LOGON_IDS_RID_COUNT ||
+        !PhEqualIdentifierAuthoritySid(PhIdentifierAuthoritySid(Sid), &(SID_IDENTIFIER_AUTHORITY)SECURITY_NT_AUTHORITY) ||
+        *PhSubAuthoritySid(Sid, 0) != SECURITY_LOGON_IDS_RID)
+    {
+        return FALSE;
+    }
+
+    for (i = 0; i < SessionCount; i++)
+    {
+        if ((ULONG)SessionList[i].HighPart == *PhSubAuthoritySid(Sid, 1) &&
+            SessionList[i].LowPart == *PhSubAuthoritySid(Sid, 2))
+        {
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
 
 //NTSTATUS PhSetDesktopWinStaAccess(
 //    _In_ HWND WindowHandle
@@ -144,6 +224,7 @@ static CONST PH_KEY_VALUE_PAIR PhpLogonTypePairs[] =
 
 static WCHAR RunAsOldServiceName[32] = L"";
 static PH_QUEUED_LOCK RunAsOldServiceLock = PH_QUEUED_LOCK_INIT;
+static PH_QUEUED_LOCK RunAsDesktopLock = PH_QUEUED_LOCK_INIT;
 static PPH_STRING RunAsServiceName;
 static SERVICE_STATUS_HANDLE RunAsServiceStatusHandle;
 static PHSVC_STOP RunAsServiceStop;
@@ -726,18 +807,14 @@ VOID SetDefaultUserEntry(
     }
     else
     {
-        HANDLE processHandle;
+        PPH_PROCESS_ITEM processItem;
         HANDLE tokenHandle;
         PPH_STRING userName;
 
-        if (NT_SUCCESS(PhOpenProcess(
-            &processHandle,
-            PROCESS_QUERY_LIMITED_INFORMATION,
-            Context->ProcessId
-            )))
+        if (processItem = PhReferenceProcessItem(Context->ProcessId))
         {
-            if (NT_SUCCESS(PhOpenProcessToken(
-                processHandle,
+            if (processItem->QueryHandle && NT_SUCCESS(PhOpenProcessToken(
+                processItem->QueryHandle,
                 TOKEN_QUERY,
                 &tokenHandle
                 )))
@@ -751,7 +828,7 @@ VOID SetDefaultUserEntry(
                 NtClose(tokenHandle);
             }
 
-            NtClose(processHandle);
+            PhDereferenceObject(processItem);
         }
 
         EnableWindow(Context->UserComboBoxWindowHandle, FALSE);
@@ -826,7 +903,7 @@ VOID SetDefaultDesktopEntry(
 
     PhClearReference(&desktopName);
 }
- 
+
 /**
  * Gets the logon ID for the current session.
  *
@@ -869,8 +946,8 @@ BOOLEAN PhRunAsGetLogonSid(
     HANDLE tokenHandle;
     ULONG sessionId;
 
-    // Try WinStationInformation first: derive UserSid from Domain\UserName without
-    // needing token access, which may be restricted on some process types.
+    // Use WinStationInformation as a fallback for process types whose tokens may
+    // not be accessible. When the token is accessible, TokenUser below is authoritative.
     if (NT_SUCCESS(PhGetProcessSessionId(ProcessHandle, &sessionId)))
     {
         WINSTATIONINFORMATION winStationInfo;
@@ -896,8 +973,7 @@ BOOLEAN PhRunAsGetLogonSid(
         }
     }
 
-    // Open the process token to obtain the LogonSid from the token groups,
-    // and as a fallback for UserSid if the WinStation lookup did not succeed.
+    // Open the process token to obtain the authoritative UserSid and the LogonSid.
     if (NT_SUCCESS(PhOpenProcessToken(
         ProcessHandle,
         TOKEN_QUERY,
@@ -907,8 +983,11 @@ BOOLEAN PhRunAsGetLogonSid(
         PTOKEN_GROUPS tokenGroups = NULL;
         PH_TOKEN_USER tokenUser;
 
-        if (!userSid && NT_SUCCESS(PhGetTokenUser(tokenHandle, &tokenUser)))
+        if (NT_SUCCESS(PhGetTokenUser(tokenHandle, &tokenUser)))
         {
+            if (userSid)
+                PhFree(userSid);
+
             userSid = PhAllocateCopy(tokenUser.User.Sid, PhLengthSid(tokenUser.User.Sid));
         }
 
@@ -949,16 +1028,16 @@ BOOLEAN PhRunAsGetLogonSid(
 }
 
 /**
- * Checks if the command is an execution alias and handles accordingly.
+ * Checks whether the command resolves to an execution alias.
  *
  * \param Command The command string.
- * \return NTSTATUS Successful or errant status.
+ * \return STATUS_NOT_IMPLEMENTED for an alias, or STATUS_NOT_FOUND otherwise.
  */
 NTSTATUS PhRunAsExecutionAlias(
     _In_ PPH_STRING Command
     )
 {
-    NTSTATUS status = STATUS_NOT_IMPLEMENTED;
+    NTSTATUS status = STATUS_NOT_FOUND;
     PPH_STRING fullFileName = NULL;
     PPH_STRING commandString = NULL;
     PH_STRINGREF fileName;
@@ -976,14 +1055,12 @@ NTSTATUS PhRunAsExecutionAlias(
 
     if (!PhIsNullOrEmptyString(fullFileName))
     {
-        // NOTE: The CreateProcess function will ignore PROC_THREAD_ATTRIBUTE_PARENT_PROCESS when redirecting execution
-        // of the filename via execution alias. The new process incorrectly inherits our elevated process token
-        // instead of using the non-elevated parent process. To work around the issue we execute the alias using the
-        // WdcRunTaskAsInteractiveUser function and also skip resetting the token and current directory. (dmex)
+        // CreateProcess ignores PROC_THREAD_ATTRIBUTE_PARENT_PROCESS for execution aliases.
+        // Reject them until they can be launched with the intended process token.
 
         if (PhIsAppExecutionAliasTarget(fullFileName))
         {
-            status = STATUS_SUCCESS;
+            status = STATUS_NOT_IMPLEMENTED;
         }
     }
 
@@ -1022,7 +1099,7 @@ NTSTATUS PhRunAsExecuteParentCommand(
 
     status = PhOpenProcess(
         &processHandle,
-        PROCESS_CREATE_PROCESS | (PhGetOwnTokenAttributes().Elevated ? PROCESS_QUERY_LIMITED_INFORMATION | READ_CONTROL : 0),
+        PROCESS_CREATE_PROCESS | PROCESS_QUERY_LIMITED_INFORMATION | (PhGetOwnTokenAttributes().Elevated ? READ_CONTROL : 0),
         ProcessId
         );
 
@@ -1102,8 +1179,8 @@ NTSTATUS PhRunAsExecuteParentCommand(
 
         if (PhRunAsGetLogonSid(newProcessHandle, &userSid, &logonSid))
         {
-            PhRunAsUpdateDesktop(userSid);
-            PhRunAsUpdateWindowStation(userSid, logonSid);
+            PhRunAsUpdateDesktop(logonSid, NULL);
+            PhRunAsUpdateWindowStation(NULL, logonSid, NULL);
 
             PhFree(userSid);
             PhFree(logonSid);
@@ -1258,7 +1335,7 @@ VOID PhRunAsExecuteCommmand(
         if (NT_SUCCESS(PhLookupName(&username->sr, &sid, NULL, NULL)))
         {
             if (newUserName = PH_AUTO(PhGetSidFullName(sid, TRUE, NULL)))
-                PhSwapReference(&username, newUserName);
+                username = newUserName;
 
             PhFree(sid);
         }
@@ -1277,23 +1354,6 @@ VOID PhRunAsExecuteCommmand(
     //        NULL
     //        );
     //}
-
-    {
-        PSID userSid;
-
-        if (NT_SUCCESS(PhLookupName(
-            &username->sr,
-            &userSid,
-            NULL,
-            NULL
-            )))
-        {
-            PhRunAsUpdateDesktop(userSid);
-            PhRunAsUpdateWindowStation(userSid, NULL);
-
-            PhFree(userSid);
-        }
-    }
 
     if (!PhFindIntegerSiKeyValuePairs(
         PhpLogonTypePairs,
@@ -1316,9 +1376,11 @@ VOID PhRunAsExecuteCommmand(
 
     if (
         logonType == LOGON32_LOGON_INTERACTIVE &&
+        !IsServiceAccount(username) &&
         !ProcessId &&
         sessionId == currentSessionId &&
         !useLinkedToken &&
+        !createUIAccess &&
         !noProfile
         )
     {
@@ -1347,7 +1409,7 @@ VOID PhRunAsExecuteCommmand(
         status = PhCreateProcessAsUser(
             &createInfo,
             PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_SUSPENDED |
-            PH_CREATE_PROCESS_WITH_PROFILE | PH_CREATE_PROCESS_SET_LOGON_ID,
+            PH_CREATE_PROCESS_AS_USER_WITH_PROFILE | PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID,
             NULL,
             NULL,
             &newProcessHandle,
@@ -1361,8 +1423,8 @@ VOID PhRunAsExecuteCommmand(
 
             if (PhRunAsGetLogonSid(newProcessHandle, &userSid, &logonSid))
             {
-                PhRunAsUpdateDesktop(userSid);
-                PhRunAsUpdateWindowStation(userSid, logonSid);
+                PhRunAsUpdateDesktop(logonSid, PhGetString(desktopName));
+                PhRunAsUpdateWindowStation(NULL, logonSid, PhGetString(desktopName));
 
                 PhFree(userSid);
                 PhFree(logonSid);
@@ -1392,7 +1454,7 @@ VOID PhRunAsExecuteCommmand(
         {
             status = PhRunAsExecutionAlias(program);
 
-            if (!NT_SUCCESS(status))
+            if (status == STATUS_NOT_FOUND)
             {
                 status = PhRunAsExecuteParentCommand(
                     Context->WindowHandle,
@@ -1666,15 +1728,20 @@ INT_PTR CALLBACK PhpRunAsDlgProc(
     return FALSE;
 }
 
-NTSTATUS PhRunAsUpdateDesktop(
-    _In_ PSID UserSid
+static NTSTATUS PhpRunAsUpdateDesktop(
+    _In_ PSID UserSid,
+    _In_ PCWSTR DesktopName
     )
 {
     NTSTATUS status;
     HDESK desktopHandle;
+    PLUID activeLogonSessions = NULL;
+    ULONG activeLogonSessionCount = 0;
+
+    PhpRunAsEnumerateLogonSessions(&activeLogonSessions, &activeLogonSessionCount);
 
     if (desktopHandle = OpenDesktop(
-        L"Default",
+        DesktopName,
         0,
         FALSE,
         READ_CONTROL | WRITE_DAC | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS
@@ -1751,6 +1818,9 @@ NTSTATUS PhRunAsUpdateDesktop(
                         {
                             PSID aceSid = (PSID)&((PACCESS_ALLOWED_ACE)currentAce)->SidStart;
 
+                            if (PhpRunAsIsInactiveLogonSid(aceSid, activeLogonSessions, activeLogonSessionCount))
+                                continue;
+
                             if (PhEqualSid(aceSid, UserSid))
                             {
                                 if (((PACCESS_ALLOWED_ACE)currentAce)->Mask == DESKTOP_ALL_ACCESS)
@@ -1811,19 +1881,27 @@ NTSTATUS PhRunAsUpdateDesktop(
         status = PhGetLastWin32ErrorAsNtStatus();
     }
 
+    if (activeLogonSessions)
+        PhpLsaFreeReturnBuffer(activeLogonSessions);
+
     return status;
 }
 
-NTSTATUS PhRunAsUpdateWindowStation(
+static NTSTATUS PhpRunAsUpdateWindowStation(
     _In_opt_ PSID UserSid,
-    _In_opt_ PSID LogonSid
+    _In_opt_ PSID LogonSid,
+    _In_ PCWSTR WindowStationName
     )
 {
     NTSTATUS status;
     HWINSTA wsHandle;
+    PLUID activeLogonSessions = NULL;
+    ULONG activeLogonSessionCount = 0;
+
+    PhpRunAsEnumerateLogonSessions(&activeLogonSessions, &activeLogonSessionCount);
 
     if (wsHandle = OpenWindowStation(
-        L"WinSta0",
+        WindowStationName,
         FALSE,
         READ_CONTROL | WRITE_DAC
         ))
@@ -1889,6 +1967,9 @@ NTSTATUS PhRunAsUpdateWindowStation(
                         {
                             PSID aceSid = (PSID)&((PACCESS_ALLOWED_ACE)currentAce)->SidStart;
 
+                            if (PhpRunAsIsInactiveLogonSid(aceSid, activeLogonSessions, activeLogonSessionCount))
+                                continue;
+
                             if (UserSid && PhEqualSid(aceSid, UserSid))
                             {
                                 if (((PACCESS_ALLOWED_ACE)currentAce)->Mask == (WINSTA_ACCESSCLIPBOARD | WINSTA_ACCESSGLOBALATOMS))
@@ -1897,7 +1978,8 @@ NTSTATUS PhRunAsUpdateWindowStation(
 
                             if (LogonSid && PhEqualSid(aceSid, LogonSid))
                             {
-                                if (((PACCESS_ALLOWED_ACE)currentAce)->Mask == WINSTA_ALL_ACCESS)
+                                if (((PACCESS_ALLOWED_ACE)currentAce)->Mask == WINSTA_ALL_ACCESS ||
+                                    ((PACCESS_ALLOWED_ACE)currentAce)->Mask == GENERIC_ALL)
                                     continue;
                             }
                         }
@@ -1983,6 +2065,163 @@ NTSTATUS PhRunAsUpdateWindowStation(
     {
         status = PhGetLastWin32ErrorAsNtStatus();
     }
+
+    if (activeLogonSessions)
+        PhpLsaFreeReturnBuffer(activeLogonSessions);
+
+    return status;
+}
+
+/**
+ * Splits a run-as desktop name into window station and desktop components.
+ *
+ * \param DesktopName The desktop name, or NULL for the current desktop.
+ * \param WindowStationName Receives the window station name.
+ * \param DesktopNamePart Receives the desktop name.
+ * \return TRUE if both components were obtained, otherwise FALSE.
+ */
+static BOOLEAN PhpGetRunAsDesktopNames(
+    _In_opt_ PCWSTR DesktopName,
+    _Out_ PPH_STRING* WindowStationName,
+    _Out_ PPH_STRING* DesktopNamePart
+    )
+{
+    PPH_STRING desktopInfo = NULL;
+    PH_STRINGREF desktopInfoRef;
+    PH_STRINGREF windowStationName;
+    PH_STRINGREF desktopNamePart;
+
+    *WindowStationName = NULL;
+    *DesktopNamePart = NULL;
+
+    if (DesktopName && DesktopName[0] != UNICODE_NULL)
+    {
+        PhInitializeStringRefLongHint(&desktopInfoRef, DesktopName);
+    }
+    else
+    {
+        if (!(desktopInfo = PhpGetCurrentDesktopInfo()))
+            return FALSE;
+
+        desktopInfoRef = desktopInfo->sr;
+    }
+
+    if (
+        PhSplitStringRefAtChar(&desktopInfoRef, OBJ_NAME_PATH_SEPARATOR, &windowStationName, &desktopNamePart) &&
+        windowStationName.Length != 0 &&
+        desktopNamePart.Length != 0
+        )
+    {
+        *WindowStationName = PhCreateString2(&windowStationName);
+        *DesktopNamePart = PhCreateString2(&desktopNamePart);
+    }
+
+    PhClearReference(&desktopInfo);
+
+    return *WindowStationName && *DesktopNamePart;
+}
+
+/**
+ * Grants a user access to the specified desktop.
+ *
+ * \param UserSid The user SID to grant access.
+ * \param DesktopName The window station and desktop name, or NULL for the current desktop.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhRunAsUpdateDesktop(
+    _In_ PSID UserSid,
+    _In_opt_ PCWSTR DesktopName
+    )
+{
+    NTSTATUS status;
+    PPH_STRING windowStationName = NULL;
+    PPH_STRING desktopNamePart = NULL;
+    HWINSTA originalWindowStationHandle;
+    HWINSTA windowStationHandle = NULL;
+    BOOLEAN windowStationChanged = FALSE;
+
+    if (!PhpGetRunAsDesktopNames(DesktopName, &windowStationName, &desktopNamePart))
+    {
+        status = STATUS_INVALID_PARAMETER;
+        goto CleanupExit;
+    }
+
+    PhAcquireQueuedLockExclusive(&RunAsDesktopLock);
+
+    originalWindowStationHandle = GetProcessWindowStation();
+
+    if (!originalWindowStationHandle)
+    {
+        status = PhGetLastWin32ErrorAsNtStatus();
+        goto RestoreExit;
+    }
+
+    windowStationHandle = OpenWindowStation(
+        windowStationName->Buffer,
+        FALSE,
+        WINSTA_ENUMDESKTOPS | WINSTA_READATTRIBUTES
+        );
+
+    if (!windowStationHandle)
+    {
+        status = PhGetLastWin32ErrorAsNtStatus();
+        goto RestoreExit;
+    }
+
+    if (!SetProcessWindowStation(windowStationHandle))
+    {
+        status = PhGetLastWin32ErrorAsNtStatus();
+        goto RestoreExit;
+    }
+
+    windowStationChanged = TRUE;
+    status = PhpRunAsUpdateDesktop(UserSid, desktopNamePart->Buffer);
+
+RestoreExit:
+    if (windowStationChanged && !SetProcessWindowStation(originalWindowStationHandle))
+        status = PhGetLastWin32ErrorAsNtStatus();
+
+    if (windowStationHandle)
+        CloseWindowStation(windowStationHandle);
+
+    PhReleaseQueuedLockExclusive(&RunAsDesktopLock);
+
+CleanupExit:
+    PhClearReference(&desktopNamePart);
+    PhClearReference(&windowStationName);
+
+    return status;
+}
+
+/**
+ * Grants user and logon SIDs access to the specified window station.
+ *
+ * \param UserSid The optional user SID.
+ * \param LogonSid The optional logon SID.
+ * \param DesktopName The window station and desktop name, or NULL for the current desktop.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhRunAsUpdateWindowStation(
+    _In_opt_ PSID UserSid,
+    _In_opt_ PSID LogonSid,
+    _In_opt_ PCWSTR DesktopName
+    )
+{
+    NTSTATUS status;
+    PPH_STRING windowStationName = NULL;
+    PPH_STRING desktopNamePart = NULL;
+
+    if (PhpGetRunAsDesktopNames(DesktopName, &windowStationName, &desktopNamePart))
+    {
+        status = PhpRunAsUpdateWindowStation(UserSid, LogonSid, windowStationName->Buffer);
+    }
+    else
+    {
+        status = STATUS_INVALID_PARAMETER;
+    }
+
+    PhClearReference(&desktopNamePart);
+    PhClearReference(&windowStationName);
 
     return status;
 }
@@ -2544,28 +2783,28 @@ NTSTATUS PhInvokeRunAsService(
     createInfo.SessionId = Parameters->SessionId;
     createInfo.DesktopName = Parameters->DesktopName;
 
-    flags = PH_CREATE_PROCESS_SET_SESSION_ID | PH_CREATE_PROCESS_DEFAULT_ERROR_MODE;
+    flags = PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID | PH_CREATE_PROCESS_DEFAULT_ERROR_MODE;
 
     if (Parameters->ProcessId)
     {
         createInfo.ProcessIdWithToken = UlongToHandle(Parameters->ProcessId);
-        flags |= PH_CREATE_PROCESS_USE_PROCESS_TOKEN;
+        flags |= PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN;
     }
 
     if (Parameters->UserName)
     {
         createInfo.LogonId = PhRunAsGetLogonId();
-        flags |= PH_CREATE_PROCESS_SET_LOGON_ID;
+        flags |= PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID;
     }
 
     if (Parameters->UseLinkedToken)
-        flags |= PH_CREATE_PROCESS_USE_LINKED_TOKEN;
+        flags |= PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN;
     //if (Parameters->CreateSuspendedProcess)
     //    flags |= PH_CREATE_PROCESS_SUSPENDED;
     if (Parameters->CreateUIAccessProcess)
-        flags |= PH_CREATE_PROCESS_SET_UIACCESS;
+        flags |= PH_CREATE_PROCESS_AS_USER_SET_UIACCESS;
     if (!Parameters->NoProfile)
-        flags |= PH_CREATE_PROCESS_WITH_PROFILE;
+        flags |= PH_CREATE_PROCESS_AS_USER_WITH_PROFILE;
 
     status = PhCreateProcessAsUser(
         &createInfo,
@@ -2583,8 +2822,17 @@ NTSTATUS PhInvokeRunAsService(
 
         if (PhRunAsGetLogonSid(newProcessHandle, &userSid, &logonSid))
         {
-            PhRunAsUpdateDesktop(userSid);
-            PhRunAsUpdateWindowStation(userSid, logonSid);
+            PhRunAsUpdateDesktop(
+                logonSid,
+                Parameters->DesktopName && Parameters->DesktopName[0] != UNICODE_NULL ?
+                    Parameters->DesktopName : L"WinSta0\\Default"
+                );
+            PhRunAsUpdateWindowStation(
+                NULL,
+                logonSid,
+                Parameters->DesktopName && Parameters->DesktopName[0] != UNICODE_NULL ?
+                    Parameters->DesktopName : L"WinSta0\\Default"
+                );
 
             PhFree(userSid);
             PhFree(logonSid);
@@ -2592,9 +2840,7 @@ NTSTATUS PhInvokeRunAsService(
 
         if (!Parameters->CreateSuspendedProcess)
         {
-            status = PhGetProcessBasicInformation(newProcessHandle, &basicInfo);
-
-            if (NT_SUCCESS(status))
+            if (NT_SUCCESS(PhGetProcessBasicInformation(newProcessHandle, &basicInfo)))
             {
                 AllowSetForegroundWindow(HandleToUlong(basicInfo.UniqueProcessId));
             }
@@ -2621,6 +2867,8 @@ typedef struct _PHP_RUNFILEDLG
     HIMAGELIST ImageListHandle;
     BOOLEAN RunAsInstallerCheckboxDisabled;
     LONG WindowDpi;
+    PH_LAYOUT_MANAGER LayoutManager;
+    RECT MinimumSize; // .right is the minimum window width, .bottom is the pinned window height
 } PHP_RUNFILEDLG, *PPHP_RUNFILEDLG;
 
 BOOLEAN PhRunAsExecuteCommandPrompt(
@@ -2696,22 +2944,16 @@ BOOLEAN PhpRunFileAsInteractiveUser(
     BOOLEAN success = FALSE;
     PPH_STRING executeString = NULL;
     PPH_STRING fileName = NULL;
-    PPH_STRING fileArgs = NULL;
-    PPH_LIST cmdlineArgList;
+    PPH_STRING resolvedFileName = NULL;
+    PPH_STRING quotedFileName = NULL;
+    PH_STRINGREF fileNameRef;
+    PH_STRINGREF argumentsRef;
 
-    // Extract the filename.
-    if (cmdlineArgList = PhCommandLineToList(Command->Buffer))
-    {
-        fileName = PhReferenceObject(cmdlineArgList->Items[0]);
-
-        if (cmdlineArgList->Count == 2)
-        {
-            fileArgs = PhReferenceObject(cmdlineArgList->Items[1]);
-        }
-
-        PhDereferenceObjects(cmdlineArgList->Items, cmdlineArgList->Count);
-        PhDereferenceObject(cmdlineArgList);
-    }
+    PhParseCommandLineFuzzy(&Command->sr, &fileNameRef, &argumentsRef, &resolvedFileName);
+    if (resolvedFileName)
+        fileName = PhReferenceObject(resolvedFileName);
+    else if (fileNameRef.Length)
+        fileName = PhCreateString2(&fileNameRef);
 
     if (fileName && !PhDoesFileExistWin32(PhGetString(fileName)))
     {
@@ -2726,26 +2968,17 @@ BOOLEAN PhpRunFileAsInteractiveUser(
 
     if (fileName)
     {
-        static CONST PH_STRINGREF separator = PH_STRINGREF_INIT(L"\"");
         static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
 
-        // Escape the filename.
-        PhMoveReference(&fileName, PhConcatStringRef3(&separator, &fileName->sr, &separator));
+        quotedFileName = PhQuoteCommandLine(&fileName->sr, TRUE);
 
-        if (fileArgs)
+        if (argumentsRef.Length)
         {
-            // Escape the parameters.
-            PhMoveReference(&fileArgs, PhConcatStringRef3(&separator, &fileArgs->sr, &separator));
-
-            // Create the escaped execute string.
-            executeString = PhConcatStringRef3(&fileName->sr, &space, &fileArgs->sr);
-
-            // Cleanup.
-            PhClearReference(&fileArgs);
+            executeString = PhConcatStringRef3(&quotedFileName->sr, &space, &argumentsRef);
         }
         else
         {
-            executeString = fileName;
+            executeString = PhReferenceObject(quotedFileName);
         }
     }
 
@@ -2762,6 +2995,9 @@ BOOLEAN PhpRunFileAsInteractiveUser(
     }
 
     PhClearReference(&executeString);
+    PhClearReference(&quotedFileName);
+    PhClearReference(&resolvedFileName);
+    PhClearReference(&fileName);
 
     return success;
 }
@@ -2879,12 +3115,30 @@ NTSTATUS RunAsCreateProcessThread(
     HANDLE newProcessHandle;
     STARTUPINFOEX startupInfo;
     PPH_STRING commandLine = NULL;
-    PPH_STRING filePathString;
+    PPH_STRING fullFileName = NULL;
+    PPH_STRING quotedFileName = NULL;
+    PH_STRINGREF fileName;
+    PH_STRINGREF arguments;
 
-    if (filePathString = PhSearchFilePath(command->Buffer, L".exe"))
-        PhMoveReference(&commandLine, filePathString);
+    PhParseCommandLineFuzzy(&command->sr, &fileName, &arguments, &fullFileName);
+    if (!fullFileName && fileName.Length)
+        fullFileName = PhCreateString2(&fileName);
+    if (!fullFileName || !PhDoesFileExistWin32(fullFileName->Buffer))
+    {
+        status = STATUS_OBJECT_NAME_NOT_FOUND;
+        goto CleanupExit;
+    }
+
+    quotedFileName = PhQuoteCommandLine(&fullFileName->sr, TRUE);
+    if (arguments.Length)
+    {
+        static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
+        commandLine = PhConcatStringRef3(&quotedFileName->sr, &space, &arguments);
+    }
     else
-        PhSetReference(&commandLine, command);
+    {
+        commandLine = PhReferenceObject(quotedFileName);
+    }
 
     if (!NT_SUCCESS(status = PhOpenService(&serviceHandle, SERVICE_QUERY_STATUS | SERVICE_START, L"TrustedInstaller")))
         goto CleanupExit;
@@ -2952,7 +3206,7 @@ NTSTATUS RunAsCreateProcessThread(
     startupInfo.lpAttributeList = attributeList;
 
     status = PhCreateProcessWin32Ex(
-        NULL,
+        PhGetString(fullFileName),
         PhGetString(commandLine),
         NULL,
         NULL,
@@ -2978,6 +3232,9 @@ NTSTATUS RunAsCreateProcessThread(
     }
 
 CleanupExit:
+
+    PhClearReference(&quotedFileName);
+    PhClearReference(&fullFileName);
 
     if (processHandle)
         NtClose(processHandle);
@@ -3046,6 +3303,42 @@ static VOID PhpRunFileSetImageList(
  * \param lParam Message parameter.
  * \return INT_PTR result.
  */
+/**
+ * Recalculates the minimum width and the pinned height of the run file dialog.
+ *
+ * \param Context The run file dialog context.
+ *
+ * \remarks The dialog is resizable in width only, so the height is pinned to the height of the
+ * dialog template at the current DPI. The values are window extents, for WM_GETMINMAXINFO.
+ */
+static VOID PhpRunFileUpdateMinimumSize(
+    _Inout_ PPHP_RUNFILEDLG Context
+    )
+{
+    RECT rect;
+    RECT windowRect;
+    RECT clientRect;
+
+    rect.left = 0;
+    rect.top = 0;
+    rect.right = 235; // IDD_RUNFILEDLG template width
+    rect.bottom = 105; // IDD_RUNFILEDLG template height
+    MapDialogRect(Context->WindowHandle, &rect);
+
+    // MapDialogRect returns client extents, so add the non-client extents. (dmex)
+
+    if (PhGetWindowRect(Context->WindowHandle, &windowRect) &&
+        PhGetClientRect(Context->WindowHandle, &clientRect))
+    {
+        rect.right += (windowRect.right - windowRect.left) - (clientRect.right - clientRect.left);
+        rect.bottom += (windowRect.bottom - windowRect.top) - (clientRect.bottom - clientRect.top);
+    }
+
+    Context->MinimumSize = rect;
+    Context->MinimumSize.left = 0;
+    Context->MinimumSize.top = 0;
+}
+
 INT_PTR CALLBACK PhpRunFileWndProc(
     _In_ HWND hwndDlg,
     _In_ UINT uMsg,
@@ -3105,6 +3398,48 @@ INT_PTR CALLBACK PhpRunFileWndProc(
                 PhpRunFileSetImageList(context);
             }
 
+            PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
+            // The statics and the custom drawn checkboxes don't repaint themselves when they're
+            // resized, so force the invalidate. (dmex)
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_MESSAGE), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT | PH_LAYOUT_FORCE_INVALIDATE);
+            PhAddLayoutItem(&context->LayoutManager, context->ComboBoxHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhAddLayoutItem(&context->LayoutManager, context->RunAsCheckboxHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT | PH_LAYOUT_FORCE_INVALIDATE);
+            PhAddLayoutItem(&context->LayoutManager, context->RunAsInstallerCheckboxHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT | PH_LAYOUT_FORCE_INVALIDATE);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDOK), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDCANCEL), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_BROWSE), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
+
+            PhpRunFileUpdateMinimumSize(context);
+
+            // The dialog is resizable in width only, so restore the width and discard the
+            // persisted height. SetWindowPos ignores the WM_GETMINMAXINFO track sizes, so the
+            // height has to be pinned here. (dmex)
+
+            if (PhLoadWindowPlacementFromSetting(NULL, SETTING_RUN_FILE_DLG_SIZE, hwndDlg))
+            {
+                RECT windowRect;
+
+                if (PhGetWindowRect(hwndDlg, &windowRect))
+                {
+                    LONG width = windowRect.right - windowRect.left;
+
+                    if (width < context->MinimumSize.right)
+                        width = context->MinimumSize.right;
+
+                    SetWindowPos(
+                        hwndDlg,
+                        NULL,
+                        0,
+                        0,
+                        width,
+                        context->MinimumSize.bottom,
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+                        );
+                }
+
+                PhCenterWindow(hwndDlg, GetParent(hwndDlg));
+            }
+
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
         }
         break;
@@ -3113,6 +3448,9 @@ INT_PTR CALLBACK PhpRunFileWndProc(
             PhRemoveDialogContext(hwndDlg);
 
             PhSetIntegerSetting(SETTING_RUN_FILE_DLG_STATE, Button_GetCheck(context->RunAsCheckboxHandle) == BST_CHECKED);
+            PhSaveWindowPlacementToSetting(NULL, SETTING_RUN_FILE_DLG_SIZE, hwndDlg);
+
+            PhDeleteLayoutManager(&context->LayoutManager);
 
             PhImageListDestroy(context->ImageListHandle);
 
@@ -3130,6 +3468,29 @@ INT_PTR CALLBACK PhpRunFileWndProc(
             PhSetStaticWindowIcon(GetDlgItem(hwndDlg, IDC_FILEICON), context->WindowDpi);
 
             PhpRunFileSetImageList(context);
+
+            PhLayoutManagerUpdate(&context->LayoutManager, context->WindowDpi);
+            PhLayoutManagerLayout(&context->LayoutManager);
+        }
+        break;
+    case WM_SIZE:
+        {
+            PhLayoutManagerLayout(&context->LayoutManager);
+        }
+        break;
+    case WM_GETMINMAXINFO:
+        {
+            PMINMAXINFO minMaxInfo = (PMINMAXINFO)lParam;
+
+            // Recalculate here so the constraints stay correct after a DPI change. (dmex)
+            PhpRunFileUpdateMinimumSize(context);
+
+            minMaxInfo->ptMinTrackSize.x = context->MinimumSize.right;
+
+            // Equal minimum and maximum track heights pin the height, making the top, bottom
+            // and corner sizing borders inert. (dmex)
+            minMaxInfo->ptMinTrackSize.y = context->MinimumSize.bottom;
+            minMaxInfo->ptMaxTrackSize.y = context->MinimumSize.bottom;
         }
         break;
     case WM_CTLCOLORSTATIC:
@@ -3162,6 +3523,8 @@ INT_PTR CALLBACK PhpRunFileWndProc(
                         {
                             PhReferenceObject(commandString);
                             status = PhCreateThread2(RunAsCreateProcessThread, commandString);
+                            if (!NT_SUCCESS(status))
+                                PhDereferenceObject(commandString);
                         }
                         else
                         {
@@ -3223,18 +3586,25 @@ INT_PTR CALLBACK PhpRunFileWndProc(
         {
             HDC hdc = (HDC)wParam;
             RECT clientRect;
+            RECT clipRect;
 
             if (!PhGetClientRect(hwndDlg, &clientRect))
                 break;
 
+            if (GetClipBox(hdc, &clipRect) <= NULLREGION)
+            {
+                SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, TRUE);
+                return TRUE;
+            }
+
             SetBkMode(hdc, TRANSPARENT);
 
             clientRect.bottom -= PhScaleToDisplay(60, context->WindowDpi);
-            FillRect(hdc, &clientRect, PhEnableThemeSupport ? PhThemeWindowBackgroundBrush : (HBRUSH)(COLOR_WINDOW + 1));
+            PhFillRectClipped(hdc, &clientRect, &clipRect, PhEnableThemeSupport ? PhThemeWindowBackgroundBrush : (HBRUSH)(COLOR_WINDOW + 1));
 
             clientRect.top = clientRect.bottom;
             clientRect.bottom = clientRect.top + PhScaleToDisplay(60, context->WindowDpi);
-            FillRect(hdc, &clientRect, PhEnableThemeSupport ? PhThemeWindowBackgroundBrush : (HBRUSH)(COLOR_3DFACE + 1));
+            PhFillRectClipped(hdc, &clientRect, &clipRect, PhEnableThemeSupport ? PhThemeWindowBackgroundBrush : (HBRUSH)(COLOR_3DFACE + 1));
 
             SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, TRUE);
         }

@@ -10,6 +10,7 @@
  */
 
 #include <phapp.h>
+#include <utility>
 #include <mapldr.h>
 #include <appresolver.h>
 
@@ -227,6 +228,11 @@ namespace PH
 
         Toast() = default;
 
+        Toast(const Toast&) = delete;
+        Toast& operator=(const Toast&) = delete;
+        Toast(Toast&&) = delete;
+        Toast& operator=(Toast&&) = delete;
+
         _Must_inspect_result_
         HRESULT Initialize(
             _In_ PPH_STRINGREF ApplicationId,
@@ -330,7 +336,7 @@ HRESULT PH::Toast::Initialize(
         }
     }
 
-    if (TimeoutMilliseconds > 0)
+    if (std::cmp_greater(TimeoutMilliseconds, 0))
     {
         //
         // We have a timeout, set it.
@@ -501,9 +507,11 @@ HRESULT STDMETHODCALLTYPE PH::ToastEventHandler::Invoke(
 #define WM_PH_TOAST_INVOKE (WM_APP + 0x80)
 #define WM_PH_TOAST_QUIT   (WM_APP + 0x81)
 
-typedef HRESULT (NTAPI* PPH_TOAST_INVOKE_ROUTINE)(
+typedef _Function_class_(PH_TOAST_INVOKE_ROUTINE)
+HRESULT NTAPI PH_TOAST_INVOKE_ROUTINE(
     _In_opt_ PVOID Context
     );
+typedef PH_TOAST_INVOKE_ROUTINE* PPH_TOAST_INVOKE_ROUTINE;
 
 typedef struct _PH_TOAST_INVOKE_WORK
 {
@@ -1235,18 +1243,18 @@ PPH_STRING PhEscapeStringForXml(
     SIZE_T length = PhCountStringZ((PWSTR)Input);
     SIZE_T pos = 0;
 
-    while (pos < length)
+    while (std::cmp_less(pos, length))
     {
         // Emit the literal run up to the next character that needs escaping in
         // one block instead of appending character-by-character.
         SIZE_T runLength = PhFindFirstOfCharsW(&Input[pos], length - pos, specialChars, RTL_NUMBER_OF(specialChars));
 
-        if (runLength != 0)
+        if (std::cmp_not_equal(runLength, 0))
             PhAppendStringBuilderEx(&sb, (PWCHAR)&Input[pos], runLength * sizeof(WCHAR));
 
         pos += runLength;
 
-        if (pos >= length)
+        if (std::cmp_greater_equal(pos, length))
             break;
 
         switch (Input[pos])
@@ -1359,7 +1367,7 @@ static HRESULT NTAPI PhpShowToastEx2Worker(
     }
 
     // Expiration (timeout)
-    if (TimeoutMilliseconds > 0)
+    if (std::cmp_greater(TimeoutMilliseconds, 0))
     {
         ComPtr<IPropertyValueStatics> propertyStats;
         RETURN_IF_FAILED(PH::RoGetActivationFactory<IPropertyValueStatics>(

@@ -10,16 +10,18 @@ typedef struct _PH_MEMORY_RESULT
     PH_STRINGREF Display;
 } PH_MEMORY_RESULT, *PPH_MEMORY_RESULT;
 
-typedef VOID (NTAPI *PPH_MEMORY_RESULT_CALLBACK)(
+typedef _Function_class_(PH_MEMORY_RESULT_CALLBACK)
+VOID NTAPI PH_MEMORY_RESULT_CALLBACK(
     _In_ _Assume_refs_(1) PPH_MEMORY_RESULT Result,
     _In_opt_ PVOID Context
     );
+typedef PH_MEMORY_RESULT_CALLBACK* PPH_MEMORY_RESULT_CALLBACK;
 
 #define PH_DISPLAY_BUFFER_COUNT (PAGE_SIZE * 2 - 1)
 
 typedef struct _PH_MEMORY_SEARCH_OPTIONS
 {
-    volatile BOOLEAN Cancel;
+    BOOLEAN Cancel;
     PPH_MEMORY_RESULT_CALLBACK Callback;
     PVOID Context;
 } PH_MEMORY_SEARCH_OPTIONS, *PPH_MEMORY_SEARCH_OPTIONS;
@@ -40,8 +42,8 @@ typedef struct _PH_MEMORY_STRING_OPTIONS
             BOOLEAN Spare : 6;
         };
     };
-    volatile ULONG *ProgressValue;
-    volatile ULONG *ProgressMax;
+    PULONG ProgressValue;
+    PULONG ProgressMax;
 } PH_MEMORY_STRING_OPTIONS, *PPH_MEMORY_STRING_OPTIONS;
 
 PVOID PhAllocateForMemorySearch(

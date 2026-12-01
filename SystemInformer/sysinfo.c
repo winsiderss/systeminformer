@@ -43,6 +43,7 @@
 
 #include <mainwnd.h>
 #include <guisup.h>
+#include <graphstyles.h>
 #include <phplug.h>
 #include <phsettings.h>
 #include <emenu.h>
@@ -80,6 +81,24 @@ static LONG SummaryGraphSpacing;
 
 VOID PhSipLayoutSummaryView(VOID);
 VOID PhSipLayoutSectionView(VOID);
+
+static VOID PhSipFillContainerBackground(
+    _In_ HDC hdc,
+    _In_ PRECT rect
+    )
+{
+    switch (PhSiGetGraphPalette())
+    {
+    case PhSiGraphPaletteLight:
+        SetDCBrushColor(hdc, GetSysColor(COLOR_WINDOW));
+        FillRect(hdc, rect, PhStockDcBrush);
+        break;
+    case PhSiGraphPaletteDark:
+        SetDCBrushColor(hdc, PhThemeWindowBackgroundColor);
+        FillRect(hdc, rect, PhStockDcBrush);
+        break;
+    }
+}
 
 VOID PhSipSaveSectionOrder(
     VOID
@@ -261,8 +280,19 @@ VOID PhShowSystemInformationDialog(
 {
     InitialSectionName = SectionName;
 
+    // The sysinfo thread clears PhSipWindow (WM_NCDESTROY) before its message
+    // loop exits; if the window is gone, reap the old thread before recreating.
+    if (PhSipThread && !ReadPointerAcquire(&PhSipWindow))
+    {
+        NtWaitForSingleObject(PhSipThread, FALSE, NULL);
+        NtClose(PhSipThread);
+        PhSipThread = NULL;
+    }
+
     if (!PhSipThread)
     {
+        PhResetEvent(&InitializedEvent);
+
         if (!NT_SUCCESS(PhCreateThreadEx(&PhSipThread, PhSipSysInfoThreadStart, NULL)))
         {
             PhShowStatus(PhMainWndHandle, L"Unable to create the window.", 0, ERROR_OUTOFMEMORY);
@@ -285,16 +315,19 @@ NTSTATUS PhSipSysInfoThreadStart(
     MSG message;
     HACCEL acceleratorTable;
     BOOLEAN processed;
+    HWND windowHandle;
 
     PhInitializeAutoPool(&autoPool);
 
-    PhSipWindow = PhCreateDialog(
+    windowHandle = PhCreateDialog(
         PhInstanceHandle,
         MAKEINTRESOURCE(IDD_SYSINFO),
         NULL,
         PhSipSysInfoDialogProc,
         NULL
         );
+
+    PhSipWindow = windowHandle;
 
     PhSetEvent(&InitializedEvent);
 
@@ -308,11 +341,11 @@ NTSTATUS PhSipSysInfoThreadStart(
         processed = FALSE;
 
         if (
-            message.hwnd == PhSipWindow ||
-            IsChild(PhSipWindow, message.hwnd)
+            message.hwnd == windowHandle ||
+            IsChild(windowHandle, message.hwnd)
             )
         {
-            if (TranslateAccelerator(PhSipWindow, acceleratorTable, &message))
+            if (TranslateAccelerator(windowHandle, acceleratorTable, &message))
                 processed = TRUE;
         }
 
@@ -332,7 +365,7 @@ NTSTATUS PhSipSysInfoThreadStart(
 
         if (!processed)
         {
-            if (!IsDialogMessage(PhSipWindow, &message))
+            if (!IsDialogMessage(windowHandle, &message))
             {
                 TranslateMessage(&message);
                 DispatchMessage(&message);
@@ -343,11 +376,10 @@ NTSTATUS PhSipSysInfoThreadStart(
     }
 
     PhDeleteAutoPool(&autoPool);
-    PhResetEvent(&InitializedEvent);
-    NtClose(PhSipThread);
 
-    PhSipWindow = NULL;
-    PhSipThread = NULL;
+    // Note: PhSipWindow is cleared during WM_NCDESTROY, and PhSipThread is
+    // reaped by PhShowSystemInformationDialog on the main thread. Clearing
+    // them here would race the main thread's create/reuse path. (dmex)
 
     if (PhSipDialogList)
     {
@@ -464,13 +496,13 @@ INT_PTR CALLBACK PhSipSysInfoDialogProc(
 
             if (PhEnableThemeSupport)
             {
-                switch (PhCsGraphColorMode)
+                switch (PhSiGetGraphPalette())
                 {
-                case 0: // New colors
+                case PhSiGraphPaletteLight:
                     SetTextColor((HDC)wParam, RGB(0x0, 0x0, 0x0));
                     SetDCBrushColor((HDC)wParam, RGB(0xef, 0xef, 0xef)); // GetSysColor(COLOR_WINDOW)
                     break;
-                case 1: // Old colors
+                case PhSiGraphPaletteDark:
                     SetTextColor((HDC)wParam, RGB(0xff, 0xff, 0xff));
                     SetDCBrushColor((HDC)wParam, PhThemeWindowBackgroundColor); // RGB(30, 30, 30));
                     break;
@@ -482,7 +514,7 @@ INT_PTR CALLBACK PhSipSysInfoDialogProc(
                 SetDCBrushColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
             }
 
-            return (INT_PTR)PhGetStockBrush(DC_BRUSH);
+            return (INT_PTR)PhStockDcBrush;
         }
         break;
     case WM_DPICHANGED:
@@ -528,17 +560,21 @@ INT_PTR CALLBACK PhSipContainerDialogProc(
     {
     case WM_INITDIALOG:
         {
-            //if (WindowsVersion >= WINDOWS_8)
-            //{
-            //    // TODO: The container background is drawn before child controls
-            //    // causing slight flickering when switching between sysinfo panels.
-            //    // We need to somehow exclude the container background drawing,
-            //    // setting the container window as composited works well but has
-            //    // slower drawing and should be considered a temporary workaround. (dmex)
-            //    PhSetWindowExStyle(hwndDlg, WS_EX_COMPOSITED, WS_EX_COMPOSITED);
-            //}
-
             PhSetWindowStyle(WindowHandle, WS_CLIPCHILDREN, WS_CLIPCHILDREN);
+        }
+        break;
+    case WM_ERASEBKGND:
+        {
+            RECT clipRect;
+
+            SetBkMode((HDC)wParam, TRANSPARENT);
+
+            if (GetClipBox((HDC)wParam, &clipRect) <= NULLREGION)
+                return TRUE;
+
+            PhSipFillContainerBackground((HDC)wParam, &clipRect);
+
+            return TRUE;
         }
         break;
     case WM_CTLCOLORBTN:
@@ -549,13 +585,13 @@ INT_PTR CALLBACK PhSipContainerDialogProc(
 
             if (PhEnableThemeSupport)
             {
-                switch (PhCsGraphColorMode)
+                switch (PhSiGetGraphPalette())
                 {
-                case 0: // New colors
+                case PhSiGraphPaletteLight:
                     SetTextColor((HDC)wParam, RGB(0x0, 0x0, 0x0));
                     SetDCBrushColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
                     break;
-                case 1: // Old colors
+                case PhSiGraphPaletteDark:
                     SetTextColor((HDC)wParam, RGB(0xff, 0xff, 0xff));
                     SetDCBrushColor((HDC)wParam, PhThemeWindowBackgroundColor);
                     break;
@@ -567,7 +603,7 @@ INT_PTR CALLBACK PhSipContainerDialogProc(
                 SetDCBrushColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
             }
 
-            return (INT_PTR)PhGetStockBrush(DC_BRUSH);
+            return (INT_PTR)PhStockDcBrush;
         }
         break;
     }
@@ -637,7 +673,7 @@ VOID PhSipOnInitDialog(
     SeparatorControl = PhCreateWindow(
         WC_STATIC,
         NULL,
-        WS_CHILD | SS_OWNERDRAW,
+        WS_CHILD | WS_CLIPSIBLINGS | SS_OWNERDRAW,
         0,
         0,
         0,
@@ -650,7 +686,7 @@ VOID PhSipOnInitDialog(
     RestoreSummaryControl = PhCreateWindow(
         WC_STATIC,
         NULL,
-        WS_CHILD | WS_TABSTOP | SS_OWNERDRAW | SS_NOTIFY,
+        WS_CHILD | WS_CLIPSIBLINGS | WS_TABSTOP | SS_OWNERDRAW | SS_NOTIFY,
         0,
         0,
         0,
@@ -700,9 +736,6 @@ VOID PhSipOnInitDialog(
         PhLoadWindowPlacementFromSetting(SETTING_SYSINFO_WINDOW_POSITION, SETTING_SYSINFO_WINDOW_SIZE, PhSipWindow);
     else
         PhCenterWindow(PhSipWindow, NULL);
-
-    if (PhGetIntegerSetting(SETTING_SYSINFO_WINDOW_STATE) == SW_MAXIMIZE)
-        ShowWindow(PhSipWindow, SW_MAXIMIZE);
 
     if (InitialSectionName)
         PhInitializeStringRefLongHint(&sectionName, InitialSectionName);
@@ -764,6 +797,11 @@ VOID PhSipOnNcDestroy(
         PhCloseThemeData(ThemeData);
         ThemeData = NULL;
     }
+
+    // Publish the window teardown last so the main thread's
+    // PhShowSystemInformationDialog reaps this thread and recreates the
+    // window instead of activating a destroyed handle. (dmex)
+    WritePointerRelease(&PhSipWindow, NULL);
 }
 
 BOOLEAN PhSipOnSysCommand(
@@ -1180,6 +1218,9 @@ VOID PhSipOnUserMessage(
 
             if (IsMinimized(PhSipWindow))
                 ShowWindow(PhSipWindow, SW_RESTORE);
+            else if (!IsWindowVisible(PhSipWindow) &&
+                PhGetIntegerSetting(SETTING_SYSINFO_WINDOW_STATE) == SW_MAXIMIZE)
+                ShowWindow(PhSipWindow, SW_SHOWMAXIMIZED);
             else
                 ShowWindow(PhSipWindow, SW_SHOW);
 
@@ -1281,9 +1322,41 @@ static VOID PhSipDeleteGraphFonts(
     DrawInfo->CachedFontDpi = 0;
 }
 
+PH_SI_GRAPH_PALETTE PhSiGetGraphPalette(
+    VOID
+    )
+{
+    return PhGsIsDarkMode() ? PhSiGraphPaletteDark : PhSiGraphPaletteLight;
+}
+
+BOOLEAN PhSiSetGraphStyleColors(
+    _Inout_ PPH_GRAPH_DRAW_INFO DrawInfo,
+    _In_ COLORREF Color1,
+    _In_ COLORREF Color2,
+    _In_ PH_GRAPH_SURFACE Surface
+    )
+{
+    PH_GRAPH_STYLE_COLORS colors;
+
+    if (!PhGsGetStyleColors(Surface, &colors))
+        ClearFlag(DrawInfo->Flags, PH_GRAPH_USE_GRID_X | PH_GRAPH_USE_GRID_Y);
+
+    DrawInfo->BackColor = colors.BackColor;
+    DrawInfo->GridColor = colors.GridColor;
+    DrawInfo->TextColor = colors.TextColor;
+    DrawInfo->TextBoxColor = colors.TextBoxColor;
+    DrawInfo->LabelYColor = colors.LabelYColor;
+    DrawInfo->LineColor1 = Color1;
+    DrawInfo->LineBackColor1 = PhGsDeriveFillColor(Color1, colors.BackColor, colors.TransparentBack);
+    DrawInfo->LineColor2 = Color2;
+    DrawInfo->LineBackColor2 = PhGsDeriveFillColor(Color2, colors.BackColor, colors.TransparentBack);
+
+    return colors.TransparentBack;
+}
+
 _Function_class_(PH_SYSINFO_COLOR_SETUP_FUNCTION)
 VOID PhSiSetColorsGraphDrawInfo(
-    _Out_ PPH_GRAPH_DRAW_INFO DrawInfo,
+    _Inout_ PPH_GRAPH_DRAW_INFO DrawInfo,
     _In_ COLORREF Color1,
     _In_ COLORREF Color2,
     _In_ LONG WindowDpi
@@ -1315,33 +1388,7 @@ VOID PhSiSetColorsGraphDrawInfo(
 
     DrawInfo->TextFont = DrawInfo->CachedTextFont;
 
-    // Set up the colors.
-
-    switch (PhCsGraphColorMode)
-    {
-    case 0: // New colors
-        DrawInfo->BackColor = RGB(0xef, 0xef, 0xef);
-        DrawInfo->LineColor1 = PhHalveColorBrightness(Color1);
-        DrawInfo->LineBackColor1 = PhMakeColorBrighter(Color1, 125);
-        DrawInfo->LineColor2 = PhHalveColorBrightness(Color2);
-        DrawInfo->LineBackColor2 = PhMakeColorBrighter(Color2, 125);
-        DrawInfo->GridColor = RGB(0xc7, 0xc7, 0xc7);
-        DrawInfo->LabelYColor = RGB(0xa0, 0x60, 0x20);
-        DrawInfo->TextColor = RGB(0x00, 0x00, 0x00);
-        DrawInfo->TextBoxColor = RGB(0xe7, 0xe7, 0xe7);
-        break;
-    case 1: // Old colors
-        DrawInfo->BackColor = RGB(0x00, 0x00, 0x00);
-        DrawInfo->LineColor1 = Color1;
-        DrawInfo->LineBackColor1 = PhHalveColorBrightness(Color1);
-        DrawInfo->LineColor2 = Color2;
-        DrawInfo->LineBackColor2 = PhHalveColorBrightness(Color2);
-        DrawInfo->GridColor = RGB(0x00, 0x57, 0x00);
-        DrawInfo->LabelYColor = RGB(0xd0, 0xa0, 0x70);
-        DrawInfo->TextColor = RGB(0x00, 0xff, 0x00);
-        DrawInfo->TextBoxColor = RGB(0x00, 0x22, 0x00);
-        break;
-    }
+    PhSiSetGraphStyleColors(DrawInfo, Color1, Color2, PhGraphSurfacePanel);
 }
 
 _Function_class_(PH_GRAPH_LABEL_Y_FUNCTION)
@@ -1548,16 +1595,24 @@ VOID PhSipUpdateColorParameters(
     VOID
     )
 {
-    switch (PhCsGraphColorMode)
+    switch (PhSiGetGraphPalette())
     {
-    case 0: // New colors
+    case PhSiGraphPaletteLight:
         CurrentParameters.GraphBackColor = RGB(0xef, 0xef, 0xef);
         CurrentParameters.PanelForeColor = RGB(0x00, 0x00, 0x00);
         break;
-    case 1: // Old colors
-        CurrentParameters.GraphBackColor = RGB(0x00, 0x00, 0x00);
-        CurrentParameters.PanelForeColor = RGB(0xff, 0xff, 0xff);
+    case PhSiGraphPaletteDark:
+        CurrentParameters.GraphBackColor = PhThemeWindowBackgroundColor;
+        CurrentParameters.PanelForeColor = PhThemeWindowTextColor;
         break;
+    }
+
+    // Graph backgrounds come from the graph style.
+    {
+        PH_GRAPH_STYLE_COLORS colors;
+
+        PhGsGetStyleColors(PhGraphSurfacePanel, &colors);
+        CurrentParameters.GraphBackColor = colors.BackColor;
     }
 }
 
@@ -1695,31 +1750,31 @@ VOID PhSipDrawRestoreSummaryPanel(
     };
 
     bufferDc = CreateCompatibleDC(DrawItemStruct->hDC);
-    bufferBitmap = CreateCompatibleBitmap(DrawItemStruct->hDC, bufferRect.right, bufferRect.bottom);
+    bufferBitmap = PhCreateDIBSection(DrawItemStruct->hDC, PHBF_TOPDOWNDIB, bufferRect.right, bufferRect.bottom, NULL);
     oldBufferBitmap = SelectBitmap(bufferDc, bufferBitmap);
 
     SetBkMode(bufferDc, TRANSPARENT);
 
     if (PhEnableThemeSupport)
     {
-        switch (PhCsGraphColorMode)
+        switch (PhSiGetGraphPalette())
         {
-        case 0: // New colors
+        case PhSiGraphPaletteLight:
             SetTextColor(bufferDc, RGB(0x00, 0x00, 0x00));
             SetDCBrushColor(bufferDc, RGB(0xff, 0xff, 0xff));
-            FillRect(bufferDc, &bufferRect, PhGetStockBrush(DC_BRUSH));
+            FillRect(bufferDc, &bufferRect, PhStockDcBrush);
             break;
-        case 1: // Old colors
+        case PhSiGraphPaletteDark:
+        default:
             SetTextColor(bufferDc, PhThemeWindowTextColor);
-            SetDCBrushColor(bufferDc, PhThemeWindowBackgroundColor);
-            FillRect(bufferDc, &bufferRect, PhGetStockBrush(DC_BRUSH));
+            FillRect(bufferDc, &bufferRect, PhThemeWindowBackgroundBrush);
             break;
         }
     }
     else
     {
-        SetTextColor(bufferDc, GetSysColor(COLOR_WINDOWTEXT));
-        FillRect(bufferDc, &bufferRect, (HBRUSH)(COLOR_WINDOW + 1));
+        SetTextColor(bufferDc, PhThemeWindowTextColor);
+        FillRect(bufferDc, &bufferRect, PhThemeWindowBackgroundBrush);
     }
 
     if (RestoreSummaryControlHot || RestoreSummaryControlHasFocus)
@@ -1737,7 +1792,7 @@ VOID PhSipDrawRestoreSummaryPanel(
         }
         else
         {
-            FillRect(bufferDc, &bufferRect, (HBRUSH)(COLOR_WINDOW + 1));
+            FillRect(bufferDc, &bufferRect, PhThemeWindowBackgroundBrush);
         }
     }
 
@@ -1776,16 +1831,16 @@ VOID PhSipDrawSeparator(
     };
 
     bufferDc = CreateCompatibleDC(DrawItemStruct->hDC);
-    bufferBitmap = CreateCompatibleBitmap(DrawItemStruct->hDC, bufferRect.right, bufferRect.bottom);
+    bufferBitmap = PhCreateDIBSection(DrawItemStruct->hDC, PHBF_TOPDOWNDIB, bufferRect.right, bufferRect.bottom, NULL);
     oldBufferBitmap = SelectBitmap(bufferDc, bufferBitmap);
 
     SetBkMode(bufferDc, TRANSPARENT);
 
     if (PhEnableThemeSupport)
     {
-        switch (PhCsGraphColorMode)
+        switch (PhSiGetGraphPalette())
         {
-        case 0: // New colors
+        case PhSiGraphPaletteLight:
             {
                 //FillRect(bufferDc, &bufferRect, GetSysColorBrush(COLOR_3DFACE));
                 //bufferRect.left += 1;
@@ -1793,10 +1848,10 @@ VOID PhSipDrawSeparator(
                 //bufferRect.left -= 1;
             }
             break;
-        case 1: // Old colors
+        case PhSiGraphPaletteDark:
             {
                 SetDCBrushColor(bufferDc, PhThemeWindowBackgroundColor);
-                FillRect(bufferDc, &bufferRect, PhGetStockBrush(DC_BRUSH));
+                FillRect(bufferDc, &bufferRect, PhStockDcBrush);
             }
             break;
         }
@@ -1809,7 +1864,7 @@ VOID PhSipDrawSeparator(
         //bufferRect.left -= 1;
 
         SetDCBrushColor(bufferDc, RGB(0xff, 0xff, 0xff));
-        FillRect(bufferDc, &bufferRect, PhGetStockBrush(DC_BRUSH));
+        FillRect(bufferDc, &bufferRect, PhStockDcBrush);
     }
 
     BitBlt(
@@ -1841,13 +1896,14 @@ VOID PhSipDrawPanel(
     {
         if (PhEnableThemeSupport)
         {
-            switch (PhCsGraphColorMode)
+            switch (PhSiGetGraphPalette())
             {
-            case 0: // New colors
+            case PhSiGraphPaletteLight:
                 SetDCBrushColor(hdc, RGB(0xff, 0xff, 0xff));
                 FillRect(hdc, Rect, PhGetStockBrush(DC_BRUSH));
                 break;
-            case 1: // Old colors
+            case PhSiGraphPaletteDark:
+            default:
                 SetDCBrushColor(hdc, PhThemeWindowBackgroundColor);
                 FillRect(hdc, Rect, PhGetStockBrush(DC_BRUSH));
                 break;
@@ -1868,7 +1924,7 @@ VOID PhSipDrawPanel(
         //        break;
         //    case 1: // Old colors
         //        SetDCBrushColor(hdc, RGB(30, 30, 30));
-        //        FillRect(hdc, Rect, PhGetStockBrush(DC_BRUSH));
+        //        FillRect(hdc, Rect, PhStockDcBrush);
         //        break;
         //    }
         //}
@@ -2000,17 +2056,17 @@ VOID PhSipDefaultDrawPanel(
 
     if (PhEnableThemeSupport)
     {
-        switch (PhCsGraphColorMode)
+        switch (PhSiGetGraphPalette())
         {
-        case 0: // New colors
+        case PhSiGraphPaletteLight:
             SetTextColor(hdc, RGB(0x00, 0x00, 0x00));
             //SetDCBrushColor(hdc, RGB(0xff, 0xff, 0xff));
-            //FillRect(hdc, Rect, PhGetStockBrush(DC_BRUSH));
+            //FillRect(hdc, Rect, PhStockDcBrush);
             break;
-        case 1: // Old colors
+        case PhSiGraphPaletteDark:
             SetTextColor(hdc, RGB(0xff, 0xff, 0xff));
             //SetDCBrushColor(hdc, RGB(0xff, 0xff, 0x00));
-            //FillRect(hdc, Rect, PhGetStockBrush(DC_BRUSH));
+            //FillRect(hdc, Rect, PhStockDcBrush);
             break;
         }
 
@@ -2042,11 +2098,44 @@ VOID PhSipDefaultDrawPanel(
     else
         flags |= DT_END_ELLIPSIS;
 
+    if (CurrentView == SysInfoSummaryView && PhGraphRenderOptions.Smooth && DrawPanel->Title)
+    {
+        COLORREF textColor = GetTextColor(hdc);
+        RECT titleRect = rect;
+        RECT subTitleRect = rect;
+        RECT chipRect;
+        HFONT oldFont;
+
+        // Chip behind the title block so the grid and lines don't run through the text.
+        oldFont = SelectFont(hdc, CurrentParameters.MediumFont);
+        DrawText(hdc, DrawPanel->Title->Buffer, (ULONG)DrawPanel->Title->Length / sizeof(WCHAR), &titleRect, flags | DT_SINGLELINE | DT_CALCRECT);
+        chipRect = titleRect;
+
+        if (DrawPanel->SubTitle)
+        {
+            SelectFont(hdc, CurrentParameters.Font);
+            subTitleRect.top += CurrentParameters.MediumFontHeight + CurrentParameters.PanelPadding;
+            DrawText(hdc, DrawPanel->SubTitle->Buffer, (ULONG)DrawPanel->SubTitle->Length / sizeof(WCHAR), &subTitleRect, flags | DT_CALCRECT);
+            chipRect.right = max(chipRect.right, subTitleRect.right);
+            chipRect.bottom = min(subTitleRect.bottom, DrawPanel->Rect.bottom);
+        }
+
+        if (oldFont) SelectFont(hdc, oldFont);
+
+        InflateRect(&chipRect, CurrentParameters.PanelPadding, CurrentParameters.PanelPadding / 2);
+        PhStabilizeGraphTextBox(&Section->PanelTextBoxState, &chipRect, FALSE);
+        PhDrawGraphTextBox(hdc, &chipRect, CurrentParameters.GraphBackColor, PhGsMixColor(CurrentParameters.GraphBackColor, textColor, 38));
+    }
+
     if (DrawPanel->Title)
     {
         HFONT oldFont = SelectFont(hdc, CurrentParameters.MediumFont);
         DrawText(hdc, DrawPanel->Title->Buffer, (ULONG)DrawPanel->Title->Length / sizeof(WCHAR), &rect, flags | DT_SINGLELINE);
         if (oldFont) SelectFont(hdc, oldFont);
+
+        // Smooth graphs: the panel values are muted under the title.
+        if (CurrentView == SysInfoSummaryView && PhGraphRenderOptions.Smooth)
+            SetTextColor(hdc, PhGsMixColor(GetTextColor(hdc), CurrentParameters.GraphBackColor, 70));
     }
 
     if (DrawPanel->SubTitle)
@@ -2533,6 +2622,24 @@ VOID PhSipEnterSectionView(
     deferHandle = DeferWindowPos(deferHandle, SeparatorControl, NULL, 0, 0, 0, 0, SWP_SHOWWINDOW_ONLY);
 
     EndDeferWindowPos(deferHandle);
+
+    if (!fromSummaryView && NewSection->DialogHandle)
+    {
+        // Keep the outgoing dialog visible until the incoming dialog has painted.
+        SetWindowPos(
+            NewSection->DialogHandle,
+            HWND_TOP,
+            0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW
+            );
+        RedrawWindow(
+            NewSection->DialogHandle,
+            NULL,
+            NULL,
+            RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN | (IsWindowVisible(PhSipWindow) ? RDW_UPDATENOW : 0)
+            );
+    }
+
     EndDeferWindowPos(containerDeferHandle);
 
     if (oldSection)
@@ -2540,8 +2647,8 @@ VOID PhSipEnterSectionView(
 
     InvalidateRect(NewSection->PanelHandle, NULL, TRUE);
 
-    if (NewSection->DialogHandle)
-        RedrawWindow(NewSection->DialogHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    if (fromSummaryView && NewSection->DialogHandle)
+        RedrawWindow(NewSection->DialogHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
 VOID PhSipEnterSectionViewInner(
@@ -2566,7 +2673,10 @@ VOID PhSipEnterSectionViewInner(
     if (Section->DialogHandle)
     {
         if (Section == CurrentSection)
-            *ContainerDeferHandle = DeferWindowPos(*ContainerDeferHandle, Section->DialogHandle, NULL, 0, 0, 0, 0, SWP_SHOWWINDOW_ONLY | SWP_NOREDRAW);
+        {
+            if (FromSummaryView)
+                *ContainerDeferHandle = DeferWindowPos(*ContainerDeferHandle, Section->DialogHandle, NULL, 0, 0, 0, 0, SWP_SHOWWINDOW_ONLY);
+        }
         else
             *ContainerDeferHandle = DeferWindowPos(*ContainerDeferHandle, Section->DialogHandle, NULL, 0, 0, 0, 0, SWP_HIDEWINDOW_ONLY | SWP_NOREDRAW);
     }
@@ -2620,7 +2730,7 @@ VOID PhSipCreateSectionDialog(
         {
             Section->DialogHandle = PhCreateDialogFromTemplate(
                 ContainerControl,
-                DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD,
+                DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD | WS_CLIPCHILDREN,
                 createDialog.Instance,
                 createDialog.Template,
                 createDialog.DialogProc,
@@ -2670,7 +2780,7 @@ LRESULT CALLBACK PhSipGraphHookWndProc(
             }
             else
             {
-                InvalidateRect(section->PanelHandle, NULL, TRUE);
+                InvalidateRect(section->PanelHandle, NULL, FALSE);
             }
         }
         break;
@@ -2685,7 +2795,7 @@ LRESULT CALLBACK PhSipGraphHookWndProc(
             }
             else
             {
-                InvalidateRect(section->PanelHandle, NULL, TRUE);
+                InvalidateRect(section->PanelHandle, NULL, FALSE);
             }
         }
         break;
@@ -2748,8 +2858,8 @@ LRESULT CALLBACK PhSipGraphHookWndProc(
             }
 
             Graph_Draw(section->GraphHandle);
-            InvalidateRect(section->GraphHandle, NULL, TRUE);
-            InvalidateRect(section->PanelHandle, NULL, TRUE);
+            InvalidateRect(section->GraphHandle, NULL, FALSE);
+            InvalidateRect(section->PanelHandle, NULL, FALSE);
         }
         break;
     case WM_MOUSELEAVE:
@@ -2757,7 +2867,7 @@ LRESULT CALLBACK PhSipGraphHookWndProc(
             if (!section->PanelHot)
             {
                 section->GraphHot = FALSE;
-                InvalidateRect(section->PanelHandle, NULL, TRUE);
+                InvalidateRect(section->PanelHandle, NULL, FALSE);
             }
             else
             {
@@ -2838,7 +2948,7 @@ LRESULT CALLBACK PhSipPanelHookWndProc(
             if (!section)
             {
                 RestoreSummaryControlHasFocus = TRUE;
-                InvalidateRect(hwnd, NULL, TRUE);
+                InvalidateRect(hwnd, NULL, FALSE);
             }
         }
         break;
@@ -2847,7 +2957,7 @@ LRESULT CALLBACK PhSipPanelHookWndProc(
             if (!section)
             {
                 RestoreSummaryControlHasFocus = FALSE;
-                InvalidateRect(hwnd, NULL, TRUE);
+                InvalidateRect(hwnd, NULL, FALSE);
             }
         }
         break;
@@ -2895,7 +3005,7 @@ LRESULT CALLBACK PhSipPanelHookWndProc(
                 if (!(section->GraphHot || section->PanelHot))
                 {
                     section->PanelHot = TRUE;
-                    InvalidateRect(section->PanelHandle, NULL, TRUE);
+                    InvalidateRect(section->PanelHandle, NULL, FALSE);
                 }
                 else
                 {
@@ -2905,7 +3015,7 @@ LRESULT CALLBACK PhSipPanelHookWndProc(
             else
             {
                 RestoreSummaryControlHot = TRUE;
-                InvalidateRect(RestoreSummaryControl, NULL, TRUE);
+                InvalidateRect(RestoreSummaryControl, NULL, FALSE);
             }
         }
         break;
@@ -2918,7 +3028,7 @@ LRESULT CALLBACK PhSipPanelHookWndProc(
                 if (!section->GraphHot)
                 {
                     section->PanelHot = FALSE;
-                    InvalidateRect(section->PanelHandle, NULL, TRUE);
+                    InvalidateRect(section->PanelHandle, NULL, FALSE);
                 }
                 else
                 {
@@ -2929,7 +3039,7 @@ LRESULT CALLBACK PhSipPanelHookWndProc(
             {
                 RestoreSummaryControlHasFocus = FALSE;
                 RestoreSummaryControlHot = FALSE;
-                InvalidateRect(RestoreSummaryControl, NULL, TRUE);
+                InvalidateRect(RestoreSummaryControl, NULL, FALSE);
             }
         }
         break;

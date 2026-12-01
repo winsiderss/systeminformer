@@ -48,11 +48,13 @@ EXTERN_C CONST DECLSPEC_SELECTANY IN6_ADDR in6addr_any            = { 0x00 };
 EXTERN_C CONST DECLSPEC_SELECTANY IN6_ADDR in6addr_v4mappedprefix = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00 };
 
 #define PH_NETWORK_TYPE_NONE 0x0
+// ProtocolType includes protocol-type flags; use FlagOn to test IPv4/IPv6, not direct equality.
 #define PH_NETWORK_TYPE_IPV4 0x1
 #define PH_NETWORK_TYPE_IPV6 0x2
 #define PH_NETWORK_TYPE_HYPERV 0x4
 #define PH_NETWORK_TYPE_MASK 0x7
 
+// ProtocolType includes network-type flags; use FlagOn to test TCP/UDP, not direct equality.
 #define PH_PROTOCOL_TYPE_NONE 0x0
 #define PH_PROTOCOL_TYPE_TCP  0x10
 #define PH_PROTOCOL_TYPE_UDP  0x20
@@ -518,10 +520,12 @@ typedef struct _PH_HTTPDOWNLOAD_CONTEXT
     DOUBLE Percent;
 } PH_HTTPDOWNLOAD_CONTEXT, *PPH_HTTPDOWNLOAD_CONTEXT;
 
-typedef BOOLEAN (NTAPI *PPH_HTTPDOWNLOAD_CALLBACK)(
+typedef _Function_class_(PH_HTTPDOWNLOAD_CALLBACK)
+BOOLEAN NTAPI PH_HTTPDOWNLOAD_CALLBACK(
     _In_opt_ PPH_HTTPDOWNLOAD_CONTEXT Parameter,
     _In_opt_ PVOID Context
     );
+typedef PH_HTTPDOWNLOAD_CALLBACK* PPH_HTTPDOWNLOAD_CALLBACK;
 
 PHLIBAPI
 NTSTATUS
@@ -529,7 +533,19 @@ NTAPI
 PhHttpDownloadToFile(
     _In_ PPH_HTTP_CONTEXT HttpContext,
     _In_ PPH_STRINGREF FileName,
-    _In_ PPH_HTTPDOWNLOAD_CALLBACK Callback,
+    _In_opt_ PPH_HTTPDOWNLOAD_CALLBACK Callback,
+    _In_opt_ PVOID Context
+    );
+
+// MaximumLength bounds both Content-Length and streamed bytes, including chunked responses.
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhHttpDownloadToFileEx(
+    _In_ PPH_HTTP_CONTEXT HttpContext,
+    _In_ PPH_STRINGREF FileName,
+    _In_ ULONG64 MaximumLength,
+    _In_opt_ PPH_HTTPDOWNLOAD_CALLBACK Callback,
     _In_opt_ PVOID Context
     );
 
@@ -552,11 +568,13 @@ typedef struct _PH_HTTPDOWNLOAD_CALLBACK_CONTEXT
     ULONG BufferLength;
 } PH_HTTPDOWNLOAD_CALLBACK_CONTEXT, *PPH_HTTPDOWNLOAD_CALLBACK_CONTEXT;
 
-typedef NTSTATUS (NTAPI *PPH_HTTPDOWNLOAD_CALLBACK_EX)(
+typedef _Function_class_(PH_HTTPDOWNLOAD_CALLBACK_EX)
+NTSTATUS NTAPI PH_HTTPDOWNLOAD_CALLBACK_EX(
     _In_ PH_HTTPDOWNLOAD_EVENT_TYPE Event,
     _In_ PPH_HTTPDOWNLOAD_CALLBACK_CONTEXT Parameter,
     _In_opt_ PVOID Context
     );
+typedef PH_HTTPDOWNLOAD_CALLBACK_EX* PPH_HTTPDOWNLOAD_CALLBACK_EX;
 
 typedef struct _PH_HTTP_DOWNLOAD_OPTIONS
 {
@@ -616,7 +634,7 @@ VOID CALLBACK PH_HTTP_STATUS_CALLBACK(
     _In_ PVOID InternetHandle,
     _In_ ULONG_PTR Context,
     _In_ ULONG InternetStatus,
-    _In_opt_ LPVOID StatusInformation,
+    _In_opt_ PVOID StatusInformation,
     _In_ ULONG StatusInformationLength
     );
 typedef PH_HTTP_STATUS_CALLBACK* PPH_HTTP_STATUS_CALLBACK;
@@ -755,6 +773,47 @@ PhHttpSetEventCallback(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhIpv4AddressToStringEx(
+    _In_ PCIN_ADDR Address,
+    _In_ USHORT Port,
+    _Out_writes_to_(*AddressStringLength, *AddressStringLength) PWSTR AddressString,
+    _Inout_ PULONG AddressStringLength
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhIpv4StringToAddressEx(
+    _In_ PCWSTR AddressString,
+    _In_ BOOLEAN Strict,
+    _Out_ PIN_ADDR Address,
+    _Out_ PUSHORT Port
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhIpv6AddressToStringEx(
+    _In_ PCIN6_ADDR Address,
+    _In_ ULONG ScopeId,
+    _In_ USHORT Port,
+    _Out_writes_to_(*AddressStringLength, *AddressStringLength) PWSTR AddressString,
+    _Inout_ PULONG AddressStringLength
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhIpv6StringToAddressEx(
+    _In_ PCWSTR AddressString,
+    _Out_ PIN6_ADDR Address,
+    _Out_ PULONG ScopeId,
+    _Out_ PUSHORT Port
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhIpv4AddressToString(
     _In_ PCIN_ADDR Address,
     _In_ USHORT Port,
@@ -812,6 +871,17 @@ PhHttpDnsQuery(
     _In_opt_ PCWSTR DnsServerAddress,
     _In_ PCWSTR DnsQueryMessage,
     _In_ USHORT DnsQueryMessageType,
+    _Out_ PDNS_RECORD* DnsQueryRecord
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhHttpDnsQueryEx(
+    _In_opt_ PCWSTR DnsServerAddress,
+    _In_ PCWSTR DnsQueryMessage,
+    _In_ USHORT DnsQueryMessageType,
+    _In_ USHORT DnsQueryMessageClass,
     _Out_ PDNS_RECORD* DnsQueryRecord
     );
 

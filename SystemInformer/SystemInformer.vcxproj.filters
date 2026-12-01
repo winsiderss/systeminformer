@@ -75,9 +75,6 @@
     <ClCompile Include="itemtips.c">
       <Filter>System Informer</Filter>
     </ClCompile>
-    <ClCompile Include="jobprp.c">
-      <Filter>System Informer</Filter>
-    </ClCompile>
     <ClCompile Include="log.c">
       <Filter>System Informer</Filter>
     </ClCompile>
@@ -91,6 +88,9 @@
       <Filter>System Informer</Filter>
     </ClCompile>
     <ClCompile Include="mdump.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
+    <ClCompile Include="memcfg.c">
       <Filter>System Informer</Filter>
     </ClCompile>
     <ClCompile Include="memedit.c">
@@ -159,16 +159,22 @@
     <ClCompile Include="srvprv.c">
       <Filter>System Informer</Filter>
     </ClCompile>
+    <ClCompile Include="graphstyledlg.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
+    <ClCompile Include="graphstyles.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
     <ClCompile Include="sysinfo.c">
       <Filter>System Informer</Filter>
     </ClCompile>
     <ClCompile Include="thrdprv.c">
       <Filter>System Informer</Filter>
     </ClCompile>
-    <ClCompile Include="thrdstk.c">
+    <ClCompile Include="thrdctx.c">
       <Filter>System Informer</Filter>
     </ClCompile>
-    <ClCompile Include="tokprp.c">
+    <ClCompile Include="thrdstk.c">
       <Filter>System Informer</Filter>
     </ClCompile>
     <ClCompile Include="srvctl.c">
@@ -273,10 +279,10 @@
     <ClCompile Include="prpgenv.c">
       <Filter>System Informer</Filter>
     </ClCompile>
-    <ClCompile Include="prpghndl.c">
+    <ClCompile Include="envdlg.c">
       <Filter>System Informer</Filter>
     </ClCompile>
-    <ClCompile Include="prpgjob.c">
+    <ClCompile Include="prpghndl.c">
       <Filter>System Informer</Filter>
     </ClCompile>
     <ClCompile Include="prpgsrv.c">
@@ -360,6 +366,15 @@
     <ClCompile Include="runaspkg.c">
       <Filter>System Informer</Filter>
     </ClCompile>
+    <ClCompile Include="prpgjob.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
+    <ClCompile Include="tokprp.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
+    <ClCompile Include="jobprp.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\hidnproc.h">
@@ -425,6 +440,9 @@
     <ClInclude Include="include\procgrp.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="include\graphstyles.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="include\sysinfo.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -444,6 +462,9 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="include\netprv.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\netsup.h">
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="include\modprv.h">

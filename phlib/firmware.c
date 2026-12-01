@@ -720,6 +720,10 @@ NTSTATUS PhGetHypervisorVendorId(
         )))
         return status;
 
+    // The query succeeds with a zero vendor when no hypervisor is running.
+    if (!info.HvVendorAndMaxFunction.Data[1])
+        return STATUS_NOT_FOUND;
+
     *VendorId = info.HvVendorAndMaxFunction.Data[1];
 
     return STATUS_SUCCESS;
@@ -762,6 +766,12 @@ PH_VIRTUAL_STATUS PhGetVirtualStatus(
 
             return PhVirtualStatusVirtualMachine;
         }
+    }
+
+    // Matches the Windows 10 Task Manager, which never consults VirtualizationFlags.
+    if (WindowsVersion < WINDOWS_11)
+    {
+        return PhVirtualStatusNotCapable;
     }
 
     if (USER_SHARED_DATA->ArchStartedInEl2 || USER_SHARED_DATA->QcSlIsSupported)
@@ -947,7 +957,7 @@ NTSTATUS PhEnumSMBIOS(
     _In_opt_ PVOID Context
     )
 {
-    static volatile ULONG cachedLength = sizeof(SYSTEM_FIRMWARE_TABLE_INFORMATION) + 64;
+    static ULONG cachedLength = sizeof(SYSTEM_FIRMWARE_TABLE_INFORMATION) + 64;
     NTSTATUS status;
     ULONG length;
     PSYSTEM_FIRMWARE_TABLE_INFORMATION info;
@@ -1030,7 +1040,8 @@ NTSTATUS PhGetSMBIOSString(
     if (!string->Buffer)
         return STATUS_INVALID_PARAMETER;
 
-    *String = PhConvertUtf8ToUtf16Ex(string->Buffer, string->Length);
+    if (!(*String = PhConvertUtf8ToUtf16Ex(string->Buffer, string->Length)))
+        return STATUS_UNSUCCESSFUL;
 
     return STATUS_SUCCESS;
 }

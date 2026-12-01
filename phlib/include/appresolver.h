@@ -274,6 +274,56 @@ PhCreateStringFromWindowsRuntimeString(
     _In_ HSTRING String
     );
 
+typedef _Function_class_(PH_ASYNC_OPERATION_CALLBACK)
+VOID NTAPI PH_ASYNC_OPERATION_CALLBACK(
+    _In_ PVOID Operation,
+    _In_ HRESULT Result,
+    _In_opt_ PVOID Context
+    );
+typedef PH_ASYNC_OPERATION_CALLBACK* PPH_ASYNC_OPERATION_CALLBACK;
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhQueueAsyncOperation(
+    _In_ PVOID Operation,
+    _In_ REFIID HandlerId,
+    _In_ PPH_ASYNC_OPERATION_CALLBACK Callback,
+    _In_opt_ PVOID Context,
+    _In_opt_ PLARGE_INTEGER Timeout
+    );
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhWaitForAsyncOperation(
+    _In_ PVOID Operation,
+    _In_ REFIID HandlerId,
+    _In_opt_ PLARGE_INTEGER Timeout,
+    _In_opt_ HANDLE CancelEvent,
+    _Out_ PVOID Result
+    );
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhWaitForAsyncOperationWithProgress(
+    _In_ PVOID Operation,
+    _In_ REFIID HandlerId,
+    _In_opt_ PVOID ProgressHandler,
+    _In_opt_ PLARGE_INTEGER Timeout,
+    _In_opt_ HANDLE CancelEvent,
+    _Out_ PVOID Result
+    );
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhShowWindowsRuntimeOpenFileDialog(
+    _In_ HWND WindowHandle,
+    _Out_ PPH_STRING* FileName
+    );
+
 PHLIBAPI
 HRESULT
 NTAPI

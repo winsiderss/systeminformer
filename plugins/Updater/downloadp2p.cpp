@@ -12,11 +12,12 @@
 //
 // This file implements Delivery Optimization (DO) for downloading updates.
 // Delivery Optimization (DO) is enabled by default on Windows 10 and Windows 11,
-// and the primary peer-to-peer (P2P) distribution mechanism for Windows Updates, 
+// and the primary peer-to-peer (P2P) distribution mechanism for Windows Updates,
 // Microsoft Store apps, and Windows Defender definitions.
 //
 
 #include "updater.h"
+#include <utility>
 
 #include <deliveryoptimization.h>
 #include <memory>
@@ -77,7 +78,7 @@ public:
           Context(context)
     {
         PhInitializeQueuedLock(&Lock);
-        PhQuerySystemTime(&TimeStart);
+        PhQueryUnbiasedInterruptTime(&TimeStart);
     }
 
     ~UpdateDoStatusCallback()
@@ -147,7 +148,7 @@ public:
     {
         const ULONG refCount = InterlockedDecrement(&RefCount);
 
-        if (refCount == 0)
+        if (std::cmp_equal(refCount, 0))
             delete this;
 
         return refCount;
@@ -166,7 +167,7 @@ public:
         Status = *status;
         PhReleaseQueuedLockExclusive(&Lock);
 
-        PhQuerySystemTime(&timeNow);
+        PhQueryUnbiasedInterruptTime(&timeNow);
         timeTicks = (timeNow.QuadPart - TimeStart.QuadPart) / PH_TICKS_PER_SEC;
         bytesPerSecond = timeTicks ? status->BytesTransferred / timeTicks : 0;
 
@@ -196,7 +197,7 @@ public:
     }
 
 private:
-    volatile LONG RefCount;
+    LONG RefCount;
     PH_QUEUED_LOCK Lock;
     HANDLE CompletionEvent;
     LARGE_INTEGER TimeStart;
@@ -246,6 +247,12 @@ EXTERN_C NTSTATUS UpdateDownloadFileWithDeliveryOptimization(
         UpdaterUpdateProgressToast(Context, L"Initializing Delivery Optimization...");
 
     memset(Result, 0, sizeof(UPDATER_DOWNLOAD_RESULT));
+
+    if (Context->SetupFileHandle)
+    {
+        NtClose(Context->SetupFileHandle);
+        Context->SetupFileHandle = NULL;
+    }
 
     if (Context->SetupFilePath)
     {
@@ -458,7 +465,7 @@ EXTERN_C NTSTATUS UpdateDownloadFileWithDeliveryOptimization(
 
     while (TRUE)
     {
-        if (Context->Cancel)
+        if (ReadBooleanAcquire(&Context->Cancel))
         {
             idoDownloadClass->Abort();
             status = STATUS_CANCELLED;
