@@ -3588,6 +3588,7 @@ NtQueueApcThreadEx2(
 #define ProcThreadAttributeTrustedApp 29
 #define ProcThreadAttributeSveVectorLength 30
 #define ProcThreadAttributeSmeVectorLength 31                   // since 25H2
+#define ProcThreadAttributeIsolationConfiguration 36            // in PROC_THREAD_ISOLATION_CONFIGURATION_ATTRIBUTE // rev
 
 #ifndef PROC_THREAD_ATTRIBUTE_EXTENDED_FLAGS
 #define PROC_THREAD_ATTRIBUTE_EXTENDED_FLAGS \
@@ -3624,6 +3625,10 @@ NtQueueApcThreadEx2(
 #ifndef PROC_THREAD_ATTRIBUTE_TRUSTED_APP
 #define PROC_THREAD_ATTRIBUTE_TRUSTED_APP \
     ProcThreadAttributeValue(ProcThreadAttributeTrustedApp, FALSE, TRUE, FALSE)
+#endif
+#ifndef PROC_THREAD_ATTRIBUTE_ISOLATION_CONFIGURATION
+#define PROC_THREAD_ATTRIBUTE_ISOLATION_CONFIGURATION \
+    ProcThreadAttributeValue(ProcThreadAttributeIsolationConfiguration, FALSE, TRUE, FALSE)
 #endif
 
 // private
@@ -3692,6 +3697,18 @@ typedef struct _PROC_THREAD_BNOISOLATION_ATTRIBUTE
     BOOL IsolationEnabled;
     WCHAR IsolationPrefix[0x88];
 } PROC_THREAD_BNOISOLATION_ATTRIBUTE, *PPROC_THREAD_BNOISOLATION_ATTRIBUTE;
+
+// rev
+typedef struct _PROC_THREAD_ISOLATION_CONFIGURATION_ATTRIBUTE
+{
+    ULONG Size;
+    ULONG Enable;
+    ULONG DebugPolicy;
+    ULONG UiPolicy;
+    ULONG ProcessPolicy;
+    ULONG SigningPolicy;
+    ULONG SigningLevel;
+} PROC_THREAD_ISOLATION_CONFIGURATION_ATTRIBUTE, *PPROC_THREAD_ISOLATION_CONFIGURATION_ATTRIBUTE;
 
 // private
 typedef struct _ISOLATION_MANIFEST_PROPERTIES
