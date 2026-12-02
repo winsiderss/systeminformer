@@ -52,6 +52,7 @@ typedef struct _PHP_HW_SMN_PACKAGE
     ULONG Locator; // the root complex
     BOOLEAN HasRoot;
     BOOLEAN ChannelSearch; // the memory channel is still to be found
+    ULONG CcdUnjudged; // the CCD slots still to be judged, 1 << item
     BOOLEAN TimingsPending; // the DDR5 timings are still to be read
     BOOLEAN MemoryValid; // MemoryClockMhz and MemoryDataRate hold the last decode
     BOOLEAN TimingsValid;
@@ -324,7 +325,8 @@ static VOID PhpHwSmnDecodeTimings(
 
 /**
  * Reads a package's planned items, with the memory controller's turn when it is due: its configuration (and the DDR5
- * timings still pending), or the channel search while no channel is known.
+ * timings still pending), or the channel search while no channel is known. A CCD slot not judged yet whose first value
+ * does not decode leaves the plan.
  *
  * \param Package The package.
  * \param ItemMask The temperature items to read.
@@ -351,6 +353,7 @@ static ULONG PhpHwSmnReadWithMemory(
     ULONG answered;
     FLOAT mhz;
     FLOAT dataRate;
+    FLOAT celsius;
 
     if (Memory && Package->ChannelSearch)
     {
@@ -372,6 +375,17 @@ static ULONG PhpHwSmnReadWithMemory(
 
     if (*Status == STATUS_RETRY)
         return 0;
+
+    for (ULONG j = 0; j < PhpHwSmnCcdCount; j++)
+    {
+        if (!(Package->CcdUnjudged & answered & (1UL << (1 + j))))
+            continue;
+
+        Package->CcdUnjudged &= ~(1UL << (1 + j));
+
+        if (!PhAmdTccdToCelsius(Values[1 + j], &celsius))
+            Package->Items[1 + j].Disabled = TRUE;
+    }
 
     if (search)
         PhpHwSmnTakeChannel(Package, extraValues);
@@ -518,8 +532,6 @@ NTSTATUS NTAPI PhpHwSmnProbe(
     {
         PPHP_HW_SMN_PACKAGE package = &PhpHwSmnPackages[i];
         ULONG values[PHP_HW_SMN_ITEMS];
-        ULONG answered;
-        FLOAT celsius;
 
         if (!package->HasRoot)
             continue;
@@ -529,7 +541,10 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             package->Items[PHP_HW_SMN_TEMPERATURE].Address = PH_AMD_SMN_THM_TCON_CUR_TMP;
 
             for (ULONG j = 0; j < PhpHwSmnCcdCount; j++)
+            {
                 package->Items[1 + j].Address = PhpHwSmnCcdBase + j * 4;
+                package->CcdUnjudged |= 1UL << (1 + j);
+            }
 
             package->ChannelSearch = PhpHwSmnChannelCount != 0;
         }
@@ -538,13 +553,7 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             package->Items[PHP_HW_SMN_TEMPERATURE].Address = PH_AMD_D0F0XBC_REPORTED_TEMP_CTRL;
         }
 
-        answered = PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), TRUE, TRUE, values, &status);
-
-        for (ULONG j = 0; j < PhpHwSmnCcdCount; j++)
-        {
-            if ((answered & (1UL << (1 + j))) && !PhAmdTccdToCelsius(values[1 + j], &celsius))
-                package->Items[1 + j].Disabled = TRUE;
-        }
+        PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), TRUE, TRUE, values, &status);
 
         if (package->Items[PHP_HW_SMN_MEMORY].Address)
             PhpHwSmnReadWithMemory(package, 0, TRUE, TRUE, values, &status);
