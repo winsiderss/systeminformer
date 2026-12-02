@@ -314,11 +314,6 @@ static VOID MotherboardApplyValues(
             Slot->Snapshot.Valid[reg / 32] |= 1ul << (reg % 32);
             answered = TRUE;
         }
-        else if ((entryStatus == STATUS_IO_TIMEOUT || entryStatus == STATUS_RETRY) && Slot->Snapshot.Age[reg] + 1 < MB_STALE_LIMIT)
-        {
-            // The EC page timed out or the read stopped early: keep the previous value for a few polls.
-            Slot->Snapshot.Age[reg]++;
-        }
         else
         {
             Slot->Snapshot.Valid[reg / 32] &= ~(1ul << (reg % 32));
@@ -349,7 +344,7 @@ static VOID MotherboardApplyValues(
         MotherboardStopSlot(Context, Slot, failure);
 }
 
-// Another tool held the bus: values age out after MB_STALE_LIMIT polls instead of freezing.
+// No read this poll: values age out after MB_STALE_LIMIT polls instead of freezing.
 static VOID MotherboardAgeSlot(
     _In_ PMB_CONTEXT Context,
     _Inout_ PMB_SLOT Slot
@@ -435,7 +430,7 @@ static VOID MotherboardPollSlot(
         break;
     case STATUS_RETRY: // another tool held the bus: not a strike
     case STATUS_IO_TIMEOUT: // another tool held the NCT668x EC page
-        MotherboardAgeSlot(Context, Slot);
+        MotherboardPublish(Context, Slot, 0);
         break;
     default:
         // Transient failure: keep the published values until MB_STRIKE_LIMIT in a row.
