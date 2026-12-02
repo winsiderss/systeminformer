@@ -1121,7 +1121,6 @@ local function ec_read(s, address)
   s.reading = 2
   st = wait(s, OBF, OBF)
   if st ~= nt.STATUS_SUCCESS then
-    s.reading = nil
     return st, 0
   end
   local value = ksi.hw.port_read(s.data, 1)
