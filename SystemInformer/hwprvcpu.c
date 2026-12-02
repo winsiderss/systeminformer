@@ -1451,7 +1451,10 @@ static ULONG PhpHwCpuDecodeArm64(
     if (!PhpHwCpuArmCounterHz || (!amu && !PhpHwCpuRegisterUsable(PhpHwRegArmPmuCycles, Index)))
         return 0;
     if ((sample->Valid & sample->LastValid & mask) != mask)
+    {
+        PhpHwCpuArmActivity(Index, 0);
         return 0;
+    }
 
     last.Counter = sample->LastValue[PhpHwRegArmCounter];
     last.Cycles = sample->LastValue[cyclesReg];
