@@ -6028,13 +6028,11 @@ static VOID SuperIoDecodeW836(
     }
 
     // Divisor exponents as firmware left them: two low bits and a high bit per fan.
-    if (
-        vbatValid &&
+    if (vbatValid &&
         SuperIoRead8(registers, W836_REG_FANDIV1, &fanDiv1) &&
         SuperIoRead8(registers, W836_REG_FANDIV2, &fanDiv2) &&
         SuperIoRead8(registers, W836_REG_SMI_OVT, &smiOvt) &&
-        SuperIoRead8(registers, W836_REG_DIODE, &diode)
-        )
+        SuperIoRead8(registers, W836_REG_DIODE, &diode))
     {
         divisors[0] = ((fanDiv1 >> 4) & 3) | ((vbat >> 3) & 4);
         divisors[1] = ((fanDiv1 >> 6) & 3) | ((vbat >> 4) & 4);
@@ -6461,11 +6459,9 @@ static VOID SuperIoDecodeFintek(
             if (SuperIoRead8(registers, FINTEK_REG_PWM(i), &value8))
                 SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
         }
-        else if (
-            SuperIoRead16(registers, FINTEK_REG_FAN_TARGET(i), &target) &&
+        else if (SuperIoRead16(registers, FINTEK_REG_FAN_TARGET(i), &target) &&
             SuperIoRead16(registers, FINTEK_REG_FAN_FULL_SPEED(i), &fullSpeed) &&
-            SuperIoFintekRpm(fullSpeed) > 0
-            )
+            SuperIoFintekRpm(fullSpeed) > 0)
         {
             SuperIoAddControl(Context, i, min(SuperIoFintekRpm(target) * 100.0f / SuperIoFintekRpm(fullSpeed), 100.0f));
         }
