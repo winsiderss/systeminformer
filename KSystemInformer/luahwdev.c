@@ -131,7 +131,7 @@ VOID KSIAPI KphpLuaHwDeleteRequest(
 
     if (request->FileObject)
     {
-        ObDereferenceObject(request->FileObject);
+        ObDereferenceObjectDeferDelete(request->FileObject);
     }
 }
 
