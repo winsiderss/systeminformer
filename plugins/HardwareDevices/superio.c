@@ -1483,7 +1483,6 @@ static CONST MB_BOARD_LABEL GigabyteX470AorusGaming7Temperatures[] =
 {
     { 0, L"System #1" }, { 1, L"Chipset" }, { 2, L"CPU" },
     { 3, L"PCIe x16" }, { 4, L"VRM" }, { 5, L"Sensor #1" },
-    { 6, L"Sensor #2" },
 };
 
 static CONST PH_STRINGREF GigabyteX399AorusGaming7Products[] =
@@ -2488,7 +2487,7 @@ static CONST MB_BOARD_VOLTAGE AsusRogStrixB850IGamingWifiVoltages[] =
     { 9, L"VTT", 34, 34, 0 },
     { 10, L"CPU VDDIO Memory", 34, 34, 0 },
     { 11, L"VMISC", 34, 34, 0 },
-    { 12, L"1,8V Standby", 7.66f, 10, 0 },
+    { 12, L"1.8V Standby", 7.66f, 10, 0 },
 };
 
 static CONST MB_BOARD_LABEL AsusRogStrixB850IGamingWifiTemperatures[] =
@@ -2599,7 +2598,7 @@ static CONST MB_BOARD_LABEL AsusRogStrixZ790EGamingWifiIiTemperatures[] =
 static CONST MB_BOARD_LABEL AsusRogStrixZ790EGamingWifiIiFans[] =
 {
     { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" },
-    { 4, L"Chassis Fan #4" }, { 5, L"Chassis FAN #5" }, { 6, L"AIO Pump" },
+    { 4, L"Chassis Fan #4" }, { 5, L"Chassis Fan #5" }, { 6, L"AIO Pump" },
 };
 
 static CONST MB_BOARD_LABEL AsusRogStrixZ790EGamingWifiIiControls[] =
@@ -2701,7 +2700,7 @@ static CONST MB_BOARD_VOLTAGE AsusTufGamingB850mPlusIiVoltages[] =
     { 9, L"VTT", 34, 34, 0 },
     { 10, L"CPU VDDIO Memory", 34, 34, 0 },
     { 11, L"VMISC", 34, 34, 0 },
-    { 12, L"1,8V Standby", 7.66f, 10, 0 },
+    { 12, L"1.8V Standby", 7.66f, 10, 0 },
 };
 
 static CONST MB_BOARD_LABEL AsusTufGamingB850mPlusIiTemperatures[] =
@@ -3725,7 +3724,7 @@ static CONST MB_BOARD_LABEL BiostarB660gtnTemperatures[] =
 
 static CONST MB_BOARD_LABEL BiostarB660gtnFans[] =
 {
-    { 1, L"CPU Fan" }, { 2, L"CPU Optional fan" }, { 4, L"System Fan" },
+    { 1, L"CPU Fan" }, { 2, L"CPU Optional Fan" }, { 4, L"System Fan" },
 };
 
 static CONST MB_BOARD_LABEL BiostarB660gtnControls[] =
