@@ -11,7 +11,7 @@
 --
 -- Reads bytes of an ACPI embedded controller through its command and data
 -- ports, under the Global Lock when _GLK asks; only the boards listed below
--- switch banks, elsewhere bank 0 is read.
+-- are read, and those with banks switch them.
 --
 
 local nt = require('nt')
@@ -989,7 +989,7 @@ local MSI_FIRMWARES = {
   ['182KIMS1.113'] = true,
 }
 
-local ANY_BOARD = { allow = { { 0, 0x00, 0xff } } }
+local ANY_BOARD = { allow = {} }
 
 -- Kept between calls: the board's row and each controller.
 local kept = {}
