@@ -488,7 +488,18 @@ NTSTATUS NTAPI PhpHwVrmPass(
     PhpHwVrmStatus = KphHwSmbusRead(PhpHwVrmHost, 0, items, count, values);
 
     if (PhpHwVrmStatus == STATUS_RETRY)
+    {
+        for (ULONG i = 0; i < PhpHwVrmCount; i++)
+        {
+            for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+            {
+                for (ULONG q = 0; q < 3; q++)
+                    PhpHwSetNamedSensor(PhpHwVrms[i].Named[page][q], FALSE, 0.0f);
+            }
+        }
+
         return STATUS_RETRY;
+    }
 
     read = NT_SUCCESS(PhpHwVrmStatus);
 
