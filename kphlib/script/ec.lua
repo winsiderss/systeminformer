@@ -49,6 +49,7 @@ local MSI_FIRMWARE_LENGTH = 12
 local MSI_CPU = 0x68
 local MSI_GPU = 0x80
 local BANK_REGISTER = 0xff
+local RESTING_BANK = 0
 
 -- Each family: sensor -> { kind, size, bank, register, label, form }; size 2 is
 -- big-endian unless form is LITTLE.
@@ -1435,7 +1436,9 @@ function read(input)
     for _, i in ipairs(order) do
       local item = items[i]
       local status, value = nt.STATUS_ACCESS_DENIED, 0
-      if item.allowed and stopped then
+      if item.allowed and c.busy then
+        status = nt.STATUS_DEVICE_BUSY
+      elseif item.allowed and stopped then
         status = nt.STATUS_CANCELLED
       elseif item.allowed then
         status = nt.STATUS_SUCCESS
@@ -1444,15 +1447,16 @@ function read(input)
             status, c.orig_bank = ec_read(s, row.bank_register)
             if status ~= nt.STATUS_SUCCESS then
               c.orig_bank = nil
+            elseif c.orig_bank ~= RESTING_BANK then
+              c.busy = true
+              status = nt.STATUS_DEVICE_BUSY
             end
             c.bank = c.orig_bank
           end
           if status == nt.STATUS_SUCCESS and item.bank ~= c.bank then
             c.changed = true
+            c.bank = item.bank
             status = ec_write(s, row.bank_register, item.bank)
-            if status == nt.STATUS_SUCCESS then
-              c.bank = item.bank
-            end
           end
         end
         if status == nt.STATUS_SUCCESS then
@@ -1461,6 +1465,17 @@ function read(input)
         stopped = status ~= nt.STATUS_SUCCESS
       end
       output[i] = string.pack('<i4I4', status, value)
+    end
+    if c.changed then
+      local status, bank = ec_read(s, row.bank_register)
+      if status ~= nt.STATUS_SUCCESS or bank ~= c.bank then
+        c.changed = false
+        for i = 1, count do
+          if string.unpack('<i4', output[i]) == nt.STATUS_SUCCESS then
+            output[i] = string.pack('<i4I4', nt.STATUS_RETRY, 0)
+          end
+        end
+      end
     end
     return nt.STATUS_SUCCESS, table.concat(output)
   end)
