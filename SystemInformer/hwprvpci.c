@@ -1072,7 +1072,14 @@ NTSTATUS NTAPI PhpHwProm21Pass(
     PhpHwProm21Status = KphHwProm21Read(PhpHwProm21Locators, PhpHwProm21Count, values);
 
     if (PhpHwProm21Status == STATUS_RETRY)
+    {
+        PhpHwChipsetTemperatureValid = FALSE;
+
+        for (ULONG i = 1; i < PhpHwProm21Count; i++)
+            PhpHwSetNamedSensor(PhpHwProm21NamedIndex[i], FALSE, 0.0f);
+
         return STATUS_RETRY;
+    }
 
     read = NT_SUCCESS(PhpHwProm21Status);
 
