@@ -6243,11 +6243,7 @@ static VOID SuperIoDecodeNct668x(
         }
         else
         {
-            // VCC, VSB, AVSB, VBAT; MSI firmware reports them 1:1.
-            BOOLEAN scaled = !MB_CUSTOMER_MSI(Context->State->CustomerId) &&
-                (source == 0x60 || source == 0x61 || source == 0x62 || source == 0x64);
-
-            SuperIoAddVoltage(Context, i, (value16 >> 8) * 0.016f, scaled, Nct668xMonitorLabels[source]);
+            SuperIoAddVoltage(Context, i, (value16 >> 8) * 0.016f, FALSE, Nct668xMonitorLabels[source]);
         }
     }
 
