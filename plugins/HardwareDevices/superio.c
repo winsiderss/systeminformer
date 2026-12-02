@@ -416,10 +416,11 @@ static CONST MB_NCT67_DIRECT Nct5585dDirects[] =
 
 static CONST MB_NCT67_VARIANT Nct5585d = { 16, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct5585dDirects, RTL_NUMBER_OF(Nct5585dDirects) };
 
-// NCT6102D/6104D/6106D and NCT6112D/6114D/6116D: in0-in8 at 00h-05h,
-// 07h-09h, or at 300h-305h, 307h-309h; whichever bank reads.
-static CONST USHORT Nct610xInputRegisters[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x07, 0x08, 0x09 };
-static CONST USHORT Nct610xAltInputRegisters[] = { 0x300, 0x301, 0x302, 0x303, 0x304, 0x305, 0x307, 0x308, 0x309 };
+// NCT6102D/6104D/6106D and NCT6112D/6114D/6116D: in0-in5 at 00h-05h, in6 at
+// 09h, 3VSB at 07h and VBAT at 08h, or the same at 300h-309h; whichever bank
+// reads.
+static CONST USHORT Nct610xInputRegisters[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x07, 0x08 };
+static CONST USHORT Nct610xAltInputRegisters[] = { 0x300, 0x301, 0x302, 0x303, 0x304, 0x305, 0x309, 0x307, 0x308 };
 
 // NCT6122D and NCT6126D: in0-in9 at 00h-09h or 300h-309h, with VHIF at 06h and VTT at 09h.
 static CONST USHORT Nct6126InputRegisters[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09 };
