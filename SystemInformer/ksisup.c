@@ -1075,7 +1075,9 @@ NTSTATUS PhRestartSelf(
     NTSTATUS status;
     PH_STRINGREF commandlineSr;
     PPH_STRING commandline;
+#ifndef DEBUG
     SECURITY_ISOLATION_CONFIGURATION isolationConfigurationBuffer;
+#endif
     PSECURITY_ISOLATION_CONFIGURATION isolationConfiguration = NULL;
 
     status = PhGetProcessCommandLineStringRef(&commandlineSr);
@@ -1088,6 +1090,7 @@ NTSTATUS PhRestartSelf(
         AdditionalCommandLine
         );
 
+#ifndef DEBUG
     if (PhGetIntegerSetting(SETTING_ENABLE_WINDOWS_ANTI_TAMPER))
     {
         memset(&isolationConfigurationBuffer, 0, sizeof(SECURITY_ISOLATION_CONFIGURATION));
@@ -1095,11 +1098,16 @@ NTSTATUS PhRestartSelf(
         isolationConfigurationBuffer.GeneralConfiguration.ProtectionEnabled = TRUE;
         isolationConfiguration = &isolationConfigurationBuffer;
     }
+#endif
 
     status = KsiSvcConnectToServer();
     if (NT_SUCCESS(status))
     {
-        status = PhSvcCallCreateProcessForKsi(PhGetString(commandline), mitigationFlags, isolationConfiguration);
+        status = PhSvcCallCreateProcessForKsi(
+            PhGetString(commandline),
+            mitigationFlags,
+            isolationConfiguration
+            );
         PhSvcDisconnectFromServer();
     }
 

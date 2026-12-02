@@ -291,7 +291,7 @@ typedef union _PHSVC_API_CREATEPROCESSFORKSI
     {
         PH_RELATIVE_STRINGREF CommandLine;
         ULONG64 MitigationFlags[2];
-        SECURITY_ISOLATION_CONFIGURATION IsolationConfiguration; // none when Size is zero
+        SECURITY_ISOLATION_CONFIGURATION IsolationConfiguration;
     } i;
 } PHSVC_API_CREATEPROCESSFORKSI, *PPHSVC_API_CREATEPROCESSFORKSI;
 
