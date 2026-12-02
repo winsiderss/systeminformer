@@ -196,15 +196,14 @@ static VOID HidDevicesPoll(
 
     Context->LastStatus[Source] = status;
 
-    // Another tool holds the devices: the next callback tries again.
-    if (status != STATUS_RETRY)
-    {
-        if (!NT_SUCCESS(status))
-            count = 0;
+    if (!NT_SUCCESS(status))
+        count = 0;
 
+    // Another tool holds the devices: none is shown, and the next callback tries again.
+    if (status != STATUS_RETRY)
         Context->LastTime[Source] = Now;
-        HidDevicesMerge(Context, Source, records, count);
-    }
+
+    HidDevicesMerge(Context, Source, records, count);
 
     PhFree(records);
 }
