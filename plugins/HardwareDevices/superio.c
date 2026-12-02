@@ -6149,7 +6149,7 @@ static VOID SuperIoDecodeW83627hf(
         if (variant->Flags & MB_W83627HF_THF_PWM)
         {
             if (SuperIoRead8(registers, W83627thfPwmRegisters[i], &value8))
-                SuperIoAddControl(Context, i, (value8 & 0xf0) * 100.0f / 255.0f);
+                SuperIoAddControl(Context, i, (value8 >> 4) * 100.0f / 15.0f);
         }
         else
         {
