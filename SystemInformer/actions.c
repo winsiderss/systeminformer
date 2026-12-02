@@ -3549,8 +3549,6 @@ BOOLEAN PhUiDebugProcess(
 
     commandLine = PhFinalStringBuilderString(&commandLineBuilder);
 
-    // The debugger must not inherit our anti-tamper protection, see
-    // PhCreateProcessBreakaway().
     if (PhGetOwnTokenAttributes().TamperProtected)
     {
         status = PhCreateProcessBreakaway(

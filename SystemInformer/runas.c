@@ -2911,25 +2911,46 @@ NTSTATUS PhRunAsShellExecute(
     _In_ BOOLEAN Elevated
     )
 {
-    NTSTATUS status = STATUS_NOT_SUPPORTED;
+    NTSTATUS status;
     PPH_STRING parentDirectory;
 
     parentDirectory = PhGetHomeDrivePath(Elevated);
 
-    // A program the user runs must not inherit our anti-tamper protection, see
-    // PhCreateProcessBreakaway(). An elevation request from a process that is
-    // not elevated has to go through the shell and does inherit it, and so do
-    // the handlers of documents, folders and URLs, which only the shell opens.
-    if (PhGetOwnTokenAttributes().TamperProtected && (!Elevated || PhGetOwnTokenAttributes().Elevated))
+    if (PhGetOwnTokenAttributes().TamperProtected)
     {
-        status = PhShellExecuteBreakaway(
-            FileName,
-            Parameters,
-            PhGetString(parentDirectory)
-            );
-    }
+        HRESULT hr;
+        PCWSTR operation = NULL;
 
-    if (status == STATUS_NOT_SUPPORTED)
+        status = STATUS_NOT_SUPPORTED;
+
+        if (!Elevated || PhGetOwnTokenAttributes().Elevated)
+        {
+            status = PhShellExecuteBreakaway(
+                FileName,
+                Parameters,
+                PhGetString(parentDirectory)
+                );
+        }
+
+        // Documents, folders, URLs and elevation requests only go through the
+        // shell, and a shell call from this process makes it the parent.
+        if (status == STATUS_NOT_SUPPORTED)
+        {
+            if (Elevated)
+                operation = L"runas";
+
+            hr = PhShellExecuteFromShellProcess(
+                FileName,
+                Parameters,
+                PhGetString(parentDirectory),
+                operation,
+                SW_SHOW
+                );
+
+            status = PhNtStatusFromHResult(hr);
+        }
+    }
+    else
     {
         status = PhShellExecuteEx(
             WindowHandle,

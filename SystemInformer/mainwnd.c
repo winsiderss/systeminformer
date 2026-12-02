@@ -1648,8 +1648,6 @@ VOID PhMwpOnCommand(
 
             if (!PhpIsDefaultTaskManager() && PhGetIntegerSetting(SETTING_ENABLE_SHELL_EXECUTE_SKIP_IFEO_DEBUGGER))
             {
-                // A program the user starts must not inherit our anti-tamper
-                // protection, see PhCreateProcessBreakaway().
                 if (PhGetOwnTokenAttributes().TamperProtected)
                 {
                     NTSTATUS status;
@@ -1702,8 +1700,6 @@ VOID PhMwpOnCommand(
 
             if (PhGetIntegerSetting(SETTING_ENABLE_SHELL_EXECUTE_SKIP_IFEO_DEBUGGER))
             {
-                // A program the user starts must not inherit our anti-tamper
-                // protection, see PhCreateProcessBreakaway().
                 if (PhGetOwnTokenAttributes().TamperProtected)
                 {
                     NTSTATUS status;
@@ -1756,8 +1752,6 @@ VOID PhMwpOnCommand(
 
             if (PhGetIntegerSetting(SETTING_ENABLE_SHELL_EXECUTE_SKIP_IFEO_DEBUGGER))
             {
-                // A program the user starts must not inherit our anti-tamper
-                // protection, see PhCreateProcessBreakaway().
                 if (PhGetOwnTokenAttributes().TamperProtected)
                 {
                     NTSTATUS status;
@@ -4838,7 +4832,7 @@ VOID PhMwpSelectionChangedTabControl(
                 // SetFocus on a child activates its top-level parent, and a newly started
                 // process has foreground rights, so focusing the page while the main window
                 // is still hidden (startup runs this before PhMwpShowWindow) steals foreground
-                // from the user. Skip updating the page focus here while hidden; PhMwpOnSetFocus 
+                // from the user. Skip updating the page focus here while hidden; PhMwpOnSetFocus
                 // forwards focus to CurrentPage when the window is actually activated. (#2989) (dmex)
                 if (IsWindowVisible(PhMainWndHandle))
                     SetFocus(page->WindowHandle);

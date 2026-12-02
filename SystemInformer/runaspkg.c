@@ -954,7 +954,7 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
             case IDOK:
                 {
                     PPH_RUNASPACKAGE_TREE_ROOT_NODE node;
-                    HRESULT status;
+                    HRESULT hr;
                     PPH_STRING windowText;
 
                     if (node = PhRunAsPackageGetSelectedNode(context))
@@ -968,7 +968,7 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
                             PH_STRINGREF fileName;
                             PH_STRINGREF arguments;
                             NTSTATUS parentStatus = STATUS_SUCCESS;
-                            HANDLE parentProcessHandle;
+                            HANDLE parentProcessHandle = NULL;
                             HANDLE parentProcessId = NULL;
 
                             if (PhIsNullOrEmptyString(windowText))
@@ -992,20 +992,14 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
 
                             directoryString = PhGetHomeDrivePath(!!PhGetOwnTokenAttributes().Elevated);
 
-                            // A program the user runs must not inherit our anti-tamper
-                            // protection, so it gets another parent, see
-                            // PhOpenBreakawayParentProcess().
                             if (PhGetOwnTokenAttributes().TamperProtected)
                             {
                                 parentStatus = PhOpenBreakawayParentProcess(&parentProcessHandle, &parentProcessId);
-
-                                if (NT_SUCCESS(parentStatus))
-                                    NtClose(parentProcessHandle);
                             }
 
                             if (NT_SUCCESS(parentStatus))
                             {
-                                status = PhCreateProcessDesktopPackage(
+                                hr = PhCreateProcessDesktopPackage(
                                     PhGetString(node->AppUserModelId),
                                     PhGetString(fullFileName),
                                     PhGetString(argumentsString),
@@ -1014,13 +1008,16 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
                                     parentProcessId,
                                     NULL
                                     );
+
+                                if (parentProcessHandle)
+                                    NtClose(parentProcessHandle);
                             }
                             else
                             {
-                                status = HRESULT_FROM_NT(parentStatus);
+                                hr = HRESULT_FROM_NT(parentStatus);
                             }
 
-                            if (HR_SUCCESS(status))
+                            if (HR_SUCCESS(hr))
                             {
                                 PhRecentListAddCommand(&commandString->sr);
 
@@ -1028,7 +1025,7 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
                             }
                             else
                             {
-                                PhShowStatus(WindowHandle, L"Unable to execute the command.", PhNtStatusFromHResult(status), 0);
+                                PhShowStatus(WindowHandle, L"Unable to execute the command.", PhNtStatusFromHResult(hr), 0);
                             }
 
                             PhClearReference(&directoryString);

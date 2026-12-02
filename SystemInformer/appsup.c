@@ -1040,7 +1040,6 @@ VOID PhShellExecuteUserString(
     PH_STRINGREF stringBefore;
     PH_STRINGREF stringAfter;
     PPH_STRING ntMessage;
-    BOOLEAN applicationProgram = FALSE;
 
     // Get the execute command. (dmex)
     executeString = PhGetStringSetting(Setting);
@@ -1090,8 +1089,6 @@ VOID PhShellExecuteUserString(
     {
         static CONST PH_STRINGREF separator = PH_STRINGREF_INIT(L"\"");
         static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
-
-        applicationProgram = TRUE;
         PPH_LIST stringArgList;
         PPH_STRING fileName = NULL;
         PPH_STRING fileArgs = NULL;
@@ -1178,17 +1175,26 @@ VOID PhShellExecuteUserString(
 
     if (UseShellExecute)
     {
-        PhShellExecute(WindowHandle, executeString->Buffer, NULL);
+        if (PhGetOwnTokenAttributes().TamperProtected)
+        {
+            HRESULT hr;
+
+            hr = PhShellExecuteFromShellProcess(executeString->Buffer, NULL, NULL, NULL, SW_SHOW);
+
+            if (HR_FAILED(hr))
+                PhShowStatus(WindowHandle, L"Unable to execute the command.", PhNtStatusFromHResult(hr), 0);
+        }
+        else
+        {
+            PhShellExecute(WindowHandle, executeString->Buffer, NULL);
+        }
     }
     else
     {
         NTSTATUS status;
         HANDLE processHandle = NULL;
 
-        // A program the user set up must not inherit our anti-tamper
-        // protection, see PhCreateProcessBreakaway(). The programs in our own
-        // directory keep it.
-        if (PhGetOwnTokenAttributes().TamperProtected && !applicationProgram)
+        if (PhGetOwnTokenAttributes().TamperProtected)
         {
             status = PhCreateProcessBreakaway(
                 NULL,
@@ -1936,9 +1942,8 @@ BOOLEAN PhCreateProcessIgnoreIfeoDebugger(
     // The combination of ReadImageFileExecOptions = FALSE and the DEBUG_PROCESS flag
     // allows us to skip the Debugger IFEO value. (wj32)
 
-    // A program the user starts must not inherit our anti-tamper protection,
-    // see PhCreateProcessBreakaway(). The debug object still comes from this
-    // process, which creates the program.
+    // The debug object still comes from this process, which creates the
+    // program.
     if (PhGetOwnTokenAttributes().TamperProtected)
     {
         status = PhCreateProcessBreakaway(
@@ -2711,8 +2716,6 @@ VOID PhShellOpenKey(
 
     if (PhGetOwnTokenAttributes().Elevated)
     {
-        // A program the user starts must not inherit our anti-tamper
-        // protection, see PhCreateProcessBreakaway().
         if (PhGetOwnTokenAttributes().TamperProtected)
         {
             status = PhShellExecuteBreakaway(
@@ -2742,16 +2745,33 @@ VOID PhShellOpenKey(
     }
     else
     {
-        status = PhShellExecuteEx(
-            WindowHandle,
-            regeditFileName->Buffer,
-            NULL,
-            NULL,
-            SW_SHOW,
-            PH_SHELL_EXECUTE_ADMIN,
-            0,
-            NULL
-            );
+        if (PhGetOwnTokenAttributes().TamperProtected)
+        {
+            HRESULT hr;
+
+            hr = PhShellExecuteFromShellProcess(
+                regeditFileName->Buffer,
+                NULL,
+                NULL,
+                L"runas",
+                SW_SHOW
+                );
+
+            status = PhNtStatusFromHResult(hr);
+        }
+        else
+        {
+            status = PhShellExecuteEx(
+                WindowHandle,
+                regeditFileName->Buffer,
+                NULL,
+                NULL,
+                SW_SHOW,
+                PH_SHELL_EXECUTE_ADMIN,
+                0,
+                NULL
+                );
+        }
 
         if (!NT_SUCCESS(status))
         {
