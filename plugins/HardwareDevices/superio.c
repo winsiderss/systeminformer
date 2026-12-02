@@ -164,7 +164,7 @@ typedef struct _MB_SCH56_VARIANT
     USHORT TemperatureControl; // first per-temperature control register (80h deactivated), 0 for none
     UCHAR TemperatureCount;
     const USHORT* FanRegisters; // low byte first; the low byte read latches the high
-    USHORT FanControl; // first per-fan control register (08h not present), 0 for none
+    USHORT FanControl; // first per-fan control register (08h not present, 80h deactivated), 0 for none
     UCHAR FanCount;
     USHORT StartRegister; // bit 0 set while firmware runs the monitor, 0 for none
 } MB_SCH56_VARIANT, *PMB_SCH56_VARIANT;
@@ -6596,7 +6596,7 @@ static VOID SuperIoDecodeSch56(
 
         if (variant->FanControl)
         {
-            if (!SuperIoRead8(registers, (USHORT)(variant->FanControl + i), &value8) || (value8 & 0x08))
+            if (!SuperIoRead8(registers, (USHORT)(variant->FanControl + i), &value8) || (value8 & 0x88))
                 continue;
 
             present = TRUE;
