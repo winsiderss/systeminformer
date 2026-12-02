@@ -19,6 +19,7 @@
 #define MB_STALE_LIMIT 5
 #define MB_STRIKE_LIMIT 2
 #define MB_NOINTERFACE_POLLS 10 // polls between tries of a slot that has no hardware data yet
+#define MB_MAX_REPORT_ONLY 8
 
 typedef enum _MB_SLOT_STATE
 {
@@ -40,6 +41,8 @@ typedef struct _MB_SLOT
     ULONG RegisterCount;
     ULONG Registers[MB_MAX_REGISTERS];
     KPH_HW_VALUE32 Values[MB_MAX_REGISTERS];
+    ULONG ReportOnlyCount;
+    ULONG ReportOnly[MB_MAX_REPORT_ONLY];
     MB_REGISTERS Snapshot;
     ULONG DecodedCount;
     MB_SENSOR Decoded[MB_MAX_SENSORS];
@@ -239,6 +242,11 @@ static VOID MotherboardIdentify(
 
     for (ULONG i = 0; i < Slot->RegisterCount; i++)
         Slot->Registers[i] = registers[i];
+
+    Slot->ReportOnlyCount = SuperIoGetReportRegisters(&Slot->Chip, registers, MB_MAX_REPORT_ONLY);
+
+    for (ULONG i = 0; i < Slot->ReportOnlyCount; i++)
+        Slot->ReportOnly[i] = registers[i];
 
     // Motherboard: <baseboard product> (<chip>)
     PhInitFormatS(&format[count++], L"Motherboard");
@@ -524,9 +532,28 @@ static VOID NTAPI MotherboardSensorSourceDiagnostics(
     )
 {
     PMB_CONTEXT context = Context;
+    BOOLEAN gateOpen;
+    NTSTATUS readStatus[MB_SLOTS];
+    KPH_HW_VALUE32 readValues[MB_SLOTS][MB_MAX_REPORT_ONLY];
 
     if (!context)
         return;
+
+    // The report-only registers are read now, not on every poll. The provider
+    // holds its update lock across this callback, so no poll runs meanwhile
+    // and the slots' state is stable. A slot that is stopped, probing or
+    // backing off is not read; a contended read is shown as busy, not retried.
+    gateOpen = PhHwSensorsEnabled() && KsiLevel() == KphLevelMax && !ReadAcquire(&MotherboardSessionEnded);
+
+    for (ULONG i = 0; i < MB_SLOTS; i++)
+    {
+        PMB_SLOT slot = &context->Slots[i];
+
+        readStatus[i] = STATUS_PENDING;
+
+        if (gateOpen && slot->State == MbSlotActive && !slot->Backoff && slot->ReportOnlyCount)
+            readStatus[i] = KphHwSuperIoRead(slot->Slot, slot->ReportOnly, slot->ReportOnlyCount, readValues[i]);
+    }
 
     PhAcquireQueuedLockShared(&context->Lock);
 
@@ -564,6 +591,37 @@ static VOID NTAPI MotherboardSensorSourceDiagnostics(
             if (j % 8 == 7 || j + 1 == slot->ReportCount)
                 PhAppendCharStringBuilder(Builder, L'\n');
         }
+
+        if (readStatus[i] == STATUS_PENDING)
+            continue;
+
+        PhAppendStringBuilder2(Builder, L"    read for the report:");
+
+        if (readStatus[i] == STATUS_RETRY || readStatus[i] == STATUS_IO_TIMEOUT)
+        {
+            PhAppendStringBuilder2(Builder, L" busy\n");
+            continue;
+        }
+
+        if (!NT_SUCCESS(readStatus[i]))
+        {
+            PhAppendFormatStringBuilder(Builder, L" status 0x%08lx\n", readStatus[i]);
+            continue;
+        }
+
+        for (ULONG j = 0; j < slot->ReportOnlyCount; j++)
+        {
+            NTSTATUS entryStatus = readValues[i][j].Status;
+
+            if (NT_SUCCESS(entryStatus))
+                PhAppendFormatStringBuilder(Builder, L" %03lx=%02lx", slot->ReportOnly[j], readValues[i][j].Value & 0xff);
+            else if (entryStatus == STATUS_RETRY || entryStatus == STATUS_IO_TIMEOUT)
+                PhAppendFormatStringBuilder(Builder, L" %03lx=busy", slot->ReportOnly[j]);
+            else
+                PhAppendFormatStringBuilder(Builder, L" %03lx=0x%08lx", slot->ReportOnly[j], entryStatus);
+        }
+
+        PhAppendCharStringBuilder(Builder, L'\n');
     }
 
     PhReleaseQueuedLockShared(&context->Lock);
