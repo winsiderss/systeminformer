@@ -706,11 +706,13 @@ ULONG NTAPI PhIntelTurboRatioCoresMsr(
     _In_ PCPH_CPU_IDENTITY Identity
     )
 {
-    static const UCHAR models[] = { 0x55, 0x6A, 0x6C, 0x8F, 0xCF };
+    static const UCHAR models[] = { 0x55, 0x6A, 0x6C, 0x8F, 0xCF, 0xAD, 0xAE };
+    static const UCHAR family13Models[] = { 0x01 };
 
     if (!PhCpuIdentityIsIntel(Identity))
         return 0;
-    if (!PhpCpuIdentityIsModel(Identity, 0x06, models, RTL_NUMBER_OF(models)))
+    if (!PhpCpuIdentityIsModel(Identity, 0x06, models, RTL_NUMBER_OF(models)) &&
+        !PhpCpuIdentityIsModel(Identity, 0x13, family13Models, RTL_NUMBER_OF(family13Models)))
         return 0;
 
     return PH_INTEL_MSR_TURBO_RATIO_LIMIT_CORES;
