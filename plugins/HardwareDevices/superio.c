@@ -2188,8 +2188,7 @@ static CONST MB_BOARD_VOLTAGE AsusRogMaximusXiFormulaVoltages[] =
 
 static CONST MB_BOARD_LABEL AsusRogMaximusXiFormulaTemperatures[] =
 {
-    { 1, L"Motherboard" }, { 2, L"CPU" }, { 6, L"CPU (Weighted)" },
-    { 7, L"CPU (PECI)" }, { 16, L"Motherboard" },
+    { 1, L"Motherboard" }, { 2, L"CPU" },
 };
 
 static CONST MB_BOARD_LABEL AsusRogMaximusXiFormulaFans[] =
