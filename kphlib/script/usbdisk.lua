@@ -345,7 +345,7 @@ local function record(status, vendor, product, count, kind)
   return string.pack('<i4I2I2BBxx', status, vendor, product, count, kind)
 end
 
-local function disk(device)
+local function disk(device, opened)
   local found, vendor, product = parent(device)
   if not found then
     local failed = vendor
@@ -383,20 +383,20 @@ local function disk(device)
     return record(nt.STATUS_DEVICE_POWERED_OFF, vendor, product, 0, kind), id, ''
   end
   if bridge then
-    local data, failed = nvme_log(device, bridge)
+    local data, failed = nvme_log(opened, bridge)
     if not data then
       return record(failed, vendor, product, 0, KIND_NVME), id, ''
     end
     return record(nt.STATUS_SUCCESS, vendor, product, 0, KIND_NVME), id, data
   end
-  local status, count = power_mode(device)
+  local status, count = power_mode(opened)
   if not nt.NT_SUCCESS(status) then
     return record(status, vendor, product, 0, KIND_ATA), id, ''
   end
   if count == 0x00 or count == 0x01 or count == 0x40 then
     return record(nt.STATUS_DEVICE_POWERED_OFF, vendor, product, 0, KIND_ATA), id, ''
   end
-  local data, failed = smart(device)
+  local data, failed = smart(opened)
   if not data then
     return record(failed, vendor, product, count, KIND_ATA), id, ''
   end
@@ -422,7 +422,8 @@ function read(input)
     local devices = ksi.hw.devices(name)
     for _, device in ipairs(devices or {}) do
       if #output < DISKS_MAX then
-        -- An open of the disk by its name holds its removal for the requests.
+        -- The requests go on an open of the disk by its name, at the top of its
+        -- stack; the open also holds its removal.
         local bytes = ksi.hw.device_property(device, nt.DevicePropertyPhysicalDeviceObjectName)
         local chars = {}
         for i = 1, #(bytes or '') - 1, 2 do
@@ -438,7 +439,7 @@ function read(input)
         end
         local head, id, data
         if opened then
-          head, id, data = disk(device)
+          head, id, data = disk(device, opened)
           opened:release()
         else
           head, id, data = record(failed, 0, 0, 0, 0), '', ''
