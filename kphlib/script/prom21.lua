@@ -267,6 +267,11 @@ local function temperature(s)
   })
   ksi.hw.map_write(m, 0, 4, SELECTOR)
   local data = ksi.hw.map_read(m, DATA - INDEX, 4)
+  local check = ksi.hw.map_read(m, 0, 4)
+  if check ~= SELECTOR then
+    ksi.trace('index 0x%x moved to 0x%x', SELECTOR, check)
+    return nil, nt.STATUS_RETRY
+  end
   if data == 0xffffffff then
     ksi.trace('the data reads all-ones')
     return nil, nt.STATUS_DEVICE_NOT_READY
