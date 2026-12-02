@@ -151,7 +151,10 @@ static INT_PTR CALLBACK PartnerDialogProc(
                     switch (header->idFrom)
                     {
                     case IDC_PARTNER_LINK:
-                        PhShellExecute(WindowHandle, ((PNMLINK)header)->item.szUrl, NULL);
+                        if (PhGetOwnTokenAttributes().TamperProtected)
+                            PhShellExecuteFromShellProcess(((PNMLINK)header)->item.szUrl, NULL, NULL, NULL, SW_SHOW);
+                        else
+                            PhShellExecute(WindowHandle, ((PNMLINK)header)->item.szUrl, NULL);
                         break;
                     }
                 }

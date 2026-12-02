@@ -728,7 +728,10 @@ INT_PTR CALLBACK TextDlgProc(
                                 PhGetString(entry->CommitHashString)
                                 ))
                             {
-                                PhShellExecute(WindowHandle, PhGetString(commitHashUrl), NULL);
+                                if (PhGetOwnTokenAttributes().TamperProtected)
+                                    PhShellExecuteFromShellProcess(PhGetString(commitHashUrl), NULL, NULL, NULL, SW_SHOW);
+                                else
+                                    PhShellExecute(WindowHandle, PhGetString(commitHashUrl), NULL);
                                 PhDereferenceObject(commitHashUrl);
                             }
                         }
@@ -902,7 +905,10 @@ INT_PTR CALLBACK TextDlgProc(
                                                 PhGetString(entry->CommitHashString)
                                                 ))
                                             {
-                                                PhShellExecute(WindowHandle, PhGetString(commitHashUrl), NULL);
+                                                if (PhGetOwnTokenAttributes().TamperProtected)
+                                                    PhShellExecuteFromShellProcess(PhGetString(commitHashUrl), NULL, NULL, NULL, SW_SHOW);
+                                                else
+                                                    PhShellExecute(WindowHandle, PhGetString(commitHashUrl), NULL);
                                                 PhDereferenceObject(commitHashUrl);
                                             }
                                         }

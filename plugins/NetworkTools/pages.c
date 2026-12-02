@@ -73,7 +73,10 @@ HRESULT CALLBACK CheckForUpdatesDbCallbackProc(
         break;
     case TDN_HYPERLINK_CLICKED:
         {
-            PhShellExecute(WindowHandle, L"https://www.maxmind.com", NULL);
+            if (PhGetOwnTokenAttributes().TamperProtected)
+                PhShellExecuteFromShellProcess(L"https://www.maxmind.com", NULL, NULL, NULL, SW_SHOW);
+            else
+                PhShellExecute(WindowHandle, L"https://www.maxmind.com", NULL);
         }
         break;
     }

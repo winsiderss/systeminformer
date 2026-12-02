@@ -959,7 +959,10 @@ BOOLEAN NTAPI DeviceTreeCallback(
                                     {
                                         PPH_STRING encodedId = PhpEncodeDeviceQuery(searchId);
                                         PPH_STRING url = PhFormatString(L"https://www.catalog.update.microsoft.com/search.aspx?q=%s", PhGetString(encodedId));
-                                        PhShellExecute(hwnd, PhGetString(url), NULL);
+                                        if (PhGetOwnTokenAttributes().TamperProtected)
+                                            PhShellExecuteFromShellProcess(PhGetString(url), NULL, NULL, NULL, SW_SHOW);
+                                        else
+                                            PhShellExecute(hwnd, PhGetString(url), NULL);
                                         PhDereferenceObject(url);
                                         PhDereferenceObject(encodedId);
                                     }

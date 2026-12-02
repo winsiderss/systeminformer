@@ -955,6 +955,7 @@ EXPORTS
     PhSetFileDialogOptions
     PhShellExecute
     PhShellExecuteEx
+    PhShellExecuteFromShellProcess
     PhShellExploreFile
     PhShellProperties
     PhShowConfirmMessage

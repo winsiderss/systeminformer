@@ -1017,7 +1017,10 @@ INT_PTR CALLBACK PhpPluginPropertiesDlgProc(
                 {
                     if (header->hwndFrom == GetDlgItem(hwndDlg, IDC_OPENURL))
                     {
-                        PhShellExecute(hwndDlg, selectedPlugin->Information.Url, NULL);
+                        if (PhGetOwnTokenAttributes().TamperProtected)
+                            PhShellExecuteFromShellProcess(selectedPlugin->Information.Url, NULL, NULL, NULL, SW_SHOW);
+                        else
+                            PhShellExecute(hwndDlg, selectedPlugin->Information.Url, NULL);
                     }
                 }
                 break;

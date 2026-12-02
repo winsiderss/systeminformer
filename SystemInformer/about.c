@@ -110,7 +110,10 @@ static INT_PTR CALLBACK PhpAboutDlgProc(
                     case IDC_ABOUT_NAME:
                     case IDC_CREDITS:
                     case IDC_LINK_SF:
-                        PhShellExecute(hwndDlg, ((PNMLINK)header)->item.szUrl, NULL);
+                        if (PhGetOwnTokenAttributes().TamperProtected)
+                            PhShellExecuteFromShellProcess(((PNMLINK)header)->item.szUrl, NULL, NULL, NULL, SW_SHOW);
+                        else
+                            PhShellExecute(hwndDlg, ((PNMLINK)header)->item.szUrl, NULL);
                         break;
                     }
                 }

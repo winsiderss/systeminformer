@@ -829,7 +829,10 @@ HRESULT CALLBACK GeoLiteMissingKeyTaskDialogCallbackProc(
         {
             PWSTR hyperlink = (PWSTR)lParam;
 
-            PhShellExecute(WindowHandle, hyperlink, NULL);
+            if (PhGetOwnTokenAttributes().TamperProtected)
+                PhShellExecuteFromShellProcess(hyperlink, NULL, NULL, NULL, SW_SHOW);
+            else
+                PhShellExecute(WindowHandle, hyperlink, NULL);
         }
         break;
     }

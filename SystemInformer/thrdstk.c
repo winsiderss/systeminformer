@@ -1691,7 +1691,10 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
                                 {
                                     if (sourceLinkUrl)
                                     {
-                                        PhShellExecute(hwndDlg, PhGetString(sourceLinkUrl), NULL);
+                                        if (PhGetOwnTokenAttributes().TamperProtected)
+                                            PhShellExecuteFromShellProcess(PhGetString(sourceLinkUrl), NULL, NULL, NULL, SW_SHOW);
+                                        else
+                                            PhShellExecute(hwndDlg, PhGetString(sourceLinkUrl), NULL);
                                     }
                                 }
                                 break;

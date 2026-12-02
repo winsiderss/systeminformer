@@ -1160,7 +1160,10 @@ INT_PTR CALLBACK WhoisDlgProc(
                         {
                             if (PhCountStringZ(buffer) > 4)
                             {
-                                PhShellExecute(context->WindowHandle, buffer, NULL);
+                                if (PhGetOwnTokenAttributes().TamperProtected)
+                                    PhShellExecuteFromShellProcess(buffer, NULL, NULL, NULL, SW_SHOW);
+                                else
+                                    PhShellExecute(context->WindowHandle, buffer, NULL);
                             }
                         }
 

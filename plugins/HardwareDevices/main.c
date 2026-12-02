@@ -759,7 +759,10 @@ VOID ShowDeviceMenu(
                             {
                                 PPH_STRING encodedId = PhpEncodeDeviceQuery(searchId);
                                 PPH_STRING url = PhFormatString(L"https://www.catalog.update.microsoft.com/search.aspx?q=%s", encodedId->Buffer);
-                                PhShellExecute(ParentWindow, url->Buffer, NULL);
+                                if (PhGetOwnTokenAttributes().TamperProtected)
+                                    PhShellExecuteFromShellProcess(url->Buffer, NULL, NULL, NULL, SW_SHOW);
+                                else
+                                    PhShellExecute(ParentWindow, url->Buffer, NULL);
                                 PhDereferenceObject(url);
                                 PhDereferenceObject(encodedId);
                             }

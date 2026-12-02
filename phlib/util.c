@@ -8375,7 +8375,10 @@ VOID PhShellExploreFile(
         PPH_STRING selectFileName;
 
         selectFileName = PhConcatStrings2(L"/select,", FileName);
-        PhShellExecute(WindowHandle, L"explorer.exe", selectFileName->Buffer);
+        if (PhGetOwnTokenAttributes().TamperProtected)
+            PhShellExecuteFromShellProcess(L"explorer.exe", selectFileName->Buffer, NULL, NULL, SW_SHOW);
+        else
+            PhShellExecute(WindowHandle, L"explorer.exe", selectFileName->Buffer);
         PhDereferenceObject(selectFileName);
     }
 }

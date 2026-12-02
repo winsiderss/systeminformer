@@ -272,11 +272,17 @@ INT_PTR CALLBACK OptionsGeoLiteDlgProc(
 
                         if (id == IDC_APIKEYIDBTN)
                         {
-                            PhShellExecute(WindowHandle, L"https://hybrid-analysis.com/docs/api/v2", NULL);
+                            if (PhGetOwnTokenAttributes().TamperProtected)
+                                PhShellExecuteFromShellProcess(L"https://hybrid-analysis.com/docs/api/v2", NULL, NULL, NULL, SW_SHOW);
+                            else
+                                PhShellExecute(WindowHandle, L"https://hybrid-analysis.com/docs/api/v2", NULL);
                         }
                         else
                         {
-                            PhShellExecute(WindowHandle, L"https://docs.virustotal.com/docs/please-give-me-an-api-key", NULL);
+                            if (PhGetOwnTokenAttributes().TamperProtected)
+                                PhShellExecuteFromShellProcess(L"https://docs.virustotal.com/docs/please-give-me-an-api-key", NULL, NULL, NULL, SW_SHOW);
+                            else
+                                PhShellExecute(WindowHandle, L"https://docs.virustotal.com/docs/please-give-me-an-api-key", NULL);
                         }
                     }
                 }

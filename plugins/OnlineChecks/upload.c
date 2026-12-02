@@ -1652,7 +1652,10 @@ NTSTATUS ViewReportThreadStart(
     {
         PhSwapReference(&context->LaunchCommand, PhConcatStrings2(L"https://www.virustotal.com/gui/file/", PhGetString(context->FileHash)));
 
-        PhShellExecute(NULL, PhGetString(context->LaunchCommand), NULL);
+        if (PhGetOwnTokenAttributes().TamperProtected)
+            PhShellExecuteFromShellProcess(PhGetString(context->LaunchCommand), NULL, NULL, NULL, SW_SHOW);
+        else
+            PhShellExecute(NULL, PhGetString(context->LaunchCommand), NULL);
 
         SendMessage(context->DialogHandle, TDM_CLICK_BUTTON, IDOK, 0);
 
@@ -1770,7 +1773,10 @@ LRESULT CALLBACK OnlineChecksTaskDialogSubclass(
 #endif
             if (!PhIsNullOrEmptyString(context->LaunchCommand))
             {
-                PhShellExecute(WindowHandle, context->LaunchCommand->Buffer, NULL);
+                if (PhGetOwnTokenAttributes().TamperProtected)
+                    PhShellExecuteFromShellProcess(context->LaunchCommand->Buffer, NULL, NULL, NULL, SW_SHOW);
+                else
+                    PhShellExecute(WindowHandle, context->LaunchCommand->Buffer, NULL);
             }
 
             SendMessage(WindowHandle, TDM_CLICK_BUTTON, IDOK, 0);

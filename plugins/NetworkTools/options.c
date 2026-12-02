@@ -244,7 +244,10 @@ INT_PTR CALLBACK OptionsGeoLiteDlgProc(
 
                     if (header->idFrom == IDC_HELPLINK && item.iLink == 0)
                     {
-                        PhShellExecute(WindowHandle, item.szUrl, NULL);
+                        if (PhGetOwnTokenAttributes().TamperProtected)
+                            PhShellExecuteFromShellProcess(item.szUrl, NULL, NULL, NULL, SW_SHOW);
+                        else
+                            PhShellExecute(WindowHandle, item.szUrl, NULL);
                     }
                 }
                 break;
