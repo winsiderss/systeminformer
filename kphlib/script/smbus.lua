@@ -1430,8 +1430,17 @@ local function i801_xfer(s, address, command, protocol, data)
   local cnt = protocol == 2 and 0x14 or protocol == 1 and 0x0c or 0x08
   local es, sts, block
   if protocol == 2 and host_in(s, AUX_CTL) & 0x02 == 0 then
-    if host_in(s, HST_STS) & 0x01 ~= 0 then
+    sts = host_in(s, HST_STS)
+    if sts & 0x01 ~= 0 then
       return nt.STATUS_RETRY, 0, true
+    end
+    if sts & 0x9e ~= 0 then
+      host_out(s, HST_STS, sts & 0x9e)
+      sts = host_in(s, HST_STS)
+      if sts & 0x9e ~= 0 then
+        ksi.trace('host status 0x%x does not clear', sts)
+        return nt.STATUS_DEVICE_NOT_READY, 0, true
+      end
     end
     s.started = true
     host_out(s, HST_ADD, hs)
