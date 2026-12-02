@@ -430,7 +430,7 @@ static CONST PCWSTR Nct6126InputLabels[] =
     L"CPUVCORE", L"Voltage 1", L"AVSB", L"3VCC", L"Voltage 4", L"Voltage 5", L"VHIF", L"3VSB", L"VBAT", L"VTT"
 };
 
-#define NCT6126_SCALED_INPUTS 0x000001CC
+#define NCT6126_SCALED_INPUTS 0x0000018C
 static CONST USHORT Nct610xFixedHalfRegisters[] = { 0x16, 0x1b, 0x1b, 0x16, 0x1b, 0x1b }; // half degree of 10h-15h, bit n
 static CONST USHORT Nct610xMonitorSourceRegisters[] = { 0x110, 0x120, 0x130 }; // monitors 18h-1Ah
 static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
