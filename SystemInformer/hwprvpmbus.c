@@ -819,7 +819,12 @@ NTSTATUS NTAPI PhpHwSch5027Pass(
     PhpHwSch5027Status = KphHwSmbusRead(PhpHwSch5027Host, 0, items, PHP_HW_SCH5027_ITEMS, values);
 
     if (PhpHwSch5027Status == STATUS_RETRY)
+    {
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwSch5027Named); i++)
+            PhpHwSetNamedSensor(PhpHwSch5027Named[i], FALSE, 0.0f);
+
         return STATUS_RETRY;
+    }
 
     read = NT_SUCCESS(PhpHwSch5027Status);
 
