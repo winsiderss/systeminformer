@@ -1466,9 +1466,15 @@ function read(input)
       output[i] = string.pack('<i4I4', status, value)
     end
     if c.changed then
-      local status, bank = ec_read(s, row.bank_register)
-      if status ~= nt.STATUS_SUCCESS or bank ~= c.bank then
-        c.changed = false
+      -- Only an EC that answered every exchange can show a bank firmware
+      -- moved, which is then left; one that did not gets its bank put back.
+      local verified = false
+      if not stopped then
+        local status, bank = ec_read(s, row.bank_register)
+        verified = status == nt.STATUS_SUCCESS and bank == c.bank
+        c.changed = verified or status ~= nt.STATUS_SUCCESS
+      end
+      if not verified then
         for i = 1, count do
           if string.unpack('<i4', output[i]) == nt.STATUS_SUCCESS then
             output[i] = string.pack('<i4I4', nt.STATUS_RETRY, 0)
