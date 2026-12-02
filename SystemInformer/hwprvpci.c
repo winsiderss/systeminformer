@@ -1225,7 +1225,12 @@ NTSTATUS NTAPI PhpHwAqtionPass(
     PhpHwAqtionStatus = KphHwAqtionRead(PhpHwAqtionLocators, PhpHwAqtionCount, values);
 
     if (PhpHwAqtionStatus == STATUS_RETRY)
+    {
+        for (ULONG i = 0; i < PhpHwAqtionCount; i++)
+            PhpHwSetNamedSensor(PhpHwAqtionNamedIndex[i], FALSE, 0.0f);
+
         return STATUS_RETRY;
+    }
 
     read = NT_SUCCESS(PhpHwAqtionStatus);
 
