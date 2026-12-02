@@ -1191,11 +1191,11 @@ local function acpi_window(device)
 end
 
 -- The registers' span: its first offset and its end, or nil when the offsets
--- are zero, unaligned, overlapping, in two pages or outside the window.
+-- are not positive, unaligned, overlapping, in two pages or outside the window.
 local function acpi_span(msg, rsp, arg, args, length)
   local spans = { { msg, msg + 4 }, { rsp, rsp + 4 }, { arg, arg + args * 4 } }
   for i, a in ipairs(spans) do
-    if a[1] == 0 or a[1] % 4 ~= 0 then
+    if a[1] <= 0 or a[1] % 4 ~= 0 then
       return nil
     end
     for j = i + 1, #spans do
