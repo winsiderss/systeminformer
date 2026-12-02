@@ -234,6 +234,7 @@ PHP_HW_PMBUS_FAMILY PhpHwPmbusIdentify(
 #define PHP_HW_VRM_MAX 8 // controllers
 #define PHP_HW_VRM_PAGES 2
 #define PHP_HW_VRM_MODE_INTERVAL 30 // passes between reads of a page's VOUT_MODE once it is known
+#define PHP_HW_VRM_PROBE_TRIES 3 // identifications of an address whose blocks were not all attempted
 #define PHP_HW_VRM_ID_BASE 0x56520000 // named sensor ids: + controller << 8 + page << 4 + quantity
 
 typedef struct _PHP_HW_VRM
@@ -274,6 +275,7 @@ static ULONG PhpHwVrmHostCount = 0;
 static BOOLEAN PhpHwVrmProbing = FALSE; // another tool held the bus: the probe goes on from the host and address below
 static ULONG PhpHwVrmProbeHost = 0;
 static ULONG PhpHwVrmProbeAddress = 0;
+static ULONG PhpHwVrmProbeTries = 0; // identifications of that address whose blocks were not all attempted
 
 /**
  * Lists a controller's sensors: per page its output voltage, temperature and output power.
@@ -354,6 +356,21 @@ static VOID PhpHwVrmProbeAddresses(
                 return;
             }
 
+            if (status == STATUS_CANCELLED)
+            {
+                if (++PhpHwVrmProbeTries < PHP_HW_VRM_PROBE_TRIES)
+                {
+                    PhpHwVrmProbing = TRUE;
+                    return;
+                }
+
+                PhpHwVrmProbeTries = 0;
+                PhpHwVrmUnidentified++;
+                continue;
+            }
+
+            PhpHwVrmProbeTries = 0;
+
             if (!NT_SUCCESS(status))
                 continue;
 
@@ -421,6 +438,7 @@ NTSTATUS NTAPI PhpHwVrmProbe(
         );
     PhpHwVrmProbeHost = 0;
     PhpHwVrmProbeAddress = 0;
+    PhpHwVrmProbeTries = 0;
     PhpHwVrmProbeAddresses();
 
     if (PhpHwVrmProbing)
