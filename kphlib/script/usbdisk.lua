@@ -364,16 +364,13 @@ local function disk(device)
     return record(nt.STATUS_NOT_SUPPORTED, vendor, product, 0, 0), id, ''
   end
   local bridge = NVME[(vendor << 16) | product]
-  if bridge then
-    local data, failed = nvme_log(device, bridge)
-    if not data then
-      return record(failed, vendor, product, 0, KIND_NVME), id, ''
-    end
-    return record(nt.STATUS_SUCCESS, vendor, product, 0, KIND_NVME), id, data
-  end
-  if not translates(vendor, product) then
+  if not bridge and not translates(vendor, product) then
     ksi.trace('%04x:%04x is not a listed bridge', vendor, product)
     return record(nt.STATUS_NOT_SUPPORTED, vendor, product, 0, 0), id, ''
+  end
+  local kind = KIND_ATA
+  if bridge then
+    kind = KIND_NVME
   end
   -- A unit Windows has powered down is sent nothing.
   local power, powerKind = ksi.hw.device_property_data(device, nt.DEVPKEY_Device_PowerData)
@@ -383,7 +380,14 @@ local function disk(device)
     and #power == 56
     and string.unpack('<I4', power, 5) ~= nt.PowerDeviceD0
   then
-    return record(nt.STATUS_DEVICE_POWERED_OFF, vendor, product, 0, KIND_ATA), id, ''
+    return record(nt.STATUS_DEVICE_POWERED_OFF, vendor, product, 0, kind), id, ''
+  end
+  if bridge then
+    local data, failed = nvme_log(device, bridge)
+    if not data then
+      return record(failed, vendor, product, 0, KIND_NVME), id, ''
+    end
+    return record(nt.STATUS_SUCCESS, vendor, product, 0, KIND_NVME), id, data
   end
   local status, count = power_mode(device)
   if not nt.NT_SUCCESS(status) then
