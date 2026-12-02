@@ -981,7 +981,7 @@ static CONST MB_BOARD_VOLTAGE AsusPrimeB650PlusVoltages[] =
 static CONST MB_BOARD_LABEL AsusPrimeB650PlusTemperatures[] =
 {
     { 1, L"Motherboard" },
-    { 3, L"CPU Package" },
+    { 16, L"CPU Package" },
 };
 
 static CONST MB_BOARD_LABEL AsusPrimeB650PlusFans[] =
