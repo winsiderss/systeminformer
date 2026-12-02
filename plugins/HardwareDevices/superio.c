@@ -3889,7 +3889,6 @@ static CONST PH_STRINGREF AsrockAb350Pro4Products[] =
 static CONST MB_BOARD_VOLTAGE AsrockAb350Pro4Voltages[] =
 {
     { 0, L"Vcore", 1, 1, 0 },
-    { 1, L"+5V", 3, 1, 0 },
     { 2, L"AVCC", 1, 1, 0 },
     { 3, L"+3.3V", 1, 1, 0 },
     { 4, L"+12V", 5.6f, 1, 0 },
@@ -3899,6 +3898,7 @@ static CONST MB_BOARD_VOLTAGE AsrockAb350Pro4Voltages[] =
     { 8, L"CMOS Battery", 1, 1, 0 },
     { 10, L"CPU VDDP", 0, 1, 0 },
     { 11, L"+1.05V", 0, 1, 0 },
+    { 12, L"+5V", 2, 1, 0 },
     { 14, L"+1.8V", 0, 1, 0 },
 };
 
