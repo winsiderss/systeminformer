@@ -55,9 +55,16 @@ PH_TOKEN_ATTRIBUTES PhGetOwnTokenAttributes(
         if (attributes.TokenHandle)
         {
             PH_TOKEN_USER tokenUser;
+            BOOLEAN tamperProtected;
 
             PhGetTokenElevation(attributes.TokenHandle, &elevated);
             PhGetTokenElevationType(attributes.TokenHandle, &elevationType);
+
+            if (WindowsVersion >= WINDOWS_11_24H2 &&
+                NT_SUCCESS(PhGetTokenIsTamperProtected(attributes.TokenHandle, &tamperProtected)))
+            {
+                attributes.TamperProtected = tamperProtected;
+            }
 
             if (NT_SUCCESS(PhGetTokenUser(attributes.TokenHandle, &tokenUser)))
             {

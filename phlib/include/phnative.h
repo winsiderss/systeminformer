@@ -92,7 +92,8 @@ typedef struct _PH_TOKEN_ATTRIBUTES
     {
         ULONG Elevated : 1;
         ULONG ElevationType : 2;
-        ULONG SpareBits : 29;
+        ULONG TamperProtected : 1;
+        ULONG SpareBits : 28;
     };
     ULONG Spare;
     PSID TokenSid;
