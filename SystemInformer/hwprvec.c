@@ -347,6 +347,8 @@ static NTSTATUS PhpHwBoardEcStatus = STATUS_NOT_SUPPORTED; // the last read, for
 static UCHAR PhpHwBoardEcStrikes = 0;
 static BOOLEAN PhpHwBoardEcEnded = FALSE;
 static BOOLEAN PhpHwBoardEcListed = FALSE;
+static ULONG PhpHwBoardEcBankBusy = 0; // reads this session whose bytes answered STATUS_DEVICE_BUSY
+static BOOLEAN PhpHwBoardEcReadClean = FALSE; // a read this session answered every byte
 
 /**
  * Lists the board EC's sensors the script has a row for and names those SI presents: temperatures, voltages, fans.
@@ -473,6 +475,7 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
     if (read && NT_SUCCESS(itemStatus))
     {
         PhpHwBoardEcStrikes = 0;
+        PhpHwBoardEcReadClean = TRUE;
     }
     else
     {
@@ -480,6 +483,10 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
 
         if (read)
             failure = itemStatus;
+
+        // The script found the EC on a bank other than its resting bank.
+        if (read && failure == STATUS_DEVICE_BUSY)
+            PhpHwBoardEcBankBusy++;
 
         if (failure != STATUS_RETRY && failure != STATUS_DEVICE_BUSY && ++PhpHwBoardEcStrikes >= PHP_HW_BOARDEC_STRIKE_LIMIT)
         {
@@ -564,6 +571,8 @@ VOID NTAPI PhpHwBoardEcEnd(
     PhpHwBoardEcStrikes = 0;
     PhpHwBoardEcEnded = FALSE;
     PhpHwBoardEcListed = FALSE;
+    PhpHwBoardEcBankBusy = 0;
+    PhpHwBoardEcReadClean = FALSE;
     memset(&PhpHwBoardEcIdentity, 0, sizeof(PhpHwBoardEcIdentity));
 }
 
@@ -607,6 +616,16 @@ VOID NTAPI PhpHwBoardEcDiagnostics(
         PhpHwBoardEcRegisterCount,
         ended
         );
+
+    // Firmware that rests the EC on another bank leaves it busy on every read.
+    if (PhpHwBoardEcBankBusy && !PhpHwBoardEcReadClean)
+    {
+        PhAppendFormatStringBuilder(
+            Builder,
+            L"  Board EC: busy on every read this session (%lu): its bank was not 0 at entry\n",
+            PhpHwBoardEcBankBusy
+            );
+    }
 }
 
 #define PHP_HW_GIGABYTE_ID_BASE 0x47420000 // named sensor ids of the Gigabyte firmware temperatures
