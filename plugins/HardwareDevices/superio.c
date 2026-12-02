@@ -79,6 +79,7 @@ typedef struct _MB_NCT610X_VARIANT
     const USHORT* AltInputRegisters;
     ULONG ScaledInputs;
     const PCWSTR* InputLabels;
+    const USHORT* FixedHalfRegisters;
 } MB_NCT610X_VARIANT, *PMB_NCT610X_VARIANT;
 typedef const MB_NCT610X_VARIANT* PCMB_NCT610X_VARIANT;
 
@@ -432,7 +433,9 @@ static CONST PCWSTR Nct6126InputLabels[] =
 };
 
 #define NCT6126_SCALED_INPUTS 0x0000018C
-static CONST USHORT Nct610xFixedHalfRegisters[] = { 0x16, 0x1b, 0x1b, 0x16, 0x1b, 0x1b }; // half degree of 10h-15h, bit n
+// The half degree of 10h-15h is bit n of these.
+static CONST USHORT Nct6106FixedHalfRegisters[] = { 0x16, 0x16, 0x16, 0x16, 0x16, 0x16 };
+static CONST USHORT Nct6116FixedHalfRegisters[] = { 0x16, 0x1b, 0x1b, 0x16, 0x1b, 0x1b };
 static CONST USHORT Nct610xMonitorSourceRegisters[] = { 0x110, 0x120, 0x130 }; // monitors 18h-1Ah
 static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
 
@@ -447,9 +450,9 @@ static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
 #define NCT610X_FAN_MINIMUM_RPM 164 // 1350000 / 1FFFh, the count of a stopped fan
 #define NCT610X_TEMPERATURE_MASK 0x007ffffe // sources 1-22 of Nct6776TemperatureLabels
 
-static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels };
-static CONST MB_NCT610X_VARIANT Nct6116 = { 5, 5, 2, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels };
-static CONST MB_NCT610X_VARIANT Nct6126 = { 5, 5, 2, RTL_NUMBER_OF(Nct6126InputRegisters), Nct6126InputRegisters, Nct6126AltInputRegisters, NCT6126_SCALED_INPUTS, Nct6126InputLabels };
+static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6106FixedHalfRegisters };
+static CONST MB_NCT610X_VARIANT Nct6116 = { 5, 5, 2, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6116FixedHalfRegisters };
+static CONST MB_NCT610X_VARIANT Nct6126 = { 5, 5, 2, RTL_NUMBER_OF(Nct6126InputRegisters), Nct6126InputRegisters, Nct6126AltInputRegisters, NCT6126_SCALED_INPUTS, Nct6126InputLabels, Nct6116FixedHalfRegisters };
 
 // SMSC SCH311x and SCH5127: 8-bit inputs scaled reg * nominal / 192 mV.
 static CONST USHORT SmscInputRegisters[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x99, 0x9a, 0x1f };
@@ -5091,7 +5094,7 @@ static VOID SuperIoAddNct610xRegisters(
     for (ULONG i = 0; i < NCT610X_FIXED_COUNT; i++)
     {
         SuperIoAddRegister(List, (USHORT)(NCT610X_REG_FIXED + i));
-        SuperIoAddRegister(List, Nct610xFixedHalfRegisters[i]);
+        SuperIoAddRegister(List, Variant->FixedHalfRegisters[i]);
         SuperIoAddRegister(List, (USHORT)(NCT610X_REG_SOURCE + i));
     }
 
@@ -5874,7 +5877,7 @@ static VOID SuperIoDecodeNct610x(
 
         temperature = (SCHAR)value8;
 
-        if (SuperIoRead8(registers, Nct610xFixedHalfRegisters[i], &half) && (half & (1u << i)))
+        if (SuperIoRead8(registers, variant->FixedHalfRegisters[i], &half) && (half & (1u << i)))
             temperature += 0.5f;
 
         mask |= 1ul << source;
