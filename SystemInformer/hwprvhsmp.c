@@ -423,9 +423,15 @@ NTSTATUS NTAPI PhpHwHsmpPass(
             PhpHwHsmpRead(package, i, &PhpHwHsmpDecode);
 
             if (package->Status == STATUS_RETRY)
+            {
                 retried = TRUE;
+                memset(package->DimmThermal, 0, sizeof(package->DimmThermal));
+                memset(package->DimmPower, 0, sizeof(package->DimmPower));
+            }
             else
+            {
                 answered = TRUE;
+            }
 
             if (!package->Ended && (package->InterfaceVersion == 5 || package->InterfaceVersion == 7) &&
                 ++package->DimmPasses >= PHP_HW_HSMP_DIMM_INTERVAL)
