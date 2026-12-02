@@ -1647,6 +1647,12 @@ ULONG SuperIoGetRegisters(
     _In_ ULONG Capacity
     );
 
+ULONG SuperIoGetReportRegisters(
+    _In_ PCMB_CHIP_STATE State,
+    _Out_writes_to_(Capacity, return) PUSHORT Registers,
+    _In_ ULONG Capacity
+    );
+
 ULONG SuperIoDecode(
     _Inout_ PMB_CHIP_STATE State,
     _In_ PCMB_REGISTERS Registers,
