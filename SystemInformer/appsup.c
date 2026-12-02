@@ -1040,6 +1040,7 @@ VOID PhShellExecuteUserString(
     PH_STRINGREF stringBefore;
     PH_STRINGREF stringAfter;
     PPH_STRING ntMessage;
+    BOOLEAN applicationProgram = FALSE;
 
     // Get the execute command. (dmex)
     executeString = PhGetStringSetting(Setting);
@@ -1089,6 +1090,8 @@ VOID PhShellExecuteUserString(
     {
         static CONST PH_STRINGREF separator = PH_STRINGREF_INIT(L"\"");
         static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
+
+        applicationProgram = TRUE;
         PPH_LIST stringArgList;
         PPH_STRING fileName = NULL;
         PPH_STRING fileArgs = NULL;
@@ -1180,18 +1183,34 @@ VOID PhShellExecuteUserString(
     else
     {
         NTSTATUS status;
-        HANDLE processHandle;
+        HANDLE processHandle = NULL;
 
-        status = PhCreateProcessWin32(
-            NULL,
-            executeString->Buffer,
-            NULL,
-            NULL,
-            0,
-            NULL,
-            &processHandle,
-            NULL
-            );
+        // A program the user set up must not inherit our anti-tamper
+        // protection, see PhCreateProcessBreakaway(). The programs in our own
+        // directory keep it.
+        if (PhGetOwnTokenAttributes().TamperProtected && !applicationProgram)
+        {
+            status = PhCreateProcessBreakaway(
+                NULL,
+                executeString->Buffer,
+                NULL,
+                0,
+                &processHandle
+                );
+        }
+        else
+        {
+            status = PhCreateProcessWin32(
+                NULL,
+                executeString->Buffer,
+                NULL,
+                NULL,
+                0,
+                NULL,
+                &processHandle,
+                NULL
+                );
+        }
 
         if (NT_SUCCESS(status))
         {
@@ -1790,14 +1809,122 @@ NTSTATUS PhShellProcessHackerEx(
     return status;
 }
 
+/**
+ * Starts a program that does not inherit the anti-tamper protection of this
+ * process.
+ *
+ * \details The system protects every child of an anti-tamper protected process
+ * and has no setting that exempts one, which breaks programs that were not
+ * made for it. The program gets another parent, see
+ * PhOpenBreakawayParentProcess().
+ *
+ * \param FileName The Win32 file name of the image.
+ * \param CommandLine The command line to execute. This can be specified
+ * instead of \a FileName to indicate the image to execute.
+ * \param CurrentDirectory The current directory of the program.
+ * \param Flags See PhCreateProcess().
+ * \param ProcessHandle A variable which receives a handle to the process.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhCreateProcessBreakaway(
+    _In_opt_ PCWSTR FileName,
+    _In_opt_ PCWSTR CommandLine,
+    _In_opt_ PCWSTR CurrentDirectory,
+    _In_ ULONG Flags,
+    _Out_opt_ PHANDLE ProcessHandle
+    )
+{
+    NTSTATUS status;
+    HANDLE parentProcessHandle;
+
+    status = PhOpenBreakawayParentProcess(&parentProcessHandle, NULL);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = PhCreateProcessWin32WithParent(
+        parentProcessHandle,
+        FileName,
+        CommandLine,
+        NULL,
+        CurrentDirectory,
+        NULL,
+        Flags,
+        NULL,
+        ProcessHandle,
+        NULL
+        );
+
+    NtClose(parentProcessHandle);
+
+    return status;
+}
+
+/**
+ * Starts an executable with PhCreateProcessBreakaway(), taking the parameters
+ * of PhShellExecuteEx().
+ *
+ * \param FileName The file name of an executable, with or without a path.
+ * \param Parameters The parameters to pass to the executed application.
+ * \param Directory The default working directory.
+ * \return Successful or errant status. STATUS_NOT_SUPPORTED when \a FileName
+ * is not an executable, which only the shell can open.
+ */
+NTSTATUS PhShellExecuteBreakaway(
+    _In_ PCWSTR FileName,
+    _In_opt_ PCWSTR Parameters,
+    _In_opt_ PCWSTR Directory
+    )
+{
+    static CONST PH_STRINGREF extension = PH_STRINGREF_INIT(L".exe");
+    static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
+    NTSTATUS status;
+    PPH_STRING fileName;
+    PPH_STRING commandLine;
+    PH_STRINGREF parameters;
+
+    if (PhDoesFileExistWin32(FileName))
+        fileName = PhCreateString(FileName);
+    else if (!(fileName = PhSearchFilePath(FileName, L".exe")))
+        return STATUS_NOT_SUPPORTED;
+
+    if (!PhEndsWithStringRef(&fileName->sr, &extension, TRUE))
+    {
+        PhDereferenceObject(fileName);
+        return STATUS_NOT_SUPPORTED;
+    }
+
+    commandLine = PhQuoteCommandLine(&fileName->sr, TRUE);
+
+    if (Parameters)
+    {
+        PhInitializeStringRefLongHint(&parameters, Parameters);
+        PhMoveReference(&commandLine, PhConcatStringRef3(&commandLine->sr, &space, &parameters));
+    }
+
+    status = PhCreateProcessBreakaway(
+        PhGetString(fileName),
+        PhGetString(commandLine),
+        Directory,
+        0,
+        NULL
+        );
+
+    PhDereferenceObject(commandLine);
+    PhDereferenceObject(fileName);
+
+    return status;
+}
+
 BOOLEAN PhCreateProcessIgnoreIfeoDebugger(
     _In_ PCWSTR FileName,
     _In_opt_ PCWSTR CommandLine
     )
 {
+    NTSTATUS status;
     BOOLEAN result;
     BOOLEAN originalValue;
-    HANDLE processHandle;
+    HANDLE processHandle = NULL;
 
     result = FALSE;
 
@@ -1809,16 +1936,34 @@ BOOLEAN PhCreateProcessIgnoreIfeoDebugger(
     // The combination of ReadImageFileExecOptions = FALSE and the DEBUG_PROCESS flag
     // allows us to skip the Debugger IFEO value. (wj32)
 
-    if (NT_SUCCESS(PhCreateProcessWin32(
-        FileName,
-        CommandLine,
-        NULL,
-        NULL,
-        PH_CREATE_PROCESS_DEBUG | PH_CREATE_PROCESS_DEBUG_ONLY_THIS_PROCESS,
-        NULL,
-        &processHandle,
-        NULL
-        )))
+    // A program the user starts must not inherit our anti-tamper protection,
+    // see PhCreateProcessBreakaway(). The debug object still comes from this
+    // process, which creates the program.
+    if (PhGetOwnTokenAttributes().TamperProtected)
+    {
+        status = PhCreateProcessBreakaway(
+            FileName,
+            CommandLine,
+            NULL,
+            PH_CREATE_PROCESS_DEBUG | PH_CREATE_PROCESS_DEBUG_ONLY_THIS_PROCESS,
+            &processHandle
+            );
+    }
+    else
+    {
+        status = PhCreateProcessWin32(
+            FileName,
+            CommandLine,
+            NULL,
+            NULL,
+            PH_CREATE_PROCESS_DEBUG | PH_CREATE_PROCESS_DEBUG_ONLY_THIS_PROCESS,
+            NULL,
+            &processHandle,
+            NULL
+            );
+    }
+
+    if (NT_SUCCESS(status))
     {
         HANDLE debugObjectHandle;
 
@@ -2566,16 +2711,29 @@ VOID PhShellOpenKey(
 
     if (PhGetOwnTokenAttributes().Elevated)
     {
-        status = PhShellExecuteEx(
-            WindowHandle,
-            regeditFileName->Buffer,
-            NULL,
-            NULL,
-            SW_SHOW,
-            0,
-            0,
-            NULL
-            );
+        // A program the user starts must not inherit our anti-tamper
+        // protection, see PhCreateProcessBreakaway().
+        if (PhGetOwnTokenAttributes().TamperProtected)
+        {
+            status = PhShellExecuteBreakaway(
+                regeditFileName->Buffer,
+                NULL,
+                NULL
+                );
+        }
+        else
+        {
+            status = PhShellExecuteEx(
+                WindowHandle,
+                regeditFileName->Buffer,
+                NULL,
+                NULL,
+                SW_SHOW,
+                0,
+                0,
+                NULL
+                );
+        }
 
         if (!NT_SUCCESS(status))
         {

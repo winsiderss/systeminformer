@@ -1287,7 +1287,8 @@ NTSTATUS PhSvcCallQueryProcessHeapInformation(
 
 NTSTATUS PhSvcCallCreateProcessForKsi(
     _In_ PCWSTR CommandLine,
-    _In_ ULONG64 MitigationFlags[2]
+    _In_ ULONG64 MitigationFlags[2],
+    _In_opt_ PSECURITY_ISOLATION_CONFIGURATION IsolationConfiguration
     )
 {
     NTSTATUS status;
@@ -1305,6 +1306,9 @@ NTSTATUS PhSvcCallCreateProcessForKsi(
 
     m.p.u.CreateProcessForKsi.i.MitigationFlags[0] = MitigationFlags[0];
     m.p.u.CreateProcessForKsi.i.MitigationFlags[1] = MitigationFlags[1];
+
+    if (IsolationConfiguration)
+        m.p.u.CreateProcessForKsi.i.IsolationConfiguration = *IsolationConfiguration;
 
     status = PhSvcpCallServer(&m);
 

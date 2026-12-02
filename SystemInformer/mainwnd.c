@@ -1648,16 +1648,34 @@ VOID PhMwpOnCommand(
 
             if (!PhpIsDefaultTaskManager() && PhGetIntegerSetting(SETTING_ENABLE_SHELL_EXECUTE_SKIP_IFEO_DEBUGGER))
             {
-                PhShellExecuteEx(
-                    WindowHandle,
-                    PhGetString(taskmgrFileName),
-                    taskmgrCommandLine,
-                    NULL,
-                    SW_SHOW,
-                    0,
-                    0,
-                    NULL
-                    );
+                // A program the user starts must not inherit our anti-tamper
+                // protection, see PhCreateProcessBreakaway().
+                if (PhGetOwnTokenAttributes().TamperProtected)
+                {
+                    NTSTATUS status;
+
+                    status = PhShellExecuteBreakaway(
+                        PhGetString(taskmgrFileName),
+                        taskmgrCommandLine,
+                        NULL
+                        );
+
+                    if (!NT_SUCCESS(status))
+                        PhShowStatus(WindowHandle, L"Unable to execute the program.", status, 0);
+                }
+                else
+                {
+                    PhShellExecuteEx(
+                        WindowHandle,
+                        PhGetString(taskmgrFileName),
+                        taskmgrCommandLine,
+                        NULL,
+                        SW_SHOW,
+                        0,
+                        0,
+                        NULL
+                        );
+                }
             }
             else
             {
@@ -1684,16 +1702,34 @@ VOID PhMwpOnCommand(
 
             if (PhGetIntegerSetting(SETTING_ENABLE_SHELL_EXECUTE_SKIP_IFEO_DEBUGGER))
             {
-                PhShellExecuteEx(
-                    WindowHandle,
-                    PhGetString(perfmonFileName),
-                    L" /res",
-                    NULL,
-                    SW_SHOW,
-                    0,
-                    0,
-                    NULL
-                    );
+                // A program the user starts must not inherit our anti-tamper
+                // protection, see PhCreateProcessBreakaway().
+                if (PhGetOwnTokenAttributes().TamperProtected)
+                {
+                    NTSTATUS status;
+
+                    status = PhShellExecuteBreakaway(
+                        PhGetString(perfmonFileName),
+                        L" /res",
+                        NULL
+                        );
+
+                    if (!NT_SUCCESS(status))
+                        PhShowStatus(WindowHandle, L"Unable to execute the program.", status, 0);
+                }
+                else
+                {
+                    PhShellExecuteEx(
+                        WindowHandle,
+                        PhGetString(perfmonFileName),
+                        L" /res",
+                        NULL,
+                        SW_SHOW,
+                        0,
+                        0,
+                        NULL
+                        );
+                }
             }
             else
             {
@@ -1720,16 +1756,34 @@ VOID PhMwpOnCommand(
 
             if (PhGetIntegerSetting(SETTING_ENABLE_SHELL_EXECUTE_SKIP_IFEO_DEBUGGER))
             {
-                PhShellExecuteEx(
-                    WindowHandle,
-                    PhGetString(perfmonFileName),
-                    L" /sys",
-                    NULL,
-                    SW_SHOW,
-                    0,
-                    0,
-                    NULL
-                    );
+                // A program the user starts must not inherit our anti-tamper
+                // protection, see PhCreateProcessBreakaway().
+                if (PhGetOwnTokenAttributes().TamperProtected)
+                {
+                    NTSTATUS status;
+
+                    status = PhShellExecuteBreakaway(
+                        PhGetString(perfmonFileName),
+                        L" /sys",
+                        NULL
+                        );
+
+                    if (!NT_SUCCESS(status))
+                        PhShowStatus(WindowHandle, L"Unable to execute the program.", status, 0);
+                }
+                else
+                {
+                    PhShellExecuteEx(
+                        WindowHandle,
+                        PhGetString(perfmonFileName),
+                        L" /sys",
+                        NULL,
+                        SW_SHOW,
+                        0,
+                        0,
+                        NULL
+                        );
+                }
             }
             else
             {

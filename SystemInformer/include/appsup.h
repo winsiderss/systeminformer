@@ -338,6 +338,20 @@ NTSTATUS PhShellProcessHackerEx(
     _Out_opt_ PHANDLE ProcessHandle
     );
 
+NTSTATUS PhCreateProcessBreakaway(
+    _In_opt_ PCWSTR FileName,
+    _In_opt_ PCWSTR CommandLine,
+    _In_opt_ PCWSTR CurrentDirectory,
+    _In_ ULONG Flags,
+    _Out_opt_ PHANDLE ProcessHandle
+    );
+
+NTSTATUS PhShellExecuteBreakaway(
+    _In_ PCWSTR FileName,
+    _In_opt_ PCWSTR Parameters,
+    _In_opt_ PCWSTR Directory
+    );
+
 BOOLEAN PhCreateProcessIgnoreIfeoDebugger(
     _In_ PCWSTR FileName,
     _In_opt_ PCWSTR CommandLine

@@ -300,6 +300,7 @@ EXT ULONG PhCsProcessMonitorCacheLimit;
 #define SETTING_ENABLE_WARNINGS                                     L"EnableWarnings"
 #define SETTING_ENABLE_WARNINGS_RUNAS                               L"EnableWarningsRunas"
 #define SETTING_ENABLE_WINDOW_TEXT                                  L"EnableWindowText"
+#define SETTING_ENABLE_WINDOWS_ANTI_TAMPER                          L"EnableWindowsAntiTamper"
 #define SETTING_ENVIRONMENT_TREE_LIST_COLUMNS                       L"EnvironmentTreeListColumns"
 #define SETTING_ENVIRONMENT_TREE_LIST_SORT                          L"EnvironmentTreeListSort"
 #define SETTING_ENVIRONMENT_TREE_LIST_FLAGS                         L"EnvironmentTreeListFlags"

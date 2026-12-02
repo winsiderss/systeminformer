@@ -109,4 +109,13 @@ PhGetKsiNotConnectedString(
         );
 }
 
+NTSTATUS PhCreateProcessForKsi(
+    _In_ PCWSTR CommandLine,
+    _In_reads_(2) PULONG64 MitigationFlags,
+    _In_opt_ PVOID Environment,
+    _In_ ULONG Flags,
+    _In_opt_ HANDLE TokenHandle,
+    _In_opt_ PSECURITY_ISOLATION_CONFIGURATION IsolationConfiguration
+    );
+
 #endif

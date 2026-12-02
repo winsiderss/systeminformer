@@ -18,6 +18,8 @@
 #include <sddl.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <exdisp.h>
+#include <shldisp.h>
 
 #include <apiimport.h>
 #include <appresolver.h>
@@ -6967,6 +6969,310 @@ NTSTATUS PhCreateProcessWin32Ex(
 }
 
 /**
+ * Opens a process for PhOpenBreakawayParentProcess().
+ *
+ * \param ProcessId The identifier of the process.
+ * \param ProcessHandle A variable which receives a handle to the process.
+ * \return Successful or errant status. STATUS_NOT_FOUND when the process is
+ * anti-tamper protected itself.
+ */
+static NTSTATUS PhpOpenBreakawayParentCandidate(
+    _In_ HANDLE ProcessId,
+    _Out_ PHANDLE ProcessHandle
+    )
+{
+    NTSTATUS status;
+    HANDLE processHandle;
+    HANDLE tokenHandle;
+    BOOLEAN tamperProtected;
+
+    status = PhOpenProcess(
+        &processHandle,
+        PROCESS_CREATE_PROCESS | PROCESS_QUERY_LIMITED_INFORMATION,
+        ProcessId
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (WindowsVersion >= WINDOWS_11_24H2 && NT_SUCCESS(PhOpenProcessToken(processHandle, TOKEN_QUERY, &tokenHandle)))
+    {
+        if (!NT_SUCCESS(PhGetTokenIsTamperProtected(tokenHandle, &tamperProtected)))
+            tamperProtected = FALSE;
+
+        NtClose(tokenHandle);
+
+        if (tamperProtected)
+        {
+            NtClose(processHandle);
+            return STATUS_NOT_FOUND;
+        }
+    }
+
+    *ProcessHandle = processHandle;
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Opens the logon process of the session of the current process for
+ * PhOpenBreakawayParentProcess().
+ *
+ * \param ProcessHandle A variable which receives a handle to the process.
+ * \param ProcessId A variable which receives the identifier of the process.
+ * \return Successful or errant status.
+ */
+static NTSTATUS PhpOpenBreakawayParentLogonProcess(
+    _Out_ PHANDLE ProcessHandle,
+    _Out_ PHANDLE ProcessId
+    )
+{
+    static CONST PH_STRINGREF logonImageName = PH_STRINGREF_INIT(L"winlogon.exe");
+    NTSTATUS status;
+    ULONG sessionId;
+    PVOID processes;
+    PSYSTEM_PROCESS_INFORMATION process;
+    PPH_STRING logonFileName;
+
+    status = PhGetProcessSessionId(NtCurrentProcess(), &sessionId);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = PhEnumProcesses(&processes);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    logonFileName = PhGetSystemDirectoryWin32Z(L"\\winlogon.exe");
+    status = STATUS_NOT_FOUND;
+    process = PH_FIRST_PROCESS(processes);
+
+    do
+    {
+        PH_STRINGREF imageName;
+        HANDLE processHandle;
+        PPH_STRING fileName;
+
+        PhUnicodeStringToStringRef(&process->ImageName, &imageName);
+
+        if (process->SessionId != sessionId || !PhEqualStringRef(&imageName, &logonImageName, TRUE))
+            continue;
+
+        status = PhpOpenBreakawayParentCandidate(process->UniqueProcessId, &processHandle);
+
+        if (!NT_SUCCESS(status))
+            continue;
+
+        // Any program can carry the name, only the system one has the path.
+        status = PhGetProcessImageFileNameWin32(processHandle, &fileName);
+
+        if (NT_SUCCESS(status))
+        {
+            if (!logonFileName || !PhEqualString(fileName, logonFileName, TRUE))
+                status = STATUS_NOT_FOUND;
+
+            PhDereferenceObject(fileName);
+        }
+
+        if (NT_SUCCESS(status))
+        {
+            *ProcessHandle = processHandle;
+            *ProcessId = process->UniqueProcessId;
+            break;
+        }
+
+        NtClose(processHandle);
+    } while (process = PH_NEXT_PROCESS(process));
+
+    PhClearReference(&logonFileName);
+    PhFree(processes);
+
+    return status;
+}
+
+/**
+ * Opens a process to name as the parent of a program that must not inherit the
+ * anti-tamper protection of the current process.
+ *
+ * \details The system protects every child of an anti-tamper protected process
+ * and has no setting that exempts one. A program is only exempt when a process
+ * that is not protected is its parent. The shell process is the first choice.
+ * The logon process of the session is the second, for when there is no shell;
+ * opening it takes the debug privilege.
+ *
+ * \param ProcessHandle A variable which receives a handle to the process, with
+ * PROCESS_CREATE_PROCESS access.
+ * \param ProcessId A variable which receives the identifier of the process.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhOpenBreakawayParentProcess(
+    _Out_ PHANDLE ProcessHandle,
+    _Out_opt_ PHANDLE ProcessId
+    )
+{
+    NTSTATUS status = STATUS_NOT_FOUND;
+    HANDLE processHandle = NULL;
+    HANDLE processId = NULL;
+    HWND shellWindowHandle;
+    CLIENT_ID shellClientId;
+
+    if ((shellWindowHandle = PhGetShellWindow()) &&
+        NT_SUCCESS(PhGetWindowClientId(shellWindowHandle, &shellClientId)))
+    {
+        processId = shellClientId.UniqueProcess;
+        status = PhpOpenBreakawayParentCandidate(processId, &processHandle);
+    }
+
+    if (!NT_SUCCESS(status))
+        status = PhpOpenBreakawayParentLogonProcess(&processHandle, &processId);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    *ProcessHandle = processHandle;
+
+    if (ProcessId)
+        *ProcessId = processId;
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Creates a Win32 process with the specified process as its parent and the
+ * token of the current process.
+ *
+ * \param ParentProcessHandle A handle to the parent, with PROCESS_CREATE_PROCESS
+ * access. See PhOpenBreakawayParentProcess().
+ * \param FileName The Win32 file name of the image.
+ * \param CommandLine The command line to execute. This can be specified instead of \a FileName to
+ * indicate the image to execute.
+ * \param Environment The environment block for the process. Specify NULL to use the environment of
+ * the current process.
+ * \param CurrentDirectory The current directory string to pass to the process.
+ * \param StartupInfo An optional STARTUPINFO structure, without attributes.
+ * \param Flags See PhCreateProcess(). Handles are inherited from the parent, so
+ * PH_CREATE_PROCESS_INHERIT_HANDLES must not be set.
+ * \param ClientId A variable which receives the identifier of the initial thread.
+ * \param ProcessHandle A variable which receives a handle to the process.
+ * \param ThreadHandle A variable which receives a handle to the initial thread.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhCreateProcessWin32WithParent(
+    _In_ HANDLE ParentProcessHandle,
+    _In_opt_ PCWSTR FileName,
+    _In_opt_ PCWSTR CommandLine,
+    _In_opt_ PVOID Environment,
+    _In_opt_ PCWSTR CurrentDirectory,
+    _In_opt_ LPSTARTUPINFO StartupInfo,
+    _In_ ULONG Flags,
+    _Out_opt_ PCLIENT_ID ClientId,
+    _Out_opt_ PHANDLE ProcessHandle,
+    _Out_opt_ PHANDLE ThreadHandle
+    )
+{
+    NTSTATUS status;
+    HANDLE tokenHandle = NULL;
+    HANDLE newTokenHandle = NULL;
+    PPROC_THREAD_ATTRIBUTE_LIST attributeList = NULL;
+    PPH_STRING desktopName = NULL;
+    OBJECT_ATTRIBUTES objectAttributes;
+    STARTUPINFOEX startupInfo;
+
+    assert(!FlagOn(Flags, PH_CREATE_PROCESS_INHERIT_HANDLES));
+
+    status = PhOpenProcessToken(
+        NtCurrentProcess(),
+        TOKEN_DUPLICATE,
+        &tokenHandle
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    InitializeObjectAttributes(
+        &objectAttributes,
+        NULL,
+        0,
+        NULL,
+        NULL
+        );
+
+    status = NtDuplicateToken(
+        tokenHandle,
+        TOKEN_ALL_ACCESS,
+        &objectAttributes,
+        FALSE,
+        TokenPrimary,
+        &newTokenHandle
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhInitializeProcThreadAttributeList(&attributeList, 1);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhUpdateProcThreadAttribute(
+        attributeList,
+        PROC_THREAD_ATTRIBUTE_PARENT_PROCESS,
+        &ParentProcessHandle,
+        sizeof(HANDLE)
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    memset(&startupInfo, 0, sizeof(STARTUPINFOEX));
+
+    if (StartupInfo)
+        startupInfo.StartupInfo = *StartupInfo;
+
+    startupInfo.StartupInfo.cb = sizeof(STARTUPINFOEX);
+    startupInfo.lpAttributeList = attributeList;
+
+    // A program without a desktop name may start on the desktop of its parent,
+    // which is not the desktop of the user when the parent is the logon process.
+    if (!startupInfo.StartupInfo.lpDesktop)
+    {
+        desktopName = PhCreateStringFromUnicodeString(&NtCurrentPeb()->ProcessParameters->DesktopInfo);
+
+        if (PhIsNullOrEmptyString(desktopName))
+            PhMoveReference(&desktopName, PhCreateString(L"WinSta0\\Default"));
+
+        startupInfo.StartupInfo.lpDesktop = desktopName->Buffer;
+    }
+
+    status = PhCreateProcessWin32Ex(
+        FileName,
+        CommandLine,
+        Environment,
+        CurrentDirectory,
+        &startupInfo,
+        Flags | PH_CREATE_PROCESS_EXTENDED_STARTUPINFO,
+        newTokenHandle,
+        ClientId,
+        ProcessHandle,
+        ThreadHandle
+        );
+
+CleanupExit:
+
+    if (desktopName)
+        PhDereferenceObject(desktopName);
+    if (attributeList)
+        PhDeleteProcThreadAttributeList(attributeList);
+    if (newTokenHandle)
+        NtClose(newTokenHandle);
+    if (tokenHandle)
+        NtClose(tokenHandle);
+
+    return status;
+}
+
+/**
  * Creates a Win32 process and an initial thread under the specified user.
  *
  * \param Information Parameters specifying how to create the process.
@@ -7712,6 +8018,201 @@ BOOLEAN PhShellExecuteWin32(
         return FALSE;
 
     return !!ShellExecuteExW_I(ExecInfo);
+}
+
+DEFINE_GUID(SID_STopLevelBrowser, 0x4c96be40, 0x915c, 0x11cf, 0x99, 0xd3, 0x00, 0xaa, 0x00, 0x4a, 0xe8, 0x37);
+
+/**
+ * Asks the shell process to open a file or location, so that the shell process
+ * and not the current process starts any program for it.
+ *
+ * \details Use this for what only the shell can open, such as documents,
+ * folders, URLs and elevation requests, when a program must not be a child of
+ * the current process. The program runs with the token of the shell process.
+ *
+ * \param FileName A file name or location.
+ * \param Parameters The parameters to pass to the executed application.
+ * \param Directory The default working directory.
+ * \param Operation The verb, such as L"runas". NULL for the default verb.
+ * \param ShowWindowType A value specifying how to show the application.
+ * \return Successful or errant status. The shell reports its own errors for
+ * the program it starts; they are not returned.
+ * \remarks The calling thread must have COM initialized.
+ */
+HRESULT PhShellExecuteFromShellProcess(
+    _In_ PCWSTR FileName,
+    _In_opt_ PCWSTR Parameters,
+    _In_opt_ PCWSTR Directory,
+    _In_opt_ PCWSTR Operation,
+    _In_ LONG ShowWindowType
+    )
+{
+    HRESULT status;
+    IShellWindows* shellWindows = NULL;
+    IDispatch* desktopDispatch = NULL;
+    IServiceProvider* serviceProvider = NULL;
+    IShellBrowser* shellBrowser = NULL;
+    IShellView* shellView = NULL;
+    IDispatch* viewDispatch = NULL;
+    IShellFolderViewDual* folderView = NULL;
+    IDispatch* applicationDispatch = NULL;
+    IShellDispatch2* shellDispatch = NULL;
+    VARIANT location;
+    VARIANT root;
+    VARIANT parameters;
+    VARIANT directory;
+    VARIANT operation;
+    VARIANT showWindow;
+    BSTR fileName = NULL;
+    LONG windowHandle;
+
+    VariantInit(&location);
+    VariantInit(&root);
+    VariantInit(&parameters);
+    VariantInit(&directory);
+    VariantInit(&operation);
+    VariantInit(&showWindow);
+
+    status = CoCreateInstance(
+        &CLSID_ShellWindows,
+        NULL,
+        CLSCTX_LOCAL_SERVER,
+        &IID_IShellWindows,
+        &shellWindows
+        );
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    V_VT(&location) = VT_I4;
+    V_I4(&location) = CSIDL_DESKTOP;
+
+    status = IShellWindows_FindWindowSW(
+        shellWindows,
+        &location,
+        &root,
+        SWC_DESKTOP,
+        &windowHandle,
+        SWFO_NEEDDISPATCH,
+        &desktopDispatch
+        );
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IDispatch_QueryInterface(desktopDispatch, &IID_IServiceProvider, &serviceProvider);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IServiceProvider_QueryService(serviceProvider, &SID_STopLevelBrowser, &IID_IShellBrowser, &shellBrowser);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IShellBrowser_QueryActiveShellView(shellBrowser, &shellView);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IShellView_GetItemObject(shellView, SVGIO_BACKGROUND, &IID_IDispatch, &viewDispatch);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IDispatch_QueryInterface(viewDispatch, &IID_IShellFolderViewDual, &folderView);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IShellFolderViewDual_get_Application(folderView, &applicationDispatch);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    status = IDispatch_QueryInterface(applicationDispatch, &IID_IShellDispatch2, &shellDispatch);
+
+    if (HR_FAILED(status))
+        goto CleanupExit;
+
+    if (!(fileName = SysAllocString(FileName)))
+    {
+        status = E_OUTOFMEMORY;
+        goto CleanupExit;
+    }
+
+    if (Parameters)
+    {
+        V_VT(&parameters) = VT_BSTR;
+
+        if (!(V_BSTR(&parameters) = SysAllocString(Parameters)))
+        {
+            status = E_OUTOFMEMORY;
+            goto CleanupExit;
+        }
+    }
+
+    if (Directory)
+    {
+        V_VT(&directory) = VT_BSTR;
+
+        if (!(V_BSTR(&directory) = SysAllocString(Directory)))
+        {
+            status = E_OUTOFMEMORY;
+            goto CleanupExit;
+        }
+    }
+
+    if (Operation)
+    {
+        V_VT(&operation) = VT_BSTR;
+
+        if (!(V_BSTR(&operation) = SysAllocString(Operation)))
+        {
+            status = E_OUTOFMEMORY;
+            goto CleanupExit;
+        }
+    }
+
+    V_VT(&showWindow) = VT_I4;
+    V_I4(&showWindow) = ShowWindowType;
+
+    status = IShellDispatch2_ShellExecute(
+        shellDispatch,
+        fileName,
+        parameters,
+        directory,
+        operation,
+        showWindow
+        );
+
+CleanupExit:
+    VariantClear(&operation);
+    VariantClear(&directory);
+    VariantClear(&parameters);
+
+    if (fileName)
+        SysFreeString(fileName);
+    if (shellDispatch)
+        IShellDispatch2_Release(shellDispatch);
+    if (applicationDispatch)
+        IDispatch_Release(applicationDispatch);
+    if (folderView)
+        IShellFolderViewDual_Release(folderView);
+    if (viewDispatch)
+        IDispatch_Release(viewDispatch);
+    if (shellView)
+        IShellView_Release(shellView);
+    if (shellBrowser)
+        IShellBrowser_Release(shellBrowser);
+    if (serviceProvider)
+        IServiceProvider_Release(serviceProvider);
+    if (desktopDispatch)
+        IDispatch_Release(desktopDispatch);
+    if (shellWindows)
+        IShellWindows_Release(shellWindows);
+
+    return status;
 }
 
 /**

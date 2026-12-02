@@ -170,7 +170,8 @@ NTSTATUS PhSvcCallQueryProcessHeapInformation(
 
 NTSTATUS PhSvcCallCreateProcessForKsi(
     _In_ PCWSTR CommandLine,
-    _In_ ULONG64 MitigationFlags[2]
+    _In_ ULONG64 MitigationFlags[2],
+    _In_opt_ PSECURITY_ISOLATION_CONFIGURATION IsolationConfiguration
     );
 
 #endif

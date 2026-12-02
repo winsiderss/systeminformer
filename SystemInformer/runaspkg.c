@@ -967,6 +967,9 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
                             PPH_STRING fullFileName = NULL;
                             PH_STRINGREF fileName;
                             PH_STRINGREF arguments;
+                            NTSTATUS parentStatus = STATUS_SUCCESS;
+                            HANDLE parentProcessHandle;
+                            HANDLE parentProcessId = NULL;
 
                             if (PhIsNullOrEmptyString(windowText))
                             {
@@ -989,15 +992,33 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
 
                             directoryString = PhGetHomeDrivePath(!!PhGetOwnTokenAttributes().Elevated);
 
-                            status = PhCreateProcessDesktopPackage(
-                                PhGetString(node->AppUserModelId),
-                                PhGetString(fullFileName),
-                                PhGetString(argumentsString),
-                                PhGetString(directoryString),
-                                FALSE,
-                                NULL,
-                                NULL
-                                );
+                            // A program the user runs must not inherit our anti-tamper
+                            // protection, so it gets another parent, see
+                            // PhOpenBreakawayParentProcess().
+                            if (PhGetOwnTokenAttributes().TamperProtected)
+                            {
+                                parentStatus = PhOpenBreakawayParentProcess(&parentProcessHandle, &parentProcessId);
+
+                                if (NT_SUCCESS(parentStatus))
+                                    NtClose(parentProcessHandle);
+                            }
+
+                            if (NT_SUCCESS(parentStatus))
+                            {
+                                status = PhCreateProcessDesktopPackage(
+                                    PhGetString(node->AppUserModelId),
+                                    PhGetString(fullFileName),
+                                    PhGetString(argumentsString),
+                                    PhGetString(directoryString),
+                                    FALSE,
+                                    parentProcessId,
+                                    NULL
+                                    );
+                            }
+                            else
+                            {
+                                status = HRESULT_FROM_NT(parentStatus);
+                            }
 
                             if (HR_SUCCESS(status))
                             {

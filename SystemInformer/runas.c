@@ -1381,7 +1381,10 @@ VOID PhRunAsExecuteCommmand(
         sessionId == currentSessionId &&
         !useLinkedToken &&
         !createUIAccess &&
-        !noProfile
+        !noProfile &&
+        // The program would be our child and inherit our anti-tamper
+        // protection, the service is not protected and starts it instead.
+        !PhGetOwnTokenAttributes().TamperProtected
         )
     {
         // We are eligible to load the user profile.
@@ -2908,21 +2911,37 @@ NTSTATUS PhRunAsShellExecute(
     _In_ BOOLEAN Elevated
     )
 {
-    NTSTATUS status;
+    NTSTATUS status = STATUS_NOT_SUPPORTED;
     PPH_STRING parentDirectory;
 
     parentDirectory = PhGetHomeDrivePath(Elevated);
 
-    status = PhShellExecuteEx(
-        WindowHandle,
-        FileName,
-        Parameters,
-        PhGetString(parentDirectory),
-        SW_SHOW,
-        Elevated ? PH_SHELL_EXECUTE_ADMIN : PH_SHELL_EXECUTE_DEFAULT,
-        0,
-        NULL
-        );
+    // A program the user runs must not inherit our anti-tamper protection, see
+    // PhCreateProcessBreakaway(). An elevation request from a process that is
+    // not elevated has to go through the shell and does inherit it, and so do
+    // the handlers of documents, folders and URLs, which only the shell opens.
+    if (PhGetOwnTokenAttributes().TamperProtected && (!Elevated || PhGetOwnTokenAttributes().Elevated))
+    {
+        status = PhShellExecuteBreakaway(
+            FileName,
+            Parameters,
+            PhGetString(parentDirectory)
+            );
+    }
+
+    if (status == STATUS_NOT_SUPPORTED)
+    {
+        status = PhShellExecuteEx(
+            WindowHandle,
+            FileName,
+            Parameters,
+            PhGetString(parentDirectory),
+            SW_SHOW,
+            Elevated ? PH_SHELL_EXECUTE_ADMIN : PH_SHELL_EXECUTE_DEFAULT,
+            0,
+            NULL
+            );
+    }
 
     PhClearReference(&parentDirectory);
 

@@ -904,6 +904,141 @@ NTSTATUS KsiSvcConnectToServer(
 }
 
 /**
+ * Creates a process with the attributes of a KSI client.
+ *
+ * \param CommandLine The command line of the process.
+ * \param MitigationFlags The mitigation policy, none when both are zero.
+ * \param Environment An optional environment block.
+ * \param Flags See PhCreateProcessWin32Ex().
+ * \param TokenHandle An optional token for the process.
+ * \param IsolationConfiguration An optional isolation configuration.
+ * \return Successful or errant status.
+ */
+static NTSTATUS PhpCreateProcessForKsi(
+    _In_ PCWSTR CommandLine,
+    _In_reads_(2) PULONG64 MitigationFlags,
+    _In_opt_ PVOID Environment,
+    _In_ ULONG Flags,
+    _In_opt_ HANDLE TokenHandle,
+    _In_opt_ PSECURITY_ISOLATION_CONFIGURATION IsolationConfiguration
+    )
+{
+    NTSTATUS status;
+    PPROC_THREAD_ATTRIBUTE_LIST attributeList;
+    STARTUPINFOEX startupInfo;
+    SIZE_T mitigationFlagsLength;
+
+    status = PhInitializeProcThreadAttributeList(&attributeList, 2);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (MitigationFlags[0] || MitigationFlags[1])
+    {
+        if (WindowsVersion >= WINDOWS_10_22H2)
+            mitigationFlagsLength = sizeof(ULONG64) * 2;
+        else
+            mitigationFlagsLength = sizeof(ULONG64) * 1;
+
+        status = PhUpdateProcThreadAttribute(
+            attributeList,
+            PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,
+            MitigationFlags,
+            mitigationFlagsLength
+            );
+
+        if (!NT_SUCCESS(status))
+            goto CleanupExit;
+    }
+
+    if (IsolationConfiguration)
+    {
+        status = PhUpdateProcThreadAttribute(
+            attributeList,
+            PROC_THREAD_ATTRIBUTE_ISOLATION_CONFIGURATION,
+            IsolationConfiguration,
+            sizeof(SECURITY_ISOLATION_CONFIGURATION)
+            );
+
+        if (!NT_SUCCESS(status))
+            goto CleanupExit;
+    }
+
+    memset(&startupInfo, 0, sizeof(STARTUPINFOEX));
+    startupInfo.StartupInfo.cb = sizeof(STARTUPINFOEX);
+    startupInfo.lpAttributeList = attributeList;
+
+    status = PhCreateProcessWin32Ex(
+        NULL,
+        CommandLine,
+        Environment,
+        NULL,
+        &startupInfo,
+        Flags | PH_CREATE_PROCESS_EXTENDED_STARTUPINFO,
+        TokenHandle,
+        NULL,
+        NULL,
+        NULL
+        );
+
+CleanupExit:
+
+    PhDeleteProcThreadAttributeList(attributeList);
+
+    return status;
+}
+
+/**
+ * Creates a process with the mitigation policy and, where the system supports
+ * it, the isolation configuration of a KSI client.
+ *
+ * \param CommandLine The command line of the process.
+ * \param MitigationFlags The mitigation policy, none when both are zero.
+ * \param Environment An optional environment block.
+ * \param Flags See PhCreateProcessWin32Ex().
+ * \param TokenHandle An optional token for the process.
+ * \param IsolationConfiguration An optional isolation configuration.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhCreateProcessForKsi(
+    _In_ PCWSTR CommandLine,
+    _In_reads_(2) PULONG64 MitigationFlags,
+    _In_opt_ PVOID Environment,
+    _In_ ULONG Flags,
+    _In_opt_ HANDLE TokenHandle,
+    _In_opt_ PSECURITY_ISOLATION_CONFIGURATION IsolationConfiguration
+    )
+{
+    // The driver protects the process either way, so a system that rejects
+    // the attribute or its layout must not stop the process from starting.
+    if (IsolationConfiguration && WindowsVersion >= WINDOWS_11_24H2)
+    {
+        NTSTATUS status;
+
+        status = PhpCreateProcessForKsi(
+            CommandLine,
+            MitigationFlags,
+            Environment,
+            Flags,
+            TokenHandle,
+            IsolationConfiguration
+            );
+
+        if (NT_SUCCESS(status))
+            return status;
+    }
+
+    return PhpCreateProcessForKsi(
+        CommandLine,
+        MitigationFlags,
+        Environment,
+        Flags,
+        TokenHandle,
+        NULL
+        );
+}
+
+/**
  * Restart the current process with optional additional command-line parameters
  * and process mitigation attributes set.
  *
@@ -938,10 +1073,10 @@ NTSTATUS PhRestartSelf(
 #endif
     };
     NTSTATUS status;
-    PPROC_THREAD_ATTRIBUTE_LIST attributeList = NULL;
     PH_STRINGREF commandlineSr;
     PPH_STRING commandline;
-    STARTUPINFOEX startupInfo;
+    SECURITY_ISOLATION_CONFIGURATION isolationConfigurationBuffer;
+    PSECURITY_ISOLATION_CONFIGURATION isolationConfiguration = NULL;
 
     status = PhGetProcessCommandLineStringRef(&commandlineSr);
 
@@ -953,10 +1088,18 @@ NTSTATUS PhRestartSelf(
         AdditionalCommandLine
         );
 
+    if (PhGetIntegerSetting(SETTING_ENABLE_WINDOWS_ANTI_TAMPER))
+    {
+        memset(&isolationConfigurationBuffer, 0, sizeof(SECURITY_ISOLATION_CONFIGURATION));
+        isolationConfigurationBuffer.Size = sizeof(SECURITY_ISOLATION_CONFIGURATION);
+        isolationConfigurationBuffer.GeneralConfiguration.ProtectionEnabled = TRUE;
+        isolationConfiguration = &isolationConfigurationBuffer;
+    }
+
     status = KsiSvcConnectToServer();
     if (NT_SUCCESS(status))
     {
-        status = PhSvcCallCreateProcessForKsi(PhGetString(commandline), mitigationFlags);
+        status = PhSvcCallCreateProcessForKsi(PhGetString(commandline), mitigationFlags, isolationConfiguration);
         PhSvcDisconnectFromServer();
     }
 
@@ -965,62 +1108,19 @@ NTSTATUS PhRestartSelf(
         PhExitApplication(STATUS_SUCCESS);
     }
 
-#ifndef DEBUG
-    status = PhInitializeProcThreadAttributeList(&attributeList, 1);
-
-    if (!NT_SUCCESS(status))
-        goto CleanupExit;
-
-    if (WindowsVersion >= WINDOWS_10_22H2)
-    {
-        status = PhUpdateProcThreadAttribute(
-            attributeList,
-            PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,
-            mitigationFlags,
-            sizeof(ULONG64) * 2
-            );
-    }
-    else
-    {
-        status = PhUpdateProcThreadAttribute(
-            attributeList,
-            PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,
-            mitigationFlags,
-            sizeof(ULONG64) * 1
-            );
-    }
-#endif
-
-    if (!NT_SUCCESS(status))
-        goto CleanupExit;
-
-    memset(&startupInfo, 0, sizeof(STARTUPINFOEX));
-    startupInfo.StartupInfo.cb = sizeof(STARTUPINFOEX);
-    startupInfo.lpAttributeList = attributeList;
-
-    status = PhCreateProcessWin32Ex(
-        NULL,
+    status = PhCreateProcessForKsi(
         PhGetString(commandline),
+        mitigationFlags,
         NULL,
+        PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_DETACHED_PROCESS,
         NULL,
-        &startupInfo,
-        PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_EXTENDED_STARTUPINFO |
-        PH_CREATE_PROCESS_DETACHED_PROCESS,
-        NULL,
-        NULL,
-        NULL,
-        NULL
+        isolationConfiguration
         );
 
     if (NT_SUCCESS(status))
     {
         PhExitApplication(STATUS_SUCCESS);
     }
-
-CleanupExit:
-
-    if (attributeList)
-        PhDeleteProcThreadAttributeList(attributeList);
 
     PhDereferenceObject(commandline);
 

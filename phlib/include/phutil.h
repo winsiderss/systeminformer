@@ -1812,6 +1812,30 @@ PhCreateProcessWin32Ex(
     _Out_opt_ PHANDLE ThreadHandle
     );
 
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhOpenBreakawayParentProcess(
+    _Out_ PHANDLE ProcessHandle,
+    _Out_opt_ PHANDLE ProcessId
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhCreateProcessWin32WithParent(
+    _In_ HANDLE ParentProcessHandle,
+    _In_opt_ PCWSTR FileName,
+    _In_opt_ PCWSTR CommandLine,
+    _In_opt_ PVOID Environment,
+    _In_opt_ PCWSTR CurrentDirectory,
+    _In_opt_ LPSTARTUPINFO StartupInfo,
+    _In_ ULONG Flags,
+    _Out_opt_ PCLIENT_ID ClientId,
+    _Out_opt_ PHANDLE ProcessHandle,
+    _Out_opt_ PHANDLE ThreadHandle
+    );
+
 typedef struct _PH_CREATE_PROCESS_AS_USER_INFO
 {
     _In_opt_ PCWSTR ApplicationName;
@@ -1897,6 +1921,17 @@ BOOLEAN
 NTAPI
 PhShellExecuteWin32(
     _Inout_ PSHELLEXECUTEINFOW ExecInfo
+    );
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhShellExecuteFromShellProcess(
+    _In_ PCWSTR FileName,
+    _In_opt_ PCWSTR Parameters,
+    _In_opt_ PCWSTR Directory,
+    _In_opt_ PCWSTR Operation,
+    _In_ LONG ShowWindowType
     );
 
 PHLIBAPI

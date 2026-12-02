@@ -95,6 +95,7 @@ VOID PhAddDefaultSettings(
     PhpAddIntegerSetting(SETTING_ENABLE_WARNINGS, L"1");
     PhpAddIntegerSetting(SETTING_ENABLE_WARNINGS_RUNAS, L"1");
     PhpAddIntegerSetting(SETTING_ENABLE_WINDOW_TEXT, L"1");
+    PhpAddIntegerSetting(SETTING_ENABLE_WINDOWS_ANTI_TAMPER, L"1");
     PhpAddStringSetting(SETTING_ENVIRONMENT_TREE_LIST_COLUMNS, L"");
     PhpAddStringSetting(SETTING_ENVIRONMENT_TREE_LIST_SORT, L"0,0"); // 0, NoSortOrder
     PhpAddIntegerSetting(SETTING_ENVIRONMENT_TREE_LIST_FLAGS, L"0");

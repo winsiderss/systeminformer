@@ -3549,16 +3549,31 @@ BOOLEAN PhUiDebugProcess(
 
     commandLine = PhFinalStringBuilderString(&commandLineBuilder);
 
-    status = PhCreateProcessWin32(
-        NULL,
-        PhGetString(commandLine),
-        NULL,
-        NULL,
-        0,
-        NULL,
-        NULL,
-        NULL
-        );
+    // The debugger must not inherit our anti-tamper protection, see
+    // PhCreateProcessBreakaway().
+    if (PhGetOwnTokenAttributes().TamperProtected)
+    {
+        status = PhCreateProcessBreakaway(
+            NULL,
+            PhGetString(commandLine),
+            NULL,
+            0,
+            NULL
+            );
+    }
+    else
+    {
+        status = PhCreateProcessWin32(
+            NULL,
+            PhGetString(commandLine),
+            NULL,
+            NULL,
+            0,
+            NULL,
+            NULL,
+            NULL
+            );
+    }
 
     PhDeleteStringBuilder(&commandLineBuilder);
     PhDereferenceObject(debuggerCommand);

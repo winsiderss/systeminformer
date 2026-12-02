@@ -13,6 +13,7 @@
 #include <phapp.h>
 #include <phsvc.h>
 #include <extmgri.h>
+#include <ksisup.h>
 #include <lsasup.h>
 #include <mapldr.h>
 #include <phplug.h>
@@ -1599,45 +1600,16 @@ NTSTATUS PhSvcApiCreateProcessForKsi(
 {
     NTSTATUS status;
     PPH_STRING commandLine = NULL;
-    PPROC_THREAD_ATTRIBUTE_LIST attributeList = NULL;
-    STARTUPINFOEX startupInfoEx;
     HANDLE processHandle = NULL;
     HANDLE tokenHandle = NULL;
     PVOID environment = NULL;
+    PSECURITY_ISOLATION_CONFIGURATION isolationConfiguration = NULL;
 
     if (!NT_SUCCESS(status = PhSvcCaptureString(&Payload->u.CreateProcessForKsi.i.CommandLine, TRUE, &commandLine)))
         goto CleanupExit;
 
-    if (Payload->u.CreateProcessForKsi.i.MitigationFlags[0] || Payload->u.CreateProcessForKsi.i.MitigationFlags[1])
-    {
-        status = PhInitializeProcThreadAttributeList(&attributeList, 1);
-
-        if (!NT_SUCCESS(status))
-            goto CleanupExit;
-
-        if (WindowsVersion >= WINDOWS_10_22H2)
-        {
-            status = PhUpdateProcThreadAttribute(
-                attributeList,
-                PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,
-                Payload->u.CreateProcessForKsi.i.MitigationFlags,
-                sizeof(ULONG64) * 2
-                );
-        }
-        else
-        {
-            status = PhUpdateProcThreadAttribute(
-                attributeList,
-                PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,
-                Payload->u.CreateProcessForKsi.i.MitigationFlags,
-                sizeof(ULONG64) * 1
-                );
-        }
-    }
-
-    memset(&startupInfoEx, 0, sizeof(STARTUPINFOEX));
-    startupInfoEx.StartupInfo.cb = sizeof(STARTUPINFOEX);
-    startupInfoEx.lpAttributeList = attributeList;
+    if (Payload->u.CreateProcessForKsi.i.IsolationConfiguration.Size)
+        isolationConfiguration = &Payload->u.CreateProcessForKsi.i.IsolationConfiguration;
 
     // ClientId is verified to be System Informer, see: PhSvcHandleConnectionRequest
     if (!NT_SUCCESS(status = PhOpenProcess(
@@ -1657,19 +1629,13 @@ NTSTATUS PhSvcApiCreateProcessForKsi(
     if (!NT_SUCCESS(status = PhCreateEnvironmentBlock(&environment, tokenHandle, FALSE)))
         goto CleanupExit;
 
-    status = PhCreateProcessWin32Ex(
-        NULL,
+    status = PhCreateProcessForKsi(
         PhGetString(commandLine),
+        Payload->u.CreateProcessForKsi.i.MitigationFlags,
         environment,
-        NULL,
-        &startupInfoEx,
-        (PH_CREATE_PROCESS_DEFAULT_ERROR_MODE |
-         PH_CREATE_PROCESS_EXTENDED_STARTUPINFO |
-         PH_CREATE_PROCESS_UNICODE_ENVIRONMENT),
+        PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_UNICODE_ENVIRONMENT,
         tokenHandle,
-        NULL,
-        NULL,
-        NULL
+        isolationConfiguration
         );
 
 CleanupExit:
@@ -1682,9 +1648,6 @@ CleanupExit:
 
     if (processHandle)
         NtClose(processHandle);
-
-    if (attributeList)
-        PhDeleteProcThreadAttributeList(attributeList);
 
     PhClearReference(&commandLine);
 
