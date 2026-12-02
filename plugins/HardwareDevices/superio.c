@@ -138,6 +138,8 @@ typedef struct _MB_FINTEK_VARIANT
     UCHAR TemperatureCount;
     UCHAR FanCount;
     BOOLEAN Temperature16;
+    USHORT ScaledInputs; // 0: FINTEK_SCALED_INPUTS
+    const PCWSTR* InputLabels; // NULL: FintekInputLabels
 } MB_FINTEK_VARIANT, *PMB_FINTEK_VARIANT;
 typedef const MB_FINTEK_VARIANT* PCMB_FINTEK_VARIANT;
 
@@ -665,13 +667,16 @@ static CONST PCWSTR IteInputLabels[] =
 #define ITE_REG_FAN6_ALT_LOW 0x93
 #define ITE_REG_FAN6_ALT_HIGH 0x94
 
+// The three-input parts halve all three inputs inside.
+static CONST PCWSTR FintekThreeInputLabels[] = { L"3VCC", L"3VSB", L"VBAT" };
+
 static CONST MB_FINTEK_VARIANT F71808e = { 0x1bf, 1, 2, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F71808a = { 0x18f, 1, 2, 2, FALSE };
-static CONST MB_FINTEK_VARIANT F71858fg = { 0x007, 0, 3, 3, TRUE };
+static CONST MB_FINTEK_VARIANT F71858fg = { 0x007, 0, 3, 3, TRUE, 0x007, FintekThreeInputLabels };
 static CONST MB_FINTEK_VARIANT F71862fg = { 0x1ff, 1, 3, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F71868a = { 0x3ff, 1, 3, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F71882fg = { 0x1ff, 1, 3, 4, FALSE };
-static CONST MB_FINTEK_VARIANT F8000 = { 0x007, 0, 3, 3, FALSE };
+static CONST MB_FINTEK_VARIANT F8000 = { 0x007, 0, 3, 3, FALSE, 0x007, FintekThreeInputLabels };
 static CONST MB_FINTEK_VARIANT F81768d = { 0x7ff, 1, 3, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F81865f = { 0x07f, 1, 2, 2, FALSE };
 static CONST MB_FINTEK_VARIANT F81866a = { 0x0ff, 0, 3, 3, FALSE };
@@ -6384,10 +6389,17 @@ static VOID SuperIoDecodeFintek(
 {
     PCMB_FINTEK_VARIANT variant = Context->State->Chip->Variant;
     PCMB_REGISTERS registers = Context->Registers;
+    USHORT scaled = FINTEK_SCALED_INPUTS;
+    const PCWSTR* labels = FintekInputLabels;
     UCHAR pwmEnable;
     UCHAR start;
     UCHAR value8;
     USHORT value16;
+
+    if (variant->ScaledInputs)
+        scaled = variant->ScaledInputs;
+    if (variant->InputLabels)
+        labels = variant->InputLabels;
 
     // 01h: bit 0 runs the voltage and temperature monitor, bit 1 the fan monitor, bit 2 powers both down.
     if (!SuperIoRead8(registers, FINTEK_REG_START, &start))
@@ -6400,7 +6412,7 @@ static VOID SuperIoDecodeFintek(
         if (!(variant->InputMask & (1u << i)) || !SuperIoRead8(registers, FINTEK_REG_IN(i), &value8))
             continue;
 
-        SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(FINTEK_SCALED_INPUTS & (1u << i)), FintekInputLabels[i]);
+        SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(scaled & (1u << i)), labels[i]);
     }
 
     for (USHORT i = 0; (start & 0x01) && i < variant->TemperatureCount; i++)
