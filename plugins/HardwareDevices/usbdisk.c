@@ -140,6 +140,9 @@ static VOID UsbDiskPoll(
     status = KphHwUsbDiskRead(records, &count);
     Context->LastStatus = status;
 
+    for (ULONG i = 0; i < Context->Count; i++)
+        Context->Disks[i].Present = FALSE;
+
     // Another tool holds the bridges: the next callback tries again.
     if (status == STATUS_RETRY)
     {
@@ -148,9 +151,6 @@ static VOID UsbDiskPoll(
     }
 
     Context->LastPollTime = NtGetTickCount64();
-
-    for (ULONG i = 0; i < Context->Count; i++)
-        Context->Disks[i].Present = FALSE;
 
     for (ULONG r = 0; NT_SUCCESS(status) && r < count; r++)
     {
