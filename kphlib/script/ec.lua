@@ -117,7 +117,7 @@ local FAMILIES = {
   amd_trx_50 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
     temp_cpu_package = { TEMPERATURE, 1, 0, 0x31, 'CPU Package' },
-    temp_t_sensor = { TEMPERATURE, 1, 1, 0x04, 'T Sensor' },
+    temp_t_sensor = { TEMPERATURE, 1, 1, 0x08, 'T Sensor' },
     temp_vrme = { TEMPERATURE, 1, 0, 0x33, 'VRM East' },
     temp_vrmw = { TEMPERATURE, 1, 0, 0x34, 'VRM West' },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
@@ -126,7 +126,7 @@ local FAMILIES = {
   },
   amd_wrx_90 = {
     temp_cpu_package = { TEMPERATURE, 1, 0, 0x31, 'CPU Package' },
-    temp_t_sensor = { TEMPERATURE, 1, 1, 0x04, 'T Sensor' },
+    temp_t_sensor = { TEMPERATURE, 1, 1, 0x08, 'T Sensor' },
     temp_vrme = { TEMPERATURE, 1, 0, 0x33, 'VRM East' },
     temp_vrmw = { TEMPERATURE, 1, 0, 0x34, 'VRM West' },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
