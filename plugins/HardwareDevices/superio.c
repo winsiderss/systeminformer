@@ -5131,7 +5131,22 @@ static VOID SuperIoAddNct668xRegisters(
         SuperIoAddRegister(List, NCT668X_REG_PWM(i));
     }
 
-    // EC firmware build date and version, for the report.
+    if (Board && (Board->Flags & MB_BOARD_NCT6687_DR))
+    {
+        SuperIoAddRegister(List, NCT668X_DR_REG_PWM9);
+
+        for (USHORT i = NCT668X_DR_PWM_FIRST; i < NCT668X_FANS; i++)
+            SuperIoAddRegister(List, NCT668X_DR_REG_PWM(i));
+    }
+}
+
+// EC firmware build date and version, and the NCT6687D-R fan mode and engine
+// status: printed, never decoded.
+static VOID SuperIoAddNct668xReportRegisters(
+    _In_opt_ PCMB_BOARD Board,
+    _Inout_ PMB_REGISTER_LIST List
+    )
+{
     for (USHORT i = 0; i < NCT668X_BUILD_LENGTH; i++)
         SuperIoAddRegister(List, (USHORT)(NCT668X_REG_BUILD + i));
 
@@ -5139,10 +5154,6 @@ static VOID SuperIoAddNct668xRegisters(
     {
         SuperIoAddRegister(List, NCT668X_DR_REG_FAN_MODE);
         SuperIoAddRegister(List, NCT668X_DR_REG_ENGINE_STATUS);
-        SuperIoAddRegister(List, NCT668X_DR_REG_PWM9);
-
-        for (USHORT i = NCT668X_DR_PWM_FIRST; i < NCT668X_FANS; i++)
-            SuperIoAddRegister(List, NCT668X_DR_REG_PWM(i));
     }
 }
 
@@ -5330,6 +5341,34 @@ ULONG SuperIoGetRegisters(
         SuperIoAddSch56Registers(State->Chip->Variant, &list);
         break;
     }
+
+    return list.Count;
+}
+
+/**
+ * Gets the registers a chip's hardware report prints and no decoder reads.
+ * They are not in the list of SuperIoGetRegisters, so they are not read on
+ * every poll; the report reads them when it is written.
+ *
+ * \param State The chip state from SuperIoIdentifyChip.
+ * \param Registers Receives the registers, (bank or page << 8) | index.
+ * \param Capacity The number of elements in Registers.
+ * \return The number of registers, 0 when the chip has none.
+ */
+ULONG SuperIoGetReportRegisters(
+    _In_ PCMB_CHIP_STATE State,
+    _Out_writes_to_(Capacity, return) PUSHORT Registers,
+    _In_ ULONG Capacity
+    )
+{
+    MB_REGISTER_LIST list;
+
+    memset(&list, 0, sizeof(MB_REGISTER_LIST));
+    list.Registers = Registers;
+    list.Capacity = Capacity;
+
+    if (State->Chip->Family == MB_FAMILY_NUVOTON_EC)
+        SuperIoAddNct668xReportRegisters(State->Board, &list);
 
     return list.Count;
 }
