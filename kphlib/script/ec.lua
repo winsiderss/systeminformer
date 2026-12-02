@@ -1371,7 +1371,7 @@ function sensors(input)
 end
 
 -- Input <I4 ordinal, then <I4I4 bank, register per item; output <i4I4 status,
--- value per item; restores the bank.
+-- value per item; leaves the bank on its resting value.
 function read(input)
   if not ksi.hw.port_read then
     return nt.STATUS_NOT_SUPPORTED
@@ -1415,7 +1415,7 @@ function read(input)
     local bank <close> = setmetatable({}, {
       __close = function()
         if c.changed then
-          put_back(s, row.bank_register, c.orig_bank)
+          put_back(s, row.bank_register, RESTING_BANK)
         end
       end,
     })
@@ -1435,9 +1435,7 @@ function read(input)
     for _, i in ipairs(order) do
       local item = items[i]
       local status, value = nt.STATUS_ACCESS_DENIED, 0
-      if item.allowed and c.busy then
-        status = nt.STATUS_DEVICE_BUSY
-      elseif item.allowed and stopped then
+      if item.allowed and stopped then
         status = nt.STATUS_CANCELLED
       elseif item.allowed then
         status = nt.STATUS_SUCCESS
@@ -1447,8 +1445,9 @@ function read(input)
             if status ~= nt.STATUS_SUCCESS then
               c.orig_bank = nil
             elseif c.orig_bank ~= RESTING_BANK then
-              c.busy = true
-              status = nt.STATUS_DEVICE_BUSY
+              -- A bank left off its resting value is read through and put
+              -- back with the rest.
+              c.changed = true
             end
             c.bank = c.orig_bank
           end
