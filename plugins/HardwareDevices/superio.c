@@ -678,6 +678,8 @@ static CONST PCWSTR IteInputLabels[] =
 
 // The three-input parts halve all three inputs inside.
 static CONST PCWSTR FintekThreeInputLabels[] = { L"3VCC", L"3VSB", L"VBAT" };
+// 25h and 26h are the 3 V standby and battery rails, halved inside.
+static CONST PCWSTR F81865fInputLabels[] = { L"VCC3V", L"VIN1", L"VIN2", L"VIN3", L"VIN4", L"VSB3V", L"VBAT" };
 
 static CONST MB_FINTEK_VARIANT F71808e = { 0x1bf, 1, 2, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F71808a = { 0x18f, 1, 2, 2, FALSE };
@@ -687,7 +689,7 @@ static CONST MB_FINTEK_VARIANT F71868a = { 0x3ff, 1, 3, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F71882fg = { 0x1ff, 1, 3, 4, FALSE };
 static CONST MB_FINTEK_VARIANT F8000 = { 0x007, 0, 3, 3, FALSE, 0x007, FintekThreeInputLabels };
 static CONST MB_FINTEK_VARIANT F81768d = { 0x7ff, 1, 3, 3, FALSE };
-static CONST MB_FINTEK_VARIANT F81865f = { 0x07f, 1, 2, 2, FALSE };
+static CONST MB_FINTEK_VARIANT F81865f = { 0x07f, 1, 2, 2, FALSE, 0x061, F81865fInputLabels };
 static CONST MB_FINTEK_VARIANT F81866a = { 0x0ff, 0, 3, 3, FALSE };
 
 #define FINTEK_REG_START 0x01
