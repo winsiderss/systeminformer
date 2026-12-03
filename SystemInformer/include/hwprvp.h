@@ -841,6 +841,15 @@ BOOLEAN PhpHwQuerySystem(
     _Out_ PPH_STRING* Family
     );
 
+ULONG PhpHwSmbusBoardRefusal(
+    VOID
+    );
+
+BOOLEAN PhpHwSmbusAddressRefused(
+    _In_ ULONG Refusal,
+    _In_ UCHAR Address
+    );
+
 _Success_(return)
 BOOLEAN PhpHwAcpiLenovoFans(
     _In_ PCWSTR Manufacturer,
