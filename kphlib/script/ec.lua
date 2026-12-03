@@ -52,8 +52,8 @@ local MSI_GPU = 0x80
 local BANK_REGISTER = 0xff
 local RESTING_BANK = 0
 
--- Each family: sensor -> { kind, size, bank, register, label, form }; size 2 is
--- big-endian unless form is LITTLE.
+-- Each family: sensor -> { kind, size, bank, register, label, form, place,
+-- selector }; size 2 is big-endian unless form is LITTLE.
 local FAMILIES = {
   amd_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -1060,7 +1060,7 @@ local function board()
           for _, name in ipairs(b.sensors) do
             local e = family[name]
             row.sensors[#row.sensors + 1] = e
-            row.allow[#row.allow + 1] = { e[3], e[4], e[4] + e[2] - 1 }
+            row.allow[#row.allow + 1] = { e[3], e[4], e[4] + e[2] - 1, e[7], e[8] }
           end
         end
       end
@@ -1072,9 +1072,15 @@ local function board()
   return row
 end
 
-local function permitted(row, bank, reg)
+local function permitted(row, item)
   for _, a in ipairs(row.allow) do
-    if bank == a[1] and reg >= a[2] and reg <= a[3] then
+    if
+      item.bank == a[1]
+      and item.reg >= a[2]
+      and item.reg <= a[3]
+      and item.place == (a[4] or 0)
+      and item.selector == (a[5] or 0)
+    then
       return true
     end
   end
@@ -1376,8 +1382,8 @@ function identify(input)
   return nt.STATUS_SUCCESS, output
 end
 
--- Output <I1I1I1I1I1s1 kind, size, bank, register, form, label per sensor;
--- STATUS_NOT_FOUND on an unlisted board.
+-- Output <I1I1I1I1I1I1I1s1 kind, size, bank, register, form, place, selector,
+-- label per sensor; STATUS_NOT_FOUND on an unlisted board.
 function sensors(input)
   if #input ~= 0 then
     return nt.STATUS_INVALID_PARAMETER
@@ -1391,13 +1397,16 @@ function sensors(input)
   end
   local output = {}
   for i, e in ipairs(row.sensors) do
-    output[i] = string.pack('<I1I1I1I1I1s1', e[1], e[2], e[3], e[4], e[6] or 0, e[5])
+    local form, place, selector = e[6] or 0, e[7] or 0, e[8] or 0
+    output[i] =
+      string.pack('<I1I1I1I1I1I1I1s1', e[1], e[2], e[3], e[4], form, place, selector, e[5])
   end
   return nt.STATUS_SUCCESS, table.concat(output)
 end
 
--- Input <I4 ordinal, then <I4I4 bank, register per item; output <i4I4 status,
--- value per item; leaves the bank on its resting value.
+-- Input <I4 ordinal, then <I4I4 bank (bits 7:0, selector 15:8, place 23:16),
+-- register per item; output <i4I4 status, value per item; leaves the bank on
+-- its resting value.
 function read(input)
   if not ksi.hw.port_read then
     return nt.STATUS_NOT_SUPPORTED
@@ -1414,9 +1423,16 @@ function read(input)
   local items = {}
   local any = false
   for i = 1, count do
-    local bank, reg = string.unpack('<I4I4', input, 5 + (i - 1) * 8)
-    items[i] = { bank = bank, reg = reg, allowed = permitted(row, bank, reg) }
-    any = any or items[i].allowed
+    local where, reg = string.unpack('<I4I4', input, 5 + (i - 1) * 8)
+    local item = {
+      bank = where & 0xff,
+      selector = (where >> 8) & 0xff,
+      place = (where >> 16) & 0xff,
+      reg = reg,
+    }
+    item.allowed = where >> 24 == 0 and permitted(row, item)
+    items[i] = item
+    any = any or item.allowed
   end
   local output = {}
   if not any then
@@ -1453,6 +1469,12 @@ function read(input)
       table.sort(order, function(a, b)
         if items[a].bank ~= items[b].bank then
           return items[a].bank < items[b].bank
+        end
+        if items[a].place ~= items[b].place then
+          return items[a].place < items[b].place
+        end
+        if items[a].selector ~= items[b].selector then
+          return items[a].selector < items[b].selector
         end
         return a < b
       end)
