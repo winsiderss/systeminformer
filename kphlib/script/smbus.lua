@@ -473,6 +473,7 @@ local FLAG_KEEP_PORT = 0x01
 local FLAG_NO_SEMAPHORE = 0x02
 local LEGACY_IO_END = 0x100
 local WAIT_MS = 35
+local IN_USE_WAIT_MS = 5
 local PMBUS_MISSES_MAX = 3
 local PAGE = 0x1000
 
@@ -1710,17 +1711,25 @@ local function i801_read(s, entries, port)
       end
     end,
   })
-  uninterrupted(function()
-    s.claim = host_in(s, HST_STS)
+  poll(25, 80, 1, IN_USE_WAIT_MS, function()
+    uninterrupted(function()
+      s.claim = host_in(s, HST_STS)
+    end)
+    return s.claim & 0x40 == 0
   end)
   if s.claim & 0x40 ~= 0 then
-    ksi.trace('the host is in use')
-    return nt.STATUS_RETRY
-  end
-  s.owned = true
-  if host_in(s, HST_STS) & 0x01 ~= 0 then
-    ksi.trace('the host is busy')
-    return nt.STATUS_RETRY
+    if host_in(s, HST_STS) & 0x01 ~= 0 then
+      ksi.trace('the host is in use')
+      return nt.STATUS_RETRY
+    end
+    ksi.trace('the host was left in use')
+    s.owned = true
+  else
+    s.owned = true
+    if host_in(s, HST_STS) & 0x01 ~= 0 then
+      ksi.trace('the host is busy')
+      return nt.STATUS_RETRY
+    end
   end
 
   local output = {}
