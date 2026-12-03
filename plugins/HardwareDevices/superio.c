@@ -3660,7 +3660,7 @@ static CONST MB_BOARD_VOLTAGE AsusRogZenithExtremeVoltages[] =
     { 1, L"DIMM A/B", 10, 10, 0 },
     { 2, L"+12V", 5, 1, 0 },
     { 3, L"+5V", 1.5f, 1, 0 },
-    { 4, L"Southbridge 1.05V", 10, 10, 0 },
+    { 4, L"CPU SoC", 10, 10, 0 },
     { 5, L"DIMM C/D", 10, 10, 0 },
     { 6, L"Phase Locked Loop", 10, 10, 0 },
     { 7, L"+3.3V", 10, 10, 0 },
@@ -3676,7 +3676,7 @@ static CONST MB_BOARD_LABEL AsusRogZenithExtremeTemperatures[] =
 static CONST MB_BOARD_LABEL AsusRogZenithExtremeFans[] =
 {
     { 0, L"CPU Fan" }, { 1, L"Chassis Fan #1" }, { 2, L"Chassis Fan #2" }, { 3, L"High Amp Fan" },
-    { 4, L"Fan 5" }, { 5, L"Fan 6" },
+    { 4, L"Fan 5" }, { 5, L"Water Pump" },
 };
 
 static CONST PH_STRINGREF AsusTufGamingB450PlusIiProducts[] =
