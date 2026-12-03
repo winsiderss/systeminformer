@@ -14,9 +14,9 @@
 //
 // A Dell machine's fans and temperatures through its firmware's SMM interface as a hardware sensor source, identified
 // once and read every DS_INTERVAL_MS while the driver is connected, labeled by
-// type. Each command stalls every processor while the firmware runs, so the interval is long, and a machine the script
-// does not list or whose firmware was slow, or DS_STRIKE_LIMIT failures in a row other than contention or missing
-// hardware data, end the source for the session.
+// type. Each command stalls every processor while the firmware runs, so the interval is long. A machine the script
+// does not list ends the source for the session; slow firmware, or DS_STRIKE_LIMIT failures in a row other than
+// contention or missing hardware data, back it off, and it is identified again when the delay has passed.
 //
 
 #define DS_INTERVAL_MS 3000
@@ -31,6 +31,7 @@ typedef struct _DS_CONTEXT
     BOOLEAN Valid;
     UCHAR Strikes;
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    PH_HW_BACKOFF Retry; // armed when the source gave up
     ULONG64 LastPollTime;
     HD_WAKE Wake;
     NTSTATUS LastStatus;
@@ -132,10 +133,25 @@ static VOID DellSmmNameSensors(
 }
 
 /**
+ * Backs the source off: it is identified again when the delay has passed.
+ */
+static VOID DellSmmGiveUp(
+    _Inout_ PDS_CONTEXT Context,
+    _In_ ULONG64 Now
+    )
+{
+    Context->Identified = FALSE;
+    Context->Valid = FALSE;
+    Context->Strikes = 0;
+    PhHwBackoffFail(&Context->Retry, Now);
+}
+
+/**
  * Identifies the machine once, then reads it.
  */
 static VOID DellSmmPoll(
-    _Inout_ PDS_CONTEXT Context
+    _Inout_ PDS_CONTEXT Context,
+    _In_ ULONG64 Now
     )
 {
     NTSTATUS status;
@@ -154,6 +170,8 @@ static VOID DellSmmPoll(
             Context->Identified = TRUE;
             Context->Strikes = 0;
             Context->Identity = identity;
+            Context->FanMask = 0;
+            Context->TempMask = 0;
 
             for (ULONG i = 0; i < KPH_HW_DELL_FANS; i++)
             {
@@ -172,12 +190,15 @@ static VOID DellSmmPoll(
 
         Context->LastStatus = status;
 
-        if (status == STATUS_NOT_SUPPORTED || status == STATUS_IO_TIMEOUT || status == STATUS_NOT_FOUND)
+        if (status == STATUS_NOT_SUPPORTED)
             Context->Stopped = TRUE;
+        else if (status == STATUS_IO_TIMEOUT || status == STATUS_NOT_FOUND)
+            DellSmmGiveUp(Context, Now);
         else if (status == STATUS_NOINTERFACE) // a later activation can supply the data
             Context->Backoff = DS_NOINTERFACE_POLLS - 1;
-        else if (!NT_SUCCESS(status) && status != STATUS_RETRY && ++Context->Strikes >= DS_STRIKE_LIMIT)
-            Context->Stopped = TRUE;
+        else if (!NT_SUCCESS(status) && status != STATUS_RETRY && status != STATUS_DEVICE_BUSY &&
+            ++Context->Strikes >= DS_STRIKE_LIMIT)
+            DellSmmGiveUp(Context, Now);
 
         PhReleaseQueuedLockExclusive(&Context->Lock);
 
@@ -196,14 +217,16 @@ static VOID DellSmmPoll(
     {
         memcpy(Context->Values, values, sizeof(values));
         Context->Strikes = 0;
+        PhHwBackoffReset(&Context->Retry);
     }
     else if (status == STATUS_NOINTERFACE)
     {
         Context->Backoff = DS_NOINTERFACE_POLLS - 1;
     }
-    else if (status == STATUS_IO_TIMEOUT || (status != STATUS_RETRY && ++Context->Strikes >= DS_STRIKE_LIMIT))
+    else if (status == STATUS_IO_TIMEOUT ||
+        (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++Context->Strikes >= DS_STRIKE_LIMIT))
     {
-        Context->Stopped = TRUE;
+        DellSmmGiveUp(Context, Now);
     }
 
     PhReleaseQueuedLockExclusive(&Context->Lock);
@@ -229,12 +252,15 @@ static VOID NTAPI DellSmmSourceCallback(
     {
         PhAcquireQueuedLockExclusive(&context->Lock);
         context->Stopped = FALSE;
+        context->Identified = FALSE;
+        context->Valid = FALSE;
         context->Strikes = 0;
         context->Backoff = 0;
+        PhHwBackoffReset(&context->Retry);
         PhReleaseQueuedLockExclusive(&context->Lock);
     }
 
-    if (context->Stopped || KsiLevel() != KphLevelMax)
+    if (context->Stopped || KsiLevel() != KphLevelMax || !PhHwBackoffDue(&context->Retry, now))
         return;
 
     if (!context->LastPollTime || now - context->LastPollTime >= DS_INTERVAL_MS)
@@ -244,7 +270,7 @@ static VOID NTAPI DellSmmSourceCallback(
         if (context->Backoff)
             context->Backoff--;
         else
-            DellSmmPoll(context);
+            DellSmmPoll(context, now);
     }
 
     PhAcquireQueuedLockShared(&context->Lock);
@@ -300,7 +326,7 @@ static VOID NTAPI DellSmmSourceDiagnostics(
         PCWSTR stopped = L"";
 
         if (context->LastStatus == STATUS_IO_TIMEOUT)
-            stopped = L" (slow firmware: stopped)";
+            stopped = L" (slow firmware: backing off)";
         else if (context->Stopped && context->LastStatus == STATUS_NOT_SUPPORTED)
             stopped = L" (not a listed machine)";
         else if (context->Stopped)
