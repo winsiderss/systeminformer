@@ -678,6 +678,45 @@ FLOAT NTAPI PhIntelPerfStatusToVolts(
 }
 
 /**
+ * Retrieves the MSR that holds the core ratio and voltage in place of IA32_PERF_STATUS.
+ *
+ * \param Identity The CPU identity.
+ * \return 196h on Intel families 12h and later, otherwise 0.
+ */
+ULONG NTAPI PhIntelCorePerfStatusMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    if (PhCpuIdentityIsIntel(Identity) && Identity->DisplayFamily >= 0x12)
+        return PH_INTEL_MSR_CORE_PERF_STATUS;
+
+    return 0;
+}
+
+/**
+ * Decodes the core ratio and voltage from MSR 196h.
+ *
+ * \param CorePerfStatus The MSR value.
+ * \param Ratio Receives bits 15:0 in sixths; 0 when the field is 0.
+ * \param Volts Receives bits 31:16 in 2.5 mV; 0 when the field is 0.
+ * \return FALSE when bits 31:0 are 0: IA32_PERF_STATUS stands in.
+ */
+_Success_(return)
+BOOLEAN NTAPI PhIntelCorePerfStatusDecode(
+    _In_ ULONG64 CorePerfStatus,
+    _Out_ PFLOAT Ratio,
+    _Out_ PFLOAT Volts
+    )
+{
+    if (!(CorePerfStatus & 0xFFFFFFFF))
+        return FALSE;
+
+    *Ratio = (FLOAT)((ULONG)CorePerfStatus & 0xFFFF) / 6.0f;
+    *Volts = (FLOAT)((ULONG)(CorePerfStatus >> 16) & 0xFFFF) * 0.0025f;
+    return TRUE;
+}
+
+/**
  * Retrieves the MSR that holds a turbo ratio limit a byte for groups of active cores.
  *
  * \param Identity The CPU identity.
