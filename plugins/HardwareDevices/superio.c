@@ -255,14 +255,14 @@ static CONST USHORT Nct67InputRegisters[] =
 {
     0x480, 0x481, 0x482, 0x483, 0x484, 0x485, 0x486, 0x487,
     0x488, 0x489, 0x48a, 0x48b, 0x48c, 0x48d, 0x48e, 0x48f,
-    0x470, 0x471
+    0x470, 0x471, 0x472, 0x473, 0x474, 0x475
 };
 
 static CONST PCWSTR Nct67InputLabels[] =
 {
     L"CPUVCORE", L"VIN1", L"AVSB", L"3VCC", L"VIN0", L"VIN8", L"VIN4", L"3VSB",
     L"VBAT", L"VTT", L"VIN5", L"VIN6", L"VIN2", L"VIN3", L"VIN7", L"VIN9",
-    L"VHIF", L"VIN10"
+    L"VHIF", L"VIN10", L"VIN11", L"VIN12", L"VIN13", L"VIN14"
 };
 
 #define NCT67_SCALED_INPUTS 0x0000018C
@@ -399,7 +399,7 @@ static CONST MB_NCT67_DIRECT Nct6798Directs[] =
 
 static CONST MB_NCT67_VARIANT Nct6798 = { 15, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
-static CONST MB_NCT67_VARIANT Nct6701 = { 16, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
+static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 
 // NCT6796D-S (ASRock boards at the NCT6799D ID D802h): AUXTIN4 at 27h selected by C16h, AUXTIN5 at 4A2h,
 // PECI_0 at 720h; inputs 0-17. AUXTIN5 is keyed 13 (Nct67TemperatureLabelsB).
