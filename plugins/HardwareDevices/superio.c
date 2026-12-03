@@ -394,7 +394,7 @@ static CONST MB_NCT67_DIRECT Nct6798Directs[] =
     { 0x400, 18 }, { 0x401, 19 }, { 0x402, 20 }, { 0x404, 21 },
     { 0x405, 22 }, { 0x406, 23 }, { 0x407, 24 }, { 0x408, 25 },
     { 0x419, 26 }, { 0x41a, 27 }, { 0x4f4, 28 }, { 0x4f5, 29 },
-    { 0x720, 16 },
+    { 0x720, 16 }, { 0x4a2, 13 },
 };
 
 static CONST MB_NCT67_VARIANT Nct6798 = { 15, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
