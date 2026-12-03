@@ -277,6 +277,7 @@ static BOOLEAN PhpHwVrmProbing = FALSE; // another tool held the bus: the probe 
 static ULONG PhpHwVrmProbeHost = 0;
 static ULONG PhpHwVrmProbeAddress = 0;
 static ULONG PhpHwVrmProbeTries = 0; // identifications of that address whose blocks were not all attempted
+static ULONG PhpHwVrmRefusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
  * Lists a controller's sensors: per page its output voltage, temperature and output power.
@@ -348,6 +349,9 @@ static VOID PhpHwVrmProbeAddresses(
             KPH_HW_PMBUS_IDENTITY identity;
             PHP_HW_PMBUS_FAMILY family;
             NTSTATUS status;
+
+            if (PhpHwSmbusAddressRefused(PhpHwVrmRefusal, PhpHwVrmAddresses[i]))
+                continue;
 
             status = KphHwPmbusIdentify(host, 0, PhpHwVrmAddresses[i], &identity);
 
@@ -440,6 +444,7 @@ NTSTATUS NTAPI PhpHwVrmProbe(
     PhpHwVrmProbeHost = 0;
     PhpHwVrmProbeAddress = 0;
     PhpHwVrmProbeTries = 0;
+    PhpHwVrmRefusal = PhpHwSmbusBoardRefusal();
     PhpHwVrmProbeAddresses();
 
     if (PhpHwVrmProbing)
