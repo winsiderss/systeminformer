@@ -36,6 +36,7 @@ typedef struct _MB_SLOT
     UCHAR Strikes;
     UCHAR Rejected; // consecutive snapshots the decoder rejected
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    PH_HW_BACKOFF Retry; // armed when the slot gave up
     KPH_HW_SUPERIO_CHIP Identity;
     MB_CHIP_STATE Chip;
     ULONG RegisterCount;
@@ -181,6 +182,23 @@ static VOID MotherboardStopSlot(
     Slot->RegisterCount = 0;
 }
 
+// A failure is never final: the slot is unpublished and identified again once
+// its back-off delay has passed.
+static VOID MotherboardGiveUpSlot(
+    _In_ PMB_CONTEXT Context,
+    _Inout_ PMB_SLOT Slot,
+    _In_ NTSTATUS Status
+    )
+{
+    MotherboardPublish(Context, Slot, 0);
+    MotherboardSetStatus(Context, Slot, Status, NULL);
+
+    Slot->State = MbSlotProbe;
+    Slot->Strikes = 0;
+    Slot->RegisterCount = 0;
+    PhHwBackoffFail(&Slot->Retry, MotherboardQueryTime());
+}
+
 static VOID MotherboardResetSlot(
     _In_ PMB_CONTEXT Context,
     _Inout_ PMB_SLOT Slot
@@ -192,6 +210,7 @@ static VOID MotherboardResetSlot(
     Slot->State = MbSlotProbe;
     Slot->Strikes = 0;
     Slot->Backoff = 0;
+    PhHwBackoffReset(&Slot->Retry);
     Slot->RegisterCount = 0;
     memset(&Slot->Identity, 0, sizeof(KPH_HW_SUPERIO_CHIP));
 }
@@ -305,6 +324,7 @@ static VOID MotherboardApplyValues(
 {
     ULONG kept = 0;
     BOOLEAN answered = FALSE;
+    BOOLEAN contended = TRUE;
     NTSTATUS failure = STATUS_SUCCESS;
 
     for (ULONG i = 0; i < Slot->RegisterCount; i++)
@@ -330,6 +350,9 @@ static VOID MotherboardApplyValues(
         if (!NT_SUCCESS(entryStatus) && NT_SUCCESS(failure))
             failure = entryStatus;
 
+        if (!NT_SUCCESS(entryStatus) && entryStatus != STATUS_RETRY && entryStatus != STATUS_IO_TIMEOUT)
+            contended = FALSE;
+
         // A register the script refuses is not asked for again this session.
         if (entryStatus != STATUS_ACCESS_DENIED)
             Slot->Registers[kept++] = reg;
@@ -345,11 +368,17 @@ static VOID MotherboardApplyValues(
 
     MotherboardDecode(Context, Slot);
 
-    // No entry answered: transient, stopped after MB_STRIKE_LIMIT polls in a row.
+    // No entry answered: transient, given up after MB_STRIKE_LIMIT polls in a
+    // row; contention is not a strike.
     if (answered)
+    {
         Slot->Strikes = 0;
-    else if (++Slot->Strikes >= MB_STRIKE_LIMIT)
-        MotherboardStopSlot(Context, Slot, failure);
+        PhHwBackoffReset(&Slot->Retry);
+    }
+    else if (!contended && ++Slot->Strikes >= MB_STRIKE_LIMIT)
+    {
+        MotherboardGiveUpSlot(Context, Slot, failure);
+    }
 }
 
 // No read this poll: values age out after MB_STALE_LIMIT polls instead of freezing.
@@ -385,6 +414,9 @@ static VOID MotherboardPollSlot(
     NTSTATUS status;
 
     if (Slot->State == MbSlotStopped)
+        return;
+
+    if (!PhHwBackoffDue(&Slot->Retry, MotherboardQueryTime()))
         return;
 
     if (Slot->Backoff)
@@ -424,13 +456,15 @@ static VOID MotherboardPollSlot(
     {
     case STATUS_NOT_SUPPORTED:
     case STATUS_INVALID_PARAMETER: // also: none of the registers asked for is permitted
+        MotherboardStopSlot(Context, Slot, status);
+        break;
     case STATUS_NOT_FOUND: // no chip, or no row for it
     case STATUS_ACCESS_DENIED:
     case STATUS_DEVICE_NOT_READY: // the chip's monitor is not active or has no base
     case STATUS_DEVICE_CONFIGURATION_ERROR:
     case STATUS_INTEGER_OVERFLOW:
     case STATUS_CONFLICTING_ADDRESSES:
-        MotherboardStopSlot(Context, Slot, status);
+        MotherboardGiveUpSlot(Context, Slot, status);
         break;
     case STATUS_NOINTERFACE: // no hardware data yet: a later activation can supply it
         Slot->Backoff = MB_NOINTERFACE_POLLS - 1;
@@ -438,12 +472,13 @@ static VOID MotherboardPollSlot(
         break;
     case STATUS_RETRY: // another tool held the bus: not a strike
     case STATUS_IO_TIMEOUT: // another tool held the NCT668x EC page
+    case STATUS_DEVICE_BUSY:
         MotherboardPublish(Context, Slot, 0);
         break;
     default:
         // Transient failure: keep the published values until MB_STRIKE_LIMIT in a row.
         if (++Slot->Strikes >= MB_STRIKE_LIMIT)
-            MotherboardStopSlot(Context, Slot, status);
+            MotherboardGiveUpSlot(Context, Slot, status);
         break;
     }
 }
