@@ -269,6 +269,8 @@ static CONST PCWSTR Nct67InputLabels[] =
 #define NCT6798_SCALED_INPUTS 0x00010F8C
 #define NCT67_VBAT_INPUT 8
 #define NCT67_REG_VBAT 0x5D
+#define NCT67_REG_CPU_CURRENT 0x460
+#define NCT67_REG_CPU_POWER 0x462
 
 static CONST USHORT Nct67FixedRegisters[] = { 0x27, 0x150, 0x670, 0x672, 0x674, 0x676, 0x678, 0x67a };
 static CONST USHORT Nct67FixedSourceRegisters[] = { 0x621, 0x622, 0xc26, 0xc27, 0xc28, 0xc29, 0xc2a, 0xc2b };
@@ -4968,6 +4970,7 @@ static VOID SuperIoAddWord(
 
 static VOID SuperIoAddNct67Registers(
     _In_ PCMB_NCT67_VARIANT Variant,
+    _In_ USHORT ChipId,
     _Inout_ PMB_REGISTER_LIST List
     )
 {
@@ -4976,6 +4979,14 @@ static VOID SuperIoAddNct67Registers(
     for (ULONG i = 0; i < Variant->InputCount; i++)
         SuperIoAddRegister(List, map->InputRegisters[i]);
     SuperIoAddRegister(List, NCT67_REG_VBAT);
+
+    if (ChipId >= 0xc300)
+    {
+        SuperIoAddRegister(List, NCT67_REG_CPU_CURRENT);
+        SuperIoAddRegister(List, NCT67_REG_CPU_CURRENT + 1);
+        SuperIoAddRegister(List, NCT67_REG_CPU_POWER);
+        SuperIoAddRegister(List, NCT67_REG_CPU_POWER + 1);
+    }
 
     for (ULONG i = 0; i < Variant->FixedCount; i++)
     {
@@ -5351,7 +5362,7 @@ ULONG SuperIoGetRegisters(
         else if (State->Chip->Decoder == MB_DECODER_NCT610X)
             SuperIoAddNct610xRegisters(State->Chip->Variant, &list);
         else
-            SuperIoAddNct67Registers(State->Chip->Variant, &list);
+            SuperIoAddNct67Registers(State->Chip->Variant, State->Chip->Id, &list);
         break;
     case MB_FAMILY_NUVOTON_EC:
         SuperIoAddNct668xRegisters(State->Board, &list);
@@ -5702,6 +5713,31 @@ static VOID SuperIoDecodeNct67(
         }
 
         SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(scaled & (1ul << i)), map->InputLabels[i]);
+    }
+
+    // CPU current and power; all ones when not connected.
+    if (Context->State->Chip->Id >= 0xc300)
+    {
+        PMB_SENSOR sensor;
+        UCHAR low;
+
+        if (SuperIoRead8(registers, NCT67_REG_CPU_CURRENT, &value8) &&
+            SuperIoRead8(registers, NCT67_REG_CPU_CURRENT + 1, &low))
+        {
+            ULONG current = ((ULONG)value8 << 1) | (low & 1);
+
+            if (current != 0x1ff && (sensor = SuperIoAddSensor(Context, PhHwSensorTypeCurrent, 0, current * 0.03125f)))
+                SuperIoSetName(sensor, L"CPU");
+        }
+
+        if (SuperIoRead8(registers, NCT67_REG_CPU_POWER, &value8) &&
+            SuperIoRead8(registers, NCT67_REG_CPU_POWER + 1, &low))
+        {
+            ULONG power = ((ULONG)value8 << 2) | (low & 3);
+
+            if (power != 0x3ff && (sensor = SuperIoAddSensor(Context, PhHwSensorTypePower, 0, power * 0.25f)))
+                SuperIoSetName(sensor, L"CPU");
+        }
     }
 
     // Fixed registers first, then fan control monitors; a non-virtual source is shown once.
