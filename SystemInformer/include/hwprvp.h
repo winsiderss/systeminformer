@@ -566,6 +566,15 @@ VOID NTAPI PhpHwSmbusDiagnostics(
     _Inout_ PPH_STRING_BUILDER Builder
     );
 
+ULONG PhpHwSmbusBoardRefusal(
+    VOID
+    );
+
+BOOLEAN PhpHwSmbusAddressRefused(
+    _In_ ULONG Refusal,
+    _In_ UCHAR Address
+    );
+
 _Function_class_(PHP_HW_FAMILY_PROBE)
 NTSTATUS NTAPI PhpHwHsmpProbe(
     VOID
@@ -839,15 +848,6 @@ BOOLEAN PhpHwQuerySystem(
     _Out_ PPH_STRING* Manufacturer,
     _Out_ PPH_STRING* Product,
     _Out_ PPH_STRING* Family
-    );
-
-ULONG PhpHwSmbusBoardRefusal(
-    VOID
-    );
-
-BOOLEAN PhpHwSmbusAddressRefused(
-    _In_ ULONG Refusal,
-    _In_ UCHAR Address
     );
 
 _Success_(return)
