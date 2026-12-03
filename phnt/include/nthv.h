@@ -5421,7 +5421,7 @@ typedef struct HV_CALL_ATTRIBUTES _HV_INPUT_INVOKE_HYPERVISOR_DEBUGGER
 
 #define HV_MUX_PACKET_DUMMY_BYTE        0xEE
 
-#pragma pack(1)
+#include <pshpack1.h>
 typedef struct _HV_MUX_PACKET_HEADER
 {
     ULONG Leader;
@@ -5445,7 +5445,7 @@ typedef struct {
 
 } MUX_CHANNEL_DATA, *PMUX_CHANNEL_DATA;
 
-#pragma pack()
+#include <poppack.h>
 
 //
 // Debug Channel Id
