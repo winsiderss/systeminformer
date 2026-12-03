@@ -1969,10 +1969,10 @@ NTSTATUS KphHwEcSensors(
 
     for (ULONG at = 0; at < returnLength; count++)
     {
-        if (returnLength - at < 6 || returnLength - at - 6 < output[at + 5] || output[at + 5] >= KPH_HW_EC_LABEL_LENGTH)
+        if (returnLength - at < 8 || returnLength - at - 8 < output[at + 7] || output[at + 7] >= KPH_HW_EC_LABEL_LENGTH)
             return STATUS_INFO_LENGTH_MISMATCH;
 
-        at += 6 + output[at + 5];
+        at += 8 + output[at + 7];
     }
 
     if (count > Capacity)
@@ -1985,9 +1985,11 @@ NTSTATUS KphHwEcSensors(
         Sensors[i].Bank = output[at + 2];
         Sensors[i].Register = output[at + 3];
         Sensors[i].Form = output[at + 4];
+        Sensors[i].Place = output[at + 5];
+        Sensors[i].Selector = output[at + 6];
         RtlZeroMemory(Sensors[i].Label, sizeof(Sensors[i].Label));
-        RtlCopyMemory(Sensors[i].Label, &output[at + 6], output[at + 5]);
-        at += 6 + output[at + 5];
+        RtlCopyMemory(Sensors[i].Label, &output[at + 8], output[at + 7]);
+        at += 8 + output[at + 7];
     }
 
     *Count = count;
