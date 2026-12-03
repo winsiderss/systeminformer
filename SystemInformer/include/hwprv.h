@@ -263,6 +263,7 @@ typedef enum _PH_HW_SENSOR_GROUP
     PhHwGroupControls,
     PhHwGroupThrottling,
     PhHwGroupActivity,
+    PhHwGroupNoise,
     PhHwGroupMaximum
 } PH_HW_SENSOR_GROUP;
 
@@ -281,6 +282,7 @@ typedef enum _PH_HW_SENSOR_UNIT
     PhHwUnitFan, // RPM
     PhHwUnitPercent,
     PhHwUnitRatio,
+    PhHwUnitSoundLevel, // dB
     PhHwUnitMaximum
 } PH_HW_SENSOR_UNIT;
 
