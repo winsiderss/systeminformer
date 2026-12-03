@@ -1862,13 +1862,17 @@ local function vendor(s, monitor)
 end
 
 -- Whether an ACPI device's I/O resources cover a strap port and the one after
--- it.
+-- it. Nil and the listing's status when the devices cannot be listed.
 local claims = {}
 
 local function claimed(port)
   if claims[port] == nil then
+    local list, failed = nt.acpi.list()
+    if not list then
+      return nil, failed
+    end
     claims[port] = false
-    for _, e in ipairs(nt.acpi.list() or {}) do
+    for _, e in ipairs(list) do
       for _, r in ipairs(nt.resources(e.device) or {}) do
         if r.kind == 2 and r.raw <= port and port + 1 < r.raw + r.length then
           claims[port] = true
@@ -1886,9 +1890,15 @@ local function session(input)
     ksi.trace('slot %d does not exist', slot)
     return nil, nt.STATUS_INVALID_PARAMETER
   end
-  if STRAPS[port] and not claimed(port) then
-    ksi.trace('strap port 0x%x is not reserved by the firmware', port)
-    return nil, nt.STATUS_NOT_SUPPORTED
+  if STRAPS[port] then
+    local reserved, failed = claimed(port)
+    if failed then
+      return nil, failed
+    end
+    if not reserved then
+      ksi.trace('strap port 0x%x is not reserved by the firmware', port)
+      return nil, nt.STATUS_NOT_SUPPORTED
+    end
   end
   if not chassis_permitted() then
     return nil, nt.STATUS_NOT_SUPPORTED
