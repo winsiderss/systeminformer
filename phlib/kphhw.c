@@ -1483,13 +1483,13 @@ NTSTATUS KphHwPmbusIdentify(
     {
         ULONG length;
 
-        // Another tool on the bus at a block, or a block not attempted: what
-        // the device is, is not known.
-        if (records[i + 1].Status == STATUS_RETRY || records[i + 1].Status == STATUS_CANCELLED)
-            return records[i + 1].Status;
+        // Only a block the device did not answer is absent; after any other
+        // failure, what the device is, is not known.
+        if (records[i + 1].Status == STATUS_NO_SUCH_DEVICE)
+            continue;
 
         if (!NT_SUCCESS(records[i + 1].Status))
-            continue;
+            return records[i + 1].Status;
 
         length = records[i + 1].Value;
 
