@@ -90,6 +90,7 @@ typedef enum _PHP_HW_REG
     PhpHwRegTemperatureTarget, // Intel MSR_TEMPERATURE_TARGET, the Centaur and Zhaoxin critical temperature
     PhpHwRegPlatformInfo,
     PhpHwRegFsbFreq, // Intel Silvermont and Airmont MSR_FSB_FREQ
+    PhpHwRegBclkStrap, // Intel 61Eh, the power readings' scale
     PhpHwRegCuMaxPowerAccumulator, // AMD 15h and 16h CU_MAX_PWR_ACCUMULATOR
     PhpHwRegArmFrequency, // ARM64 CNTFRQ_EL0
     PhpHwRegArmAmuEnable, // ARM64 AMCNTENSET0_EL0
@@ -182,6 +183,7 @@ static PULONG PhpHwCpuTickCoreCount = NULL; // per package
 static FLOAT PhpHwCpuTscMhz = 0.0f; // the base clock MPERF counts at; 0 when unknown
 static ULONG PhpHwCpuClockControl = 0; // family 14h D18F3xD4: the main PLL its P-states divide; 0 when unknown
 static FLOAT PhpHwCpuEnergyUnit = 0.0f; // joules
+static FLOAT PhpHwCpuPowerScale = 1.0f; // the BCLK strap's, on package, core, graphics and platform power
 static FLOAT PhpHwCpuDramEnergyUnit = 0.0f;
 static FLOAT PhpHwCpuPlatformEnergyUnit = 0.0f;
 static FLOAT PhpHwCpuPowerUnit = 0.0f; // watts
@@ -359,6 +361,7 @@ static VOID PhpHwCpuInitializePlan(
         PhpHwCpuSetRegister(PhpHwRegConfigTdpControl, 0x64B, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegTurboActivationRatio, 0x64C, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegPp1Energy, 0x641, PhpHwScopePackage);
+        PhpHwCpuSetRegister(PhpHwRegBclkStrap, PhIntelBclkStrapMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
 
         // A model without a state faults its counter, which leaves the plan at the probe.
         for (ULONG r = 0; r < RTL_NUMBER_OF(PhpHwCpuResidencyRegs); r++)
@@ -710,6 +713,7 @@ static VOID PhpHwCpuProbeRead(
     PhpHwCpuItemCount = 0;
     PhpHwCpuTscMhz = 0.0f;
     PhpHwCpuEnergyUnit = 0.0f;
+    PhpHwCpuPowerScale = 1.0f;
     PhpHwCpuVoltageSupported = FALSE;
 
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
@@ -805,6 +809,9 @@ static VOID PhpHwCpuProbeRead(
             PhpHwCpuPowerUnit = PhRaplPowerUnitWatts(raplUnit, &PhpHwCpuIdentity);
         }
     }
+
+    if (PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Valid & (1ULL << PhpHwRegBclkStrap))
+        PhpHwCpuPowerScale = PhIntelBclkStrapPowerScale(PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Value[PhpHwRegBclkStrap]);
 
     // Silvermont and Airmont select the bus clock in MSR_FSB_FREQ; undecoded, the base clock stays unknown.
     busMhz = (PhpHwCpuClass == PhpHwCpuIntel && PhpHwCpuIsIntelNehalem()) ? 133.33f : PHP_HW_CPU_BUS_MHZ;
@@ -1729,7 +1736,7 @@ static VOID PhpHwCpuPublish(
         if (first == ULONG_MAX || !PhpHwCpuRegisterActive(PhpHwRegPp1Energy))
             continue;
 
-        graphicsValid = PhpHwCpuSampleWatts(&PhpHwCpuSamples[first], PhpHwRegPp1Energy, PhpHwCpuEnergyUnit, seconds, &graphicsWatts);
+        graphicsValid = PhpHwCpuSampleWatts(&PhpHwCpuSamples[first], PhpHwRegPp1Energy, PhpHwCpuEnergyUnit * PhpHwCpuPowerScale, seconds, &graphicsWatts);
 
         if (graphicsValid && graphicsWatts > 0.0f && PhpHwCpuPp1Index[p] == ULONG_MAX)
             PhpHwCpuPp1Index[p] = PhpHwAddNamedSensor(PhHwNamedSensorRaplPower, p, 1, L"Graphics (PP1)");
@@ -1986,7 +1993,7 @@ static VOID PhpHwCpuPublish(
             valid |= PH_HW_CAP_POWER_LIMIT2;
         }
 
-        if (PhpHwCpuSampleWatts(sample, PhpHwRegPackageEnergy, PhpHwCpuEnergyUnit, seconds, &watts))
+        if (PhpHwCpuSampleWatts(sample, PhpHwRegPackageEnergy, PhpHwCpuEnergyUnit * PhpHwCpuPowerScale, seconds, &watts))
         {
             PhpHwCpuPackageEnergySeen[i] |= watts > 0.0f;
 
@@ -2006,7 +2013,7 @@ static VOID PhpHwCpuPublish(
             valid |= PH_HW_CAP_RAPL_PACKAGE;
         }
 
-        if (PhpHwCpuSampleWatts(sample, PhpHwRegPp0Energy, PhpHwCpuEnergyUnit, seconds, &watts))
+        if (PhpHwCpuSampleWatts(sample, PhpHwRegPp0Energy, PhpHwCpuEnergyUnit * PhpHwCpuPowerScale, seconds, &watts))
         {
             PhpHwCpuPp0EnergySeen[i] |= watts > 0.0f;
 
@@ -2041,7 +2048,7 @@ static VOID PhpHwCpuPublish(
             }
         }
 
-        if (PhpHwCpuSampleWatts(sample, PhpHwRegPlatformEnergy, PhpHwCpuPlatformEnergyUnit, seconds, &watts))
+        if (PhpHwCpuSampleWatts(sample, PhpHwRegPlatformEnergy, PhpHwCpuPlatformEnergyUnit * PhpHwCpuPowerScale, seconds, &watts))
         {
             PhpHwCpuPlatformEnergySeen[i] |= watts > 0.0f;
 
@@ -2233,6 +2240,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuCoreCount = 0;
     PhpHwCpuTscMhz = 0.0f;
     PhpHwCpuEnergyUnit = 0.0f;
+    PhpHwCpuPowerScale = 1.0f;
     PhpHwCpuVoltageSupported = FALSE;
 }
 
