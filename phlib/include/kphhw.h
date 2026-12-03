@@ -1059,6 +1059,74 @@ KphHwAcpiAppendEval(
     _In_opt_ PCPH_BYTESREF Arguments
     );
 
+#define PH_HW_BACKOFF_FIRST_MS 4000
+#define PH_HW_BACKOFF_MAX_MS 240000
+
+typedef struct _PH_HW_BACKOFF
+{
+    ULONG64 Due; // milliseconds; left alone before this, 0 when not backing off
+    ULONG Delay; // the delay last given, 0 before the first failure
+} PH_HW_BACKOFF, *PPH_HW_BACKOFF;
+
+/**
+ * Backs a unit off after a failure: the first delay, else twice the last, up to
+ * the cap.
+ *
+ * \param Backoff The unit's back-off.
+ * \param Now Milliseconds on a clock that only goes forward.
+ */
+FORCEINLINE
+VOID
+NTAPI
+PhHwBackoffFail(
+    _Inout_ PPH_HW_BACKOFF Backoff,
+    _In_ ULONG64 Now
+    )
+{
+    if (Backoff->Delay == 0)
+        Backoff->Delay = PH_HW_BACKOFF_FIRST_MS;
+    else if (Backoff->Delay >= PH_HW_BACKOFF_MAX_MS / 2)
+        Backoff->Delay = PH_HW_BACKOFF_MAX_MS;
+    else
+        Backoff->Delay *= 2;
+
+    Backoff->Due = Now + Backoff->Delay;
+}
+
+/**
+ * Tells whether a unit may be worked.
+ *
+ * \param Backoff The unit's back-off.
+ * \param Now Milliseconds on the clock given to PhHwBackoffFail.
+ * \return TRUE when the unit is not backing off or its delay has passed.
+ */
+FORCEINLINE
+BOOLEAN
+NTAPI
+PhHwBackoffDue(
+    _In_ PPH_HW_BACKOFF Backoff,
+    _In_ ULONG64 Now
+    )
+{
+    return Backoff->Due == 0 || Now >= Backoff->Due;
+}
+
+/**
+ * Clears a unit's back-off after an answer.
+ *
+ * \param Backoff The unit's back-off.
+ */
+FORCEINLINE
+VOID
+NTAPI
+PhHwBackoffReset(
+    _Out_ PPH_HW_BACKOFF Backoff
+    )
+{
+    Backoff->Due = 0;
+    Backoff->Delay = 0;
+}
+
 EXTERN_C_END
 
 #endif
