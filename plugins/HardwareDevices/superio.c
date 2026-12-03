@@ -1947,7 +1947,7 @@ static CONST PH_STRINGREF AsusProartB760CreatorD4Products[] =
 
 static CONST MB_BOARD_VOLTAGE AsusProartB760CreatorD4Voltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 0.11f, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVSB", 34, 34, 0 },
     { 3, L"3VCC", 34, 34, 0 },
@@ -1967,8 +1967,8 @@ static CONST MB_BOARD_LABEL AsusProartB760CreatorD4Temperatures[] =
 
 static CONST MB_BOARD_LABEL AsusProartB760CreatorD4Fans[] =
 {
-    { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" },
-    { 4, L"Chassis Fan #4" }, { 5, L"CPU Optional Fan" }, { 6, L"AIO Pump" },
+    { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"CPU Optional Fan" }, { 3, L"Chassis Fan #2" },
+    { 4, L"Chassis Fan #3" }, { 5, L"AIO Pump" }, { 6, L"Chassis Fan #4" },
 };
 
 static CONST PH_STRINGREF AsusProartX670eCreatorWifiProducts[] =
