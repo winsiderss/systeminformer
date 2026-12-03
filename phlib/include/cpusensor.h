@@ -310,6 +310,13 @@ PhIntelBclkStrapPowerScale(
     );
 
 PHLIBAPI
+ULONG
+NTAPI
+PhIntelCoreC6ResidencyMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    );
+
+PHLIBAPI
 BOOLEAN
 NTAPI
 PhIntelHasPl4(
