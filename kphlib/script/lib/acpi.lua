@@ -160,12 +160,12 @@ return function(nt)
   end
 
   -- The devices of the ACPI driver in its order, each as { device, ids }, so a
-  -- script that looks for many IDs walks them once. Nil and STATUS_NOT_FOUND
-  -- when they cannot be listed.
+  -- script that looks for many IDs walks them once. Nil and the listing's
+  -- status when they cannot be listed.
   function M.list()
-    local list = devices()
+    local list, failed = devices()
     if not list then
-      return nil, nt.STATUS_NOT_FOUND
+      return nil, failed
     end
     local out = {}
     for i, d in ipairs(list) do
@@ -175,7 +175,8 @@ return function(nt)
   end
 
   -- The device of the ACPI driver that has an ID, the ordinal-th (from 0) of
-  -- them. Nil and STATUS_NOT_FOUND when there is none.
+  -- them. Nil and STATUS_NOT_FOUND when there is none; nil and the listing's
+  -- status when the devices cannot be listed.
   function M.find(id, ordinal)
     ordinal = ordinal or 0
     if type(id) ~= 'string' or #id < 1 or #id > 8 then
@@ -184,9 +185,9 @@ return function(nt)
     if type(ordinal) ~= 'number' or ordinal < 0 or ordinal > 0xFFFFFFFF then
       error("bad argument #2 to 'find' (out of range)", 2)
     end
-    local list = devices()
+    local list, failed = devices()
     if not list then
-      return nil, nt.STATUS_NOT_FOUND
+      return nil, failed
     end
     local found
     for _, d in ipairs(list) do
@@ -215,15 +216,19 @@ return function(nt)
   end
 
   -- The device of the ACPI driver at a namespace path, padded or not. Nil and
-  -- STATUS_NOT_FOUND when there is none.
+  -- STATUS_NOT_FOUND when there is none; nil and the listing's status when the
+  -- devices cannot be listed.
   function M.open(path)
     if type(path) ~= 'string' then
       error("bad argument #1 to 'open' (string expected)", 2)
     end
     local wanted = #path <= 0xFFFF and normalize(path)
-    local list = wanted and devices()
-    if not list then
+    if not wanted then
       return nil, nt.STATUS_NOT_FOUND
+    end
+    local list, failed = devices()
+    if not list then
+      return nil, failed
     end
     local found
     for _, d in ipairs(list) do

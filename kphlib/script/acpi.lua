@@ -322,12 +322,16 @@ end
 
 -- The ACPI devices of the call, each { device, ids }: listed once a call, the
 -- path read once a device; the routines release them at their end, but those a
--- row keeps.
+-- row keeps. Nil and the listing's status when they cannot be listed.
 local listed
 
 local function devices()
   if not listed then
-    listed = nt.acpi.list() or {}
+    local list, failed = nt.acpi.list()
+    if not list then
+      return nil, failed
+    end
+    listed = list
   end
   return listed
 end
@@ -355,11 +359,15 @@ end
 -- devices in the driver's order, once a path. A device another row keeps is
 -- opened again, so no two rows share one.
 local function each_device(row, visit)
+  local list, failed = devices()
+  if not list then
+    return failed
+  end
   local seen = {}
   local ordinal = 0
   for _, id in ipairs(row.ids) do
     local index = 0
-    for _, entry in ipairs(devices()) do
+    for _, entry in ipairs(list) do
       if has_id(entry, id) then
         local path, failed = path_of(entry)
         if not path then
@@ -398,9 +406,13 @@ local function present(ids)
       end
     end
   end
+  local list, failed = devices()
+  if not list then
+    return nil, failed
+  end
   local found
   for _, id in ipairs(ids) do
-    for _, entry in ipairs(devices()) do
+    for _, entry in ipairs(list) do
       if not found and has_id(entry, id) then
         found = id
       end
@@ -493,9 +505,15 @@ local function evaluate_on(device, record, milliseconds)
     return nt.STATUS_ACCESS_DENIED
   end
   local candidates = entry.all
-  if candidates[1].require and not present(candidates[1].require) then
-    ksi.trace('%s: no required device is present', record.name)
-    return nt.STATUS_NOT_FOUND
+  if candidates[1].require then
+    local yes, failed = present(candidates[1].require)
+    if failed then
+      return failed
+    end
+    if not yes then
+      ksi.trace('%s: no required device is present', record.name)
+      return nt.STATUS_NOT_FOUND
+    end
   end
   local values, malformed = argument_values(record.arguments)
   if not values then
@@ -568,13 +586,16 @@ local function evaluate(record, milliseconds)
     end
     return status, output
   end
-  each_device(row, function(ordinal, device)
+  local failed = each_device(row, function(ordinal, device)
     if ordinal ~= record.ordinal then
       return false, false
     end
     status, output = evaluate_on(device, record, milliseconds)
     return true, remember(record.row, ordinal, device)
   end)
+  if failed then
+    return failed
+  end
   if not status then
     ksi.trace('row %d has no device %d', record.row, record.ordinal)
     return nt.STATUS_NOT_FOUND
@@ -606,7 +627,7 @@ local function identify_call(input)
   end
   local output = {}
   for number, row in ipairs(ROWS) do
-    each_device(row, function(ordinal, device, ids, path)
+    local failed = each_device(row, function(ordinal, device, ids, path)
       local id = first_id(row, ids)
       if #path >= PATH_MAX then
         ksi.trace('%s %d: a path of %d characters is not given', id, ordinal, #path)
@@ -621,6 +642,9 @@ local function identify_call(input)
       )
       return false, remember(number, ordinal, device)
     end)
+    if failed then
+      return failed
+    end
   end
   return nt.STATUS_SUCCESS, table.concat(output)
 end
