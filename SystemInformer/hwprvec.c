@@ -410,7 +410,7 @@ static NTSTATUS PhpHwBoardEcList(
 
         for (UCHAR b = 0; b < sensor->Size; b++)
         {
-            PhpHwBoardEcRegisters[PhpHwBoardEcRegisterCount].Bank = sensor->Bank;
+            PhpHwBoardEcRegisters[PhpHwBoardEcRegisterCount].Bank = KPH_HW_EC_PLACE(sensor->Bank, sensor->Place, sensor->Selector);
             PhpHwBoardEcRegisters[PhpHwBoardEcRegisterCount].Register = sensor->Register + b;
             PhpHwBoardEcRegisterCount++;
         }
