@@ -5776,7 +5776,9 @@ PVOID PhPluginInvokeWindowCallback(
     {
     case PH_MAINWINDOW_CALLBACK_TYPE_DESTROY:
         {
-            SendMessage(PhMainWndHandle, WM_PH_DESTROY, 0, 0);
+            // Posted so callers running inside a child window's callback (e.g. the process
+            // treenew context menu) unwind before DestroyWindow frees that window's state.
+            PostMessage(PhMainWndHandle, WM_PH_DESTROY, 0, 0);
         }
         break;
     case PH_MAINWINDOW_CALLBACK_TYPE_SHOW_PROPERTIES:
