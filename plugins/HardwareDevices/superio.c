@@ -2518,7 +2518,7 @@ static CONST PH_STRINGREF AsusRogStrixX570IGamingProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusRogStrixX570IGamingVoltages[] =
 {
-    { 0, L"Vcore", 10, 10, 0 },
+    { 0, L"Vcore", 0, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVCC", 10, 10, 0 },
     { 3, L"+3.3V", 34, 34, 0 },
