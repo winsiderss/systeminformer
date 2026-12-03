@@ -1093,7 +1093,7 @@ static CONST PH_STRINGREF AsrockB550SteelLegendProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsrockB550SteelLegendVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 1, 1, 0 },
     { 1, L"+5V", 2, 1, 0 },
     { 3, L"+3.3V", 34, 34, 0 },
     { 4, L"+12V", 56, 10, 0 },
@@ -1114,8 +1114,8 @@ static CONST MB_BOARD_LABEL AsrockB550SteelLegendTemperatures[] =
 
 static CONST MB_BOARD_LABEL AsrockB550SteelLegendFans[] =
 {
-    { 0, L"Chassis Fan #3" }, { 1, L"CPU Fan #1" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #4" },
-    { 4, L"Chassis Fan #1" }, { 6, L"CPU Fan #2" },
+    { 0, L"Chassis Fan #3" }, { 1, L"CPU Fan #1" }, { 2, L"CPU Fan #2" }, { 3, L"Chassis Fan #1" },
+    { 4, L"Chassis Fan #2" }, { 6, L"Chassis Fan #4" },
 };
 
 static CONST PH_STRINGREF GigabyteZ790UdProducts[] =
