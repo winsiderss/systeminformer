@@ -122,7 +122,7 @@ typedef const MB_F71805F_VARIANT* PCMB_F71805F_VARIANT;
 #define MB_ITE_TEMP_CONFIG 0x10
 #define MB_ITE_ALT_FAN6 0x20
 #define MB_ITE_IN7_INTERNAL 0x40
-#define MB_ITE_BANK_SELECT 0x80 // 06h bits 6:5 swap 10h-AFh; a non-zero bank drops the sample
+#define MB_ITE_BANK_SELECT 0x80 // 06h bits 7:5 swap 10h-AFh; a non-zero bank drops the sample
 
 typedef struct _MB_ITE_VARIANT
 {
@@ -6332,7 +6332,7 @@ static VOID SuperIoDecodeIte(
     UCHAR value8;
 
     // Firmware that leaves a non-zero bank swaps the registers read below; this sample is dropped.
-    if ((variant->Flags & MB_ITE_BANK_SELECT) && SuperIoRead8(registers, ITE_REG_BANK, &value8) && ((value8 >> 5) & 3))
+    if ((variant->Flags & MB_ITE_BANK_SELECT) && SuperIoRead8(registers, ITE_REG_BANK, &value8) && (value8 >> 5))
     {
         Context->Rejected = TRUE;
         return;
