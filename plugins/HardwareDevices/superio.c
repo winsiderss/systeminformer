@@ -3735,13 +3735,12 @@ static CONST MB_BOARD_VOLTAGE BiostarB660gtnVoltages[] =
     { 0, L"Vcore", 0, 1, 0 },
     { 1, L"DIMM", 0, 1, 0 },
     { 2, L"+12V", 5, 1, 0 },
-    { 3, L"+5V", 147, 100, 0 },
     { 8, L"CMOS Battery", 10, 10, 0 },
 };
 
 static CONST MB_BOARD_LABEL BiostarB660gtnTemperatures[] =
 {
-    { 0, L"System 1" }, { 1, L"System 2" }, { 2, L"CPU" },
+    { 0, L"System 1" }, { 1, L"CPU" }, { 2, L"CPU" },
 };
 
 static CONST MB_BOARD_LABEL BiostarB660gtnFans[] =
