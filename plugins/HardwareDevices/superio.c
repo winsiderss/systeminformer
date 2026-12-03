@@ -1854,7 +1854,7 @@ static CONST MB_BOARD_LABEL GigabyteZ390AorusProSecondTemperatures[] =
 
 static CONST MB_BOARD_LABEL GigabyteZ390AorusProSecondFans[] =
 {
-    { 0, L"System Fan #5 / Pump" }, { 1, L"System Fan #6 / Pump" }, { 2, L"System Fan #4" },
+    { 0, L"Pump Fan" }, { 1, L"System Fan #5 / Pump" }, { 2, L"System Fan #4" },
 };
 
 static CONST PH_STRINGREF GigabyteZ690AorusSecondProducts[] =
