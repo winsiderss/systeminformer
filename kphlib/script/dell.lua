@@ -42,6 +42,7 @@ local FAN_MULTIPLIER = 30
 local FAN_RPM_THRESHOLD = 1000
 local TEMP_MAX = 127
 local ABSENT = 0xff
+local TEMP_OTHER = 3
 
 -- Manufacturer and product name, each matched contained, or the whole string
 -- where exact.
@@ -310,13 +311,20 @@ function identify(input)
   local temps = {}
   for sensor = 0, TEMPS_MAX - 1 do
     local answer, _, failed = smm(GET_TEMP_TYPE, sensor)
+    local kind = answer and answer & 0xff or ABSENT
+    if not answer and not failed and not nt.backing_off(kept.slow) then
+      answer, _, failed = smm(GET_TEMP, sensor)
+      if answer then
+        kind = TEMP_OTHER
+      end
+    end
     if nt.backing_off(kept.slow) then
       return nt.STATUS_IO_TIMEOUT
     end
     if failed then
       return failed
     end
-    temps[#temps + 1] = string.char(answer and answer & 0xff or ABSENT)
+    temps[#temps + 1] = string.char(kind)
   end
   local reply = string.pack('<I4', multiplier) .. table.concat(fans) .. table.concat(temps)
   return nt.STATUS_SUCCESS, reply .. '\0\0'
