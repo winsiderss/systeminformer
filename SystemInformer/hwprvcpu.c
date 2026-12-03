@@ -867,7 +867,7 @@ static VOID PhpHwCpuProbeRead(
 
     if (first->Valid & (1ULL << PhpHwRegPerfStatus))
     {
-        UCHAR vid;
+        USHORT vid;
 
         value = first->Value[PhpHwRegPerfStatus];
 
@@ -1814,7 +1814,7 @@ static VOID PhpHwCpuPublish(
             {
                 ULONG64 value = core->Value[PhpHwRegPerfStatus];
                 FLOAT mhz = PhAmdHwPStateStatusToMhz(value, &PhpHwCpuIdentity, PhpHwCpuClockControl);
-                UCHAR vid;
+                USHORT vid;
 
                 if (!(valid & PH_HW_CAP_MULTIPLIER) && mhz > 0.0f && busMhz > 0.0f)
                 {

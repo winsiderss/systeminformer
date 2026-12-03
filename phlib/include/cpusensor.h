@@ -463,14 +463,14 @@ NTAPI
 PhAmdPStateVid(
     _In_ ULONG64 PState,
     _In_ PCPH_CPU_IDENTITY Identity,
-    _Out_ PUCHAR Vid
+    _Out_ PUSHORT Vid
     );
 
 PHLIBAPI
 FLOAT
 NTAPI
 PhAmdCpuVidToVolts(
-    _In_ UCHAR Vid,
+    _In_ USHORT Vid,
     _In_ PCPH_CPU_IDENTITY Identity
     );
 
