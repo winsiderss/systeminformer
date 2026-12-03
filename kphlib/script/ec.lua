@@ -1297,13 +1297,13 @@ local function with_locks(s, fn)
   return fn()
 end
 
--- An MSI laptop's row by firmware string, ANY_BOARD when no controller or
--- unlisted, or nil and a status.
+-- An MSI laptop's row by firmware string, ANY_BOARD when unlisted on two reads
+-- that agree, or nil and a status.
 msi_row = function()
   local s, missing = controller(0)
   if not s then
     ksi.trace('no controller: 0x%08x', missing)
-    return ANY_BOARD
+    return nil, missing
   end
   local release <close> = setmetatable({}, {
     __close = function()
@@ -1312,8 +1312,7 @@ msi_row = function()
       end
     end,
   })
-  local bytes = {}
-  local status = with_locks(s, function()
+  local function firmware(bytes)
     for i = 0, MSI_FIRMWARE_LENGTH - 1 do
       local st, value = ec_read(s, MSI_FIRMWARE + i)
       if st ~= nt.STATUS_SUCCESS then
@@ -1322,12 +1321,25 @@ msi_row = function()
       bytes[#bytes + 1] = string.char(value)
     end
     return nt.STATUS_SUCCESS
+  end
+  local bytes = {}
+  local again = {}
+  local status = with_locks(s, function()
+    local st = firmware(bytes)
+    if st ~= nt.STATUS_SUCCESS or MSI_FIRMWARES[table.concat(bytes)] ~= nil then
+      return st
+    end
+    return firmware(again)
   end)
   if status ~= nt.STATUS_SUCCESS then
     return nil, status
   end
   local gpu = MSI_FIRMWARES[table.concat(bytes)]
   if gpu == nil then
+    if table.concat(again) ~= table.concat(bytes) then
+      ksi.trace('firmware string changed between two reads')
+      return nil, nt.STATUS_RETRY
+    end
     ksi.trace('firmware string not listed')
     return ANY_BOARD
   end
