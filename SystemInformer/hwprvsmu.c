@@ -17,7 +17,7 @@
 // Collector smu: the AMD firmware's power management table through each package's root complex, one
 // KphHwSmuReadTable a package a second (the family's interval), decoded by phlib into named sensors.
 
-#define PHP_HW_SMU_STRIKE_LIMIT 2 // consecutive busy or timed-out requests that end the table for the session
+#define PHP_HW_SMU_STRIKE_LIMIT 2 // consecutive failed requests that give the table up
 
 typedef struct _PHP_HW_SMU_PACKAGE
 {
@@ -26,6 +26,7 @@ typedef struct _PHP_HW_SMU_PACKAGE
     BOOLEAN Decoded; // the last read decoded
     BOOLEAN MemoryClockValid; // the last pass decoded the DDR MEMCLK
     UCHAR Strikes;
+    PH_HW_BACKOFF Retry; // armed when the table gave up; identified again when due
     ULONG FirmwareVersion;
     ULONG Version; // the identify's, then the last read's
     ULONG CoreCount;
@@ -135,8 +136,20 @@ VOID PhpHwSmuPublish(
 }
 
 /**
- * Applies the session failure policy to a package's table: contention is no value; a busy or timed-out mailbox
- * strikes; anything else ends the table for the session.
+ * Gives a package's table up: it is identified again when its back-off is due.
+ */
+static VOID PhpHwSmuGiveUp(
+    _Inout_ PPHP_HW_SMU_PACKAGE Package
+    )
+{
+    Package->HasTable = FALSE;
+    Package->Strikes = 0;
+    PhHwBackoffFail(&Package->Retry, PHP_HW_BACKOFF_NOW());
+}
+
+/**
+ * Applies the failure policy to a package's table: contention is no value; any other failure strikes, and
+ * PHP_HW_SMU_STRIKE_LIMIT in a row give the table up.
  *
  * \return TRUE when the table was read.
  */
@@ -160,13 +173,11 @@ static BOOLEAN PhpHwSmuApplyStatus(
     case STATUS_INSUFFICIENT_RESOURCES:
     case STATUS_NO_MEMORY:
         break;
-    case STATUS_DEVICE_BUSY:
-    case STATUS_IO_TIMEOUT:
+    default:
         if (++Package->Strikes < PHP_HW_SMU_STRIKE_LIMIT)
             break;
-        __fallthrough;
-    default:
-        Package->HasTable = FALSE;
+
+        PhpHwSmuGiveUp(Package);
         PhTraceInfo("Hardware sensors: PM table of package %lu unavailable: 0x%lx", PackageIndex, Status);
         break;
     }
@@ -186,6 +197,7 @@ NTSTATUS NTAPI PhpHwSmuProbe(
 {
     NTSTATUS firstStatus = STATUS_NOT_SUPPORTED;
     BOOLEAN any = FALSE;
+    BOOLEAN failed = FALSE;
 
     if (PhpHwQueryMachine() == IMAGE_FILE_MACHINE_ARM64 || !PhpHwPackageCount)
         return STATUS_NOT_SUPPORTED;
@@ -212,14 +224,6 @@ NTSTATUS NTAPI PhpHwSmuProbe(
         package->FirmwareVersion = identity.FirmwareVersion;
         package->Version = identity.TableVersion;
 
-        // A version or length of 0: the row has no table, or does not list the version.
-        if (!identity.TableVersion || !identity.TableLength)
-            continue;
-
-        package->Capacity = identity.TableLength;
-        package->Table = PhAllocate(package->Capacity);
-        package->HasTable = TRUE;
-
         // The package's distinct cores.
         for (ULONG j = 0; j < PhpHwProcessorCount; j++)
         {
@@ -235,11 +239,28 @@ NTSTATUS NTAPI PhpHwSmuProbe(
                 package->CoreCount++;
         }
 
+        // A version or length of 0: the row has no table, or does not list the version. The version came through
+        // the mailbox, so the package gives up.
+        if (!identity.TableVersion || !identity.TableLength)
+        {
+            PhpHwSmuGiveUp(package);
+            failed = TRUE;
+            continue;
+        }
+
+        package->Capacity = identity.TableLength;
+        package->Table = PhAllocate(package->Capacity);
+        package->HasTable = TRUE;
         any = TRUE;
     }
 
     if (!any)
+    {
+        if (failed)
+            PhpHwFamilies[PhpHwFamilySmu].GaveUp = TRUE;
+
         return NT_SUCCESS(firstStatus) ? STATUS_NOT_SUPPORTED : firstStatus;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -257,6 +278,7 @@ NTSTATUS NTAPI PhpHwSmuPass(
     BOOLEAN answered = FALSE;
     BOOLEAN retried = FALSE;
     BOOLEAN any = FALSE;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
 
     for (ULONG i = 0; i < PhpHwPackageCount; i++)
     {
@@ -268,7 +290,38 @@ NTSTATUS NTAPI PhpHwSmuPass(
         package->MemoryClockValid = FALSE;
 
         if (!package->HasTable)
-            continue;
+        {
+            KPH_HW_SMU_IDENTITY identity;
+
+            // A table that gave up is identified again when its back-off is due.
+            if (!package->Retry.Delay || !PhHwBackoffDue(&package->Retry, now))
+                continue;
+
+            status = KphHwSmuIdentify(package->Locator, &identity);
+
+            if (status == STATUS_RETRY || status == STATUS_INSUFFICIENT_RESOURCES || status == STATUS_NO_MEMORY)
+                continue;
+
+            if (!NT_SUCCESS(status) || !identity.TableVersion || !identity.TableLength)
+            {
+                PhpHwSmuGiveUp(package);
+                continue;
+            }
+
+            package->FirmwareVersion = identity.FirmwareVersion;
+            package->Version = identity.TableVersion;
+
+            if (identity.TableLength > package->Capacity)
+            {
+                if (package->Table)
+                    PhFree(package->Table);
+
+                package->Capacity = identity.TableLength;
+                package->Table = PhAllocate(package->Capacity);
+            }
+
+            package->HasTable = TRUE;
+        }
 
         status = KphHwSmuReadTable(package->Locator, &header, package->Table, package->Capacity, &length);
 
@@ -294,11 +347,16 @@ NTSTATUS NTAPI PhpHwSmuPass(
             package->Length = min(length, package->Capacity);
             package->Decoded = PhHwSmuDecodePmTable(package->Version, package->Table, package->Length, package->CoreCount, &package->CoreSlots, &PhpHwSmuDecode);
 
-            // An unknown version ends the table for the session.
-            if (!package->Decoded)
+            // An unknown version gives the table up.
+            if (package->Decoded)
+            {
+                PhHwBackoffReset(&package->Retry);
+                PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilySmu].Backoff);
+            }
+            else
             {
                 PhTraceInfo("Hardware sensors: PM table version 0x%lx of package %lu not decoded", package->Version, i);
-                package->HasTable = FALSE;
+                PhpHwSmuGiveUp(package);
             }
         }
 
