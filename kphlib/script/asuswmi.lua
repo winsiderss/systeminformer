@@ -87,10 +87,14 @@ local function normalized(text)
 end
 
 -- The manufacturer and product strings of the first SMBIOS type 2 (baseboard)
--- structure, or nil when the table has none.
+-- structure, or nil when the table has none; nil and the status when the table
+-- cannot be read.
 local function baseboard_strings()
-  local smbios = ksi.hw.firmware_table('RSMB', 0)
-  if not smbios or #smbios < 8 then
+  local smbios, failed = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios then
+    return nil, failed
+  end
+  if #smbios < 8 then
     return nil
   end
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
@@ -131,6 +135,9 @@ local function board_minimum()
     return kept.minimum or nil
   end
   local manufacturer, product = baseboard_strings()
+  if not manufacturer and product then
+    return nil, product
+  end
   local minimum = manufacturer ~= nil
     and normalized(manufacturer) == MANUFACTURER
     and BOARDS[normalized(product)]
@@ -291,7 +298,11 @@ local function begin()
     ksi.trace('no firmware table or device control functions')
     return nil, nil, nt.STATUS_NOT_SUPPORTED
   end
-  local minimum = board_minimum()
+  local minimum, unread = board_minimum()
+  if unread then
+    ksi.trace('SMBIOS not read: 0x%x', unread)
+    return nil, nil, unread
+  end
   if not minimum then
     ksi.trace('no row for this board')
     return nil, nil, nt.STATUS_NOT_SUPPORTED
