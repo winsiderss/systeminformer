@@ -2102,7 +2102,7 @@ static CONST MB_BOARD_LABEL AsusRogCrosshairX870eApexTemperatures[] =
 static CONST MB_BOARD_LABEL AsusRogCrosshairX870eApexFans[] =
 {
     { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Extra Flow Fan" },
-    { 4, L"Unused" }, { 5, L"Water Pump" }, { 6, L"AIO Pump" },
+    { 4, L"Chassis Fan #4" }, { 5, L"Water Pump" }, { 6, L"AIO Pump" },
 };
 
 static CONST PH_STRINGREF AsusRogCrosshairX870eHeroProducts[] =
