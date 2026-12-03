@@ -18,6 +18,7 @@
 #define MB_MIN_INTERVAL_MS 900
 #define MB_STALE_LIMIT 5
 #define MB_STRIKE_LIMIT 2
+#define MB_DENIED_LIMIT 3 // refusals of a register in a row that drop it
 #define MB_NOINTERFACE_POLLS 10 // polls between tries of a slot that has no hardware data yet
 #define MB_MAX_REPORT_ONLY 8
 
@@ -41,6 +42,7 @@ typedef struct _MB_SLOT
     MB_CHIP_STATE Chip;
     ULONG RegisterCount;
     ULONG Registers[MB_MAX_REGISTERS];
+    UCHAR Denied[MB_MAX_REGISTERS]; // consecutive refusals of each register
     KPH_HW_VALUE32 Values[MB_MAX_REGISTERS];
     ULONG ReportOnlyCount;
     ULONG ReportOnly[MB_MAX_REPORT_ONLY];
@@ -229,6 +231,7 @@ static VOID MotherboardIdentify(
     PCPH_STRINGREF product = NULL;
 
     memset(Slot->Snapshot.Valid, 0, sizeof(Slot->Snapshot.Valid));
+    memset(Slot->Denied, 0, sizeof(Slot->Denied));
     memset(&Slot->Chip, 0, sizeof(Slot->Chip));
     Slot->Strikes = 0;
     Slot->Rejected = 0;
@@ -291,7 +294,8 @@ static VOID MotherboardIdentify(
     Slot->State = MbSlotActive;
 }
 
-// A rejected snapshot keeps the last sensors for MB_STALE_LIMIT polls, then publishes none; the raw registers always refresh.
+// A rejected snapshot keeps the last sensors; MB_STALE_LIMIT in a row give
+// the slot up. The raw registers always refresh.
 static VOID MotherboardDecode(
     _In_ PMB_CONTEXT Context,
     _Inout_ PMB_SLOT Slot
@@ -302,15 +306,17 @@ static VOID MotherboardDecode(
 
     count = SuperIoDecode(&Slot->Chip, &Slot->Snapshot, Slot->Decoded, RTL_NUMBER_OF(Slot->Decoded), &rejected);
 
-    if (rejected && Slot->Rejected + 1 < MB_STALE_LIMIT)
+    if (rejected)
     {
-        Slot->Rejected++;
+        if (++Slot->Rejected >= MB_STALE_LIMIT)
+        {
+            MotherboardGiveUpSlot(Context, Slot, STATUS_DEVICE_DATA_ERROR);
+            return;
+        }
     }
     else
     {
-        if (!rejected)
-            Slot->Rejected = 0;
-
+        Slot->Rejected = 0;
         Slot->DecodedCount = count;
     }
 
@@ -353,9 +359,17 @@ static VOID MotherboardApplyValues(
         if (!NT_SUCCESS(entryStatus) && entryStatus != STATUS_RETRY && entryStatus != STATUS_IO_TIMEOUT)
             contended = FALSE;
 
-        // A register the script refuses is not asked for again this session.
-        if (entryStatus != STATUS_ACCESS_DENIED)
+        if (entryStatus == STATUS_ACCESS_DENIED)
+            Slot->Denied[i]++;
+        else
+            Slot->Denied[i] = 0;
+
+        // MB_DENIED_LIMIT refusals in a row drop it until identified again.
+        if (Slot->Denied[i] < MB_DENIED_LIMIT)
+        {
+            Slot->Denied[kept] = Slot->Denied[i];
             Slot->Registers[kept++] = reg;
+        }
     }
 
     Slot->RegisterCount = kept;
@@ -368,12 +382,17 @@ static VOID MotherboardApplyValues(
 
     MotherboardDecode(Context, Slot);
 
+    if (Slot->State != MbSlotActive)
+        return;
+
     // No entry answered: transient, given up after MB_STRIKE_LIMIT polls in a
-    // row; contention is not a strike.
+    // row; contention is not a strike. A rejected snapshot is not an answer.
     if (answered)
     {
         Slot->Strikes = 0;
-        PhHwBackoffReset(&Slot->Retry);
+
+        if (!Slot->Rejected)
+            PhHwBackoffReset(&Slot->Retry);
     }
     else if (!contended && ++Slot->Strikes >= MB_STRIKE_LIMIT)
     {
