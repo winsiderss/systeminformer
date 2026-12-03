@@ -511,6 +511,56 @@ ULONG NTAPI PhIntelLimitReasonsMsr(
 }
 
 /**
+ * Retrieves the MSR whose BCLK strap scales the RAPL power readings.
+ *
+ * \param Identity The processor identity.
+ * \return 61Eh on Haswell, Broadwell, the Skylake and Ice Lake servers and Ice Lake to Rocket Lake
+ * clients (not Rocket Lake stepping 0), otherwise 0.
+ */
+ULONG NTAPI PhIntelBclkStrapMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    static const UCHAR models[] =
+    {
+        0x3C, 0x46, 0x45, 0x3F, 0x3D, 0x47, 0x4F, 0x56, 0x55, 0x6A, 0x6C,
+        0x7D, 0x7E, 0x9D, 0x8C, 0x8D, 0xA7, 0xD7,
+    };
+
+    if (!PhCpuIdentityIsIntel(Identity))
+        return 0;
+    if (Identity->DisplayFamily == 0x06 && Identity->DisplayModel == 0xA7 && Identity->Stepping == 0)
+        return 0;
+    if (PhpCpuIdentityIsModel(Identity, 0x06, models, RTL_NUMBER_OF(models)))
+        return PH_INTEL_MSR_BCLK_STRAP;
+
+    return 0;
+}
+
+/**
+ * Converts the BCLK strap to the factor of the package, core, graphics and platform power.
+ *
+ * \param BclkStrap The MSR value.
+ * \return 0.8, 0.6 or 0.4 for bits 1:0 = 1, 2, 3; otherwise 1.
+ */
+FLOAT NTAPI PhIntelBclkStrapPowerScale(
+    _In_ ULONG64 BclkStrap
+    )
+{
+    switch (BclkStrap & 0x3)
+    {
+    case 1:
+        return 0.8f;
+    case 2:
+        return 0.6f;
+    case 3:
+        return 0.4f;
+    default:
+        return 1.0f;
+    }
+}
+
+/**
  * Determines whether MSR_VR_CURRENT_CONFIG holds PL4 in RAPL power units. Earlier parts and
  * models outside the list hold a VR current limit in the same field.
  *
