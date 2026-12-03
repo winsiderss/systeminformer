@@ -25,7 +25,7 @@
 #define PHP_HW_MMIO_SIGNAL_PROCESSING_CLASS 0x1180
 #define PHP_HW_MMIO_MAX_CANDIDATES 16
 #define PHP_HW_MMIO_MAX_WINDOWS (PHP_HW_MMIO_MAX_CANDIDATES * 2)
-#define PHP_HW_MMIO_STRIKE_LIMIT 3 // failures of a register before it leaves the window for the session
+#define PHP_HW_MMIO_STRIKE_LIMIT 3 // failures in a row of a register or a call
 #define PHP_HW_MMIO_MC_DEVICE_ID 0x3451 // Ice Lake-SP/D memory controller function
 #define PHP_HW_MMIO_MC_FIRST_WINDOW 3 // the pcimmio window of controller 0
 #define PHP_HW_MMIO_MC_CONTROLLERS 4
@@ -153,6 +153,8 @@ typedef struct _PHP_HW_MMIO_WINDOW
     ULONG Window; // KPH_HW_WINDOW_MCHBAR or KPH_HW_WINDOW_BAR0
     USHORT Device;
     BOOLEAN Disabled; // the whole window
+    UCHAR Strikes; // failed calls in a row
+    PH_HW_BACKOFF Retry;
     ULONG Valid; // 1 << PHP_HW_MMIO_REG answered this pass
     ULONG LastValid;
     ULONG64 Value[PhpHwMmioMaximum];
@@ -276,7 +278,7 @@ static NTSTATUS PhpHwMmioReadWindow(
     memcpy(Window->LastValue, Window->Value, sizeof(Window->Value));
     Window->Valid = 0;
 
-    if (Window->Disabled)
+    if (Window->Disabled || !PhHwBackoffDue(&Window->Retry, PHP_HW_BACKOFF_NOW()))
         return STATUS_SUCCESS;
 
     for (PHP_HW_MMIO_REG reg = 0; reg < PhpHwMmioMaximum; reg++)
@@ -295,17 +297,32 @@ static NTSTATUS PhpHwMmioReadWindow(
 
     status = KphHwPciMmioRead(Window->Locator, Window->Window, items, count, values);
 
-    // Contention backs the whole family off; a window that is gone, removable or misconfigured leaves the plan.
+    // Contention backs the whole family off; a refused window leaves the plan;
+    // any other failure strikes, and the strike limit gives the window up.
     if (status == STATUS_RETRY || status == STATUS_DEVICE_NOT_READY || status == STATUS_DEVICE_POWERED_OFF)
         return status;
 
-    if (!NT_SUCCESS(status))
+    if (status == STATUS_ACCESS_DENIED || status == STATUS_NOT_SUPPORTED)
     {
         Window->Disabled = TRUE;
         PhpHwMmioOwnedStale = TRUE;
         PhTraceInfo("Hardware sensor window 0x%lx:%lu unavailable: 0x%lx", Window->Locator, Window->Window, status);
         return status;
     }
+
+    if (!NT_SUCCESS(status))
+    {
+        if (++Window->Strikes >= PHP_HW_MMIO_STRIKE_LIMIT)
+        {
+            Window->Strikes = 0;
+            PhHwBackoffFail(&Window->Retry, PHP_HW_BACKOFF_NOW());
+            PhTraceInfo("Hardware sensor window 0x%lx:%lu gave up: 0x%lx", Window->Locator, Window->Window, status);
+        }
+
+        return status;
+    }
+
+    Window->Strikes = 0;
 
     for (ULONG i = 0; i < count; i++)
     {
@@ -315,6 +332,9 @@ static NTSTATUS PhpHwMmioReadWindow(
         Window->Value[regs[i]] = values[i].Value;
         Window->Valid |= 1UL << regs[i];
     }
+
+    if (Window->Valid)
+        PhHwBackoffReset(&Window->Retry);
 
     return status;
 }
@@ -367,6 +387,19 @@ static BOOLEAN PhpHwMmioActive(
     }
 
     return FALSE;
+}
+
+/**
+ * Determines whether a register is still planned and gave no value at the last
+ * read.
+ */
+static BOOLEAN PhpHwMmioSilent(
+    _In_ PHP_HW_MMIO_REG Reg
+    )
+{
+    ULONG value;
+
+    return PhpHwMmioActive(Reg) && !PhpHwMmioValue(Reg, &value);
 }
 
 /**
@@ -1143,11 +1176,13 @@ static VOID PhpHwMmioReadMemoryConfig(
 }
 
 /**
- * Finds the windows of the Intel host bridge and the signal processing functions and reads each register once.
- * Called once a session.
+ * Finds the windows of the Intel host bridge and the signal processing
+ * functions and reads each register once. Called once a session. A register is
+ * taken out of the plan only on a value that says it is not there.
  *
- * \return STATUS_SUCCESS, STATUS_NOT_SUPPORTED without an Intel processor or a window, or the status of the identify
- * calls when every one was not shipped.
+ * \return STATUS_SUCCESS, STATUS_NOT_SUPPORTED without an Intel processor or a
+ * window, the status of the identify calls when every one was not shipped, or
+ * the status of an identify that failed.
  */
 _Function_class_(PHP_HW_FAMILY_PROBE)
 NTSTATUS NTAPI PhpHwMmioProbe(
@@ -1210,6 +1245,8 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         {
             if (PhpHwStatusNotShipped(status))
                 lastStatus = status;
+            else if (status != STATUS_NOT_SUPPORTED && status != STATUS_NOT_FOUND && status != STATUS_ACCESS_DENIED)
+                return status;
 
             continue;
         }
@@ -1266,11 +1303,11 @@ NTSTATUS NTAPI PhpHwMmioProbe(
             PhpHwPackageSensors[0].TjMax = (FLOAT)tjMax;
     }
 
-    if (!PhpHwMmioValue(PhpHwMmioPackageTemperature, &value) || !PhIntelMmioTemperatureToCelsius(value, &celsius))
+    if (PhpHwMmioValue(PhpHwMmioPackageTemperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioPackageTemperature);
-    if (!PhpHwMmioValue(PhpHwMmioPp0Temperature, &value) || !PhIntelMmioTemperatureToCelsius(value, &celsius))
+    if (PhpHwMmioValue(PhpHwMmioPp0Temperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioPp0Temperature);
-    if (!PhpHwMmioValue(PhpHwMmioPp1Temperature, &value) || !PhIntelMmioTemperatureToCelsius(value, &celsius))
+    if (PhpHwMmioValue(PhpHwMmioPp1Temperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioPp1Temperature);
 
     // The power unit is constant; the limits change at runtime (DTT).
@@ -1297,7 +1334,10 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         PhpHwMmioSmbiosDataRate = devices.ConfiguredSpeed;
         PhpHwFreeMemoryDevices(&devices);
 
-        if (!PhpHwMmioDecodeMemoryClock(&mhz, &dataRate, &gear))
+        if (!PhpHwMmioDecodeMemoryClock(&mhz, &dataRate, &gear) &&
+            (PhpHwMmioDataRateRejected ||
+            (!PhpHwMmioSilent(PhpHwMmioMcBiosData) && !PhpHwMmioSilent(PhpHwMmioSaPerfStatus) &&
+            !PhpHwMmioSilent(PhpHwMmioBclkFreq) && !PhpHwMmioSilent(PhpHwMmioMemssBiosData))))
         {
             PhpHwMmioDisable(PhpHwMmioMcBiosData);
             PhpHwMmioDisable(PhpHwMmioSaPerfStatus);
@@ -1314,12 +1354,9 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         if (PhpHwMmioValue(PhpHwMmioFreqInfo, &value))
             PhpHwMmioGtRpe = value;
     }
-    else
+    else if (!PhpHwMmioSilent(PhpHwMmioRpStateCap))
     {
         PhpHwMmioDisable(PhpHwMmioGtPerfStatus);
-
-        if (!PhpHwMmioValue(PhpHwMmioGtPerfStatusLp, &value))
-            PhpHwMmioDisable(PhpHwMmioGtPerfStatusLp);
     }
 
     if (PhpHwMmioActive(PhpHwMmioGtPerfStatusRegister()))
@@ -1327,8 +1364,8 @@ NTSTATUS NTAPI PhpHwMmioProbe(
 
     // Firmware enables the PCH sensor (TSEL.ETS); it is never enabled here.
     if (
-        !PhpHwMmioValue(PhpHwMmioPchTsel, &value) || !(value & 0x1) ||
-        !PhpHwMmioValue(PhpHwMmioPchTemp, &value) || !PhIntelPchTemperatureToCelsius((USHORT)value, &celsius)
+        (PhpHwMmioValue(PhpHwMmioPchTsel, &value) && !(value & 0x1)) ||
+        (PhpHwMmioValue(PhpHwMmioPchTemp, &value) && !PhIntelPchTemperatureToCelsius((USHORT)value, &celsius))
         )
     {
         PhpHwMmioDisable(PhpHwMmioPchTemp);
