@@ -138,19 +138,21 @@ local ROWS = {
 
 local kept = {}
 
+-- The first processor's MIDR, nil when there is no processor, or nil and the
+-- status when it cannot be read.
 local function midr()
   local list = ksi.hw.processors()
   if #list < 4 then
     return nil
   end
   local group, number = string.unpack('<I2I2', list)
-  local results = ksi.hw.sysreg_read(string.pack('<I2I2I4', group, number, MIDR))
+  local results, failed = ksi.hw.sysreg_read(string.pack('<I2I2I4', group, number, MIDR))
   if not results then
-    return nil
+    return nil, failed
   end
   local status, _, value = string.unpack('<i4I4I8', results)
   if status ~= nt.STATUS_SUCCESS then
-    return nil
+    return nil, status
   end
   return value
 end
@@ -160,9 +162,15 @@ local function part()
     return kept.part or nil
   end
   local found = false
-  local value = midr()
-  local dsdt = ksi.hw.firmware_table('ACPI', 'DSDT')
-  if value and dsdt and #dsdt > 36 then
+  local value, unread = midr()
+  if unread then
+    return nil, unread
+  end
+  local dsdt, failed = ksi.hw.firmware_table('ACPI', 'DSDT')
+  if not dsdt then
+    return nil, failed
+  end
+  if value and #dsdt > 36 then
     local implementer = (value >> 24) & 0xff
     local number = (value >> 4) & 0xfff
     for _, row in ipairs(ROWS) do
@@ -252,7 +260,11 @@ function read(input)
     ksi.trace('input of %d bytes', #input)
     return nt.STATUS_INVALID_PARAMETER
   end
-  local row = part()
+  local row, unread = part()
+  if unread then
+    ksi.trace('MIDR or DSDT not read: 0x%x', unread)
+    return unread
+  end
   if not row then
     ksi.trace('no row for this part')
     return nt.STATUS_NOT_SUPPORTED
