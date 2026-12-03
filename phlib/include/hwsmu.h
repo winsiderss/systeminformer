@@ -59,6 +59,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
 
 #define PH_HW_SMU_MAX_READINGS 160
 #define PH_HW_SMU_MAX_CORE_SLOTS 16
+#define PH_HW_SMU_OUTLIER_LIMIT 3 // outliers in a row that unlock the core mask
 #define PH_HW_SMU_NO_INDEX ULONG_MAX
 #define PH_HW_HSMP_MAX_COMMANDS 32 // per-command state is one bit of a ULONG
 
@@ -179,6 +180,7 @@ typedef struct _PH_HW_SMU_CORE_SLOTS
     ULONG Mask; // the populated slots, locked when their count first equals the core count
     BOOLEAN Locked;
     BOOLEAN Ended; // no per-core values for the rest of the session
+    UCHAR Outliers; // samples in a row with a populated slot outside Mask
     ULONG LayoutVersion; // the table version Layout was found for
     PCVOID Layout; // the layout of LayoutVersion; NULL until a decode finds one
 } PH_HW_SMU_CORE_SLOTS, *PPH_HW_SMU_CORE_SLOTS;
