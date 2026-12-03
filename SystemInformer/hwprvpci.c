@@ -1012,7 +1012,7 @@ CleanupExit:
 
 #define PHP_HW_PROM21_ID_BASE 0x50320000 // named sensor ids of the second and later chipset dies: + die
 
-static CONST USHORT PhpHwProm21Devices[] = { 0x43F7, 0x43F9, 0x43FA, 0x43FC, 0x43FD };
+static CONST USHORT PhpHwProm21Devices[] = { 0x43F7, 0x43F8, 0x43F9, 0x43FA, 0x43FB, 0x43FC, 0x43FD };
 static ULONG PhpHwProm21Locators[KPH_HW_PROM21_DIES];
 static ULONG PhpHwProm21NamedIndex[KPH_HW_PROM21_DIES]; // the second and later dies
 static ULONG PhpHwProm21Count = 0;
