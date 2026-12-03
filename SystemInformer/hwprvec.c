@@ -25,7 +25,7 @@
 #define PHP_HW_CROSEC_TEMP_INVALID 0xFC // FCh not calibrated, FDh not powered, FEh error: listed, not a reading
 #define PHP_HW_CROSEC_TEMP_ABSENT 0xFF
 #define PHP_HW_CROSEC_ID_BASE 0x45430000 // named sensor ids of the EC, apart from the ACPI devices
-#define PHP_HW_CROSEC_STRIKE_LIMIT 3 // failed reads in a row before the EC ends for the session
+#define PHP_HW_CROSEC_STRIKE_LIMIT 3 // failed reads in a row before the EC gives up
 
 static KPH_HW_CROSEC_IDENTITY PhpHwCrosEcIdentity;
 static NTSTATUS PhpHwCrosEcIdentifyStatus = STATUS_NOT_SUPPORTED; // STATUS_NOT_SUPPORTED when not probed
@@ -188,9 +188,9 @@ NTSTATUS NTAPI PhpHwCrosEcProbe(
 
 /**
  * Publishes the EC temperatures (byte + 200 K; FCh-FFh are not readings) and fans (u16 LE RPM; FFFEh stalled) from one
- * read of the listed bytes. Contention is no value; three failed reads in a row end the EC.
+ * read of the listed bytes. Contention is no value; three failed reads in a row give the EC up.
  *
- * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC ended, else STATUS_SUCCESS.
+ * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwCrosEcPass(
@@ -219,11 +219,16 @@ NTSTATUS NTAPI PhpHwCrosEcPass(
 
         if (!PhpHwCrosEcListed)
         {
-            if (status != STATUS_RETRY && ++PhpHwCrosEcStrikes >= PHP_HW_CROSEC_STRIKE_LIMIT)
+            if (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++PhpHwCrosEcStrikes >= PHP_HW_CROSEC_STRIKE_LIMIT)
+            {
+                PhpHwFamilies[PhpHwFamilyCrosEc].GaveUp = TRUE;
                 return STATUS_NOT_SUPPORTED;
+            }
 
             return STATUS_RETRY;
         }
+
+        PhpHwCrosEcStrikes = 0;
     }
 
     PhpHwCrosEcProbedThisUpdate = FALSE;
@@ -232,14 +237,16 @@ NTSTATUS NTAPI PhpHwCrosEcPass(
     if (read)
     {
         PhpHwCrosEcStrikes = 0;
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyCrosEc].Backoff);
 
         for (ULONG i = 0; i < PhpHwCrosEcOffsetCount; i++)
             map[PhpHwCrosEcOffsets[i]] = bytes[i];
     }
-    else if (PhpHwCrosEcStatus != STATUS_RETRY && ++PhpHwCrosEcStrikes >= PHP_HW_CROSEC_STRIKE_LIMIT)
+    else if (PhpHwCrosEcStatus != STATUS_RETRY && PhpHwCrosEcStatus != STATUS_DEVICE_BUSY && ++PhpHwCrosEcStrikes >= PHP_HW_CROSEC_STRIKE_LIMIT)
     {
         PhTraceInfo("Hardware sensors: Chrome EC unavailable: 0x%lx", PhpHwCrosEcStatus);
         PhpHwCrosEcEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilyCrosEc].GaveUp = TRUE;
     }
 
     for (ULONG i = 0; i < PHP_HW_CROSEC_SENSORS; i++)
@@ -433,9 +440,9 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * Publishes the board EC's sensors from one read of their bytes: a temperature is a signed byte of degrees C (-62,
  * -60 and -40 mark an unconnected probe), a voltage mV, a power W and a fan RPM, big-endian unless the sensor's form
  * says little-endian, a voltage or power scaled by the form's 2^-n. Contention is no value; three
- * failed reads in a row end the EC.
+ * failed reads in a row give the EC up.
  *
- * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC ended, else STATUS_SUCCESS.
+ * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwBoardEcPass(
@@ -460,7 +467,15 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         if (status == STATUS_RETRY || status == STATUS_DEVICE_BUSY)
             return STATUS_RETRY;
         if (!PhpHwBoardEcListed)
-            return ++PhpHwBoardEcStrikes >= PHP_HW_BOARDEC_STRIKE_LIMIT ? STATUS_NOT_SUPPORTED : STATUS_RETRY;
+        {
+            if (++PhpHwBoardEcStrikes < PHP_HW_BOARDEC_STRIKE_LIMIT)
+                return STATUS_RETRY;
+
+            PhpHwFamilies[PhpHwFamilyBoardEc].GaveUp = TRUE;
+            return STATUS_NOT_SUPPORTED;
+        }
+
+        PhpHwBoardEcStrikes = 0;
     }
 
     PhpHwBoardEcStatus = KphHwEcRead(0, PhpHwBoardEcRegisters, PhpHwBoardEcRegisterCount, values);
@@ -473,6 +488,7 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
     if (read && NT_SUCCESS(itemStatus))
     {
         PhpHwBoardEcStrikes = 0;
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyBoardEc].Backoff);
     }
     else
     {
@@ -485,6 +501,7 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         {
             PhTraceInfo("Hardware sensors: board EC unavailable: 0x%lx", failure);
             PhpHwBoardEcEnded = TRUE;
+            PhpHwFamilies[PhpHwFamilyBoardEc].GaveUp = TRUE;
         }
     }
 
