@@ -351,12 +351,14 @@ static VOID PhpHwVsecReadPlr(
 /**
  * Lists a device's regions, once, or twice when the first answer did not fit.
  *
+ * \param Status Receives the list's status.
  * \return The regions, to free; NULL when the list failed.
  */
 _Success_(return != NULL)
 static PKPH_HW_VSEC_REGION PhpHwVsecListRegions(
     _In_ ULONG Locator,
-    _Out_ PULONG Count
+    _Out_ PULONG Count,
+    _Out_opt_ PNTSTATUS Status
     )
 {
     PKPH_HW_VSEC_REGION regions;
@@ -374,6 +376,9 @@ static PKPH_HW_VSEC_REGION PhpHwVsecListRegions(
         regions = PhAllocate(sizeof(KPH_HW_VSEC_REGION) * capacity);
         status = KphHwVsecRegions(Locator, regions, capacity, &count);
     }
+
+    if (Status)
+        *Status = status;
 
     if (!NT_SUCCESS(status))
     {
@@ -828,7 +833,8 @@ static VOID PhpHwVsecProbePmt(
  * Finds the OOBMSM and PMT functions, lists each one's regions and reads the TPMI headers and the known PMT samples.
  * Called once a session.
  *
- * \return STATUS_SUCCESS, STATUS_NOT_SUPPORTED without a region to read, or the first identify's status.
+ * \return STATUS_SUCCESS, or without a region to read the first failed identify's or list's status, else
+ * STATUS_NOT_SUPPORTED.
  */
 _Function_class_(PHP_HW_FAMILY_PROBE)
 NTSTATUS NTAPI PhpHwVsecProbe(
@@ -837,7 +843,7 @@ NTSTATUS NTAPI PhpHwVsecProbe(
 {
     static CONST USHORT oobmsmIds[] = { 0x09A7, 0x09A1 }; // SPR/EMR/GNR/SRF, DMR
     static CONST USHORT pmtIds[] = { 0x7D0D, 0xAD0D, 0x647D, 0xB07D, 0xFD7D, 0xD70D }; // MTL-M, MTL-S/ARL-S, LNL, PTL, WCL, NVL
-    NTSTATUS firstStatus = STATUS_NOT_SUPPORTED;
+    NTSTATUS firstStatus = STATUS_SUCCESS; // the first failed identify or list
     PULONG domainIndex;
     ULONG unmappedDomainIndex = 0;
 
@@ -880,12 +886,12 @@ NTSTATUS NTAPI PhpHwVsecProbe(
 
         status = KphHwVsecIdentify(locator, &device);
 
-        if (i == 0)
-            firstStatus = status;
-        if (!NT_SUCCESS(status))
+        if (!NT_SUCCESS(status) || !(regions = PhpHwVsecListRegions(locator, &regionCount, &status)))
+        {
+            if (NT_SUCCESS(firstStatus))
+                firstStatus = status;
             continue;
-        if (!(regions = PhpHwVsecListRegions(locator, &regionCount)))
-            continue;
+        }
 
         // A PMT function whose groups match no sample of the table ends here.
         if (i >= PhpHwVsecOobmsmCount)
@@ -963,7 +969,7 @@ static VOID PhpHwVsecRelistDevice(
     ULONG regionCount;
 
     PhpHwVsecRelist[Device] = FALSE;
-    regions = PhpHwVsecListRegions(PhpHwVsecLocators[Device], &regionCount);
+    regions = PhpHwVsecListRegions(PhpHwVsecLocators[Device], &regionCount, NULL);
 
     for (ULONG r = 0; r < PhpHwVsecRegionCount; r++)
     {
