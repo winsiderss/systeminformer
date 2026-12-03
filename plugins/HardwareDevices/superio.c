@@ -3481,7 +3481,7 @@ static CONST MB_BOARD_LABEL GigabyteX58aUd3rTemperatures[] =
 
 static CONST MB_BOARD_LABEL GigabyteX58aUd3rFans[] =
 {
-    { 0, L"CPU Fan" }, { 1, L"System Fan #2" }, { 2, L"Power Fan" }, { 3, L"System Fan #1" },
+    { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"Power Fan" },
 };
 
 static CONST PH_STRINGREF Gigabyte965pS3Products[] =
