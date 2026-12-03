@@ -17,7 +17,7 @@
 // the count's rate over the update.
 
 #define PHP_HW_SPBM_ID_BASE 0x53500000 // named sensor ids: base + kind * 0x100 + channel
-#define PHP_HW_SPBM_STRIKE_LIMIT 3 // failed reads in a row before the sensors end for the session
+#define PHP_HW_SPBM_STRIKE_LIMIT 3 // failed reads in a row before the sensors give up
 #define PHP_HW_SPBM_ENERGY_MAX_WATTS 10000.0f // above this an energy count restarted
 #define PHP_HW_SPBM_MAX_INTERVAL 10.0f // seconds; a longer interval is a gap
 #define PHP_HW_SPBM_PACKAGE_CAPS (PH_HW_CAP_PACKAGE_TEMP | PH_HW_CAP_RAPL_PACKAGE | PH_HW_CAP_RAPL_CORE | \
@@ -239,9 +239,9 @@ static BOOLEAN PhpHwSpbmPower(
 }
 
 /**
- * Publishes one read. Three failed reads in a row end the sensors.
+ * Publishes one read. Contention is no value; three failed reads in a row give the sensors up.
  *
- * \return STATUS_NOT_SUPPORTED once the sensors ended, else STATUS_SUCCESS.
+ * \return STATUS_NOT_SUPPORTED once the sensors gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwSpbmPass(
@@ -280,14 +280,16 @@ NTSTATUS NTAPI PhpHwSpbmPass(
     if (read)
     {
         PhpHwSpbmStrikes = 0;
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilySpbm].Backoff);
 
         if (PhpHwSpbmLastTime && now > PhpHwSpbmLastTime)
             seconds = (FLOAT)(now - PhpHwSpbmLastTime) / (FLOAT)PHP_HW_SECOND;
     }
-    else if (++PhpHwSpbmStrikes >= PHP_HW_SPBM_STRIKE_LIMIT)
+    else if (PhpHwSpbmStatus != STATUS_RETRY && PhpHwSpbmStatus != STATUS_DEVICE_BUSY && ++PhpHwSpbmStrikes >= PHP_HW_SPBM_STRIKE_LIMIT)
     {
         PhTraceInfo("Hardware sensors: SPBM unavailable: 0x%lx", PhpHwSpbmStatus);
         PhpHwSpbmEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilySpbm].GaveUp = TRUE;
     }
 
     for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwSpbmTemperatures); i++)
