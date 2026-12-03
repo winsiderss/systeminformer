@@ -1010,7 +1010,8 @@ static PH_HW_FAN_DECODE PhpHwDecodeLenovoFan(
 }
 
 /**
- * Decodes a ThinkPad EC TMPn reading: signed degrees C; outside -127 to 127 the sensor is absent.
+ * Decodes a ThinkPad EC TMPn reading: tenths of a kelvin above 2000, otherwise signed degrees C; outside -127 to 127
+ * the sensor is absent.
  */
 _Success_(return == PhHwFanDecodeOk)
 static PH_HW_FAN_DECODE PhpHwDecodeThinkPadTemperature(
@@ -1026,6 +1027,12 @@ static PH_HW_FAN_DECODE PhpHwDecodeThinkPadTemperature(
         return PhHwFanDecodeMalformed;
 
     celsius = (LONG)(ULONG)value;
+
+    if (celsius > 2000)
+    {
+        *Celsius = (FLOAT)celsius / 10.0f - 273.15f;
+        return PhHwFanDecodeOk;
+    }
 
     // 00h is a slot the EC does not implement, 80h one without a sensor.
     if (!celsius || celsius > 127 || celsius < -127)
