@@ -200,8 +200,9 @@ static ULONG64 PhpHwCpuPolicy[12] = { 0 }; // Intel, processor 0 at the probe: P
 static ULONG PhpHwCpuTccOffset = ULONG_MAX; // Intel MSR_TEMPERATURE_TARGET 29:24; ULONG_MAX when unread
 static PULONG PhpHwCpuPp1Index = NULL; // per package, the integrated graphics power's named sensor; ULONG_MAX when not listed
 static ULONG PhpHwCpuPolicyValid = 0; // 1 << the index into PhpHwCpuPolicy
-static KPH_HW_OC_PLANE PhpHwCpuOc[MaxKphHwOcPlane]; // Intel, the overclocking mailbox at the probe
+static KPH_HW_OC_PLANE PhpHwCpuOc[MaxKphHwOcPlane]; // Intel, the overclocking mailbox at its last read
 static BOOLEAN PhpHwCpuOcValid = FALSE;
+static NTSTATUS PhpHwCpuOcStatus = STATUS_NOT_SUPPORTED; // its last read's
 static ULONG64 PhpHwCpuCppc[3] = { 0 }; // AMD, processor 0 at the probe: PhpHwRegCppcCapability1 to PhpHwRegCppcRequest
 static ULONG PhpHwCpuCppcValid = 0; // 1 << the index into PhpHwCpuCppc
 static PUCHAR PhpHwCpuCppcHighest = NULL; // AMD, per core: CPPC_CAP1 highest performance; 0 when unread
@@ -213,6 +214,8 @@ static PKPH_HW_CPU_IDENTITY PhpHwCpuPackageIdentity = NULL; // x86, per package:
 static PULONG PhpHwCpuArmMidr = NULL; // ARM64, per processor: the MIDR identify gave; 0 when not identified
 static PULONG64 PhpHwCpuArmDisabled = NULL; // ARM64, per processor: 1 << PHP_HW_REG of the registers out of its plan
 static PUCHAR PhpHwCpuArmStalls = NULL; // ARM64, per processor: updates its cycle counter stood still
+static PULONG64 PhpHwCpuArmGaveUp = NULL; // ARM64, per processor: 1 << PHP_HW_REG of the registers a stall gave up
+static PPH_HW_BACKOFF PhpHwCpuArmBackoff = NULL; // ARM64, per processor: the cycle counter's back-off
 static PULONG PhpHwCpuArmActivityIndex = NULL; // ARM64, per processor: its IPC and memory stall named sensors; ULONG_MAX when not listed
 static ULONG64 PhpHwCpuArmCounterHz = 0; // CNTFRQ_EL0
 static BOOLEAN PhpHwCpuVoltageSupported = FALSE;
@@ -754,7 +757,10 @@ static VOID PhpHwCpuProbeRead(
     }
 
     if (PhpHwCpuClass == PhpHwCpuIntel)
-        PhpHwCpuOcValid = NT_SUCCESS(KphHwOcMailboxRead(PhpHwCpuOc));
+    {
+        PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc);
+        PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
+    }
 
     for (ULONG k = 0; k < RTL_NUMBER_OF(PhpHwCpuCppc); k++)
     {
@@ -1007,6 +1013,8 @@ NTSTATUS NTAPI PhpHwCpuProbe(
         PhpHwCpuArmMidr = PhAllocateZero(sizeof(ULONG) * PhpHwProcessorCount);
         PhpHwCpuArmDisabled = PhAllocateZero(sizeof(ULONG64) * PhpHwProcessorCount);
         PhpHwCpuArmStalls = PhAllocateZero(sizeof(UCHAR) * PhpHwProcessorCount);
+        PhpHwCpuArmGaveUp = PhAllocateZero(sizeof(ULONG64) * PhpHwProcessorCount);
+        PhpHwCpuArmBackoff = PhAllocateZero(sizeof(PH_HW_BACKOFF) * PhpHwProcessorCount);
         PhpHwCpuArmActivityIndex = PhAllocate(sizeof(ULONG) * 2 * PhpHwProcessorCount);
         memset(PhpHwCpuArmActivityIndex, 0xFF, sizeof(ULONG) * 2 * PhpHwProcessorCount);
         PhpHwCpuArmMidr[0] = identity.Signature;
@@ -1428,7 +1436,7 @@ static VOID PhpHwCpuArmActivity(
 
 /**
  * Decodes the clocks of an ARM64 processor. A cycle counter that stands still for PHP_HW_CPU_ARM_STALL_LIMIT updates
- * leaves the processor's plan for the session.
+ * leaves the processor's plan until its back-off is due.
  *
  * \return The PH_HW_CAP_* bits of the processor.
  */
@@ -1472,9 +1480,15 @@ static ULONG PhpHwCpuDecodeArm64(
             PhTraceInfo("Hardware sensor register 0x%lx unavailable on processor %lu: the cycle counter stalled", PhpHwCpuRegisters[cyclesReg].Register, Index);
             PhpHwCpuArmStalls[Index] = 0;
             PhpHwCpuArmDisable(cyclesReg, Index);
+            PhpHwCpuArmGaveUp[Index] = 1ULL << cyclesReg;
 
             if (amu)
+            {
                 PhpHwCpuArmDisable(PhpHwRegArmConstantCycles, Index);
+                PhpHwCpuArmGaveUp[Index] |= 1ULL << PhpHwRegArmConstantCycles;
+            }
+
+            PhHwBackoffFail(&PhpHwCpuArmBackoff[Index], PHP_HW_BACKOFF_NOW());
         }
 
         return 0;
@@ -1484,6 +1498,8 @@ static ULONG PhpHwCpuDecodeArm64(
 
     if (status != PhArmClockValid)
         return 0;
+
+    PhHwBackoffReset(&PhpHwCpuArmBackoff[Index]);
 
     sensor->EffectiveMhz = effectiveMhz;
     valid |= PH_HW_CAP_EFFECTIVE_CLOCK;
@@ -2038,6 +2054,31 @@ NTSTATUS NTAPI PhpHwCpuPass(
     if (PhpHwCpuClass == PhpHwCpuNone)
         return STATUS_NOT_SUPPORTED;
 
+    if (PhpHwReportReads && PhpHwCpuOcStatus == STATUS_RETRY)
+    {
+        PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc);
+        PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
+    }
+
+    for (ULONG i = 0; PhpHwCpuArmGaveUp && i < PhpHwProcessorCount; i++)
+    {
+        if (!PhpHwCpuArmGaveUp[i] || !PhHwBackoffDue(&PhpHwCpuArmBackoff[i], PHP_HW_BACKOFF_NOW()))
+            continue;
+
+        for (ULONG reg = 0; reg < PhpHwRegMaximum; reg++)
+        {
+            if (PhpHwCpuArmGaveUp[i] & (1ULL << reg))
+                PhpHwCpuRegisters[reg].Disabled = FALSE;
+        }
+
+        PhpHwCpuArmDisabled[i] &= ~PhpHwCpuArmGaveUp[i];
+        PhpHwCpuArmGaveUp[i] = 0;
+
+        // The back-off was the wait; its delay is kept, so a stall that recurs
+        // waits twice as long.
+        PhpHwCpuArmBackoff[i].Due = 0;
+    }
+
     PhpHwCpuItemCount = 0;
 
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
@@ -2142,6 +2183,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuPolicyValid = 0;
     memset(PhpHwCpuOc, 0, sizeof(PhpHwCpuOc));
     PhpHwCpuOcValid = FALSE;
+    PhpHwCpuOcStatus = STATUS_NOT_SUPPORTED;
     memset(PhpHwCpuCppc, 0, sizeof(PhpHwCpuCppc));
     PhpHwCpuCppcValid = 0;
     PhpHwCpuTccOffset = ULONG_MAX;
@@ -2150,6 +2192,8 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuFree(&PhpHwCpuArmMidr);
     PhpHwCpuFree(&PhpHwCpuArmDisabled);
     PhpHwCpuFree(&PhpHwCpuArmStalls);
+    PhpHwCpuFree(&PhpHwCpuArmGaveUp);
+    PhpHwCpuFree(&PhpHwCpuArmBackoff);
     PhpHwCpuFree(&PhpHwCpuArmActivityIndex);
     PhpHwCpuArmCounterHz = 0;
     PhpHwCpuUnitSampleRatio = 0;
@@ -2277,7 +2321,7 @@ static CONST PCWSTR PhpHwCpuOcPlanesMedia[MaxKphHwOcPlane] = { L"core", L"GPU", 
 static CONST PCWSTR PhpHwCpuOcPlanesUnslice[MaxKphHwOcPlane] = { L"core", L"GPU", L"cache", L"GPU unslice", L"system agent" };
 
 /**
- * Appends the overclocking mailbox planes that answered the probe's read; a refused or failed plane is left out.
+ * Appends the overclocking mailbox planes that answered the last read; a refused or failed plane is left out.
  * Planes 3 and 4 are named by the processor's model.
  */
 static VOID PhpHwCpuAppendOc(
