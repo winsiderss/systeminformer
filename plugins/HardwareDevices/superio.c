@@ -133,6 +133,7 @@ typedef struct _MB_ITE_VARIANT
     UCHAR PwmCount;
     USHORT AbsentInputMask; // inputs the chip does not bond out
     UCHAR FirstFan;
+    USHORT DoubledInputMask; // inputs read at half their rail
 } MB_ITE_VARIANT, *PMB_ITE_VARIANT;
 typedef const MB_ITE_VARIANT* PCMB_ITE_VARIANT;
 
@@ -649,6 +650,7 @@ static CONST MB_ITE_VARIANT It8620 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNA
 static CONST MB_ITE_VARIANT It8622 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 5, 5 };
 static CONST MB_ITE_VARIANT It8625 = { 11000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_ALT_FAN6 | MB_ITE_BANK_SELECT, 3, 6, 6 };
 static CONST MB_ITE_VARIANT It8631 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_NEWER_PWM, 2, 2, 2 };
+static CONST MB_ITE_VARIANT It8638 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_NEWER_PWM, 2, 2, 2, 0, 0, 0x0040 };
 static CONST MB_ITE_VARIANT It8655 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_BANK_SELECT, 6, 3, 3 };
 static CONST MB_ITE_VARIANT It8665 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_ALT_FAN6 | MB_ITE_BANK_SELECT, 6, 6, 6 };
 static CONST MB_ITE_VARIANT It8686 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_TEMP_CONFIG | MB_ITE_BANK_SELECT, 6, 6, 5 };
@@ -774,7 +776,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_ITE, 0x8622, 0xffff, L"IT8622E", &It8622 },
     { MB_FAMILY_ITE, 0x8625, 0xffff, L"IT8625E", &It8625 },
     { MB_FAMILY_ITE, 0x8631, 0xffff, L"IT8631E", &It8631 },
-    { MB_FAMILY_ITE, 0x8638, 0xffff, L"IT8638E", &It8631 },
+    { MB_FAMILY_ITE, 0x8638, 0xffff, L"IT8638E", &It8638 },
     { MB_FAMILY_ITE, 0x8655, 0xffff, L"IT8655E", &It8655 },
     { MB_FAMILY_ITE, 0x8665, 0xffff, L"IT8665E", &It8665 },
     { MB_FAMILY_ITE, 0x8686, 0xffff, L"IT8686E", &It8686 },
@@ -6354,7 +6356,8 @@ static VOID SuperIoDecodeIte(
                 Context,
                 i,
                 value8 * variant->LsbMicrovolts / 1000000.0f,
-                (variant->Flags & MB_ITE_SCALED) && (i >= 8 || (i == 7 && (variant->Flags & MB_ITE_IN7_INTERNAL))),
+                ((variant->Flags & MB_ITE_SCALED) && (i >= 8 || (i == 7 && (variant->Flags & MB_ITE_IN7_INTERNAL)))) ||
+                    (variant->DoubledInputMask & (1u << i)),
                 IteInputLabels[i]
                 );
         }
