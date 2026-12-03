@@ -106,6 +106,7 @@ typedef struct _MB_W83627HF_VARIANT
     USHORT InputMask;
     UCHAR PwmCount;
     UCHAR Flags;
+    FLOAT StandbyFactor; // 5VSB at 550h
 } MB_W83627HF_VARIANT, *PMB_W83627HF_VARIANT;
 typedef const MB_W83627HF_VARIANT* PCMB_W83627HF_VARIANT;
 
@@ -530,8 +531,8 @@ static CONST PCWSTR W836TemperatureLabels[] =
 };
 
 // W83627HF, W83627THF and W83687THF: 16 mV inputs at 20h-26h, 550h and 551h; three fans.
-static CONST MB_W83627HF_VARIANT W83627hf = { 0x1ff, 2, 0 };
-static CONST MB_W83627HF_VARIANT W83627thf = { 0x19f, 3, MB_W83627HF_VRM_IN0 | MB_W83627HF_THF_PWM };
+static CONST MB_W83627HF_VARIANT W83627hf = { 0x1ff, 2, 0, 50.0f / 33.0f };
+static CONST MB_W83627HF_VARIANT W83627thf = { 0x19f, 3, MB_W83627HF_VRM_IN0 | MB_W83627HF_THF_PWM, 1.68f };
 
 static CONST USHORT W83627hfInputRegisters[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x550, 0x551 };
 static CONST PCWSTR W83627hfInputLabels[] =
@@ -6185,7 +6186,7 @@ static VOID SuperIoDecodeW83627hf(
         else if (i == W83627HF_5V_INPUT)
             raw = value8 * 0.016f * 1.68f;
         else if (i == W83627HF_5VSB_INPUT)
-            raw = value8 * 0.016f * (1.0f + 34.0f / 51.0f); // internal 34:51 divider
+            raw = value8 * 0.016f * variant->StandbyFactor;
         else
             raw = value8 * 0.016f;
 
