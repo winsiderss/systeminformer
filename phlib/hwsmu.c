@@ -241,7 +241,17 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240802[] =
     PHP_SMU_FIELD(125, SmuVoltage, RailVoltage, Vddg, L"VDDG"),
 };
 
-// Milan/Chagall 0x2d0008, Vermeer 0x2d0803 and 0x2d0903: fabric clocks and SoC rails only
+// Milan/Chagall 0x2d0008: fabric clocks and SoC rails only
+static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0008[] =
+{
+    PHP_SMU_FIELD(49, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(52, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
+    PHP_SMU_FIELD(54, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+    PHP_SMU_FIELD(140, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
+    PHP_SMU_FIELD(141, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
+};
+
+// Vermeer 0x2d0803 and 0x2d0903: fabric clocks and SoC rails only
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0803[] =
 {
     PHP_SMU_FIELD(44, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
@@ -609,7 +619,7 @@ static CONST PHP_HW_SMU_LAYOUT PhpHwSmuLayouts[] =
     { 0x240803, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 4, 459, 16, 147, 163, 179, 227, 243, 259, 291, PHP_HW_SMU_NONE },
     { 0x240902, PHP_SMU_FIELDS(PhpHwSmuFields240802), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x240903, PHP_SMU_FIELDS(PhpHwSmuFields240903), 51, TRUE, 2, 303, 8, 147, 155, 163, 187, 195, 203, 219, PHP_HW_SMU_NONE },
-    { 0x2d0008, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
+    { 0x2d0008, PHP_SMU_FIELDS(PhpHwSmuFields2d0008), 55, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x2d0803, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x2d0903, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x370000, PHP_SMU_FIELDS(PhpHwSmuFields370000), 303, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
