@@ -29,6 +29,7 @@ local PUT_BACK_ROUNDS = 2000
 local SETTLE_ROUNDS = 20
 local GLOBAL_LOCK_MS = 100
 local EVAL_MS = 100
+local STALE_MIN = 10000000
 
 -- Sensor kinds: temperature in degrees C (signed), voltage in mV, current in A,
 -- fan or flow in RPM.
@@ -1275,7 +1276,20 @@ local function with_locks(s, fn)
     ksi.trace('the isa lock was not taken: 0x%08x', failed)
     return failed
   end
-  if (ksi.hw.port_read(s.command, 1) & OBF) ~= 0 then
+  if (ksi.hw.port_read(s.command, 1) & OBF) == 0 then
+    s.waiting = nil
+  elseif held or (s.waiting and ksi.time() - s.waiting >= STALE_MIN) then
+    ksi.hw.port_read(s.data, 1)
+    s.waiting = nil
+    ksi.trace('a byte of another transaction taken')
+    if (ksi.hw.port_read(s.command, 1) & OBF) ~= 0 then
+      ksi.trace('the EC holds a byte of another transaction')
+      return nt.STATUS_DEVICE_BUSY
+    end
+  else
+    if not s.waiting then
+      s.waiting = ksi.time()
+    end
     ksi.trace('the EC holds a byte of another transaction')
     return nt.STATUS_DEVICE_BUSY
   end
