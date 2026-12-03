@@ -2721,7 +2721,7 @@ static CONST MB_BOARD_LABEL AsusTufGamingB850mPlusIiTemperatures[] =
 static CONST MB_BOARD_LABEL AsusTufGamingB850mPlusIiFans[] =
 {
     { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" },
-    { 4, L"CPU Optional Fan" }, { 5, L"AIO Pump" },
+    { 4, L"CPU Optional Fan" }, { 5, L"Chassis Fan #4" },
 };
 
 static CONST PH_STRINGREF AsusTufGamingX570PlusWifiProducts[] =
