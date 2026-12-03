@@ -2929,13 +2929,13 @@ static CONST MB_BOARD_VOLTAGE MsiB360mProVdhVoltages[] =
     { 7, L"+3V Standby", 34, 34, 0 },
     { 9, L"CPU Termination", 0, 1, 0 },
     { 10, L"CPU System Agent", 0, 1, 0 },
-    { 12, L"Northbridge/SoC", 0, 1, 0 },
+    { 12, L"PCH", 0, 1, 0 },
     { 13, L"DIMM", 1, 1, 0 },
 };
 
 static CONST MB_BOARD_LABEL MsiB360mProVdhTemperatures[] =
 {
-    { 1, L"Motherboard" }, { 2, L"Auxiliary" }, { 16, L"CPU" },
+    { 1, L"Motherboard" }, { 2, L"MOS" }, { 16, L"CPU" },
 };
 
 static CONST MB_BOARD_LABEL MsiB360mProVdhFans[] =
