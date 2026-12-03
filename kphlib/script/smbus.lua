@@ -474,6 +474,7 @@ local FLAG_NO_SEMAPHORE = 0x02
 local LEGACY_IO_END = 0x100
 local WAIT_MS = 35
 local IN_USE_WAIT_MS = 5
+local STALE_MIN = 10000000
 local PMBUS_MISSES_MAX = 3
 local PAGE = 0x1000
 
@@ -1283,6 +1284,21 @@ local function i801_block_bytes(s, hs)
   end
 end
 
+-- Kills the transfer running on the host and clears its status bits.
+local function i801_kill(s)
+  local k = host_in(s, HST_CNT)
+  s.killing = true
+  host_out(s, HST_CNT, (k & ~0x40) | 0x02)
+  ksi.sleep(1)
+  k = host_in(s, HST_CNT)
+  host_out(s, HST_CNT, k & ~0x42)
+  s.killing = false
+  k = host_in(s, HST_STS)
+  if k & 0x9e ~= 0 then
+    host_out(s, HST_STS, k & 0x9e)
+  end
+end
+
 local function i801_transact(s, hs, c, n, d)
   local sts = host_in(s, HST_STS)
   if sts & 0x01 ~= 0 then
@@ -1314,18 +1330,8 @@ local function i801_transact(s, hs, c, n, d)
     return done
   end)
   if not done then
-    local k = host_in(s, HST_CNT)
-    s.killing = true
-    host_out(s, HST_CNT, (k & ~0x40) | 0x02)
-    ksi.sleep(1)
-    k = host_in(s, HST_CNT)
-    host_out(s, HST_CNT, k & ~0x42)
-    s.killing = false
+    i801_kill(s)
     s.sent = nil
-    k = host_in(s, HST_STS)
-    if k & 0x9e ~= 0 then
-      host_out(s, HST_STS, k & 0x9e)
-    end
     ksi.trace('transaction to 0x%x timed out', hs)
     return nt.STATUS_IO_TIMEOUT
   end
@@ -1672,6 +1678,41 @@ local function packed(entries, output)
   return table.concat(records) .. table.concat(blocks)
 end
 
+-- The host status found at entry: nil to go on, or STATUS_RETRY. A block read
+-- left with a byte waiting is killed once seen unchanged a second apart.
+local function i801_abandoned(s, sts)
+  local k = s.kept
+  if sts & 0x81 ~= 0x81 then
+    if k then
+      k.abandoned = nil
+    end
+    if sts & 0x01 ~= 0 then
+      return nt.STATUS_RETRY
+    end
+    return nil
+  end
+  if not k then
+    return nt.STATUS_RETRY
+  end
+  local address = host_in(s, HST_ADD)
+  local count = host_in(s, HST_DAT0)
+  local a = k.abandoned
+  if not (a and a.address == address and a.count == count) then
+    k.abandoned = { time = ksi.time(), address = address, count = count }
+    return nt.STATUS_RETRY
+  end
+  if ksi.time() - a.time < STALE_MIN then
+    return nt.STATUS_RETRY
+  end
+  ksi.trace('a block read to 0x%x left with %d bytes is killed', address, count)
+  i801_kill(s)
+  k.abandoned = nil
+  if host_in(s, HST_STS) & 0x01 ~= 0 then
+    return nt.STATUS_RETRY
+  end
+  return nil
+end
+
 local function i801_read(s, entries, port)
   s.cmd, s.bar, s.hostc = i801_host(s)
   if not s.cmd then
@@ -1703,7 +1744,7 @@ local function i801_read(s, entries, port)
 
   local putback <close> = setmetatable({}, {
     __close = function()
-      if s.owned then
+      if s.owned or s.killing then
         settle(s, 0)
       end
       if s.owned or (s.claim and s.claim & 0x40 == 0) then
@@ -1718,17 +1759,19 @@ local function i801_read(s, entries, port)
     return s.claim & 0x40 == 0
   end)
   if s.claim & 0x40 ~= 0 then
-    if host_in(s, HST_STS) & 0x01 ~= 0 then
+    local refused = i801_abandoned(s, host_in(s, HST_STS))
+    if refused then
       ksi.trace('the host is in use')
-      return nt.STATUS_RETRY
+      return refused
     end
     ksi.trace('the host was left in use')
     s.owned = true
   else
     s.owned = true
-    if host_in(s, HST_STS) & 0x01 ~= 0 then
+    local refused = i801_abandoned(s, host_in(s, HST_STS))
+    if refused then
       ksi.trace('the host is busy')
-      return nt.STATUS_RETRY
+      return refused
     end
   end
 
