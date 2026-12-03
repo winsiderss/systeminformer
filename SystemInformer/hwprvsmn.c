@@ -22,7 +22,8 @@
 #define PHP_HW_SMN_AMD_VENDOR_ID 0x1022
 #define PHP_HW_SMN_HYGON_VENDOR_ID 0x1D94
 #define PHP_HW_SMN_HOST_BRIDGE_CLASS 0x0600
-#define PHP_HW_SMN_STRIKE_LIMIT 3 // failures of an item before it leaves the plan for the session
+#define PHP_HW_SMN_STRIKE_LIMIT 3 // failures in a row that give an item up
+#define PHP_HW_SMN_JUDGE_LIMIT 3 // undecoded answers in a row that give up
 #define PHP_HW_SMN_MEMORY_INTERVAL 5 // passes between reads of the memory controller's configuration
 #define PHP_HW_SMN_MAX_CHANNELS 12
 #define PHP_HW_SMN_TEMPERATURE 0 // item index of Tctl or ReportedTempCtrl; then each CCD
@@ -45,6 +46,8 @@ typedef struct _PHP_HW_SMN_ITEM
     ULONG Address; // 0 when not in the plan
     BOOLEAN Disabled;
     UCHAR Strikes;
+    UCHAR Undecoded; // answers in a row that did not decode, while not judged
+    PH_HW_BACKOFF Retry;
 } PHP_HW_SMN_ITEM, *PPHP_HW_SMN_ITEM;
 
 typedef struct _PHP_HW_SMN_PACKAGE
@@ -53,6 +56,7 @@ typedef struct _PHP_HW_SMN_PACKAGE
     BOOLEAN HasRoot;
     BOOLEAN ChannelSearch; // the memory channel is still to be found
     ULONG CcdUnjudged; // the CCD slots still to be judged, 1 << item
+    BOOLEAN MemoryUnjudged; // no configuration of the channel has decoded yet
     BOOLEAN TimingsPending; // the DDR5 timings are still to be read
     BOOLEAN MemoryValid; // MemoryClockMhz and MemoryDataRate hold the last decode
     BOOLEAN TimingsValid;
@@ -75,8 +79,10 @@ static FLOAT PhpHwSmnTctlOffset = 0.0f;
 static ULONG PhpHwSmnPasses = 0; // passes of the session
 
 /**
- * Applies the session failure policy to an item: a refused or misaligned address leaves the plan at once; contention
- * and the all-ones answer are no value, not a failure; anything else strikes.
+ * Applies the failure policy to an item: a refused or misaligned address leaves
+ * the plan at once; contention and the all-ones answer are no value, not a
+ * failure; anything else strikes, and the strike limit gives the item up until
+ * its back-off is due.
  *
  * \return TRUE when the value is usable.
  */
@@ -104,8 +110,9 @@ static BOOLEAN PhpHwSmnApplyStatus(
     default:
         if (++Item->Strikes >= PHP_HW_SMN_STRIKE_LIMIT)
         {
-            Item->Disabled = TRUE;
-            PhTraceInfo("Hardware sensor SMN 0x%08lx unavailable: 0x%lx", Item->Address, Status);
+            Item->Strikes = 0;
+            PhHwBackoffFail(&Item->Retry, PHP_HW_BACKOFF_NOW());
+            PhTraceInfo("Hardware sensor SMN 0x%08lx gave up: 0x%lx", Item->Address, Status);
         }
         break;
     }
@@ -141,6 +148,7 @@ static ULONG PhpHwSmnReadPackage(
     KPH_HW_VALUE32 values[PHP_HW_SMN_MAX_CALL];
     ULONG itemCount = 0;
     ULONG answered = 0;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
     NTSTATUS status;
 
     memset(Values, 0, sizeof(ULONG) * PHP_HW_SMN_ITEMS);
@@ -148,7 +156,9 @@ static ULONG PhpHwSmnReadPackage(
 
     for (ULONG i = 0; i < PHP_HW_SMN_ITEMS; i++)
     {
-        if (!(ItemMask & (1UL << i)) || !Package->Items[i].Address || Package->Items[i].Disabled)
+        PPHP_HW_SMN_ITEM item = &Package->Items[i];
+
+        if (!(ItemMask & (1UL << i)) || !item->Address || item->Disabled || !PhHwBackoffDue(&item->Retry, now))
             continue;
 
         addresses[itemCount] = Package->Items[i].Address;
@@ -245,6 +255,7 @@ static VOID PhpHwSmnTakeChannel(
         {
             Package->MemoryChannel = PH_AMD_SMN_UMC_BASE + (i << PH_AMD_SMN_UMC_CHANNEL_SHIFT);
             Package->Items[PHP_HW_SMN_MEMORY].Address = Package->MemoryChannel + PH_AMD_UMC_DRAM_CONFIGURATION;
+            Package->MemoryUnjudged = TRUE;
             Package->ChannelSearch = FALSE;
             Package->TimingsPending = PhAmdUmcIsDdr5Layout(&PhpHwSmnIdentity);
             return;
@@ -324,14 +335,15 @@ static VOID PhpHwSmnDecodeTimings(
 }
 
 /**
- * Reads a package's planned items, with the memory controller's turn when it is due: its configuration (and the DDR5
- * timings still pending), or the channel search while no channel is known. A CCD slot not judged yet whose first value
- * does not decode leaves the plan.
+ * Reads a package's planned items, with the memory controller's turn when it
+ * is due: its configuration (and the DDR5 timings still pending), or the
+ * channel search while no channel is known. A CCD slot or a configuration not
+ * judged yet that does not decode on PHP_HW_SMN_JUDGE_LIMIT answers in a row
+ * gives up.
  *
  * \param Package The package.
  * \param ItemMask The temperature items to read.
  * \param Memory The memory controller's turn.
- * \param Probe The probe's read: a configuration that does not decode leaves the plan.
  * \param Values Receives a value per item; see PhpHwSmnReadPackage.
  * \param Status Receives the status of the call.
  * \return The bits of the items that gave a value.
@@ -340,11 +352,12 @@ static ULONG PhpHwSmnReadWithMemory(
     _Inout_ PPHP_HW_SMN_PACKAGE Package,
     _In_ ULONG ItemMask,
     _In_ BOOLEAN Memory,
-    _In_ BOOLEAN Probe,
     _Out_writes_(PHP_HW_SMN_ITEMS) PULONG Values,
     _Out_ PNTSTATUS Status
     )
 {
+    PPHP_HW_SMN_ITEM memoryItem = &Package->Items[PHP_HW_SMN_MEMORY];
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
     ULONG extra[PHP_HW_SMN_MAX_EXTRA];
     KPH_HW_VALUE32 extraValues[PHP_HW_SMN_MAX_EXTRA];
     ULONG extraCount = 0;
@@ -360,7 +373,7 @@ static ULONG PhpHwSmnReadWithMemory(
         extraCount = PhpHwSmnSearchAddresses(extra);
         search = TRUE;
     }
-    else if (Memory && Package->Items[PHP_HW_SMN_MEMORY].Address && !Package->Items[PHP_HW_SMN_MEMORY].Disabled)
+    else if (Memory && memoryItem->Address && !memoryItem->Disabled && PhHwBackoffDue(&memoryItem->Retry, now))
     {
         ItemMask |= 1UL << PHP_HW_SMN_MEMORY;
 
@@ -378,13 +391,21 @@ static ULONG PhpHwSmnReadWithMemory(
 
     for (ULONG j = 0; j < PhpHwSmnCcdCount; j++)
     {
+        PPHP_HW_SMN_ITEM item = &Package->Items[1 + j];
+
         if (!(Package->CcdUnjudged & answered & (1UL << (1 + j))))
             continue;
 
-        Package->CcdUnjudged &= ~(1UL << (1 + j));
-
-        if (!PhAmdTccdToCelsius(Values[1 + j], &celsius))
-            Package->Items[1 + j].Disabled = TRUE;
+        if (PhAmdTccdToCelsius(Values[1 + j], &celsius))
+        {
+            Package->CcdUnjudged &= ~(1UL << (1 + j));
+            item->Undecoded = 0;
+        }
+        else if (++item->Undecoded >= PHP_HW_SMN_JUDGE_LIMIT)
+        {
+            item->Undecoded = 0;
+            PhHwBackoffFail(&item->Retry, now);
+        }
     }
 
     if (search)
@@ -394,6 +415,9 @@ static ULONG PhpHwSmnReadWithMemory(
     {
         if (PhAmdDramConfigurationToMhz(Values[PHP_HW_SMN_MEMORY], &PhpHwSmnIdentity, &mhz, &dataRate))
         {
+            Package->MemoryUnjudged = FALSE;
+            memoryItem->Undecoded = 0;
+            PhHwBackoffReset(&memoryItem->Retry);
             Package->MemoryClockMhz = mhz;
             Package->MemoryDataRate = dataRate;
             Package->MemoryValid = TRUE;
@@ -401,13 +425,14 @@ static ULONG PhpHwSmnReadWithMemory(
             if (timings)
                 PhpHwSmnDecodeTimings(Package, Values[PHP_HW_SMN_MEMORY], extraValues);
         }
-        else if (Probe)
+        else if (Package->MemoryUnjudged && ++memoryItem->Undecoded >= PHP_HW_SMN_JUDGE_LIMIT)
         {
-            Package->Items[PHP_HW_SMN_MEMORY].Disabled = TRUE;
+            memoryItem->Undecoded = 0;
+            PhHwBackoffFail(&memoryItem->Retry, now);
         }
     }
 
-    if (Package->Items[PHP_HW_SMN_MEMORY].Disabled)
+    if (memoryItem->Disabled || !PhHwBackoffDue(&memoryItem->Retry, now))
     {
         Package->MemoryValid = FALSE;
         Package->TimingsValid = FALSE;
@@ -553,10 +578,10 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             package->Items[PHP_HW_SMN_TEMPERATURE].Address = PH_AMD_D0F0XBC_REPORTED_TEMP_CTRL;
         }
 
-        PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), TRUE, TRUE, values, &status);
+        PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), TRUE, values, &status);
 
         if (package->Items[PHP_HW_SMN_MEMORY].Address)
-            PhpHwSmnReadWithMemory(package, 0, TRUE, TRUE, values, &status);
+            PhpHwSmnReadWithMemory(package, 0, TRUE, values, &status);
     }
 
     return STATUS_SUCCESS;
@@ -607,7 +632,7 @@ NTSTATUS NTAPI PhpHwSmnPass(
         if (!owned)
             continue;
 
-        got = PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), memory, FALSE, values, &status);
+        got = PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), memory, values, &status);
 
         if (status == STATUS_RETRY)
             retried = TRUE;
@@ -622,6 +647,7 @@ NTSTATUS NTAPI PhpHwSmnPass(
 
             if (decoded)
             {
+                PhHwBackoffReset(&package->Items[PHP_HW_SMN_TEMPERATURE].Retry);
                 sensor->Temperature = celsius - PhpHwSmnTctlOffset;
                 valid |= PH_HW_CAP_PACKAGE_TEMP;
             }
@@ -632,6 +658,7 @@ NTSTATUS NTAPI PhpHwSmnPass(
             if (!(got & (1UL << (1 + j))) || !PhAmdTccdToCelsius(values[1 + j], &celsius))
                 continue;
 
+            PhHwBackoffReset(&package->Items[1 + j].Retry);
             sensor->CcdTemperature[j] = celsius;
 
             if (!ccdValidMask || celsius > sensor->MaxCoreTemperature)
