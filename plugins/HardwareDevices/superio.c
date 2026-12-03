@@ -2142,16 +2142,16 @@ static CONST PH_STRINGREF AsusRogMaximusXiiZ490FormulaProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusRogMaximusXiiZ490FormulaVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 0.11f, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVSB", 34, 34, 0 },
     { 3, L"3VCC", 34, 34, 0 },
-    { 4, L"+12V", 11, 1, 0 },
+    { 4, L"+12V", 6, 1, 0 },
     { 5, L"IVR Atom L2 Cluster #1", 0, 1, 0 },
     { 7, L"3VSB", 34, 34, 0 },
     { 8, L"VBat", 34, 34, 0 },
     { 9, L"VTT", 1, 1, 0 },
-    { 11, L"IVR Atom L2 Cluster #0", 1, 1, 0 },
+    { 11, L"CPU VCCIO", 1, 1, 0 },
     { 12, L"PCH", 0, 1, 0 },
 };
 
@@ -2163,7 +2163,7 @@ static CONST MB_BOARD_LABEL AsusRogMaximusXiiZ490FormulaTemperatures[] =
 static CONST MB_BOARD_LABEL AsusRogMaximusXiiZ490FormulaFans[] =
 {
     { 0, L"Chassis Fan 1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan 2" }, { 3, L"Chassis Fan 3" },
-    { 4, L"Chassis Fan 4" }, { 5, L"Waterpump" }, { 6, L"AIO Pump" },
+    { 4, L"High Amp Fan" }, { 5, L"Waterpump" }, { 6, L"AIO Pump" },
 };
 
 static CONST PH_STRINGREF AsusRogMaximusXiFormulaProducts[] =
