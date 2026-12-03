@@ -874,7 +874,7 @@ NTSTATUS NTAPI PhpHwAlienwarePass(
 
     if (read)
         PhpHwAlienwareStrikes = 0;
-    else if (++PhpHwAlienwareStrikes >= 3)
+    else if (PhpHwAlienwareStatus != STATUS_RETRY && ++PhpHwAlienwareStrikes >= 3)
         PhpHwAlienwareEnded = TRUE;
 
     for (ULONG i = 0; i < PhpHwAlienwareCount; i++)

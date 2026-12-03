@@ -2001,7 +2001,8 @@ NTSTATUS KphHwEcSensors(
  *
  * \param Identity Receives the counts and the ids.
  * \return Successful or errant status; STATUS_NOT_SUPPORTED on a machine the
- * script does not list; STATUS_NOT_FOUND when no device lists the method.
+ * script does not list; STATUS_NOT_FOUND when no device lists the method;
+ * STATUS_RETRY when another tool holds the bus.
  */
 NTSTATUS KphHwAlienwareIdentify(
     _Out_ PKPH_HW_ALIENWARE_IDENTITY Identity
@@ -2015,6 +2016,9 @@ NTSTATUS KphHwAlienwareIdentify(
 
     memset(Identity, 0, sizeof(KPH_HW_ALIENWARE_IDENTITY));
 
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusEc, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
     status = KphpHwScriptCall(
         &KphpHwAlienwareScript,
         &routine,
@@ -2024,6 +2028,8 @@ NTSTATUS KphHwAlienwareIdentify(
         sizeof(output),
         &returnLength
         );
+
+    KphpHwReleaseBus(KphHwBusEc);
 
     if (!NT_SUCCESS(status))
         return status;
@@ -2053,7 +2059,8 @@ NTSTATUS KphHwAlienwareIdentify(
  * \param Sensors Each sensor's kind and id.
  * \param Count The number of sensors.
  * \param Values Receives a status and the value (degrees C or RPM) per sensor.
- * \return Successful or errant status.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds the
+ * bus.
  */
 NTSTATUS KphHwAlienwareRead(
     _In_reads_(Count) PCKPH_HW_ALIENWARE_SENSOR Sensors,
@@ -2069,6 +2076,9 @@ NTSTATUS KphHwAlienwareRead(
     if (Count == 0 || Count > RTL_NUMBER_OF(values))
         return STATUS_INVALID_PARAMETER;
 
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusEc, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
     status = KphpHwScriptCall(
         &KphpHwAlienwareScript,
         &routine,
@@ -2078,6 +2088,8 @@ NTSTATUS KphHwAlienwareRead(
         Count * sizeof(KPH_HW_VALUE32),
         &returnLength
         );
+
+    KphpHwReleaseBus(KphHwBusEc);
 
     if (!NT_SUCCESS(status))
         return status;
@@ -2752,7 +2764,8 @@ NTSTATUS KphHwDellRead(
  * \param Identity Receives the interface version, the sensor count and each
  * sensor's name and enums.
  * \return Successful or errant status; STATUS_NOT_SUPPORTED on a board the
- * script does not list or an interface version below 2.
+ * script does not list or an interface version below 2; STATUS_RETRY when
+ * another tool holds the bus.
  */
 NTSTATUS KphHwAsusWmiIdentify(
     _Out_ PKPH_HW_ASUSWMI_IDENTITY Identity
@@ -2767,6 +2780,9 @@ NTSTATUS KphHwAsusWmiIdentify(
 
     memset(&identity, 0, sizeof(KPH_HW_ASUSWMI_IDENTITY));
 
+    if (!NT_SUCCESS(status = KphpHwAcquireEc()))
+        return status;
+
     status = KphpHwScriptCall(
         &KphpHwAsusWmiScript,
         &routine,
@@ -2776,6 +2792,8 @@ NTSTATUS KphHwAsusWmiIdentify(
         sizeof(KPH_HW_ASUSWMI_IDENTITY),
         &returnLength
         );
+
+    KphpHwReleaseEc();
 
     if (!NT_SUCCESS(status))
         return status;
@@ -2800,7 +2818,8 @@ NTSTATUS KphHwAsusWmiIdentify(
  * sensor 0 first.
  * \param Count The number of sensors.
  * \param Values Receives a status and the raw value per sensor.
- * \return Successful or errant status.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds the
+ * bus.
  */
 NTSTATUS KphHwAsusWmiRead(
     _In_reads_(Count) PCUCHAR Sources,
@@ -2816,6 +2835,9 @@ NTSTATUS KphHwAsusWmiRead(
     if (Count == 0 || Count > KPH_HW_ASUSWMI_SENSORS)
         return STATUS_INVALID_PARAMETER;
 
+    if (!NT_SUCCESS(status = KphpHwAcquireEc()))
+        return status;
+
     status = KphpHwScriptCall(
         &KphpHwAsusWmiScript,
         &routine,
@@ -2825,6 +2847,8 @@ NTSTATUS KphHwAsusWmiRead(
         Count * sizeof(KPH_HW_VALUE32),
         &returnLength
         );
+
+    KphpHwReleaseEc();
 
     if (!NT_SUCCESS(status))
         return status;
