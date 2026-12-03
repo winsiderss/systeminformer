@@ -47,7 +47,7 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_INTEL_MSR_VR_CURRENT_CONFIG 0x601 // PL4 [12:0] in RAPL power units on PhIntelHasPl4 models
 #define PH_INTEL_MSR_CORE_PERF_LIMIT_REASONS 0x64F // SKL and later; status bits, log = bit + 16
 #define PH_INTEL_MSR_PLATFORM_POWER_LIMIT 0x65C // PSYS PL1/PL2, the MSR_PKG_POWER_LIMIT layout
-#define PH_INTEL_MSR_HSW_CORE_PERF_LIMIT_REASONS 0x690 // Haswell and Broadwell client
+#define PH_INTEL_MSR_HSW_CORE_PERF_LIMIT_REASONS 0x690 // Haswell, Broadwell, Xeon Phi
 
 // AMD MSR
 #define PH_AMD_MSR_MPERF_READONLY 0xC00000E7
