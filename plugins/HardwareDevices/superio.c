@@ -989,7 +989,7 @@ static CONST MB_BOARD_LABEL AsusPrimeB650PlusTemperatures[] =
 static CONST MB_BOARD_LABEL AsusPrimeB650PlusFans[] =
 {
     { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" },
-    { 4, L"CPU Optional Fan" }, { 5, L"AIO Pump" },
+    { 4, L"CPU Optional Fan" }, { 5, L"Chassis Fan #4" },
 };
 
 static CONST MB_BOARD_LABEL AsusPrimeB650PlusControls[] =
