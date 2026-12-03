@@ -3590,8 +3590,8 @@ static CONST MB_BOARD_LABEL AsusPrimeX370ProTemperatures[] =
 
 static CONST MB_BOARD_LABEL AsusPrimeX370ProFans[] =
 {
-    { 0, L"CPU Fan" }, { 1, L"Chassis Fan #1" }, { 2, L"Chassis Fan #2" }, { 3, L"AIO Pump" },
-    { 4, L"CPU Optional Fan" }, { 5, L"Water Pump" },
+    { 0, L"CPU Fan" }, { 1, L"Chassis Fan #1" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" },
+    { 4, L"AIO Pump" }, { 5, L"Water Pump" },
 };
 
 static CONST PH_STRINGREF AsusRogStrixB450FGamingProducts[] =
