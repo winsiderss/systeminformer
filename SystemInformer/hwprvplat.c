@@ -167,7 +167,8 @@ NTSTATUS NTAPI PhpHwPlatformProbe(
 
         if (PhpHwPlatformRead(&PhpHwPlatformPwrm, KPH_HW_PLATFORM_PWRM, items, 3, values))
         {
-            if (!PhpHwPlatformDecodePwrmTemperature((ULONG)values[0].Value, &celsius))
+            // TSRV clear is a reading in progress: the window stays planned.
+            if ((values[0].Value & 0x200) && !PhpHwPlatformDecodePwrmTemperature((ULONG)values[0].Value, &celsius))
                 PhpHwPlatformPwrm.Planned = FALSE;
 
             PhpHwPlatformPwrmMinMax[0] = NT_SUCCESS(values[1].Status) ? (ULONG)values[1].Value : ULONG_MAX;
