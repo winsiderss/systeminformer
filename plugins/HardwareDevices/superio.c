@@ -3132,7 +3132,7 @@ static CONST MB_BOARD_LABEL GigabyteEp45Ds3rTemperatures[] =
 
 static CONST MB_BOARD_LABEL GigabyteEp45Ds3rFans[] =
 {
-    { 0, L"CPU Fan" }, { 1, L"System Fan #2" }, { 2, L"Power Fan" }, { 3, L"System Fan #1" },
+    { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"Power Fan" },
 };
 
 static CONST PH_STRINGREF GigabyteEx58ExtremeProducts[] =
