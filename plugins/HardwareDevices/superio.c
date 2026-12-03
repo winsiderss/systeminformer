@@ -2275,7 +2275,7 @@ static CONST PH_STRINGREF AsusRogMaximusZ690HeroProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusRogMaximusZ690HeroVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 0.11f, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVSB", 34, 34, 0 },
     { 3, L"3VCC", 34, 34, 0 },
