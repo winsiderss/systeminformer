@@ -2026,6 +2026,15 @@ function metrics(input)
     return st
   end
   local version = results[1]
+  st, completed, results = row_command(s, t.version)
+  if not nt.NT_SUCCESS(st) then
+    ksi.trace('the table version was not read again: 0x%x', st)
+    return st
+  end
+  if results[1] ~= version then
+    ksi.trace('table version 0x%x then 0x%x', version, results[1])
+    return nt.STATUS_RETRY
+  end
   local size = t.versions[version]
   if not size then
     ksi.trace('table version 0x%x is not supported', version)
