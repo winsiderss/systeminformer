@@ -2175,21 +2175,21 @@ static CONST PH_STRINGREF AsusRogMaximusXiFormulaProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusRogMaximusXiFormulaVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 0.11f, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVSB", 34, 34, 0 },
     { 3, L"+3.3V", 34, 34, 0 },
-    { 4, L"+12V", 11, 1, 0 },
+    { 4, L"+12V", 6, 1, 0 },
     { 5, L"VIN8", 0, 1, 0 },
-    { 6, L"CPU Graphics", 0, 1, 0 },
+    { 6, L"CPU Graphics", 0.11f, 1, 0 },
     { 7, L"+3V Standby", 34, 34, 0 },
     { 8, L"CMOS Battery", 34, 34, 0 },
     { 9, L"CPU Termination", 1, 1, 0 },
-    { 10, L"DIMM", 1, 1, 0 },
+    { 10, L"DIMM", 1.24f, 1, 0 },
     { 11, L"CPU VCCIO", 1, 1, 0 },
     { 12, L"PCH Core", 0, 1, 0 },
-    { 13, L"Phase Locked Loop", 0, 1, 0 },
-    { 14, L"CPU System Agent", 0, 1, 0 },
+    { 13, L"Phase Locked Loop", 1, 1, 0 },
+    { 14, L"CPU System Agent", 1, 1, 0 },
 };
 
 static CONST MB_BOARD_LABEL AsusRogMaximusXiFormulaTemperatures[] =
