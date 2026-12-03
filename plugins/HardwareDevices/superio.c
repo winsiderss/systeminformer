@@ -5960,7 +5960,8 @@ static VOID SuperIoDecodeNct610x(
         if (!SuperIoRead16(registers, (USHORT)(NCT610X_REG_FAN_RPM + i * 2), &value16))
             continue;
 
-        if (value16 > NCT610X_FAN_MINIMUM_RPM)
+        // 4CB8h and FFFFh are not a speed.
+        if (value16 > NCT610X_FAN_MINIMUM_RPM && value16 != 0x4cb8 && value16 != 0xffff)
             SuperIoAddFan(Context, i, (FLOAT)value16, FALSE);
         else
             SuperIoAddFan(Context, i, 0, FALSE);
