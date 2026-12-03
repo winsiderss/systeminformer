@@ -2957,8 +2957,8 @@ static CONST MB_BOARD_VOLTAGE MsiB450aProVoltages[] =
     { 3, L"+3.3V", 34, 34, 0 },
     { 4, L"+12V", 11, 1, 0 },
     { 7, L"+3V Standby", 34, 34, 0 },
-    { 9, L"CPU Termination", 0, 1, 0 },
-    { 10, L"CPU System Agent", 0, 1, 0 },
+    { 9, L"CPU +1.8V", 0, 1, 0 },
+    { 10, L"CPU VDDP", 0, 1, 0 },
     { 12, L"Northbridge/SoC", 0, 1, 0 },
     { 13, L"DIMM", 1, 1, 0 },
 };
