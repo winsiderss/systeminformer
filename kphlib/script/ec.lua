@@ -39,8 +39,10 @@ local CURRENT = 3
 local FAN = 4
 local POWER = 5
 
--- A sensor's form: little-endian bytes, and a value of 2^-n of the unit.
+-- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
+-- temperature read unsigned, none at 125 and above.
 local LITTLE = 0x10
+local UNSIGNED = 0x20
 local EIGHTHS = 0x03
 
 local BOARD_MANUFACTURER = 'ASUSTeK COMPUTER INC.'
@@ -1350,11 +1352,11 @@ msi_row = function()
     return ANY_BOARD
   end
   local row = {
-    sensors = { { TEMPERATURE, 1, 0, MSI_CPU, 'CPU' } },
+    sensors = { { TEMPERATURE, 1, 0, MSI_CPU, 'CPU', UNSIGNED } },
     allow = { { 0, MSI_CPU, MSI_CPU } },
   }
   if gpu then
-    row.sensors[2] = { TEMPERATURE, 1, 0, MSI_GPU, 'GPU' }
+    row.sensors[2] = { TEMPERATURE, 1, 0, MSI_GPU, 'GPU', UNSIGNED }
     row.allow[2] = { 0, MSI_GPU, MSI_GPU }
   end
   return row
