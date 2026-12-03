@@ -131,6 +131,8 @@ typedef struct _MB_ITE_VARIANT
     UCHAR TemperatureCount;
     UCHAR FanCount;
     UCHAR PwmCount;
+    USHORT AbsentInputMask; // inputs the chip does not bond out
+    UCHAR FirstFan;
 } MB_ITE_VARIANT, *PMB_ITE_VARIANT;
 typedef const MB_ITE_VARIANT* PCMB_ITE_VARIANT;
 
@@ -641,7 +643,8 @@ static CONST MB_ITE_VARIANT It8771 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNA
 static CONST MB_ITE_VARIANT It8732 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_NEWER_PWM, 3, 4, 4 };
 static CONST MB_ITE_VARIANT It8792 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_NEWER_PWM, 3, 3, 3 };
 static CONST MB_ITE_VARIANT It8603 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 3, 3, 3 };
-static CONST MB_ITE_VARIANT It8613 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 5, 5 };
+static CONST MB_ITE_VARIANT It8603e = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 3, 3, 3, 0x0060 };
+static CONST MB_ITE_VARIANT It8613 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 5, 5, 0x0048, 1 };
 static CONST MB_ITE_VARIANT It8620 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_NEWER_PWM | MB_ITE_TEMP_CONFIG, 6, 6, 6 };
 static CONST MB_ITE_VARIANT It8622 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 5, 5 };
 static CONST MB_ITE_VARIANT It8625 = { 11000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_ALT_FAN6 | MB_ITE_BANK_SELECT, 3, 6, 6 };
@@ -761,7 +764,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_ITE, 0x8738, 0xffff, L"IT8738E", &It8738 },
     { MB_FAMILY_ITE, 0x8733, 0xffff, L"IT8792E", &It8792 },
     { MB_FAMILY_ITE, 0x8695, 0xffff, L"IT87952E", &It8792 },
-    { MB_FAMILY_ITE, 0x8603, 0xffff, L"IT8603E", &It8603 },
+    { MB_FAMILY_ITE, 0x8603, 0xffff, L"IT8603E", &It8603e },
     { MB_FAMILY_ITE, 0x8623, 0xffff, L"IT8623E", &It8603 },
     { MB_FAMILY_ITE, 0x8606, 0xffff, L"IT8606E", &It8603 },
     { MB_FAMILY_ITE, 0x8607, 0xffff, L"IT8607E", &It8603 },
@@ -6342,6 +6345,8 @@ static VOID SuperIoDecodeIte(
     {
         for (ULONG i = 0; i < ((variant->Flags & MB_ITE_AVCC3) ? 10ul : 9ul); i++)
         {
+            if (variant->AbsentInputMask & (1u << i))
+                continue;
             if (!SuperIoRead8(registers, IteInputRegisters[i], &value8))
                 continue;
 
@@ -6379,7 +6384,7 @@ static VOID SuperIoDecodeIte(
     SuperIoRead8(registers, ITE_REG_FAN_16BIT, &fan16);
     SuperIoRead8(registers, ITE_REG_FAN_DIVISOR, &divisors);
 
-    for (ULONG i = 0; i < variant->FanCount; i++)
+    for (ULONG i = variant->FirstFan; i < variant->FanCount; i++)
     {
         BOOLEAN present;
         BOOLEAN wide;
