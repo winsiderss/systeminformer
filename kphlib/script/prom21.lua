@@ -17,8 +17,15 @@
 local nt = require('nt')
 
 local VENDOR = 0x1022
-local DEVICES =
-  { [0x43f7] = true, [0x43f9] = true, [0x43fa] = true, [0x43fc] = true, [0x43fd] = true }
+local DEVICES = {
+  [0x43f7] = true,
+  [0x43f8] = true,
+  [0x43f9] = true,
+  [0x43fa] = true,
+  [0x43fb] = true,
+  [0x43fc] = true,
+  [0x43fd] = true,
+}
 local INDEX = 0x3000
 local DATA = 0x3008
 local SELECTOR = 0x0001e520
