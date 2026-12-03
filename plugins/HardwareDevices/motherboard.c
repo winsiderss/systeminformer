@@ -563,7 +563,8 @@ static VOID NTAPI MotherboardSensorSourceCallback(
         {
             memset(&report, 0, sizeof(PH_HW_SENSOR_REPORT));
             report.Size = sizeof(PH_HW_SENSOR_REPORT);
-            report.Flags = PH_HW_SENSOR_REPORT_HISTORY;
+            if (slot->Sensors[j].Type != PhHwSensorTypeState)
+                report.Flags = PH_HW_SENSOR_REPORT_HISTORY;
             report.ComponentId = slot->Slot;
             report.Type = slot->Sensors[j].Type;
             report.ComponentName = slot->ComponentName;
