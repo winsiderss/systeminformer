@@ -146,6 +146,7 @@ typedef struct _MB_FINTEK_VARIANT
     BOOLEAN Temperature16;
     USHORT ScaledInputs; // 0: FINTEK_SCALED_INPUTS
     const PCWSTR* InputLabels; // NULL: FintekInputLabels
+    USHORT TripledInputs; // inputs read at a third of their rail
 } MB_FINTEK_VARIANT, *PMB_FINTEK_VARIANT;
 typedef const MB_FINTEK_VARIANT* PCMB_FINTEK_VARIANT;
 
@@ -680,6 +681,7 @@ static CONST PCWSTR IteInputLabels[] =
 static CONST PCWSTR FintekThreeInputLabels[] = { L"3VCC", L"3VSB", L"VBAT" };
 // 25h and 26h are the 3 V standby and battery rails, halved inside.
 static CONST PCWSTR F81865fInputLabels[] = { L"VCC3V", L"VIN1", L"VIN2", L"VIN3", L"VIN4", L"VSB3V", L"VBAT" };
+static CONST PCWSTR F81866aInputLabels[] = { L"VCC3V", L"VIN1", L"VIN2", L"VIN3", L"VIN4", L"VSB3V", L"VBAT", L"5VSB" };
 
 static CONST MB_FINTEK_VARIANT F71808e = { 0x1bf, 1, 2, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F71808a = { 0x18f, 1, 2, 2, FALSE };
@@ -690,7 +692,7 @@ static CONST MB_FINTEK_VARIANT F71882fg = { 0x1ff, 1, 3, 4, FALSE };
 static CONST MB_FINTEK_VARIANT F8000 = { 0x007, 0, 3, 3, FALSE, 0x007, FintekThreeInputLabels };
 static CONST MB_FINTEK_VARIANT F81768d = { 0x7ff, 1, 3, 3, FALSE };
 static CONST MB_FINTEK_VARIANT F81865f = { 0x07f, 1, 2, 2, FALSE, 0x061, F81865fInputLabels };
-static CONST MB_FINTEK_VARIANT F81866a = { 0x0ff, 0, 3, 3, FALSE };
+static CONST MB_FINTEK_VARIANT F81866a = { 0x0ff, 0, 3, 3, FALSE, 0x061, F81866aInputLabels, 0x080 };
 
 #define FINTEK_REG_START 0x01
 #define FINTEK_REG_IN(n) (0x20 + (n))
@@ -6495,7 +6497,10 @@ static VOID SuperIoDecodeFintek(
         if (!(variant->InputMask & (1u << i)) || !SuperIoRead8(registers, FINTEK_REG_IN(i), &value8))
             continue;
 
-        SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(scaled & (1u << i)), labels[i]);
+        if (variant->TripledInputs & (1u << i))
+            SuperIoAddVoltage(Context, i, value8 * 0.008f * 3, FALSE, labels[i]);
+        else
+            SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(scaled & (1u << i)), labels[i]);
     }
 
     for (USHORT i = 0; (start & 0x01) && i < variant->TemperatureCount; i++)
