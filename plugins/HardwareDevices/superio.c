@@ -2827,7 +2827,7 @@ static CONST PH_STRINGREF AsrockB850mSteelLegendWifiProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsrockB850mSteelLegendWifiVoltages[] =
 {
-    { 0, L"Vcore", 10, 10, 0 },
+    { 0, L"Vcore", 0, 1, 0 },
     { 2, L"AVCC", 34, 34, 0 },
     { 3, L"+3.3V", 34, 34, 0 },
     { 7, L"+3V Standby", 34, 34, 0 },
