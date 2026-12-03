@@ -36,6 +36,7 @@ static CONST PHP_HW_GROUP_INFO PhpHwGroupInfo[PhHwGroupMaximum] =
     { L"Controls", FALSE },
     { L"Throttling", FALSE },
     { L"Activity", TRUE },
+    { L"Noise", FALSE },
 };
 
 // Ordered as displayed within a group.
@@ -195,6 +196,7 @@ static CONST struct
     { PhHwGroupFans, PhHwUnitFan },
     { PhHwGroupControls, PhHwUnitPercent },
     { PhHwGroupBandwidth, PhHwUnitBandwidth },
+    { PhHwGroupNoise, PhHwUnitSoundLevel },
 };
 
 // The display kind of each PH_HW_NAMED_SENSOR_KIND.
@@ -782,6 +784,10 @@ PPH_STRING PhHwFormatSensorValue(
     case PhHwUnitRatio:
         PhInitFormatF(&format[0], Value, 2);
         PhInitFormatS(&format[1], L"");
+        break;
+    case PhHwUnitSoundLevel:
+        PhInitFormatF(&format[0], Value, 1);
+        PhInitFormatS(&format[1], L" dB");
         break;
     default:
         return NULL;
