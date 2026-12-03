@@ -3559,7 +3559,7 @@ static CONST MB_BOARD_VOLTAGE EcsA890gxmAVoltages[] =
 
 static CONST MB_BOARD_LABEL EcsA890gxmATemperatures[] =
 {
-    { 0, L"CPU" }, { 1, L"System" }, { 2, L"Northbridge" },
+    { 0, L"System" }, { 1, L"CPU" }, { 2, L"Northbridge" },
 };
 
 static CONST MB_BOARD_LABEL EcsA890gxmAFans[] =
