@@ -3270,7 +3270,7 @@ static CONST MB_BOARD_VOLTAGE DfiLpBiP45T2rsEliteVoltages[] =
 
 static CONST MB_BOARD_LABEL DfiLpBiP45T2rsEliteTemperatures[] =
 {
-    { 0, L"CPU" }, { 1, L"System" }, { 2, L"Chipset" },
+    { 0, L"CPU" }, { 1, L"VRM" }, { 2, L"Chipset" },
 };
 
 static CONST PH_STRINGREF DfiLpDkP55T3eh9Products[] =
