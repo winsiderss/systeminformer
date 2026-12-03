@@ -34,6 +34,7 @@
 #define PHP_HW_MMIO_MC_COUNTER_MASK 0xFFFFFFFFFFFFULL
 #define PHP_HW_MMIO_RAPL_LIMITED_ID 1 // named residency sensor id of PACKAGE_RAPL_PERF_STATUS; LPIT S0ix is 0
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
+#define PHP_HW_MMIO_LIMIT_FIRST_ID 3 // named limit sensor ids of PL1 and PL2; cpu has 0 to 2
 #define PHP_HW_MMIO_IMC_COUNT_BYTES 64 // bytes per IMC data read/write count
 #define PHP_HW_MMIO_IMC_BYTES_PER_TRANSFER_BOUND 32 // twice the 16 bytes per transfer of two 64-bit client channels
 #define PHP_HW_MMIO_IMC_DATA_RATE_BOUND 12000.0f // MT/s when the data rate is unknown
@@ -187,8 +188,7 @@ static ULONG PhpHwMmioOwned = 0; // the capabilities the active registers own
 static BOOLEAN PhpHwMmioOwnedStale = TRUE; // a register or window was disabled since PhpHwMmioOwned
 static BOOLEAN PhpHwMmioChipset = FALSE; // the PCH thermal function gave the chipset temperature
 static FLOAT PhpHwMmioUnitWatts = 0.0f; // watts a power limit increment
-static FLOAT PhpHwMmioLimit1 = 0.0f; // watts, 0 when unavailable or disabled
-static FLOAT PhpHwMmioLimit2 = 0.0f;
+static ULONG PhpHwMmioLimitIndex[2] = { ULONG_MAX, ULONG_MAX }; // the named PL1 and PL2 sensors
 static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency sensor
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
 static ULONG PhpHwMmioSmbiosDataRate = 0; // the SMBIOS configured speed, MT/s; 0 when unknown
@@ -1320,6 +1320,11 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         PhpHwMmioDisable(PhpHwMmioPowerLimit2);
     }
 
+    if (PhpHwMmioDecodePowerLimit(PhpHwMmioPowerLimit1) > 0.0f)
+        PhpHwMmioLimitIndex[0] = PhpHwAddNamedSensor(PhHwNamedSensorPowerLimit, 0, PHP_HW_MMIO_LIMIT_FIRST_ID, L"PL1 (dynamic)");
+    if (PhpHwMmioDecodePowerLimit(PhpHwMmioPowerLimit2) > 0.0f)
+        PhpHwMmioLimitIndex[1] = PhpHwAddNamedSensor(PhHwNamedSensorPowerLimit, 0, PHP_HW_MMIO_LIMIT_FIRST_ID + 1, L"PL2 (dynamic)");
+
     if (PhpHwMmioActive(PhpHwMmioRaplPerfStatus))
         PhpHwMmioRaplLimitedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPlatformResidency, 0, PHP_HW_MMIO_RAPL_LIMITED_ID, L"Power limited (RAPL)");
 
@@ -1545,9 +1550,16 @@ NTSTATUS NTAPI PhpHwMmioPass(
         PhpHwMmioChipset = FALSE;
     }
 
-    // cpu publishes the active limits, the lower of these and the MSR's.
-    PhpHwMmioLimit1 = PhpHwMmioDecodePowerLimit(PhpHwMmioPowerLimit1);
-    PhpHwMmioLimit2 = PhpHwMmioDecodePowerLimit(PhpHwMmioPowerLimit2);
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioLimitIndex); i++)
+    {
+        FLOAT limit;
+
+        if (PhpHwMmioLimitIndex[i] == ULONG_MAX)
+            continue;
+
+        limit = PhpHwMmioDecodePowerLimit(PhpHwMmioPowerLimit1 + i);
+        PhpHwSetNamedSensor(PhpHwMmioLimitIndex[i], limit > 0.0f, limit);
+    }
 
     if (PhpHwMmioRaplLimitedIndex != ULONG_MAX)
     {
@@ -1559,7 +1571,9 @@ NTSTATUS NTAPI PhpHwMmioPass(
     PhpHwFamilies[PhpHwFamilyMmio].Capabilities =
         (PhpHwMmioActive(PhpHwMmioPchTemp) ? PH_HW_CAP_CHIPSET_TEMP : 0) |
         ((PhpHwMmioRaplLimitedIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioRaplPerfStatus)) ? PH_HW_CAP_RESIDENCY : 0) |
-        ((PhpHwMmioGtIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioGtPerfStatusRegister())) ? PH_HW_CAP_UNCORE_CLOCK : 0);
+        ((PhpHwMmioGtIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioGtPerfStatusRegister())) ? PH_HW_CAP_UNCORE_CLOCK : 0) |
+        (((PhpHwMmioLimitIndex[0] != ULONG_MAX && PhpHwMmioActive(PhpHwMmioPowerLimit1)) ||
+          (PhpHwMmioLimitIndex[1] != ULONG_MAX && PhpHwMmioActive(PhpHwMmioPowerLimit2))) ? PH_HW_CAP_PLATFORM_LIMITS : 0);
 
     // Only the bits this collector owns are replaced.
     WriteULongRelease(&sensor->Valid, (ReadULongAcquire(&sensor->Valid) & ~owned) | (valid & owned));
@@ -1575,24 +1589,6 @@ BOOLEAN PhpHwMmioChipsetPlanned(
     )
 {
     return PhpHwMmioWindows && PhpHwMmioActive(PhpHwMmioPchTemp);
-}
-
-/**
- * Retrieves an MMIO power limit of a package for cpu, which publishes the lower of it and the MSR's.
- *
- * \param Package The package.
- * \param Second PL2 instead of PL1.
- * \return The limit in watts, or 0 when there is none.
- */
-FLOAT PhpHwMmioPowerLimit(
-    _In_ ULONG Package,
-    _In_ BOOLEAN Second
-    )
-{
-    if (Package != 0)
-        return 0.0f;
-
-    return Second ? PhpHwMmioLimit2 : PhpHwMmioLimit1;
 }
 
 /**
@@ -1622,8 +1618,8 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioOwnedStale = TRUE;
     PhpHwMmioChipset = FALSE;
     PhpHwMmioUnitWatts = 0.0f;
-    PhpHwMmioLimit1 = 0.0f;
-    PhpHwMmioLimit2 = 0.0f;
+    PhpHwMmioLimitIndex[0] = ULONG_MAX;
+    PhpHwMmioLimitIndex[1] = ULONG_MAX;
     PhpHwMmioRaplLimitedIndex = ULONG_MAX;
     PhpHwMmioGtIndex = ULONG_MAX;
     PhpHwMmioSmbiosDataRate = 0;

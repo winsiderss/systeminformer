@@ -184,11 +184,6 @@ VOID NTAPI PhpHwMmioDiagnostics(
     _Inout_ PPH_STRING_BUILDER Builder
     );
 
-FLOAT PhpHwMmioPowerLimit(
-    _In_ ULONG Package,
-    _In_ BOOLEAN Second
-    );
-
 BOOLEAN PhpHwMmioChipsetPlanned(
     VOID
     );
