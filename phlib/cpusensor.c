@@ -493,13 +493,14 @@ ULONG NTAPI PhIntelFixedTjMax(
  * Selects the core performance limit reasons MSR of a processor.
  *
  * \param Identity The processor identity.
- * \return MSR_CORE_PERF_LIMIT_REASONS (690h on Haswell and Broadwell client, 64Fh on Skylake and later), or 0.
+ * \return MSR_CORE_PERF_LIMIT_REASONS (690h on Haswell, Broadwell and Xeon Phi, 64Fh on Skylake and later), or 0.
  */
 ULONG NTAPI PhIntelLimitReasonsMsr(
     _In_ PCPH_CPU_IDENTITY Identity
     )
 {
-    static const UCHAR models690[] = { 0x3C, 0x3D, 0x45, 0x46, 0x47 }; // Haswell, Broadwell client
+    // Haswell, Broadwell, their servers, Xeon Phi
+    static const UCHAR models690[] = { 0x3C, 0x3D, 0x45, 0x46, 0x47, 0x3F, 0x4F, 0x56, 0x57, 0x85 };
 
     if (!PhCpuIdentityIsIntel(Identity))
         return 0;
