@@ -1283,6 +1283,13 @@ NTSTATUS KphHwSmbusIdentify(
     if (!NT_SUCCESS(status = KphpHwAcquireSmbus(FALSE, &isa)))
         return status;
 
+    // Identify may switch the host on through its configuration space.
+    if (!isa && !NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusPci, KPH_HW_BUS_TIMEOUT)))
+    {
+        KphpHwReleaseSmbus(FALSE, isa);
+        return status;
+    }
+
     status = KphpHwScriptCall(
         &KphpHwSmbusScript,
         &routine,
@@ -1292,6 +1299,9 @@ NTSTATUS KphHwSmbusIdentify(
         sizeof(host),
         &returnLength
         );
+
+    if (!isa)
+        KphpHwReleaseBus(KphHwBusPci);
 
     KphpHwReleaseSmbus(FALSE, isa);
 
