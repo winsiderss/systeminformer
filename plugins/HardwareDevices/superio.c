@@ -2647,7 +2647,7 @@ static CONST PH_STRINGREF AsusTufGamingB550mPlusWifiProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusTufGamingB550mPlusWifiVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 1, 1, 0 },
     { 2, L"AVCC", 34, 34, 0 },
     { 3, L"+3.3V", 34, 34, 0 },
     { 7, L"+3V Standby", 34, 34, 0 },
