@@ -1179,7 +1179,7 @@ static CONST MB_BOARD_LABEL GigabyteZ790GamingXTemperatures[] =
 static CONST MB_BOARD_LABEL GigabyteZ790GamingXFans[] =
 {
     { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"System Fan #3" },
-    { 4, L"System Fan #4 / Pump" }, { 5, L"CPU Optional Fan" },
+    { 4, L"CPU Optional Fan" }, { 5, L"System Fan #4 / Pump" },
 };
 
 static CONST PH_STRINGREF GigabyteZ690AorusProducts[] =
