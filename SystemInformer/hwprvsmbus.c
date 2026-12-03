@@ -118,6 +118,7 @@ static BOOLEAN PhpHwSmbusProbeFailed = FALSE; // the probe left a host for a fai
 static UCHAR PhpHwSmbusStrikes = 0;
 static UCHAR PhpHwSmbusTimedOutSpd = 0; // slots never asked again
 static UCHAR PhpHwSmbusTimedOutTsod = 0;
+static ULONG PhpHwSmbusRefusal = ULONG_MAX; // the board's refused SMBus addresses
 static KPH_HW_SMBUS_HOST PhpHwSmbusIdentity;
 static PHP_HW_DIMM PhpHwDimms[PHP_HW_DIMM_COUNT];
 static PHP_HW_SPD_REPORT PhpHwSpdReports[PHP_HW_DIMM_COUNT];
@@ -565,6 +566,8 @@ static BOOLEAN PhpHwProbePmics(
 
         if (PhpHwDimms[slot].Type != PhpHwDimmSpd5118 || (PhpHwSmbusTimedOutPmic & (1 << slot)))
             continue;
+        if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, (UCHAR)(PHP_HW_PMIC_ADDRESS + slot)))
+            continue;
 
         for (ULONG j = 0; j < PH_HW_PMIC_REPORT_REGISTERS; j++)
             PhpHwSmbusItem(count * PHP_HW_PMIC_PROBE_ITEMS + j, (UCHAR)(PHP_HW_PMIC_ADDRESS + slot), PhHwPmicCommands[j], PHP_HW_SMBUS_BYTE);
@@ -684,6 +687,8 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
     {
         if (PhpHwSmbusTimedOutSpd & (1 << i))
+            continue;
+        if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, (UCHAR)(PHP_HW_SPD_ADDRESS + i)))
             continue;
 
         PhpHwSmbusItem(count, (UCHAR)(PHP_HW_SPD_ADDRESS + i), 0x00, PHP_HW_SMBUS_WORD);
@@ -890,6 +895,8 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
     {
         if (ddr5[i] || noTsod[i] || (spdAnswered && !present[i]) || (PhpHwSmbusTimedOutTsod & (1 << i)))
+            continue;
+        if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, (UCHAR)(PHP_HW_TSOD_ADDRESS + i)))
             continue;
 
         for (ULONG j = 0; j < RTL_NUMBER_OF(tsodCommands); j++)
@@ -1282,6 +1289,7 @@ NTSTATUS NTAPI PhpHwSmbusProbe(
     PhpHwSmbusProbeHost = 0;
     PhpHwSmbusProbeFailed = FALSE;
     PhpHwSmbusProbedThisUpdate = TRUE;
+    PhpHwSmbusRefusal = PhpHwSmbusBoardRefusal();
     status = PhpHwSmbusProbeHosts();
 
     if (PhpHwSmbusHost != ULONG_MAX || PhpHwSmbusProbeHost != ULONG_MAX)
