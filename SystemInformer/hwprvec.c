@@ -401,6 +401,8 @@ static NTSTATUS PhpHwBoardEcList(
             kind = PhHwNamedSensorFanSpeed;
         else if (sensor->Kind == KphHwEcPower && sensor->Size == 2)
             kind = PhHwNamedSensorAcpiPower;
+        else if (sensor->Kind == KphHwEcCurrent && sensor->Size == 1)
+            kind = PhHwNamedSensorAcpiCurrent;
         else
             continue;
 
@@ -438,9 +440,9 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
 
 /**
  * Publishes the board EC's sensors from one read of their bytes: a temperature is a signed byte of degrees C (-62,
- * -60 and -40 mark an unconnected probe), a voltage mV, a power W and a fan RPM, big-endian unless the sensor's form
- * says little-endian, a voltage or power scaled by the form's 2^-n. Contention is no value; three
- * failed reads in a row give the EC up.
+ * -60 and -40 mark an unconnected probe), a voltage mV, a power W, a current A and a fan RPM, big-endian
+ * unless the sensor's form says little-endian, a voltage or power scaled by the form's 2^-n. Contention is no
+ * value; three failed reads in a row give the EC up.
  *
  * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC gave up, else STATUS_SUCCESS.
  */
@@ -545,6 +547,11 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         {
             value = ldexpf((FLOAT)raw, -(sensor->Form & KPH_HW_EC_SHIFT_MASK));
             capabilities |= PH_HW_CAP_ACPI_POWER;
+        }
+        else if (sensor->Kind == KphHwEcCurrent)
+        {
+            value = (FLOAT)raw;
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
         }
         else
         {
