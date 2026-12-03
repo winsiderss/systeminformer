@@ -1314,7 +1314,11 @@ NTSTATUS KphHwSmbusIdentify(
  * function.
  * \param Port The host's port.
  * \param Items The reads: address, command, protocol (KPH_HW_SMBUS_BYTE, WORD,
- * PAGED_WORD or PAGED_BYTE) and the page of a paged read, else 0.
+ * PAGED_WORD, PAGED_BYTE or HUB_PAGE) and the page of a paged read, else 0.
+ * HUB_PAGE, at 50h-57h with command 0Bh, reads a DDR5 hub's MR11 and writes a
+ * hub found off page 0 back to page 0; its value is MR11 at the end in bits
+ * 7:0, MR11 as found in bits 15:8, and bit 16 set when the hub was moved and
+ * its type read after.
  * \param Count The number of reads.
  * \param Values Receives a status and a value per read, in the order of the
  * reads.

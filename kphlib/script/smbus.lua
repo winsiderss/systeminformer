@@ -462,6 +462,14 @@ local PMBUS_DEVICES = {
 }
 local PUT_BACK_TRIES = 10
 local PMBUS_PAGE = 0x00
+local HUB_PAGE = 5
+local HUB_FIRST = 0x50
+local HUB_LAST = 0x57
+local HUB_MR11 = 0x0b
+local HUB_PAGE_MASK = 0x07
+local HUB_WIDE = 0x08
+local HUB_TYPE = 0x1851
+local SPD_WRITE_DISABLE = 0x10
 
 local KIND_FCH = 1
 local KIND_INTEL = 2
@@ -1391,6 +1399,18 @@ local function permitted(lines, address, command, protocol)
   return false
 end
 
+-- Whether a hub page entry is permitted: a hub's address and MR11, with the
+-- byte read of MR11 and the word read of the type on the port's lines.
+local function hub_allowed(lines, e)
+  return e[3] == HUB_PAGE
+    and lines ~= nil
+    and e[1] >= HUB_FIRST
+    and e[1] <= HUB_LAST
+    and e[2] == HUB_MR11
+    and permitted(lines, e[1], HUB_MR11, 0)
+    and permitted(lines, e[1], 0x00, 1)
+end
+
 -- The isa lock for the whole transaction when the PM registers are reached
 -- through the pair; false when they are not.
 local function pair_lock(s)
@@ -1639,21 +1659,95 @@ local function paged(s, entries, first, last, xfer, output)
   return stop
 end
 
+-- A DDR5 hub found off page 0 written back to page 0: a status, the value
+-- (MR11 at the end, MR11 as found in bits 15:8, bit 16 when the hub was moved
+-- and its type read after) and whether the read stops.
+local function hub_page(s, a, xfer)
+  local es, found, abort = xfer(s, a, HUB_MR11, 0)
+  if not nt.NT_SUCCESS(es) then
+    return es, 0, abort
+  end
+  local same = found | (found << 8)
+  if found & HUB_PAGE_MASK == 0 or found & HUB_WIDE ~= 0 then
+    return es, same, false
+  end
+  if s.kind == KIND_INTEL and s.hostc & SPD_WRITE_DISABLE ~= 0 then
+    return es, same, false
+  end
+  local id
+  es, id, abort = xfer(s, a, 0x00, 1)
+  if not nt.NT_SUCCESS(es) then
+    return es, 0, abort
+  end
+  if id == 0 then
+    local more
+    es, more, abort = xfer(s, a, 0x03, 1)
+    if not nt.NT_SUCCESS(es) then
+      return es, 0, abort
+    end
+    if more ~= 0 then
+      return es, same, false
+    end
+  elseif id ~= HUB_TYPE then
+    return es, same, false
+  end
+  local armed = true
+  local guard <close> = setmetatable({}, {
+    __close = function()
+      if armed then
+        xfer(s, a, HUB_MR11, 0, found)
+      end
+    end,
+  })
+  local ws, _, wabort = xfer(s, a, HUB_MR11, 0, found & ~HUB_PAGE_MASK)
+  if not nt.NT_SUCCESS(ws) then
+    armed = false
+    return ws, 0, wabort
+  end
+  local now
+  es, now, abort = xfer(s, a, HUB_MR11, 0)
+  if not nt.NT_SUCCESS(es) then
+    return es, 0, abort
+  end
+  if now & HUB_PAGE_MASK ~= 0 then
+    armed = false
+    return es, now | (found << 8), false
+  end
+  es, id, abort = xfer(s, a, 0x00, 1)
+  if not nt.NT_SUCCESS(es) then
+    return es, 0, abort
+  end
+  armed = false
+  if id ~= HUB_TYPE then
+    ws, _, wabort = xfer(s, a, HUB_MR11, 0, found)
+    if not nt.NT_SUCCESS(ws) then
+      return ws, 0, wabort
+    end
+    return ws, same, false
+  end
+  return es, now | (found << 8) | 0x10000, false
+end
+
 -- Entry i's transfer, or the paged entries of one address and page from i on
 -- under one select: each status and value (a block's byte count) in output,
 -- whether the read stops and the last entry done.
 local function transfer(s, entries, i, xfer, output)
   local e = entries[i]
-  if e[3] >= 3 then
+  if e[3] == 3 or e[3] == 4 then
     local last = i
     while last < #entries do
       local n = entries[last + 1]
-      if not n.allowed or n[3] < 3 or n[1] ~= e[1] or n[4] ~= e[4] then
+      if not n.allowed or (n[3] ~= 3 and n[3] ~= 4) or n[1] ~= e[1] or n[4] ~= e[4] then
         break
       end
       last = last + 1
     end
     return paged(s, entries, i, last, xfer, output), last
+  end
+  if e[3] == HUB_PAGE then
+    local es, value, abort = hub_page(s, e[1], xfer)
+    output[i] = { es, value }
+    return abort, i
   end
   local es, value, abort, block = xfer(s, e[1], e[2], e[3])
   if block then
@@ -1724,6 +1818,7 @@ local function i801_read(s, entries, port)
   for _, e in ipairs(entries) do
     e.allowed = lines and permitted(lines, e[1], e[2], e[3])
       or (port == 0 and permitted(PMBUS_READS, e[1], e[2], e[3]))
+      or hub_allowed(lines, e)
     if e.allowed then
       allowed = allowed + 1
     else
@@ -1817,7 +1912,11 @@ function read(input)
   local entries = {}
   for i = 1, (#input - 8) // 4 do
     local address, command, protocol, page = string.unpack('<I1I1I1I1', input, 9 + (i - 1) * 4)
-    if address > 0x7f or protocol > 4 or page > (protocol >= 3 and PAGE_MAX or 0) then
+    if
+      address > 0x7f
+      or protocol > 5
+      or page > ((protocol == 3 or protocol == 4) and PAGE_MAX or 0)
+    then
       ksi.trace('entry %d malformed', i)
       return nt.STATUS_INVALID_PARAMETER
     end
@@ -1851,6 +1950,7 @@ function read(input)
   for _, e in ipairs(entries) do
     e.allowed = lines and permitted(lines, e[1], e[2], e[3])
       or (lines and port == 0 and permitted(PMBUS_READS, e[1], e[2], e[3]))
+      or hub_allowed(lines, e)
     if e.allowed then
       allowed = allowed + 1
     else
