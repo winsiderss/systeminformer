@@ -391,7 +391,7 @@ static CONST MB_NCT67_VARIANT Nct6798 = { 15, TRUE, 7, 7, 8, 2, Nct67Temperature
 static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6701 = { 16, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 
-// NCT6796D-S (ASRock boards at the NCT6799D ID D802h): AUXTIN4 at 27h selected by C16h, AUXTIN5 at 449h,
+// NCT6796D-S (ASRock boards at the NCT6799D ID D802h): AUXTIN4 at 27h selected by C16h, AUXTIN5 at 4A2h,
 // PECI_0 at 720h; inputs 0-15 only. AUXTIN5 is keyed 13 (Nct67TemperatureLabelsB).
 static CONST USHORT Nct6796sFixedSourceRegisters[] = { 0xc16, 0x622, 0xc26, 0xc27, 0xc28, 0xc29, 0xc2a, 0xc2b };
 
@@ -406,7 +406,7 @@ static CONST MB_NCT67_MAP Nct6796sMap =
 
 static CONST MB_NCT67_DIRECT Nct6796sDirects[] =
 {
-    { 0x449, 13 }, { 0x720, 16 },
+    { 0x4a2, 13 }, { 0x720, 16 },
 };
 
 static CONST MB_NCT67_VARIANT Nct6796s = { 16, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6796sMap, Nct6796sDirects, RTL_NUMBER_OF(Nct6796sDirects) };
