@@ -838,9 +838,17 @@ static VOID PhpHwSmuDecodeCores(
     }
     else if (populated & ~CoreSlots->Mask)
     {
-        CoreSlots->Ended = TRUE;
-        Decode->CoresEnded = TRUE;
+        if (++CoreSlots->Outliers >= PH_HW_SMU_OUTLIER_LIMIT)
+        {
+            CoreSlots->Locked = FALSE;
+            CoreSlots->Outliers = 0;
+        }
+
         return;
+    }
+    else
+    {
+        CoreSlots->Outliers = 0;
     }
 
     for (ULONG slot = 0; slot < Layout->CoreSlots; slot++)
