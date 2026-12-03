@@ -15,8 +15,8 @@
 -- quirks: no fan command on the machines where one stalls
 -- the system for about 500 ms, no fan type command where it upsets the fans,
 -- and never a fan control command. Two commands in a row that take longer
--- than SLOW_MS end the routine and every later one: firmware this slow stalls
--- every processor while it runs.
+-- than SLOW_MS end the routine and every later one until the back-off
+-- expires: firmware this slow stalls every processor while it runs.
 --
 
 local nt = require('nt')
@@ -176,7 +176,8 @@ local function machine()
 end
 
 -- One SMM command on processor 0: eax and edx of the answer, nil when the
--- firmware refused it. Two slow commands in a row mark the firmware slow.
+-- firmware refused it, or nil, nil and the status when it was not sent. Two
+-- slow commands in a row back the firmware off; a fast one ends the back-off.
 local function smm(eax, ebx)
   local item = string.pack('<I2I2I4I8I8I8I8I8I8', 0, 0, SMI_PORT, eax, ebx, 0, 0, 0, 0)
   local started = ksi.time()
@@ -184,15 +185,18 @@ local function smm(eax, ebx)
   if ksi.time() - started > SLOW_MS * 10000 then
     ksi.trace('command 0x%04x took more than %d ms', eax, SLOW_MS)
     if kept.late then
-      kept.slow = true
+      kept.slow = nt.backoff(kept.slow)
+      kept.late = nil
+    else
+      kept.late = true
     end
-    kept.late = true
   else
     kept.late = nil
+    kept.slow = nil
   end
   if not results then
     ksi.trace('command 0x%04x was not sent: 0x%08x', eax, failed)
-    return nil
+    return nil, nil, failed
   end
   local status, _, rax, _, _, rdx, _, _, flags = string.unpack('<i4I4I8I8I8I8I8I8I8', results)
   local answer = rax & 0xffffffff
@@ -207,14 +211,16 @@ local function smm(eax, ebx)
   return answer, rdx & 0xffffffff
 end
 
+-- True when the firmware answers the signature; else false, and the status of
+-- a command that was not sent.
 local function signature_present()
   for _, command in ipairs({ GET_SIGNATURE1, GET_SIGNATURE2 }) do
-    local eax, edx = smm(command, 0)
+    local eax, edx, failed = smm(command, 0)
     if eax == SIGNATURE_EAX and edx == SIGNATURE_EDX then
       return true
     end
-    if kept.slow then
-      return false
+    if failed or nt.backing_off(kept.slow) then
+      return false, failed
     end
   end
   return false
@@ -230,7 +236,7 @@ local function begin(input, length)
     ksi.trace('input of %d bytes', #input)
     return nil, nt.STATUS_INVALID_PARAMETER
   end
-  if kept.slow then
+  if nt.backing_off(kept.slow) then
     ksi.trace('the firmware was slow')
     return nil, nt.STATUS_IO_TIMEOUT
   end
@@ -250,9 +256,13 @@ function identify(input)
   if not m then
     return status
   end
-  if not signature_present() then
-    if kept.slow then
+  local present, unsent = signature_present()
+  if not present then
+    if nt.backing_off(kept.slow) then
       return nt.STATUS_IO_TIMEOUT
+    end
+    if unsent then
+      return unsent
     end
     ksi.trace('no Dell SMM signature')
     return nt.STATUS_NOT_FOUND
@@ -263,38 +273,48 @@ function identify(input)
   for fan = 0, FANS_MAX - 1 do
     local kind = ABSENT
     if m.fans then
-      local answer
+      local answer, _, failed
       if m.fan_type then
-        answer = smm(GET_FAN_TYPE, fan)
+        answer, _, failed = smm(GET_FAN_TYPE, fan)
         if answer then
           kind = answer & 0xff
         end
       end
-      if not answer then
-        answer = smm(GET_SPEED, fan)
+      if not answer and not failed and not nt.backing_off(kept.slow) then
+        answer, _, failed = smm(GET_SPEED, fan)
         if answer then
           kind = 0xfe
         end
       end
       if answer then
         for state = 0, FAN_STATES_MAX - 1 do
-          local nominal = smm(GET_NOMINAL_SPEED, fan | (state << 8))
+          local nominal
+          nominal, _, failed = smm(GET_NOMINAL_SPEED, fan | (state << 8))
+          if failed or nt.backing_off(kept.slow) then
+            break
+          end
           if nominal and nominal & 0xffff > FAN_RPM_THRESHOLD then
             multiplier = 1
           end
         end
       end
+      if failed then
+        return failed
+      end
     end
-    if kept.slow then
+    if nt.backing_off(kept.slow) then
       return nt.STATUS_IO_TIMEOUT
     end
     fans[#fans + 1] = string.char(kind)
   end
   local temps = {}
   for sensor = 0, TEMPS_MAX - 1 do
-    local answer = smm(GET_TEMP_TYPE, sensor)
-    if kept.slow then
+    local answer, _, failed = smm(GET_TEMP_TYPE, sensor)
+    if nt.backing_off(kept.slow) then
       return nt.STATUS_IO_TIMEOUT
+    end
+    if failed then
+      return failed
     end
     temps[#temps + 1] = string.char(answer and answer & 0xff or ABSENT)
   end
@@ -318,7 +338,7 @@ function read(input)
   end
   if not kept.signature then
     if not signature_present() then
-      if kept.slow then
+      if nt.backing_off(kept.slow) then
         return nt.STATUS_IO_TIMEOUT
       end
       ksi.trace('no Dell SMM signature')
@@ -331,7 +351,7 @@ function read(input)
     local value = -1
     if fanMask & (1 << fan) ~= 0 then
       local answer = smm(GET_SPEED, fan)
-      if kept.slow then
+      if nt.backing_off(kept.slow) then
         return nt.STATUS_IO_TIMEOUT
       end
       if answer then
@@ -344,7 +364,7 @@ function read(input)
     local value = -1
     if tempMask & (1 << sensor) ~= 0 then
       local answer = smm(GET_TEMP, sensor)
-      if kept.slow then
+      if nt.backing_off(kept.slow) then
         return nt.STATUS_IO_TIMEOUT
       end
       -- 99h is a reading in flux; above TEMP_MAX none (C1h is a powered-off
