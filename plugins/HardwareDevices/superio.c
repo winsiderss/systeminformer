@@ -1146,7 +1146,7 @@ static CONST MB_BOARD_LABEL GigabyteZ790UdTemperatures[] =
 
 static CONST MB_BOARD_LABEL GigabyteZ790UdFans[] =
 {
-    { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"System Fan #3 / Pump" },
+    { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"System Fan #2B" },
     { 4, L"CPU Optional Fan" },
 };
 
