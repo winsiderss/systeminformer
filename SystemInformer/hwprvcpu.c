@@ -1646,15 +1646,17 @@ static VOID PhpHwCpuPublish(
     if (PhpHwCpuLastSampleTime && PhpHwCpuSampleTime > PhpHwCpuLastSampleTime)
         seconds = (FLOAT)(PhpHwCpuSampleTime - PhpHwCpuLastSampleTime) / (FLOAT)PHP_HW_SECOND;
 
-    // After a gap or a counter restart (a resume) the pass is a first sample.
+    // After a gap the pass is a first sample.
     restarted = seconds > PHP_HW_CPU_MAX_INTERVAL;
 
-    for (ULONG i = 0; i < PhpHwProcessorCount && !restarted; i++)
+    // An APERF that went back (a resume, another tool's write) costs that
+    // processor its clocks for this pass only.
+    for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
         PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[i];
 
         if ((sample->Valid & sample->LastValid & (1ULL << PhpHwRegAperf)) && sample->Value[PhpHwRegAperf] < sample->LastValue[PhpHwRegAperf])
-            restarted = TRUE;
+            sample->LastValid &= ~((1ULL << PhpHwRegAperf) | (1ULL << PhpHwRegMperf));
     }
 
     if (restarted)
