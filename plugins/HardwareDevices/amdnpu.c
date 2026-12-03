@@ -15,8 +15,8 @@
 // The NPU of AMD family 1Ah models 80h to 8Fh from the metrics table of socket 0's HSMP mailbox (the hsmp script's
 // metrics) as a hardware sensor source: the table holds accumulators, so each value is the change of an accumulator
 // over the change of the table's counter between two reads AP_INTERVAL_MS apart, in Q10. Only the fields with a known
-// scale are reported. A processor the script does not list, or AP_STRIKE_LIMIT failures in a row other than
-// contention or missing hardware data, end the source for the session.
+// scale are reported. A processor the script does not list ends the source for the session; AP_STRIKE_LIMIT failures
+// in a row other than contention or missing hardware data back it off, and it is read again when the delay has passed.
 //
 
 #define AP_INTERVAL_MS 2000
@@ -39,6 +39,7 @@ typedef struct _AP_CONTEXT
     BOOLEAN Valid;
     UCHAR Strikes;
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    PH_HW_BACKOFF Retry; // armed when the source gave up
     ULONG64 LastPollTime;
     HD_WAKE Wake;
     NTSTATUS LastStatus;
@@ -97,7 +98,8 @@ static DOUBLE AmdNpuAverage(
  * Reads the table and averages it against the read before.
  */
 static VOID AmdNpuPoll(
-    _Inout_ PAP_CONTEXT Context
+    _Inout_ PAP_CONTEXT Context,
+    _In_ ULONG64 Now
     )
 {
     NTSTATUS status;
@@ -109,11 +111,23 @@ static VOID AmdNpuPoll(
     Context->LastStatus = status;
 
     if (NT_SUCCESS(status))
+    {
         Context->Strikes = 0;
+        PhHwBackoffReset(&Context->Retry);
+    }
     else if (status == STATUS_NOINTERFACE) // a later activation can supply the data
+    {
         Context->Backoff = AP_NOINTERFACE_POLLS - 1;
-    else if (status == STATUS_NOT_SUPPORTED || (status != STATUS_RETRY && ++Context->Strikes >= AP_STRIKE_LIMIT))
+    }
+    else if (status == STATUS_NOT_SUPPORTED)
+    {
         Context->Stopped = TRUE;
+    }
+    else if (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++Context->Strikes >= AP_STRIKE_LIMIT)
+    {
+        Context->Strikes = 0;
+        PhHwBackoffFail(&Context->Retry, Now);
+    }
 
     if (NT_SUCCESS(status))
     {
@@ -165,10 +179,11 @@ static VOID NTAPI AmdNpuSourceCallback(
         context->Stopped = FALSE;
         context->Strikes = 0;
         context->Backoff = 0;
+        PhHwBackoffReset(&context->Retry);
         PhReleaseQueuedLockExclusive(&context->Lock);
     }
 
-    if (context->Stopped || KsiLevel() != KphLevelMax)
+    if (context->Stopped || KsiLevel() != KphLevelMax || !PhHwBackoffDue(&context->Retry, now))
         return;
 
     if (!context->LastPollTime || now - context->LastPollTime >= AP_INTERVAL_MS)
@@ -178,7 +193,7 @@ static VOID NTAPI AmdNpuSourceCallback(
         if (context->Backoff)
             context->Backoff--;
         else
-            AmdNpuPoll(context);
+            AmdNpuPoll(context, now);
     }
 
     PhAcquireQueuedLockShared(&context->Lock);
