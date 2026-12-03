@@ -1418,7 +1418,7 @@ static CONST MB_BOARD_VOLTAGE GigabyteB360AorusGaming3Voltages[] =
     { 1, L"+3.3V", 29.4f, 45.3f, 0 },
     { 2, L"+12V", 10, 2, 0 },
     { 3, L"+5V", 15, 10, 0 },
-    { 4, L"CPU Vcore", 0, 1, 0 },
+    { 4, L"iGPU", 0, 1, 0 },
     { 5, L"CPU System Agent", 0, 1, 0 },
     { 6, L"DIMM A/B", 0, 1, 0 },
     { 7, L"+3V Standby", 1, 1, 0 },
@@ -1427,13 +1427,13 @@ static CONST MB_BOARD_VOLTAGE GigabyteB360AorusGaming3Voltages[] =
 
 static CONST MB_BOARD_LABEL GigabyteB360AorusGaming3Temperatures[] =
 {
-    { 0, L"System #1" }, { 1, L"Sensor #1" }, { 2, L"CPU" },
-    { 3, L"PCIe x16" }, { 4, L"VRM MOS" }, { 5, L"PCH" },
+    { 0, L"System #1" }, { 1, L"PCH" }, { 2, L"CPU" },
+    { 3, L"PCIe x16" }, { 4, L"VRM MOS" }, { 5, L"System #2" },
 };
 
 static CONST MB_BOARD_LABEL GigabyteB360AorusGaming3Fans[] =
 {
-    { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"PCH Fan" },
+    { 0, L"CPU Fan" }, { 1, L"System Fan #1" }, { 2, L"System Fan #2" }, { 3, L"System Fan #3" },
     { 4, L"CPU Optional Fan" },
 };
 
