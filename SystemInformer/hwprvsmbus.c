@@ -1201,7 +1201,7 @@ static NTSTATUS PhpHwSmbusRead(
             else
             {
                 celsius = PhHwTsodToCelsius((USHORT)value->Value);
-                valid = PhpHwDimmCelsiusValid(celsius);
+                valid = (USHORT)value->Value != 0xFFFF;
             }
             break;
         case PhpHwSmbusAbsent:
@@ -1224,7 +1224,7 @@ static NTSTATUS PhpHwSmbusRead(
             break;
         }
 
-        // A sensor that stops acknowledging, is not ready or reads out of range is dropped after PHP_HW_DIMM_FAILURE_LIMIT reads.
+        // A sensor that stops acknowledging, is not ready or reads no value is dropped after PHP_HW_DIMM_FAILURE_LIMIT reads.
         if (valid)
         {
             dimm->Failures = 0;
