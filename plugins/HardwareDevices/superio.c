@@ -269,6 +269,7 @@ static CONST PCWSTR Nct67InputLabels[] =
 #define NCT6798_SCALED_INPUTS 0x00010F8C
 #define NCT67_VBAT_INPUT 8
 #define NCT67_REG_VBAT 0x5D
+#define NCT67_REG_INTRUSION 0x76
 #define NCT67_REG_CPU_CURRENT 0x460
 #define NCT67_REG_CPU_POWER 0x462
 
@@ -5880,6 +5881,18 @@ static VOID SuperIoDecodeNct67(
     {
         if (SuperIoRead8(registers, Nct67PwmRegisters[i], &value8))
             SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
+    }
+
+    if (SuperIoRead8(registers, NCT67_REG_INTRUSION, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT state = 0.0f;
+
+        if (value8 & 0x01)
+            state = 1.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
+            SuperIoSetName(sensor, L"Chassis intrusion");
     }
 }
 
