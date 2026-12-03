@@ -6283,9 +6283,9 @@ static VOID SuperIoDecodeNct668x(
 
             SuperIoAddTemperature(Context, i, i, SuperIoTemperature9(value16), label, 0);
         }
-        else if (board && board->VoltageCount)
+        else if (Context->State->Chip->Id == 0xd590)
         {
-            // Board dividers apply to the 12-bit reading.
+            // The low byte counts on this chip; board dividers apply to the 12-bit reading.
             SuperIoAddVoltage(Context, i, 0.001f * (16 * (value16 >> 8) + ((value16 & 0xff) >> 4)), FALSE, Nct668xMonitorLabels[source]);
         }
         else
