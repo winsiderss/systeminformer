@@ -45,6 +45,7 @@ extern ULONG PhCsTemperatureUnitFahrenheit;
 #define PHP_HW_RETRY_BACKOFF 10 // updates between tries after two STATUS_RETRY in a row
 #define PHP_HW_WAKE_GAP (15 * PHP_HW_SECOND) // an update this long after the last is taken for a wake
 #define PHP_HW_WAKE_SETTLE (5 * PHP_HW_SECOND) // from a wake to the new session, for the hardware to come back
+#define PHP_HW_BACKOFF_NOW() (PhpHwQueryTime() / (PHP_HW_SECOND / 1000)) // milliseconds, for PhHwBackoff*
 
 // The driver families in update order.
 typedef enum _PHP_HW_FAMILY_ID
