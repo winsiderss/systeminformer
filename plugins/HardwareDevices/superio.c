@@ -2542,14 +2542,14 @@ static CONST PH_STRINGREF AsusRogStrixX870eEGamingWifiProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusRogStrixX870eEGamingWifiVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 0.11f, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVSB", 34, 34, 0 },
     { 3, L"+3.3V", 34, 34, 0 },
     { 4, L"+12V", 11, 1, 0 },
     { 7, L"+3V Standby", 34, 34, 0 },
     { 8, L"CMOS Battery", 34, 34, 0 },
-    { 10, L"CPU VDDIO Memory", 1, 1, 0 },
+    { 10, L"Chipset 0 VDD", 1, 1, 0 },
 };
 
 static CONST MB_BOARD_LABEL AsusRogStrixX870eEGamingWifiTemperatures[] =
