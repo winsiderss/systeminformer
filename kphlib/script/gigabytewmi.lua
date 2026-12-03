@@ -33,10 +33,13 @@ local ARGUMENT_BUFFER = 2
 local kept = {}
 
 -- The manufacturer string of the first SMBIOS type 2 (baseboard) structure, or
--- nil.
+-- nil; nil and the status when the table cannot be read.
 local function baseboard_manufacturer()
-  local smbios = ksi.hw.firmware_table('RSMB', 0)
-  if not smbios or #smbios < 8 then
+  local smbios, failed = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios then
+    return nil, failed
+  end
+  if #smbios < 8 then
     return nil
   end
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
@@ -71,10 +74,15 @@ local function baseboard_manufacturer()
   return nil
 end
 
--- Whether the board's manufacturer string starts with Gigabyte, any case.
+-- Whether the board's manufacturer string starts with Gigabyte, any case. Nil
+-- and the status when the table cannot be read.
 local function gigabyte_board()
   if kept.board == nil then
-    local manufacturer = baseboard_manufacturer() or ''
+    local manufacturer, failed = baseboard_manufacturer()
+    if failed then
+      return nil, failed
+    end
+    manufacturer = manufacturer or ''
     local board = string.upper(string.sub(manufacturer, 1, #MANUFACTURER)) == MANUFACTURER
     if ksi.volatile then
       return board
@@ -179,7 +187,12 @@ function read(input)
     ksi.trace('no firmware table or device control functions')
     return nt.STATUS_NOT_SUPPORTED
   end
-  if not gigabyte_board() then
+  local board, unread = gigabyte_board()
+  if unread then
+    ksi.trace('SMBIOS not read: 0x%x', unread)
+    return unread
+  end
+  if not board then
     ksi.trace('not a Gigabyte board')
     return nt.STATUS_NOT_SUPPORTED
   end
