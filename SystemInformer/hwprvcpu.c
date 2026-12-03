@@ -1537,22 +1537,6 @@ static ULONG PhpHwCpuDecodeArm64(
 }
 
 /**
- * \return The lower of two limits, ignoring a limit of 0 (unavailable).
- */
-static FLOAT PhpHwCpuLowerLimit(
-    _In_ FLOAT Limit1,
-    _In_ FLOAT Limit2
-    )
-{
-    if (Limit1 <= 0.0f)
-        return Limit2;
-    if (Limit2 <= 0.0f)
-        return Limit1;
-
-    return min(Limit1, Limit2);
-}
-
-/**
  * Publishes one C-state residency counter as the percent of the update's time, listing its named sensor the first
  * time it has a value.
  *
@@ -1983,14 +1967,13 @@ static VOID PhpHwCpuPublish(
 
         sensor->ThrottleFlags = PhpHwCpuTickThrottle[i];
 
-        // The active limit is the lower of the MSR and MMIO limits (mmio's of the last update).
-        if (limit = PhpHwCpuLowerLimit(PhpHwCpuMsrPowerLimit1[i], PhpHwMmioPowerLimit(i, FALSE)))
+        if (limit = PhpHwCpuMsrPowerLimit1[i])
         {
             sensor->ActivePowerLimit1 = limit;
             valid |= PH_HW_CAP_POWER_LIMIT1;
         }
 
-        if (limit = PhpHwCpuLowerLimit(PhpHwCpuMsrPowerLimit2[i], PhpHwMmioPowerLimit(i, TRUE)))
+        if (limit = PhpHwCpuMsrPowerLimit2[i])
         {
             sensor->ActivePowerLimit2 = limit;
             valid |= PH_HW_CAP_POWER_LIMIT2;
