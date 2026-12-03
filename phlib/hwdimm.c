@@ -102,6 +102,23 @@ BOOLEAN NTAPI PhHwPmicDefaultRange(
 }
 
 /**
+ * Whether a PMIC of a vendor other than 8A8Ch has its ADC enabled on SWA or SWB, the only hint at its set point
+ * encoding.
+ */
+BOOLEAN NTAPI PhHwPmicAdcHint(
+    _In_reads_(PH_HW_PMIC_REPORT_REGISTERS) PCUCHAR Registers
+    )
+{
+    UCHAR select = PhpHwPmicRegister(Registers, 0x30);
+    UCHAR input = (select >> 3) & 0xF;
+
+    if (PhpHwPmicRegister(Registers, 0x3C) == 0x8A && PhpHwPmicRegister(Registers, 0x3D) == 0x8C)
+        return FALSE;
+
+    return (select & 0x80) && (input == 0 || input == 2);
+}
+
+/**
  * Decides whether a PMIC encodes the VDD and VDDQ set points in the whole byte (800 + 5n mV, a vendor high-voltage
  * mode) instead of the JEDEC [7:1].
  */
@@ -122,7 +139,7 @@ BOOLEAN NTAPI PhHwPmicHighVoltage(
         return (PhpHwPmicRegister(Registers, 0x2B) & 0x30) == 0x30;
 
     // Otherwise only an ADC another agent left enabled on SWA or SWB tells; the decode closer to it wins.
-    if (!(select & 0x80) || (input != 0 && input != 2))
+    if (!PhHwPmicAdcHint(Registers))
         return FALSE;
 
     if (input == 0)
