@@ -554,15 +554,15 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540208[] =
 };
 
 // Granite Ridge and Fire Range 0x620105, 0x620205, 0x621102 and 0x621202: (limit, value) pairs from 0 to 11;
-// STAPM and PPT fast read zero on AM5 and take the limit range. Misc rail VID (58) not decoded.
+// STAPM and PPT slow read zero on AM5 and take the limit range. Misc rail VID (58) not decoded.
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields620205[] =
 {
     PHP_SMU_FIELD(0, SmuPowerLimit, PowerLimit, Stapm, L"STAPM limit"),
     PHP_SMU_FIELD(1, SmuPower, PowerLimit, Stapm, L"STAPM"),
-    PHP_SMU_FIELD(2, SmuPowerLimit, PowerLimit, Ppt, L"PPT limit"),
-    PHP_SMU_FIELD(3, SmuPower, Power, Ppt, L"PPT"),
-    PHP_SMU_FIELD(4, SmuPowerLimit, PowerLimit, PptFast, L"PPT fast limit"),
-    PHP_SMU_FIELD(5, SmuPower, PowerLimit, PptFast, L"PPT fast"),
+    PHP_SMU_FIELD(2, SmuPowerLimit, PowerLimit, PptFast, L"PPT fast limit"),
+    PHP_SMU_FIELD(3, SmuPower, Power, PptFast, L"PPT fast"),
+    PHP_SMU_FIELD(4, SmuPowerLimit, PowerLimit, PptSlow, L"PPT slow limit"),
+    PHP_SMU_FIELD(5, SmuPower, PowerLimit, PptSlow, L"PPT slow"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(9, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(10, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
