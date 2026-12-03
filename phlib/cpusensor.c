@@ -1034,15 +1034,31 @@ static FLOAT PhpAmdCoreCofMhz(
         fid = (ULONG)PState & 0xFF;
         did = (ULONG)(PState >> 8) & 0x3F;
 
+        if (PhpCpuIdentityIsModelRange(Identity, 0x19, 0x10, 0x1F) ||
+            PhpCpuIdentityIsModelRange(Identity, 0x19, 0x60, 0x7F) ||
+            PhpCpuIdentityIsModelRange(Identity, 0x19, 0xA0, 0xAF))
+        {
+            fid |= (ULONG)((PState >> 26) & 0x1) << 8;
+        }
+
         if (did == 0)
             return 0.0f;
 
         return (FLOAT)fid * 200.0f / (FLOAT)did;
     case 0x1A:
         fid = (ULONG)PState & 0xFFF;
+        did = (ULONG)(PState >> 38) & 0xF;
 
         if (fid <= 0x0F)
             return 0.0f;
+
+        if (did != 0)
+        {
+            // Bits 37:32 weigh the next divisor up out of 64.
+            FLOAT weight = (FLOAT)((PState >> 32) & 0x3F) / 64.0f;
+
+            return (FLOAT)fid * 5.0f * ((1.0f - weight) / (FLOAT)did + weight / (FLOAT)(did + 1));
+        }
 
         return (FLOAT)fid * 5.0f;
     case 0x10:
