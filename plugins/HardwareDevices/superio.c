@@ -2030,7 +2030,7 @@ static CONST MB_BOARD_VOLTAGE AsusRogCrosshairViiiHeroVoltages[] =
     { 6, L"CPU SoC", 0, 1, 0 },
     { 7, L"+3V Standby", 34, 34, 0 },
     { 8, L"CMOS Battery", 34, 34, 0 },
-    { 9, L"CPU Termination", 1, 1, 0 },
+    { 9, L"1.8V PLL", 1, 1, 0 },
     { 13, L"DIMM", 0, 1, 0 },
 };
 
