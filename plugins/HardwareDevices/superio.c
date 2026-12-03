@@ -385,8 +385,8 @@ static CONST MB_NCT67_VARIANT Nct6791 = { 15, FALSE, 6, 5, 2, 8, Nct6779Temperat
 static CONST MB_NCT67_VARIANT Nct6792 = { 15, FALSE, 6, 6, 2, 8, Nct6779TemperatureLabels, 0x9fffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 static CONST MB_NCT67_VARIANT Nct6793 = { 15, FALSE, 6, 6, 2, 8, Nct67TemperatureLabelsA, 0xbfff037e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 static CONST MB_NCT67_VARIANT Nct6795 = { 15, FALSE, 6, 6, 2, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
-static CONST MB_NCT67_VARIANT Nct6796 = { 15, FALSE, 7, 6, 2, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
-static CONST MB_NCT67_VARIANT Nct6797 = { 15, FALSE, 7, 6, 2, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
+static CONST MB_NCT67_VARIANT Nct6796 = { 16, FALSE, 7, 6, 2, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
+static CONST MB_NCT67_VARIANT Nct6797 = { 16, FALSE, 7, 6, 2, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 
 // NCT6798D, NCT6799D, NCT6701D: PCH, Agent DIMM, BYTE_TEMP and calibrated PECI/TSI sources by register.
 static CONST MB_NCT67_DIRECT Nct6798Directs[] =
@@ -407,7 +407,7 @@ static CONST MB_NCT67_DIRECT Nct6701Directs[] =
     { 0x5b4, 15 }, { 0x5b6, 30 },
 };
 
-static CONST MB_NCT67_VARIANT Nct6798 = { 15, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
+static CONST MB_NCT67_VARIANT Nct6798 = { 17, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xfffffffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6701Directs, RTL_NUMBER_OF(Nct6701Directs) };
 
