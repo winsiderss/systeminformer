@@ -19,7 +19,7 @@
 // other sensors are named sensors.
 
 #define PHP_HW_TSENS_ID_BASE 0x54530000 // named sensor ids of the controllers: base + controller * 16 + sensor
-#define PHP_HW_TSENS_STRIKE_LIMIT 3 // failed reads in a row before the sensors end for the session
+#define PHP_HW_TSENS_STRIKE_LIMIT 3 // failed reads in a row before the sensors give up
 #define PHP_HW_TSENS_VALID 0x00200000 // TM_Sn_STATUS [21]
 #define PHP_HW_TSENS_SENSORS_ENABLED(Control) (((Control) >> 3) & 0xFFFF) // SROT control [18:3]
 
@@ -188,10 +188,10 @@ NTSTATUS NTAPI PhpHwTsensProbe(
 
 /**
  * Publishes the sensors from one read: TM_Sn_STATUS [11:0] is tenths of a degree, signed, and [21] says it is valid.
- * A core takes the hotter of its sensors; the package of the processors the hottest CPU sensor. Three failed reads in
- * a row end the sensors.
+ * A core takes the hotter of its sensors; the package of the processors the hottest CPU sensor. Contention is no
+ * value; three failed reads in a row give the sensors up.
  *
- * \return STATUS_NOT_SUPPORTED once the sensors ended, else STATUS_SUCCESS.
+ * \return STATUS_NOT_SUPPORTED once the sensors gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwTsensPass(
@@ -219,8 +219,11 @@ NTSTATUS NTAPI PhpHwTsensPass(
 
         if (!PhpHwTsensListed)
         {
-            if (status != STATUS_RETRY && ++PhpHwTsensStrikes >= PHP_HW_TSENS_STRIKE_LIMIT)
+            if (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++PhpHwTsensStrikes >= PHP_HW_TSENS_STRIKE_LIMIT)
+            {
+                PhpHwFamilies[PhpHwFamilyTsens].GaveUp = TRUE;
                 return STATUS_NOT_SUPPORTED;
+            }
 
             return STATUS_RETRY;
         }
@@ -232,12 +235,14 @@ NTSTATUS NTAPI PhpHwTsensPass(
     if (read)
     {
         PhpHwTsensStrikes = 0;
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyTsens].Backoff);
         memcpy(PhpHwTsensValues, values, PhpHwTsensIdentity.Count * KPH_HW_TSENS_SENSORS * sizeof(ULONG));
     }
-    else if (++PhpHwTsensStrikes >= PHP_HW_TSENS_STRIKE_LIMIT)
+    else if (PhpHwTsensStatus != STATUS_RETRY && PhpHwTsensStatus != STATUS_DEVICE_BUSY && ++PhpHwTsensStrikes >= PHP_HW_TSENS_STRIKE_LIMIT)
     {
         PhTraceInfo("Hardware sensors: TSENS unavailable: 0x%lx", PhpHwTsensStatus);
         PhpHwTsensEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilyTsens].GaveUp = TRUE;
     }
 
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
