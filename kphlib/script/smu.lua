@@ -1105,6 +1105,7 @@ local ROWS = {
 }
 
 local WAIT_MS = 250
+local STALE_MIN = 10000000
 local RESTORE_TRIES = 1000
 local ALL_ONES = 0xffffffff
 
@@ -1485,9 +1486,20 @@ local function command_body(s, op, args, words, state)
   local m = s.mailbox
   local results = { 0, 0, 0, 0, 0, 0 }
   local st, resp = wait(s)
-  if st == nt.STATUS_IO_TIMEOUT then
+  local k = s.kept
+  if st == nt.STATUS_IO_TIMEOUT and k and k.zero and ksi.time() - k.zero >= STALE_MIN then
+    -- A zero still there a second after it was first found is stale: it is written over.
+    ksi.trace('the zero RSP is stale')
+    k.zero = nil
+    st = nt.STATUS_SUCCESS
+  elseif st == nt.STATUS_IO_TIMEOUT then
+    if k and not k.zero then
+      k.zero = ksi.time()
+    end
     ksi.trace('the mailbox stayed busy')
     return nt.STATUS_DEVICE_BUSY, false, results
+  elseif nt.NT_SUCCESS(st) and k then
+    k.zero = nil
   end
   if not nt.NT_SUCCESS(st) then
     return st, false, results
