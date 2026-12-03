@@ -688,6 +688,7 @@ static ULONG PhpHwSch5027Hosts[PHP_HW_VRM_MAX_HOSTS];
 static ULONG PhpHwSch5027HostCount = 0;
 static BOOLEAN PhpHwSch5027Probing = FALSE; // another tool held the bus: the probe goes on from the host below
 static ULONG PhpHwSch5027ProbeHost = 0;
+static ULONG PhpHwSch5027Refusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
  * Asks the hosts from the probe's host on: each Intel SMBus host's port 0 at 2Ch-2Eh for the identification bytes,
@@ -699,8 +700,19 @@ static VOID PhpHwSch5027ProbeHosts(
     )
 {
     static CONST UCHAR addresses[3] = { 0x2C, 0x2D, 0x2E };
+    UCHAR asked[3];
+    ULONG askedCount = 0;
 
     PhpHwSch5027Probing = FALSE;
+
+    for (ULONG a = 0; a < RTL_NUMBER_OF(addresses); a++)
+    {
+        if (!PhpHwSmbusAddressRefused(PhpHwSch5027Refusal, addresses[a]))
+            asked[askedCount++] = addresses[a];
+    }
+
+    if (!askedCount)
+        return;
 
     for (; PhpHwSch5027ProbeHost < PhpHwSch5027HostCount && !PhpHwSch5027Found; PhpHwSch5027ProbeHost++)
     {
@@ -709,18 +721,18 @@ static VOID PhpHwSch5027ProbeHosts(
         KPH_HW_VALUE32 values[9];
         NTSTATUS status;
 
-        for (ULONG i = 0; i < 9; i++)
+        for (ULONG i = 0; i < askedCount * 3; i++)
         {
-            items[i].Address = addresses[i / 3];
+            items[i].Address = asked[i / 3];
             items[i].Command = (UCHAR)(0x3D + i % 3);
             items[i].Protocol = KPH_HW_SMBUS_BYTE;
             items[i].Page = 0;
         }
 
-        status = KphHwSmbusRead(PhpHwSch5027Hosts[h], 0, items, RTL_NUMBER_OF(items), values);
+        status = KphHwSmbusRead(PhpHwSch5027Hosts[h], 0, items, askedCount * 3, values);
 
         // Another tool on the bus at an item leaves the rest unread: the host is asked again.
-        for (ULONG i = 0; NT_SUCCESS(status) && i < RTL_NUMBER_OF(items); i++)
+        for (ULONG i = 0; NT_SUCCESS(status) && i < askedCount * 3; i++)
         {
             if (values[i].Status == STATUS_RETRY)
                 status = STATUS_RETRY;
@@ -735,14 +747,14 @@ static VOID PhpHwSch5027ProbeHosts(
         if (!NT_SUCCESS(status))
             continue;
 
-        for (ULONG a = 0; a < 3 && !PhpHwSch5027Found; a++)
+        for (ULONG a = 0; a < askedCount && !PhpHwSch5027Found; a++)
         {
             PKPH_HW_VALUE32 id = &values[a * 3];
 
             if (NT_SUCCESS(id[1].Status) && NT_SUCCESS(id[2].Status) && id[1].Value == 0x5C && id[2].Value == 0x69)
             {
                 PhpHwSch5027Host = PhpHwSch5027Hosts[h];
-                PhpHwSch5027Address = addresses[a];
+                PhpHwSch5027Address = asked[a];
                 PhpHwSch5027Found = TRUE;
             }
         }
@@ -795,6 +807,7 @@ NTSTATUS NTAPI PhpHwSch5027Probe(
     PhpHwSch5027Found = FALSE;
     PhpHwSch5027HostCount = PhpHwEnumeratePciFunctions(0x8086, 0x8086, 0x0C05, NULL, 0, FALSE, PhpHwSch5027Hosts, RTL_NUMBER_OF(PhpHwSch5027Hosts));
     PhpHwSch5027ProbeHost = 0;
+    PhpHwSch5027Refusal = PhpHwSmbusBoardRefusal();
     PhpHwSch5027ProbeHosts();
 
     if (PhpHwSch5027Probing)
