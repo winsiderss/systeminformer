@@ -13,8 +13,9 @@
 
 //
 // The fan of a GPD handheld as a hardware sensor source, read from its embedded controller through the gpd script
-// every GF_INTERVAL_MS while the driver is connected. A machine the script does not list, or GF_STRIKE_LIMIT failures
-// in a row other than contention or missing hardware data, end the source for the session.
+// every GF_INTERVAL_MS while the driver is connected. A machine the script does not list ends the source for the
+// session; GF_STRIKE_LIMIT failures in a row other than contention or missing hardware data back it off, and it is read
+// again when the delay has passed.
 //
 
 #define GF_INTERVAL_MS 2000
@@ -28,6 +29,7 @@ typedef struct _GF_CONTEXT
     BOOLEAN Valid;
     UCHAR Strikes;
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    PH_HW_BACKOFF Retry; // armed when the source gave up
     ULONG64 LastPollTime;
     HD_WAKE Wake;
     ULONG Rpm;
@@ -61,10 +63,11 @@ static VOID NTAPI GpdFanSourceCallback(
         context->Unsupported = FALSE;
         context->Strikes = 0;
         context->Backoff = 0;
+        PhHwBackoffReset(&context->Retry);
         PhReleaseQueuedLockExclusive(&context->Lock);
     }
 
-    if (context->Unsupported || KsiLevel() != KphLevelMax)
+    if (context->Unsupported || KsiLevel() != KphLevelMax || !PhHwBackoffDue(&context->Retry, now))
         return;
 
     if (context->Backoff && now - context->LastPollTime >= GF_INTERVAL_MS)
@@ -86,11 +89,23 @@ static VOID NTAPI GpdFanSourceCallback(
         context->Rpm = rpm;
 
         if (NT_SUCCESS(status))
+        {
             context->Strikes = 0;
+            PhHwBackoffReset(&context->Retry);
+        }
         else if (status == STATUS_NOINTERFACE) // a later activation can supply the data
+        {
             context->Backoff = GF_NOINTERFACE_POLLS - 1;
-        else if (status == STATUS_NOT_SUPPORTED || (status != STATUS_RETRY && ++context->Strikes >= GF_STRIKE_LIMIT))
+        }
+        else if (status == STATUS_NOT_SUPPORTED)
+        {
             context->Unsupported = TRUE;
+        }
+        else if (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++context->Strikes >= GF_STRIKE_LIMIT)
+        {
+            context->Strikes = 0;
+            PhHwBackoffFail(&context->Retry, now);
+        }
 
         PhReleaseQueuedLockExclusive(&context->Lock);
     }
