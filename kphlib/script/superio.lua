@@ -122,6 +122,18 @@ local ITE_ROWS = {
   },
 }
 
+-- The ITE chips whose monitor register 06h selects a bank in bits 7:5.
+local ITE_BANKED = {
+  [0x8625] = true,
+  [0x8655] = true,
+  [0x8665] = true,
+  [0x8686] = true,
+  [0x8688] = true,
+  [0x8689] = true,
+  [0x8696] = true,
+  [0x8698] = true,
+}
+
 local NUVOTON_ROWS = {
   {
     chips = {
@@ -2168,6 +2180,7 @@ function read(input)
   local status, monitor
   if k then
     s.row, s.base, monitor, s.family = k.row, k.base, k.monitor, k.family
+    s.chip = k.chip
   else
     if not probe(s) then
       return nt.STATUS_NOT_FOUND
@@ -2194,6 +2207,38 @@ function read(input)
       put_back_bank(s)
     end,
   })
+  -- Bank 0 is selected for the call on the banked ITE chips; the bank found
+  -- is put back unless another agent moved it since.
+  local ite_bank <close> = setmetatable({}, {
+    __close = function()
+      if not s.bank_moved then
+        return
+      end
+      s.bank_moved = false
+      local value = rm(s, 0x06)
+      if not value or (value & 0xe0) ~= 0 then
+        ksi.trace('bank 0x%02x not restored: 0x06 is %s', s.bank_found, tostring(value))
+        kept[s.port] = nil
+        return
+      end
+      ksi.hw.port_write(s.base + 5, 1, 0x06)
+      ksi.hw.port_write(s.base + 6, 1, (value & 0x1f) | (s.bank_found & 0xe0))
+    end,
+  })
+  if s.family.family == FAMILY_ITE and ITE_BANKED[s.chip] then
+    s.bank_found = rm(s, 0x06)
+    if not s.bank_found then
+      return nt.STATUS_RETRY
+    end
+    if (s.bank_found & 0xe0) ~= 0 then
+      ksi.hw.port_write(s.base + 5, 1, 0x06)
+      ksi.hw.port_write(s.base + 6, 1, s.bank_found & 0x1f)
+      if rm(s, 0x06) ~= (s.bank_found & 0x1f) then
+        return nt.STATUS_RETRY
+      end
+      s.bank_moved = true
+    end
+  end
   status = vendor(s, monitor)
   if nt.NT_SUCCESS(status) and k and s.family.paged then
     status = customer(s)
@@ -2263,6 +2308,7 @@ function read(input)
       base = s.base,
       monitor = monitor,
       family = s.family,
+      chip = s.chip,
       enabled = enabled,
     }
   end
