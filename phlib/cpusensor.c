@@ -1144,7 +1144,7 @@ FLOAT NTAPI PhAmdHwPStateStatusToMhz(
  *
  * \param PState The MSR value.
  * \param Identity The CPU identity.
- * \param Vid Receives bits 21:14 (Zen) or 15:9 (pre-Zen).
+ * \param Vid Receives bits 21:14 (Zen) or 15:9 (pre-Zen; bit 20 is bit 7 on 15h models 10h and later and 16h).
  * \return FALSE for an unsupported family.
  */
 _Success_(return)
@@ -1163,9 +1163,13 @@ BOOLEAN NTAPI PhAmdPStateVid(
         return TRUE;
     }
 
-    if (PhpIsAmdPreZenPStateLayout(Identity))
+    if (PhpIsAmdPreZenPStateLayout(Identity) || Identity->DisplayFamily == 0x12 || Identity->DisplayFamily == 0x14)
     {
         *Vid = (UCHAR)((PState >> 9) & 0x7F);
+
+        if ((Identity->DisplayFamily == 0x15 && Identity->DisplayModel >= 0x10) || Identity->DisplayFamily == 0x16)
+            *Vid |= (UCHAR)(((PState >> 20) & 0x1) << 7);
+
         return TRUE;
     }
 
@@ -1199,7 +1203,7 @@ FLOAT NTAPI PhAmdCpuVidToVolts(
         return 1.55f - 0.00625f * (FLOAT)Vid;
     }
 
-    if (Identity->DisplayFamily == 0x10)
+    if (Identity->DisplayFamily >= 0x10 && Identity->DisplayFamily <= 0x15 && Identity->DisplayFamily != 0x13)
         return 1.55f - 0.0125f * (FLOAT)Vid;
 
     return 0.0f;
