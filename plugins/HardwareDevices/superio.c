@@ -1621,7 +1621,7 @@ static CONST MB_BOARD_VOLTAGE GigabyteZ170nWifiVoltages[] =
     { 1, L"+3.3V", 6.5f, 10, 0 },
     { 2, L"+12V", 5, 1, 0 },
     { 3, L"+5V", 1.5f, 1, 0 },
-    { 5, L"iGPU VAXG", 0, 1, 0 },
+    { 5, L"CPU System Agent", 0, 1, 0 },
     { 6, L"DIMM A/B", 0, 1, 0 },
     { 7, L"+3V Standby", 10, 10, 0 },
     { 8, L"CMOS Battery", 10, 10, 0 },
@@ -1636,7 +1636,7 @@ static CONST MB_BOARD_LABEL GigabyteZ170nWifiTemperatures[] =
 
 static CONST MB_BOARD_LABEL GigabyteZ170nWifiFans[] =
 {
-    { 0, L"CPU Fan" }, { 1, L"System Fan" },
+    { 0, L"CPU Fan" }, { 1, L"CPU Optional Fan" },
 };
 
 static CONST PH_STRINGREF GigabyteA320mS2hProducts[] =
