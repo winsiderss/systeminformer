@@ -2211,7 +2211,7 @@ static CONST PH_STRINGREF AsusRogMaximusZ690ExtremeGlacialProducts[] =
 
 static CONST MB_BOARD_VOLTAGE AsusRogMaximusZ690ExtremeGlacialVoltages[] =
 {
-    { 0, L"Vcore", 0, 1, 0 },
+    { 0, L"Vcore", 0.11f, 1, 0 },
     { 1, L"+5V", 4, 1, 0 },
     { 2, L"AVSB", 34, 34, 0 },
     { 3, L"3VCC", 34, 34, 0 },
@@ -2231,8 +2231,8 @@ static CONST MB_BOARD_LABEL AsusRogMaximusZ690ExtremeGlacialTemperatures[] =
 
 static CONST MB_BOARD_LABEL AsusRogMaximusZ690ExtremeGlacialFans[] =
 {
-    { 0, L"Chassis Fan 1" }, { 1, L"CPU Fan" }, { 2, L"Radiator Fan 1" }, { 3, L"Radiator Fan 2" },
-    { 4, L"Chassis Fan 2" }, { 5, L"Water Pump 1" }, { 6, L"Water Pump 2" },
+    { 0, L"Chassis Fan 1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan 2" }, { 3, L"Radiator Fan 1" },
+    { 4, L"Radiator Fan 2" }, { 5, L"Water Pump 1" }, { 6, L"Water Pump 2" },
 };
 
 static CONST PH_STRINGREF AsusRogMaximusZ690FormulaProducts[] =
