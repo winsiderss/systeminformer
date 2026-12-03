@@ -52,6 +52,7 @@ typedef enum _PHP_HW_REG
     PhpHwRegAperf,
     PhpHwRegMperf,
     PhpHwRegPerfStatus, // Intel IA32_PERF_STATUS (thread), AMD HW_PSTATE_STATUS (core)
+    PhpHwRegCorePerfStatus, // Intel 196h (thread), families 12h and later
     PhpHwRegThermStatus, // Intel IA32_THERM_STATUS (core)
     PhpHwRegCoreEnergy,
     PhpHwRegPackageThermStatus, // Intel IA32_PACKAGE_THERM_STATUS
@@ -330,6 +331,7 @@ static VOID PhpHwCpuInitializePlan(
         PhpHwCpuSetRegister(PhpHwRegAperf, PH_INTEL_MSR_APERF, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegMperf, PH_INTEL_MSR_MPERF, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegPerfStatus, PH_INTEL_MSR_PERF_STATUS, PhpHwScopeThread);
+        PhpHwCpuSetRegister(PhpHwRegCorePerfStatus, PhIntelCorePerfStatusMsr(&PhpHwCpuIdentity), PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegThermStatus, PH_INTEL_MSR_THERM_STATUS, PhpHwScopeCore);
         PhpHwCpuSetRegister(PhpHwRegPackageThermStatus, PH_INTEL_MSR_PACKAGE_THERM_STATUS, PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegTemperatureTarget, PH_INTEL_MSR_TEMPERATURE_TARGET, PhpHwScopePackage);
@@ -875,6 +877,15 @@ static VOID PhpHwCpuProbeRead(
             PhpHwCpuVoltageSupported = PhIntelPerfStatusToVolts(value, &PhpHwCpuIdentity) > 0.0f;
         else
             PhpHwCpuVoltageSupported = PhAmdPStateVid(value, &PhpHwCpuIdentity, &vid) && PhAmdCpuVidToVolts(vid, &PhpHwCpuIdentity) > 0.0f;
+    }
+
+    if (first->Valid & (1ULL << PhpHwRegCorePerfStatus))
+    {
+        FLOAT ratio;
+        FLOAT volts;
+
+        if (PhIntelCorePerfStatusDecode(first->Value[PhpHwRegCorePerfStatus], &ratio, &volts) && volts > 0.0f)
+            PhpHwCpuVoltageSupported = TRUE;
     }
 
     if (!anyTjMax)
@@ -1760,8 +1771,25 @@ static VOID PhpHwCpuPublish(
         if (PhpHwCpuClass == PhpHwCpuIntel)
         {
             ULONG package = sensor->PackageIndex;
+            FLOAT coreRatio;
+            FLOAT coreVolts;
 
-            if (sample->Valid & (1ULL << PhpHwRegPerfStatus))
+            if ((sample->Valid & (1ULL << PhpHwRegCorePerfStatus)) &&
+                PhIntelCorePerfStatusDecode(sample->Value[PhpHwRegCorePerfStatus], &coreRatio, &coreVolts))
+            {
+                if (coreRatio > 0.0f)
+                {
+                    sensor->Multiplier = coreRatio;
+                    valid |= PH_HW_CAP_MULTIPLIER;
+                }
+
+                if (PhpHwCpuVoltageSupported && coreVolts > 0.0f)
+                {
+                    sensor->Voltage = coreVolts;
+                    valid |= PH_HW_CAP_VOLTAGE;
+                }
+            }
+            else if (sample->Valid & (1ULL << PhpHwRegPerfStatus))
             {
                 ULONG64 value = sample->Value[PhpHwRegPerfStatus];
                 ULONG ratio = PhIntelPerfStatusRatio(value, &PhpHwCpuIdentity);

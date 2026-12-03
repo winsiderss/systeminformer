@@ -29,6 +29,7 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_INTEL_MSR_APERF 0xE8
 #define PH_INTEL_MSR_FSB_FREQ 0xCD // Silvermont, Airmont: bus clock select
 #define PH_INTEL_MSR_PLATFORM_INFO 0xCE
+#define PH_INTEL_MSR_CORE_PERF_STATUS 0x196 // families 12h and later: ratio in sixths, core voltage
 #define PH_INTEL_MSR_PERF_STATUS 0x198
 #define PH_INTEL_MSR_THERM_STATUS 0x19C
 #define PH_INTEL_MSR_TEMPERATURE_TARGET 0x1A2
@@ -353,6 +354,23 @@ NTAPI
 PhIntelPerfStatusToVolts(
     _In_ ULONG64 PerfStatus,
     _In_ PCPH_CPU_IDENTITY Identity
+    );
+
+PHLIBAPI
+ULONG
+NTAPI
+PhIntelCorePerfStatusMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    );
+
+_Success_(return)
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhIntelCorePerfStatusDecode(
+    _In_ ULONG64 CorePerfStatus,
+    _Out_ PFLOAT Ratio,
+    _Out_ PFLOAT Volts
     );
 
 PHLIBAPI
