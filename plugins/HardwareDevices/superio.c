@@ -349,11 +349,11 @@ static CONST PCWSTR Nct67TemperatureLabelsB[32] =
 {
     NULL, L"SYSTIN", L"CPUTIN", L"AUXTIN0", L"AUXTIN1", L"AUXTIN2", L"AUXTIN3", L"AUXTIN4",
     L"SMBUSMASTER 0", L"SMBUSMASTER 1", L"Virtual_TEMP", L"Virtual_TEMP",
-    NULL, L"AUXTIN5", NULL, NULL,
+    L"AUXTIN6", L"AUXTIN5", L"AUXTIN7", L"AUXTIN8",
     L"PECI Agent 0", L"PECI Agent 1", L"PCH_CHIP_CPU_MAX_TEMP", L"PCH_CHIP_TEMP",
     L"PCH_CPU_TEMP", L"PCH_MCH_TEMP", L"Agent0 Dimm0", L"Agent0 Dimm1",
     L"Agent1 Dimm0", L"Agent1 Dimm1", L"BYTE_TEMP0", L"BYTE_TEMP1",
-    L"PECI/TSI Agent 0 Calibration", L"PECI/TSI Agent 1 Calibration", NULL, L"Virtual_TEMP"
+    L"PECI/TSI Agent 0 Calibration", L"PECI/TSI Agent 1 Calibration", L"AUXTIN9", L"Virtual_TEMP"
 };
 
 static CONST PCWSTR Nct6775TemperatureLabels[32] =
@@ -397,9 +397,19 @@ static CONST MB_NCT67_DIRECT Nct6798Directs[] =
     { 0x720, 16 }, { 0x4a2, 13 },
 };
 
+// AUXTIN6-9 are read by register only, keyed on codes the labels left empty.
+static CONST MB_NCT67_DIRECT Nct6701Directs[] =
+{
+    { 0x400, 18 }, { 0x401, 19 }, { 0x402, 20 }, { 0x404, 21 },
+    { 0x405, 22 }, { 0x406, 23 }, { 0x407, 24 }, { 0x408, 25 },
+    { 0x419, 26 }, { 0x41a, 27 }, { 0x4f4, 28 }, { 0x4f5, 29 },
+    { 0x720, 16 }, { 0x4a2, 13 }, { 0x5b0, 12 }, { 0x5b2, 14 },
+    { 0x5b4, 15 }, { 0x5b6, 30 },
+};
+
 static CONST MB_NCT67_VARIANT Nct6798 = { 15, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
-static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
+static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xfffffffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6701Directs, RTL_NUMBER_OF(Nct6701Directs) };
 
 // NCT6796D-S (ASRock boards at the NCT6799D ID D802h): AUXTIN4 at 27h selected by C16h, AUXTIN5 at 4A2h,
 // PECI_0 at 720h; inputs 0-17. AUXTIN5 is keyed 13 (Nct67TemperatureLabelsB).
