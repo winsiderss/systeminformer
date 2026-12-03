@@ -367,13 +367,16 @@ static VOID PhpHwCpuInitializePlan(
         for (ULONG r = 0; r < RTL_NUMBER_OF(PhpHwCpuResidencyRegs); r++)
         {
             PHP_HW_SCOPE scope = PhpHwScopePackage;
+            ULONG msr = PhpHwCpuResidencyRegs[r].Msr;
 
             if (r < PHP_HW_CPU_CORE_STATES)
                 scope = PhpHwScopeCore;
+            if (PhpHwCpuResidencyRegs[r].Reg == PhpHwRegCoreC6Residency)
+                msr = PhIntelCoreC6ResidencyMsr(&PhpHwCpuIdentity);
 
             PhpHwCpuSetRegister(
                 PhpHwCpuResidencyRegs[r].Reg,
-                PhpHwCpuResidencyRegs[r].Msr,
+                msr,
                 scope
                 );
         }
