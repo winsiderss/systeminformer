@@ -14,8 +14,8 @@
 //
 // A Lenovo ThinkStation's embedded controller (P620, P7, P5, P8) as a hardware sensor source: its temperatures and fan
 // speeds through the lenovows script every LW_INTERVAL_MS while the driver is connected.
-// A machine the script does not list, or LW_STRIKE_LIMIT failures in a row other than contention or missing hardware
-// data, end the source for the session.
+// A machine the script does not list ends the source for the session; LW_STRIKE_LIMIT failures in a row other than
+// contention or missing hardware data back it off, and it is read again when the delay has passed.
 //
 
 #define LW_INTERVAL_MS 2000
@@ -85,6 +85,7 @@ typedef struct _LW_CONTEXT
     BOOLEAN Valid;
     UCHAR Strikes;
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    PH_HW_BACKOFF Retry; // armed when the source gave up
     ULONG Model;
     ULONG64 LastPollTime;
     HD_WAKE Wake;
@@ -102,7 +103,8 @@ static CONST GUID LenovoWsClass = { 0x4d36e97d, 0xe325, 0x11ce, { 0xbf, 0xc1, 0x
  * Reads the controller and keeps the values when the reply has the model's shape.
  */
 static VOID LenovoWsPoll(
-    _Inout_ PLW_CONTEXT Context
+    _Inout_ PLW_CONTEXT Context,
+    _In_ ULONG64 Now
     )
 {
     ULONG buffer[1 + LW_MAX_TEMPS + LW_MAX_FANS];
@@ -137,11 +139,23 @@ static VOID LenovoWsPoll(
     }
 
     if (NT_SUCCESS(status))
+    {
         Context->Strikes = 0;
+        PhHwBackoffReset(&Context->Retry);
+    }
     else if (status == STATUS_NOINTERFACE) // a later activation can supply the data
+    {
         Context->Backoff = LW_NOINTERFACE_POLLS - 1;
-    else if (status == STATUS_NOT_SUPPORTED || (status != STATUS_RETRY && ++Context->Strikes >= LW_STRIKE_LIMIT))
+    }
+    else if (status == STATUS_NOT_SUPPORTED)
+    {
         Context->Unsupported = TRUE;
+    }
+    else if (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++Context->Strikes >= LW_STRIKE_LIMIT)
+    {
+        Context->Strikes = 0;
+        PhHwBackoffFail(&Context->Retry, Now);
+    }
 
     Context->LastStatus = status;
 
@@ -171,10 +185,11 @@ static VOID NTAPI LenovoWsSourceCallback(
         context->Unsupported = FALSE;
         context->Strikes = 0;
         context->Backoff = 0;
+        PhHwBackoffReset(&context->Retry);
         PhReleaseQueuedLockExclusive(&context->Lock);
     }
 
-    if (context->Unsupported || KsiLevel() != KphLevelMax)
+    if (context->Unsupported || KsiLevel() != KphLevelMax || !PhHwBackoffDue(&context->Retry, now))
         return;
 
     if (!context->LastPollTime || now - context->LastPollTime >= LW_INTERVAL_MS)
@@ -184,7 +199,7 @@ static VOID NTAPI LenovoWsSourceCallback(
         if (context->Backoff)
             context->Backoff--;
         else
-            LenovoWsPoll(context);
+            LenovoWsPoll(context, now);
     }
 
     PhAcquireQueuedLockShared(&context->Lock);
