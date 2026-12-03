@@ -3076,7 +3076,7 @@ static CONST MB_BOARD_VOLTAGE MsiZ790GodlikeMaxVoltages[] =
 {
     { 16, L"+12V", 11, 1, 0 },
     { 17, L"+5V", 4, 1, 0 },
-    { 18, L"Vcore", 0, 1, 0 },
+    { 18, L"Vcore", 0.2f, 1, 0 },
     { 20, L"DIMM", 1, 1, 0 },
     { 21, L"CPU I/O", 0, 1, 0 },
     { 22, L"CPU System Agent", 0, 1, 0 },
