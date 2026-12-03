@@ -19,12 +19,23 @@ local nt = require('nt')
 local VENDOR = 0x1d6a
 -- The generation of each device.
 local DEVICES = {
+  [0x00b1] = 1,
   [0x07b1] = 1,
   [0x08b1] = 1,
   [0x09b1] = 1,
   [0x87b1] = 1,
   [0x88b1] = 1,
   [0x89b1] = 1,
+  [0x11b1] = 1,
+  [0x12b1] = 1,
+  [0x80b1] = 1,
+  [0x91b1] = 1,
+  [0x92b1] = 1,
+  [0x0001] = 1,
+  [0xd100] = 1,
+  [0xd107] = 1,
+  [0xd108] = 1,
+  [0xd109] = 1,
   [0x00c0] = 2,
   [0x04c0] = 2,
   [0x94c0] = 2,
@@ -34,6 +45,9 @@ local DEVICES = {
   [0x12c0] = 2,
   [0x11c0] = 2,
 }
+-- Devices that are a listed controller only at revision 2.
+local REVISION_2 =
+  { [0x0001] = true, [0xd100] = true, [0xd107] = true, [0xd108] = true, [0xd109] = true }
 local BLOCK = 0x13000
 local HEALTH = 0x620
 local PAGE = 0x1000
@@ -125,7 +139,7 @@ local function session(locator)
     return nil, refused
   end
   local vendor, id = string.unpack('<I2I2', header, 1)
-  if vendor ~= VENDOR or not DEVICES[id] then
+  if vendor ~= VENDOR or not DEVICES[id] or (REVISION_2[id] and string.byte(header, 9) ~= 2) then
     ksi.trace('%04x:%04x is not a listed controller', vendor, id)
     device:release()
     return nil, nt.STATUS_NOT_SUPPORTED
