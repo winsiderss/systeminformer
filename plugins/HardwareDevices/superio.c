@@ -536,7 +536,7 @@ static CONST MB_W83627HF_VARIANT W83627thf = { 0x19f, 3, MB_W83627HF_VRM_IN0 | M
 static CONST USHORT W83627hfInputRegisters[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x550, 0x551 };
 static CONST PCWSTR W83627hfInputLabels[] =
 {
-    L"VCOREA", L"VCOREB", L"Voltage 2", L"Voltage 3", L"Voltage 4", L"Voltage 5", L"Voltage 6", L"5VSB", L"VBAT"
+    L"VCOREA", L"VCOREB", L"Voltage 2", L"+5V", L"Voltage 4", L"Voltage 5", L"Voltage 6", L"5VSB", L"VBAT"
 };
 static CONST USHORT W83627hfPwmRegisters[] = { 0x5a, 0x5b };
 static CONST USHORT W83627thfPwmRegisters[] = { 0x01, 0x03, 0x11 };
@@ -547,6 +547,7 @@ static CONST USHORT W83627thfPwmRegisters[] = { 0x01, 0x03, 0x11 };
 #define W83627HF_REG_FANDIV 0x47
 #define W83627HF_REG_PIN 0x4b
 #define W83627HF_REG_VBAT 0x5d
+#define W83627HF_5V_INPUT 3
 #define W83627HF_5VSB_INPUT 7
 #define W83627HF_VBAT_INPUT 8
 #define W83627HF_FANS 3
@@ -6181,6 +6182,8 @@ static VOID SuperIoDecodeW83627hf(
 
         if (i == 0 && vrm)
             raw = (value8 * 488 + 70000) / 100000.0f;
+        else if (i == W83627HF_5V_INPUT)
+            raw = value8 * 0.016f * 1.68f;
         else if (i == W83627HF_5VSB_INPUT)
             raw = value8 * 0.016f * (1.0f + 34.0f / 51.0f); // internal 34:51 divider
         else
