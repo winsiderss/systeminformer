@@ -449,9 +449,7 @@ static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
 #define NCT610X_REG_SOURCE 0xb0
 #define NCT610X_REG_TSI 0x59
 #define NCT610X_REG_FAN_RPM 0x30
-#define NCT610X_REG_VBAT 0x318
 #define NCT610X_FIXED_COUNT 6
-#define NCT610X_VBAT_INPUT 8
 #define NCT610X_FAN_MINIMUM_RPM 164 // 1350000 / 1FFFh, the count of a stopped fan
 #define NCT610X_TEMPERATURE_MASK 0x007ffffe // sources 1-22 of Nct6776TemperatureLabels
 
@@ -5098,7 +5096,6 @@ static VOID SuperIoAddNct610xRegisters(
         SuperIoAddRegister(List, Variant->InputRegisters[i]);
         SuperIoAddRegister(List, Variant->AltInputRegisters[i]);
     }
-    SuperIoAddRegister(List, NCT610X_REG_VBAT);
 
     for (ULONG i = 0; i < NCT610X_FIXED_COUNT; i++)
     {
@@ -5888,15 +5885,6 @@ static VOID SuperIoDecodeNct610x(
     {
         if (!SuperIoRead8(registers, inputs[i], &value8))
             continue;
-
-        // VBAT reads only while firmware left its monitor enabled (318h bit 0).
-        if (i == NCT610X_VBAT_INPUT)
-        {
-            UCHAR vbat;
-
-            if (!SuperIoRead8(registers, NCT610X_REG_VBAT, &vbat) || !(vbat & 1))
-                continue;
-        }
 
         SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(variant->ScaledInputs & (1ul << i)), variant->InputLabels[i]);
     }
