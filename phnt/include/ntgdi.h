@@ -607,7 +607,7 @@ NtGdiPolyPolyDraw(
  * NtGdiDoPalette contract notes.
  *
  * Dispatches palette operations by iFunc: 0 AnimatePalette, 1 SetPaletteEntries, 2 GetPaletteEntries, 3
- * GetSystemPaletteEntries, 4 GetDIBColorTable, 5 SetDIBColorTable. Selectors 0/1/5 consume entries; 2/3/4
+ * GetSystemPaletteEntries, 4 GetDIBColorTable, 5 SetDIBColorTable. Infoclass 0/1/5 consume entries; 2/3/4
  * produce entries. The first handle is interpreted according to the selector. Values above 5 return zero; bUnused is not consumed by the native worker.
  */
 _Kernel_entry_
