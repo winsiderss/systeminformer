@@ -101,10 +101,14 @@ local function alphanumeric(text)
   return table.concat(bytes)
 end
 
--- The version string of the first SMBIOS processor (type 4) structure, or nil.
+-- The version string of the first SMBIOS processor (type 4) structure, or nil;
+-- nil and the status when the table cannot be read.
 local function processor_version()
-  local smbios = ksi.hw.firmware_table('RSMB', 0)
-  if not smbios or #smbios < 8 then
+  local smbios, failed = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios then
+    return nil, failed
+  end
+  if #smbios < 8 then
     return nil
   end
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
@@ -139,10 +143,14 @@ local function processor_version()
   return nil
 end
 
--- The OEM table ID of the DSDT, trimmed of spaces, or nil.
+-- The OEM table ID of the DSDT, trimmed of spaces, or nil; nil and the status
+-- when the table cannot be read.
 local function dsdt_table_id()
-  local dsdt = ksi.hw.firmware_table('ACPI', 'DSDT')
-  if not dsdt or #dsdt < 36 then
+  local dsdt, failed = ksi.hw.firmware_table('ACPI', 'DSDT')
+  if not dsdt then
+    return nil, failed
+  end
+  if #dsdt < 36 then
     return nil
   end
   local id = string.sub(dsdt, 17, 24)
@@ -178,14 +186,21 @@ local function processors_by_core()
 end
 
 -- The row of this part: from the tables once in a kept script, nil when there
--- is none.
+-- is none, or nil and the status when a table cannot be read.
 local function part()
   if kept.part ~= nil then
     return kept.part or nil
   end
   local found = false
-  local id = dsdt_table_id()
-  local version = processor_version()
+  local id, unread = dsdt_table_id()
+  if unread then
+    return nil, unread
+  end
+  local version
+  version, unread = processor_version()
+  if unread then
+    return nil, unread
+  end
   if id and version then
     version = alphanumeric(version)
     for _, row in ipairs(ROWS) do
@@ -250,7 +265,11 @@ function identify(input)
     ksi.trace('input of %d bytes', #input)
     return nt.STATUS_INVALID_PARAMETER
   end
-  local p = part()
+  local p, unread = part()
+  if unread then
+    ksi.trace('DSDT or SMBIOS not read: 0x%x', unread)
+    return unread
+  end
   if not p then
     ksi.trace('no row for this part')
     return nt.STATUS_NOT_SUPPORTED
@@ -302,7 +321,11 @@ function read(input)
     ksi.trace('input of %d bytes', #input)
     return nt.STATUS_INVALID_PARAMETER
   end
-  local p = part()
+  local p, unread = part()
+  if unread then
+    ksi.trace('DSDT or SMBIOS not read: 0x%x', unread)
+    return unread
+  end
   if not p then
     ksi.trace('no row for this part')
     return nt.STATUS_NOT_SUPPORTED
