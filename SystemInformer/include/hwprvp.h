@@ -17,6 +17,7 @@
 #include <hwprv.h>
 #include <procprv.h>
 #include <cpusensor.h>
+#include <kphhw.h>
 
 extern ULONG PhpHwProcessorCount;
 extern ULONG PhpHwPackageCount;
@@ -115,6 +116,8 @@ typedef struct _PHP_HW_FAMILY
     ULONG64 LastRun;
     ULONG RetryStreak;
     ULONG BackoffUpdates;
+    BOOLEAN GaveUp; // the probe or pass gave up on failures; backed off
+    PH_HW_BACKOFF Backoff;
 } PHP_HW_FAMILY, *PPHP_HW_FAMILY;
 
 extern PHP_HW_FAMILY PhpHwFamilies[PhpHwFamilyMaximum];
