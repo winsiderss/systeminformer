@@ -15,8 +15,8 @@
 // An ASUS board's hardware monitor through its firmware's WMI method (the asuswmi script) as a hardware sensor source:
 // the sensors the firmware lists, identified once and read every AW_INTERVAL_MS while the driver is connected, each
 // read running the board's AML. Water flow sensors are left out (no sensor type for their unit). A board the script
-// does not list, or AW_STRIKE_LIMIT failures in a row other than contention or missing hardware data, end the source
-// for the session.
+// does not list ends the source for the session; no monitoring device, or AW_STRIKE_LIMIT failures in a row other than
+// contention or missing hardware data, back it off, and it is identified again when the delay has passed.
 //
 
 #define AW_INTERVAL_MS 3000
@@ -31,6 +31,7 @@ typedef struct _AW_CONTEXT
     BOOLEAN Valid;
     UCHAR Strikes;
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    PH_HW_BACKOFF Retry; // armed when the source gave up
     ULONG64 LastPollTime;
     HD_WAKE Wake;
     NTSTATUS LastStatus;
@@ -46,10 +47,25 @@ static PPH_HW_SENSOR_SOURCE_REGISTRATION AsusWmiRegistration = NULL;
 static CONST GUID AsusWmiClass = { 0x4d36e97d, 0xe325, 0x11ce, { 0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18 } };
 
 /**
+ * Backs the source off: it is identified again when the delay has passed.
+ */
+static VOID AsusWmiGiveUp(
+    _Inout_ PAW_CONTEXT Context,
+    _In_ ULONG64 Now
+    )
+{
+    Context->Identified = FALSE;
+    Context->Valid = FALSE;
+    Context->Strikes = 0;
+    PhHwBackoffFail(&Context->Retry, Now);
+}
+
+/**
  * Identifies the board once, then reads it.
  */
 static VOID AsusWmiPoll(
-    _Inout_ PAW_CONTEXT Context
+    _Inout_ PAW_CONTEXT Context,
+    _In_ ULONG64 Now
     )
 {
     NTSTATUS status;
@@ -82,12 +98,15 @@ static VOID AsusWmiPoll(
 
         Context->LastStatus = status;
 
-        if (status == STATUS_NOT_SUPPORTED || status == STATUS_NOT_FOUND)
+        if (status == STATUS_NOT_SUPPORTED)
             Context->Stopped = TRUE;
+        else if (status == STATUS_NOT_FOUND)
+            AsusWmiGiveUp(Context, Now);
         else if (status == STATUS_NOINTERFACE) // a later activation can supply the data
             Context->Backoff = AW_NOINTERFACE_POLLS - 1;
-        else if (!NT_SUCCESS(status) && status != STATUS_RETRY && ++Context->Strikes >= AW_STRIKE_LIMIT)
-            Context->Stopped = TRUE;
+        else if (!NT_SUCCESS(status) && status != STATUS_RETRY && status != STATUS_DEVICE_BUSY &&
+            ++Context->Strikes >= AW_STRIKE_LIMIT)
+            AsusWmiGiveUp(Context, Now);
 
         PhReleaseQueuedLockExclusive(&Context->Lock);
 
@@ -106,14 +125,15 @@ static VOID AsusWmiPoll(
     {
         memcpy(Context->Values, values, sizeof(KPH_HW_VALUE32) * Context->Identity.Count);
         Context->Strikes = 0;
+        PhHwBackoffReset(&Context->Retry);
     }
     else if (status == STATUS_NOINTERFACE)
     {
         Context->Backoff = AW_NOINTERFACE_POLLS - 1;
     }
-    else if (status != STATUS_RETRY && ++Context->Strikes >= AW_STRIKE_LIMIT)
+    else if (status != STATUS_RETRY && status != STATUS_DEVICE_BUSY && ++Context->Strikes >= AW_STRIKE_LIMIT)
     {
-        Context->Stopped = TRUE;
+        AsusWmiGiveUp(Context, Now);
     }
 
     PhReleaseQueuedLockExclusive(&Context->Lock);
@@ -141,10 +161,11 @@ static VOID NTAPI AsusWmiSourceCallback(
         context->Stopped = FALSE;
         context->Strikes = 0;
         context->Backoff = 0;
+        PhHwBackoffReset(&context->Retry);
         PhReleaseQueuedLockExclusive(&context->Lock);
     }
 
-    if (context->Stopped || KsiLevel() != KphLevelMax)
+    if (context->Stopped || KsiLevel() != KphLevelMax || !PhHwBackoffDue(&context->Retry, now))
         return;
 
     if (!context->LastPollTime || now - context->LastPollTime >= AW_INTERVAL_MS)
@@ -154,7 +175,7 @@ static VOID NTAPI AsusWmiSourceCallback(
         if (context->Backoff)
             context->Backoff--;
         else
-            AsusWmiPoll(context);
+            AsusWmiPoll(context, now);
     }
 
     PhAcquireQueuedLockShared(&context->Lock);
