@@ -479,6 +479,26 @@ function M.check_range(first, last, bits)
   return M.STATUS_SUCCESS
 end
 
+-- A negative kept between calls expires: its record is { due = ksi.time() at
+-- which it expires, delay = the delay given }, in ksi.time() units.
+M.BACKOFF_FIRST = 40000000
+M.BACKOFF_MAX = 2400000000
+
+-- The record of a negative found again: the first delay, else twice the
+-- previous record's, up to the cap.
+function M.backoff(previous)
+  local delay = M.BACKOFF_FIRST
+  if previous then
+    delay = math.min(previous.delay * 2, M.BACKOFF_MAX)
+  end
+  return { due = ksi.time() + delay, delay = delay }
+end
+
+-- True while a record has not expired.
+function M.backing_off(record)
+  return record ~= nil and ksi.time() < record.due
+end
+
 M.pci = require('pci')(M)
 M.acpi = require('acpi')(M)
 M.spb = require('spb')(M)
