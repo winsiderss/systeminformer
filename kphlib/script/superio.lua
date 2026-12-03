@@ -39,7 +39,7 @@ local EXIT_CONFIG_02 = 2
 
 local BANK = 0x4e
 local PAGE_FREE = 0xff
-local PAGE_WAIT = 500000
+local PAGE_WAIT = 600000
 local MAILBOX_READ = 0x02
 local MAILBOX_SPINS = 64
 local MAILBOX_NAPS = 32
@@ -1588,16 +1588,23 @@ local function release_page(s)
 end
 
 -- Reads a register of a paged monitor: waits for the page register to be
--- free within what is left of the call's waits, claims the page, selects the
--- index, reads the data and releases the page.
+-- free within what is left of the call's waits (a page still held then is
+-- freed, once a call), claims the page, selects the index, reads the data and
+-- releases the page.
 local function rp(s, reg)
   local page = reg >> 8
   local start = ksi.time()
   while ksi.hw.port_read(s.base + 4, 1) ~= PAGE_FREE do
     if ksi.time() - start >= s.wait then
       s.wait = 0
-      ksi.trace('the page register stays busy for register 0x%04x', reg)
-      return nt.STATUS_IO_TIMEOUT, 0
+      if s.taken then
+        ksi.trace('the page register stays busy for register 0x%04x', reg)
+        return nt.STATUS_IO_TIMEOUT, 0
+      end
+      s.taken = true
+      ksi.trace('the page register stays busy for register 0x%04x; taken', reg)
+      ksi.hw.port_write(s.base + 4, 1, PAGE_FREE)
+      break
     end
     ksi.sleep(1)
   end
