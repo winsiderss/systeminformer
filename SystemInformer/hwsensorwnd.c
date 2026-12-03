@@ -501,8 +501,8 @@ static VOID PhpHwSensorUpdateText(
     else if (Sensor->Sensor.ValueChanged || !Sensor->Sensor.ValueText)
         PhMoveReference(&Sensor->Sensor.ValueText, PhHwFormatSensorValue(Sensor->Sensor.Unit, Sensor->Sensor.Value));
 
-    // The gear is a mode, not a measurement; it has no range.
-    if (Sensor->Sensor.RangeValid && Sensor->Sensor.Unit != PhHwUnitGear)
+    // A gear is a mode and a state is yes or no; neither has a range.
+    if (Sensor->Sensor.RangeValid && Sensor->Sensor.Unit != PhHwUnitGear && Sensor->Sensor.Unit != PhHwUnitState)
     {
         if (Sensor->Sensor.RangeChanged || !Sensor->Sensor.MinimumText)
         {
