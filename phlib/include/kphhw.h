@@ -224,6 +224,14 @@ typedef enum _KPH_HW_EC_KIND
 #define KPH_HW_EC_LITTLE_ENDIAN 0x10
 #define KPH_HW_EC_SHIFT_MASK 0x0F
 
+#define KPH_HW_EC_PLACE_PLAIN 0
+#define KPH_HW_EC_PLACE_RAIL 1
+#define KPH_HW_EC_PLACE_FAN 2
+#define KPH_HW_EC_PLACE_SECOND 3
+
+#define KPH_HW_EC_PLACE(Bank, Place, Selector) \
+    ((ULONG)(Bank) | ((ULONG)(Selector) << 8) | ((ULONG)(Place) << 16))
+
 #define KPH_HW_EC_LABEL_LENGTH 32
 
 typedef struct _KPH_HW_EC_SENSOR
@@ -233,6 +241,8 @@ typedef struct _KPH_HW_EC_SENSOR
     UCHAR Bank;
     UCHAR Register;
     UCHAR Form;
+    UCHAR Place; // KPH_HW_EC_PLACE_*
+    UCHAR Selector;
     CHAR Label[KPH_HW_EC_LABEL_LENGTH];
 } KPH_HW_EC_SENSOR, *PKPH_HW_EC_SENSOR;
 
@@ -455,7 +465,7 @@ C_ASSERT(sizeof(KPH_HW_PCI_CONFIG) == 8);
 C_ASSERT(sizeof(KPH_HW_CROSEC_IDENTITY) == 8);
 C_ASSERT(sizeof(KPH_HW_EC_IDENTITY) == 12);
 C_ASSERT(sizeof(KPH_HW_EC_REGISTER) == 8);
-C_ASSERT(sizeof(KPH_HW_EC_SENSOR) == 37);
+C_ASSERT(sizeof(KPH_HW_EC_SENSOR) == 39);
 C_ASSERT(sizeof(KPH_HW_ALIENWARE_IDENTITY) == 34);
 C_ASSERT(sizeof(KPH_HW_ALIENWARE_SENSOR) == 2);
 C_ASSERT(sizeof(KPH_HW_HP_SENSOR) == 34);
