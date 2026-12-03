@@ -678,10 +678,10 @@ NTSTATUS NTAPI PhpHwGigabyteProbe(
 }
 
 /**
- * Publishes the listed temperatures from one read: the low byte is signed degrees C, 0 no value. Three failed reads in
- * a row end the source.
+ * Publishes the listed temperatures from one read: the low byte is signed degrees C, 0 no value. Contention is no
+ * value; three failed reads in a row give the source up.
  *
- * \return STATUS_NOT_SUPPORTED once ended, else STATUS_SUCCESS.
+ * \return STATUS_NOT_SUPPORTED once the source gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwGigabytePass(
@@ -698,9 +698,15 @@ NTSTATUS NTAPI PhpHwGigabytePass(
     read = NT_SUCCESS(PhpHwGigabyteStatus);
 
     if (read)
+    {
         PhpHwGigabyteStrikes = 0;
-    else if (++PhpHwGigabyteStrikes >= 3)
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyGigabyte].Backoff);
+    }
+    else if (PhpHwGigabyteStatus != STATUS_RETRY && PhpHwGigabyteStatus != STATUS_DEVICE_BUSY && ++PhpHwGigabyteStrikes >= 3)
+    {
         PhpHwGigabyteEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilyGigabyte].GaveUp = TRUE;
+    }
 
     for (ULONG i = 0; i < KPH_HW_GIGABYTE_SENSORS; i++)
     {
@@ -869,10 +875,10 @@ NTSTATUS NTAPI PhpHwAlienwareProbe(
 }
 
 /**
- * Publishes the listed sensors from one read: a sensor the firmware refuses has no value. Three failed reads in a row
- * end the source.
+ * Publishes the listed sensors from one read: a sensor the firmware refuses has no value. Contention is no value;
+ * three failed reads in a row give the source up.
  *
- * \return STATUS_NOT_SUPPORTED once ended, else STATUS_SUCCESS.
+ * \return STATUS_NOT_SUPPORTED once the source gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwAlienwarePass(
@@ -890,9 +896,15 @@ NTSTATUS NTAPI PhpHwAlienwarePass(
     read = NT_SUCCESS(PhpHwAlienwareStatus);
 
     if (read)
+    {
         PhpHwAlienwareStrikes = 0;
-    else if (PhpHwAlienwareStatus != STATUS_RETRY && ++PhpHwAlienwareStrikes >= 3)
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyAlienware].Backoff);
+    }
+    else if (PhpHwAlienwareStatus != STATUS_RETRY && PhpHwAlienwareStatus != STATUS_DEVICE_BUSY && ++PhpHwAlienwareStrikes >= 3)
+    {
         PhpHwAlienwareEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilyAlienware].GaveUp = TRUE;
+    }
 
     for (ULONG i = 0; i < PhpHwAlienwareCount; i++)
     {
@@ -1027,9 +1039,9 @@ NTSTATUS NTAPI PhpHwHpProbe(
 
 /**
  * Publishes the listed sensors from one read: temperatures in degrees C, voltages in volts, fans in RPM; a sensor the
- * firmware fails has no value. Three failed reads in a row end the source.
+ * firmware fails has no value. Contention is no value; three failed reads in a row give the source up.
  *
- * \return STATUS_NOT_SUPPORTED once ended, else STATUS_SUCCESS.
+ * \return STATUS_NOT_SUPPORTED once the source gave up, else STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwHpPass(
@@ -1047,9 +1059,15 @@ NTSTATUS NTAPI PhpHwHpPass(
     read = NT_SUCCESS(PhpHwHpStatus);
 
     if (read)
+    {
         PhpHwHpStrikes = 0;
-    else if (++PhpHwHpStrikes >= 3)
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyHp].Backoff);
+    }
+    else if (PhpHwHpStatus != STATUS_RETRY && PhpHwHpStatus != STATUS_DEVICE_BUSY && ++PhpHwHpStrikes >= 3)
+    {
         PhpHwHpEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilyHp].GaveUp = TRUE;
+    }
 
     for (ULONG i = 0; i < PhpHwHpCount; i++)
     {
