@@ -1816,6 +1816,58 @@ local function rm(s, reg)
   return value
 end
 
+-- Writes new over old, a value read this call, at a banked monitor register;
+-- only the bits of the row's sets may differ. False when nothing or not all
+-- was written: a refusal, the index or the bank moved.
+local function wm(s, reg, old, new)
+  local mask = s.row.bank_mask
+  if mask == 0 or s.family.pair or s.family.paged or s.family.mailbox then
+    ksi.trace('register 0x%04x is not on a banked monitor', reg)
+    return false
+  end
+  local writable = 0
+  for _, e in ipairs(s.row.sets or {}) do
+    if e[1] == reg then
+      writable = writable | e[2]
+    end
+  end
+  if ((old ~ new) & ~writable) ~= 0 then
+    ksi.trace('register 0x%04x: 0x%02x to 0x%02x is not permitted', reg, old, new)
+    return false
+  end
+  read_bank(s)
+  local want = reg >> 8
+  if want ~= (s.bank & mask) then
+    ksi.hw.port_write(s.base + 5, 1, BANK)
+    local current = ksi.hw.port_read(s.base + 6, 1)
+    if (current & mask) ~= (s.bank & mask) then
+      ksi.trace('bank 0x%02x selected, not 0x%02x', current, s.bank)
+      s.contended = true
+      return false
+    end
+    s.bank = (current & ~mask) | want
+    ksi.hw.port_write(s.base + 6, 1, s.bank)
+  end
+  ksi.hw.port_write(s.base + 5, 1, reg & 0xff)
+  if ksi.hw.port_read(s.base + 5, 1) ~= (reg & 0xff) then
+    ksi.trace('the monitor index moved before register 0x%04x was written', reg)
+    return false
+  end
+  ksi.hw.port_write(s.base + 6, 1, new)
+  if ksi.hw.port_read(s.base + 5, 1) ~= (reg & 0xff) then
+    ksi.trace('the monitor index moved under register 0x%04x', reg)
+    return false
+  end
+  ksi.hw.port_write(s.base + 5, 1, BANK)
+  local now = ksi.hw.port_read(s.base + 6, 1)
+  if (now & mask) ~= (s.bank & mask) then
+    ksi.trace('bank 0x%02x selected under register 0x%04x', now, reg)
+    s.contended = true
+    return false
+  end
+  return true
+end
+
 -- Whether a monitor with a bank register in its reads is on bank 0, as another
 -- agent may leave it elsewhere.
 local function on_bank_zero(s, monitor)
@@ -2008,6 +2060,7 @@ function read(input)
   end
   local output = {}
   local stopped = false
+  local changes, change_of = {}, {}
   for i = 1, count do
     local reg = string.unpack('<I4', input, 1 + 4 * i)
     local item = nt.STATUS_ACCESS_DENIED
@@ -2021,6 +2074,17 @@ function read(input)
         stopped = (value == nil)
         item = stopped and nt.STATUS_RETRY or nt.STATUS_SUCCESS
         value = value or 0
+        for _, e in ipairs(not stopped and s.row.sets or {}) do
+          if e[1] == reg and (value & e[2]) ~= e[2] then
+            local change = change_of[reg]
+            if not change then
+              change = { reg = reg, old = value, new = value }
+              changes[#changes + 1] = change
+              change_of[reg] = change
+            end
+            change.new = change.new | e[2]
+          end
+        end
       end
     else
       ksi.trace('register 0x%x is not permitted', reg)
@@ -2030,10 +2094,30 @@ function read(input)
   if not stopped and not on_bank_zero(s, monitor) then
     return nt.STATUS_RETRY
   end
+  -- Set once per kept identification, never put back; the output keeps what
+  -- was read.
+  local enabled = k and k.enabled
+  if not stopped and not enabled and #changes > 0 then
+    enabled = true
+    for _, change in ipairs(changes) do
+      if not wm(s, change.reg, change.old, change.new) then
+        stopped = true
+        break
+      end
+    end
+  end
   if stopped then
     kept[s.port] = nil
-  elseif not k and not ksi.volatile and s.family.remember ~= false then
-    kept[s.port] = { row = s.row, base = s.base, monitor = monitor, family = s.family }
+  elseif k then
+    k.enabled = enabled
+  elseif not ksi.volatile and s.family.remember ~= false then
+    kept[s.port] = {
+      row = s.row,
+      base = s.base,
+      monitor = monitor,
+      family = s.family,
+      enabled = enabled,
+    }
   end
   return nt.STATUS_SUCCESS, table.concat(output)
 end
