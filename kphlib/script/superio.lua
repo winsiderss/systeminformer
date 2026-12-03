@@ -2231,12 +2231,14 @@ function read(input)
       return nt.STATUS_RETRY
     end
     if (s.bank_found & 0xe0) ~= 0 then
+      -- Set first: a limit between the write and its check still puts back.
+      s.bank_moved = true
       ksi.hw.port_write(s.base + 5, 1, 0x06)
       ksi.hw.port_write(s.base + 6, 1, s.bank_found & 0x1f)
       if rm(s, 0x06) ~= (s.bank_found & 0x1f) then
+        s.bank_moved = false
         return nt.STATUS_RETRY
       end
-      s.bank_moved = true
     end
   end
   status = vendor(s, monitor)
