@@ -1057,8 +1057,8 @@ NTSTATUS NTAPI PhpHwProm21Probe(
 }
 
 /**
- * Publishes one read of every die: C = raw x 0.9066 - 78.624, a raw 0 or a die that is not in D0 no value. Three failed
- * reads in a row give the source up; a bus another tool holds is a retry, a busy one no value.
+ * Publishes one read of every die: C = raw x 0.9066 - 78.624, a raw 0 or FFh or a die that is not in D0 no value.
+ * Three failed reads in a row give the source up; a bus another tool holds is a retry, a busy one no value.
  *
  * \return STATUS_RETRY when another tool holds the bus, STATUS_NOT_SUPPORTED once the source gave up, else
  * STATUS_SUCCESS.
@@ -1102,7 +1102,8 @@ NTSTATUS NTAPI PhpHwProm21Pass(
 
     for (ULONG i = 0; i < PhpHwProm21Count; i++)
     {
-        BOOLEAN valid = read && NT_SUCCESS(values[i].Status) && (values[i].Value & 0xFF) != 0;
+        BOOLEAN valid = read && NT_SUCCESS(values[i].Status) && (values[i].Value & 0xFF) != 0 &&
+            (values[i].Value & 0xFF) != 0xFF;
         FLOAT celsius = valid ? (FLOAT)(values[i].Value & 0xFF) * 0.9066f - 78.624f : 0.0f;
 
         if (i == 0)
