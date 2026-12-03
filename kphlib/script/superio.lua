@@ -1368,6 +1368,68 @@ local function chassis_permitted()
   return false
 end
 
+-- The manufacturer and product of the first baseboard structure, trailing
+-- spaces dropped and upper-cased, or nil.
+local function board_strings()
+  if kept.board then
+    return kept.board[1], kept.board[2]
+  end
+  local smbios = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios or #smbios < 8 then
+    return nil
+  end
+  local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
+  local at = 9
+  while at + 3 <= last do
+    local kind, length = string.byte(smbios, at, at + 1)
+    if length < 4 or at + length - 1 > last then
+      return nil
+    end
+    local ends = string.find(smbios, '\0\0', at + length, true)
+    if not ends or ends > last then
+      return nil
+    end
+    if kind == 2 then
+      if length < 6 then
+        return nil
+      end
+      local strings = {}
+      local i = at + length
+      while i < ends + 1 and string.byte(smbios, i) ~= 0 do
+        local stop = string.find(smbios, '\0', i, true)
+        strings[#strings + 1] = string.sub(smbios, i, stop - 1)
+        i = stop + 1
+      end
+      local manufacturer, product = string.byte(smbios, at + 4, at + 5)
+      manufacturer = string.upper((string.gsub(strings[manufacturer] or '', ' +$', '')))
+      product = string.upper((string.gsub(strings[product] or '', ' +$', '')))
+      kept.board = { manufacturer, product }
+      return manufacturer, product
+    end
+    if kind == 127 then
+      return nil
+    end
+    at = ends + 2
+  end
+  return nil
+end
+
+-- Whether the board is on a list { maker, products, contains }: the
+-- manufacturer begins with maker and the product equals one of products, or
+-- with contains holds one.
+local function board_listed(list)
+  local manufacturer, product = board_strings()
+  if not manufacturer or string.sub(manufacturer, 1, #list.maker) ~= list.maker then
+    return false
+  end
+  for _, p in ipairs(list.products) do
+    if product == p or (list.contains and string.find(product, p, 1, true)) then
+      return true
+    end
+  end
+  return false
+end
+
 local function rc(s, reg)
   ksi.hw.port_write(s.port, 1, reg)
   return ksi.hw.port_read(s.port + 1, 1)
@@ -1432,12 +1494,12 @@ local function abandon(s)
 end
 
 local function put_back(s)
-  if s.ldn_select and not s.contended and s.orig_ldn ~= s.row.ldn then
+  if s.ldn_select and not s.contended and s.orig_ldn ~= s.selected then
     local current = rc(s, 0x07)
-    if current == s.row.ldn then
+    if current == s.selected then
       wc(s, 0x07, s.orig_ldn)
     elseif s.ldn_set or current ~= s.orig_ldn then
-      ksi.trace('LDN 0x%02x selected, not 0x%02x: not restored', current, s.row.ldn)
+      ksi.trace('LDN 0x%02x selected, not 0x%02x: not restored', current, s.selected)
       s.contended = true
     end
   end
@@ -1555,6 +1617,78 @@ local function customer(s)
   return nt.STATUS_NOT_FOUND
 end
 
+-- Whether a configuration entry { ldn, reg, mask, set, ids, boards } holds for
+-- the chip ID and the board.
+local function config_applies(e, id)
+  if e.ids then
+    local listed = false
+    for _, byte in ipairs(e.ids) do
+      listed = listed or byte == (id >> 8)
+    end
+    if not listed then
+      return false
+    end
+  end
+  return not e.boards or board_listed(e.boards)
+end
+
+-- Whether a configuration entry sets the activate bit of the row's device.
+local function config_activates(s, e)
+  return e.ldn == s.row.ldn and e.reg == 0x30 and e.set and (e.mask & 1) ~= 0
+end
+
+-- Sets or clears the masked bits of the row's configuration entries that hold,
+-- read first and written only when needed, never put back; an entry that
+-- activates the device only as enable. Success, or the refusal.
+local function config_sets(s, id, enable)
+  for _, e in ipairs(s.row.config_sets or {}) do
+    local applies
+    if config_activates(s, e) then
+      applies = e == enable
+    else
+      applies = config_applies(e, id)
+    end
+    if applies then
+      local other = e.ldn and e.ldn ~= s.row.ldn
+      if other then
+        wc(s, 0x07, e.ldn)
+        s.selected = e.ldn
+      end
+      if e.ldn and rc(s, 0x07) ~= e.ldn then
+        ksi.trace('LDN 0x%02x changed under register 0x%02x', e.ldn, e.reg)
+        s.contended = true
+        return nt.STATUS_RETRY
+      end
+      local value = rc(s, e.reg)
+      local wanted = value & ~e.mask
+      if e.set then
+        wanted = value | e.mask
+      end
+      if value ~= wanted then
+        wc(s, e.reg, wanted)
+        value = rc(s, e.reg)
+        if value ~= wanted then
+          ksi.trace('register 0x%02x reads 0x%02x, not 0x%02x', e.reg, value, wanted)
+        end
+      end
+      if e == enable and (value & 1) == 0 then
+        ksi.trace('LDN 0x%02x is not active', s.row.ldn)
+        return nt.STATUS_DEVICE_NOT_READY
+      end
+      if other then
+        wc(s, 0x07, s.row.ldn)
+        s.selected = s.row.ldn
+        if rc(s, 0x07) ~= s.row.ldn then
+          ksi.trace('LDN 0x%02x changed under register 0x%02x', s.row.ldn, e.reg)
+          s.contended = true
+          return nt.STATUS_RETRY
+        end
+      end
+    end
+  end
+  return nt.STATUS_SUCCESS
+end
+
 local function configure(s, family)
   s.family = family
   s.row = nil
@@ -1593,11 +1727,20 @@ local function configure(s, family)
   s.identified = true
   s.orig_ldn = rc(s, 0x07)
   s.ldn_select = true
+  s.selected = s.row.ldn
   wc(s, 0x07, s.row.ldn)
   s.ldn_set = true
+  local enable
   if s.row.active ~= false and (rc(s, 0x30) & 1) == 0 then
-    ksi.trace('LDN 0x%02x is not active', s.row.ldn)
-    return nt.STATUS_DEVICE_NOT_READY
+    for _, e in ipairs(s.row.config_sets or {}) do
+      if not enable and config_activates(s, e) and config_applies(e, id) then
+        enable = e
+      end
+    end
+    if not enable then
+      ksi.trace('LDN 0x%02x is not active', s.row.ldn)
+      return nt.STATUS_DEVICE_NOT_READY
+    end
   end
   local base_register = family.base_register or 0x60
   local base = base_of(s, family, base_register)
@@ -1622,6 +1765,10 @@ local function configure(s, family)
   if base < BASE_MIN or base + (family.extent or block) - 1 > BASE_LAST then
     ksi.trace('monitor base 0x%04x is outside the permitted range', base)
     return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+  end
+  local status = config_sets(s, id, enable)
+  if status ~= nt.STATUS_SUCCESS then
+    return status
   end
   s.base = base
   s.chip = id
