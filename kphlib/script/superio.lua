@@ -43,8 +43,12 @@ local PAGE_WAIT = 500000
 local MAILBOX_READ = 0x02
 local MAILBOX_SPINS = 64
 local MAILBOX_NAPS = 32
+local EC_RESTORE_MAX = 3
 
 local kept = {}
+-- The EC access bits a call cleared and could not set again, by port; kept
+-- apart from the identification, which a failed call forgets.
+local owed = {}
 
 local function ite_monitor()
   return {
@@ -132,6 +136,20 @@ local ITE_BANKED = {
   [0x8689] = true,
   [0x8696] = true,
   [0x8698] = true,
+}
+
+-- The bits of LDN 04h register F3h through which the embedded controller
+-- reaches the monitor, by ITE chip.
+local ITE_EC_ACCESS = {
+  [0x8622] = 0x06,
+  [0x8625] = 0x06,
+  [0x8686] = 0x06,
+  [0x8688] = 0x06,
+  [0x8689] = 0x06,
+  [0x8696] = 0x06,
+  [0x8698] = 0x06,
+  [0x8655] = 0x04,
+  [0x8665] = 0x04,
 }
 
 local NUVOTON_ROWS = {
@@ -1710,6 +1728,7 @@ local function configure(s, family)
   s.ldn_set = false
   s.contended = false
   s.busy = false
+  s.ec_bits = 0
   s.idphase = true
   if not s.already_open then
     s.entered = true
@@ -1762,6 +1781,10 @@ local function configure(s, family)
     s.contended = true
     return nt.STATUS_RETRY
   end
+  local ec_mask = family.family == FAMILY_ITE and ITE_EC_ACCESS[id]
+  if ec_mask then
+    s.ec_bits = (rc(s, 0xf3) & ec_mask) | (owed[s.port] or 0)
+  end
   if base == 0 or base == 0xffff then
     ksi.trace('monitor base 0x%04x is not set', base)
     return nt.STATUS_DEVICE_NOT_READY
@@ -1807,6 +1830,63 @@ local function finish(s, status)
     end
   end
   return status
+end
+
+-- Clears (set false) or sets again the EC access bits of the chip identified
+-- at a slot, in one configuration sequence that put_back undoes on any exit.
+local function ec_access(s, set)
+  if not probe(s) then
+    return nt.STATUS_RETRY
+  end
+  s.entered = false
+  s.identified = false
+  s.ldn_select = false
+  s.ldn_set = false
+  s.contended = false
+  s.busy = false
+  s.idphase = true
+  if not s.already_open then
+    s.entered = true
+    s.family.key(s)
+  end
+  local id, answered = chip_id(s, s.family)
+  s.entered = (not s.already_open) and answered
+  if id ~= s.chip then
+    ksi.trace('chip 0x%04x at port 0x%02x, not 0x%04x', id, s.port, s.chip)
+    kept[s.port] = nil
+    close(s)
+    s.idphase = false
+    return nt.STATUS_RETRY
+  end
+  s.identified = true
+  s.orig_ldn = rc(s, 0x07)
+  s.ldn_select = true
+  s.selected = 0x04
+  wc(s, 0x07, 0x04)
+  s.ldn_set = true
+  if rc(s, 0x07) ~= 0x04 then
+    s.contended = true
+  end
+  if not s.contended then
+    local value = rc(s, 0xf3)
+    local want = value & ~s.ec_bits
+    if set then
+      want = value | s.ec_bits
+    end
+    if want ~= value then
+      wc(s, 0xf3, want)
+      local now = rc(s, 0xf3)
+      if now ~= want then
+        ksi.trace('register 0xf3 reads 0x%02x after 0x%02x was written', now, want)
+      end
+    end
+  end
+  close(s)
+  s.idphase = false
+  if s.contended then
+    return nt.STATUS_RETRY
+  end
+  return nt.STATUS_SUCCESS
 end
 
 -- The families in the order a slot is tried: the one that identified last
@@ -2176,11 +2256,31 @@ function read(input)
       finish(s, nt.STATUS_SUCCESS)
     end,
   })
+  -- The EC access bits cleared for the call are set again, a few times if
+  -- another agent is in the way; what is still owed is set by a later call.
+  local ec <close> = setmetatable({}, {
+    __close = function()
+      if not s.ec_cleared then
+        return
+      end
+      s.ec_cleared = false
+      for attempt = 1, EC_RESTORE_MAX do
+        if attempt > 1 then
+          ksi.sleep(1)
+        end
+        if ec_access(s, true) == nt.STATUS_SUCCESS then
+          owed[s.port] = nil
+          return
+        end
+      end
+    end,
+  })
   local k = kept[s.port]
   local status, monitor
   if k then
     s.row, s.base, monitor, s.family = k.row, k.base, k.monitor, k.family
     s.chip = k.chip
+    s.ec_bits = k.ec_bits
   else
     if not probe(s) then
       return nt.STATUS_NOT_FOUND
@@ -2190,6 +2290,16 @@ function read(input)
       return status
     end
     monitor = s.row.monitor()
+  end
+  if s.ec_bits ~= 0 then
+    if not ksi.volatile then
+      owed[s.port] = s.ec_bits
+    end
+    s.ec_cleared = true
+    status = ec_access(s, false)
+    if status ~= nt.STATUS_SUCCESS then
+      return status
+    end
   end
   local count = (#input - 4) // 4
   local any = false
@@ -2311,6 +2421,7 @@ function read(input)
       monitor = monitor,
       family = s.family,
       chip = s.chip,
+      ec_bits = s.ec_bits,
       enabled = enabled,
     }
   end
