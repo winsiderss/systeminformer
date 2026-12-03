@@ -20,8 +20,8 @@
 // to each of the PHP_HW_HSMP_DIMM_PROBES mode-1 addresses 80h | sensor << 6 | DIMM << 4 | UMC and keeps
 // those answered with the address echoed; later ones read their temperature, and the power of each sensor-0 address.
 
-#define PHP_HW_HSMP_STRIKE_LIMIT 2 // consecutive busy or timed-out mailbox failures that end a package's mailbox
-#define PHP_HW_HSMP_COMMAND_LIMIT 3 // consecutive firmware failures that drop a command
+#define PHP_HW_HSMP_STRIKE_LIMIT 2 // consecutive failed mailbox calls before a package's mailbox gives up
+#define PHP_HW_HSMP_COMMAND_LIMIT 3 // consecutive firmware failures before a command gives up
 #define PHP_HW_HSMP_GET_INTERFACE_VERSION 0x03 // the identify's version is the firmware's (02h)
 #define PHP_HW_HSMP_DIMM_INTERVAL 5 // passes between DIMM reads
 #define PHP_HW_HSMP_DIMM_PROBES (PH_HW_HSMP_DIMM_CHANNELS * 4) // two DIMMs a channel, two sensors a DIMM
@@ -34,6 +34,7 @@ typedef struct _PHP_HW_HSMP_PACKAGE
     BOOLEAN MemoryClockValid; // the last pass decoded MCLK
     BOOLEAN LimitSourcesValid;
     UCHAR Strikes;
+    PH_HW_BACKOFF Backoff; // the mailbox is identified again when due
     ULONG Version; // the SMU firmware version
     ULONG InterfaceVersion; // HSMP protocol; 0 when not answered
     BOOLEAN InterfaceAnswered; // the firmware answered 03h: it is not asked again
@@ -42,6 +43,7 @@ typedef struct _PHP_HW_HSMP_PACKAGE
     NTSTATUS Status; // the last call's, for the report
     FLOAT MemoryClock;
     UCHAR Failures[PH_HW_HSMP_MAX_COMMANDS];
+    PH_HW_BACKOFF CommandBackoff[PH_HW_HSMP_MAX_COMMANDS];
     PHP_HW_SMU_SENSORS Sensors;
     BOOLEAN DimmProbed;
     BOOLEAN DimmPowerDropped;
@@ -58,8 +60,8 @@ static BOOLEAN PhpHwHsmpProbedThisUpdate = FALSE; // the probe's identify answer
 static PH_HW_SMU_DECODE PhpHwHsmpDecode; // the pass's
 
 /**
- * Applies the session failure policy to a package's mailbox: contention and nothing to read are no value; a busy,
- * timed-out or disturbed handshake strikes; anything else ends the mailbox for the session.
+ * Applies the failure policy to a package's mailbox: contention, a busy mailbox and nothing to read are no value;
+ * any other failure strikes, and PHP_HW_HSMP_STRIKE_LIMIT in a row give the mailbox up until its back-off is due.
  *
  * \return TRUE when the call was answered.
  */
@@ -81,17 +83,17 @@ static BOOLEAN PhpHwHsmpApplyStatus(
     {
     case STATUS_RETRY:
     case STATUS_DEVICE_NOT_READY:
+    case STATUS_DEVICE_BUSY:
     case STATUS_INSUFFICIENT_RESOURCES:
     case STATUS_NO_MEMORY:
         break;
-    case STATUS_DEVICE_BUSY:
-    case STATUS_IO_TIMEOUT:
-    case STATUS_DEVICE_DATA_ERROR:
+    default:
         if (++Package->Strikes < PHP_HW_HSMP_STRIKE_LIMIT)
             break;
-        __fallthrough;
-    default:
-        Package->Ended = TRUE;
+
+        Package->Identified = FALSE;
+        Package->Strikes = 0;
+        PhHwBackoffFail(&Package->Backoff, PHP_HW_BACKOFF_NOW());
         PhTraceInfo("Hardware sensors: HSMP of package %lu unavailable: 0x%lx", PackageIndex, Status);
         break;
     }
@@ -100,7 +102,7 @@ static BOOLEAN PhpHwHsmpApplyStatus(
 }
 
 /**
- * Asks a package's interface version; contention or a busy mailbox leaves it to be asked again.
+ * Asks a package's interface version; an ask that is not answered is made again from the next pass.
  */
 static VOID PhpHwHsmpAskInterface(
     _Inout_ PPHP_HW_HSMP_PACKAGE Package,
@@ -115,12 +117,10 @@ static VOID PhpHwHsmpAskInterface(
     command.Opcode = PHP_HW_HSMP_GET_INTERFACE_VERSION;
     status = KphHwHsmpCommand(Package->Locator, PackageIndex, &command, 1, &result);
 
-    if (status != STATUS_RETRY && (!NT_SUCCESS(status) || (result.Status != STATUS_RETRY && result.Status != STATUS_DEVICE_BUSY)))
+    if (NT_SUCCESS(status) && NT_SUCCESS(result.Status))
     {
         Package->InterfaceAnswered = TRUE;
-
-        if (NT_SUCCESS(status) && NT_SUCCESS(result.Status))
-            Package->InterfaceVersion = result.Results[0];
+        Package->InterfaceVersion = result.Results[0];
     }
 }
 
@@ -133,8 +133,19 @@ static VOID PhpHwHsmpIdentify(
     )
 {
     KPH_HW_HSMP_IDENTITY identity;
+    NTSTATUS status;
 
-    if (PhpHwHsmpApplyStatus(Package, PackageIndex, KphHwHsmpIdentify(Package->Locator, PackageIndex, &identity)))
+    status = KphHwHsmpIdentify(Package->Locator, PackageIndex, &identity);
+
+    // No row for the processor or its root complex, or no script: the package has no mailbox.
+    if (status == STATUS_NOT_SUPPORTED || status == STATUS_ACCESS_DENIED || PhpHwStatusNotShipped(status))
+    {
+        Package->Status = status;
+        Package->Ended = TRUE;
+        return;
+    }
+
+    if (PhpHwHsmpApplyStatus(Package, PackageIndex, status))
     {
         Package->Version = identity.Version;
         Package->Identified = TRUE;
@@ -187,7 +198,8 @@ NTSTATUS NTAPI PhpHwHsmpProbe(
 
 /**
  * Sends one batch to a package's mailbox and decodes its answers: a refused command is dropped for the session, a
- * command the firmware fails PHP_HW_HSMP_COMMAND_LIMIT times in a row is dropped, a cancelled one is no value.
+ * command that fails PHP_HW_HSMP_COMMAND_LIMIT times in a row gives up until its back-off is due, a cancelled one is
+ * no value.
  */
 static VOID PhpHwHsmpRead(
     _Inout_ PPHP_HW_HSMP_PACKAGE Package,
@@ -199,6 +211,8 @@ static VOID PhpHwHsmpRead(
     KPH_HW_HSMP_RESULT results[PH_HW_HSMP_MAX_COMMANDS];
     UCHAR entries[PH_HW_HSMP_MAX_COMMANDS];
     NTSTATUS mailbox = STATUS_SUCCESS; // the first handshake failure of the batch
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
+    BOOLEAN waiting = FALSE;
     ULONG count = 0;
     NTSTATUS status;
 
@@ -207,6 +221,12 @@ static VOID PhpHwHsmpRead(
         if (Package->Dropped & (1UL << i))
             continue;
 
+        if (!PhHwBackoffDue(&Package->CommandBackoff[i], now))
+        {
+            waiting = TRUE;
+            continue;
+        }
+
         memset(&commands[count], 0, sizeof(KPH_HW_HSMP_COMMAND));
         commands[count].Opcode = PhHwSmuHsmpCommands[i];
         entries[count++] = (UCHAR)i;
@@ -214,7 +234,9 @@ static VOID PhpHwHsmpRead(
 
     if (!count)
     {
-        Package->Ended = TRUE;
+        if (!waiting)
+            Package->Ended = TRUE;
+
         return;
     }
 
@@ -234,6 +256,8 @@ static VOID PhpHwHsmpRead(
         if (NT_SUCCESS(entryStatus))
         {
             Package->Failures[entry] = 0;
+            PhHwBackoffReset(&Package->CommandBackoff[entry]);
+            PhHwBackoffReset(&Package->Backoff);
             PhHwSmuDecodeHsmp(commands[i].Opcode, results[i].Results, Decode);
             continue;
         }
@@ -252,13 +276,16 @@ static VOID PhpHwHsmpRead(
             if (NT_SUCCESS(mailbox))
                 mailbox = entryStatus;
             break;
-        case STATUS_INTERNAL_ERROR:
-        case STATUS_UNSUCCESSFUL:
+        case STATUS_ACCESS_DENIED:
+            Package->Dropped |= 1UL << entry;
+            PhTraceInfo("Hardware sensors: HSMP command 0x%lx of package %lu unavailable: 0x%lx", commands[i].Opcode, PackageIndex, entryStatus);
+            break;
+        default:
             if (++Package->Failures[entry] < PHP_HW_HSMP_COMMAND_LIMIT)
                 break;
-            __fallthrough;
-        default:
-            Package->Dropped |= 1UL << entry;
+
+            Package->Failures[entry] = 0;
+            PhHwBackoffFail(&Package->CommandBackoff[entry], now);
             PhTraceInfo("Hardware sensors: HSMP command 0x%lx of package %lu unavailable: 0x%lx", commands[i].Opcode, PackageIndex, entryStatus);
             break;
         }
@@ -385,7 +412,8 @@ CleanupExit:
 }
 
 /**
- * Identifies the packages whose identify met contention, then reads, decodes and publishes each package's batch.
+ * Identifies the packages whose identify met contention or whose mailbox's back-off is due, then reads, decodes and
+ * publishes each package's batch.
  *
  * \return STATUS_RETRY when every call met contention, else STATUS_SUCCESS.
  */
@@ -394,6 +422,7 @@ NTSTATUS NTAPI PhpHwHsmpPass(
     VOID
     )
 {
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
     BOOLEAN answered = FALSE;
     BOOLEAN retried = FALSE;
     BOOLEAN any = FALSE;
@@ -405,7 +434,7 @@ NTSTATUS NTAPI PhpHwHsmpPass(
         package->MemoryClockValid = FALSE;
         memset(&PhpHwHsmpDecode, 0, FIELD_OFFSET(PH_HW_SMU_DECODE, Readings));
 
-        if (!package->Ended && !package->Identified && !PhpHwHsmpProbedThisUpdate)
+        if (!package->Ended && !package->Identified && !PhpHwHsmpProbedThisUpdate && PhHwBackoffDue(&package->Backoff, now))
         {
             PhpHwHsmpIdentify(package, i);
 
