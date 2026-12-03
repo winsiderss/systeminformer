@@ -220,6 +220,35 @@ static VOID PhpHwInitializeTopology(
 }
 
 /**
+ * Backs a family off when its probe or pass gave up: it is probed again when
+ * its delay has passed.
+ *
+ * \param Family The family.
+ * \param Status The status the probe or pass returned.
+ * \return TRUE when the family gave up and the status is not examined further.
+ */
+static BOOLEAN PhpHwFamilyGaveUp(
+    _Inout_ PPHP_HW_FAMILY Family,
+    _In_ NTSTATUS Status
+    )
+{
+    if (NT_SUCCESS(Status))
+    {
+        Family->GaveUp = FALSE;
+        return FALSE;
+    }
+
+    if (!Family->GaveUp)
+        return FALSE;
+
+    Family->GaveUp = FALSE;
+    Family->ProbePending = TRUE;
+    PhHwBackoffFail(&Family->Backoff, PHP_HW_BACKOFF_NOW());
+
+    return TRUE;
+}
+
+/**
  * Starts a session: the gate has opened. Every family probes.
  */
 static VOID PhpHwBeginSession(
@@ -243,12 +272,18 @@ static VOID PhpHwBeginSession(
         family->Ran = FALSE;
         family->RetryStreak = 0;
         family->BackoffUpdates = 0;
+        family->GaveUp = FALSE;
+        PhHwBackoffReset(&family->Backoff);
 
         if (family->Probe)
         {
             NTSTATUS status = family->Probe();
 
-            if (PhpHwStatusAbsent(status))
+            if (PhpHwFamilyGaveUp(family, status))
+            {
+                NOTHING;
+            }
+            else if (PhpHwStatusAbsent(status))
             {
                 family->Absent = TRUE;
             }
@@ -308,7 +343,8 @@ static VOID PhpHwEndSession(
 
 /**
  * Runs a family's pass when its interval has passed and it is not backing off after STATUS_RETRY; while its
- * probe failed before the script answered, probes it again every PHP_HW_RETRY_BACKOFF-th update instead.
+ * probe failed before the script answered, probes it again every PHP_HW_RETRY_BACKOFF-th update instead, or,
+ * after the family gave up, once its back-off delay has passed.
  *
  * \param Family The family.
  * \param Now The provider's time of this update.
@@ -327,8 +363,19 @@ static VOID PhpHwRunFamily(
 
     if (Family->ProbePending)
     {
-        if (!Force && ++Family->BackoffUpdates < PHP_HW_RETRY_BACKOFF)
+        if (Family->Backoff.Due != 0)
+        {
+            if (!Force && !PhHwBackoffDue(&Family->Backoff, PHP_HW_BACKOFF_NOW()))
+                return;
+
+            // The back-off was the wait; its delay is kept, so a give-up that
+            // recurs waits twice as long.
+            Family->Backoff.Due = 0;
+        }
+        else if (!Force && ++Family->BackoffUpdates < PHP_HW_RETRY_BACKOFF)
+        {
             return;
+        }
 
         Family->BackoffUpdates = 0;
 
@@ -337,7 +384,11 @@ static VOID PhpHwRunFamily(
 
         status = Family->Probe();
 
-        if (NT_SUCCESS(status))
+        if (PhpHwFamilyGaveUp(Family, status))
+        {
+            NOTHING;
+        }
+        else if (NT_SUCCESS(status))
         {
             Family->ProbePending = FALSE;
         }
@@ -368,7 +419,11 @@ static VOID PhpHwRunFamily(
 
     status = Family->Pass();
 
-    if (status == STATUS_RETRY)
+    if (PhpHwFamilyGaveUp(Family, status))
+    {
+        NOTHING;
+    }
+    else if (status == STATUS_RETRY)
     {
         Family->RetryStreak++;
     }
