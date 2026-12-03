@@ -39,6 +39,7 @@ static CONST PCSTR AtpHwGroups[] =
     "throttling",
     "activity",
     "noise",
+    "states",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwGroups) == PhHwGroupMaximum);
 
@@ -58,6 +59,7 @@ static CONST PCSTR AtpHwUnits[] =
     "percent",
     "ratio",
     "decibels",
+    "state",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwUnits) == PhHwUnitMaximum);
 
@@ -384,7 +386,7 @@ VOID AtpGetHardwareSensors(
         "group",
         AtpHwGroups,
         RTL_NUMBER_OF(AtpHwGroups),
-        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity or noise",
+        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity, noise or states",
         &groupFilter,
         Result
         ))
@@ -748,7 +750,7 @@ VOID AtpGetHardwareSensorHistory(
         "group",
         AtpHwGroups,
         RTL_NUMBER_OF(AtpHwGroups),
-        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity or noise",
+        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity, noise or states",
         &groupFilter,
         Result
         ))
