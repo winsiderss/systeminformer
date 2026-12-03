@@ -18,6 +18,8 @@
 #define MB_FAMILY_SMSC 5
 #define MB_FAMILY_SCH56XX 6
 
+#define MB_SEEN_SAMPLES 2 // non-zero samples in a row before an input is shown
+
 #define MB_DECODER_DEFAULT 0
 #define MB_DECODER_W836 1
 #define MB_DECODER_NCT610X 2
@@ -5530,7 +5532,9 @@ static VOID SuperIoAddVoltage(
     if (Index < 32)
     {
         // Inputs that never read above zero are not connected.
-        if (Raw > 0)
+        if (Raw <= 0)
+            Context->State->VoltageSamples[Index] = 0;
+        else if (++Context->State->VoltageSamples[Index] >= MB_SEEN_SAMPLES)
             Context->State->SeenVoltages |= 1ul << Index;
         if (!(Context->State->SeenVoltages & (1ul << Index)))
             return;
@@ -5596,7 +5600,9 @@ static VOID SuperIoAddFan(
     PMB_SENSOR sensor;
 
     // Without a presence bit, a fan shows once it was seen spinning.
-    if (Rpm > 0)
+    if (Rpm <= 0)
+        Context->State->FanSamples[Index] = 0;
+    else if (++Context->State->FanSamples[Index] >= MB_SEEN_SAMPLES)
         Context->State->SeenFans |= 1ul << Index;
     if (!Present && !(Context->State->SeenFans & (1ul << Index)))
         return;
@@ -5827,7 +5833,37 @@ static VOID SuperIoDecodeNct610x(
     UCHAR value8;
     USHORT value16;
 
-    // The voltage bank is the first that reads non-zero, the 00h bank when both do in that poll; it is kept for the session.
+    // A bank read all zero MB_SEEN_SAMPLES samples in a row is chosen again.
+    if (Context->State->VoltageBank)
+    {
+        BOOLEAN read = FALSE;
+        BOOLEAN zero = TRUE;
+
+        inputs = Context->State->VoltageBank == 2 ? variant->AltInputRegisters : variant->InputRegisters;
+
+        for (ULONG i = 0; i < variant->InputCount; i++)
+        {
+            if (!SuperIoRead8(registers, inputs[i], &value8))
+                continue;
+
+            read = TRUE;
+
+            if (value8)
+                zero = FALSE;
+        }
+
+        if (!read || !zero)
+        {
+            Context->State->VoltageBankZero = 0;
+        }
+        else if (++Context->State->VoltageBankZero >= MB_SEEN_SAMPLES)
+        {
+            Context->State->VoltageBank = 0;
+            Context->State->VoltageBankZero = 0;
+        }
+    }
+
+    // The bank is the first that reads non-zero; the 00h bank if both do.
     if (!Context->State->VoltageBank)
     {
         for (ULONG i = 0; i < variant->InputCount && Context->State->VoltageBank != 1; i++)
