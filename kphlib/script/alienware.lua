@@ -84,10 +84,13 @@ local function normalized(text)
 end
 
 -- The manufacturer and product name strings of the first SMBIOS type 1
--- structure, or nil.
+-- structure, or nil; nil and the status when the table cannot be read.
 local function system_strings()
-  local smbios = ksi.hw.firmware_table('RSMB', 0)
-  if not smbios or #smbios < 8 then
+  local smbios, failed = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios then
+    return nil, failed
+  end
+  if #smbios < 8 then
     return nil
   end
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
@@ -123,13 +126,17 @@ local function system_strings()
   return nil
 end
 
--- Whether the rows list this machine: kept once in a kept script.
+-- Whether the rows list this machine: kept once in a kept script. Nil and the
+-- status when the table cannot be read.
 local function listed()
   if kept.listed ~= nil then
     return kept.listed
   end
   local found = false
   local manufacturer, product = system_strings()
+  if not manufacturer and product then
+    return nil, product
+  end
   if manufacturer then
     manufacturer, product = normalized(manufacturer), normalized(product)
     for _, row in ipairs(MACHINES) do
@@ -245,7 +252,12 @@ local function begin()
     ksi.trace('no firmware table or device control functions')
     return nil, nt.STATUS_NOT_SUPPORTED
   end
-  if not listed() then
+  local yes, failed = listed()
+  if failed then
+    ksi.trace('SMBIOS not read: 0x%x', failed)
+    return nil, failed
+  end
+  if not yes then
     ksi.trace('no row for this machine')
     return nil, nt.STATUS_NOT_SUPPORTED
   end
