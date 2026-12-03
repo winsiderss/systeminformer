@@ -102,6 +102,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorCStateResidency, // named
     PhpHwSensorRaplPower, // named
     PhpHwSensorZoneTrip, // named
+    PhpHwSensorAcpiCurrent, // named
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -179,6 +180,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentCpu, PhHwGroupResidency, 0, PhHwUnitPercent, NULL, FALSE, TRUE },
     { PhHwComponentCpu, PhHwGroupPowers, 0, PhHwUnitPower, NULL, FALSE, TRUE },
     { PhHwComponentWindows, PhHwGroupLimits, 0, PhHwUnitTemperature, NULL, FALSE, FALSE },
+    { PhHwComponentSystem, PhHwGroupCurrents, PH_HW_CAP_ACPI_TEMP, PhHwUnitCurrent, NULL, FALSE, TRUE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -240,6 +242,7 @@ static CONST PHP_HW_SENSOR_KIND PhpHwNamedSensorKinds[] =
     PhpHwSensorCStateResidency,
     PhpHwSensorRaplPower,
     PhpHwSensorZoneTrip,
+    PhpHwSensorAcpiCurrent,
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwNamedSensorKinds) == PhHwNamedSensorMaximum);
 
