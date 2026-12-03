@@ -1032,6 +1032,7 @@ typedef enum _PH_HW_SENSOR_TYPE
     PhHwSensorTypeControl, // percent (fan duty, load)
     PhHwSensorTypeBandwidth, // MB/s (10^6 bytes)
     PhHwSensorTypeSoundLevel, // dB
+    PhHwSensorTypeState, // 0 no, 1 yes
     PhHwSensorTypeMaximum
 } PH_HW_SENSOR_TYPE;
 
