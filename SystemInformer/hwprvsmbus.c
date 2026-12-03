@@ -33,6 +33,8 @@
 #define PHP_HW_PMIC_RAIL_VPP 2 // rails are VDD, VDDQ, VPP
 #define PHP_HW_PMIC_TELEMETRY 6 // SWA, SWB, SWC, power mode, telemetry mode, temperature
 #define PHP_HW_PMIC_PROBE_ITEMS (PH_HW_PMIC_REPORT_REGISTERS + 1) // the report registers, then the ADC select again
+#define PHP_HW_PMIC_JUDGE_PASSES 20 // passes between readings of the ADC select and value, a minute at 3 s
+#define PHP_HW_PMIC_JUDGE_ITEMS 3 // the ADC select, its value, the select again
 #define PHP_HW_SMBUS_MAX_ITEMS (PHP_HW_DIMM_COUNT * PHP_HW_PMIC_PROBE_ITEMS)
 
 typedef enum _PHP_HW_DIMM_TYPE
@@ -119,6 +121,7 @@ static UCHAR PhpHwSmbusTimedOutPmic = 0;
 static UCHAR PhpHwPmicReportMask = 0; // the slots whose PMIC was read for the report
 static NTSTATUS PhpHwPmicReportStatus[PHP_HW_DIMM_COUNT];
 static UCHAR PhpHwPmicReportRegisters[PHP_HW_DIMM_COUNT][PH_HW_PMIC_REPORT_REGISTERS];
+static ULONG PhpHwPmicPasses = 0;
 static ULONG PhpHwSpdReportHost = ULONG_MAX;
 static KPH_HW_SMBUS_ITEM PhpHwSmbusItems[PHP_HW_SMBUS_MAX_ITEMS];
 static KPH_HW_VALUE32 PhpHwSmbusValues[PHP_HW_SMBUS_MAX_ITEMS];
@@ -262,6 +265,36 @@ static UCHAR PhpHwPmicRegister(
 }
 
 /**
+ * Decodes a PMIC's set points into the module's voltages; 0 for a set point on the other range.
+ */
+static VOID PhpHwPmicSetPoints(
+    _In_reads_(PH_HW_PMIC_REPORT_REGISTERS) PCUCHAR Registers,
+    _In_ BOOLEAN HighVoltage,
+    _Inout_ PPHP_HW_DIMM Dimm
+    )
+{
+    static CONST FLOAT bases[PH_HW_PMIC_RAILS] = { 0.8f, 0.8f, 1.5f }; // VDD, VDDQ, VPP
+    static CONST UCHAR setPoints[PH_HW_PMIC_RAILS] = { 0x21, 0x25, 0x27 }; // SWA, SWB, SWC
+
+    for (ULONG rail = 0; rail < PH_HW_PMIC_RAILS; rail++)
+    {
+        UCHAR vid = PhpHwPmicRegister(Registers, setPoints[rail]);
+
+        if (!PhHwPmicDefaultRange(Registers, setPoints[rail]))
+        {
+            Dimm->Voltages[rail] = 0.0f;
+            continue;
+        }
+
+        // JEDEC set point: [7:1] in 5 mV steps above the rail base; VPP has no high-voltage mode.
+        if (HighVoltage && rail != PHP_HW_PMIC_RAIL_VPP)
+            Dimm->Voltages[rail] = bases[rail] + (FLOAT)vid * 0.005f;
+        else
+            Dimm->Voltages[rail] = bases[rail] + (FLOAT)((vid >> 1) & 0x7F) * 0.005f;
+    }
+}
+
+/**
  * Reads the DDR5 PMIC registers of the slots whose SPD5118 hub answered, and their set points, in one call. A PMIC
  * that times out, is not ready or refuses has no set points or telemetry for the session.
  *
@@ -271,8 +304,6 @@ static BOOLEAN PhpHwProbePmics(
     _In_ ULONG Locator
     )
 {
-    static CONST FLOAT bases[PH_HW_PMIC_RAILS] = { 0.8f, 0.8f, 1.5f }; // VDD, VDDQ, VPP
-    static CONST UCHAR setPoints[PH_HW_PMIC_RAILS] = { 0x21, 0x25, 0x27 }; // SWA, SWB, SWC
     ULONG slots[PHP_HW_DIMM_COUNT];
     ULONG count = 0;
     BOOLEAN contended = FALSE;
@@ -359,24 +390,7 @@ static BOOLEAN PhpHwProbePmics(
         }
 
         highVoltage = PhHwPmicHighVoltage(registers);
-
-        for (ULONG rail = 0; rail < PH_HW_PMIC_RAILS; rail++)
-        {
-            UCHAR vid = PhpHwPmicRegister(registers, setPoints[rail]);
-
-            if (!PhHwPmicDefaultRange(registers, setPoints[rail]))
-            {
-                dimm->Voltages[rail] = 0.0f;
-                continue;
-            }
-
-            // JEDEC set point: [7:1] in 5 mV steps above the rail base; VPP has no high-voltage mode.
-            if (highVoltage && rail != PHP_HW_PMIC_RAIL_VPP)
-                dimm->Voltages[rail] = bases[rail] + (FLOAT)vid * 0.005f;
-            else
-                dimm->Voltages[rail] = bases[rail] + (FLOAT)((vid >> 1) & 0x7F) * 0.005f;
-        }
-
+        PhpHwPmicSetPoints(registers, highVoltage, dimm);
         dimm->Pmic = TRUE;
     }
 
@@ -1014,6 +1028,9 @@ static NTSTATUS PhpHwSmbusRead(
     ULONG pmicSlots[PHP_HW_DIMM_COUNT];
     ULONG pmicFirst;
     ULONG pmicCount = 0;
+    ULONG judgeSlots[PHP_HW_DIMM_COUNT];
+    ULONG judgeFirst;
+    ULONG judgeCount = 0;
     BOOLEAN answered = FALSE;
     BOOLEAN busy = FALSE;
     ULONG count = 0;
@@ -1062,6 +1079,26 @@ static NTSTATUS PhpHwSmbusRead(
             PhpHwSmbusItem(items++, (UCHAR)(PHP_HW_PMIC_ADDRESS + i), pmicCommands[j], PHP_HW_SMBUS_BYTE);
 
         pmicSlots[pmicCount++] = i;
+    }
+
+    judgeFirst = items;
+
+    // Another agent moves the ADC select, so its hint at a set point encoding is taken again now and then.
+    if (++PhpHwPmicPasses % PHP_HW_PMIC_JUDGE_PASSES == 0)
+    {
+        for (ULONG i = 0; i < pmicCount; i++)
+        {
+            PCUCHAR registers = PhpHwPmicReportRegisters[pmicSlots[i]];
+            UCHAR address = (UCHAR)(PHP_HW_PMIC_ADDRESS + pmicSlots[i]);
+
+            if (PhpHwPmicRegister(registers, 0x3C) == 0x8A && PhpHwPmicRegister(registers, 0x3D) == 0x8C)
+                continue;
+
+            PhpHwSmbusItem(items++, address, 0x30, PHP_HW_SMBUS_BYTE);
+            PhpHwSmbusItem(items++, address, 0x31, PHP_HW_SMBUS_BYTE);
+            PhpHwSmbusItem(items++, address, 0x30, PHP_HW_SMBUS_BYTE);
+            judgeSlots[judgeCount++] = pmicSlots[i];
+        }
     }
 
     status = PhpHwSmbusSend(PhpHwSmbusHosts[PhpHwSmbusHost], items);
@@ -1212,6 +1249,48 @@ static NTSTATUS PhpHwSmbusRead(
         PhpHwSetPmicSensors(dimm, valid, values);
     }
 
+    // Only a select read the same on both sides of its value counts; a failed read counts for nothing, and no hint
+    // keeps the last decision.
+    for (ULONG i = 0; i < judgeCount; i++)
+    {
+        PKPH_HW_VALUE32 value = &PhpHwSmbusValues[judgeFirst + i * PHP_HW_PMIC_JUDGE_ITEMS];
+        PPHP_HW_DIMM dimm = &PhpHwDimms[judgeSlots[i]];
+        UCHAR registers[PH_HW_PMIC_REPORT_REGISTERS];
+        FLOAT voltages[PH_HW_PMIC_RAILS];
+
+        if (dimm->Disabled)
+            continue;
+
+        if (!NT_SUCCESS(value[0].Status) || !NT_SUCCESS(value[1].Status) || !NT_SUCCESS(value[2].Status) ||
+            (UCHAR)value[0].Value != (UCHAR)value[2].Value)
+            continue;
+
+        memcpy(registers, PhpHwPmicReportRegisters[judgeSlots[i]], sizeof(registers));
+
+        for (ULONG j = 0; j < PH_HW_PMIC_REPORT_REGISTERS; j++)
+        {
+            if (PhHwPmicCommands[j] == 0x30)
+                registers[j] = (UCHAR)value[0].Value;
+            else if (PhHwPmicCommands[j] == 0x31)
+                registers[j] = (UCHAR)value[1].Value;
+        }
+
+        if (!PhHwPmicAdcHint(registers))
+            continue;
+
+        memcpy(PhpHwPmicReportRegisters[judgeSlots[i]], registers, sizeof(registers));
+        memcpy(voltages, dimm->Voltages, sizeof(voltages));
+        PhpHwPmicSetPoints(registers, PhHwPmicHighVoltage(registers), dimm);
+
+        for (ULONG rail = 0; rail < PH_HW_PMIC_RAILS; rail++)
+        {
+            FLOAT voltage = dimm->Voltages[rail];
+
+            if (dimm->VoltageIndex[rail] != ULONG_MAX && voltage != voltages[rail])
+                PhpHwSetNamedSensor(dimm->VoltageIndex[rail], TRUE, voltage);
+        }
+    }
+
     if (busy)
         PhpHwSmbusStrike();
     else if (answered)
@@ -1279,6 +1358,7 @@ VOID NTAPI PhpHwSmbusEndSession(
     PhpHwSmbusTimedOutTsod = 0;
     PhpHwSmbusTimedOutPmic = 0;
     PhpHwPmicReportMask = 0;
+    PhpHwPmicPasses = 0;
     PhpHwSpdReportHost = ULONG_MAX;
     memset(&PhpHwSmbusIdentity, 0, sizeof(PhpHwSmbusIdentity));
     memset(PhpHwDimms, 0, sizeof(PhpHwDimms));

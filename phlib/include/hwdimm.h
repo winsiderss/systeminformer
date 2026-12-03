@@ -49,6 +49,13 @@ PhHwPmicDefaultRange(
 PHLIBAPI
 BOOLEAN
 NTAPI
+PhHwPmicAdcHint(
+    _In_reads_(PH_HW_PMIC_REPORT_REGISTERS) PCUCHAR Registers
+    );
+
+PHLIBAPI
+BOOLEAN
+NTAPI
 PhHwPmicHighVoltage(
     _In_reads_(PH_HW_PMIC_REPORT_REGISTERS) PCUCHAR Registers
     );
