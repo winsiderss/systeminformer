@@ -21,9 +21,9 @@
 #define PHP_HW_ACPI_MAX_DEVICES 64 // identify's first answer; more are asked for once
 #define PHP_HW_ACPI_EVAL_MS 500 // the most an evaluation may take
 #define PHP_HW_ACPI_CALL_MS 900 // the most a call's evaluations may take together
-#define PHP_HW_ACPI_STRIKE_LIMIT 2 // consecutive timed-out evaluations that end a value for the session
-#define PHP_HW_ACPI_BUSY_LIMIT 5 // consecutive busy evaluations that end a value for the session
-#define PHP_HW_ACPI_IMPLAUSIBLE_LIMIT 3 // consecutive implausible readings that end a value for the session
+#define PHP_HW_ACPI_STRIKE_LIMIT 2 // consecutive timed-out evaluations that give a value up
+#define PHP_HW_ACPI_BUSY_LIMIT 5 // consecutive busy evaluations that give a value up
+#define PHP_HW_ACPI_IMPLAUSIBLE_LIMIT 3 // consecutive implausible readings that give a value up
 #define PHP_HW_ACPI_STATIC_LENGTH 0x2000 // a static call's answers: at most ATK's three lists of 0x800
 #define PHP_HW_ACPI_READ_LENGTH 0x1000 // a reading call's answers: a record of 0x20 a value
 #define PHP_HW_ACPI_METER_MIN_MS 2000
@@ -42,6 +42,7 @@ typedef struct _PHP_HW_ACPI_STATE
     UCHAR Strikes;
     UCHAR Busy;
     UCHAR Implausible;
+    PH_HW_BACKOFF Retry;
 } PHP_HW_ACPI_STATE, *PPHP_HW_ACPI_STATE;
 
 // A reading of a device: a fan's speed, a participant's temperature, a meter's or a getter's power.
@@ -53,6 +54,7 @@ typedef struct _PHP_HW_ACPI_VALUE
     ULONG Argument; // an ATK reader's sensor id
     PH_HW_NAMED_SENSOR_KIND Kind;
     PHP_HW_ACPI_STATE State;
+    BOOLEAN Read; // in the device's reading call
     BOOLEAN Listed; // a reading decoded, known or not: the sensors are listed
     BOOLEAN Named;
     ULONG SensorId;
@@ -92,8 +94,10 @@ static BOOLEAN PhpHwAcpiProbedThisUpdate = FALSE; // the probe's static answers 
 static UCHAR PhpHwAcpiReadBuffer[PHP_HW_ACPI_READ_LENGTH];
 
 /**
- * Applies the session failure policy to a device's static call or a value: contention and an evaluation not run are
- * no value; two timeouts or five busy answers in a row end it; anything else ends it at once.
+ * Applies the failure policy to a device's static call or a value: contention
+ * and an evaluation not run are no value; a refusal or a missing routine of the
+ * script ends it; two timeouts or five busy answers in a row, or anything else
+ * at once, give it up until its back-off is due.
  *
  * \return TRUE when the evaluation answered.
  */
@@ -103,7 +107,7 @@ static BOOLEAN PhpHwAcpiApplyStatus(
     _In_ NTSTATUS Status
     )
 {
-    BOOLEAN disable;
+    BOOLEAN giveUp;
 
     if (NT_SUCCESS(Status))
     {
@@ -115,26 +119,33 @@ static BOOLEAN PhpHwAcpiApplyStatus(
     switch (Status)
     {
     case STATUS_DEVICE_BUSY:
-        disable = ++State->Busy >= PHP_HW_ACPI_BUSY_LIMIT;
+        giveUp = ++State->Busy >= PHP_HW_ACPI_BUSY_LIMIT;
         break;
     case STATUS_RETRY:
     case STATUS_INSUFFICIENT_RESOURCES:
     case STATUS_NO_MEMORY:
-        disable = FALSE;
+        giveUp = FALSE;
         break;
     case STATUS_IO_TIMEOUT:
         State->Busy = 0;
-        disable = ++State->Strikes >= PHP_HW_ACPI_STRIKE_LIMIT;
+        giveUp = ++State->Strikes >= PHP_HW_ACPI_STRIKE_LIMIT;
         break;
+    case STATUS_ACCESS_DENIED:
+    case STATUS_NOT_SUPPORTED:
+        State->Disabled = TRUE;
+        PhTraceInfo("Hardware sensors: ACPI device %hs unavailable: 0x%lx", Path, Status);
+        return FALSE;
     default:
-        disable = TRUE;
+        giveUp = TRUE;
         break;
     }
 
-    if (disable)
+    if (giveUp)
     {
-        State->Disabled = TRUE;
-        PhTraceInfo("Hardware sensors: ACPI device %hs unavailable: 0x%lx", Path, Status);
+        State->Strikes = 0;
+        State->Busy = 0;
+        PhHwBackoffFail(&State->Retry, PHP_HW_BACKOFF_NOW());
+        PhTraceInfo("Hardware sensors: ACPI device %hs gave up: 0x%lx", Path, Status);
     }
 
     return FALSE;
@@ -272,13 +283,18 @@ static VOID PhpHwAcpiBuildReading(
     )
 {
     PH_BYTES_BUILDER evals;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
 
     PhInitializeBytesBuilder(&evals, 64);
 
     for (ULONG i = 0; i < Device->ValueCount; i++)
     {
-        if (!Device->Values[i].State.Disabled)
-            PhpHwAcpiAppendArgument(&evals, Device, Device->Values[i].Method, Device->Values[i].HasArgument, Device->Values[i].Argument);
+        PPHP_HW_ACPI_VALUE value = &Device->Values[i];
+
+        value->Read = !value->State.Disabled && PhHwBackoffDue(&value->State.Retry, now);
+
+        if (value->Read)
+            PhpHwAcpiAppendArgument(&evals, Device, value->Method, value->HasArgument, value->Argument);
     }
 
     PhMoveReference(&Device->Reading, PhFinalBytesBuilderBytes(&evals));
@@ -1042,6 +1058,7 @@ static VOID PhpHwAcpiReadStatic(
     PUCHAR output;
     ULONG returnLength = 0;
     NTSTATUS status;
+    NTSTATUS recordStatus = STATUS_SUCCESS; // first unsettled record
 
     switch (Device->Kind)
     {
@@ -1140,11 +1157,31 @@ static VOID PhpHwAcpiReadStatic(
         }
     }
 
-    if (NT_SUCCESS(status))
+    for (ULONG i = 0; NT_SUCCESS(status) && NT_SUCCESS(recordStatus) && i < count; i++)
+    {
+        NTSTATUS entryStatus;
+        const UCHAR* data;
+        ULONG dataLength;
+
+        if (!PhpHwAcpiRecord(output, returnLength, i, &entryStatus, &data, &dataLength))
+            recordStatus = STATUS_INFO_LENGTH_MISMATCH;
+        else if (!NT_SUCCESS(entryStatus) && entryStatus != STATUS_OBJECT_NAME_NOT_FOUND && entryStatus != STATUS_NOT_FOUND &&
+            entryStatus != STATUS_ACCESS_DENIED && entryStatus != STATUS_NOT_SUPPORTED)
+            recordStatus = entryStatus;
+    }
+
+    if (NT_SUCCESS(status) && !NT_SUCCESS(recordStatus))
+    {
+        // Made again when due; its values are added again then.
+        Device->ValueCount = 0;
+        PhpHwAcpiApplyStatus(&Device->State, Device->Path, recordStatus);
+    }
+    else if (NT_SUCCESS(status))
     {
         Device->StaticRead = TRUE;
         Device->State.Strikes = 0;
         Device->State.Busy = 0;
+        PhHwBackoffReset(&Device->State.Retry);
 
         // A device without a reading (DYTC) is in the report only.
         if (Device->ValueCount)
@@ -1453,10 +1490,22 @@ static NTSTATUS PhpHwAcpiReadDevice(
     ULONG at = 0;
     ULONG returnLength = 0;
     BOOLEAN dropped = FALSE;
+    BOOLEAN due = FALSE;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
     NTSTATUS status;
 
+    // A value given up whose back-off is due is read again.
     for (ULONG v = 0; v < Device->ValueCount; v++)
-        records += !Device->Values[v].State.Disabled;
+        due |= !Device->Values[v].Read && !Device->Values[v].State.Disabled && PhHwBackoffDue(&Device->Values[v].State.Retry, now);
+
+    if (due)
+        PhpHwAcpiBuildReading(Device);
+
+    for (ULONG v = 0; v < Device->ValueCount; v++)
+        records += Device->Values[v].Read;
+
+    if (!records)
+        return STATUS_SUCCESS;
 
     status = KphHwAcpiEval(
         PhpHwAcpiMilliseconds(records),
@@ -1477,7 +1526,7 @@ static NTSTATUS PhpHwAcpiReadDevice(
         ULONG64 control = 0;
         BOOLEAN valid = FALSE;
 
-        if (value->State.Disabled)
+        if (!value->Read)
             continue;
 
         // A call that fails whole counts against each of its values; a record's own status counts otherwise.
@@ -1528,6 +1577,7 @@ static NTSTATUS PhpHwAcpiReadDevice(
             case PhHwFanDecodeOk:
                 valid = TRUE;
                 value->State.Implausible = 0;
+                PhHwBackoffReset(&value->State.Retry);
                 break;
             case PhHwFanDecodeUnknown:
                 // Firmware may report an unknown speed while the fan is spun down, or no reading yet.
@@ -1535,8 +1585,9 @@ static NTSTATUS PhpHwAcpiReadDevice(
             case PhHwFanDecodeImplausible:
                 if (++value->State.Implausible >= PHP_HW_ACPI_IMPLAUSIBLE_LIMIT)
                 {
-                    value->State.Disabled = TRUE;
-                    PhTraceInfo("Hardware sensors: ACPI device %hs %hs unavailable: implausible reading", Device->Path, value->Method);
+                    value->State.Implausible = 0;
+                    PhHwBackoffFail(&value->State.Retry, now);
+                    PhTraceInfo("Hardware sensors: ACPI device %hs %hs gave up: implausible reading", Device->Path, value->Method);
                 }
                 break;
             case PhHwFanDecodeMalformed:
@@ -1549,7 +1600,7 @@ static NTSTATUS PhpHwAcpiReadDevice(
                 PhpHwAcpiListSensors(Device, value);
         }
 
-        dropped |= value->State.Disabled;
+        dropped |= value->State.Disabled || !PhHwBackoffDue(&value->State.Retry, now);
         PhpHwSetNamedSensor(value->Index, valid && !value->State.Disabled, reading);
         PhpHwSetNamedSensor(value->ControlIndex, valid && !value->State.Disabled && Device->FineGrain && control <= 100, (FLOAT)control);
     }
@@ -1598,7 +1649,7 @@ NTSTATUS NTAPI PhpHwAcpiPass(
 
         if (!device->StaticRead)
         {
-            if (PhpHwAcpiProbedThisUpdate)
+            if (PhpHwAcpiProbedThisUpdate || !PhHwBackoffDue(&device->State.Retry, PHP_HW_BACKOFF_NOW()))
                 continue;
 
             PhpHwAcpiReadStatic(device);
@@ -1638,7 +1689,7 @@ NTSTATUS NTAPI PhpHwAcpiPass(
         {
             PPHP_HW_ACPI_VALUE value = &device->Values[v];
 
-            if (value->State.Disabled || !value->Listed)
+            if (!value->Read || !value->Listed)
                 continue;
 
             switch (value->Kind)
