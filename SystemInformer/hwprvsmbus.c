@@ -18,7 +18,7 @@
 // one KphHwSmbusRead every 3 seconds (the family's interval) carrying every module.
 
 #define PHP_HW_SMBUS_MAX_HOSTS 8
-#define PHP_HW_SMBUS_STRIKE_LIMIT 2 // consecutive timed-out or not-ready reads that end the SMBus for the session
+#define PHP_HW_SMBUS_STRIKE_LIMIT 2 // consecutive timed-out or not-ready reads that end the SMBus
 #define PHP_HW_DIMM_COUNT 8 // SPD 50h-57h, TSOD 18h-1Fh
 #define PHP_HW_DIMM_FAILURE_LIMIT 3 // consecutive reads without a value that drop a module
 #define PHP_HW_SPD_NVM_BYTES 14 // SPD bytes 2, 3, 20-21, 30-39 of NVM page 0
@@ -50,14 +50,15 @@ typedef enum _PHP_HW_SMBUS_RESULT
     PhpHwSmbusAbsent, // no acknowledge: an empty slot
     PhpHwSmbusBusy, // another agent holds the host or the bus, or the item was not attempted
     PhpHwSmbusNotReady, // the host stopped decoding or moved
-    PhpHwSmbusTimeout, // the transaction was killed; the device is never asked again this session
-    PhpHwSmbusRefused // not requested again this session
+    PhpHwSmbusTimeout, // the transaction was killed; the device is dropped at once
+    PhpHwSmbusRefused // the device is dropped at once
 } PHP_HW_SMBUS_RESULT;
 
 typedef enum _PHP_HW_DIMM_PROBE
 {
     PhpHwDimmProbeFound,
-    PhpHwDimmProbeNone, // no thermal sensor, or the host is refused or not ready: the next host
+    PhpHwDimmProbeNone, // no thermal sensor, or the host is refused: the next host
+    PhpHwDimmProbeNotReady, // the host stopped decoding or moved: the next host, and a failure
     PhpHwDimmProbeRetry, // a transaction timed out: a strike, probed again
     PhpHwDimmProbeContended // another agent held the bus or the host: probed again
 } PHP_HW_DIMM_PROBE;
@@ -70,6 +71,8 @@ typedef struct _PHP_HW_DIMM
     BOOLEAN Pmic; // the PMIC answered the probe; its telemetry is read with the temperature
     BOOLEAN PmicDisabled;
     UCHAR PmicFailures;
+    PH_HW_BACKOFF Retry; // armed when the module gave up
+    PH_HW_BACKOFF PmicRetry;
     ULONG Index; // in the named-sensor store
     ULONG VoltageIndex[PH_HW_PMIC_RAILS];
     ULONG PmicIndex[PH_HW_PMIC_SENSORS]; // ULONG_MAX until the sensor's first reading
@@ -111,6 +114,7 @@ static ULONG PhpHwSmbusProbeHost = ULONG_MAX; // the host the probe goes on with
 static BOOLEAN PhpHwSmbusProbeIdentified = FALSE; // the probe host answered identify
 static BOOLEAN PhpHwSmbusProbedThisUpdate = FALSE; // the probe's answers stand until the next update
 static BOOLEAN PhpHwSmbusEnded = FALSE;
+static BOOLEAN PhpHwSmbusProbeFailed = FALSE; // the probe left a host for a failure, not for what it is
 static UCHAR PhpHwSmbusStrikes = 0;
 static UCHAR PhpHwSmbusTimedOutSpd = 0; // slots never asked again
 static UCHAR PhpHwSmbusTimedOutTsod = 0;
@@ -243,7 +247,7 @@ static PHP_HW_DIMM_PROBE PhpHwDimmProbeOutcome(
     )
 {
     if (State->NotReady)
-        return PhpHwDimmProbeNone;
+        return PhpHwDimmProbeNotReady;
     if (State->Busy)
         return PhpHwDimmProbeRetry;
 
@@ -736,6 +740,8 @@ static VOID PhpHwSmbusNameDimms(
         dimm->Failures = 0;
         dimm->PmicDisabled = FALSE;
         dimm->PmicFailures = 0;
+        PhHwBackoffReset(&dimm->Retry);
+        PhHwBackoffReset(&dimm->PmicRetry);
         dimm->Index = ULONG_MAX;
 
         for (ULONG j = 0; j < PH_HW_PMIC_RAILS; j++)
@@ -862,7 +868,23 @@ static VOID PhpHwSmbusDropDimm(
 }
 
 /**
- * Ends the SMBus for the session: every module's sensor has no value.
+ * Drops a module that failed: it is read again when its back-off is due.
+ */
+static VOID PhpHwSmbusGiveUpDimm(
+    _In_ PPHP_HW_DIMM Dimm,
+    _In_ ULONG Slot,
+    _In_ NTSTATUS Status,
+    _In_ ULONG64 Now
+    )
+{
+    PhTraceInfo("Hardware sensors: DIMM %lu unavailable: 0x%lx", Slot, Status);
+    PhpHwSmbusDropDimm(Dimm);
+    PhHwBackoffFail(&Dimm->Retry, Now);
+}
+
+/**
+ * Ends the SMBus: every module's sensor has no value. The pass then gives the
+ * family up, and the hosts are probed again when its back-off is due.
  */
 static VOID PhpHwSmbusEnd(
     VOID
@@ -880,7 +902,7 @@ static VOID PhpHwSmbusEnd(
 }
 
 /**
- * Counts a timed-out or not-ready read; PHP_HW_SMBUS_STRIKE_LIMIT in a row end the SMBus for the session.
+ * Counts a timed-out or not-ready read; PHP_HW_SMBUS_STRIKE_LIMIT in a row end the SMBus.
  */
 static VOID PhpHwSmbusStrike(
     VOID
@@ -919,6 +941,7 @@ static NTSTATUS PhpHwSmbusProbeHosts(
 
             if (!NT_SUCCESS(status))
             {
+                PhpHwSmbusProbeFailed = TRUE;
                 PhpHwSmbusProbeHost++;
                 continue;
             }
@@ -961,6 +984,9 @@ static NTSTATUS PhpHwSmbusProbeHosts(
         }
 
         // A clean answer without sensors, or a host that is not ready: the next host starts afresh.
+        if (probe == PhpHwDimmProbeNotReady)
+            PhpHwSmbusProbeFailed = TRUE;
+
         PhpHwSmbusProbeHost++;
         PhpHwSmbusProbeIdentified = FALSE;
         PhpHwSmbusStrikes = 0;
@@ -971,6 +997,10 @@ static NTSTATUS PhpHwSmbusProbeHosts(
     }
 
     PhpHwSmbusProbeHost = ULONG_MAX;
+
+    // No host has modules: identity when every host answered cleanly.
+    if (PhpHwSmbusProbeFailed)
+        PhpHwFamilies[PhpHwFamilySmbus].GaveUp = TRUE;
 
     return status;
 }
@@ -1003,6 +1033,7 @@ NTSTATUS NTAPI PhpHwSmbusProbe(
         return STATUS_NOT_SUPPORTED;
 
     PhpHwSmbusProbeHost = 0;
+    PhpHwSmbusProbeFailed = FALSE;
     PhpHwSmbusProbedThisUpdate = TRUE;
     status = PhpHwSmbusProbeHosts();
 
@@ -1033,8 +1064,10 @@ static NTSTATUS PhpHwSmbusRead(
     ULONG judgeCount = 0;
     BOOLEAN answered = FALSE;
     BOOLEAN busy = FALSE;
+    BOOLEAN waiting = FALSE;
     ULONG count = 0;
     ULONG items = 0;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
     NTSTATUS status;
 
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
@@ -1042,8 +1075,20 @@ static NTSTATUS PhpHwSmbusRead(
         PPHP_HW_DIMM dimm = &PhpHwDimms[i];
         UCHAR address;
 
-        if (dimm->Type == PhpHwDimmNone || dimm->Disabled)
+        if (dimm->Type == PhpHwDimmNone)
             continue;
+
+        if (dimm->Disabled && PhHwBackoffDue(&dimm->Retry, now))
+        {
+            dimm->Disabled = FALSE;
+            dimm->Failures = 0;
+        }
+
+        if (dimm->Disabled)
+        {
+            waiting = TRUE;
+            continue;
+        }
 
         address = PhpHwDimmAddress(dimm->Type, i);
         firsts[count] = items;
@@ -1062,7 +1107,9 @@ static NTSTATUS PhpHwSmbusRead(
 
     if (!count)
     {
-        PhpHwSmbusEnd();
+        if (!waiting)
+            PhpHwSmbusEnd();
+
         return STATUS_SUCCESS;
     }
 
@@ -1071,6 +1118,12 @@ static NTSTATUS PhpHwSmbusRead(
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
     {
         PPHP_HW_DIMM dimm = &PhpHwDimms[i];
+
+        if (dimm->PmicDisabled && PhHwBackoffDue(&dimm->PmicRetry, now))
+        {
+            dimm->PmicDisabled = FALSE;
+            dimm->PmicFailures = 0;
+        }
 
         if (!dimm->Pmic || dimm->PmicDisabled || dimm->Type == PhpHwDimmNone || dimm->Disabled)
             continue;
@@ -1113,11 +1166,15 @@ static NTSTATUS PhpHwSmbusRead(
         if (dimm->Type == PhpHwDimmSpd5118)
         {
             // A hub the page entry could not move off a non-zero NVM page (MR11[2:0]) does not read its other
-            // registers: no value this pass, nothing counted.
+            // registers: no value this pass, and a failed read.
             if (PhpHwSmbusClassify(value->Status) == PhpHwSmbusOk && (value->Value & 0x07))
             {
                 answered = TRUE;
                 PhpHwSetNamedSensor(dimm->Index, FALSE, 0.0f);
+
+                if (++dimm->Failures >= PHP_HW_DIMM_FAILURE_LIMIT)
+                    PhpHwSmbusGiveUpDimm(dimm, slots[i], value->Status, now);
+
                 continue;
             }
 
@@ -1142,7 +1199,7 @@ static NTSTATUS PhpHwSmbusRead(
             busy = TRUE;
             break;
         case PhpHwSmbusTimeout:
-            // A device that hangs the bus is never asked again.
+            // A device that hangs the bus is dropped at once.
             busy = TRUE;
             dimm->Disabled = TRUE;
             break;
@@ -1153,14 +1210,19 @@ static NTSTATUS PhpHwSmbusRead(
 
         // A sensor that stops acknowledging, is not ready or reads out of range is dropped after PHP_HW_DIMM_FAILURE_LIMIT reads.
         if (valid)
+        {
             dimm->Failures = 0;
+            PhHwBackoffReset(&dimm->Retry);
+            PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilySmbus].Backoff);
+        }
         else if (!dimm->Disabled && ++dimm->Failures >= PHP_HW_DIMM_FAILURE_LIMIT)
+        {
             dimm->Disabled = TRUE;
+        }
 
         if (dimm->Disabled)
         {
-            PhTraceInfo("Hardware sensors: DIMM %lu unavailable: 0x%lx", slots[i], value->Status);
-            PhpHwSmbusDropDimm(dimm);
+            PhpHwSmbusGiveUpDimm(dimm, slots[i], value->Status, now);
             continue;
         }
 
@@ -1223,12 +1285,20 @@ static NTSTATUS PhpHwSmbusRead(
         }
 
         if (result == PhpHwSmbusOk)
+        {
             dimm->PmicFailures = 0;
+            PhHwBackoffReset(&dimm->PmicRetry);
+        }
         else if (!dimm->PmicDisabled && ++dimm->PmicFailures >= PHP_HW_DIMM_FAILURE_LIMIT)
+        {
             dimm->PmicDisabled = TRUE;
+        }
 
         if (dimm->PmicDisabled)
+        {
             PhTraceInfo("Hardware sensors: DIMM %lu PMIC unavailable: 0x%lx", pmicSlots[i], pmicStatus);
+            PhHwBackoffFail(&dimm->PmicRetry, now);
+        }
 
         if (result != PhpHwSmbusOk)
         {
@@ -1336,6 +1406,13 @@ NTSTATUS NTAPI PhpHwSmbusPass(
     PhpHwSmbusProbedThisUpdate = FALSE;
     PhpHwFamilies[PhpHwFamilySmbus].Capabilities = capabilities;
 
+    // An ended bus, or a probe that left every host for a failure, gives up.
+    if (PhpHwSmbusEnded)
+        PhpHwFamilies[PhpHwFamilySmbus].GaveUp = TRUE;
+
+    if (PhpHwFamilies[PhpHwFamilySmbus].GaveUp)
+        return STATUS_NOT_SUPPORTED;
+
     return status == STATUS_RETRY ? STATUS_RETRY : STATUS_SUCCESS;
 }
 
@@ -1353,6 +1430,7 @@ VOID NTAPI PhpHwSmbusEndSession(
     PhpHwSmbusProbeIdentified = FALSE;
     PhpHwSmbusProbedThisUpdate = FALSE;
     PhpHwSmbusEnded = FALSE;
+    PhpHwSmbusProbeFailed = FALSE;
     PhpHwSmbusStrikes = 0;
     PhpHwSmbusTimedOutSpd = 0;
     PhpHwSmbusTimedOutTsod = 0;
