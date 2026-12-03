@@ -6689,7 +6689,7 @@ static VOID SuperIoDecodeSch56(
 
         if (variant->FanControl)
         {
-            if (!SuperIoRead8(registers, (USHORT)(variant->FanControl + i), &value8) || (value8 & 0x88))
+            if (!SuperIoRead8(registers, (USHORT)(variant->FanControl + i), &value8) || (value8 & 0x80))
                 continue;
 
             present = TRUE;
