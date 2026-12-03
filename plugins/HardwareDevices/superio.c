@@ -6347,10 +6347,16 @@ static VOID SuperIoDecodeIte(
     {
         for (ULONG i = 0; i < ((variant->Flags & MB_ITE_AVCC3) ? 10ul : 9ul); i++)
         {
+            PCWSTR label = IteInputLabels[i];
+
             if (variant->AbsentInputMask & (1u << i))
                 continue;
             if (!SuperIoRead8(registers, IteInputRegisters[i], &value8))
                 continue;
+
+            // Input 7 on the 16 mV chips is the 5 V standby rail.
+            if (i == 7 && !(variant->Flags & MB_ITE_SCALED))
+                label = L"5VSB";
 
             SuperIoAddVoltage(
                 Context,
@@ -6358,7 +6364,7 @@ static VOID SuperIoDecodeIte(
                 value8 * variant->LsbMicrovolts / 1000000.0f,
                 ((variant->Flags & MB_ITE_SCALED) && (i >= 8 || (i == 7 && (variant->Flags & MB_ITE_IN7_INTERNAL)))) ||
                     (variant->DoubledInputMask & (1u << i)),
-                IteInputLabels[i]
+                label
                 );
         }
     }
