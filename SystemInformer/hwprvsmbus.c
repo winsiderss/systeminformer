@@ -198,6 +198,14 @@ static BOOLEAN PhpHwDimmCelsiusValid(
     return Celsius >= PHP_HW_DIMM_MIN_CELSIUS && Celsius <= PHP_HW_DIMM_MAX_CELSIUS;
 }
 
+// An SPD5118 temperature word is a reading unless a reserved bit (15:13) is set.
+static BOOLEAN PhpHwDimmSpd5118Valid(
+    _In_ USHORT Value
+    )
+{
+    return !(Value & 0xE000);
+}
+
 static UCHAR PhpHwDimmAddress(
     _In_ PHP_HW_DIMM_TYPE Type,
     _In_range_(0, PHP_HW_DIMM_COUNT - 1) ULONG Slot
@@ -584,7 +592,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
             if (
                 (value[0].Value & 0x02) &&
                 !(value[1].Value & 0x01) &&
-                PhpHwDimmCelsiusValid(PhHwSpd5118ToCelsius((USHORT)value[2].Value))
+                PhpHwDimmSpd5118Valid((USHORT)value[2].Value)
                 )
             {
                 PhpHwDimms[slots[i]].Type = PhpHwDimmSpd5118;
@@ -1185,8 +1193,16 @@ static NTSTATUS PhpHwSmbusRead(
         {
         case PhpHwSmbusOk:
             answered = TRUE;
-            celsius = dimm->Type == PhpHwDimmSpd5118 ? PhHwSpd5118ToCelsius((USHORT)value->Value) : PhHwTsodToCelsius((USHORT)value->Value);
-            valid = PhpHwDimmCelsiusValid(celsius);
+            if (dimm->Type == PhpHwDimmSpd5118)
+            {
+                celsius = PhHwSpd5118ToCelsius((USHORT)value->Value);
+                valid = PhpHwDimmSpd5118Valid((USHORT)value->Value);
+            }
+            else
+            {
+                celsius = PhHwTsodToCelsius((USHORT)value->Value);
+                valid = PhpHwDimmCelsiusValid(celsius);
+            }
             break;
         case PhpHwSmbusAbsent:
             answered = TRUE;
