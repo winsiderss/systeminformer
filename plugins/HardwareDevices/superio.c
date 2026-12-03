@@ -369,7 +369,7 @@ static CONST PCWSTR Nct6776TemperatureLabels[32] =
     L"PCH_DIM2_TEMP", L"PCH_DIM3_TEMP", L"BYTE_TEMP"
 };
 
-static CONST MB_NCT67_VARIANT Nct6775 = { 9, FALSE, 3, 3, 6, 1, Nct6775TemperatureLabels, 0x001ffffe, 0x00000000, 4, 1350000 / 0xffff, 0, &Nct6775Map };
+static CONST MB_NCT67_VARIANT Nct6775 = { 9, FALSE, 3, 3, 6, 1, Nct6775TemperatureLabels, 0x001ffffe, 0x00000000, 5, 1350000 / 0xffff, 0, &Nct6775Map };
 static CONST MB_NCT67_VARIANT Nct6776 = { 9, FALSE, 3, 3, 6, 8, Nct6776TemperatureLabels, 0x007ffffe, 0x00000000, 5, 1350000 / 0x1fff, 0, &Nct6776Map };
 static CONST MB_NCT67_VARIANT Nct6779 = { 15, FALSE, 5, 5, 2, 0, Nct6779TemperatureLabels, 0x07ffff7e, 0x00000000, 7, 0, 0, &Nct6779Map };
 static CONST MB_NCT67_VARIANT Nct6791 = { 15, FALSE, 6, 5, 2, 8, Nct6779TemperatureLabels, 0x87ffff7e, 0x80000000, 7, 0, 0, &Nct6779Map };
