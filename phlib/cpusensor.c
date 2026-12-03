@@ -1144,31 +1144,49 @@ FLOAT NTAPI PhAmdHwPStateStatusToMhz(
  *
  * \param PState The MSR value.
  * \param Identity The CPU identity.
- * \param Vid Receives bits 21:14 (Zen) or 15:9 (pre-Zen; bit 20 is bit 7 on 15h models 10h and later and 16h).
+ * \param Vid Receives bits 21:14 (Zen; 24:17 on 17h models 40h-4Fh and A0h-AFh, bit 25 is bit 8 on 19h models
+ * 10h-1Fh, 60h-7Fh and A0h-AFh and on 1Ah) or 15:9 (pre-Zen; bit 20 is bit 7 on 15h models 10h and later and 16h).
  * \return FALSE for an unsupported family.
  */
 _Success_(return)
 BOOLEAN NTAPI PhAmdPStateVid(
     _In_ ULONG64 PState,
     _In_ PCPH_CPU_IDENTITY Identity,
-    _Out_ PUCHAR Vid
+    _Out_ PUSHORT Vid
     )
 {
     if (!PhCpuIdentityIsAmd(Identity))
         return FALSE;
 
+    if (PhpCpuIdentityIsModelRange(Identity, 0x17, 0x40, 0x4F) || PhpCpuIdentityIsModelRange(Identity, 0x17, 0xA0, 0xAF))
+    {
+        *Vid = (USHORT)((PState >> 17) & 0xFF);
+        return TRUE;
+    }
+
     if (PhpIsAmdZen(Identity))
     {
-        *Vid = (UCHAR)((PState >> 14) & 0xFF);
+        *Vid = (USHORT)((PState >> 14) & 0xFF);
+
+        if (
+            PhpCpuIdentityIsModelRange(Identity, 0x19, 0x10, 0x1F) ||
+            PhpCpuIdentityIsModelRange(Identity, 0x19, 0x60, 0x7F) ||
+            PhpCpuIdentityIsModelRange(Identity, 0x19, 0xA0, 0xAF) ||
+            Identity->DisplayFamily == 0x1A
+            )
+        {
+            *Vid |= (USHORT)(((PState >> 25) & 0x1) << 8);
+        }
+
         return TRUE;
     }
 
     if (PhpIsAmdPreZenPStateLayout(Identity) || Identity->DisplayFamily == 0x12 || Identity->DisplayFamily == 0x14)
     {
-        *Vid = (UCHAR)((PState >> 9) & 0x7F);
+        *Vid = (USHORT)((PState >> 9) & 0x7F);
 
         if ((Identity->DisplayFamily == 0x15 && Identity->DisplayModel >= 0x10) || Identity->DisplayFamily == 0x16)
-            *Vid |= (UCHAR)(((PState >> 20) & 0x1) << 7);
+            *Vid |= (USHORT)(((PState >> 20) & 0x1) << 7);
 
         return TRUE;
     }
@@ -1184,12 +1202,26 @@ BOOLEAN NTAPI PhAmdPStateVid(
  * \return The voltage, or 0 where the encoding is not documented.
  */
 FLOAT NTAPI PhAmdCpuVidToVolts(
-    _In_ UCHAR Vid,
+    _In_ USHORT Vid,
     _In_ PCPH_CPU_IDENTITY Identity
     )
 {
     if (!PhCpuIdentityIsAmd(Identity))
         return 0.0f;
+
+    if (
+        PhpCpuIdentityIsModelRange(Identity, 0x17, 0xA0, 0xAF) ||
+        PhpCpuIdentityIsModelRange(Identity, 0x19, 0x10, 0x1F) ||
+        PhpCpuIdentityIsModelRange(Identity, 0x19, 0x40, 0x4F) ||
+        PhpCpuIdentityIsModelRange(Identity, 0x19, 0x60, 0xFF) ||
+        Identity->DisplayFamily == 0x1A
+        )
+    {
+        if (Vid == 0)
+            return 0.0f;
+
+        return 0.245f + 0.005f * (FLOAT)Vid;
+    }
 
     if (
         Identity->DisplayFamily == 0x17 ||
