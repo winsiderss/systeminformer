@@ -119,7 +119,7 @@ static VOID PhpHwPciFindNodes(
 }
 
 /**
- * Identifies a function once a session.
+ * Identifies a function; a successful identify is kept for the session.
  *
  * \return The status of its identify.
  */
@@ -138,12 +138,17 @@ static NTSTATUS PhpHwPciIdentify(
     if (PhpHwPciIdentifiedCount >= RTL_NUMBER_OF(PhpHwPciIdentified))
         return STATUS_INSUFFICIENT_RESOURCES;
 
-    identified = &PhpHwPciIdentified[PhpHwPciIdentifiedCount++];
+    identified = &PhpHwPciIdentified[PhpHwPciIdentifiedCount];
     identified->Locator = Locator;
     identified->Status = KphHwPciConfigIdentify(Locator, &identified->Device);
 
     if (!NT_SUCCESS(identified->Status))
+    {
         PhTraceInfo("Hardware sensors: PCI function 0x%lx not identified: 0x%lx", Locator, identified->Status);
+        return identified->Status;
+    }
+
+    PhpHwPciIdentifiedCount++;
 
     return identified->Status;
 }
@@ -1053,9 +1058,10 @@ NTSTATUS NTAPI PhpHwProm21Probe(
 
 /**
  * Publishes one read of every die: C = raw x 0.9066 - 78.624, a raw 0 or a die that is not in D0 no value. Three failed
- * reads in a row end the source; a bus another tool holds is a retry.
+ * reads in a row give the source up; a bus another tool holds is a retry, a busy one no value.
  *
- * \return STATUS_RETRY when another tool holds the bus, STATUS_NOT_SUPPORTED once ended, else STATUS_SUCCESS.
+ * \return STATUS_RETRY when another tool holds the bus, STATUS_NOT_SUPPORTED once the source gave up, else
+ * STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwProm21Pass(
@@ -1084,9 +1090,15 @@ NTSTATUS NTAPI PhpHwProm21Pass(
     read = NT_SUCCESS(PhpHwProm21Status);
 
     if (read)
+    {
         PhpHwProm21Strikes = 0;
-    else if (++PhpHwProm21Strikes >= 3)
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyProm21].Backoff);
+    }
+    else if (PhpHwProm21Status != STATUS_DEVICE_BUSY && ++PhpHwProm21Strikes >= 3)
+    {
         PhpHwProm21Ended = TRUE;
+        PhpHwFamilies[PhpHwFamilyProm21].GaveUp = TRUE;
+    }
 
     for (ULONG i = 0; i < PhpHwProm21Count; i++)
     {
@@ -1206,9 +1218,10 @@ NTSTATUS NTAPI PhpHwAqtionProbe(
 
 /**
  * Publishes one read of every controller: millidegrees C, a controller whose read failed no value. Three failed
- * reads in a row end the source; a bus another tool holds is a retry.
+ * reads in a row give the source up; a bus another tool holds is a retry, a busy one no value.
  *
- * \return STATUS_RETRY when another tool holds the bus, STATUS_NOT_SUPPORTED once ended, else STATUS_SUCCESS.
+ * \return STATUS_RETRY when another tool holds the bus, STATUS_NOT_SUPPORTED once the source gave up, else
+ * STATUS_SUCCESS.
  */
 _Function_class_(PHP_HW_FAMILY_PASS)
 NTSTATUS NTAPI PhpHwAqtionPass(
@@ -1235,9 +1248,15 @@ NTSTATUS NTAPI PhpHwAqtionPass(
     read = NT_SUCCESS(PhpHwAqtionStatus);
 
     if (read)
+    {
         PhpHwAqtionStrikes = 0;
-    else if (++PhpHwAqtionStrikes >= 3)
+        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyAqtion].Backoff);
+    }
+    else if (PhpHwAqtionStatus != STATUS_DEVICE_BUSY && ++PhpHwAqtionStrikes >= 3)
+    {
         PhpHwAqtionEnded = TRUE;
+        PhpHwFamilies[PhpHwFamilyAqtion].GaveUp = TRUE;
+    }
 
     for (ULONG i = 0; i < PhpHwAqtionCount; i++)
     {
