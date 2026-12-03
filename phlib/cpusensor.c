@@ -561,6 +561,24 @@ FLOAT NTAPI PhIntelBclkStrapPowerScale(
 }
 
 /**
+ * Retrieves the MSR that counts core C6 residency.
+ *
+ * \param Identity The processor identity.
+ * \return 3FFh on Xeon Phi, otherwise 3FDh.
+ */
+ULONG NTAPI PhIntelCoreC6ResidencyMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    static const UCHAR phiModels[] = { 0x57, 0x85 };
+
+    if (PhCpuIdentityIsIntel(Identity) && PhpCpuIdentityIsModel(Identity, 0x06, phiModels, RTL_NUMBER_OF(phiModels)))
+        return 0x3FF;
+
+    return 0x3FD;
+}
+
+/**
  * Determines whether MSR_VR_CURRENT_CONFIG holds PL4 in RAPL power units. Earlier parts and
  * models outside the list hold a VR current limit in the same field.
  *
