@@ -1630,7 +1630,10 @@ typedef struct _MB_CHIP_STATE
     USHORT CustomerId;
     ULONG SeenVoltages;
     ULONG SeenFans;
+    UCHAR VoltageSamples[32]; // non-zero samples in a row of each input
+    UCHAR FanSamples[32];
     UCHAR VoltageBank; // NCT610x: 0 until a bank reads, then 1 (00h) or 2 (300h)
+    UCHAR VoltageBankZero; // NCT610x: all-zero samples in a row of the bank
 } MB_CHIP_STATE, *PMB_CHIP_STATE;
 typedef const MB_CHIP_STATE* PCMB_CHIP_STATE;
 
