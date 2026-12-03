@@ -26,6 +26,7 @@
 #define PHP_HW_SPD_ADDRESS 0x50
 #define PHP_HW_SMBUS_BYTE 0
 #define PHP_HW_SMBUS_WORD 1
+#define PHP_HW_SMBUS_HUB_PAGE 5
 #define PHP_HW_DIMM_MIN_CELSIUS -20.0f
 #define PHP_HW_DIMM_MAX_CELSIUS 120.0f
 #define PHP_HW_PMIC_ADDRESS 0x48
@@ -446,8 +447,9 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
         return PhpHwDimmProbeOutcome(&state);
 
     // A zero identity is an SPD5118 hub left on a non-zero NVM page when MR3:MR4 is zero too (MR11[2:0] the page):
-    // it is never moved, and neither it nor a TSOD is read. A DDR4 SPD says in byte 14 bit 7 whether it has a
-    // thermal sensor; the byte is trusted only when byte 2 says DDR4, as the bus may be on page 1.
+    // the page entry moves it to page 0; one it cannot move, and a TSOD, are not read. A DDR4 SPD says in byte 14
+    // bit 7 whether it has a thermal sensor; the byte is trusted only when byte 2 says DDR4, as the bus may be on
+    // page 1.
     count = 0;
 
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
@@ -460,7 +462,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
         if (!identity[i])
         {
             PhpHwSmbusItem(count * 2 + 0, address, 0x03, PHP_HW_SMBUS_WORD);
-            PhpHwSmbusItem(count * 2 + 1, address, 0x0B, PHP_HW_SMBUS_BYTE);
+            PhpHwSmbusItem(count * 2 + 1, address, 0x0B, PHP_HW_SMBUS_HUB_PAGE);
         }
         else
         {
@@ -488,8 +490,18 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
             if (!identity[slots[i]])
             {
                 report->HubRead = TRUE;
-                report->Mr11 = (UCHAR)second;
-                report->Locked = !first && (second & 0x07);
+                report->Mr11 = (UCHAR)(second >> 8);
+
+                if (second & 0x10000)
+                {
+                    ddr5[slots[i]] = TRUE;
+                    report->Locked = FALSE;
+                }
+                else
+                {
+                    report->Locked = !first && (second & 0x07);
+                }
+
                 noTsod[slots[i]] = report->Locked;
             }
             else
@@ -519,7 +531,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
         PhpHwSmbusItem(count * 5 + 0, address, 0x05, PHP_HW_SMBUS_BYTE);
         PhpHwSmbusItem(count * 5 + 1, address, 0x1A, PHP_HW_SMBUS_BYTE);
         PhpHwSmbusItem(count * 5 + 2, address, 0x31, PHP_HW_SMBUS_WORD);
-        PhpHwSmbusItem(count * 5 + 3, address, 0x0B, PHP_HW_SMBUS_BYTE);
+        PhpHwSmbusItem(count * 5 + 3, address, 0x0B, PHP_HW_SMBUS_HUB_PAGE);
         PhpHwSmbusItem(count * 5 + 4, address, 0x12, PHP_HW_SMBUS_BYTE);
         slots[count++] = i;
     }
@@ -1022,7 +1034,7 @@ static NTSTATUS PhpHwSmbusRead(
 
         if (dimm->Type == PhpHwDimmSpd5118)
         {
-            PhpHwSmbusItem(items++, address, 0x0B, PHP_HW_SMBUS_BYTE);
+            PhpHwSmbusItem(items++, address, 0x0B, PHP_HW_SMBUS_HUB_PAGE);
             PhpHwSmbusItem(items++, address, 0x31, PHP_HW_SMBUS_WORD);
         }
         else
@@ -1063,8 +1075,8 @@ static NTSTATUS PhpHwSmbusRead(
 
         if (dimm->Type == PhpHwDimmSpd5118)
         {
-            // A hub another agent left on a non-zero NVM page (MR11[2:0]) does not read its other registers: no
-            // value this pass, nothing counted.
+            // A hub the page entry could not move off a non-zero NVM page (MR11[2:0]) does not read its other
+            // registers: no value this pass, nothing counted.
             if (PhpHwSmbusClassify(value->Status) == PhpHwSmbusOk && (value->Value & 0x07))
             {
                 answered = TRUE;
