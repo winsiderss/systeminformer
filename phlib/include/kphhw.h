@@ -862,6 +862,7 @@ KphHwAxiRead(
     );
 
 #define KPH_HW_AQTION_CONTROLLERS 8
+#define KPH_HW_AQTION_SENSORS 2
 
 PHLIBAPI
 NTSTATUS
@@ -869,7 +870,7 @@ NTAPI
 KphHwAqtionRead(
     _In_reads_(Count) PCULONG Locators,
     _In_ ULONG Count,
-    _Out_writes_(Count) PKPH_HW_VALUE32 Values
+    _Out_writes_(Count * KPH_HW_AQTION_SENSORS) PKPH_HW_VALUE32 Values
     );
 
 #define KPH_HW_GIGABYTE_SENSORS 6
