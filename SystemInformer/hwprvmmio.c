@@ -220,10 +220,10 @@ static ULONG PhpHwMmioVddqIndex = ULONG_MAX; // the named VDDQ TX voltage
 static ULONG PhpHwMmioSaVoltageIndex = ULONG_MAX; // the named system agent voltage
 static ULONG PhpHwMmioSaVoltageShift = 0; // the voltage's first bit in SA_PERF_STATUS bits 63:32; 0 for none
 
-// Host bridges whose MC_BIOS_DATA carries the VDDQ TX voltage, bits 26:17 in 5 mV.
-static CONST USHORT PhpHwMmioVddqDevices[] =
+// Family 6 models whose MC_BIOS_DATA carries the VDDQ TX voltage, bits 26:17 in 5 mV.
+static CONST UCHAR PhpHwMmioVddqModels[] =
 {
-    0x7D00, 0x7D01, 0x7D02, 0x7D05, 0x7D10, 0x7D13, 0x7D14, 0x7D15, 0x7D16, 0x7D21, 0x7D22, 0x7D23, 0x7D24, 0x7D28,
+    0x8F, 0x95, 0x97, 0x9A, 0xB7, 0xBA, 0xBE, 0xBF, 0xCF, 0xD7,
 };
 static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
@@ -1509,11 +1509,11 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     else
         PhpHwMmioDisable(PhpHwMmioSaPerfStatusHigh);
 
-    if (PhpHwMmioValue(PhpHwMmioMcBiosData, &value) && ((value >> 17) & 0x3FF))
+    if (PhpHwMmioIdentity.DisplayFamily == 0x06 && PhpHwMmioValue(PhpHwMmioMcBiosData, &value) && ((value >> 17) & 0x3FF))
     {
-        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioVddqDevices); i++)
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioVddqModels); i++)
         {
-            if (PhpHwMmioWindows[0].Device == PhpHwMmioVddqDevices[i])
+            if (PhpHwMmioIdentity.DisplayModel == PhpHwMmioVddqModels[i])
                 PhpHwMmioVddqIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_VDDQ_TX_ID, L"Memory VDDQ TX");
         }
     }
