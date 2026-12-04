@@ -53,6 +53,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -75,6 +76,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -108,6 +110,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -141,6 +144,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -174,6 +178,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -208,6 +213,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -252,6 +258,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -299,6 +306,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -342,6 +350,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -391,6 +400,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -436,6 +446,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -487,6 +498,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -548,6 +560,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -598,6 +611,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -649,6 +663,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -707,6 +722,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -769,6 +785,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -819,6 +836,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -883,6 +901,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -946,6 +965,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -968,6 +988,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -994,6 +1015,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xcd] = true,
         [0xce] = true,
@@ -1022,6 +1044,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -1057,6 +1080,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
@@ -1079,6 +1103,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -1114,6 +1139,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -1177,6 +1203,7 @@ local ROWS = {
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
+        [0x19a] = { gate = { 0x1, 3, 22, 1, 0x1, 0x1 } },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
