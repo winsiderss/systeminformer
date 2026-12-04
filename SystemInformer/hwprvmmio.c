@@ -701,14 +701,17 @@ static BOOLEAN PhpHwMmioDecodeBandwidth(
 
 /**
  * Finds the memory controller functions: kept only when there is one a package and each has a controller window.
+ *
+ * \return TRUE when an identify met contention; nothing is kept then.
  */
-static VOID PhpHwMmioProbeMcs(
+static BOOLEAN PhpHwMmioProbeMcs(
     VOID
     )
 {
     static CONST USHORT deviceIds[] = { PHP_HW_MMIO_MC_DEVICE_ID };
     ULONG locators[PHP_HW_MMIO_MAX_CANDIDATES];
     ULONG count;
+    BOOLEAN contended = FALSE;
 
     count = PhpHwEnumeratePciFunctions(
         PHP_HW_MMIO_INTEL_VENDOR_ID,
@@ -722,7 +725,7 @@ static VOID PhpHwMmioProbeMcs(
         );
 
     if (count == 0 || count != PhpHwPackageCount)
-        return;
+        return FALSE;
 
     // Bus order is package order.
     for (ULONG i = 1; i < count; i++)
@@ -741,9 +744,15 @@ static VOID PhpHwMmioProbeMcs(
     for (ULONG i = 0; i < count; i++)
     {
         KPH_HW_PCI_MMIO device;
+        NTSTATUS status;
 
-        if (!NT_SUCCESS(KphHwPciMmioIdentify(locators[i], &device)))
+        status = KphHwPciMmioIdentify(locators[i], &device);
+
+        if (!NT_SUCCESS(status))
+        {
+            contended = status == STATUS_RETRY;
             break;
+        }
 
         PhpHwMmioMcs[i].Locator = locators[i];
         PhpHwMmioMcs[i].Windows = (device.Windows >> (PHP_HW_MMIO_MC_FIRST_WINDOW - 1)) & ((1UL << PHP_HW_MMIO_MC_CONTROLLERS) - 1);
@@ -761,6 +770,8 @@ static VOID PhpHwMmioProbeMcs(
         PhpHwMmioMcs = NULL;
         PhpHwMmioMcCount = 0;
     }
+
+    return contended;
 }
 
 /**
@@ -1291,7 +1302,11 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         return STATUS_RETRY;
 
     // The script gates the controllers by model; they need no processor identity here.
-    PhpHwMmioProbeMcs();
+    if (PhpHwMmioProbeMcs())
+    {
+        PhpHwMmioEnd();
+        return STATUS_RETRY;
+    }
 
     // The windows need the processor identity of cpu: their decoders depend on the model.
     if (!PhpHwCpuQueryIntel(&PhpHwMmioIdentity))
@@ -1330,6 +1345,12 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         NTSTATUS status;
 
         status = KphHwPciMmioIdentify(candidates[i], &device);
+
+        if (status == STATUS_RETRY)
+        {
+            PhpHwMmioEnd();
+            return status;
+        }
 
         if (!NT_SUCCESS(status))
         {
