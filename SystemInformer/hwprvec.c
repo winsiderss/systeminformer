@@ -342,6 +342,7 @@ VOID NTAPI PhpHwCrosEcDiagnostics(
 #define PHP_HW_BOARDEC_SENSORS 32
 #define PHP_HW_BOARDEC_ID_BASE 0x42454300 // named sensor ids of the board EC, apart from the Chrome EC's
 #define PHP_HW_BOARDEC_STRIKE_LIMIT 3
+#define PHP_HW_BOARDEC_FLOW_SCALE 1.44f // litres per hour a count
 #define PHP_HW_BOARDEC_COUNTER_INTERVAL 30 // passes between reads of the counters
 
 static KPH_HW_EC_SENSOR PhpHwBoardEcSensors[PHP_HW_BOARDEC_SENSORS];
@@ -370,7 +371,8 @@ static BOOLEAN PhpHwBoardEcIsCounter(
 }
 
 /**
- * Lists the board EC's sensors the script has a row for and names those SI presents: temperatures, voltages, fans.
+ * Lists the board EC's sensors the script has a row for and names those SI presents: temperatures, voltages, fans,
+ * flows.
  *
  * \return STATUS_SUCCESS, STATUS_NOT_SUPPORTED on a board without a row or EC, or a failed call's status.
  */
@@ -418,6 +420,8 @@ static NTSTATUS PhpHwBoardEcList(
             kind = PhHwNamedSensorAcpiVoltage;
         else if (sensor->Kind == KphHwEcFan && sensor->Size == 2)
             kind = PhHwNamedSensorFanSpeed;
+        else if (sensor->Kind == KphHwEcFlow && sensor->Size == 2)
+            kind = PhHwNamedSensorFlow;
         else if (sensor->Kind == KphHwEcPower && sensor->Size == 2)
             kind = PhHwNamedSensorAcpiPower;
         else if (sensor->Kind == KphHwEcCurrent && (sensor->Size == 1 || sensor->Size == 2))
@@ -496,7 +500,8 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
 
 /**
  * Publishes the board EC's sensors from one read of their bytes: a temperature is a signed byte of degrees C (-62,
- * -60 and -40 mark an unconnected probe), a voltage mV, a power W, a current A and a fan RPM, big-endian
+ * -60 and -40 mark an unconnected probe), a voltage mV, a power W, a current A, a fan RPM and a flow in counts of
+ * PHP_HW_BOARDEC_FLOW_SCALE L/h, big-endian
  * unless the sensor's form says little-endian, a voltage or power scaled by the form's 2^-n, a temperature the
  * form marks unsigned has no reading at 125 and above, a voltage in counts of 3.128 mV none at 8000h, a ten-bit
  * voltage the word's high ten bits over 320, or over 317.0577 with none when the first byte is FFh, and a
@@ -672,6 +677,11 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
             if (raw != 0)
                 value = (FLOAT)(478000 / raw);
 
+            capabilities |= PH_HW_CAP_FAN_SPEED;
+        }
+        else if (sensor->Kind == KphHwEcFlow)
+        {
+            value = (FLOAT)raw * PHP_HW_BOARDEC_FLOW_SCALE;
             capabilities |= PH_HW_CAP_FAN_SPEED;
         }
         else

@@ -223,6 +223,7 @@ typedef enum _KPH_HW_EC_KIND
     KphHwEcCurrent = 3,
     KphHwEcFan = 4,
     KphHwEcPower = 5,
+    KphHwEcFlow = 6,
     KphHwEcDuration = 7,
     KphHwEcVoltageSum = 8,
     KphHwEcCurrentSum = 9
