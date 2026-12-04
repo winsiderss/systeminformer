@@ -122,6 +122,9 @@ typedef enum _PH_HW_SMU_ID
     PhHwSmuIdCoreRailPeak,
     PhHwSmuIdCoreRailAverage,
     PhHwSmuIdCoreRail1, // second core rail (VDD1)
+    PhHwSmuIdVddio,
+    PhHwSmuIdVdd18,
+    PhHwSmuIdRestOfChip,
     PhHwSmuIdSoc = 0x20,
     PhHwSmuIdIod,
     PhHwSmuIdGfx,
