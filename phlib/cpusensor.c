@@ -1999,6 +1999,48 @@ BOOLEAN NTAPI PhIntelPchTemperatureToCelsius(
 }
 
 /**
+ * Decodes a temperature byte the older Intel PCH thermal function reports.
+ *
+ * \param Value The byte, in whole degrees.
+ * \param Celsius Receives Value.
+ * \return FALSE for 00h, 01h, 90h and FFh, which are no reading.
+ */
+_Success_(return)
+BOOLEAN NTAPI PhIntelPchReportedTemperatureToCelsius(
+    _In_ UCHAR Value,
+    _Out_ PFLOAT Celsius
+    )
+{
+    if (Value == 0x00 || Value == 0x01 || Value == 0x90 || Value == 0xFF)
+        return FALSE;
+
+    *Celsius = (FLOAT)Value;
+    return TRUE;
+}
+
+/**
+ * Decodes the thermometer read byte of the older Intel PCH thermal function.
+ *
+ * \param Thermometer The byte; bits 6:0 are the reading v.
+ * \param Celsius Receives 0.0012 v v - 0.8667 v + 134.2.
+ * \return FALSE when v is 0.
+ */
+_Success_(return)
+BOOLEAN NTAPI PhIntelPchThermometerToCelsius(
+    _In_ UCHAR Thermometer,
+    _Out_ PFLOAT Celsius
+    )
+{
+    FLOAT v = (FLOAT)(Thermometer & 0x7F);
+
+    if (v == 0.0f)
+        return FALSE;
+
+    *Celsius = 0.0012f * v * v - 0.8667f * v + 134.2f;
+    return TRUE;
+}
+
+/**
  * Computes the effective clock, including idle time, from an APERF delta.
  *
  * \param DeltaAperf The APERF delta.
