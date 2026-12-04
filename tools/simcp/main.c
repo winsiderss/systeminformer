@@ -175,18 +175,22 @@ VOID SimcpEmitTransportError(
 }
 
 VOID SimcpEmitPong(
-    _In_ PPH_BYTES IdJson
+    _In_ PPH_BYTES IdJson,
+    _In_ BOOLEAN Modern
     )
 {
     static CONST CHAR head[] = "{\"jsonrpc\":\"2.0\",\"id\":";
-    static CONST CHAR tail[] = ",\"result\":{}}";
+    static CONST CHAR legacyTail[] = ",\"result\":{}}";
+    static CONST CHAR modernTail[] = ",\"result\":{\"resultType\":\"complete\"}}";
+    PCSTR tail = Modern ? modernTail : legacyTail;
+    SIZE_T tailLength = Modern ? (sizeof(modernTail) - 1) : (sizeof(legacyTail) - 1);
     PH_BYTES_BUILDER builder;
     PPH_BYTES line;
 
-    PhInitializeBytesBuilder(&builder, 64);
+    PhInitializeBytesBuilder(&builder, 96);
     PhAppendBytesBuilderEx(&builder, (PVOID)head, sizeof(head) - 1, 0, NULL);
     PhAppendBytesBuilderEx(&builder, IdJson->Buffer, IdJson->Length, 0, NULL);
-    PhAppendBytesBuilderEx(&builder, (PVOID)tail, sizeof(tail) - 1, 0, NULL);
+    PhAppendBytesBuilderEx(&builder, (PVOID)tail, tailLength, 0, NULL);
     line = PhFinalBytesBuilderBytes(&builder);
 
     SimcpWriteLine(line->Buffer, (ULONG)line->Length);
@@ -211,6 +215,53 @@ VOID SimcpEmitResult(
     PhAppendBytesBuilderEx(&builder, (PVOID)middle, sizeof(middle) - 1, 0, NULL);
     PhAppendBytesBuilderEx(&builder, (PVOID)ResultJson, strlen(ResultJson), 0, NULL);
     PhAppendBytesBuilderEx(&builder, (PVOID)tail, sizeof(tail) - 1, 0, NULL);
+    line = PhFinalBytesBuilderBytes(&builder);
+
+    SimcpWriteLine(line->Buffer, (ULONG)line->Length);
+
+    PhDereferenceObject(line);
+}
+
+VOID SimcpEmitColdResult(
+    _In_ PPH_BYTES IdJson,
+    _In_ PCSTR ResultJson,
+    _In_ BOOLEAN Modern,
+    _In_ BOOLEAN Cacheable
+    )
+{
+    static CONST CHAR head[] = "{\"jsonrpc\":\"2.0\",\"id\":";
+    static CONST CHAR middle[] = ",\"result\":";
+    static CONST CHAR completeTail[] = ",\"resultType\":\"complete\"}}";
+    static CONST CHAR cacheableTail[] = ",\"ttlMs\":0,\"cacheScope\":\"private\",\"resultType\":\"complete\"}}";
+    SIZE_T resultLength;
+    PCSTR suffix;
+    SIZE_T suffixLength;
+    PH_BYTES_BUILDER builder;
+    PPH_BYTES line;
+
+    resultLength = strlen(ResultJson);
+
+    if (!Modern || resultLength < 2 || ResultJson[resultLength - 1] != '}')
+    {
+        SimcpEmitResult(IdJson, ResultJson);
+        return;
+    }
+
+    suffix = Cacheable ? cacheableTail : completeTail;
+    suffixLength = Cacheable ? (sizeof(cacheableTail) - 1) : (sizeof(completeTail) - 1);
+
+    if (resultLength == 2)
+    {
+        suffix++;
+        suffixLength--;
+    }
+
+    PhInitializeBytesBuilder(&builder, resultLength + IdJson->Length + 128);
+    PhAppendBytesBuilderEx(&builder, (PVOID)head, sizeof(head) - 1, 0, NULL);
+    PhAppendBytesBuilderEx(&builder, IdJson->Buffer, IdJson->Length, 0, NULL);
+    PhAppendBytesBuilderEx(&builder, (PVOID)middle, sizeof(middle) - 1, 0, NULL);
+    PhAppendBytesBuilderEx(&builder, (PVOID)ResultJson, resultLength - 1, 0, NULL);
+    PhAppendBytesBuilderEx(&builder, (PVOID)suffix, suffixLength, 0, NULL);
     line = PhFinalBytesBuilderBytes(&builder);
 
     SimcpWriteLine(line->Buffer, (ULONG)line->Length);
@@ -321,31 +372,31 @@ BOOLEAN SimcpAnswerCold(
 
     if (PhEqualString2(Envelope->Method, L"server/discover", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, discover);
+        SimcpEmitColdResult(Envelope->Id, discover, TRUE, TRUE);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"tools/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, toolsList);
+        SimcpEmitColdResult(Envelope->Id, toolsList, Envelope->ModernMeta, TRUE);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"resources/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, emptyResources);
+        SimcpEmitColdResult(Envelope->Id, emptyResources, Envelope->ModernMeta, TRUE);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"resources/templates/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, emptyTemplates);
+        SimcpEmitColdResult(Envelope->Id, emptyTemplates, Envelope->ModernMeta, TRUE);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"prompts/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, emptyPrompts);
+        SimcpEmitColdResult(Envelope->Id, emptyPrompts, Envelope->ModernMeta, TRUE);
         return TRUE;
     }
 
@@ -354,7 +405,7 @@ BOOLEAN SimcpAnswerCold(
         if (Envelope->ToolName &&
             PhEqualString2(Envelope->ToolName, SIMCP_WIDEN(SIMCP_STATUS_TOOL_NAME), FALSE))
         {
-            SimcpEmitResult(Envelope->Id, statusResult);
+            SimcpEmitColdResult(Envelope->Id, statusResult, Envelope->ModernMeta, FALSE);
         }
         else
         {
@@ -1784,7 +1835,7 @@ VOID SimcpRelayLine(
         PhEqualString2(envelope.Method, L"ping", FALSE) &&
         !SimcpLinkWaitConnected(0))
     {
-        SimcpEmitPong(envelope.Id);
+        SimcpEmitPong(envelope.Id, envelope.ModernMeta);
         SimcpDeleteEnvelope(&envelope);
         return;
     }
