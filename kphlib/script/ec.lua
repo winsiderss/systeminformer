@@ -39,6 +39,9 @@ local CURRENT = 3
 local FAN = 4
 local POWER = 5
 local DURATION = 7
+-- Sums: a voltage in counts of 0.02 V, a current in counts of 2 A.
+local VOLTAGE_SUM = 8
+local CURRENT_SUM = 9
 
 -- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
 -- temperature read unsigned, none at 125 and above.
@@ -104,6 +107,8 @@ local FAMILIES = {
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
+    sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
+    sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
   },
   amd_800 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -119,6 +124,8 @@ local FAMILIES = {
     power_vrm_soc = { POWER, 2, 4, 0x1e, 'VRM SOC', LITTLE },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
+    sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
+    sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
   },
   amd_trx_50 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -178,6 +185,8 @@ local FAMILIES = {
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
+    sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
+    sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
   },
   intel_700 = {
     temp_t_sensor = { TEMPERATURE, 1, 1, 0x09, 'T Sensor' },
@@ -188,6 +197,8 @@ local FAMILIES = {
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     temp_t_sensor_2 = { TEMPERATURE, 1, 1, 0x05, 'T Sensor 2' },
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
+    sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
+    sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
   },
 }
 
@@ -264,6 +275,8 @@ local BOARDS = {
       'temp_water_in',
       'temp_water_out',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -278,6 +291,8 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -293,6 +308,8 @@ local BOARDS = {
       'temp_water_in',
       'temp_water_out',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -310,6 +327,8 @@ local BOARDS = {
       'power_vrm_soc',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -325,6 +344,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -388,6 +409,8 @@ local BOARDS = {
       'temp_water_in',
       'temp_water_out',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -402,6 +425,8 @@ local BOARDS = {
       'temp_water_in',
       'temp_water_out',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -417,6 +442,8 @@ local BOARDS = {
       'temp_water_in',
       'temp_water_out',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -517,6 +544,8 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -532,6 +561,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -544,6 +575,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -776,6 +809,8 @@ local BOARDS = {
       'temp_mb',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -802,6 +837,8 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -815,6 +852,8 @@ local BOARDS = {
       'temp_mb',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -831,6 +870,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -846,6 +887,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -886,6 +929,8 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -897,6 +942,8 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -909,6 +956,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -920,6 +969,8 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
@@ -932,6 +983,8 @@ local BOARDS = {
       'temp_vrm',
       'temp_t_sensor_2',
       'time_cpu',
+      'sum_cpu_voltage',
+      'sum_cpu_current',
     },
   },
   {
