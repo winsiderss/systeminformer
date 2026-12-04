@@ -430,6 +430,40 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400005[] =
     PHP_SMU_FIELD(565, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
 };
 
+// Rembrandt 0x450004
+static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450004[] =
+{
+    PHP_SMU_APU_HEADER,
+    PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
+    PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
+    PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
+    PHP_SMU_FIELD(39, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(40, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(111, SmuCurrent, Current, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(114, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(115, SmuCurrent, Current, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(425, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
+    PHP_SMU_FIELD(426, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+};
+
+// Rembrandt 0x450005
+static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450005[] =
+{
+    PHP_SMU_APU_HEADER,
+    PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
+    PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
+    PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
+    PHP_SMU_FIELD(39, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(40, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(111, SmuCurrent, Current, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(114, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(115, SmuCurrent, Current, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(428, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
+    PHP_SMU_FIELD(429, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+};
+
 // Raphael 0x540004: core arrays not decoded
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540004[] =
 {
@@ -645,6 +679,8 @@ static CONST PHP_HW_SMU_LAYOUT PhpHwSmuLayouts[] =
     { 0x400003, PHP_SMU_FIELDS(PhpHwSmuFields400003), 410, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x400004, PHP_SMU_FIELDS(PhpHwSmuFields400005), 411, FALSE, PHP_SMU_NO_L3, 8, 200, 208, 216, 240, 248, 256, 272, PHP_HW_SMU_NONE },
     { 0x400005, PHP_SMU_FIELDS(PhpHwSmuFields400005), 411, FALSE, PHP_SMU_NO_L3, 8, 200, 208, 216, 240, 248, 256, 272, PHP_HW_SMU_NONE },
+    { 0x450004, PHP_SMU_FIELDS(PhpHwSmuFields450004), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 216, 224, 232, 256, 264, 272, 288, PHP_HW_SMU_NONE },
+    { 0x450005, PHP_SMU_FIELDS(PhpHwSmuFields450005), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 219, 227, 235, 259, 267, 275, 291, PHP_HW_SMU_NONE },
     { 0x540000, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x540001, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x540002, PHP_SMU_FIELDS(PhpHwSmuFields540002), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
