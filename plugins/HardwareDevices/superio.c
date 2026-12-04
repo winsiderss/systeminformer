@@ -1010,7 +1010,6 @@ static CONST MB_BOARD_VOLTAGE GigabyteX870eAorusSecondVoltages[] =
 {
     { 0, L"VIN0", 0, 1, 0 },
     { 2, L"PM_VCC18", 0, 1, 0 },
-    { 3, L"VIN3", 0, 1, 0 },
     { 4, L"CPU VDD18", 0, 1, 0 },
     { 5, L"PM_VDD1V", 0, 1, 0 },
     { 6, L"VIN6", 0, 1, 0 },
@@ -1886,12 +1885,17 @@ static CONST MB_BOARD_LABEL GigabyteX670AorusEliteFans[] =
     { 4, L"CPU Optional Fan" },
 };
 
-static CONST PH_STRINGREF GigabyteX570AorusSecondProducts[] =
+static CONST PH_STRINGREF GigabyteX570AorusSecondNoiseProducts[] =
 {
     PH_STRINGREF_INIT(L"X570 AORUS MASTER"),
     PH_STRINGREF_INIT(L"X570 AORUS PRO"),
     PH_STRINGREF_INIT(L"X570 AORUS ULTRA"),
     PH_STRINGREF_INIT(L"B550 AORUS MASTER"),
+    { 0, NULL }
+};
+
+static CONST PH_STRINGREF GigabyteX570AorusSecondProducts[] =
+{
     PH_STRINGREF_INIT(L"B550 AORUS PRO V2"),
     PH_STRINGREF_INIT(L"B550 AORUS PRO AC"),
     PH_STRINGREF_INIT(L"B550 AORUS PRO AX"),
@@ -4138,6 +4142,7 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_ENTRIES(GigabyteX870eAorusSecondTemperatures),
         MB_BOARD_ENTRIES(GigabyteX870eAorusSecondFans),
         MB_BOARD_ENTRIES(GigabyteX870eAorusSecondFans),
+        MB_BOARD_NOISE_INPUT,
     },
     {
         PH_STRINGREF_INIT(L"Gigabyte"), GigabyteB650AorusEliteProducts, 0x8689, 0xffff,
@@ -4371,6 +4376,14 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_ENTRIES(GigabyteX670AorusEliteFans),
     },
     {
+        PH_STRINGREF_INIT(L"Gigabyte"), GigabyteX570AorusSecondNoiseProducts, 0x8733, 0xffff,
+        MB_BOARD_ENTRIES(GigabyteX570AorusSecondVoltages),
+        MB_BOARD_ENTRIES(GigabyteX570AorusSecondTemperatures),
+        MB_BOARD_ENTRIES(GigabyteX570AorusSecondFans),
+        MB_BOARD_ENTRIES(GigabyteX570AorusSecondFans),
+        MB_BOARD_NOISE_INPUT,
+    },
+    {
         PH_STRINGREF_INIT(L"Gigabyte"), GigabyteX570AorusSecondProducts, 0x8733, 0xffff,
         MB_BOARD_ENTRIES(GigabyteX570AorusSecondVoltages),
         MB_BOARD_ENTRIES(GigabyteX570AorusSecondTemperatures),
@@ -4390,6 +4403,7 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_ENTRIES(GigabyteZ690AorusSecondTemperatures),
         MB_BOARD_ENTRIES(GigabyteZ690AorusSecondFans),
         MB_BOARD_ENTRIES(GigabyteZ690AorusSecondFans),
+        MB_BOARD_NOISE_INPUT,
     },
     {
         PH_STRINGREF_INIT(L"Gigabyte"), GigabyteX870AorusEliteSecondProducts, 0x8695, 0xffff,
@@ -4397,6 +4411,7 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_ENTRIES(GigabyteX870AorusEliteSecondTemperatures),
         MB_BOARD_ENTRIES(GigabyteX870AorusEliteSecondFans),
         MB_BOARD_ENTRIES(GigabyteX870AorusEliteSecondFans),
+        MB_BOARD_NOISE_INPUT,
     },
     {
         PH_STRINGREF_INIT(L"ASUSTeK"), AsusPrimeX870PProducts, 0xd806, 0xffff,
