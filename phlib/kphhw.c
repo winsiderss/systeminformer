@@ -659,7 +659,7 @@ static VOID KphpHwReleaseSuperIoBus(
  * Identifies the Super I/O chip at a configuration port.
  *
  * \param Slot The configuration port: 0 for 2Eh, 1 for 4Eh.
- * \param Chip Receives the family, chip and customer.
+ * \param Chip Receives the family, chip, customer and configuration.
  * \return Successful or errant status; STATUS_RETRY when another tool holds
  * the bus.
  */
