@@ -56,6 +56,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorZoneTrip, // degrees Celsius, Windows component: ACPI thermal zone passive and critical trip points
     PhHwNamedSensorAcpiCurrent, // PH_HW_CAP_ACPI_TEMP, amperes, System component
     PhHwNamedSensorDuration, // PH_HW_CAP_ACPI_POWER, hours, System component
+    PhHwNamedSensorEnergy, // PH_HW_CAP_ACPI_POWER, watt-hours, System component
     PhHwNamedSensorMaximum
 } PH_HW_NAMED_SENSOR_KIND;
 
