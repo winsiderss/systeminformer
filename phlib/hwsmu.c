@@ -532,6 +532,30 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0009[] =
     PHP_SMU_FIELD(224, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
 };
 
+// Strix Point 0x5d0008
+static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5d0008[] =
+{
+    PHP_SMU_FIELD(0, SmuPowerLimit, PowerLimit, Stapm, L"STAPM limit"),
+    PHP_SMU_FIELD(1, SmuPower, Power, Stapm, L"STAPM"),
+    PHP_SMU_FIELD(2, SmuPowerLimit, PowerLimit, PptFast, L"PPT fast limit"),
+    PHP_SMU_FIELD(3, SmuPower, Power, PptFast, L"PPT fast"),
+    PHP_SMU_FIELD(4, SmuPowerLimit, PowerLimit, PptSlow, L"PPT slow limit"),
+    PHP_SMU_FIELD(5, SmuPower, Power, PptSlow, L"PPT slow"),
+    PHP_SMU_FIELD(12, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
+    PHP_SMU_FIELD(13, SmuCurrent, Current, Tdc, L"TDC"),
+    PHP_SMU_FIELD(23, SmuTemperature, Temperature, SocThermal, L"SoC thermal"),
+    PHP_SMU_FIELD(32, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
+    PHP_SMU_FIELD(37, SmuCurrent, Current, Edc, L"EDC"),
+    PHP_SMU_FIELD(41, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(42, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(175, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(176, SmuCurrent, Current, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(180, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(181, SmuCurrent, Current, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(312, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
+    PHP_SMU_FIELD(313, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+};
+
 // Raphael 0x540004: core arrays not decoded
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540004[] =
 {
@@ -780,6 +804,7 @@ static CONST PHP_HW_SMU_LAYOUT PhpHwSmuLayouts[] =
     { 0x5c0303, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x5c0402, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
     { 0x5c0403, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES },
+    { 0x5d0008, PHP_SMU_FIELDS(PhpHwSmuFields5d0008), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 12, 630, 642, 654, 666, 678, 690, 714, PHP_HW_SMU_NONE },
     { 0x620105, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, PHP_SMU_NO_L3, 8, 301, 309, 317, 325, 333, 341, 357, PHP_HW_SMU_NONE },
     { 0x620205, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, 2, 595, 16, 301, 317, 333, 349, 365, 381, 413, PHP_HW_SMU_NONE },
     { 0x621102, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, PHP_SMU_NO_L3, 8, 301, 309, 317, 325, 333, 341, 357, PHP_HW_SMU_NONE },
