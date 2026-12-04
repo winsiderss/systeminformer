@@ -884,6 +884,43 @@ FLOAT NTAPI PhIntelFsbFreqToMhz(
 }
 
 /**
+ * Retrieves the MSR whose bit 31 sets the step of the core VID in IA32_PERF_STATUS.
+ *
+ * \param Identity The CPU identity.
+ * \return 66Bh on Silvermont and Airmont, or 0 elsewhere.
+ */
+ULONG NTAPI PhIntelVidStepMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    static const UCHAR models[] = { 0x37, 0x4D, 0x4A, 0x5A, 0x4C, 0x75 };
+
+    if (!PhCpuIdentityIsIntel(Identity))
+        return 0;
+    if (!PhpCpuIdentityIsModel(Identity, 0x06, models, RTL_NUMBER_OF(models)))
+        return 0;
+
+    return 0x66B;
+}
+
+/**
+ * Decodes the Silvermont and Airmont core voltage.
+ *
+ * \param PerfStatus IA32_PERF_STATUS.
+ * \param VidStep The MSR PhIntelVidStepMsr names.
+ * \return Bits 6:0 of PerfStatus in 5 mV steps when bit 31 of VidStep is set, else in 10 mV steps.
+ */
+FLOAT NTAPI PhIntelVidToVolts(
+    _In_ ULONG64 PerfStatus,
+    _In_ ULONG64 VidStep
+    )
+{
+    FLOAT step = (VidStep & 0x80000000) ? 0.005f : 0.01f;
+
+    return (FLOAT)((ULONG)PerfStatus & 0x7F) * step;
+}
+
+/**
  * Converts SMN THM_TCON_CUR_TMP to Tctl in degrees Celsius.
  *
  * \param ThmTconCurTmp The register value.

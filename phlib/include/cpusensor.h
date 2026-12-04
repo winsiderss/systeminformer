@@ -424,6 +424,21 @@ PhIntelFsbFreqToMhz(
     _In_ PCPH_CPU_IDENTITY Identity
     );
 
+PHLIBAPI
+ULONG
+NTAPI
+PhIntelVidStepMsr(
+    _In_ PCPH_CPU_IDENTITY Identity
+    );
+
+PHLIBAPI
+FLOAT
+NTAPI
+PhIntelVidToVolts(
+    _In_ ULONG64 PerfStatus,
+    _In_ ULONG64 VidStep
+    );
+
 _Success_(return)
 PHLIBAPI
 BOOLEAN
