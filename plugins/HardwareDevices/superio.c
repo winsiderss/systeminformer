@@ -235,6 +235,7 @@ typedef const MB_BOARD* PCMB_BOARD;
 
 #define MB_BOARD_NCT6687_DR 0x1 // NCT6687D-R firmware map
 #define MB_BOARD_PRODUCT_PREFIX 0x2 // Products are prefixes
+#define MB_BOARD_NOISE_INPUT 0x4 // ITE input 3 is the noise sensor
 
 typedef struct _MB_DECODE_CONTEXT
 {
@@ -6726,6 +6727,21 @@ static VOID SuperIoDecodeIte(
                 continue;
             if (!SuperIoRead8(registers, IteInputRegisters[i], &value8))
                 continue;
+
+            if (i == 3 && Context->State->Board && (Context->State->Board->Flags & MB_BOARD_NOISE_INPUT))
+            {
+                FLOAT volts = value8 * variant->LsbMicrovolts / 1000000.0f;
+                FLOAT decibels = 0.0f;
+                PMB_SENSOR sensor;
+
+                if (volts >= 0.1f)
+                    decibels = (((-50.539f * volts + 261.65f) * volts - 481.86f) * volts + 387.36f) * volts - 40.796f;
+
+                if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeSoundLevel, 0, decibels))
+                    SuperIoSetName(sensor, L"Noise level");
+
+                continue;
+            }
 
             // Input 7 on the 16 mV chips is the 5 V standby rail.
             if (i == 7 && !(variant->Flags & MB_ITE_SCALED))
