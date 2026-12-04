@@ -499,8 +499,9 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * -60 and -40 mark an unconnected probe), a voltage mV, a power W, a current A and a fan RPM, big-endian
  * unless the sensor's form says little-endian, a voltage or power scaled by the form's 2^-n, a temperature the
  * form marks unsigned has no reading at 125 and above, a voltage in counts of 3.128 mV none at 8000h, a ten-bit
- * voltage the word's high ten bits over 320, or over 317.0577 with none when the first byte is FFh. Contention is
- * no value; three failed reads in a row give the EC up. A four-byte counter is read once in
+ * voltage the word's high ten bits over 320, or over 317.0577 with none when the first byte is FFh, and a
+ * reciprocal fan 478000 over the word, none from 1 to 28h. Contention is no value; three failed reads in a row give
+ * the EC up. A four-byte counter is read once in
  * PHP_HW_BOARDEC_COUNTER_INTERVAL passes; the uptime counts two seconds, and with the voltage and current sums gives
  * the energy in Wh as voltage sum x current sum / (uptime x 180000).
  *
@@ -652,6 +653,15 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         {
             value = (FLOAT)raw;
             capabilities |= PH_HW_CAP_ACPI_TEMP;
+        }
+        else if (sensor->Kind == KphHwEcFan && (sensor->Form & KPH_HW_EC_RECIPROCAL))
+        {
+            valid = valid && (raw == 0 || raw > 0x28);
+
+            if (raw != 0)
+                value = (FLOAT)(478000 / raw);
+
+            capabilities |= PH_HW_CAP_FAN_SPEED;
         }
         else
         {
