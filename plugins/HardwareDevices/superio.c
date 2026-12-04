@@ -124,11 +124,12 @@ typedef const MB_F71805F_VARIANT* PCMB_F71805F_VARIANT;
 #define MB_ITE_ALT_FAN6 0x20
 #define MB_ITE_IN7_INTERNAL 0x40
 #define MB_ITE_BANK_SELECT 0x80 // 06h bits 7:5 swap 10h-AFh; a non-zero bank drops the sample
+#define MB_ITE_TEMP_VOLTAGES 0x100 // a 77h field of 1 makes 2Ch-2Eh voltages
 
 typedef struct _MB_ITE_VARIANT
 {
     USHORT LsbMicrovolts;
-    UCHAR Flags;
+    USHORT Flags;
     UCHAR TemperatureCount;
     UCHAR FanCount;
     UCHAR PwmCount;
@@ -667,7 +668,8 @@ static CONST MB_ITE_VARIANT It8603 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNA
 static CONST MB_ITE_VARIANT It8603e = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 3, 3, 0x0060 };
 static CONST MB_ITE_VARIANT It8607 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 6, 3, 3 };
 static CONST MB_ITE_VARIANT It8613 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 6, 5, 5, 0x0048, 1 };
-static CONST MB_ITE_VARIANT It8620 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_TEMP_CONFIG, 6, 6, 6 };
+static CONST MB_ITE_VARIANT It8620 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_TEMP_CONFIG | MB_ITE_TEMP_VOLTAGES, 6, 6, 6 };
+static CONST MB_ITE_VARIANT It8628 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_TEMP_CONFIG, 6, 6, 6 };
 static CONST MB_ITE_VARIANT It8622 = { 12000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 5, 5 };
 static CONST MB_ITE_VARIANT It8625 = { 11000, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM | MB_ITE_ALT_FAN6 | MB_ITE_BANK_SELECT, 6, 6, 6 };
 static CONST MB_ITE_VARIANT It8631 = { 10900, MB_ITE_SCALED | MB_ITE_IN7_INTERNAL | MB_ITE_AVCC3 | MB_ITE_NEWER_PWM, 4, 2, 2 };
@@ -689,6 +691,7 @@ static CONST PCWSTR IteInputLabels[] =
 {
     L"VIN0", L"VIN1", L"VIN2", L"VIN3", L"VIN4", L"VIN5", L"VIN6", L"3VSB", L"VBAT", L"AVCC3"
 };
+static CONST PCWSTR IteTemperatureInputLabels[] = { L"VIN7", L"VIN8", L"VIN9" };
 
 #define ITE_REG_BANK 0x06
 #define ITE_REG_FAN_DIVISOR 0x0b
@@ -797,7 +800,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_ITE, 0x8607, 0xffff, L"IT8607E", &It8607 },
     { MB_FAMILY_ITE, 0x8613, 0xffff, L"IT8613E", &It8613 },
     { MB_FAMILY_ITE, 0x8620, 0xffff, L"IT8620E", &It8620 },
-    { MB_FAMILY_ITE, 0x8628, 0xffff, L"IT8628E", &It8620 },
+    { MB_FAMILY_ITE, 0x8628, 0xffff, L"IT8628E", &It8628 },
     { MB_FAMILY_ITE, 0x8622, 0xffff, L"IT8622E", &It8622 },
     { MB_FAMILY_ITE, 0x8625, 0xffff, L"IT8625E", &It8625 },
     { MB_FAMILY_ITE, 0x8631, 0xffff, L"IT8631E", &It8631 },
@@ -6442,7 +6445,21 @@ static VOID SuperIoDecodeIte(
     {
         // Temperatures 4-6 share 2Ch-2Eh with in10-in12; 77h says which.
         if (i >= 3 && (variant->Flags & MB_ITE_TEMP_CONFIG) && ((temp456 >> (2 * (i - 3))) & 3) < 2)
+        {
+            if ((variant->Flags & MB_ITE_TEMP_VOLTAGES) &&
+                ((temp456 >> (2 * (i - 3))) & 3) == 1 &&
+                SuperIoRead8(registers, ITE_REG_TEMP(i), &value8))
+            {
+                SuperIoAddVoltage(
+                    Context,
+                    i + 7,
+                    value8 * variant->LsbMicrovolts / 1000000.0f,
+                    FALSE,
+                    IteTemperatureInputLabels[i - 3]
+                    );
+            }
             continue;
+        }
         if (!SuperIoRead8(registers, ITE_REG_TEMP(i), &value8))
             continue;
         // Absent sensors read 0 or 127.
