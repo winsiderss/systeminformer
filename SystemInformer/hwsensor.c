@@ -41,6 +41,7 @@ static CONST PHP_HW_GROUP_INFO PhpHwGroupInfo[PhHwGroupMaximum] =
     { L"Durations", FALSE },
     { L"Energy", FALSE },
     { L"Flows", FALSE },
+    { L"Pressures", FALSE },
 };
 
 // Ordered as displayed within a group.
@@ -221,6 +222,7 @@ static CONST struct
     { PhHwGroupDurations, PhHwUnitDuration },
     { PhHwGroupEnergy, PhHwUnitEnergy },
     { PhHwGroupFlows, PhHwUnitFlow },
+    { PhHwGroupPressures, PhHwUnitPressure },
 };
 
 // The display kind of each PH_HW_NAMED_SENSOR_KIND.
@@ -856,6 +858,10 @@ PPH_STRING PhHwFormatSensorValue(
     case PhHwUnitFlow:
         PhInitFormatF(&format[0], Value, 1);
         PhInitFormatS(&format[1], L" L/h");
+        break;
+    case PhHwUnitPressure:
+        PhInitFormatF(&format[0], Value, 3);
+        PhInitFormatS(&format[1], L" bar");
         break;
     default:
         return NULL;

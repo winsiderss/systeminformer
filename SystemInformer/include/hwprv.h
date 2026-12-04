@@ -268,6 +268,7 @@ typedef enum _PH_HW_SENSOR_GROUP
     PhHwGroupDurations,
     PhHwGroupEnergy,
     PhHwGroupFlows,
+    PhHwGroupPressures,
     PhHwGroupMaximum
 } PH_HW_SENSOR_GROUP;
 
@@ -291,6 +292,7 @@ typedef enum _PH_HW_SENSOR_UNIT
     PhHwUnitDuration, // hours
     PhHwUnitEnergy, // watt-hours
     PhHwUnitFlow, // litres per hour
+    PhHwUnitPressure, // bar
     PhHwUnitMaximum
 } PH_HW_SENSOR_UNIT;
 
