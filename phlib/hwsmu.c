@@ -378,6 +378,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240802[] =
 {
     PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(10, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(27, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(28, SmuPower, Power, RestOfChip, L"Rest of chip"),
@@ -547,6 +549,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields1e0004[] =
 {
     PHP_SMU_FIELD(7, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(11, SmuCurrent, Current, Edc, L"EDC"),
+    PHP_SMU_FIELD(63, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(66, SmuCurrent, Current, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(67, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(150, SmuVoltage, RailVoltage, Gfx, L"iGPU"),
@@ -563,6 +566,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370000[] =
 {
     PHP_SMU_APU_HEADER,
     PHP_SMU_FIELD(28, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(39, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(40, SmuClockLimit, FabricClock, FrequencyLimitStapm, L"Frequency limit (STAPM)"),
@@ -590,6 +594,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370001[] =
 {
     PHP_SMU_APU_HEADER,
     PHP_SMU_FIELD(28, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(39, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(40, SmuClockLimit, FabricClock, FrequencyLimitStapm, L"Frequency limit (STAPM)"),
@@ -618,6 +623,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370002[] =
 {
     PHP_SMU_APU_HEADER,
     PHP_SMU_FIELD(28, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(39, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(40, SmuClockLimit, FabricClock, FrequencyLimitStapm, L"Frequency limit (STAPM)"),
@@ -715,6 +721,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370005[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400001[] =
 {
     PHP_SMU_FIELD(28, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(34, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(39, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
@@ -747,6 +755,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400001[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400002[] =
 {
     PHP_SMU_FIELD(28, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(34, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(39, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
@@ -779,6 +789,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400002[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400003[] =
 {
     PHP_SMU_FIELD(28, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(34, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(39, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
