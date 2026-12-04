@@ -277,6 +277,7 @@ static BOOLEAN PhpHwVrmProbing = FALSE; // another tool held the bus: the probe 
 static ULONG PhpHwVrmProbeHost = 0;
 static ULONG PhpHwVrmProbeAddress = 0;
 static ULONG PhpHwVrmProbeTries = 0; // identifications of that address whose blocks were not all attempted
+static BOOLEAN PhpHwVrmProbeIdentified = FALSE; // the probe's host was identified
 static ULONG PhpHwVrmRefusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
@@ -342,6 +343,29 @@ static VOID PhpHwVrmProbeAddresses(
     while (PhpHwVrmProbeHost < PhpHwVrmHostCount)
     {
         ULONG host = PhpHwVrmHosts[PhpHwVrmProbeHost];
+
+        if (!PhpHwVrmProbeIdentified)
+        {
+            KPH_HW_SMBUS_HOST identity;
+            NTSTATUS status;
+
+            status = KphHwSmbusIdentify(host, &identity);
+
+            if (status == STATUS_RETRY)
+            {
+                PhpHwVrmProbing = TRUE;
+                return;
+            }
+
+            if (!NT_SUCCESS(status))
+            {
+                PhpHwVrmProbeHost++;
+                PhpHwVrmProbeAddress = 0;
+                continue;
+            }
+
+            PhpHwVrmProbeIdentified = TRUE;
+        }
 
         for (; PhpHwVrmProbeAddress < RTL_NUMBER_OF(PhpHwVrmAddresses) && PhpHwVrmCount < PHP_HW_VRM_MAX; PhpHwVrmProbeAddress++)
         {
@@ -410,6 +434,7 @@ static VOID PhpHwVrmProbeAddresses(
 
         PhpHwVrmProbeHost++;
         PhpHwVrmProbeAddress = 0;
+        PhpHwVrmProbeIdentified = FALSE;
     }
 }
 
@@ -444,6 +469,7 @@ NTSTATUS NTAPI PhpHwVrmProbe(
     PhpHwVrmProbeHost = 0;
     PhpHwVrmProbeAddress = 0;
     PhpHwVrmProbeTries = 0;
+    PhpHwVrmProbeIdentified = FALSE;
     PhpHwVrmRefusal = PhpHwSmbusBoardRefusal();
     PhpHwVrmProbeAddresses();
 
@@ -688,6 +714,7 @@ static ULONG PhpHwSch5027Hosts[PHP_HW_VRM_MAX_HOSTS];
 static ULONG PhpHwSch5027HostCount = 0;
 static BOOLEAN PhpHwSch5027Probing = FALSE; // another tool held the bus: the probe goes on from the host below
 static ULONG PhpHwSch5027ProbeHost = 0;
+static BOOLEAN PhpHwSch5027ProbeIdentified = FALSE; // the probe's host was identified
 static ULONG PhpHwSch5027Refusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
@@ -721,6 +748,24 @@ static VOID PhpHwSch5027ProbeHosts(
         KPH_HW_VALUE32 values[9];
         NTSTATUS status;
 
+        if (!PhpHwSch5027ProbeIdentified)
+        {
+            KPH_HW_SMBUS_HOST identity;
+
+            status = KphHwSmbusIdentify(PhpHwSch5027Hosts[h], &identity);
+
+            if (status == STATUS_RETRY)
+            {
+                PhpHwSch5027Probing = TRUE;
+                return;
+            }
+
+            if (!NT_SUCCESS(status))
+                continue;
+
+            PhpHwSch5027ProbeIdentified = TRUE;
+        }
+
         for (ULONG i = 0; i < askedCount * 3; i++)
         {
             items[i].Address = asked[i / 3];
@@ -743,6 +788,8 @@ static VOID PhpHwSch5027ProbeHosts(
             PhpHwSch5027Probing = TRUE;
             return;
         }
+
+        PhpHwSch5027ProbeIdentified = FALSE;
 
         if (!NT_SUCCESS(status))
             continue;
@@ -807,6 +854,7 @@ NTSTATUS NTAPI PhpHwSch5027Probe(
     PhpHwSch5027Found = FALSE;
     PhpHwSch5027HostCount = PhpHwEnumeratePciFunctions(0x8086, 0x8086, 0x0C05, NULL, 0, FALSE, PhpHwSch5027Hosts, RTL_NUMBER_OF(PhpHwSch5027Hosts));
     PhpHwSch5027ProbeHost = 0;
+    PhpHwSch5027ProbeIdentified = FALSE;
     PhpHwSch5027Refusal = PhpHwSmbusBoardRefusal();
     PhpHwSch5027ProbeHosts();
 
