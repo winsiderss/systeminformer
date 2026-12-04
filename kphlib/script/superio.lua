@@ -139,6 +139,12 @@ local BUS_DEVICES = {
   { false, 'TI\x53\x67\x60' },
   { false, 'TI\x53\x6c\x70' },
 }
+-- PMBUS_REVISION of a regulator no line names, and whether it may have a
+-- second page.
+local GENERIC_REVISIONS = { [0x12] = false, [0x33] = true }
+local GENERIC_PAGE_MAX = 1
+local GENERIC = 'generic'
+local GENERIC_PAGED = 'paged'
 -- Boards with a chip bus: board list, kind, chip family and IDs, addresses.
 local BUS_BOARDS = {
   {
@@ -3357,7 +3363,58 @@ local function request_xfer(s, address, command, protocol, data)
   return status, value, false, block
 end
 
--- True for a listed regulator; nil, a status and stop on contention.
+-- What a device no line names is: GENERIC_PAGED, GENERIC, or false; nil, a
+-- status and the stop flag when a read met contention.
+local function generic(s, a, xfer, revision, counts)
+  if GENERIC_REVISIONS[revision] == nil then
+    return false
+  end
+  if counts then
+    if counts[1] == revision or counts[2] == revision then
+      return false
+    end
+  else
+    for _, command in ipairs({ 0x99, 0x9a }) do
+      local st, count, stop = xfer(s, a, command, 0)
+      if st == nt.STATUS_RETRY or stop then
+        return nil, st, stop
+      end
+      if nt.NT_SUCCESS(st) and count == revision then
+        return false
+      end
+    end
+  end
+  if not GENERIC_REVISIONS[revision] then
+    return GENERIC
+  end
+  local ps, page, pstop = xfer(s, a, BUS_PAGE, 0)
+  if ps == nt.STATUS_RETRY or pstop then
+    return nil, ps, pstop
+  end
+  if not nt.NT_SUCCESS(ps) or page > GENERIC_PAGE_MAX then
+    return GENERIC
+  end
+  local ms, mode, mstop = xfer(s, a, 0x20, 0)
+  if ms == nt.STATUS_RETRY or mstop then
+    return nil, ms, mstop
+  end
+  if not nt.NT_SUCCESS(ms) or mode == 0xff or (mode >> 5) > 3 then
+    return GENERIC
+  end
+  local vs, vout, vstop = xfer(s, a, 0x8b, 1)
+  if vs == nt.STATUS_RETRY or vstop then
+    return nil, vs, vstop
+  end
+  if not nt.NT_SUCCESS(vs) or vout == 0 or vout > 0xfeff then
+    return GENERIC
+  end
+  return GENERIC_PAGED
+end
+
+-- Whether the device at an address answers as a listed regulator (true), as a
+-- regulator no line names (GENERIC_PAGED or GENERIC) or as neither (false);
+-- nil, a status and stop on contention. A state that is not kept gets only
+-- true or false.
 local function bus_identified(s, a, xfer)
   local held = s.devices[a]
   if held ~= nil and type(held) ~= 'number' then
@@ -3368,6 +3425,7 @@ local function bus_identified(s, a, xfer)
     return nil, rs, abort
   end
   local known = false
+  local counts
   if xfer == request_xfer then
     -- A block not read is empty; contention leaves the device unknown.
     local blocks = {}
@@ -3418,6 +3476,7 @@ local function bus_identified(s, a, xfer)
         known = true
       end
     end
+    counts = { words[1] & 0xff, words[2] & 0xff }
   end
   if known then
     s.devices[a] = true
@@ -3428,8 +3487,23 @@ local function bus_identified(s, a, xfer)
     s.devices[a] = misses
     return false
   end
-  s.devices[a] = false
-  return false
+  if not s.record then
+    s.devices[a] = false
+    return false
+  end
+  local answer, gs, gstop = generic(s, a, xfer, revision, counts)
+  if answer == nil then
+    return nil, gs, gstop
+  end
+  s.devices[a] = answer
+  if answer then
+    local pages = 1
+    if answer == GENERIC_PAGED then
+      pages = 2
+    end
+    ksi.trace('0x%x answers as a regulator of revision 0x%x, pages %d', a, revision, pages)
+  end
+  return answer
 end
 
 -- A read on the run's page; the page found is put back unless it moved.
@@ -3446,8 +3520,40 @@ local function bus_paged(s, entries, first, last, xfer, output)
     all(refused)
     return stops
   end
-  if known ~= true then
+  if not known then
     ksi.trace('0x%x is not a listed PMBus controller', a)
+    all(nt.STATUS_ACCESS_DENIED)
+    return false
+  end
+  -- Each entry's status and value, cancelled after a stop.
+  local function readings()
+    local stop = false
+    for i = first, last do
+      if stop then
+        output[i] = { nt.STATUS_CANCELLED, 0 }
+      else
+        local kind = 0
+        if entries[i][3] == 3 then
+          kind = 1
+        end
+        local vs, value
+        vs, value, stop = xfer(s, a, entries[i][2], kind)
+        if not nt.NT_SUCCESS(vs) then
+          value = 0
+        end
+        output[i] = { vs, value }
+      end
+    end
+    return stop
+  end
+  if known == GENERIC then
+    if e[4] ~= 0 then
+      all(nt.STATUS_ACCESS_DENIED)
+      return false
+    end
+    return readings()
+  end
+  if known == GENERIC_PAGED and e[4] > GENERIC_PAGE_MAX then
     all(nt.STATUS_ACCESS_DENIED)
     return false
   end
@@ -3482,8 +3588,8 @@ local function bus_paged(s, entries, first, last, xfer, output)
   end
   local guard <close> = setmetatable({}, {
     __close = function()
-      if pending then
-        put_back()
+      if pending and not put_back() and known == GENERIC_PAGED then
+        s.devices[a] = GENERIC
       end
     end,
   })
@@ -3497,41 +3603,44 @@ local function bus_paged(s, entries, first, last, xfer, output)
     end
     if not nt.NT_SUCCESS(es) or now ~= e[4] then
       ksi.trace('0x%x did not take page %d', a, e[4])
-      put_back()
+      local back = put_back()
       local failure = es
       if nt.NT_SUCCESS(es) then
         failure = nt.STATUS_DEVICE_DATA_ERROR
+      end
+      if known == GENERIC_PAGED and ((failure ~= nt.STATUS_RETRY and not abort) or not back) then
+        s.devices[a] = GENERIC
       end
       all(failure)
       return abort
     end
   end
-  local stop = false
-  for i = first, last do
-    if stop then
-      output[i] = { nt.STATUS_CANCELLED, 0 }
-    else
-      local kind = 0
-      if entries[i][3] == 3 then
-        kind = 1
-      end
-      local vs, value
-      vs, value, stop = xfer(s, a, entries[i][2], kind)
-      if not nt.NT_SUCCESS(vs) then
-        value = 0
-      end
-      output[i] = { vs, value }
-    end
-  end
+  local stop = readings()
   local cs, current = xfer(s, a, BUS_PAGE, 0)
   if nt.NT_SUCCESS(cs) and current ~= e[4] then
     ksi.trace('another agent moved 0x%x to page %d', a, current)
+    if known == GENERIC_PAGED and pending then
+      s.record.moved = s.record.moved or {}
+      local moved = (s.record.moved[a] or 0) + 1
+      if moved >= BUS_MISSES_MAX then
+        s.record.moved[a] = nil
+        s.devices[a] = GENERIC
+      else
+        s.record.moved[a] = moved
+      end
+    end
     pending = false
     all(nt.STATUS_RETRY)
     return false
   end
+  if known == GENERIC_PAGED and pending and nt.NT_SUCCESS(cs) and s.record.moved then
+    s.record.moved[a] = nil
+  end
   if pending and not put_back() then
     ksi.trace('page %d of 0x%x not put back', original, a)
+    if known == GENERIC_PAGED then
+      s.devices[a] = GENERIC
+    end
     all(nt.STATUS_DEVICE_CONFIGURATION_ERROR)
     return true
   end
