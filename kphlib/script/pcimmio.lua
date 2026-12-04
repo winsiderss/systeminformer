@@ -14,8 +14,9 @@
 -- (windows 3 to 6) a server memory controller's window whose base two
 -- configuration registers hold.
 -- The devices, their windows and the offsets each may be asked for are listed
--- below; every one but the last is a function of an Intel processor, the last
--- (the PCH thermal function, a row without family and models) is read on any.
+-- below; every one but the last three is a function of an Intel processor, the
+-- last three (the PCH thermal functions, rows without family and models) are
+-- read on any.
 --
 
 local nt = require('nt')
@@ -1554,6 +1555,36 @@ local ROWS = {
       return {
         { 0x0000, 0x2, 2 },
         { 0x0008, 0x1, 1 },
+      }
+    end,
+  },
+  {
+    vendor = 0x8086,
+    devices = { 0x3b32 },
+    window = 2,
+    size = 0x100,
+    d0 = true,
+    sets = { offset = 0x18, mask = 0x00700000 },
+    reads = function()
+      return {
+        { 0x0003, 0x1, 1 },
+        { 0x00b0, 0x4, 4 },
+        { 0x00d8, 0x4, 4 },
+      }
+    end,
+  },
+  {
+    vendor = 0x8086,
+    devices = { 0x1c24, 0x1ca4, 0x1d24, 0x1da4, 0x1e24, 0x1ea4, 0x2332, 0x23b2 },
+    window = 2,
+    size = 0x100,
+    d0 = true,
+    sets = { offset = 0x18, mask = 0x00200000 },
+    reads = function()
+      return {
+        { 0x0003, 0x1, 1 },
+        { 0x00b0, 0x4, 4 },
+        { 0x00d8, 0x4, 4 },
       }
     end,
   },
