@@ -79,6 +79,9 @@ local RAIL_POWER = 0x1d
 local FAN_PLACE = 2
 local FAN_SELECT = 0x43
 local FAN_WORD = 0x57
+local SECOND_PLACE = 3
+-- The second controller: no device and no Global Lock of its own.
+local SECOND = { data = 0x68, command = 0x6c }
 
 -- The VRM rails behind the index at bank 4 02h, named by selector.
 local RAILS = {
@@ -236,6 +239,8 @@ local FAMILIES = {
     fan_ext1 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 1', 0, FAN_PLACE, 0x0a },
     fan_ext2 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 2', 0, FAN_PLACE, 0x0b },
     fan_ext3 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 3', 0, FAN_PLACE, 0x0c },
+    temp_water_in_second = { TEMPERATURE, 1, 1, 0x0d, 'Water In', 0, SECOND_PLACE },
+    temp_water_out_second = { TEMPERATURE, 1, 1, 0x0b, 'Water Out', 0, SECOND_PLACE },
   },
   intel_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -286,7 +291,8 @@ local FAMILIES = {
 -- Each board: the SMBIOS baseboard products, the family, the sensors it has,
 -- its set of RAILS and the bits it needs set, enable = { { bank, register,
 -- mask }, ... }, if any; an entry with undo is cleared again by finish and
--- switches on the bank's registers first to last.
+-- switches on the bank's registers first to last; second, the sensors of the
+-- SECOND controller.
 local BOARDS = {
   {
     products = {
@@ -1434,6 +1440,14 @@ local function board()
             row.sensors[#row.sensors + 1] = e
             row.allow[#row.allow + 1] = { e[3], e[4], e[4] + e[2] - 1, e[7], e[8] }
           end
+          if b.second then
+            row.second = {}
+            for _, name in ipairs(b.second) do
+              local e = family[name]
+              row.second[#row.second + 1] = e
+              row.allow[#row.allow + 1] = { e[3], e[4], e[4] + e[2] - 1, e[7], e[8] }
+            end
+          end
           row.rails = RAILS[b.rails]
           row.enable = b.enable
           for _, e in ipairs(b.enable or {}) do
@@ -1666,19 +1680,9 @@ local function rail_back(s, c)
   })
 end
 
--- Calls fn under the Global Lock (when wanted) and the isa lock; returns fn's
--- results or the refusing status.
-local function with_locks(s, fn)
-  local held <close>, refusal = global_lock(s)
-  if held == nil then
-    ksi.trace('the Global Lock was not taken: 0x%08x', refusal)
-    return refusal
-  end
-  local lock <close>, failed = ksi.lock('isa')
-  if not lock then
-    ksi.trace('the isa lock was not taken: 0x%08x', failed)
-    return failed
-  end
+-- Takes a byte of another transaction waiting in the output buffer when the
+-- Global Lock is held or it waited STALE_MIN; else STATUS_DEVICE_BUSY.
+local function taken(s, held)
   if (ksi.hw.port_read(s.command, 1) & OBF) == 0 then
     s.waiting = nil
   elseif held or (s.waiting and ksi.time() - s.waiting >= STALE_MIN) then
@@ -1696,8 +1700,28 @@ local function with_locks(s, fn)
     ksi.trace('the EC holds a byte of another transaction')
     return nt.STATUS_DEVICE_BUSY
   end
+  return nt.STATUS_SUCCESS
+end
+
+-- Calls fn(held) under the Global Lock (when wanted) and the isa lock; returns
+-- fn's results or the refusing status.
+local function with_locks(s, fn)
+  local held <close>, refusal = global_lock(s)
+  if held == nil then
+    ksi.trace('the Global Lock was not taken: 0x%08x', refusal)
+    return refusal
+  end
+  local lock <close>, failed = ksi.lock('isa')
+  if not lock then
+    ksi.trace('the isa lock was not taken: 0x%08x', failed)
+    return failed
+  end
+  local status = taken(s, held)
+  if status ~= nt.STATUS_SUCCESS then
+    return status
+  end
   local settled <close> = setmetatable({ s = s }, SETTLE)
-  return fn()
+  return fn(held)
 end
 
 -- An MSI laptop's row by firmware string, ANY_BOARD when unlisted on two reads
@@ -1957,11 +1981,50 @@ function sensors(input)
       return busy
     end
   end
-  if row.rails then
+  local second = kept.second
+  if row.second and second == nil then
+    local s, status = nil, nt.STATUS_NOT_SUPPORTED
+    if ksi.hw.port_read then
+      s, status = controller(0)
+    end
+    if s then
+      local release <close> = setmetatable({}, {
+        __close = function()
+          if ksi.volatile then
+            s.device:release()
+          end
+        end,
+      })
+      status = with_locks(s, function(held)
+        if ksi.hw.port_read(SECOND.command, 1) == FLOATING then
+          return nt.STATUS_DEVICE_NOT_READY
+        end
+        local st = taken(SECOND, held)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+        local settled <close> = setmetatable({ s = SECOND }, SETTLE)
+        return (ec_read(SECOND, row.bank_register))
+      end)
+    end
+    if status == nt.STATUS_DEVICE_BUSY or status == nt.STATUS_RETRY then
+      return status
+    end
+    if status ~= nt.STATUS_SUCCESS then
+      ksi.trace('no second controller: 0x%08x', status)
+    end
+    second = status == nt.STATUS_SUCCESS
+    if not ksi.volatile then
+      kept.second = second
+    end
+  end
+  if row.rails or (row.second and second) then
     list = {}
     for i, e in ipairs(row.sensors) do
       list[i] = e
     end
+  end
+  if row.rails then
     for r = 0, #row.rails - 1 do
       if present[r] then
         local label = row.rails[r + 1]
@@ -1972,6 +2035,11 @@ function sensors(input)
         list[#list + 1] = { VOLTAGE, 2, RAIL_BANK, RAIL_VOLTAGE, label, 0, RAIL_PLACE, r }
         list[#list + 1] = { POWER, 2, RAIL_BANK, RAIL_POWER, label, 0, RAIL_PLACE, r }
       end
+    end
+  end
+  if row.second and second then
+    for _, e in ipairs(row.second) do
+      list[#list + 1] = e
     end
   end
   local output = {}
@@ -2031,12 +2099,14 @@ function read(input)
       end
     end,
   })
-  return with_locks(s, function()
+  -- Walks one controller's items at positions; its bank goes back to resting,
+  -- or to the bank found when resting is nil.
+  local function walk(s, positions, resting)
     local c = {}
     local bank <close> = setmetatable({}, {
       __close = function()
         if c.changed then
-          put_back(s, row.bank_register, RESTING_BANK)
+          put_back(s, row.bank_register, resting)
         end
       end,
     })
@@ -2194,8 +2264,8 @@ function read(input)
       return nt.STATUS_SUCCESS
     end
     local order = {}
-    for i = 1, count do
-      order[i] = i
+    for k, i in ipairs(positions) do
+      order[k] = i
     end
     if row.bank_register then
       table.sort(order, function(a, b)
@@ -2227,7 +2297,9 @@ function read(input)
             status, c.orig_bank = ec_read(s, row.bank_register)
             if status ~= nt.STATUS_SUCCESS then
               c.orig_bank = nil
-            elseif c.orig_bank ~= RESTING_BANK then
+            elseif not resting then
+              resting = c.orig_bank
+            elseif c.orig_bank ~= resting then
               -- A bank left off its resting value is read through and put
               -- back with the rest.
               c.changed = true
@@ -2286,13 +2358,43 @@ function read(input)
         c.changed = verified or status ~= nt.STATUS_SUCCESS
       end
       if not verified then
-        for i = 1, count do
+        for _, i in ipairs(positions) do
           if string.unpack('<i4', output[i]) == nt.STATUS_SUCCESS then
             output[i] = string.pack('<i4I4', nt.STATUS_RETRY, 0)
           end
         end
       end
     end
+  end
+  local first, second = {}, {}
+  for i = 1, count do
+    if items[i].place == SECOND_PLACE then
+      second[#second + 1] = i
+    else
+      first[#first + 1] = i
+    end
+  end
+  return with_locks(s, function(held)
+    walk(s, first, RESTING_BANK)
+    local reach = false
+    for _, i in ipairs(second) do
+      reach = reach or items[i].allowed
+    end
+    if reach then
+      local refused = taken(SECOND, held)
+      if refused ~= nt.STATUS_SUCCESS then
+        for _, i in ipairs(second) do
+          local status = nt.STATUS_ACCESS_DENIED
+          if items[i].allowed then
+            status = refused
+          end
+          output[i] = string.pack('<i4I4', status, 0)
+        end
+        return nt.STATUS_SUCCESS, table.concat(output)
+      end
+    end
+    local settled <close> = setmetatable({ s = SECOND }, SETTLE)
+    walk(SECOND, second, nil)
     return nt.STATUS_SUCCESS, table.concat(output)
   end)
 end
