@@ -920,6 +920,32 @@ KphHwOcMailboxRead(
     _Out_writes_(MaxKphHwOcPlane) PKPH_HW_OC_PLANE Planes
     );
 
+typedef enum _KPH_HW_PCU_COMMAND
+{
+    KphHwPcuSystemAgentEnergy,
+    KphHwPcuPchEnergy,
+    KphHwPcuRestOfChipEnergy,
+    KphHwPcuPowerLimit4,
+    MaxKphHwPcuCommand,
+} KPH_HW_PCU_COMMAND;
+
+typedef struct _KPH_HW_PCU_REPLY
+{
+    NTSTATUS Status;
+    ULONG Code;
+    ULONG Data;
+} KPH_HW_PCU_REPLY, *PKPH_HW_PCU_REPLY;
+
+C_ASSERT(sizeof(KPH_HW_PCU_REPLY) == 12);
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwPcuMailboxRead(
+    _In_ ULONG Mask,
+    _Out_writes_(MaxKphHwPcuCommand) PKPH_HW_PCU_REPLY Replies
+    );
+
 #define KPH_HW_ASUSWMI_SENSORS 64
 #define KPH_HW_ASUSWMI_VOLTAGE 0
 #define KPH_HW_ASUSWMI_TEMPERATURE 1
