@@ -100,7 +100,26 @@ local BUS_WORD_DEVICES = {
   { 0x33, false, false, { 0x8101, 0x8102 } },
 }
 -- Boards with a chip bus: board list, kind, chip family and IDs, addresses.
-local BUS_BOARDS = {}
+local BUS_BOARDS = {
+  {
+    maker = 'ASROCK',
+    products = { 'B550 STEEL LEGEND' },
+    kind = BUS_MASTER,
+    family = FAMILY_NUVOTON,
+    first = 0xd428,
+    last = 0xd42f,
+    addresses = { 0x60 },
+  },
+  {
+    maker = 'ASROCK',
+    products = { 'Z690 EXTREME' },
+    kind = BUS_MASTER,
+    family = FAMILY_NUVOTON,
+    first = 0xd428,
+    last = 0xd42f,
+    addresses = { 0x60, 0x61 },
+  },
+}
 -- A count of FFh raises the divisor a step, 1.5 s apart, and halves the limit.
 local DIVISOR_MAX = 7
 local DIVISOR_INTERVAL = 15000000
