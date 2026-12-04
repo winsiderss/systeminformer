@@ -1952,7 +1952,12 @@ static VOID PhpHwCpuPublish(
 
         if (sample->Valid & (1ULL << PhpHwRegLimitReasons))
         {
-            PhpHwCpuTickThrottle[i] |= PhpHwCpuDecodeLimitReasons(sample->Value[PhpHwRegLimitReasons]);
+            ULONG64 limitReasons = sample->Value[PhpHwRegLimitReasons];
+
+            if (PhIntelLimitReasonsLogged(&PhpHwCpuIdentity))
+                limitReasons >>= 16;
+
+            PhpHwCpuTickThrottle[i] |= PhpHwCpuDecodeLimitReasons(limitReasons);
             valid |= PH_HW_CAP_THROTTLE;
         }
 
