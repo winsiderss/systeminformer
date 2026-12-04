@@ -48,6 +48,8 @@ typedef struct _PHP_THEME_WINDOW_STATUSBAR_CONTEXT
 } PHP_THEME_WINDOW_STATUSBAR_CONTEXT, *PPHP_THEME_WINDOW_STATUSBAR_CONTEXT;
 
 #define PHP_THEME_STATUSBAR_FLAG_HOT (1u << 3)
+#define PHP_THEME_LISTBOX_FLAG_COMBO (1u << 4) // ComboLBox: the drop-down list of a combo box
+#define PHP_THEME_LISTBOX_FLAG_REDRAW_OFF (1u << 5) // the owner turned redraw off with WM_SETREDRAW
 
 typedef struct _PHP_THEME_WINDOW_COMBO_CONTEXT
 {
@@ -2652,6 +2654,16 @@ VOID PhInitializeWindowThemeListboxControl(
     context->WindowDpi = PhGetWindowDpi(ListBoxControl);
     context->CursorPos.x = LONG_MIN;
     context->CursorPos.y = LONG_MIN;
+
+    {
+        WCHAR className[MAX_PATH];
+
+        if (NT_SUCCESS(PhGetClassName(ListBoxControl, className, RTL_NUMBER_OF(className), NULL)) &&
+            PhEqualStringZ(className, L"ComboLBox", FALSE))
+        {
+            context->Flags |= PHP_THEME_LISTBOX_FLAG_COMBO;
+        }
+    }
 
     PhSetWindowContext(ListBoxControl, LONG_MAX, context);
     SetWindowLongPtr(ListBoxControl, GWLP_WNDPROC, (LONG_PTR)PhpThemeWindowListBoxControlSubclassProc);
@@ -5300,6 +5312,203 @@ LRESULT CALLBACK PhpThemeWindowTabControlWndSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Returns whether a list box is painted by the theme instead of by the control.
+ */
+static BOOLEAN PhpThemeListBoxIsCustomPainted(
+    _In_ HWND WindowHandle
+    )
+{
+    if (!PhEnableThemeSupport)
+        return FALSE;
+
+    // Owner-drawn list boxes are painted by their owner, and LBS_NODATA ones hold no text.
+    return !(PhGetWindowStyle(WindowHandle) & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE | LBS_NODATA));
+}
+
+/**
+ * Returns the index of the list box item under the cursor, or -1.
+ */
+static INT PhpThemeListBoxHotItem(
+    _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context,
+    _In_ HWND WindowHandle,
+    _In_ WNDPROC WindowProcedure
+    )
+{
+    ULONG result;
+
+    if (Context->CursorPos.x == LONG_MIN)
+        return -1;
+
+    result = (ULONG)CallWindowProc(WindowProcedure, WindowHandle, LB_ITEMFROMPOINT, 0, MAKELPARAM(Context->CursorPos.x, Context->CursorPos.y));
+
+    // The high word is set when the point is outside the client area of the item.
+    if (HIWORD(result))
+        return -1;
+
+    return LOWORD(result);
+}
+
+/**
+ * Paints a list box with the theme's hover and selection colors, which the control would
+ * otherwise draw with the system highlight color.
+ */
+static VOID PhpThemeWindowRenderListBox(
+    _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context,
+    _In_ HWND WindowHandle,
+    _In_ WNDPROC WindowProcedure,
+    _In_ HDC Hdc,
+    _In_ PRECT ClientRect
+    )
+{
+    ULONG style = PhGetWindowStyle(WindowHandle);
+    BOOLEAN multiColumn = !!(style & LBS_MULTICOLUMN);
+    BOOLEAN multiSelect = !!(style & (LBS_MULTIPLESEL | LBS_EXTENDEDSEL));
+    BOOLEAN focused;
+    BOOLEAN enabled;
+    HBRUSH backgroundBrush;
+    HFONT oldFont;
+    ULONG textFlags;
+    LONG textPadding;
+    INT count;
+    INT caretIndex;
+    INT hotIndex;
+
+    // The drop-down list never takes the focus; its combo box does.
+    focused = (Context->Flags & PHP_THEME_LISTBOX_FLAG_COMBO) || GetFocus() == WindowHandle;
+    enabled = !!IsWindowEnabled(WindowHandle);
+
+    if (!(backgroundBrush = (HBRUSH)SendMessage(GetParent(WindowHandle), WM_CTLCOLORLISTBOX, (WPARAM)Hdc, (LPARAM)WindowHandle)))
+        backgroundBrush = PhThemeWindowBackgroundBrush;
+
+    FillRect(Hdc, ClientRect, backgroundBrush);
+    SetBkMode(Hdc, TRANSPARENT);
+    oldFont = SelectFont(Hdc, GetWindowFont(WindowHandle));
+
+    textFlags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
+
+    if (style & LBS_USETABSTOPS)
+        textFlags |= DT_EXPANDTABS;
+
+    textPadding = PhScaleToDisplay(2, Context->WindowDpi);
+    count = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETCOUNT, 0, 0);
+    caretIndex = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETCARETINDEX, 0, 0);
+    hotIndex = PhpThemeListBoxHotItem(Context, WindowHandle, WindowProcedure);
+
+    for (INT i = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETTOPINDEX, 0, 0); i >= 0 && i < count; i++)
+    {
+        RECT itemRect;
+        BOOLEAN selected;
+        BOOLEAN hot;
+        COLORREF fillColor;
+        BOOLEAN fill = TRUE;
+        INT textLength;
+        WCHAR textBuffer[0x100];
+        PWSTR text;
+
+        if (CallWindowProc(WindowProcedure, WindowHandle, LB_GETITEMRECT, i, (LPARAM)&itemRect) == LB_ERR)
+            break;
+        if (itemRect.left >= ClientRect->right)
+            break;
+        if (itemRect.top >= ClientRect->bottom)
+        {
+            if (!multiColumn)
+                break;
+            continue;
+        }
+        if (!RectVisible(Hdc, &itemRect))
+            continue;
+
+        selected = CallWindowProc(WindowProcedure, WindowHandle, LB_GETSEL, i, 0) > 0;
+        hot = enabled && i == hotIndex;
+
+        // Same states and colors as the themed tree and list view items.
+        if (selected && hot)
+            fillColor = PhMakeColorBrighter(PhThemeWindowHighlightColor, 8);
+        else if (selected && focused)
+            fillColor = PhThemeWindowHighlightColor;
+        else if (selected)
+            fillColor = PhMakeColorBrighter(PhThemeWindowBackground2Color, 16);
+        else if (hot)
+            fillColor = PhMakeColorBrighter(PhThemeWindowBackground2Color, 8);
+        else
+            fill = FALSE;
+
+        if (fill)
+            PhpThemeFillRect(Hdc, &itemRect, fillColor);
+
+        // Multiple selection moves the caret independently of the selection, so show it.
+        if (multiSelect && focused && i == caretIndex)
+            PhpThemeFrameRect(Hdc, &itemRect, PhThemeWindowBorderColor);
+
+        textLength = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETTEXTLEN, i, 0);
+
+        if (textLength <= 0)
+            continue;
+
+        if ((ULONG)textLength < RTL_NUMBER_OF(textBuffer))
+            text = textBuffer;
+        else
+            text = PhAllocate((textLength + 1) * sizeof(WCHAR));
+
+        textLength = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETTEXT, i, (LPARAM)text);
+
+        if (textLength > 0)
+        {
+            RECT textRect = itemRect;
+            COLORREF textColor;
+
+            if (enabled)
+                textColor = PhThemeWindowTextColor;
+            else
+                textColor = PhThemeWindowDisabledTextColor;
+
+            textRect.left += textPadding;
+            textRect.right -= textPadding;
+            SetTextColor(Hdc, textColor);
+            DrawText(Hdc, text, textLength, &textRect, textFlags);
+        }
+
+        if (text != textBuffer)
+            PhFree(text);
+    }
+
+    if (oldFont)
+        SelectFont(Hdc, oldFont);
+}
+
+/**
+ * Passes a message to the list box with its own drawing turned off, then repaints it. The
+ * list box draws selection and focus changes straight to the screen in the system
+ * highlight color instead of through WM_PAINT.
+ */
+static LRESULT PhpThemeListBoxCallWithoutDrawing(
+    _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context,
+    _In_ HWND WindowHandle,
+    _In_ WNDPROC WindowProcedure,
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    LRESULT result;
+
+    if (Context->Flags & PHP_THEME_LISTBOX_FLAG_REDRAW_OFF)
+        return CallWindowProc(WindowProcedure, WindowHandle, uMsg, wParam, lParam);
+
+    CallWindowProc(WindowProcedure, WindowHandle, WM_SETREDRAW, FALSE, 0);
+    result = CallWindowProc(WindowProcedure, WindowHandle, uMsg, wParam, lParam);
+
+    // The message can destroy the window, such as a click that closes a drop-down.
+    if (!IsWindow(WindowHandle))
+        return result;
+
+    CallWindowProc(WindowProcedure, WindowHandle, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(WindowHandle, NULL, FALSE);
+
+    return result;
+}
+
 LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -5323,6 +5532,117 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
             PhDeleteScratchRegion(&context->NcPaintRegion);
 
             PhFree(context);
+        }
+        break;
+    case WM_SETREDRAW:
+        {
+            if (wParam)
+                context->Flags &= ~PHP_THEME_LISTBOX_FLAG_REDRAW_OFF;
+            else
+                context->Flags |= PHP_THEME_LISTBOX_FLAG_REDRAW_OFF;
+        }
+        break;
+    case WM_ERASEBKGND:
+        {
+            if (PhpThemeListBoxIsCustomPainted(WindowHandle))
+                return TRUE;
+        }
+        break;
+    case WM_PAINT:
+        {
+            PAINTSTRUCT paintStruct;
+            RECT clientRect;
+            HDC hdc;
+            HDC bufferDc;
+            PH_BUFFERED_PAINT paintBuffer;
+
+            if (!PhpThemeListBoxIsCustomPainted(WindowHandle))
+                break;
+
+            if (!(hdc = BeginPaint(WindowHandle, &paintStruct)))
+                return 0;
+
+            if (PhGetClientRect(WindowHandle, &clientRect))
+            {
+                if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, NULL, &paintBuffer, &bufferDc))
+                {
+                    PhpThemeWindowRenderListBox(context, WindowHandle, oldWndProc, bufferDc, &clientRect);
+                    PhEndBufferedPaint(&paintBuffer, TRUE);
+                }
+                else
+                {
+                    PhpThemeWindowRenderListBox(context, WindowHandle, oldWndProc, hdc, &clientRect);
+                }
+            }
+
+            EndPaint(WindowHandle, &paintStruct);
+        }
+        return 0;
+    case WM_MOUSEMOVE:
+        {
+            INT oldHotIndex;
+            INT newHotIndex;
+
+            if (!PhpThemeListBoxIsCustomPainted(WindowHandle))
+                break;
+
+            if (!context->MouseActive)
+            {
+                TRACKMOUSEEVENT trackEvent = { sizeof(TRACKMOUSEEVENT), TME_LEAVE, WindowHandle, 0 };
+
+                TrackMouseEvent(&trackEvent);
+                context->MouseActive = TRUE;
+            }
+
+            oldHotIndex = PhpThemeListBoxHotItem(context, WindowHandle, oldWndProc);
+            context->CursorPos.x = GET_X_LPARAM(lParam);
+            context->CursorPos.y = GET_Y_LPARAM(lParam);
+            newHotIndex = PhpThemeListBoxHotItem(context, WindowHandle, oldWndProc);
+
+            // A captured move is a drag selection, which the list box draws itself.
+            if (GetCapture() == WindowHandle)
+                return PhpThemeListBoxCallWithoutDrawing(context, WindowHandle, oldWndProc, uMsg, wParam, lParam);
+
+            if (oldHotIndex != newHotIndex)
+            {
+                RECT itemRect;
+
+                if (oldHotIndex >= 0 && CallWindowProc(oldWndProc, WindowHandle, LB_GETITEMRECT, oldHotIndex, (LPARAM)&itemRect) != LB_ERR)
+                    InvalidateRect(WindowHandle, &itemRect, FALSE);
+                if (newHotIndex >= 0 && CallWindowProc(oldWndProc, WindowHandle, LB_GETITEMRECT, newHotIndex, (LPARAM)&itemRect) != LB_ERR)
+                    InvalidateRect(WindowHandle, &itemRect, FALSE);
+            }
+        }
+        break;
+    case WM_MOUSELEAVE:
+        {
+            context->MouseActive = FALSE;
+            context->CursorPos.x = LONG_MIN;
+            context->CursorPos.y = LONG_MIN;
+
+            if (PhpThemeListBoxIsCustomPainted(WindowHandle))
+                InvalidateRect(WindowHandle, NULL, FALSE);
+        }
+        break;
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_LBUTTONDBLCLK:
+    case WM_KEYDOWN:
+    case WM_CHAR:
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+    case WM_ENABLE:
+    case WM_TIMER:
+    case WM_CAPTURECHANGED:
+    case LB_SETSEL:
+    case LB_SETCURSEL:
+    case LB_SELITEMRANGE:
+    case LB_SELITEMRANGEEX:
+    case LB_SETCARETINDEX:
+    case LB_SELECTSTRING:
+        {
+            if (PhpThemeListBoxIsCustomPainted(WindowHandle))
+                return PhpThemeListBoxCallWithoutDrawing(context, WindowHandle, oldWndProc, uMsg, wParam, lParam);
         }
         break;
     //case WM_MOUSEMOVE:
