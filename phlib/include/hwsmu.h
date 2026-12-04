@@ -154,6 +154,18 @@ typedef enum _PH_HW_SMU_ID
     PhHwSmuIdSocRailVrm,
     PhHwSmuIdMiscRailVrm,
     PhHwSmuIdCoreRail1Vrm,
+    PhHwSmuIdFrequencyLimitGlobal = 0x70,
+    PhHwSmuIdFrequencyLimitPpt,
+    PhHwSmuIdFrequencyLimitPptSlow,
+    PhHwSmuIdFrequencyLimitStapm,
+    PhHwSmuIdFrequencyLimitTdc,
+    PhHwSmuIdFrequencyLimitEdc,
+    PhHwSmuIdFrequencyLimitThermal,
+    PhHwSmuIdFrequencyLimitHtfmax,
+    PhHwSmuIdFrequencyLimitProchot,
+    PhHwSmuIdFrequencyLimitVid,
+    PhHwSmuIdFrequencyLimitCca,
+    PhHwSmuIdFrequencyLimitCstateBoost,
     PhHwSmuIdL3 = 0x100, // + CCX
     PhHwSmuIdCore = 0x200, // + core
     PhHwSmuIdDimm = 0x400 // + DIMM address
