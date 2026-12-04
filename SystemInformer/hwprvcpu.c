@@ -92,6 +92,7 @@ typedef enum _PHP_HW_REG
     PhpHwRegPlatformInfo,
     PhpHwRegFsbFreq, // Intel Silvermont and Airmont MSR_FSB_FREQ
     PhpHwRegBclkStrap, // Intel 61Eh, the power readings' scale
+    PhpHwRegVidStep, // Intel Silvermont and Airmont 66Bh, the core VID's step
     PhpHwRegCuMaxPowerAccumulator, // AMD 15h and 16h CU_MAX_PWR_ACCUMULATOR
     PhpHwRegArmFrequency, // ARM64 CNTFRQ_EL0
     PhpHwRegArmAmuEnable, // ARM64 AMCNTENSET0_EL0
@@ -224,6 +225,8 @@ static PPH_HW_BACKOFF PhpHwCpuArmBackoff = NULL; // ARM64, per processor: the cy
 static PULONG PhpHwCpuArmActivityIndex = NULL; // ARM64, per processor: its IPC and memory stall named sensors; ULONG_MAX when not listed
 static ULONG64 PhpHwCpuArmCounterHz = 0; // CNTFRQ_EL0
 static BOOLEAN PhpHwCpuVoltageSupported = FALSE;
+static ULONG64 PhpHwCpuVidStep = 0; // Silvermont and Airmont 66Bh, read at the probe
+static BOOLEAN PhpHwCpuVidStepValid = FALSE;
 static ULONG PhpHwCpuCoreReadoutMask = 0x7F; // IA32_THERM_STATUS readout width
 static ULONG PhpHwCpuPackageReadoutMask = 0x7F; // IA32_PACKAGE_THERM_STATUS readout width
 static ULONG PhpHwCpuPackageCaps = PHP_HW_CPU_PACKAGE_CAPS; // the package bits this collector owns this session
@@ -364,6 +367,7 @@ static VOID PhpHwCpuInitializePlan(
         PhpHwCpuSetRegister(PhpHwRegTurboActivationRatio, 0x64C, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegPp1Energy, 0x641, PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegBclkStrap, PhIntelBclkStrapMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
+        PhpHwCpuSetRegister(PhpHwRegVidStep, PhIntelVidStepMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
 
         // A model without a state faults its counter, which leaves the plan at the probe.
         for (ULONG r = 0; r < RTL_NUMBER_OF(PhpHwCpuResidencyRegs); r++)
@@ -720,6 +724,7 @@ static VOID PhpHwCpuProbeRead(
     PhpHwCpuEnergyUnit = 0.0f;
     PhpHwCpuPowerScale = 1.0f;
     PhpHwCpuVoltageSupported = FALSE;
+    PhpHwCpuVidStepValid = FALSE;
 
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
@@ -818,6 +823,12 @@ static VOID PhpHwCpuProbeRead(
     if (PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Valid & (1ULL << PhpHwRegBclkStrap))
         PhpHwCpuPowerScale = PhIntelBclkStrapPowerScale(PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Value[PhpHwRegBclkStrap]);
 
+    if (PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Valid & (1ULL << PhpHwRegVidStep))
+    {
+        PhpHwCpuVidStep = PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Value[PhpHwRegVidStep];
+        PhpHwCpuVidStepValid = TRUE;
+    }
+
     // Silvermont and Airmont select the bus clock in MSR_FSB_FREQ; undecoded, the base clock stays unknown.
     busMhz = (PhpHwCpuClass == PhpHwCpuIntel && PhpHwCpuIsIntelNehalem()) ? 133.33f : PHP_HW_CPU_BUS_MHZ;
 
@@ -885,7 +896,9 @@ static VOID PhpHwCpuProbeRead(
 
         value = first->Value[PhpHwRegPerfStatus];
 
-        if (PhpHwCpuClass == PhpHwCpuIntel)
+        if (PhpHwCpuClass == PhpHwCpuIntel && PhpHwCpuVidStepValid)
+            PhpHwCpuVoltageSupported = PhIntelVidToVolts(value, PhpHwCpuVidStep) > 0.0f;
+        else if (PhpHwCpuClass == PhpHwCpuIntel)
             PhpHwCpuVoltageSupported = PhIntelPerfStatusToVolts(value, &PhpHwCpuIdentity) > 0.0f;
         else
             PhpHwCpuVoltageSupported = PhAmdPStateVid(value, &PhpHwCpuIdentity, &vid) && PhAmdCpuVidToVolts(vid, &PhpHwCpuIdentity) > 0.0f;
@@ -1798,7 +1811,11 @@ static VOID PhpHwCpuPublish(
 
                 if (PhpHwCpuVoltageSupported)
                 {
-                    sensor->Voltage = PhIntelPerfStatusToVolts(value, &PhpHwCpuIdentity);
+                    if (PhpHwCpuVidStepValid)
+                        sensor->Voltage = PhIntelVidToVolts(value, PhpHwCpuVidStep);
+                    else
+                        sensor->Voltage = PhIntelPerfStatusToVolts(value, &PhpHwCpuIdentity);
+
                     valid |= PH_HW_CAP_VOLTAGE;
                 }
             }
@@ -2230,6 +2247,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuEnergyUnit = 0.0f;
     PhpHwCpuPowerScale = 1.0f;
     PhpHwCpuVoltageSupported = FALSE;
+    PhpHwCpuVidStepValid = FALSE;
 }
 
 /**
