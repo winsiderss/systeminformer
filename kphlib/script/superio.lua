@@ -44,6 +44,14 @@ local MAILBOX_READ = 0x02
 local MAILBOX_SPINS = 64
 local MAILBOX_NAPS = 32
 local EC_RESTORE_MAX = 3
+-- A count of FFh raises the divisor a step, 1.5 s apart, and halves the limit.
+local DIVISOR_MAX = 7
+local DIVISOR_INTERVAL = 15000000
+local DIVISOR_ORDER = { 0x005d, 0x004c, 0x0047, 0x004b, 0x0059 }
+local LIMIT_MIN = 2
+local LIMIT_NONE = 0xff
+local MODE_SPEED_CRUISE = 2
+local DIVISOR_EXCLUDED = { maker = 'ASUS', contains = true, products = {} }
 
 local kept = {}
 -- The EC access bits a call cleared and could not set again, by port; kept
@@ -1950,6 +1958,17 @@ local function configure(s, family)
   if status ~= nt.STATUS_SUCCESS then
     return status
   end
+  if s.pins_wanted and s.row.pins then
+    local found = {}
+    s.pins = {}
+    for fan = 4, 5 do
+      local pin = s.row.pins[fan]
+      if pin then
+        found[pin[1]] = found[pin[1]] or rc(s, pin[1])
+        s.pins[fan] = (found[pin[1]] & pin[2]) == pin[3]
+      end
+    end
+  end
   s.base = base
   s.chip = id
   close(s)
@@ -2201,8 +2220,8 @@ local function rm(s, reg)
 end
 
 -- Writes new over old, a value read this call, at a banked monitor register;
--- only the bits of the row's sets may differ. False when nothing or not all
--- was written: a refusal, the index or the bank moved.
+-- only the bits of the row's write list may differ. False when nothing or not
+-- all was written: a refusal, the index or the bank moved.
 local function wm(s, reg, old, new)
   local mask = s.row.bank_mask
   if mask == 0 or s.family.pair or s.family.paged or s.family.mailbox then
@@ -2214,6 +2233,21 @@ local function wm(s, reg, old, new)
     if e[1] == reg then
       writable = writable | e[2]
     end
+  end
+  for _, f in ipairs(s.row.fans or {}) do
+    if f.low[1] == reg then
+      writable = writable | f.low[2]
+    end
+    if f.high[1] == reg then
+      writable = writable | f.high[2]
+    end
+    if f.limit == reg then
+      writable = 0xff
+    end
+  end
+  local control = s.row.control
+  if control and control[1] == reg then
+    writable = writable | control[2]
   end
   if ((old ~ new) & ~writable) ~= 0 then
     ksi.trace('register 0x%04x: 0x%02x to 0x%02x is not permitted', reg, old, new)
@@ -2377,6 +2411,87 @@ function identify(input)
   return nt.STATUS_SUCCESS, string.pack('<I4I4I4', s.family.family, s.chip, s.customer or 0)
 end
 
+-- Fans whose count reads FFh and whose divisor can rise; nil when not counted.
+local function divisor_candidates(s, seen, step)
+  local fans = s.row.fans
+  if not fans or ksi.volatile then
+    return nil
+  end
+  for _, f in ipairs(fans) do
+    local regs = { f.count, f.low[1], f.high[1] }
+    if f.present then
+      regs[4] = f.present[1]
+    end
+    for _, reg in ipairs(regs) do
+      if seen[reg] == nil then
+        return nil
+      end
+    end
+  end
+  if not board_strings() or board_listed(DIVISOR_EXCLUDED) then
+    return nil
+  end
+  local now = ksi.time()
+  if step.time and now - step.time < DIVISOR_INTERVAL then
+    return nil
+  end
+  step.time = now
+  local candidates = {}
+  for i, f in ipairs(fans) do
+    local divisor = (seen[f.low[1]] & f.low[2]) >> f.low[3]
+    if (seen[f.high[1]] & f.high[2]) ~= 0 then
+      divisor = divisor | 4
+    end
+    local input = true
+    if f.present then
+      input = (seen[f.present[1]] & f.present[2]) == f.present[3] and s.pins and s.pins[f.pin]
+    end
+    local ours = step.written[i] == nil or step.written[i] == divisor
+    if seen[f.count] == 0xff and input and divisor < DIVISOR_MAX and ours then
+      candidates[#candidates + 1] = { index = i, fan = f, divisor = divisor }
+    end
+  end
+  return candidates
+end
+
+-- Candidates not in speed cruise, each with its limit; nil if a read stopped.
+local function divisor_reads(s, step, candidates)
+  local kind = s.row.kind
+  if kind and step.kind == nil then
+    step.kind = rm(s, kind[1])
+    if step.kind == nil then
+      return nil
+    end
+  end
+  if kind and step.kind ~= kind[2] then
+    return {}
+  end
+  local modes, left = {}, {}
+  for _, c in ipairs(candidates) do
+    local mode = c.fan.mode
+    local cruise = false
+    if mode then
+      if modes[mode[1]] == nil then
+        modes[mode[1]] = rm(s, mode[1])
+        if modes[mode[1]] == nil then
+          return nil
+        end
+      end
+      cruise = ((modes[mode[1]] >> mode[2]) & 3) == MODE_SPEED_CRUISE
+    end
+    if not cruise then
+      left[#left + 1] = c
+    end
+  end
+  for _, c in ipairs(left) do
+    c.limit = rm(s, c.fan.limit)
+    if c.limit == nil then
+      return nil
+    end
+  end
+  return left
+end
+
 -- Reads hardware monitor registers of the chip at a slot.
 function read(input)
   if not ksi.hw.port_read then
@@ -2427,10 +2542,12 @@ function read(input)
     s.chip = k.chip
     s.ec_bits = k.ec_bits
     s.denied = k.denied
+    s.pins = k.pins
   else
     if not probe(s) then
       return nt.STATUS_NOT_FOUND
     end
+    s.pins_wanted = not ksi.volatile
     status = identify_chip(s)
     if not nt.NT_SUCCESS(status) then
       return status
@@ -2511,6 +2628,7 @@ function read(input)
   local output = {}
   local stopped = false
   local changes, change_of = {}, {}
+  local seen = {}
   for i = 1, count do
     local reg = string.unpack('<I4', input, 1 + 4 * i)
     local item = nt.STATUS_ACCESS_DENIED
@@ -2524,6 +2642,9 @@ function read(input)
         stopped = (value == nil)
         item = stopped and nt.STATUS_RETRY or nt.STATUS_SUCCESS
         value = value or 0
+        if s.row.fans and not stopped then
+          seen[reg] = value
+        end
         for _, e in ipairs(not stopped and s.row.sets or {}) do
           if e[1] == reg and (value & e[2]) ~= e[2] then
             local change = change_of[reg]
@@ -2547,10 +2668,78 @@ function read(input)
   -- Set once per kept identification, never put back; the output keeps what
   -- was read.
   local enabled = k and k.enabled
+  local step = k and k.step
+  if not k and s.row.fans then
+    step = { written = {} }
+  end
+  local left = {}
+  if not stopped then
+    local candidates = divisor_candidates(s, seen, step)
+    if candidates and #candidates > 0 then
+      left = divisor_reads(s, step, candidates)
+      if not left then
+        stopped, left = true, {}
+      end
+    end
+  end
+  local old, copy, order = {}, {}, {}
   if not stopped and not enabled and #changes > 0 then
     enabled = true
     for _, change in ipairs(changes) do
-      if not wm(s, change.reg, change.old, change.new) then
+      old[change.reg], copy[change.reg] = change.old, change.new
+      order[#order + 1] = change.reg
+    end
+  end
+  if not stopped and #left > 0 then
+    for _, c in ipairs(left) do
+      local f, divisor = c.fan, c.divisor + 1
+      for _, reg in ipairs({ f.low[1], f.high[1] }) do
+        old[reg] = seen[reg]
+        copy[reg] = copy[reg] or seen[reg]
+      end
+      copy[f.low[1]] = (copy[f.low[1]] & ~f.low[2]) | ((divisor & 3) << f.low[3])
+      if (divisor & 4) ~= 0 then
+        copy[f.high[1]] = copy[f.high[1]] | f.high[2]
+      else
+        copy[f.high[1]] = copy[f.high[1]] & ~f.high[2]
+      end
+    end
+    -- Bit 0 does not read back: set while fan 5 is an input, never cleared.
+    local control, five = s.row.control, s.row.fans[5]
+    if control and copy[control[1]] and copy[control[1]] ~= seen[control[1]] and five then
+      local input = (seen[five.present[1]] & five.present[2]) == five.present[3]
+      if input and s.pins and s.pins[5] then
+        copy[control[1]] = copy[control[1]] | control[2]
+      end
+    end
+    local first = order
+    order = {}
+    for _, reg in ipairs(DIVISOR_ORDER) do
+      order[#order + 1] = reg
+    end
+    for _, reg in ipairs(first) do
+      order[#order + 1] = reg
+    end
+  end
+  local done = {}
+  if not stopped then
+    for _, reg in ipairs(order) do
+      if not done[reg] and copy[reg] and copy[reg] ~= old[reg] then
+        done[reg] = true
+        if not wm(s, reg, old[reg], copy[reg]) then
+          stopped = true
+          break
+        end
+      end
+    end
+  end
+  if not stopped then
+    for _, c in ipairs(left) do
+      step.written[c.index] = c.divisor + 1
+    end
+    for _, c in ipairs(left) do
+      local halve = c.limit >= LIMIT_MIN and c.limit ~= LIMIT_NONE
+      if halve and not wm(s, c.fan.limit, c.limit, c.limit >> 1) then
         stopped = true
         break
       end
@@ -2570,6 +2759,8 @@ function read(input)
       ec_bits = s.ec_bits,
       enabled = enabled,
       denied = s.denied,
+      pins = s.pins,
+      step = step,
     }
   end
   return nt.STATUS_SUCCESS, table.concat(output)
