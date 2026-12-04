@@ -944,7 +944,7 @@ KphHwAsusWmiRead(
     _Out_writes_(Count) PKPH_HW_VALUE32 Values
     );
 
-#define KPH_HW_DELL_FANS 4
+#define KPH_HW_DELL_FANS 8
 #define KPH_HW_DELL_TEMPS 10
 #define KPH_HW_DELL_ADAPTER (KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS) // the AC adapter's rating among the values
 #define KPH_HW_DELL_VALUES (KPH_HW_DELL_ADAPTER + 1)
@@ -958,7 +958,7 @@ typedef struct _KPH_HW_DELL_IDENTITY
     UCHAR Reserved;
 } KPH_HW_DELL_IDENTITY, *PKPH_HW_DELL_IDENTITY;
 
-C_ASSERT(sizeof(KPH_HW_DELL_IDENTITY) == 20);
+C_ASSERT(sizeof(KPH_HW_DELL_IDENTITY) == 24);
 
 PHLIBAPI
 NTSTATUS
