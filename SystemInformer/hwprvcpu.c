@@ -74,7 +74,8 @@ typedef enum _PHP_HW_REG
     PhpHwRegArmPmuCycles, // ARM64 PMCCNTR_EL0, without the AMU
     PhpHwRegArmInstructions, // ARM64 AMEVCNTR02_EL0 (INST_RETIRED)
     PhpHwRegArmMemoryStalls, // ARM64 AMEVCNTR03_EL0 (STALL_BACKEND_MEM)
-    PhpHwRegCoreC3Residency, // Intel MSR_CORE_C3_RESIDENCY, at the TSC rate, to PhpHwRegPackageC10Residency
+    PhpHwRegCoreC1Residency, // Intel MSR_CORE_C1_RES, at the TSC rate, to PhpHwRegPackageC10Residency
+    PhpHwRegCoreC3Residency,
     PhpHwRegCoreC6Residency,
     PhpHwRegCoreC7Residency,
     PhpHwRegPackageC2Residency,
@@ -113,12 +114,13 @@ typedef enum _PHP_HW_REG
 } PHP_HW_REG;
 C_ASSERT(PhpHwRegMaximum <= 64);
 
-#define PHP_HW_CPU_CORE_STATES 3 // PhpHwRegCoreC3Residency to PhpHwRegCoreC7Residency
+#define PHP_HW_CPU_CORE_STATES 4 // PhpHwRegCoreC1Residency to PhpHwRegCoreC7Residency
 #define PHP_HW_CPU_PACKAGE_STATES 7 // PhpHwRegPackageC2Residency to PhpHwRegPackageC10Residency
 
 // The Intel C-state residency counters: the register, its MSR and its state, cores' first.
 static CONST struct { PHP_HW_REG Reg; ULONG Msr; UCHAR State; } PhpHwCpuResidencyRegs[PHP_HW_CPU_CORE_STATES + PHP_HW_CPU_PACKAGE_STATES] =
 {
+    { PhpHwRegCoreC1Residency, 0x660, 1 },
     { PhpHwRegCoreC3Residency, 0x3FC, 3 },
     { PhpHwRegCoreC6Residency, 0x3FD, 6 },
     { PhpHwRegCoreC7Residency, 0x3FE, 7 },
