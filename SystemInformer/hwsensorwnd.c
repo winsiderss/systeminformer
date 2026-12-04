@@ -842,6 +842,7 @@ static COLORREF PhpHwSensorGraphColor(
     case PhHwUnitCurrent:
         return PhCsColorCurrent;
     case PhHwUnitFan:
+    case PhHwUnitFlow:
         return PhCsColorFanRpm;
     case PhHwUnitBandwidth:
         return PhCsColorBandwidth;
@@ -860,6 +861,7 @@ static FLOAT PhpHwSensorGraphMinimumScale(
     switch (Unit)
     {
     case PhHwUnitClock:
+    case PhHwUnitFlow:
         return 100.0f;
     case PhHwUnitMultiplier:
     case PhHwUnitRatio:

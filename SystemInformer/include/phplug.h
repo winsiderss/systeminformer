@@ -1035,6 +1035,7 @@ typedef enum _PH_HW_SENSOR_TYPE
     PhHwSensorTypeState, // 0 no, 1 yes
     PhHwSensorTypeDuration, // hours
     PhHwSensorTypeEnergy, // watt-hours
+    PhHwSensorTypeFlow, // litres per hour
     PhHwSensorTypeMaximum
 } PH_HW_SENSOR_TYPE;
 

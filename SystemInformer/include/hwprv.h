@@ -38,7 +38,7 @@
 #define PH_HW_CAP_UNCORE_CLOCK 0x00100000
 #define PH_HW_CAP_TPMI_POWER 0x00200000 // TPMI RAPL domains not mapped to a package, PMT temperatures
 #define PH_HW_CAP_SMU 0x00400000 // AMD SMU PM table and HSMP sensors
-#define PH_HW_CAP_FAN_SPEED 0x00800000 // ACPI fan (PNP0C0B) and EC fan speeds
+#define PH_HW_CAP_FAN_SPEED 0x00800000 // ACPI fan (PNP0C0B), EC fan speeds and flow meters
 #define PH_HW_CAP_MEMORY_TIMINGS 0x01000000 // AMD DDR5 UMC, Intel MCHBAR timings
 #define PH_HW_CAP_DIMM_VOLTAGE 0x02000000 // DDR5 PMIC set points
 #define PH_HW_CAP_DIMM_PMIC 0x04000000 // DDR5 PMIC telemetry
@@ -267,6 +267,7 @@ typedef enum _PH_HW_SENSOR_GROUP
     PhHwGroupStates,
     PhHwGroupDurations,
     PhHwGroupEnergy,
+    PhHwGroupFlows,
     PhHwGroupMaximum
 } PH_HW_SENSOR_GROUP;
 
@@ -289,6 +290,7 @@ typedef enum _PH_HW_SENSOR_UNIT
     PhHwUnitState, // 0 no, 1 yes
     PhHwUnitDuration, // hours
     PhHwUnitEnergy, // watt-hours
+    PhHwUnitFlow, // litres per hour
     PhHwUnitMaximum
 } PH_HW_SENSOR_UNIT;
 

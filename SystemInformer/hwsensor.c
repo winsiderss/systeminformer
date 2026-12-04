@@ -40,6 +40,7 @@ static CONST PHP_HW_GROUP_INFO PhpHwGroupInfo[PhHwGroupMaximum] =
     { L"States", FALSE },
     { L"Durations", FALSE },
     { L"Energy", FALSE },
+    { L"Flows", FALSE },
 };
 
 // Ordered as displayed within a group.
@@ -112,6 +113,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorPerformanceLevel, // named
     PhpHwSensorDimmPmicFlag, // named
     PhpHwSensorClockModulation, // named
+    PhpHwSensorFlow, // named
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -196,6 +198,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentCpu, PhHwGroupLimits, PH_HW_CAP_PLATFORM_LIMITS, PhHwUnitGear, NULL, FALSE, FALSE },
     { PhHwComponentMemory, PhHwGroupStates, PH_HW_CAP_DIMM_PMIC, PhHwUnitState, NULL, FALSE, FALSE },
     { PhHwComponentCpu, PhHwGroupThrottling, 0, PhHwUnitPercent, NULL, FALSE, TRUE },
+    { PhHwComponentSystem, PhHwGroupFlows, PH_HW_CAP_FAN_SPEED, PhHwUnitFlow, NULL, FALSE, TRUE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -217,6 +220,7 @@ static CONST struct
     { PhHwGroupStates, PhHwUnitState },
     { PhHwGroupDurations, PhHwUnitDuration },
     { PhHwGroupEnergy, PhHwUnitEnergy },
+    { PhHwGroupFlows, PhHwUnitFlow },
 };
 
 // The display kind of each PH_HW_NAMED_SENSOR_KIND.
@@ -266,6 +270,7 @@ static CONST PHP_HW_SENSOR_KIND PhpHwNamedSensorKinds[] =
     PhpHwSensorPerformanceLevel,
     PhpHwSensorDimmPmicFlag,
     PhpHwSensorClockModulation,
+    PhpHwSensorFlow,
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwNamedSensorKinds) == PhHwNamedSensorMaximum);
 
@@ -847,6 +852,10 @@ PPH_STRING PhHwFormatSensorValue(
             PhInitFormatF(&format[0], Value / 1000.0f, 3);
             PhInitFormatS(&format[1], L" kWh");
         }
+        break;
+    case PhHwUnitFlow:
+        PhInitFormatF(&format[0], Value, 1);
+        PhInitFormatS(&format[1], L" L/h");
         break;
     default:
         return NULL;
