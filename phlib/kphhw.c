@@ -2528,22 +2528,23 @@ NTSTATUS KphHwUsbDiskRead(
  * (device << 3) | function.
  * \param Count The number of controllers.
  * \param Values Receives a status and the temperature in millidegrees C (signed)
- * per controller.
+ * per controller and sensor: entry i * KPH_HW_AQTION_SENSORS the PHY, the next
+ * the MAC.
  * \return Successful or errant status; STATUS_RETRY when another tool holds
  * the bus.
  */
 NTSTATUS KphHwAqtionRead(
     _In_reads_(Count) PCULONG Locators,
     _In_ ULONG Count,
-    _Out_writes_(Count) PKPH_HW_VALUE32 Values
+    _Out_writes_(Count * KPH_HW_AQTION_SENSORS) PKPH_HW_VALUE32 Values
     )
 {
     static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
     NTSTATUS status;
-    KPH_HW_VALUE32 values[KPH_HW_AQTION_CONTROLLERS];
+    KPH_HW_VALUE32 values[KPH_HW_AQTION_CONTROLLERS * KPH_HW_AQTION_SENSORS];
     ULONG returnLength = 0;
 
-    if (Count == 0 || Count > RTL_NUMBER_OF(values))
+    if (Count == 0 || Count > KPH_HW_AQTION_CONTROLLERS)
         return STATUS_INVALID_PARAMETER;
 
     if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusPci, KPH_HW_BUS_TIMEOUT)))
@@ -2555,7 +2556,7 @@ NTSTATUS KphHwAqtionRead(
         (PVOID)Locators,
         Count * sizeof(ULONG),
         values,
-        Count * sizeof(KPH_HW_VALUE32),
+        Count * KPH_HW_AQTION_SENSORS * sizeof(KPH_HW_VALUE32),
         &returnLength
         );
 
@@ -2564,10 +2565,10 @@ NTSTATUS KphHwAqtionRead(
     if (!NT_SUCCESS(status))
         return status;
 
-    if (returnLength != Count * sizeof(KPH_HW_VALUE32))
+    if (returnLength != Count * KPH_HW_AQTION_SENSORS * sizeof(KPH_HW_VALUE32))
         return STATUS_INFO_LENGTH_MISMATCH;
 
-    memcpy(Values, values, Count * sizeof(KPH_HW_VALUE32));
+    memcpy(Values, values, Count * KPH_HW_AQTION_SENSORS * sizeof(KPH_HW_VALUE32));
 
     return status;
 }
