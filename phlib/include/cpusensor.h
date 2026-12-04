@@ -118,6 +118,7 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_INTEL_MCHBAR_RAPL_PERF_STATUS 0x58F0 // PACKAGE_RAPL_PERF_STATUS, 1/1024 s units of power limiting
 #define PH_INTEL_MCHBAR_SA_PERF_STATUS 0x5918
 #define PH_INTEL_MCHBAR_PKG_POWER_UNIT 0x5938
+#define PH_INTEL_MCHBAR_D2D_NGU_RATIO 0x5940 // D2D ratio [31:24], NGU ratio [15:8], 50 MHz units
 #define PH_INTEL_MCHBAR_GT_PERF_STATUS 0x5948 // render ratio [15:8], [16:8] from Skylake, [19:11] from Ice Lake (SNB..RPL)
 #define PH_INTEL_MCHBAR_GT_PERF_STATUS_LP 0x7070 // Apollo Lake, Gemini Lake: render ratio [16:8]
 #define PH_INTEL_MCHBAR_MAD_INTER_CHANNEL_ICL 0x5000 // Ice Lake layout (Jasper Lake, Elkhart Lake)
