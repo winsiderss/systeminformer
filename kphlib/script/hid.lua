@@ -21,7 +21,7 @@ local READS_MAX = 3
 local MILLISECONDS = 950
 local REQUEST_MILLISECONDS = 500
 local DEVICES_MAX = 8
-local VALUES_MAX = 24
+local VALUES_MAX = 32
 local NAME_MAX = 512
 
 local KIND_TEMPERATURE = 1 -- millidegrees C
@@ -41,6 +41,16 @@ local function centidegrees(values, report, first, count)
     local raw = be16(report, first + i * 2)
     if raw ~= 0x7fff then
       values[#values + 1] = { KIND_TEMPERATURE, i, ((raw ~ 0x8000) - 0x8000) * 10 }
+    end
+  end
+end
+
+-- Big-endian centivolts or centiwatts, 0 and 7FFFh not connected.
+local function centi(values, kind, report, offsets)
+  for i, offset in ipairs(offsets) do
+    local raw = be16(report, offset)
+    if raw ~= 0 and raw ~= 0x7fff then
+      values[#values + 1] = { kind, i - 1, raw * 10 }
     end
   end
 end
@@ -68,8 +78,8 @@ local ROWS = {
   },
 }
 
--- An Aquacomputer row: temperatures, fan blocks (speed at block + at), flows.
-local function aquacomputer(product, minimum, first, count, fans, at, flows)
+-- An Aquacomputer row: fan blocks (speed at block + at); other decodes the rest.
+local function aquacomputer(product, minimum, first, count, fans, at, flows, volts, watts, other)
   ROWS[0x0c700000 | product] = {
     report = 0x01,
     minimum = minimum,
@@ -77,17 +87,64 @@ local function aquacomputer(product, minimum, first, count, fans, at, flows)
       centidegrees(values, report, first, count)
       speeds(values, KIND_FAN, report, fans, at)
       speeds(values, KIND_FLOW, report, flows, 0)
+      centi(values, KIND_VOLTAGE, report, volts)
+      centi(values, KIND_POWER, report, watts)
+      if other then
+        other(values, report)
+      end
     end,
   }
 end
 
-aquacomputer(0xf00e, 0x76, 0x57, 1, { 0x6c, 0x5f }, 8, {})
-aquacomputer(0xf00a, 0x37, 0x2f, 4, {}, 8, {})
-aquacomputer(0xf010, 0x5a, 0x32, 4, {}, 8, {})
-aquacomputer(0xf011, 0xe2, 0x3d, 4, { 0x7d, 0x8a, 0x97, 0xa4, 0xb1, 0xbe, 0xcb, 0xd8 }, 8, { 0x7b })
-aquacomputer(0xf00d, 0xa1, 0x34, 4, { 0x70, 0x7d, 0x8a, 0x97 }, 8, { 0x6e })
-aquacomputer(0xf012, 0x65, 0x55, 2, {}, 8, { 0x51 })
-aquacomputer(0xf00b, 0x59, 0x2d, 2, { 0x41, 0x4b }, 6, { 0x37 })
+-- The High Flow Next's power in whole watts, 0 and 7FFFh not connected.
+local function watts(values, report)
+  local raw = (string.unpack('>i2', report, 0x5b + 1))
+  if raw ~= 0 and raw ~= 0x7fff then
+    values[#values + 1] = { KIND_POWER, 0, raw * 1000 }
+  end
+end
+
+-- The Aquastream Ultimate's fan and pump power: centivolts times milliamperes.
+local function products(values, report)
+  for i, pair in ipairs({ { 0x43, 0x41 }, { 0x3d, 0x53 } }) do
+    local volts, amps = be16(report, pair[1]), be16(report, pair[2])
+    if volts ~= 0 and volts ~= 0x7fff and amps ~= 0 and amps ~= 0x7fff then
+      values[#values + 1] = { KIND_POWER, i - 1, volts * amps // 100 }
+    end
+  end
+end
+
+local OCTO_FANS = { 0x7d, 0x8a, 0x97, 0xa4, 0xb1, 0xbe, 0xcb, 0xd8 }
+local OCTO_VOLTS = { 0x7f, 0x8c, 0x99, 0xa6, 0xb3, 0xc0, 0xcd, 0xda }
+local OCTO_WATTS = { 0x83, 0x90, 0x9d, 0xaa, 0xb7, 0xc4, 0xd1, 0xde }
+
+aquacomputer(
+  0xf00e,
+  0x76,
+  0x57,
+  1,
+  { 0x6c, 0x5f },
+  8,
+  {},
+  { 0x6e, 0x61, 0x39, 0x37 },
+  { 0x72, 0x65 }
+)
+aquacomputer(0xf00a, 0x37, 0x2f, 4, {}, 8, {}, {}, {})
+aquacomputer(0xf010, 0x5a, 0x32, 4, {}, 8, {}, {}, {})
+aquacomputer(0xf011, 0xe2, 0x3d, 4, OCTO_FANS, 8, { 0x7b }, OCTO_VOLTS, OCTO_WATTS)
+aquacomputer(
+  0xf00d,
+  0xa1,
+  0x34,
+  4,
+  { 0x70, 0x7d, 0x8a, 0x97 },
+  8,
+  { 0x6e },
+  { 0x72, 0x7f, 0x8c, 0x99 },
+  { 0x76, 0x83, 0x90, 0x9d }
+)
+aquacomputer(0xf012, 0x65, 0x55, 2, {}, 8, { 0x51 }, { 0x61, 0x63 }, {}, watts)
+aquacomputer(0xf00b, 0x59, 0x2d, 2, { 0x41, 0x4b }, 6, { 0x37 }, { 0x43, 0x3d }, {}, products)
 
 local function hex4(text, at)
   local n = tonumber(string.sub(text, at, at + 3), 16)
@@ -420,7 +477,7 @@ end
 
 -- Reads the listed push-status collections; no input. Returns a status and per
 -- device: status, vendor and product (2 bytes each), value count (1, 3
--- reserved), then 24 values of kind (KIND_*), index (1 each, 2 reserved) and
+-- reserved), then 32 values of kind (KIND_*), index (1 each, 2 reserved) and
 -- value (4, signed).
 function read(input)
   local status = checked(input)
