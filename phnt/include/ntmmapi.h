@@ -13,17 +13,26 @@ typedef struct _IO_STATUS_BLOCK* PIO_STATUS_BLOCK;
 // Memory Protection Constants
 //
 
-#define PAGE_NOACCESS 0x01              // Disables all access to the committed region of pages. An attempt to read from, write to, or execute the committed region results in an access violation.
-#define PAGE_READONLY 0x02              // Enables read-only access to the committed region of pages. An attempt to write or execute the committed region results in an access violation.
-#define PAGE_READWRITE 0x04             // Enables read-only or read/write access to the committed region of pages.
-#define PAGE_WRITECOPY 0x08             // Enables read-only or copy-on-write access to a mapped view of a file mapping object.
-#define PAGE_EXECUTE 0x10               // Enables execute access to the committed region of pages. An attempt to write to the committed region results in an access violation.
-#define PAGE_EXECUTE_READ 0x20          // Enables execute or read-only access to the committed region of pages. An attempt to write to the committed region results in an access violation.
-#define PAGE_EXECUTE_READWRITE 0x40     // Enables execute, read-only, or read/write access to the committed region of pages.
-#define PAGE_EXECUTE_WRITECOPY 0x80     // Enables execute, read-only, or copy-on-write access to a mapped view of a file mapping object.
-#define PAGE_GUARD 0x100                // Pages in the region become guard pages. Any attempt to access a guard page causes the system to raise a STATUS_GUARD_PAGE_VIOLATION exception.
-#define PAGE_NOCACHE 0x200              // Sets all pages to be non-cachable. Applications should not use this attribute. Using interlocked functions with memory that is mapped with SEC_NOCACHE can result in an EXCEPTION_ILLEGAL_INSTRUCTION exception.
-#define PAGE_WRITECOMBINE 0x400         // Sets all pages to be write-combined. Applications should not use this attribute. Using interlocked functions with memory that is mapped with SEC_NOCACHE can result in an EXCEPTION_ILLEGAL_INSTRUCTION exception.
+#define PAGE_NOACCESS                   0x01 // Disables all access to the committed region of pages. An attempt to read from, write to, or execute the committed region results in an access violation.
+#define PAGE_READONLY                   0x02 // Enables read-only access to the committed region of pages. An attempt to write or execute the committed region results in an access violation.
+#define PAGE_READWRITE                  0x04 // Enables read-only or read/write access to the committed region of pages.
+#define PAGE_WRITECOPY                  0x08 // Enables read-only or copy-on-write access to a mapped view of a file mapping object.
+#define PAGE_EXECUTE                    0x10 // Enables execute access to the committed region of pages. An attempt to write to the committed region results in an access violation.
+#define PAGE_EXECUTE_READ               0x20 // Enables execute or read-only access to the committed region of pages. An attempt to write to the committed region results in an access violation.
+#define PAGE_EXECUTE_READWRITE          0x40 // Enables execute, read-only, or read/write access to the committed region of pages.
+#define PAGE_EXECUTE_WRITECOPY          0x80 // Enables execute, read-only, or copy-on-write access to a mapped view of a file mapping object.
+#define PAGE_GUARD                     0x100 // Pages in the region become guard pages. Any attempt to access a guard page causes the system to raise a STATUS_GUARD_PAGE_VIOLATION exception.
+#define PAGE_NOCACHE                   0x200 // Sets all pages to be non-cachable. Applications should not use this attribute. Using interlocked functions with memory that is mapped with SEC_NOCACHE can result in an EXCEPTION_ILLEGAL_INSTRUCTION exception.
+#define PAGE_WRITECOMBINE              0x400 // Sets all pages to be write-combined. Applications should not use this attribute. Using interlocked functions with memory that is mapped with SEC_NOCACHE can result in an EXCEPTION_ILLEGAL_INSTRUCTION exception.
+
+#define PAGE_GRAPHICS_NOACCESS          0x0800  // Disables all GPU access to the region.
+#define PAGE_GRAPHICS_READONLY          0x1000  // Enables read-only GPU access to the region.
+#define PAGE_GRAPHICS_READWRITE         0x2000  // Enables read/write GPU access to the region.
+#define PAGE_GRAPHICS_EXECUTE           0x4000  // Enables execute GPU access to the region.
+#define PAGE_GRAPHICS_EXECUTE_READ      0x8000  // Enables execute or read-only GPU access to the region.
+#define PAGE_GRAPHICS_EXECUTE_READWRITE 0x10000 // Enables execute, read-only, or read/write GPU access to the region.
+#define PAGE_GRAPHICS_COHERENT          0x20000 // GPU access to the region is cache-coherent with the CPU.
+#define PAGE_GRAPHICS_NOCACHE           0x40000 // GPU access to the region is non-cached.
 
 #define PAGE_REVERT_TO_FILE_MAP     0x80000000 // Pages in the region can revert modified copy-on-write pages to the original unmodified page when using the mapped view of a file mapping object.
 #define PAGE_ENCLAVE_THREAD_CONTROL 0x80000000 // Pages in the region contain a thread control structure (TCS) from the Intel Software Guard Extensions programming model.
@@ -40,61 +49,75 @@ typedef struct _IO_STATUS_BLOCK* PIO_STATUS_BLOCK;
 // Memory Region and Section Constants
 //
 
-#define MEM_COMMIT 0x00001000
-#define MEM_RESERVE 0x00002000
-#define MEM_DECOMMIT 0x00004000
-#define MEM_RELEASE 0x00008000
-#define MEM_FREE 0x00010000
-#define MEM_PRIVATE 0x00020000
-#define MEM_MAPPED 0x00040000
-#define MEM_RESET 0x00080000
-#define MEM_TOP_DOWN 0x00100000
-#define MEM_WRITE_WATCH 0x00200000
-#define MEM_PHYSICAL 0x00400000
-#define MEM_ROTATE 0x00800000
-#define MEM_DIFFERENT_IMAGE_BASE_OK 0x00800000
-#define MEM_RESET_UNDO 0x01000000
-#define MEM_LARGE_PAGES 0x20000000
-#define MEM_DOS_LIM 0x40000000
-#define MEM_4MB_PAGES 0x80000000
-#define MEM_64K_PAGES (MEM_LARGE_PAGES | MEM_PHYSICAL)
+// Allocation type flags for NtAllocateVirtualMemory/VirtualAlloc and related APIs.
 
-#define MEM_UNMAP_WITH_TRANSIENT_BOOST 0x00000001
-#define MEM_COALESCE_PLACEHOLDERS 0x00000001
-#define MEM_PRESERVE_PLACEHOLDER 0x00000002
-#define MEM_REPLACE_PLACEHOLDER 0x00004000
-#define MEM_RESERVE_PLACEHOLDER 0x00040000
+#define MEM_COMMIT                      0x00001000 // Allocates physical storage (RAM or pagefile) and charges it against the commit limit for the pages in the range.
+#define MEM_RESERVE                     0x00002000 // Reserves a range of virtual address space without allocating physical storage or charging the commit limit.
+#define MEM_DECOMMIT                    0x00004000 // Decommits the pages in the range, releasing their physical storage; the pages become reserved (not free).
+#define MEM_RELEASE                     0x00008000 // Releases the entire region previously reserved or committed; the size parameter must be zero.
+#define MEM_FREE                        0x00010000 // Reports pages that are free (neither reserved nor committed). Returned by memory queries; not valid for allocation.
+#define MEM_PRIVATE                     0x00020000 // Reports pages that are private to the process. Returned by memory queries; not valid for allocation.
+#define MEM_MAPPED                      0x00040000 // Reports pages that are mapped from a section object. Returned by memory queries; not valid for allocation.
+#define MEM_RESET                       0x00080000 // Indicates the data in the range is no longer of interest, so it need not be written to the pagefile. The pages are not decommitted.
+#define MEM_TOP_DOWN                    0x00100000 // Allocates the memory at the highest possible address within the range instead of the lowest.
+#define MEM_WRITE_WATCH                 0x00200000 // Tracks pages that are written to; requires MEM_RESERVE. Used with GetWriteWatch and ResetWriteWatch.
+#define MEM_PHYSICAL                    0x00400000 // Allocates physical memory for use with Address Windowing Extensions (AWE). Requires MEM_RESERVE and no other flags.
+#define MEM_ROTATE                      0x00800000 // Used with MEM_PHYSICAL to rotate AWE physical pages into a reserved region.
+#define MEM_DIFFERENT_IMAGE_BASE_OK     0x00800000 // Allows an image section to be mapped at a base address other than its preferred base, relocating it as needed.
+#define MEM_RESET_UNDO                  0x01000000 // Reverts a range previously marked with MEM_RESET, restoring the original contents where possible.
+#define MEM_LARGE_PAGES                 0x20000000 // Allocates memory using large pages. The range must be a multiple of the minimum large page size.
+#define MEM_DOS_LIM                     0x40000000 // Undocumented. Maps the view at 4 KB granularity instead of 64 KB. Only valid for processes that have this enabled.
+#define MEM_4MB_PAGES                   0x80000000 // Undocumented. Requests allocation using 4 MB pages.
+#define MEM_64K_PAGES                   (MEM_LARGE_PAGES | MEM_PHYSICAL) // Combination: allocates AWE physical memory using 64 KB large pages.
 
-#define SEC_HUGE_PAGES 0x00020000
-#define SEC_PARTITION_OWNER_HANDLE 0x00040000
-#define SEC_64K_PAGES 0x00080000
-#define SEC_DRIVER_IMAGE 0x00100000 // rev
-#define SEC_BASED 0x00200000
-#define SEC_NO_CHANGE 0x00400000
-#define SEC_FILE 0x00800000
-#define SEC_IMAGE 0x01000000
-#define SEC_PROTECTED_IMAGE 0x02000000
-#define SEC_RESERVE 0x04000000
-#define SEC_COMMIT 0x08000000
-#define SEC_NOCACHE 0x10000000
-#define SEC_GLOBAL 0x20000000
-#define SEC_WRITECOMBINE 0x40000000
-#define SEC_LARGE_PAGES 0x80000000
-#define SEC_IMAGE_NO_EXECUTE (SEC_IMAGE | SEC_NOCACHE)
+// Memory map, unmap and placeholder flags for NtMapViewOfSection(Ex), NtUnmapViewOfSectionEx, VirtualFree and the placeholder APIs.
+
+#define MEM_UNMAP_WITH_TRANSIENT_BOOST  0x00000001 // Unmaps the view and temporarily boosts the calling thread's priority.
+#define MEM_COALESCE_PLACEHOLDERS       0x00000001 // Merges adjacent placeholder regions when freeing or unmapping (VirtualFree/UnmapViewOfFile2).
+#define MEM_PRESERVE_PLACEHOLDER        0x00000002 // Keeps the placeholder when a view is mapped over it (MapViewOfFile3).
+#define MEM_REPLACE_PLACEHOLDER         0x00004000 // Replaces a placeholder region with a mapped view (MapViewOfFile3).
+#define MEM_RESERVE_PLACEHOLDER         0x00040000 // Reserves a placeholder region that can later be replaced by a mapped view.
+#define MEM_MAP_NO_CHANGE               0x00400000 // Applies SEC_NO_CHANGE to this view only (NtMapViewOfSection). The view's protection can not be changed and the view can not be unmapped. Data sections only. Undocumented; unofficial name.
+
+// Section object allocation attributes for NtCreateSection and related APIs.
+
+#define SEC_HUGE_PAGE_RANGES            0x00010000 // Allocates the huge pages of a user-physical (AWE) section as 1 GB-aligned physical ranges. Requires SEC_HUGE_PAGES; not valid for images. Undocumented; unofficial name.
+#define SEC_HUGE_PAGES                  0x00020000 // Section is backed by huge pages.
+#define SEC_PARTITION_OWNER_HANDLE      0x00040000 // Section is associated with a partition owner handle. Undocumented.
+#define SEC_64K_PAGES                   0x00080000 // Section is backed by 64 KB pages.
+#define SEC_DRIVER_IMAGE                0x00100000 // Section is a driver image. Revised; undocumented.
+#define SEC_BASED                       0x00200000 // Section is a based section (its base address is relative to a specific process). Undocumented.
+#define SEC_NO_CHANGE                   0x00400000 // Marks the mapping as permanent. Memory protections can not be changed and the view can not be unmapped.
+#define SEC_FILE                        0x00800000 // Section is backed by a file. This is the default for file mappings.
+#define SEC_IMAGE                       0x01000000 // Section is mapped as a PE image, with its sections laid out according to the image headers.
+#define SEC_PROTECTED_IMAGE             0x02000000 // Section is a protected image (Windows protected image layout).
+#define SEC_RESERVE                     0x04000000 // Reserves pagefile-backed section pages without committing them.
+#define SEC_COMMIT                      0x08000000 // Commits pagefile-backed section pages. This is the default for pagefile-backed sections.
+#define SEC_NOCACHE                     0x10000000 // Maps the pages as non-cached.
+#define SEC_GLOBAL                      0x20000000 // Section is global, visible across terminal services sessions.
+#define SEC_WRITECOMBINE                0x40000000 // Maps the pages as write-combined.
+#define SEC_LARGE_PAGES                 0x80000000 // Section is backed by large pages.
+#define SEC_IMAGE_NO_EXECUTE            (SEC_IMAGE | SEC_NOCACHE)  // Combination: maps an image non-executable and non-cached.
 #if (PHNT_MODE == PHNT_MODE_KERNEL)
-#define MEM_IMAGE SEC_IMAGE
+#define MEM_IMAGE SEC_IMAGE // Kernel-mode alias for SEC_IMAGE.
 #endif
 
-#define MEM_EXTENDED_PARAMETER_GRAPHICS 0x00000001
-#define MEM_EXTENDED_PARAMETER_NONPAGED 0x00000002
-#define MEM_EXTENDED_PARAMETER_ZERO_PAGES_OPTIONAL 0x00000004
-#define MEM_EXTENDED_PARAMETER_NONPAGED_LARGE 0x00000008
-#define MEM_EXTENDED_PARAMETER_NONPAGED_HUGE 0x00000010
-#define MEM_EXTENDED_PARAMETER_SOFT_FAULT_PAGES 0x00000020
-#define MEM_EXTENDED_PARAMETER_EC_CODE 0x00000040
-#define MEM_EXTENDED_PARAMETER_SECURE_PAGES 0x00000080
-#define MEM_EXTENDED_PARAMETER_TAGGED 0x00000100
-#define MEM_EXTENDED_PARAMETER_NUMA_NODE_MANDATORY MINLONG64
+// Extended parameter types for MEM_EXTENDED_PARAMETER, used with VirtualAlloc2 and related APIs.
+
+#define MEM_EXTENDED_PARAMETER_GRAPHICS             0x00000001 // Allocates memory suitable for graphics use.
+#define MEM_EXTENDED_PARAMETER_NONPAGED             0x00000002 // Allocates non-pageable memory.
+#define MEM_EXTENDED_PARAMETER_ZERO_PAGES_OPTIONAL  0x00000004 // Allows the system to skip zeroing the pages when allocating.
+#define MEM_EXTENDED_PARAMETER_NONPAGED_LARGE       0x00000008 // Allocates non-pageable memory using large pages.
+#define MEM_EXTENDED_PARAMETER_NONPAGED_HUGE        0x00000010 // Allocates non-pageable memory using huge pages.
+#define MEM_EXTENDED_PARAMETER_SOFT_FAULT_PAGES     0x00000020 // Pages are soft-faulted (mapped without an immediate hard fault).
+#define MEM_EXTENDED_PARAMETER_EC_CODE              0x00000040 // Allocates memory for Enclave/EC (Arm64EC) code.
+#define MEM_EXTENDED_PARAMETER_SECURE_PAGES         0x00000080 // Allocates memory with secure page protection.
+#define MEM_EXTENDED_PARAMETER_TAGGED               0x00000100 // Tags the allocation with a memory tag.
+#define MEM_EXTENDED_PARAMETER_TYPE_BITS            0x00000008 // Number of bits in the MEM_EXTENDED_PARAMETER Type field.
+
+//#define MEM_DEDICATED_ATTRIBUTE_NOT_SPECIFIED MAXULONG64      // Sentinel for the dedicated-memory attribute, meaning no dedicated attribute is specified.
+#define MEM_EXTENDED_PARAMETER_NUMA_NODE_MANDATORY  MINLONG64 // Flag ORed into the NUMA node value to make the node preference mandatory.
+#define MEM_SECTION_ATTRIBUTE_SECURE_PAGES          0x00000001 // MemSectionExtendedParameterAttributeFlags
 
 // typedef enum MEM_SECTION_EXTENDED_PARAMETER_TYPE
 // {
@@ -106,14 +129,12 @@ typedef struct _IO_STATUS_BLOCK* PIO_STATUS_BLOCK;
 //     MemSectionExtendedParameterMax
 // } MEM_SECTION_EXTENDED_PARAMETER_TYPE, *PMEM_SECTION_EXTENDED_PARAMETER_TYPE;
 
-// The SDK also defines AttributeFlags (4), but ntoskrnl on x64
-// accepts only types 1..3; SigningLevel (3) is kernel-mode-only on that build.
-#define MemSectionExtendedParameterInvalidType 0x0
-#define MemSectionExtendedParameterUserPhysicalFlags 0x1
-#define MemSectionExtendedParameterNumaNode 0x2
-#define MemSectionExtendedParameterSigningLevel 0x3
-#define MemSectionExtendedParameterAttributeFlags 0x4
-#define MemSectionExtendedParameterMax 0x5
+#define MemSectionExtendedParameterInvalidType 0x0       // Invalid or unset parameter type.
+#define MemSectionExtendedParameterUserPhysicalFlags 0x1 // Sets user-defined physical page flags for the section.
+#define MemSectionExtendedParameterNumaNode 0x2          // Sets the preferred NUMA node for the section.
+#define MemSectionExtendedParameterSigningLevel 0x3      // Sets the code signing level for the section. Kernel-mode only on x64.
+#define MemSectionExtendedParameterAttributeFlags 0x4    // Sets section attribute flags.
+#define MemSectionExtendedParameterMax 0x5               // Number of defined section extended parameter types. Not a valid type.
 
 #if (PHNT_MODE != PHNT_MODE_KERNEL)
 /**
@@ -846,7 +867,8 @@ NtFreeVirtualMemory(
  * \param NumberOfBytesToRead The number of bytes to be read from the specified process.
  * \param NumberOfBytesRead A pointer to a variable that receives the number of bytes transferred into the specified buffer.
  * \return NTSTATUS Successful or errant status.
- * \remarks Use the returned byte count together with status when reading process storage. The copy helper initializes the optional count to zero and requires PROCESS_VM_READ for a nonzero transfer.
+ * \remarks Use the returned byte count together with status when reading process storage.
+ * The copy helper initializes the optional count to zero and requires PROCESS_VM_READ for a nonzero transfer.
  * A zero-byte request skips the process-handle lookup; success in that case does not validate the handle.
  */
 _Kernel_entry_
@@ -1006,7 +1028,7 @@ NtProtectVirtualMemory(
  * \param ReturnLength A pointer to a variable that receives the number of bytes returned in the MemoryInformation buffer.
  * \return NTSTATUS Successful or errant status.
  * \remarks MemoryBasicInformation reports the containing region, including allocation base, state,
- * protection and type, and uses the caller architecture's MEMORY_BASIC_INFORMATION layout. Other selectors
+ * protection and type, and uses the caller architecture's MEMORY_BASIC_INFORMATION layout. Other Infoclass
  * have separate capture, access, sizing and input/output requirements; this is not a uniform output-only query family.
  */
 _Kernel_entry_
@@ -1533,7 +1555,8 @@ NtCreateSectionEx(
  * \param ObjectAttributes Pointer to an OBJECT_ATTRIBUTES structure that specifies the object name and other attributes.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwopensection
- * \remarks Opens a named section for the requested access; it does not map the section. The native entry copies its initially NULL handle slot to SectionHandle even on a name-lookup failure.
+ * \remarks Opens a named section for the requested access; it does not map the section.
+ * The native entry copies its initially NULL handle slot to SectionHandle even on a name-lookup failure.
  * Close a successful handle with NtClose; closing the final named-section reference removes its temporary name.
  */
 _Kernel_entry_
@@ -1800,7 +1823,7 @@ typedef enum _PARTITION_INFORMATION_CLASS
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL)
 
 /**
- * The MEMORY_PARTITION_CONFIGURATION_INFORMATION structure supplies query selectors and receives memory usage statistics for a partition.
+ * The MEMORY_PARTITION_CONFIGURATION_INFORMATION structure supplies query Infoclass and receives memory usage statistics for a partition.
  *
  * Used with NtManagePartition(SystemMemoryPartitionInformation). Initialize
  * Flags, NumaNode, and Channel before calling. Counts and commitment limits
@@ -2290,7 +2313,8 @@ NtCreatePagingFile(
  * \param BaseAddress A pointer to the base address of the memory region to be flushed. This parameter can be NULL.
  * \param RegionSize The size of the memory region to be flushed, in bytes.
  * \return NTSTATUS Successful or errant status.
- * \remarks Applications should call NtFlushInstructionCache if they generate or modify code in memory. The CPU cannot detect the change, and may execute the old code it cached.
+ * \remarks Applications should call NtFlushInstructionCache if they generate or modify code in memory.
+ * The CPU cannot detect the change, and may execute the old code it cached.
  * \see https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-flushinstructioncache
  * \remarks The x64 kernel service returns constant STATUS_SUCCESS. This must not be
  * generalized to WoW64: its wrapper invokes CpuFlushInstructionCache before returning success. Callers generating
