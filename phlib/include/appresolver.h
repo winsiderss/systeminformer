@@ -362,6 +362,28 @@ PhCreateWindowsRuntimeString(
     );
 
 PHLIBAPI
+HRESULT
+NTAPI
+PhInitializeWindowsRuntime(
+    _In_ BOOLEAN SingleThreaded
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhUninitializeWindowsRuntime(
+    VOID
+    );
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhDuplicateWindowsRuntimeString(
+    _In_opt_ HSTRING String,
+    _Out_ HSTRING* Duplicate
+    );
+
+PHLIBAPI
 VOID
 NTAPI
 PhDeleteWindowsRuntimeString(

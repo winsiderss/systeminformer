@@ -12,13 +12,11 @@
 #include <ph.h>
 #include <mapldr.h>
 #include <appresolver.h>
-#include <windows.storage.pickers.h>
+#include <ntintsafe.h>
 
-#if defined(PH_NATIVE_WINDOWS_RUNTIME_STRING)
-#pragma comment(lib, "runtimeobject.lib")
 #include <roapi.h>
 #include <winstring.h>
-#endif
+#include <windows.system.h>
 
 #ifdef __hstring_h__
 static_assert(sizeof(HSTRING_REFERENCE) == sizeof(HSTRING_HEADER), "HSTRING_REFERENCE must equal HSTRING_HEADER");
@@ -127,35 +125,29 @@ HRESULT PhCreateWindowsRuntimeStringReferenceEx(
 #endif
 }
 
-// rev from WindowsCreateString (dmex)
-/**
- * \brief Creates a new string based on the specified string.
- *
- * \param SourceString A null-terminated string to use as the source for the new string.
- * \param String A pointer to the newly created string.
- * \return Successful or errant status.
- */
-HRESULT PhCreateWindowsRuntimeString(
+static HRESULT PhpCreateWindowsRuntimeString(
     _In_ PCWSTR SourceString,
+    _In_ SIZE_T Length,
     _Out_ HSTRING* String
     )
 {
-#if defined(PH_NATIVE_WINDOWS_RUNTIME_STRING)
-    return WindowsCreateString(
-        SourceString,
-        (UINT32)PhCountStringZ(SourceString),
-        String
-        );
-#else
     SIZE_T stringLength;
     SIZE_T bufferLength;
-    HSTRING_INSTANCE* string;
+    ULONG bufferLength32;
 
-    stringLength = PhCountStringZ(SourceString) * sizeof(WCHAR);
-    bufferLength = sizeof(HSTRING_INSTANCE) + stringLength + sizeof(UNICODE_NULL);
+    *String = NULL;
 
-    if (bufferLength > UINT_MAX)
+    if (!NT_SUCCESS(RtlSizeTMult(Length, sizeof(WCHAR), &stringLength)))
         return MEM_E_INVALID_SIZE;
+    if (!NT_SUCCESS(RtlSizeTAdd(stringLength, sizeof(HSTRING_INSTANCE) + sizeof(UNICODE_NULL), &bufferLength)))
+        return MEM_E_INVALID_SIZE;
+    if (!NT_SUCCESS(RtlSizeTToULong(bufferLength, &bufferLength32)))
+        return MEM_E_INVALID_SIZE;
+
+#if defined(PH_NATIVE_WINDOWS_RUNTIME_STRING)
+    return WindowsCreateString(SourceString, (UINT32)Length, String);
+#else
+    HSTRING_INSTANCE* string;
 
     string = RtlAllocateHeap(RtlProcessHeap(), 0, bufferLength);
 
@@ -175,6 +167,61 @@ HRESULT PhCreateWindowsRuntimeString(
     return S_OK;
 #endif
 }
+
+// rev from WindowsCreateString (dmex)
+/**
+ * \brief Creates a new string based on the specified string.
+ *
+ * \param SourceString A null-terminated string to use as the source for the new string.
+ * \param String A pointer to the newly created string.
+ * \return Successful or errant status.
+ */
+HRESULT PhCreateWindowsRuntimeString(
+    _In_ PCWSTR SourceString,
+    _Out_ HSTRING* String
+    )
+{
+    return PhpCreateWindowsRuntimeString(SourceString, PhCountStringZ(SourceString), String);
+}
+
+HRESULT PhInitializeWindowsRuntime(
+    _In_ BOOLEAN SingleThreaded
+    )
+{
+    // The in-process WinRT factories use the thread's COM apartment.
+    return CoInitializeEx(NULL, SingleThreaded ? COINIT_APARTMENTTHREADED : COINIT_MULTITHREADED);
+}
+
+/**
+ * Releases a successful PhInitializeWindowsRuntime call on the current thread.
+ */
+VOID PhUninitializeWindowsRuntime(
+    VOID
+    )
+{
+    CoUninitialize();
+}
+
+HRESULT PhDuplicateWindowsRuntimeString(
+    _In_opt_ HSTRING String,
+    _Out_ HSTRING* Duplicate
+    )
+{
+    ULONG length;
+    PCWSTR buffer;
+
+    *Duplicate = NULL;
+
+    if (!String)
+        return S_OK;
+
+    buffer = PhGetWindowsRuntimeStringBuffer(String, &length);
+
+    if (!length)
+
+    return PhpCreateWindowsRuntimeString(buffer, length, Duplicate);
+}
+
 
 // rev from WindowsDeleteString (dmex)
 /**
@@ -1983,6 +2030,8 @@ HRESULT NTAPI PhWaitForAsyncOperationWithProgress(
 #pragma endregion
 
 #pragma region Pickers
+
+#include <windows.storage.pickers.h>
 
 /**
  * Opens the Windows Runtime single-file picker for a desktop window.
