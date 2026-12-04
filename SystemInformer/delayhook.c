@@ -1157,9 +1157,15 @@ VOID ThemeWindowRenderHeaderControl(
         }
         else
         {
+            RECT separatorRect;
+
             SetTextColor(bufferDc, PhThemeWindowTextColor);
             FillRect(bufferDc, &headerRect, PhThemeWindowBackgroundBrush);
-            DrawEdge(bufferDc, &headerRect, BDR_RAISEDOUTER, BF_RIGHT);
+
+            separatorRect = headerRect;
+            separatorRect.left = separatorRect.right - 1;
+            SetDCBrushColor(bufferDc, PhThemeWindowEditNormalBorderColor);
+            FillRect(bufferDc, &separatorRect, PhGetStockBrush(DC_BRUSH));
         }
 
         INT drawTextFlags = DT_SINGLELINE | DT_HIDEPREFIX | DT_WORD_ELLIPSIS | DT_VCENTER;
@@ -1234,8 +1240,8 @@ VOID ThemeWindowRenderHeaderControl(
             }
         }
 
-        headerRect.left += 4;
-        headerRect.right -= 8;
+        headerRect.left += PhScaleToDisplay(3, Context->WindowDpi);
+        headerRect.right -= PhScaleToDisplay(3, Context->WindowDpi);
 
         if ((headerItem.fmt & HDF_IMAGE) && imageList && headerItem.iImage >= 0)
         {

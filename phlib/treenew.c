@@ -3354,6 +3354,7 @@ VOID PhTnpUpdateSystemMetrics(
     Context->IconRightPadding = PhScaleToDisplay(TNP_ICON_RIGHT_PADDING, Context->WindowDpi);
     Context->TextMarginPadding = PhScaleToDisplay(6 + 6, Context->WindowDpi);
     Context->HeaderTextPadding = PhScaleToDisplay(5, Context->WindowDpi);
+    Context->HeaderTextInset = PhScaleToDisplay(3, Context->WindowDpi);
     Context->HeaderTextMargin = PhScaleToDisplay(2, Context->WindowDpi);
     Context->HeaderRowMargin = PhScaleToDisplay(1, Context->WindowDpi);
 
@@ -9292,7 +9293,7 @@ BOOLEAN TnHeaderCustomPaint(
             }
             else
             {
-                SetDCBrushColor(CustomDraw->hdc, PhThemeWindowBorderColor);
+                SetDCBrushColor(CustomDraw->hdc, PhThemeWindowEditNormalBorderColor);
                 PatBlt(CustomDraw->hdc, CustomDraw->rc.right - 1, CustomDraw->rc.top, 1, CustomDraw->rc.bottom - CustomDraw->rc.top, PATCOPY);
                 //PatBlt(CustomDraw->hdc, CustomDraw->rc.left, CustomDraw->rc.bottom - 1, CustomDraw->rc.right - CustomDraw->rc.left, 1, PATCOPY);
             }
@@ -9344,7 +9345,7 @@ BOOLEAN TnHeaderCustomPaint(
             }
             else
             {
-                SetDCBrushColor(CustomDraw->hdc, PhThemeWindowBorderColor);
+                SetDCBrushColor(CustomDraw->hdc, PhThemeWindowEditNormalBorderColor);
                 PatBlt(CustomDraw->hdc, CustomDraw->rc.right - 1, CustomDraw->rc.top, 1, CustomDraw->rc.bottom - CustomDraw->rc.top, PATCOPY);
                 //PatBlt(Hdc, CustomDraw->rc.left, CustomDraw->rc.bottom - 1, CustomDraw->rc.right - CustomDraw->rc.left, 1, PATCOPY);
             }
@@ -9374,6 +9375,7 @@ BOOLEAN TnHeaderCustomPaint(
         PCWSTR textBuffer;
         LONG textLength;
         RECT textRect;
+        ULONG textVerticalFlag;
         HFONT oldFont;
         PH_STRINGREF headerString;
         ULONG fmt = 0;
@@ -9403,24 +9405,35 @@ BOOLEAN TnHeaderCustomPaint(
         textLength = (LONG)PhCountStringZ(column->Text);
 
         textRect = CustomDraw->rc;
-        textRect.left += Context->HeaderTextPadding;
-        textRect.right -= Context->HeaderTextPadding;
-        textRect.bottom -= Context->HeaderTextPadding;
-        textRect.top += Context->HeaderTextMargin;
+        textRect.left += Context->HeaderTextInset;
+        textRect.right -= Context->HeaderTextInset;
 
-        SetTextColor(CustomDraw->hdc, Context->ThemeSupport ? PhThemeWindowDisabledTextColor : RGB(97, 116, 139)); // RGB(178, 178, 178)
+        // The column totals take the top of the header, so the title sits at the bottom. Without
+        // them the title is centered like the native header.
+        if (Context->HeaderCustomDraw)
+        {
+            textRect.bottom -= Context->HeaderTextPadding;
+            textRect.top += Context->HeaderTextMargin;
+            textVerticalFlag = DT_BOTTOM;
+        }
+        else
+        {
+            textVerticalFlag = DT_VCENTER;
+        }
+
+        SetTextColor(CustomDraw->hdc, Context->ThemeSupport ? PhThemeWindowTextColor : RGB(97, 116, 139));
 
         oldFont = SelectFont(CustomDraw->hdc, Context->Font);
         if (FlagOn(fmt, HDF_RIGHT))
         {
             DrawText(
                 CustomDraw->hdc, textBuffer, textLength, &textRect,
-                DT_SINGLELINE | DT_HIDEPREFIX | DT_WORD_ELLIPSIS | DT_BOTTOM | DT_RIGHT);
+                DT_SINGLELINE | DT_HIDEPREFIX | DT_WORD_ELLIPSIS | textVerticalFlag | DT_RIGHT);
         }
         else
         {
             DrawText(CustomDraw->hdc, textBuffer, textLength, &textRect,
-                DT_SINGLELINE | DT_HIDEPREFIX | DT_WORD_ELLIPSIS | DT_BOTTOM | DT_LEFT);
+                DT_SINGLELINE | DT_HIDEPREFIX | DT_WORD_ELLIPSIS | textVerticalFlag | DT_LEFT);
         }
         SelectFont(CustomDraw->hdc, oldFont);
 
@@ -9438,7 +9451,7 @@ BOOLEAN TnHeaderCustomPaint(
         }
 
         //DrawEdge(CustomDraw->hdc, &CustomDraw->rc, EDGE_SUNKEN, BF_SOFT | BF_RIGHT);
-        SetDCBrushColor(CustomDraw->hdc, Context->ThemeSupport ? PhThemeWindowBorderColor : RGB(229, 229, 229));
+        SetDCBrushColor(CustomDraw->hdc, Context->ThemeSupport ? PhThemeWindowEditNormalBorderColor : RGB(229, 229, 229));
         HBRUSH oldBrush = SelectBrush(CustomDraw->hdc, PhGetStockBrush(DC_BRUSH));
         PatBlt(CustomDraw->hdc, CustomDraw->rc.right - 1, CustomDraw->rc.top, 1, CustomDraw->rc.bottom - CustomDraw->rc.top, PATCOPY);
         SelectBrush(CustomDraw->hdc, oldBrush);
