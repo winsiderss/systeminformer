@@ -219,7 +219,9 @@ typedef enum _KPH_HW_EC_KIND
     KphHwEcCurrent = 3,
     KphHwEcFan = 4,
     KphHwEcPower = 5,
-    KphHwEcDuration = 7
+    KphHwEcDuration = 7,
+    KphHwEcVoltageSum = 8,
+    KphHwEcCurrentSum = 9
 } KPH_HW_EC_KIND;
 
 #define KPH_HW_EC_LITTLE_ENDIAN 0x10
