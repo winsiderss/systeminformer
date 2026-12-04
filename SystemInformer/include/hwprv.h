@@ -266,6 +266,7 @@ typedef enum _PH_HW_SENSOR_GROUP
     PhHwGroupNoise,
     PhHwGroupStates,
     PhHwGroupDurations,
+    PhHwGroupEnergy,
     PhHwGroupMaximum
 } PH_HW_SENSOR_GROUP;
 
@@ -287,6 +288,7 @@ typedef enum _PH_HW_SENSOR_UNIT
     PhHwUnitSoundLevel, // dB
     PhHwUnitState, // 0 no, 1 yes
     PhHwUnitDuration, // hours
+    PhHwUnitEnergy, // watt-hours
     PhHwUnitMaximum
 } PH_HW_SENSOR_UNIT;
 

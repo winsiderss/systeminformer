@@ -39,6 +39,7 @@ static CONST PHP_HW_GROUP_INFO PhpHwGroupInfo[PhHwGroupMaximum] =
     { L"Noise", FALSE },
     { L"States", FALSE },
     { L"Durations", FALSE },
+    { L"Energy", FALSE },
 };
 
 // Ordered as displayed within a group.
@@ -106,6 +107,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorZoneTrip, // named
     PhpHwSensorAcpiCurrent, // named
     PhpHwSensorDuration, // named
+    PhpHwSensorEnergy, // named
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -185,6 +187,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentWindows, PhHwGroupLimits, 0, PhHwUnitTemperature, NULL, FALSE, FALSE },
     { PhHwComponentSystem, PhHwGroupCurrents, PH_HW_CAP_ACPI_TEMP, PhHwUnitCurrent, NULL, FALSE, TRUE },
     { PhHwComponentSystem, PhHwGroupDurations, PH_HW_CAP_ACPI_POWER, PhHwUnitDuration, NULL, FALSE, FALSE },
+    { PhHwComponentSystem, PhHwGroupEnergy, PH_HW_CAP_ACPI_POWER, PhHwUnitEnergy, NULL, FALSE, FALSE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -205,6 +208,7 @@ static CONST struct
     { PhHwGroupNoise, PhHwUnitSoundLevel },
     { PhHwGroupStates, PhHwUnitState },
     { PhHwGroupDurations, PhHwUnitDuration },
+    { PhHwGroupEnergy, PhHwUnitEnergy },
 };
 
 // The display kind of each PH_HW_NAMED_SENSOR_KIND.
@@ -250,6 +254,7 @@ static CONST PHP_HW_SENSOR_KIND PhpHwNamedSensorKinds[] =
     PhpHwSensorZoneTrip,
     PhpHwSensorAcpiCurrent,
     PhpHwSensorDuration,
+    PhpHwSensorEnergy,
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwNamedSensorKinds) == PhHwNamedSensorMaximum);
 
@@ -813,6 +818,18 @@ PPH_STRING PhHwFormatSensorValue(
     case PhHwUnitDuration:
         PhInitFormatF(&format[0], Value, 1);
         PhInitFormatS(&format[1], L" h");
+        break;
+    case PhHwUnitEnergy:
+        if (Value > -1000.0f && Value < 1000.0f)
+        {
+            PhInitFormatF(&format[0], Value, 1);
+            PhInitFormatS(&format[1], L" Wh");
+        }
+        else
+        {
+            PhInitFormatF(&format[0], Value / 1000.0f, 3);
+            PhInitFormatS(&format[1], L" kWh");
+        }
         break;
     default:
         return NULL;

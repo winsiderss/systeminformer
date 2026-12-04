@@ -1034,6 +1034,7 @@ typedef enum _PH_HW_SENSOR_TYPE
     PhHwSensorTypeSoundLevel, // dB
     PhHwSensorTypeState, // 0 no, 1 yes
     PhHwSensorTypeDuration, // hours
+    PhHwSensorTypeEnergy, // watt-hours
     PhHwSensorTypeMaximum
 } PH_HW_SENSOR_TYPE;
 
