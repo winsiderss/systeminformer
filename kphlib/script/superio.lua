@@ -72,6 +72,35 @@ local function ite_monitor()
   }
 end
 
+local NOISE_BOARDS = {
+  maker = 'GIGABYTE',
+  products = {
+    'X870E AORUS MASTER',
+    'X870E AORUS PRO',
+    'X870E AORUS PRO ICE',
+    'X870E AORUS XTREME AI TOP',
+    'X870 AORUS ELITE WIFI7',
+    'X870 AORUS ELITE WIFI7 ICE',
+    'X570 AORUS MASTER',
+    'X570 AORUS PRO',
+    'X570 AORUS ULTRA',
+    'B550 AORUS MASTER',
+    'Z790 AORUS PRO X WIFI7',
+    'Z690 AORUS PRO',
+    'Z690 AORUS MASTER',
+  },
+}
+
+-- Input 3 becomes the noise sensor; 23h is refused if the write does not hold.
+local NOISE_INPUT = {
+  ldn = 0x07,
+  reg = 0x2c,
+  mask = 0x01,
+  set = false,
+  boards = NOISE_BOARDS,
+  denies = 0x23,
+}
+
 local ITE_ROWS = {
   {
     chips = {
@@ -118,11 +147,19 @@ local ITE_ROWS = {
     monitor = ite_monitor,
   },
   {
-    chips = { 0x8790, 0x8733, 0x8695 },
+    chips = { 0x8790 },
     ldn = 0x04,
     exit = EXIT_NONE,
     bank_mask = 0,
     monitor = ite_monitor,
+  },
+  {
+    chips = { 0x8733, 0x8695 },
+    ldn = 0x04,
+    exit = EXIT_NONE,
+    bank_mask = 0,
+    monitor = ite_monitor,
+    config_sets = { NOISE_INPUT },
   },
 }
 
@@ -1710,7 +1747,8 @@ end
 
 -- Sets or clears the masked bits of the row's configuration entries that hold,
 -- read first and written only when needed, never put back; an entry that
--- activates the device only as enable. Success, or the refusal.
+-- activates the device only as enable. A write that does not hold denies the
+-- entry's denies register. Success, or the refusal.
 local function config_sets(s, id, enable)
   for _, e in ipairs(s.row.config_sets or {}) do
     local applies
@@ -1741,6 +1779,10 @@ local function config_sets(s, id, enable)
         value = rc(s, e.reg)
         if value ~= wanted then
           ksi.trace('register 0x%02x reads 0x%02x, not 0x%02x', e.reg, value, wanted)
+          if e.denies then
+            s.denied = s.denied or {}
+            s.denied[e.denies] = true
+          end
         end
       end
       if e == enable and (value & 1) == 0 then
@@ -2324,6 +2366,7 @@ function read(input)
     s.row, s.base, monitor, s.family = k.row, k.base, k.monitor, k.family
     s.chip = k.chip
     s.ec_bits = k.ec_bits
+    s.denied = k.denied
   else
     if not probe(s) then
       return nt.STATUS_NOT_FOUND
@@ -2412,7 +2455,7 @@ function read(input)
     local reg = string.unpack('<I4', input, 1 + 4 * i)
     local item = nt.STATUS_ACCESS_DENIED
     local value = 0
-    if permitted(monitor, reg) then
+    if permitted(monitor, reg) and not (s.denied and s.denied[reg]) then
       item = nt.STATUS_RETRY
       if s.family.paged then
         item, value = rp(s, reg)
@@ -2466,6 +2509,7 @@ function read(input)
       chip = s.chip,
       ec_bits = s.ec_bits,
       enabled = enabled,
+      denied = s.denied,
     }
   end
   return nt.STATUS_SUCCESS, table.concat(output)
