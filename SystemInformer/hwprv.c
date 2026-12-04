@@ -59,6 +59,8 @@ ULONG PhpHwCapabilities = 0;
 
 BOOLEAN PhpHwChipsetTemperatureValid = FALSE;
 FLOAT PhpHwChipsetTemperature = 0.0f;
+ULONG PhpHwPchTemperatureValidMask = 0;
+FLOAT PhpHwPchTemperature[PHP_HW_PCH_SENSORS] = { 0.0f };
 
 PH_QUEUED_LOCK PhpHwFamilyLock = PH_QUEUED_LOCK_INIT; // the families' state, between the provider and the report
 PH_QUEUED_LOCK PhpHwNamedSensorLock = PH_QUEUED_LOCK_INIT;
@@ -322,6 +324,7 @@ static VOID PhpHwEndSession(
     PhpHwAvailable = FALSE;
     PhpHwCapabilities = 0;
     PhpHwChipsetTemperatureValid = FALSE;
+    PhpHwPchTemperatureValidMask = 0;
 
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
         PhpHwCpuSensors[i].Valid = 0;
