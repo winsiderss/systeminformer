@@ -189,6 +189,34 @@ local ITE_EC_ACCESS = {
   [0x8665] = 0x04,
 }
 
+local function w83627thf_monitor()
+  return {
+    ids = {
+      { 0x804f, 0x5c, 0x5c },
+      { 0x004f, 0xa3, 0xa3 },
+    },
+    reads = {
+      { 0x004f, 0x1 },
+      { 0x804f, 0x1 },
+      { 0x0000, 0x5 },
+      { 0x0010, 0x3 },
+      { 0x0018, 0x1 },
+      { 0x0020, 0x1e },
+      { 0x0040, 0x1 },
+      { 0x0047, 0x5 },
+      { 0x0056, 0x4 },
+      { 0x005d, 0x1 },
+      { 0x0076, 0x1 },
+      { 0x0150, 0x7 },
+      { 0x0250, 0x7 },
+      { 0x0453, 0x1 },
+      { 0x0459, 0x3 },
+      { 0x0550, 0x2 },
+      { 0x0554, 0x4 },
+    },
+  }
+end
+
 local NUVOTON_ROWS = {
   {
     chips = {
@@ -321,6 +349,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -377,6 +406,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -433,6 +463,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -541,6 +572,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -615,6 +647,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -691,6 +724,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -876,6 +910,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -957,6 +992,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
+    sets = { { 0x005d, 0x01 } },
     monitor = function()
       return {
         ids = {
@@ -999,6 +1035,15 @@ local NUVOTON_ROWS = {
       0x828d,
       0x828e,
       0x828f,
+    },
+    ldn = 0x0b,
+    exit = EXIT_KEY_AA,
+    bank_mask = 0x87,
+    sets = { { 0x005d, 0x01 } },
+    monitor = w83627thf_monitor,
+  },
+  {
+    chips = {
       0x8540,
       0x8541,
       0x8542,
@@ -1019,33 +1064,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
-    monitor = function()
-      return {
-        ids = {
-          { 0x804f, 0x5c, 0x5c },
-          { 0x004f, 0xa3, 0xa3 },
-        },
-        reads = {
-          { 0x004f, 0x1 },
-          { 0x804f, 0x1 },
-          { 0x0000, 0x5 },
-          { 0x0010, 0x3 },
-          { 0x0018, 0x1 },
-          { 0x0020, 0x1e },
-          { 0x0040, 0x1 },
-          { 0x0047, 0x5 },
-          { 0x0056, 0x4 },
-          { 0x005d, 0x1 },
-          { 0x0076, 0x1 },
-          { 0x0150, 0x7 },
-          { 0x0250, 0x7 },
-          { 0x0453, 0x1 },
-          { 0x0459, 0x3 },
-          { 0x0550, 0x2 },
-          { 0x0554, 0x4 },
-        },
-      }
-    end,
+    monitor = w83627thf_monitor,
   },
 }
 local NCT668X_ROWS = {
