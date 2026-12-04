@@ -1259,7 +1259,11 @@ local function acpi_session(socket)
   local device
   local ordinal = 0
   while true do
-    local d = nt.acpi.find(ACPI_ID, ordinal)
+    local d, failed = nt.acpi.find(ACPI_ID, ordinal)
+    if not d and failed ~= nt.STATUS_NOT_FOUND then
+      ksi.trace('%s devices not listed: 0x%x', ACPI_ID, failed)
+      return nil, failed
+    end
     if not d then
       ksi.trace('no %s device of socket %d', ACPI_ID, socket)
       return nil, nt.STATUS_NOT_FOUND
