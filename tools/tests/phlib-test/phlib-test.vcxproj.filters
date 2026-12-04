@@ -20,6 +20,9 @@
     <ClCompile Include="t_basesup.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="t_crypt.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="t_format.c">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -1531,6 +1531,8 @@ NTSTATUS NTAPI PhSymCryptHmac(
     PH_SYMCRYPT_HASH_ALGORITHM hashAlgorithm;
     PCSYMCRYPT_HASH symcryptHash;
     ULONG macResultSize;
+    SIZE_T inputBlockSize;
+    SIZE_T hashResultSize;
     SYMCRYPT_HMAC_EXPANDED_KEY expandedKey;
     SYMCRYPT_ERROR error;
     NTSTATUS status;
@@ -1543,14 +1545,45 @@ NTSTATUS NTAPI PhSymCryptHmac(
     if (!NT_SUCCESS(status))
         return status;
 
+    //
+    // XOFs (SHAKE128/SHAKE256) are not fixed-length hash functions for HMAC;
+    // callers should use KMAC128/KMAC256 instead.
+    //
+
+    if (hashAlgorithm == PH_SYMCRYPT_SHAKE128_ALGORITHM ||
+        hashAlgorithm == PH_SYMCRYPT_SHAKE256_ALGORITHM)
+    {
+        return STATUS_NOT_SUPPORTED;
+    }
+
+    if (!PhSymCryptResolveHashAlgorithm(hashAlgorithm, &symcryptHash, &macResultSize))
+        return STATUS_NOT_SUPPORTED;
+
+    //
+    // SymCryptHmacExpandKey uses a fixed SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE (144-byte)
+    // iblock buffer with 8-byte XOR steps, and SymCryptHmacResult uses a 64-byte
+    // innerRes buffer. Reject any hash descriptor exceeding those bounds before
+    // calling SymCryptHmacExpandKey.
+    //
+
+    inputBlockSize = SymCryptHashInputBlockSize(symcryptHash);
+    hashResultSize = SymCryptHashResultSize(symcryptHash);
+
+    if (inputBlockSize == 0 ||
+        inputBlockSize > SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE ||
+        (inputBlockSize % 8) != 0 ||
+        hashResultSize == 0 ||
+        hashResultSize > SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE ||
+        hashResultSize > SYMCRYPT_SHA512_RESULT_SIZE)
+    {
+        return STATUS_NOT_SUPPORTED;
+    }
+
     if (ResultLength < macResultSize)
         return STATUS_BUFFER_TOO_SMALL;
 
     if (BytesWritten)
         *BytesWritten = macResultSize;
-
-    if (!PhSymCryptResolveHashAlgorithm(hashAlgorithm, &symcryptHash, &macResultSize))
-        return STATUS_NOT_SUPPORTED;
 
     error = SymCryptHmacExpandKey(symcryptHash, &expandedKey, (PCBYTE)Key, KeyLength);
 
