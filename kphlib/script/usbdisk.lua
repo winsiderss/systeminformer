@@ -34,6 +34,7 @@ local DATA_NONE = 2
 
 local KIND_ATA = 1
 local KIND_NVME = 2
+local KIND_STATISTICS = 3
 
 local LOG_CDW10 = ((SECTOR // 4 - 1) << 16) | 0x02
 local JMICRON_SIGNATURE = 0x454d564e
@@ -325,6 +326,15 @@ local function smart(device)
   )
 end
 
+-- READ LOG EXT of the device statistics log (04h), temperature page (05h): 512
+-- bytes, or nil and a status.
+local function statistics(device)
+  return sector_in(
+    device,
+    string.pack('BBBBBBBBBBBB', 0xa1, 4 << 1, 0x0e, 0, 1, 0x04, 0x05, 0, 0, 0x2f, 0, 0)
+  )
+end
+
 -- The unit's own instance ID (UTF-16, to its terminator), or nil and a status.
 local function instance(device)
   local bytes, kind = ksi.hw.device_property_data(device, nt.DEVPKEY_Device_InstanceId)
@@ -397,6 +407,18 @@ local function disk(device, opened)
     return record(nt.STATUS_DEVICE_POWERED_OFF, vendor, product, 0, KIND_ATA), id, ''
   end
   local data, failed = smart(opened)
+  local listed = false
+  for at = 3, 3 + 29 * 12, 12 do
+    local attribute = data and string.byte(data, at)
+    listed = listed or attribute == 194 or attribute == 190
+  end
+  -- Neither temperature attribute listed: the device statistics page instead.
+  if not listed then
+    local page = statistics(opened)
+    if page then
+      return record(nt.STATUS_SUCCESS, vendor, product, count, KIND_STATISTICS), id, page
+    end
+  end
   if not data then
     return record(failed, vendor, product, count, KIND_ATA), id, ''
   end
@@ -406,7 +428,8 @@ end
 -- Reads every disk of the USB storage drivers; no input. Returns a status and
 -- per disk: status, bridge vendor and product (2 bytes each), power mode count
 -- (1), kind (1, KIND_* or 0; 2 reserved), the unit's instance ID (UTF-16, 400
--- bytes) and data (512 bytes, zero unless STATUS_SUCCESS);
+-- bytes) and data (512 bytes, zero unless STATUS_SUCCESS; KIND_STATISTICS is
+-- the device statistics temperature page, KIND_ATA the SMART data);
 -- STATUS_DEVICE_POWERED_OFF is a drive in standby. A disk without a unit ID or
 -- behind a bridge not listed is left out.
 function read(input)
