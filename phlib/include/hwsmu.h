@@ -60,7 +60,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorMaximum
 } PH_HW_NAMED_SENSOR_KIND;
 
-#define PH_HW_SMU_MAX_READINGS 160
+#define PH_HW_SMU_MAX_READINGS 168
 #define PH_HW_SMU_MAX_CORE_SLOTS 16
 #define PH_HW_SMU_OUTLIER_LIMIT 3 // outliers in a row that unlock the core mask
 #define PH_HW_SMU_NO_INDEX ULONG_MAX

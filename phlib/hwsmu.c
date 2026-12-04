@@ -1524,6 +1524,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields620205[] =
     PHP_SMU_FIELD(60, SmuCurrent, Current, MiscRail, L"Misc rail"),
     PHP_SMU_FIELD(62, SmuTemperature, Temperature, MiscRailVrm, L"Misc rail VRM"),
     PHP_SMU_FIELD(63, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
+    PHP_SMU_FIELD(64, SmuCurrent, Current, Edc, L"EDC"),
     PHP_SMU_FIELD(71, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(75, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
     PHP_SMU_FIELD(83, SmuVoltage, RailVoltage, Vsoc, L"VSOC set point"),
@@ -1542,6 +1543,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields620205[] =
     PHP_SMU_FIELD(270, SmuTemperature, Temperature, Hotspot, L"Hotspot"),
     PHP_SMU_FIELD(274, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(278, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
+    PHP_SMU_FIELD(284, SmuResidency, Percent, PackageC6, L"Package C6"),
     PHP_SMU_FIELD(298, SmuResidency, Percent, DpmLoad, L"DPM task load"),
     PHP_SMU_FIELD(299, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
@@ -1635,8 +1637,8 @@ static CONST PHP_HW_SMU_LAYOUT PhpHwSmuLayouts[] =
 
 C_ASSERT(PhHwNamedSensorMaximum <= UCHAR_MAX);
 C_ASSERT(PH_HW_SMU_MAX_CORE_SLOTS <= sizeof(ULONG) * 8);
-C_ASSERT(PH_HW_SMU_MAX_READINGS >= PH_HW_SMU_MAX_CORE_SLOTS * 6 + 64);
-C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 5 <= 64 && RTL_NUMBER_OF(PhpHwSmuFields400005) + 5 <= 64);
+C_ASSERT(PH_HW_SMU_MAX_READINGS >= PH_HW_SMU_MAX_CORE_SLOTS * 6 + 72);
+C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 5 <= 72 && RTL_NUMBER_OF(PhpHwSmuFields400005) + 5 <= 72);
 C_ASSERT(PhHwSmuIdTctl < PhHwSmuIdCoreRail && PhHwSmuIdRailSum < PhHwSmuIdSoc);
 C_ASSERT(PhHwSmuIdDie < PhHwSmuIdVddp && PhHwSmuIdVoltageLimitLuvl < PhHwSmuIdFclk);
 C_ASSERT(PhHwSmuIdDramWrite < PhHwSmuIdCoreRailVrm && PhHwSmuIdSmuLoad < PhHwSmuIdL3);
