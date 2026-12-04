@@ -867,6 +867,7 @@ static FLOAT PhpHwSensorGraphMinimumScale(
     case PhHwUnitRatio:
     case PhHwUnitVoltage:
     case PhHwUnitCurrent:
+    case PhHwUnitPressure:
         return 1.0f;
     }
 
