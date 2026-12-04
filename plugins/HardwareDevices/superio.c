@@ -622,6 +622,9 @@ static CONST PCWSTR F71805fInputLabels[] =
 #define NCT668X_DR_REG_PWM9 0xc93
 #define NCT668X_PAGE8_VOLTAGES 3 // inputs 32-34, after the monitors
 #define NCT668X_REG_PAGE8_VOLTAGE(x) (0x840 + (x) * 2) // high byte, then bits 7:6 low
+#define NCT668X_PAGE8_FAN_FIRST 24
+#define NCT668X_PAGE8_FANS 2 // fans 24-25
+#define NCT668X_REG_PAGE8_FAN(x) (0x850 + ((x) - NCT668X_PAGE8_FAN_FIRST) * 2) // x >= NCT668X_PAGE8_FAN_FIRST
 
 static CONST PCWSTR Nct668xPage8VoltageLabels[NCT668X_PAGE8_VOLTAGES] = { L"V0", L"V1", L"V2" };
 
@@ -5235,6 +5238,14 @@ static VOID SuperIoAddNct668xRegisters(
             SuperIoAddWord(List, (USHORT)NCT668X_REG_PAGE8_VOLTAGE(index - NCT668X_MONITORS));
     }
 
+    for (ULONG i = 0; Board && i < Board->FanCount; i++)
+    {
+        ULONG index = Board->Fans[i].Index;
+
+        if (index >= NCT668X_PAGE8_FAN_FIRST && index < NCT668X_PAGE8_FAN_FIRST + NCT668X_PAGE8_FANS)
+            SuperIoAddWord(List, (USHORT)NCT668X_REG_PAGE8_FAN(index));
+    }
+
     if (Board && (Board->Flags & MB_BOARD_NCT6687_DR))
     {
         SuperIoAddRegister(List, NCT668X_DR_REG_PWM9);
@@ -6446,6 +6457,27 @@ static VOID SuperIoDecodeNct668x(
             continue;
         if (SuperIoRead16(registers, NCT668X_REG_FAN(i), &value16))
             SuperIoAddFan(Context, i, value16, TRUE);
+    }
+
+    for (USHORT i = NCT668X_PAGE8_FAN_FIRST; i < NCT668X_PAGE8_FAN_FIRST + NCT668X_PAGE8_FANS; i++)
+    {
+        UCHAR low;
+        ULONG count;
+        FLOAT rpm = 0;
+
+        if (!SuperIoRead8(registers, NCT668X_REG_PAGE8_FAN(i), &value8) ||
+            !SuperIoRead8(registers, NCT668X_REG_PAGE8_FAN(i) + 1, &low))
+        {
+            continue;
+        }
+
+        // A 13-bit count, left-aligned in the pair; 1FF8h and up is no fan.
+        count = (value8 << 5) | (low >> 3);
+
+        if (count && count <= 0x1ff7)
+            rpm = (FLOAT)(1350000 / count);
+
+        SuperIoAddFan(Context, i, rpm, FALSE);
     }
 
     for (USHORT i = 0; i < (dr ? NCT668X_DR_PWMS : NCT668X_PWMS); i++)
