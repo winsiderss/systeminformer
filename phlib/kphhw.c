@@ -47,6 +47,7 @@ static CONST PH_STRINGREF KphpHwAlienwareFileName = PH_STRINGREF_INIT(L"scripts\
 static CONST PH_STRINGREF KphpHwHpFileName = PH_STRINGREF_INIT(L"scripts\\hpwmi.bin");
 static CONST PH_STRINGREF KphpHwProm21FileName = PH_STRINGREF_INIT(L"scripts\\prom21.bin");
 static CONST PH_STRINGREF KphpHwOcMailboxFileName = PH_STRINGREF_INIT(L"scripts\\ocmailbox.bin");
+static CONST PH_STRINGREF KphpHwPcuFileName = PH_STRINGREF_INIT(L"scripts\\pcu.bin");
 static CONST PH_STRINGREF KphpHwUsbDiskFileName = PH_STRINGREF_INIT(L"scripts\\usbdisk.bin");
 static CONST PH_STRINGREF KphpHwHidFileName = PH_STRINGREF_INIT(L"scripts\\hid.bin");
 static CONST PH_STRINGREF KphpHwAxiFileName = PH_STRINGREF_INIT(L"scripts\\axi.bin");
@@ -76,6 +77,7 @@ static KPH_HW_SCRIPT KphpHwAlienwareScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SC
 static KPH_HW_SCRIPT KphpHwHpScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwHpFileName };
 static KPH_HW_SCRIPT KphpHwProm21Script = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwProm21FileName };
 static KPH_HW_SCRIPT KphpHwOcMailboxScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwOcMailboxFileName };
+static KPH_HW_SCRIPT KphpHwPcuScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwPcuFileName };
 static KPH_HW_SCRIPT KphpHwUsbDiskScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwUsbDiskFileName };
 static KPH_HW_SCRIPT KphpHwHidScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwHidFileName };
 static KPH_HW_SCRIPT KphpHwAxiScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwAxiFileName };
@@ -261,6 +263,7 @@ VOID KphHwSetScriptMode(
         &KphpHwHpScript,
         &KphpHwProm21Script,
         &KphpHwOcMailboxScript,
+        &KphpHwPcuScript,
         &KphpHwUsbDiskScript,
         &KphpHwHidScript,
         &KphpHwAxiScript,
@@ -434,6 +437,7 @@ typedef enum _KPH_HW_BUS
     KphHwBusDimm,
     KphHwBusJMicronSmart,
     KphHwBusCorsair,
+    KphHwBusIntelOsMailbox,
     KphHwBusMaximum
 } KPH_HW_BUS;
 
@@ -449,10 +453,11 @@ static CONST PH_STRINGREF KphpHwBusNames[KphHwBusMaximum] =
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_DIMM"),
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_JMicron_SMART"),
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\CorsairLinkReadWriteGuardMutex"),
+    PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_Intel_OS_Mailbox"),
 };
-static PH_INITONCE KphpHwBusInitOnce[KphHwBusMaximum] = { PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT };
-static HANDLE KphpHwBusHandles[KphHwBusMaximum] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
-static NTSTATUS KphpHwBusStatus[KphHwBusMaximum] = { STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS };
+static PH_INITONCE KphpHwBusInitOnce[KphHwBusMaximum] = { PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT };
+static HANDLE KphpHwBusHandles[KphHwBusMaximum] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+static NTSTATUS KphpHwBusStatus[KphHwBusMaximum] = { STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS };
 
 /**
  * Creates or opens a mutant hardware monitors share to serialize a bus.
@@ -2993,6 +2998,66 @@ NTSTATUS KphHwOcMailboxRead(
         return STATUS_INFO_LENGTH_MISMATCH;
 
     memcpy(Planes, planes, sizeof(planes));
+
+    return status;
+}
+
+/**
+ * Reads replies of the Intel PCU mailbox, one command per bit of a mask.
+ *
+ * \param Mask The commands, a bit per KPH_HW_PCU_COMMAND.
+ * \param Replies Receives per command a status, the completion code and the data. A command not asked, or
+ * every command when the call fails, is STATUS_NOT_SUPPORTED.
+ * \return Successful or errant status; STATUS_NOT_SUPPORTED on a processor the script does not list,
+ * STATUS_RETRY when another tool holds the mailbox.
+ */
+NTSTATUS KphHwPcuMailboxRead(
+    _In_ ULONG Mask,
+    _Out_writes_(MaxKphHwPcuCommand) PKPH_HW_PCU_REPLY Replies
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
+    NTSTATUS status;
+    KPH_HW_PCU_REPLY replies[MaxKphHwPcuCommand];
+    ULONG count = 0;
+    ULONG returnLength = 0;
+
+    memset(Replies, 0, sizeof(KPH_HW_PCU_REPLY) * MaxKphHwPcuCommand);
+
+    for (ULONG i = 0; i < MaxKphHwPcuCommand; i++)
+    {
+        Replies[i].Status = STATUS_NOT_SUPPORTED;
+
+        if (Mask & (1 << i))
+            count++;
+    }
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIntelOsMailbox, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwPcuScript,
+        &routine,
+        &Mask,
+        sizeof(Mask),
+        replies,
+        sizeof(replies),
+        &returnLength
+        );
+
+    KphpHwReleaseBus(KphHwBusIntelOsMailbox);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (returnLength != count * sizeof(KPH_HW_PCU_REPLY))
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    for (ULONG i = 0, j = 0; i < MaxKphHwPcuCommand; i++)
+    {
+        if (Mask & (1 << i))
+            Replies[i] = replies[j++];
+    }
 
     return status;
 }
