@@ -1526,6 +1526,8 @@ local FINTEK_ROWS = {
     active = true,
     bank_mask = 0x00,
     config_id = { 0x23, 0x1934 },
+    -- A global configuration register and mask identify returns, by chip ID.
+    config_read = { [0x0341] = { 0x29, 0x03 } },
     monitor = function()
       return {
         ids = {},
@@ -2132,6 +2134,7 @@ local function configure(s, family)
   s.contended = false
   s.busy = false
   s.ec_bits = 0
+  s.configuration = nil
   s.idphase = true
   if not s.already_open then
     s.entered = true
@@ -2159,6 +2162,10 @@ local function configure(s, family)
     end
   end
   s.identified = true
+  local read_config = s.configuration_wanted and s.row.config_read and s.row.config_read[id]
+  if read_config then
+    s.configuration = rc(s, read_config[1]) & read_config[2]
+  end
   s.orig_ldn = rc(s, 0x07)
   s.ldn_select = true
   s.selected = s.row.ldn
@@ -2656,7 +2663,7 @@ local function session(input)
   return { port = port, wait = PAGE_WAIT }
 end
 
--- Returns the family, chip and customer of the chip at a slot.
+-- Returns the family, chip, customer and configuration of the chip at a slot.
 function identify(input)
   if not ksi.hw.port_read then
     ksi.trace('no port functions')
@@ -2684,11 +2691,13 @@ function identify(input)
   if not probe(s) then
     return nt.STATUS_NOT_FOUND
   end
+  s.configuration_wanted = true
   local status = identify_chip(s)
   if not nt.NT_SUCCESS(status) then
     return status
   end
-  return nt.STATUS_SUCCESS, string.pack('<I4I4I4', s.family.family, s.chip, s.customer or 0)
+  return nt.STATUS_SUCCESS,
+    string.pack('<I4I4I4I4', s.family.family, s.chip, s.customer or 0, s.configuration or 0)
 end
 
 -- Fans whose count reads FFh and whose divisor can rise; nil when not counted.
