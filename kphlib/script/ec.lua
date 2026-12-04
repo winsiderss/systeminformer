@@ -340,6 +340,7 @@ local BOARDS = {
       'ROG CROSSHAIR X670E EXTREME',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -360,6 +361,7 @@ local BOARDS = {
       'ROG CROSSHAIR X670E GENE',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -379,6 +381,7 @@ local BOARDS = {
       'ROG CROSSHAIR X670E HERO',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -414,6 +417,7 @@ local BOARDS = {
       'ROG CROSSHAIR X870E HERO',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -502,6 +506,7 @@ local BOARDS = {
       'ROG MAXIMUS Z690 FORMULA',
     },
     family = 'intel_600',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -521,6 +526,7 @@ local BOARDS = {
       'ROG MAXIMUS Z790 EXTREME',
     },
     family = 'intel_700',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -543,6 +549,7 @@ local BOARDS = {
       'ROG MAXIMUS Z790 HERO',
     },
     family = 'intel_700',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -593,6 +600,7 @@ local BOARDS = {
       'PRIME X670E-PRO WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -658,6 +666,7 @@ local BOARDS = {
       'ProArt X670E-CREATOR WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -675,6 +684,7 @@ local BOARDS = {
       'ProArt X870E-CREATOR WIFI',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -692,6 +702,7 @@ local BOARDS = {
       'ProArt Z690-CREATOR WIFI',
     },
     family = 'intel_600',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -708,6 +719,7 @@ local BOARDS = {
       'Pro WS TRX50-SAGE WIFI A',
     },
     family = 'amd_trx_50',
+    rails = 'five',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -724,6 +736,7 @@ local BOARDS = {
       'Pro WS WRX90E-SAGE SE',
     },
     family = 'amd_wrx_90',
+    rails = 'five',
     sensors = {
       'temp_cpu_package',
       'temp_t_sensor',
@@ -790,6 +803,7 @@ local BOARDS = {
       'ROG STRIX B650E-E GAMING WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -803,6 +817,7 @@ local BOARDS = {
       'ROG STRIX B650E-I GAMING WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_mb',
@@ -940,6 +955,7 @@ local BOARDS = {
       'ROG STRIX X670E-E GAMING WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -956,6 +972,7 @@ local BOARDS = {
       'ROG STRIX X670E-I GAMING WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -968,6 +985,7 @@ local BOARDS = {
       'ROG STRIX X870-F GAMING WIFI',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -985,6 +1003,7 @@ local BOARDS = {
       'ROG STRIX X870-I GAMING WIFI',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -1003,6 +1022,7 @@ local BOARDS = {
       'ROG STRIX X870E-E GAMING WIFI7 R2',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -1020,6 +1040,7 @@ local BOARDS = {
       'ROG STRIX X870E-H GAMING WIFI7',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -1072,6 +1093,7 @@ local BOARDS = {
       'ROG STRIX Z690-A GAMING WIFI D4',
     },
     family = 'intel_600',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1087,6 +1109,7 @@ local BOARDS = {
       'ROG STRIX Z690-E GAMING WIFI',
     },
     family = 'intel_600',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1102,6 +1125,7 @@ local BOARDS = {
       'ROG STRIX Z790-E GAMING WIFI II',
     },
     family = 'intel_700',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1117,6 +1141,7 @@ local BOARDS = {
       'ROG STRIX Z790-H GAMING WIFI',
     },
     family = 'intel_700',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1132,6 +1157,7 @@ local BOARDS = {
       'ROG STRIX Z790-I GAMING WIFI',
     },
     family = 'intel_700',
+    rails = 'three',
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1148,6 +1174,7 @@ local BOARDS = {
       'TUF GAMING X670E-PLUS WIFI',
     },
     family = 'amd_600',
+    rails = 'three',
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
