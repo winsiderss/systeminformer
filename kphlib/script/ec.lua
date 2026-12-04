@@ -120,6 +120,7 @@ local FAMILIES = {
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
     sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
     sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
+    temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
   },
   amd_800 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -137,6 +138,8 @@ local FAMILIES = {
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
     sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
     sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
+    temp_dimm2_1 = { TEMPERATURE, 1, 1, 0x0c, 'DIMM.2 Sensor 1' },
+    temp_dimm2_2 = { TEMPERATURE, 1, 1, 0x0d, 'DIMM.2 Sensor 2' },
   },
   amd_trx_50 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -158,6 +161,7 @@ local FAMILIES = {
     fan_vrmw_hs = { FAN, 2, 0, 0xb4, 'VRM West Heatsink Fan' },
     fan_usb4 = { FAN, 2, 0, 0xb6, 'USB4 Fan' },
     fan_m2 = { FAN, 2, 0, 0xbe, 'M.2 Fan' },
+    temp_usb = { TEMPERATURE, 1, 1, 0x0e, 'USB' },
   },
   intel_200 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -171,6 +175,7 @@ local FAMILIES = {
     temp_ext_1 = { TEMPERATURE, 1, 0, 0x60, 'EXT Sensor 1' },
     temp_ext_2 = { TEMPERATURE, 1, 0, 0x61, 'EXT Sensor 2' },
     temp_ext_3 = { TEMPERATURE, 1, 0, 0x62, 'EXT Sensor 3' },
+    temp_vrm = { TEMPERATURE, 1, 0, 0x3e, 'VRM' },
   },
   intel_300 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -234,6 +239,9 @@ local FAMILIES = {
     sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
     in_ivr_tx_vddq = { VOLTAGE, 2, 3, 0x10, 'IVR TX VDDQ', COUNTS_3128 },
     in_ivr_vccio = { VOLTAGE, 2, 3, 0x20, 'IVR VCCIO Analog', COUNTS_3128 },
+    temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
+    temp_dimm2_1 = { TEMPERATURE, 1, 1, 0x03, 'DIMM.2 Sensor 1' },
+    temp_dimm2_2 = { TEMPERATURE, 1, 1, 0x05, 'DIMM.2 Sensor 2' },
   },
 }
 
@@ -297,6 +305,8 @@ local BOARDS = {
       'fan_chipset',
       'curr_cpu',
       'in_1v_standby',
+      'temp_water_in',
+      'temp_water_out',
     },
   },
   {
@@ -312,6 +322,7 @@ local BOARDS = {
       'temp_vrm',
       'temp_water_in',
       'temp_water_out',
+      'temp_water_block_in',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -328,6 +339,8 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'temp_vrm',
+      'temp_water_in',
+      'temp_water_out',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -364,6 +377,8 @@ local BOARDS = {
       'power_vrm_core',
       'power_vrm_soc',
       'fan_cpu_opt',
+      'temp_dimm2_1',
+      'temp_dimm2_2',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -481,6 +496,9 @@ local BOARDS = {
       'temp_water_out',
       'in_ivr_tx_vddq',
       'in_ivr_vccio',
+      'temp_water_block_in',
+      'temp_dimm2_1',
+      'temp_dimm2_2',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -566,6 +584,7 @@ local BOARDS = {
       'temp_ext_1',
       'temp_ext_2',
       'temp_ext_3',
+      'temp_vrm',
     },
   },
   {
@@ -579,6 +598,7 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'fan_cpu_opt',
+      'temp_vrm',
     },
   },
   {
@@ -677,6 +697,7 @@ local BOARDS = {
       'fan_vrmw_hs',
       'fan_usb4',
       'fan_m2',
+      'temp_usb',
     },
   },
   {
@@ -775,6 +796,7 @@ local BOARDS = {
       'temp_cpu_package',
       'temp_mb',
       'temp_vrm',
+      'temp_dimm',
     },
   },
   {
