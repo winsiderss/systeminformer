@@ -45,10 +45,13 @@ local CURRENT_SUM = 9
 
 -- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
 -- temperature read unsigned, none at 125 and above; a voltage in counts of
--- 3.128 mV, none at 8000h.
+-- 3.128 mV, none at 8000h; a voltage of the word's high ten bits over 320, or
+-- over 317.0577 with none when the first byte is FFh.
 local LITTLE = 0x10
 local UNSIGNED = 0x20
 local COUNTS_3128 = 0x40
+local TEN_BIT = 0x80
+local TEN_BIT_317 = 0x81
 local EIGHTHS = 0x03
 
 local BOARD_MANUFACTURER = 'ASUSTeK COMPUTER INC.'
@@ -159,6 +162,9 @@ local FAMILIES = {
     temp_mb = { TEMPERATURE, 1, 0, 0x3c, 'Motherboard' },
     temp_t_sensor = { TEMPERATURE, 1, 0, 0x3d, 'T Sensor' },
     fan_cpu_opt = { FAN, 2, 0, 0xbc, 'CPU Optional Fan' },
+    in_cpu_vccst = { VOLTAGE, 2, 0, 0x92, 'CPU VCCST', TEN_BIT },
+    in_cpu_pll = { VOLTAGE, 2, 0, 0x94, 'CPU PLL', TEN_BIT },
+    in_vccmp = { VOLTAGE, 2, 0, 0x98, 'VCCMP', TEN_BIT },
   },
   intel_300 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -172,6 +178,14 @@ local FAMILIES = {
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     in_cpu_standby = { VOLTAGE, 2, 3, 0x0a, 'CPU Standby', COUNTS_3128 },
+    in_cpu_vccst = { VOLTAGE, 2, 0, 0x92, 'CPU VCCST', TEN_BIT },
+    in_cpu_pll = { VOLTAGE, 2, 0, 0x94, 'CPU PLL', TEN_BIT },
+    in_vccmp = { VOLTAGE, 2, 0, 0x98, 'VCCMP', TEN_BIT },
+    in_dram = { VOLTAGE, 2, 0, 0x96, 'DRAM', TEN_BIT_317 },
+    in_pch = { VOLTAGE, 2, 0, 0x90, 'PCH', TEN_BIT_317 },
+    in_cpu_dio = { VOLTAGE, 2, 0, 0x92, 'CPU Digital IO', TEN_BIT_317 },
+    in_cpu_cache = { VOLTAGE, 2, 0, 0x9c, 'CPU Cache', TEN_BIT_317 },
+    in_cpu_aio = { VOLTAGE, 2, 0, 0x98, 'CPU Analog IO', TEN_BIT_317 },
   },
   intel_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -378,6 +392,11 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'in_dram',
+      'in_pch',
+      'in_cpu_dio',
+      'in_cpu_cache',
+      'in_cpu_aio',
     },
   },
   {
@@ -392,6 +411,9 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'in_cpu_vccst',
+      'in_cpu_pll',
+      'in_vccmp',
     },
   },
   {
@@ -523,6 +545,9 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'fan_cpu_opt',
+      'in_cpu_vccst',
+      'in_cpu_pll',
+      'in_vccmp',
     },
   },
   {
