@@ -1701,9 +1701,10 @@ NTSTATUS KphHwPmbusIdentify(
     {
         ULONG length;
 
-        // Only a block the device did not answer is absent; after any other
-        // failure, what the device is, is not known.
-        if (records[i + 1].Status == STATUS_NO_SUCH_DEVICE)
+        // A block the device did not answer, or answered malformed, is absent;
+        // after any other failure, what the device is, is not known.
+        if (records[i + 1].Status == STATUS_NO_SUCH_DEVICE ||
+            records[i + 1].Status == STATUS_DEVICE_DATA_ERROR)
             continue;
 
         if (!NT_SUCCESS(records[i + 1].Status))
@@ -1813,9 +1814,10 @@ NTSTATUS KphHwSuperIoBusPmbusIdentify(
     {
         ULONG length;
 
-        // Only a block the device did not answer is absent; after any other
-        // failure, what the device is, is not known.
-        if (records[i + 1].Status == STATUS_NO_SUCH_DEVICE)
+        // A block the device did not answer, or answered malformed, is absent;
+        // after any other failure, what the device is, is not known.
+        if (records[i + 1].Status == STATUS_NO_SUCH_DEVICE ||
+            records[i + 1].Status == STATUS_DEVICE_DATA_ERROR)
             continue;
 
         if (!NT_SUCCESS(records[i + 1].Status))
