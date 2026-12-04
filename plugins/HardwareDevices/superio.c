@@ -3128,6 +3128,9 @@ static CONST MB_BOARD_VOLTAGE MsiZ790GodlikeMaxVoltages[] =
     { 29, L"CPU Termination", 0, 1, 0 },
     { 30, L"CMOS Battery", 0, 1, 0 },
     { 31, L"VRef", 0, 1, 0 },
+    { 32, L"CPU System Agent", 0, 1, 0 },
+    { 33, L"CPU VDDQ", 0, 1, 0 },
+    { 34, L"CPU Input Auxiliary", 1, 1, 0 },
 };
 
 static CONST MB_BOARD_LABEL MsiZ790GodlikeMaxTemperatures[] =
