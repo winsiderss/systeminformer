@@ -494,6 +494,7 @@ local BOARDS = {
     },
     family = 'intel_300',
     enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 }, { 0, 0xd4, 0x80 }, { 0, 0x89, 0x07 } },
+    second = { 'temp_water_in_second', 'temp_water_out_second' },
     sensors = {
       'temp_chipset',
       'temp_cpu',
