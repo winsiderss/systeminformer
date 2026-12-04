@@ -620,6 +620,10 @@ static CONST PCWSTR F71805fInputLabels[] =
 #define NCT668X_DR_REG_PWM(x) (0xe00 + (x) - NCT668X_DR_PWM_FIRST) // x >= NCT668X_DR_PWM_FIRST
 #define NCT668X_DR_PWM9 9
 #define NCT668X_DR_REG_PWM9 0xc93
+#define NCT668X_PAGE8_VOLTAGES 3 // inputs 32-34, after the monitors
+#define NCT668X_REG_PAGE8_VOLTAGE(x) (0x840 + (x) * 2) // high byte, then bits 7:6 low
+
+static CONST PCWSTR Nct668xPage8VoltageLabels[NCT668X_PAGE8_VOLTAGES] = { L"V0", L"V1", L"V2" };
 
 static CONST PCWSTR Nct668xMonitorLabels[] =
 {
@@ -5219,6 +5223,15 @@ static VOID SuperIoAddNct668xRegisters(
         SuperIoAddRegister(List, NCT668X_REG_PWM(i));
     }
 
+    // The inputs past the monitors are read only where the board names them.
+    for (ULONG i = 0; Board && i < Board->VoltageCount; i++)
+    {
+        ULONG index = Board->Voltages[i].Index;
+
+        if (index >= NCT668X_MONITORS && index < NCT668X_MONITORS + NCT668X_PAGE8_VOLTAGES)
+            SuperIoAddWord(List, (USHORT)NCT668X_REG_PAGE8_VOLTAGE(index - NCT668X_MONITORS));
+    }
+
     if (Board && (Board->Flags & MB_BOARD_NCT6687_DR))
     {
         SuperIoAddRegister(List, NCT668X_DR_REG_PWM9);
@@ -6405,6 +6418,23 @@ static VOID SuperIoDecodeNct668x(
         {
             SuperIoAddVoltage(Context, i, (value16 >> 8) * 0.016f, FALSE, Nct668xMonitorLabels[source]);
         }
+    }
+
+    for (USHORT i = 0; i < NCT668X_PAGE8_VOLTAGES; i++)
+    {
+        UCHAR low;
+
+        if (!SuperIoRead8(registers, NCT668X_REG_PAGE8_VOLTAGE(i), &value8) ||
+            !SuperIoRead8(registers, NCT668X_REG_PAGE8_VOLTAGE(i) + 1, &low))
+        {
+            continue;
+        }
+
+        // A high byte of 00h or FFh is no reading.
+        if (value8 == 0 || value8 == 0xff)
+            continue;
+
+        SuperIoAddVoltage(Context, NCT668X_MONITORS + i, 0.002f * ((value8 << 2) | (low >> 6)), FALSE, Nct668xPage8VoltageLabels[i]);
     }
 
     for (USHORT i = 0; i < NCT668X_FANS; i++)
