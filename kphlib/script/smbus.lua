@@ -479,6 +479,13 @@ local PMBUS_DEVICES = {
   { false, 'TI\x53\x6c\x70' },
 }
 local PUT_BACK_TRIES = 10
+-- Module socket bus switches: maker, models, address, channel per 8 sockets.
+local MUXES = {
+  { 'Supermicro', { 'H11DS', 'H12DS' }, 0x74, { 0x01, 0x02, 0x04, 0x08 } },
+}
+local GROUP_MAX = 4
+local RECEIVE_BYTE = 6
+local NAME_MAX = 512
 local PMBUS_PAGE = 0x00
 local HUB_PAGE = 5
 local HUB_FIRST = 0x50
@@ -549,6 +556,114 @@ local function address_bits()
     kept.bits = 36
   end
   return 36
+end
+
+-- The first baseboard structure's Manufacturer and Product strings, or nil.
+local function baseboard_strings()
+  local smbios = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios or #smbios < 8 then
+    return nil
+  end
+  local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
+  local at = 9
+  while at + 3 <= last do
+    local kind, length = string.byte(smbios, at, at + 1)
+    if length < 4 or at + length - 1 > last then
+      return nil
+    end
+    local ends = string.find(smbios, '\0\0', at + length, true)
+    if not ends or ends > last then
+      return nil
+    end
+    if kind == 2 then
+      if length < 6 then
+        return nil
+      end
+      local strings = {}
+      local i = at + length
+      while i < ends + 1 and string.byte(smbios, i) ~= 0 do
+        local stop = string.find(smbios, '\0', i, true)
+        strings[#strings + 1] = string.sub(smbios, i, stop - 1)
+        i = stop + 1
+      end
+      local manufacturer, product = string.byte(smbios, at + 4, at + 5)
+      return strings[manufacturer] or '', strings[product] or ''
+    end
+    if kind == 127 then
+      return nil
+    end
+    at = ends + 2
+  end
+  return nil
+end
+
+-- The first string of a UTF-16 property, as text; nil past NAME_MAX bytes.
+local function text_of(bytes)
+  if not bytes or #bytes > NAME_MAX then
+    return nil
+  end
+  local chars = {}
+  for i = 1, #bytes - 1, 2 do
+    local low, high = string.byte(bytes, i, i + 1)
+    if low == 0 and high == 0 then
+      break
+    end
+    if high ~= 0 or low < 0x20 or low > 0x7e then
+      return nil
+    end
+    chars[#chars + 1] = string.char(low)
+  end
+  return table.concat(chars)
+end
+
+-- The board's bus switch row, false for none (or SP3); nil when not tested.
+local function mux_row(s)
+  if s.kind == KIND_INTEL then
+    return false
+  end
+  if kept.mux ~= nil then
+    return kept.mux
+  end
+  local manufacturer, product = baseboard_strings()
+  local row = false
+  for _, m in ipairs(MUXES) do
+    if manufacturer and string.find(manufacturer, m[1], 1, true) then
+      for _, model in ipairs(m[2]) do
+        if not row and string.find(product, model, 1, true) then
+          row = m
+        end
+      end
+    end
+  end
+  if row then
+    local results, failed = ksi.hw.cpuid(string.pack('<I2I2I4I4', 0, 0, 0x80000001, 0))
+    if not results then
+      ksi.trace('cpuid failed: 0x%x', failed)
+      return nil
+    end
+    local st, _, ebx = string.unpack('<i4I4I4', results)
+    if not nt.NT_SUCCESS(st) then
+      return nil
+    end
+    if ebx >> 28 == 4 then
+      local devices = ksi.hw.devices and ksi.hw.devices('\\Driver\\pci')
+      if not devices then
+        ksi.trace('the PCI devices were not listed')
+        return nil
+      end
+      for _, device in ipairs(devices) do
+        local id = text_of((ksi.hw.device_property_data(device, nt.DEVPKEY_Device_HardwareIds)))
+        if id and string.find(string.upper(id), 'VEN_1022&DEV_148C', 1, true) then
+          row = false
+        end
+        device:release()
+      end
+    end
+  end
+  if not ksi.volatile then
+    kept.mux = row
+  end
+  return row
 end
 
 local function poll(every, spins, sleep, timeout, body)
@@ -1112,7 +1227,7 @@ function identify(input)
       return nt.STATUS_DEVICE_NOT_READY
     end
     return nt.STATUS_SUCCESS,
-      string.pack('<I2I2I4I4I4', s.vendor, s.id, revision, KIND_INTEL, s.base)
+      string.pack('<I2I2I4I4I4I4', s.vendor, s.id, revision, KIND_INTEL, s.base, 0)
   end
   local st = open_host(s)
   if s.view then
@@ -1121,7 +1236,13 @@ function identify(input)
   if not nt.NT_SUCCESS(st) then
     return st
   end
-  return nt.STATUS_SUCCESS, string.pack('<I2I2I4I4I4', s.vendor, s.id, s.revision, 1, s.base)
+  local mux = mux_row(s)
+  local groups = 0
+  if mux then
+    groups = #mux[4]
+  end
+  return nt.STATUS_SUCCESS,
+    string.pack('<I2I2I4I4I4I4', s.vendor, s.id, s.revision, 1, s.base, groups)
 end
 
 -- For a read that ends inside a transfer: a transfer of ours still running is
@@ -1438,11 +1559,14 @@ local function pair_lock(s)
   return false
 end
 
--- One FCH transfer (a byte write with data): a status, the value, whether the
--- read stops and a block's bytes.
+-- One FCH transfer (a byte write with data, or a receive byte): a status, the
+-- value, whether the read stops and a block's bytes.
 local function fch_xfer(s, address, command, protocol, data)
   local hs = (address << 1) | (data and 0 or 1)
-  local cnt = protocol == 2 and 0x14 or protocol == 1 and 0x0c or 0x08
+  local cnt = protocol == 2 and 0x14
+    or protocol == 1 and 0x0c
+    or protocol == RECEIVE_BYTE and 0x04
+    or 0x08
   local es, sts = transact(s, hs, command, cnt, data)
   if not nt.NT_SUCCESS(es) then
     return es, 0, true
@@ -1926,7 +2050,12 @@ function read(input)
     ksi.trace('input of %d bytes', #input)
     return nt.STATUS_INVALID_PARAMETER
   end
-  local locator, port = string.unpack('<I4I4', input)
+  local locator, word = string.unpack('<I4I4', input)
+  local port, group = word & 0xff, word >> 8
+  if group > GROUP_MAX then
+    ksi.trace('group %d', group)
+    return nt.STATUS_INVALID_PARAMETER
+  end
   local entries = {}
   for i = 1, (#input - 8) // 4 do
     local address, command, protocol, page = string.unpack('<I1I1I1I1', input, 9 + (i - 1) * 4)
@@ -1952,6 +2081,14 @@ function read(input)
     return refused
   end
   local closer <close> = (not s.kept) and s.device or nil
+  local mux
+  if group ~= 0 then
+    mux = mux_row(s)
+    if not mux or group > #mux[4] or port ~= 0 then
+      ksi.trace('group %d on port %d has no bus switch channel', group, port)
+      return nt.STATUS_INVALID_PARAMETER
+    end
+  end
   s.pmbus_port = port
   s.pmbus = {}
   if s.kept then
@@ -1966,9 +2103,14 @@ function read(input)
   local lines = s.host.reads[port]
   local allowed = 0
   for _, e in ipairs(entries) do
-    e.allowed = lines and permitted(lines, e[1], e[2], e[3])
-      or (lines and port == 0 and permitted(PMBUS_READS, e[1], e[2], e[3]))
-      or hub_allowed(lines, e)
+    if mux then
+      e.allowed = (e[1] >= 0x18 and e[1] <= 0x1f or e[1] >= 0x48 and e[1] <= 0x57)
+        and (lines and permitted(lines, e[1], e[2], e[3]) or hub_allowed(lines, e))
+    else
+      e.allowed = lines and permitted(lines, e[1], e[2], e[3])
+        or (lines and port == 0 and permitted(PMBUS_READS, e[1], e[2], e[3]))
+        or hub_allowed(lines, e)
+    end
     if e.allowed then
       allowed = allowed + 1
     else
@@ -2009,6 +2151,31 @@ function read(input)
       end
       if err and (s.owned or (s.requested and host_in(s, SMB_CTL) & 0x10 ~= 0)) then
         release(s)
+      end
+    end,
+  })
+  local found, moved
+  -- The bus switch written back to the channel found and read back.
+  local function mux_put_back()
+    local back
+    for try = 1, PUT_BACK_TRIES do
+      if try > 1 then
+        ksi.stall(100)
+      end
+      local ws = fch_xfer(s, mux[3], 0x00, 0, found)
+      local rs, now = fch_xfer(s, mux[3], 0x00, RECEIVE_BYTE)
+      back = nt.NT_SUCCESS(ws) and nt.NT_SUCCESS(rs) and now == found
+      if back then
+        break
+      end
+    end
+    moved = false
+    return back
+  end
+  local muxback <close> = setmetatable({}, {
+    __close = function()
+      if moved then
+        mux_put_back()
       end
     end,
   })
@@ -2082,7 +2249,45 @@ function read(input)
   until true
 
   local output = {}
-  if acquired then
+  local function all(to)
+    for i, e in ipairs(entries) do
+      if e.allowed then
+        output[i] = { to, 0 }
+      end
+    end
+  end
+  local failed
+  local value = mux and mux[4][group]
+  if acquired and mux then
+    failed, found = fch_xfer(s, mux[3], 0x00, RECEIVE_BYTE)
+    if nt.NT_SUCCESS(failed) then
+      failed = nil
+      if found ~= value then
+        moved = true
+        local ws = fch_xfer(s, mux[3], 0x00, 0, value)
+        local now
+        if nt.NT_SUCCESS(ws) then
+          ws, now = fch_xfer(s, mux[3], 0x00, RECEIVE_BYTE)
+        end
+        if not nt.NT_SUCCESS(ws) or now ~= value then
+          ksi.trace('the bus switch did not take channel 0x%x', value)
+          mux_put_back()
+          failed = ws
+          if nt.NT_SUCCESS(ws) then
+            failed = nt.STATUS_DEVICE_DATA_ERROR
+          end
+        end
+      end
+    end
+  end
+  if failed then
+    for i, e in ipairs(entries) do
+      output[i] = { failed, 0 }
+      if not e.allowed then
+        output[i][1] = nt.STATUS_ACCESS_DENIED
+      end
+    end
+  elseif acquired then
     local stopped
     local i = 1
     while i <= #entries do
@@ -2100,6 +2305,20 @@ function read(input)
         stopped, last = transfer(s, entries, i, fch_xfer, output)
       end
       i = last + 1
+    end
+
+    if mux then
+      local ms, now = fch_xfer(s, mux[3], 0x00, RECEIVE_BYTE)
+      if nt.NT_SUCCESS(ms) and now ~= value then
+        ksi.trace('another agent moved the bus switch to 0x%x', now)
+        moved = false
+        all(nt.STATUS_RETRY)
+      elseif moved and not mux_put_back() then
+        ksi.trace('the bus switch was not put back to 0x%x', found)
+        all(nt.STATUS_DEVICE_CONFIGURATION_ERROR)
+      elseif not nt.NT_SUCCESS(ms) then
+        all(ms)
+      end
     end
 
     local cs = confirm(s)
