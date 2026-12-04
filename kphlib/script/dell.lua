@@ -37,7 +37,7 @@ local GET_SIGNATURE2 = 0xffa3
 local SIGNATURE_EAX = 0x44494147 -- DIAG
 local SIGNATURE_EDX = 0x44454c4c -- DELL
 
-local FANS_MAX = 4
+local FANS_MAX = 8
 local TEMPS_MAX = 10
 local FAN_STATES_MAX = 3
 local FAN_MULTIPLIER = 30
@@ -253,7 +253,7 @@ local function begin(input, length)
   return m
 end
 
--- Returns the fan speed multiplier (4 bytes), each fan's type (4 bytes; FFh
+-- Returns the fan speed multiplier (4 bytes), each fan's type (8 bytes; FFh
 -- for none), each temperature sensor's type (10 bytes; FFh for none), 1 when
 -- the AC adapter's rating can be read (1 byte) and a zero byte.
 function identify(input)
