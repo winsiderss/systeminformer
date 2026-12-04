@@ -651,6 +651,9 @@ static VOID PhpHwVrmProbeAddresses(
             PhpHwVrmProbeTries = 0;
             family = PhpHwPmbusIdentifyWords((UCHAR)values[0].Value, words[1], words[2], words[3]);
 
+            if (family == PhpHwPmbusFamilyNone && PhpHwPmbusGeneric((UCHAR)values[0].Value, words[1] & 0xFF, words[2] & 0xFF))
+                family = PhpHwPmbusFamilyGeneric;
+
             if (family == PhpHwPmbusFamilyNone)
             {
                 PhpHwVrmUnidentified++;
@@ -730,6 +733,9 @@ static VOID PhpHwVrmProbeAddresses(
                     identity.DeviceId,
                     identity.DeviceIdLength
                     );
+
+                if (family == PhpHwPmbusFamilyNone && PhpHwPmbusGeneric(identity.Revision, identity.MfrIdLength, identity.ModelLength))
+                    family = PhpHwPmbusFamilyGeneric;
 
                 if (family == PhpHwPmbusFamilyNone || family == PhpHwPmbusFamilyMps)
                 {
