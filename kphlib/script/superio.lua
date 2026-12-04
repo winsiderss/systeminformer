@@ -159,6 +159,15 @@ local BUS_BOARDS = {
     last = 0xd42f,
     addresses = { 0x60, 0x61 },
   },
+  {
+    maker = 'MICRO-STAR',
+    products = { 'MEG Z790 GODLIKE MAX (MS-7D85)' },
+    kind = BUS_REQUEST,
+    family = FAMILY_NCT668X,
+    first = 0xd590,
+    last = 0xd59f,
+    addresses = { 0x60 },
+  },
 }
 -- A count of FFh raises the divisor a step, 1.5 s apart, and halves the limit.
 local DIVISOR_MAX = 7
