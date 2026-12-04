@@ -1959,74 +1959,6 @@ VOID PhTabNewDrawItemContent(
     }
 }
 
-VOID PhTabNewDrawPageDivider(
-    _In_ PPH_TABNEW_CONTEXT Context,
-    _In_ HDC Hdc,
-    _In_ PRECT ClientRect,
-    _In_opt_ PRECT SelectedRect
-    )
-{
-    HPEN oldPen;
-    LONG dividerPos = 0;
-    BOOLEAN vertical = (Context->Side == TNS_LEFT || Context->Side == TNS_RIGHT);
-
-    oldPen = SelectPen(Hdc, Context->OutlinePen);
-
-    switch (Context->Side)
-    {
-    case TNS_TOP:
-        dividerPos = (LONG)Context->StripThickness - 1;
-        break;
-    case TNS_BOTTOM:
-        dividerPos = (ClientRect->bottom - ClientRect->top) - (LONG)Context->StripThickness;
-        break;
-    case TNS_LEFT:
-        dividerPos = (LONG)Context->StripThickness - 1;
-        break;
-    case TNS_RIGHT:
-        dividerPos = (ClientRect->right - ClientRect->left) - (LONG)Context->StripThickness;
-        break;
-    }
-
-    if (vertical)
-    {
-        MoveToEx(Hdc, dividerPos, ClientRect->top, NULL);
-        LineTo(Hdc, dividerPos, ClientRect->bottom);
-    }
-    else
-    {
-        MoveToEx(Hdc, ClientRect->left, dividerPos, NULL);
-        LineTo(Hdc, ClientRect->right, dividerPos);
-    }
-
-    if (SelectedRect)
-    {
-        SelectPen(Hdc, Context->ActivePen);
-
-        switch (Context->Side)
-        {
-        case TNS_TOP:
-            MoveToEx(Hdc, SelectedRect->left + 1, SelectedRect->bottom - 1, NULL);
-            LineTo(Hdc, SelectedRect->right - 1, SelectedRect->bottom - 1);
-            break;
-        case TNS_BOTTOM:
-            MoveToEx(Hdc, SelectedRect->left + 1, SelectedRect->top, NULL);
-            LineTo(Hdc, SelectedRect->right - 1, SelectedRect->top);
-            break;
-        case TNS_LEFT:
-            MoveToEx(Hdc, SelectedRect->right - 1, SelectedRect->top + 1, NULL);
-            LineTo(Hdc, SelectedRect->right - 1, SelectedRect->bottom - 1);
-            break;
-        case TNS_RIGHT:
-            MoveToEx(Hdc, SelectedRect->left, SelectedRect->top + 1, NULL);
-            LineTo(Hdc, SelectedRect->left, SelectedRect->bottom - 1);
-            break;
-        }
-    }
-
-    SelectPen(Hdc, oldPen);
-}
-
 /**
  * Paints the control using the Windows 10 flat skin.
  *
@@ -2362,7 +2294,6 @@ VOID PhTabNewPaintUxTheme(
         if (hasSelectedRect)
         {
             FillRect(Hdc, &selectedRect, Context->ActiveBrush);
-            PhTabNewDrawPageDivider(Context, Hdc, ClientRect, &selectedRect);
 
             if (Context->SelectedIndex >= 0 && (ULONG)Context->SelectedIndex < Context->Items->Count)
             {
@@ -2370,10 +2301,6 @@ VOID PhTabNewPaintUxTheme(
 
                 PhTabNewDrawItemContent(Context, Hdc, item, &selectedRect, text);
             }
-        }
-        else
-        {
-            PhTabNewDrawPageDivider(Context, Hdc, ClientRect, NULL);
         }
 
         return;
