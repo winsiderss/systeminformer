@@ -220,6 +220,19 @@ static ULONG PhpHwMmioVddqIndex = ULONG_MAX; // the named VDDQ TX voltage
 static ULONG PhpHwMmioSaVoltageIndex = ULONG_MAX; // the named system agent voltage
 static ULONG PhpHwMmioSaVoltageShift = 0; // the voltage's first bit in SA_PERF_STATUS bits 63:32; 0 for none
 
+// Family 6 models whose SA_PERF_STATUS carries the system agent voltage in bits 55:40.
+static CONST UCHAR PhpHwMmioSaVoltageModels[] =
+{
+    0x66, 0x67, 0x6A, 0x6C, 0x7D, 0x7E, 0x8C, 0x8D, 0x8F, 0x95, 0x97, 0x9A, 0x9D, 0xA7, 0xA8, 0xAA, 0xAC, 0xAD, 0xAE,
+    0xB7, 0xBA, 0xBE, 0xBF, 0xCF, 0xD7,
+};
+
+// Family 6 models whose SA_PERF_STATUS carries the system agent voltage in bits 61:46.
+static CONST UCHAR PhpHwMmioSaVoltageHighModels[] =
+{
+    0xB5, 0xBC, 0xBD, 0xC5, 0xC6, 0xCA, 0xCC, 0xD5, 0xE5,
+};
+
 // Family 6 models whose MC_BIOS_DATA carries the VDDQ TX voltage, bits 26:17 in 5 mV.
 static CONST UCHAR PhpHwMmioVddqModels[] =
 {
@@ -1487,21 +1500,20 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     if (PhpHwMmioValue(PhpHwMmioGtPerfStatusLp, &value) && (value & 0xFF))
         PhpHwMmioGtVoltageIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_GT_VOLTAGE_ID, L"Graphics");
 
-    // The system agent voltage in 1/8192 V: SA_PERF_STATUS bits 55:40, or 61:46 on D7xxh.
-    switch (PhpHwMmioWindows[0].Device >> 8)
+    // The system agent voltage in 1/8192 V: SA_PERF_STATUS bits 55:40 or 61:46 by model.
+    if (PhpHwMmioIdentity.DisplayFamily == 0x06)
     {
-    case 0x46:
-    case 0x64:
-    case 0x7D:
-    case 0x9A:
-    case 0xA7:
-    case 0xB0:
-    case 0xFD:
-        PhpHwMmioSaVoltageShift = 8;
-        break;
-    case 0xD7:
-        PhpHwMmioSaVoltageShift = 14;
-        break;
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioSaVoltageModels); i++)
+        {
+            if (PhpHwMmioIdentity.DisplayModel == PhpHwMmioSaVoltageModels[i])
+                PhpHwMmioSaVoltageShift = 8;
+        }
+
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioSaVoltageHighModels); i++)
+        {
+            if (PhpHwMmioIdentity.DisplayModel == PhpHwMmioSaVoltageHighModels[i])
+                PhpHwMmioSaVoltageShift = 14;
+        }
     }
 
     if (PhpHwMmioSaVoltageShift && PhpHwMmioValue(PhpHwMmioSaPerfStatusHigh, &value) && ((value >> PhpHwMmioSaVoltageShift) & 0xFFFF))
