@@ -54,6 +54,7 @@ local COUNTS_3128 = 0x40
 local RECIPROCAL = 0x40
 local TEN_BIT = 0x80
 local TEN_BIT_317 = 0x81
+local STEP_6250 = 0x20
 
 local BOARD_MANUFACTURER = 'ASUSTeK COMPUTER INC.'
 local MSI_MANUFACTURER = 'Micro-Star International'
@@ -270,7 +271,8 @@ local FAMILIES = {
 
 -- Each board: the SMBIOS baseboard products, the family, the sensors it has,
 -- its set of RAILS and the bits it needs set, enable = { { bank, register,
--- mask }, ... }, if any.
+-- mask }, ... }, if any; an entry with undo is cleared again by finish and
+-- switches on the bank's registers first to last.
 local BOARDS = {
   {
     products = {
@@ -1397,6 +1399,11 @@ local function board()
           end
           row.rails = RAILS[b.rails]
           row.enable = b.enable
+          for _, e in ipairs(b.enable or {}) do
+            if e.undo then
+              row.latch = e
+            end
+          end
           for r = 0, #(row.rails or {}) - 1 do
             row.allow[#row.allow + 1] = { RAIL_BANK, RAIL_CURRENT, RAIL_POWER + 1, RAIL_PLACE, r }
             if r >= 1 then
@@ -2065,6 +2072,28 @@ function read(input)
       c.reading_items[#c.reading_items + 1] = i
       return nt.STATUS_SUCCESS
     end
+    -- Sets the latch bit before its readings; STATUS_RETRY for them when it
+    -- was clear.
+    local function latch_checked()
+      if c.latch == nil then
+        local e = row.latch
+        local status, value = ec_read(s, e[2])
+        if status ~= nt.STATUS_SUCCESS then
+          return status
+        end
+        c.latch = (value & e[3]) == e[3]
+        if not c.latch then
+          status = ec_write(s, e[2], value | e[3])
+          if status ~= nt.STATUS_SUCCESS then
+            return status
+          end
+        end
+      end
+      if not c.latch then
+        return nt.STATUS_RETRY
+      end
+      return nt.STATUS_SUCCESS
+    end
     local order = {}
     for i = 1, count do
       order[i] = i
@@ -2112,10 +2141,20 @@ function read(input)
         if status == nt.STATUS_SUCCESS and item.place == RAIL_PLACE then
           status = rail_selected(item.selector, i)
         end
+        local latched = row.latch
+          and item.place == 0
+          and item.bank == row.latch[1]
+          and item.reg >= row.latch.first
+          and item.reg <= row.latch.last
+        if status == nt.STATUS_SUCCESS and latched then
+          status = latch_checked()
+        end
+        -- Rails or a latch found off answer STATUS_RETRY and stop nothing.
+        local off = status == nt.STATUS_RETRY and (c.rails_off or (latched and c.latch == false))
         if status == nt.STATUS_SUCCESS then
           status, value = ec_read(s, item.reg)
         end
-        stopped = status ~= nt.STATUS_SUCCESS and not c.rails_off
+        stopped = status ~= nt.STATUS_SUCCESS and not off
       end
       output[i] = string.pack('<i4I4', status, value)
     end
@@ -2147,5 +2186,64 @@ function read(input)
       end
     end
     return nt.STATUS_SUCCESS, table.concat(output)
+  end)
+end
+
+-- Clears the row's latch bit again at the end of a session; input none.
+function finish(input)
+  if #input ~= 0 then
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  local row, failed = board()
+  if not row then
+    return failed
+  end
+  local e = row.latch
+  if not e then
+    return nt.STATUS_SUCCESS
+  end
+  if not ksi.hw.port_read then
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local s, missing = controller(0)
+  if not s then
+    return missing
+  end
+  local release <close> = setmetatable({}, {
+    __close = function()
+      if ksi.volatile then
+        s.device:release()
+      end
+    end,
+  })
+  return with_locks(s, function()
+    local c = {}
+    local bank <close> = setmetatable({}, {
+      __close = function()
+        if c.changed then
+          put_back(s, row.bank_register, RESTING_BANK)
+        end
+      end,
+    })
+    local status, value = ec_read(s, row.bank_register)
+    if status ~= nt.STATUS_SUCCESS then
+      return status
+    end
+    c.changed = value ~= RESTING_BANK
+    if value ~= e[1] then
+      c.changed = true
+      status = ec_write(s, row.bank_register, e[1])
+      if status ~= nt.STATUS_SUCCESS then
+        return status
+      end
+    end
+    status, value = ec_read(s, e[2])
+    if status ~= nt.STATUS_SUCCESS then
+      return status
+    end
+    if (value & e[3]) ~= 0 then
+      return ec_write(s, e[2], value & ~e[3])
+    end
+    return nt.STATUS_SUCCESS
   end)
 end
