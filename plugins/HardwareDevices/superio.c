@@ -88,6 +88,7 @@ typedef const MB_NCT610X_VARIANT* PCMB_NCT610X_VARIANT;
 #define MB_W836_SOURCE_SELECT 0x1
 #define MB_W836_UHG 0x2
 #define MB_W836_AUX_SHARED 0x4
+#define MB_W836_SYSTIN 0x8
 
 typedef struct _MB_W836_VARIANT
 {
@@ -531,8 +532,8 @@ static CONST MB_SMSC_VARIANT Sch5127 = { Sch5127Nominal, RTL_NUMBER_OF(Sch5127No
 static CONST MB_W836_VARIANT W83627ehf = { 10, 5, 4, 0 };
 static CONST MB_W836_VARIANT W83627dhg = { 9, 5, 4, 0 };
 static CONST MB_W836_VARIANT W83627uhg = { 9, 2, 2, MB_W836_UHG };
-static CONST MB_W836_VARIANT W83667hg = { 9, 5, 3, MB_W836_AUX_SHARED };
-static CONST MB_W836_VARIANT W83667hgb = { 9, 5, 3, MB_W836_SOURCE_SELECT | MB_W836_AUX_SHARED };
+static CONST MB_W836_VARIANT W83667hg = { 9, 5, 3, MB_W836_AUX_SHARED | MB_W836_SYSTIN };
+static CONST MB_W836_VARIANT W83667hgb = { 9, 5, 3, MB_W836_SOURCE_SELECT | MB_W836_AUX_SHARED | MB_W836_SYSTIN };
 
 static CONST USHORT W836FixedRegisters[] = { 0x27, 0x150, 0x250, 0x7e };
 static CONST USHORT W836FanRegisters[] = { 0x28, 0x29, 0x2a, 0x3f, 0x553 };
@@ -601,7 +602,12 @@ static CONST PCWSTR F71805fInputLabels[] =
 #define W836_REG_DIODE 0x59
 #define W836_REG_TEMP4_SOURCE 0x7d
 #define W836_REG_TEMP3_CONFIG 0x252
+#define W836_REG_SYSTIN(n) (0x62b + (n))
+#define W836_REG_SYSTIN_HALF 0x62e // bit n: SYSTIN n + 1 is a half degree up
+#define W836_SYSTIN_FIRST 4
 #define W836_AUX_INPUT 6
+
+static CONST PCWSTR W836SystinLabels[] = { L"SYSTIN1", L"SYSTIN2", L"SYSTIN3" };
 
 #define NCT668X_MONITORS 32
 #define NCT668X_FANS 16
@@ -5140,6 +5146,13 @@ static VOID SuperIoAddW836Registers(
         SuperIoAddRegister(List, W836FixedRegisters[3]);
     }
 
+    if (Variant->Flags & MB_W836_SYSTIN)
+    {
+        for (USHORT i = 0; i < RTL_NUMBER_OF(W836SystinLabels); i++)
+            SuperIoAddRegister(List, W836_REG_SYSTIN(i));
+        SuperIoAddRegister(List, W836_REG_SYSTIN_HALF);
+    }
+
     SuperIoAddRegister(List, W836_REG_FANDIV1);
     SuperIoAddRegister(List, W836_REG_FANDIV2);
     SuperIoAddRegister(List, W836_REG_SMI_OVT);
@@ -6267,6 +6280,7 @@ static VOID SuperIoDecodeW836(
     UCHAR fanDiv2;
     UCHAR smiOvt;
     UCHAR diode;
+    UCHAR halves;
     UCHAR value8;
     USHORT value16;
 
@@ -6379,6 +6393,28 @@ static VOID SuperIoDecodeW836(
         }
 
         SuperIoAddTemperature(Context, i, i, temperature, W836TemperatureLabels[sources[i]], 0);
+    }
+
+    // 00h, 7Ch-80h, A0h and C0h-FFh are no reading.
+    if ((variant->Flags & MB_W836_SYSTIN) && SuperIoRead8(registers, W836_REG_SYSTIN_HALF, &halves))
+    {
+        for (USHORT i = 0; i < RTL_NUMBER_OF(W836SystinLabels); i++)
+        {
+            ULONG id = W836_SYSTIN_FIRST + i;
+            FLOAT temperature;
+
+            if (!SuperIoRead8(registers, W836_REG_SYSTIN(i), &value8))
+                continue;
+            if (value8 == 0 || (value8 >= 0x7c && value8 <= 0x80) || value8 == 0xa0 || value8 >= 0xc0)
+                continue;
+
+            temperature = (SCHAR)value8;
+
+            if (halves & (1u << i))
+                temperature += 0.5f;
+
+            SuperIoAddTemperature(Context, id, id, temperature, W836SystinLabels[i], 0);
+        }
     }
 
     // Divisor exponents as firmware left them: two low bits and a high bit per fan.
