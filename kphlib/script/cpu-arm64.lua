@@ -315,7 +315,7 @@ function identify(input)
     return failure
   end
 
-  return nt.STATUS_SUCCESS, string.pack('<c12I4I4I4I4I4', '', 0, 0, 0, value & 0xffffffff, 0)
+  return nt.STATUS_SUCCESS, string.pack('<c12I4I4I4I4I4I4', '', 0, 0, 0, value & 0xffffffff, 0, 0)
 end
 
 local function within(ranges, value)
