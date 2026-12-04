@@ -18,7 +18,7 @@ local nt = require('nt')
 local DRIVERS = { '\\Driver\\USBHUB3', '\\Driver\\usbhub' }
 local DONGLES = { [0x1b1c1c00] = true }
 local DEVICES_MAX = 4
-local VALUES_MAX = 24
+local VALUES_MAX = 32
 local NAME_MAX = 512
 local MILLISECONDS = 1000
 local READS_MAX = 4
