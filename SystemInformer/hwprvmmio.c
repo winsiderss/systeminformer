@@ -83,7 +83,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioMaximum
 } PHP_HW_MMIO_REG;
 
-C_ASSERT(PhpHwMmioMaximum <= 32);
+C_ASSERT(PhpHwMmioMaximum <= 64);
 
 typedef struct _PHP_HW_MMIO_REG_INFO
 {
@@ -169,8 +169,8 @@ typedef struct _PHP_HW_MMIO_WINDOW
     BOOLEAN Disabled; // the whole window
     UCHAR Strikes; // failed calls in a row
     PH_HW_BACKOFF Retry;
-    ULONG Valid; // 1 << PHP_HW_MMIO_REG answered this pass
-    ULONG LastValid;
+    ULONG64 Valid; // 1 << PHP_HW_MMIO_REG answered this pass
+    ULONG64 LastValid;
     ULONG64 Value[PhpHwMmioMaximum];
     ULONG64 LastValue[PhpHwMmioMaximum];
     PHP_HW_MMIO_REGISTER Registers[PhpHwMmioMaximum];
@@ -347,7 +347,7 @@ static NTSTATUS PhpHwMmioReadWindow(
             continue;
 
         Window->Value[regs[i]] = values[i].Value;
-        Window->Valid |= 1UL << regs[i];
+        Window->Valid |= 1ULL << regs[i];
     }
 
     if (Window->Valid)
@@ -367,7 +367,7 @@ static BOOLEAN PhpHwMmioValue(
 {
     for (ULONG i = 0; i < PhpHwMmioWindowCount; i++)
     {
-        if (PhpHwMmioWindows[i].Valid & (1UL << Reg))
+        if (PhpHwMmioWindows[i].Valid & (1ULL << Reg))
         {
             *Value = (ULONG)PhpHwMmioWindows[i].Value[Reg];
             return TRUE;
@@ -476,7 +476,7 @@ static BOOLEAN PhpHwMmioDecodeRaplLimited(
         FLOAT seconds;
         FLOAT percent;
 
-        if (!(window->Valid & window->LastValid & (1UL << PhpHwMmioRaplPerfStatus)))
+        if (!(window->Valid & window->LastValid & (1ULL << PhpHwMmioRaplPerfStatus)))
             continue;
         if (!PhpHwMmioLastSampleTime || PhpHwMmioSampleTime <= PhpHwMmioLastSampleTime)
             return FALSE;
@@ -604,7 +604,7 @@ static BOOLEAN PhpHwMmioDecodeBandwidth(
             FLOAT ceiling;
             ULONG64 delta;
 
-            if (!PhpHwMmioRegInfo[reg].Imc || !(window->Valid & window->LastValid & (1UL << reg)))
+            if (!PhpHwMmioRegInfo[reg].Imc || !(window->Valid & window->LastValid & (1ULL << reg)))
                 continue;
 
             delta = window->Value[reg] - window->LastValue[reg];
@@ -1310,7 +1310,7 @@ NTSTATUS NTAPI PhpHwMmioProbe(
             {
                 for (ULONG j = 0; j < PhpHwMmioWindowCount; j++)
                 {
-                    if (PhpHwMmioWindows[j].Valid & (1UL << reg))
+                    if (PhpHwMmioWindows[j].Valid & (1ULL << reg))
                         entry->Registers[reg].Disabled = TRUE;
                 }
             }
