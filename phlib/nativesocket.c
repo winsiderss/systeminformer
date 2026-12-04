@@ -1909,7 +1909,7 @@ NTSTATUS PhAfdCancelOperation(
  * \param[in] AddressFamily The address family. Only AF_INET is supported.
  * \param[in] SocketType The socket type, SOCK_STREAM or SOCK_DGRAM.
  * \param[in] Protocol The protocol.
- * \param[in] EndpointFlags AFD endpoint flags.
+ * \param[in] Flags AFD endpoint flags (AFD_ENDPOINT_FLAGS).
  * \return Successful or errant status.
  */
 NTSTATUS PhAfdCreateSocket(
