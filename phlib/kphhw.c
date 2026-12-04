@@ -1312,7 +1312,8 @@ static VOID KphpHwReleaseSmbus(
  * \param Locator The location: (segment << 16) | (bus << 8) | (device << 3) |
  * function.
  * \param Host Receives the host's vendor, device and revision, its kind (1 for
- * the AMD FCH, 2 for the Intel host) and its SMBus base.
+ * the AMD FCH, 2 for the Intel host), its SMBus base and the number of groups
+ * of eight module sockets behind a bus switch on port 0 (0 without one).
  * \return Successful or errant status; STATUS_RETRY when another tool holds
  * the bus.
  */
@@ -1371,7 +1372,10 @@ NTSTATUS KphHwSmbusIdentify(
  *
  * \param Locator The location: (segment << 16) | (bus << 8) | (device << 3) |
  * function.
- * \param Port The host's port.
+ * \param Port The host's port in bits 7:0 and, from KPH_HW_SMBUS_PORT_GROUP, a
+ * group (1 to the host's Groups) in bits 15:8: the bus switch is set to that
+ * group's sockets for the reads, which are then limited to module addresses,
+ * and put back. Group 0 reads the bus as it stands.
  * \param Items The reads: address, command, protocol (KPH_HW_SMBUS_BYTE, WORD,
  * PAGED_WORD, PAGED_BYTE or HUB_PAGE) and the page of a paged read, else 0.
  * HUB_PAGE, at 50h-57h with command 0Bh, reads a DDR5 hub's MR11 and writes a
