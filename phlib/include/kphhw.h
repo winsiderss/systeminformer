@@ -51,6 +51,19 @@ typedef struct _KPH_HW_SUPERIO_CHIP
 } KPH_HW_SUPERIO_CHIP, *PKPH_HW_SUPERIO_CHIP;
 typedef const KPH_HW_SUPERIO_CHIP* PCKPH_HW_SUPERIO_CHIP;
 
+#define KPH_HW_SUPERIO_BUS_MASTER 1
+#define KPH_HW_SUPERIO_BUS_REQUEST 2
+#define KPH_HW_SUPERIO_BUS_ADDRESSES 4
+
+typedef struct _KPH_HW_SUPERIO_BUS
+{
+    ULONG Kind;
+    ULONG Chip;
+    ULONG Base;
+    ULONG Count;
+    UCHAR Addresses[KPH_HW_SUPERIO_BUS_ADDRESSES];
+} KPH_HW_SUPERIO_BUS, *PKPH_HW_SUPERIO_BUS;
+
 typedef struct _KPH_HW_VALUE32
 {
     NTSTATUS Status;
@@ -460,6 +473,7 @@ C_ASSERT(sizeof(KPH_HW_CPU_IDENTITY) == 36);
 C_ASSERT(sizeof(KPH_HW_CPU_ITEM) == 8);
 C_ASSERT(sizeof(KPH_HW_VALUE64) == 16);
 C_ASSERT(sizeof(KPH_HW_SUPERIO_CHIP) == 12);
+C_ASSERT(sizeof(KPH_HW_SUPERIO_BUS) == 20);
 C_ASSERT(sizeof(KPH_HW_VALUE32) == 8);
 C_ASSERT(sizeof(KPH_HW_SMN_IDENTITY) == 16);
 C_ASSERT(sizeof(KPH_HW_SMU_IDENTITY) == 16);
@@ -539,6 +553,24 @@ NTAPI
 KphHwSuperIoRead(
     _In_ ULONG Slot,
     _In_reads_(Count) PCULONG Registers,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_VALUE32 Values
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwSuperIoBusIdentify(
+    _In_ ULONG Slot,
+    _Out_ PKPH_HW_SUPERIO_BUS Bus
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwSuperIoBusRead(
+    _In_ ULONG Slot,
+    _In_reads_(Count) PCKPH_HW_SMBUS_ITEM Items,
     _In_ ULONG Count,
     _Out_writes_(Count) PKPH_HW_VALUE32 Values
     );
