@@ -630,6 +630,12 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
             value = (FLOAT)raw * 0.003128f;
             capabilities |= PH_HW_CAP_ACPI_TEMP;
         }
+        else if (sensor->Kind == KphHwEcVoltage && (sensor->Form & KPH_HW_EC_STEP_6250))
+        {
+            valid = valid && raw != 0x8000;
+            value = (FLOAT)raw * 0.00625f;
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
+        }
         else if (sensor->Kind == KphHwEcVoltage && (sensor->Form & KPH_HW_EC_TEN_BIT))
         {
             if (sensor->Form & KPH_HW_EC_TEN_BIT_317)
@@ -771,13 +777,17 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
 }
 
 /**
- * Ends the session: the board EC is listed again at the next.
+ * Ends the session: the board EC is finished when it was listed, and listed
+ * again at the next.
  */
 _Function_class_(PHP_HW_FAMILY_END)
 VOID NTAPI PhpHwBoardEcEnd(
     VOID
     )
 {
+    if (PhpHwBoardEcListed)
+        KphHwEcFinish();
+
     PhpHwBoardEcListStatus = STATUS_NOT_SUPPORTED;
     PhpHwBoardEcStatus = STATUS_NOT_SUPPORTED;
     PhpHwBoardEcCount = 0;

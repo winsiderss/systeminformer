@@ -2052,6 +2052,39 @@ NTSTATUS KphHwEcSensors(
 }
 
 /**
+ * Clears what the board's embedded controller was set to while its sensors
+ * were listed; the end of a sensor session.
+ *
+ * \return Successful or errant status; STATUS_NOT_FOUND on a board the script
+ * has no row for; STATUS_RETRY when another tool holds the bus.
+ */
+NTSTATUS KphHwEcFinish(
+    VOID
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("finish");
+    NTSTATUS status;
+    ULONG returnLength;
+
+    if (!NT_SUCCESS(status = KphpHwAcquireEc()))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwEcScript,
+        &routine,
+        NULL,
+        0,
+        NULL,
+        0,
+        &returnLength
+        );
+
+    KphpHwReleaseEc();
+
+    return status;
+}
+
+/**
  * Lists the fans and temperature sensors of an Alienware or Dell G machine
  * through its firmware's WMI method.
  *
