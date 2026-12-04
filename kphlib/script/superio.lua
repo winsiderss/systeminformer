@@ -68,6 +68,39 @@ local MASTER_SPIN = 25
 local MASTER_SPINS_MAX = 80
 local MASTER_DRAIN_MAX = 32
 local STALE_MIN = 10000000
+local REQUEST_CONTROL = 0x0460
+local REQUEST_OPERATION = 0x0463
+local REQUEST_ADDRESS = 0x0465
+local REQUEST_COMMAND = 0x0466
+local REQUEST_DATA_OUT = 0x0470
+local REQUEST_DATA = 0x04b0
+local REQUEST_RESULT = 0x0402
+local REQUEST_PREPARE = 0x88
+local REQUEST_START = 0xc0
+local REQUEST_PREPARING = 0x08
+local REQUEST_RUNNING = 0x40
+local REQUEST_READ_BYTE = 0x82
+local REQUEST_READ_WORD = 0x83
+local REQUEST_READ_BLOCK = 0x84
+local REQUEST_WRITE_BYTE = 0x02
+local REQUEST_PREPARE_MAX = 10
+local REQUEST_WAIT_MAX = 35
+local REQUEST_SPIN = 100
+local REQUEST_SPINS_MAX = 20
+local REQUEST_BLOCK_MAX = 32
+-- The only paged registers written, with the values each may take (true: any).
+local REQUEST_WRITES = {
+  [REQUEST_CONTROL] = { [REQUEST_PREPARE] = true, [REQUEST_START] = true },
+  [REQUEST_OPERATION] = {
+    [REQUEST_READ_BYTE] = true,
+    [REQUEST_READ_WORD] = true,
+    [REQUEST_READ_BLOCK] = true,
+    [REQUEST_WRITE_BYTE] = true,
+  },
+  [REQUEST_ADDRESS] = true,
+  [REQUEST_COMMAND] = true,
+  [REQUEST_DATA_OUT] = true,
+}
 local BUS_MASTER = 1
 local BUS_REQUEST = 2
 local BUS_PAGE = 0x00
@@ -98,6 +131,13 @@ local BUS_READS = {
 local BUS_WORD_DEVICES = {
   { false, 0x5202, 0x6c02, false },
   { 0x33, false, false, { 0x8101, 0x8102 } },
+}
+-- Regulators by IC_DEVICE_ID block, with the revision when it must match.
+local BUS_DEVICES = {
+  { 0x33, '\x81' },
+  { 0x33, 'TIShP' },
+  { false, 'TI\x53\x67\x60' },
+  { false, 'TI\x53\x6c\x70' },
 }
 -- Boards with a chip bus: board list, kind, chip family and IDs, addresses.
 local BUS_BOARDS = {
@@ -1902,11 +1942,11 @@ local function release_page(s)
   end
 end
 
--- Reads a register of a paged monitor: waits for the page register to be
--- free within what is left of the call's waits (a page still held then is
--- freed, once a call), claims the page, selects the index, reads the data and
--- releases the page.
-local function rp(s, reg)
+-- Reads a register of a paged monitor, or with data writes it: waits for the
+-- page register to be free within what is left of the call's waits (a page
+-- still held then is freed, once a call), claims the page, selects the index,
+-- reads or writes the data and releases the page.
+local function paged_access(s, reg, data)
   local page = reg >> 8
   local start = ksi.time()
   while ksi.hw.port_read(s.base + 4, 1) ~= PAGE_FREE do
@@ -1933,7 +1973,12 @@ local function rp(s, reg)
   end
   ksi.hw.port_write(s.base + 5, 1, reg & 0xff)
   local selected = ksi.hw.port_read(s.base + 5, 1) == (reg & 0xff)
-  local value = selected and ksi.hw.port_read(s.base + 6, 1) or 0
+  local value = 0
+  if selected and data then
+    ksi.hw.port_write(s.base + 6, 1, data)
+  elseif selected then
+    value = ksi.hw.port_read(s.base + 6, 1)
+  end
   if ksi.hw.port_read(s.base + 4, 1) ~= page then
     ksi.trace('page 0x%02x was taken under register 0x%04x', page, reg)
     s.claimed = nil
@@ -1946,6 +1991,20 @@ local function rp(s, reg)
     return nt.STATUS_RETRY, 0
   end
   return nt.STATUS_SUCCESS, value
+end
+
+local function rp(s, reg)
+  return paged_access(s, reg)
+end
+
+-- Writes a request register of a paged monitor: a status.
+local function wp(s, reg, value)
+  local values = REQUEST_WRITES[reg]
+  if not values or (values ~= true and not values[value]) then
+    ksi.trace('0x%02x to register 0x%04x is not permitted', value, reg)
+    return nt.STATUS_ACCESS_DENIED
+  end
+  return (paged_access(s, reg, value))
 end
 
 local function customer(s)
@@ -3152,6 +3211,143 @@ local function master_xfer(s, address, command, protocol, data)
   return nt.STATUS_SUCCESS, value, false
 end
 
+-- A byte, word or block read, or with data a byte write, through the request
+-- registers: status, value (a block's count), stop and a block's bytes.
+local function request_xfer(s, address, command, protocol, data)
+  local status, ctl = rp(s, REQUEST_CONTROL)
+  if not nt.NT_SUCCESS(status) then
+    return status, 0, true
+  end
+  if ctl & REQUEST_RUNNING == 0 then
+    if s.record then
+      s.record.running = nil
+    end
+  else
+    local refused = master_running(s)
+    if refused then
+      return refused, 0, true
+    end
+  end
+  status = wp(s, REQUEST_CONTROL, REQUEST_PREPARE)
+  if not nt.NT_SUCCESS(status) then
+    return status, 0, true
+  end
+  status, ctl = rp(s, REQUEST_CONTROL)
+  local sleeps = 0
+  while nt.NT_SUCCESS(status) and ctl & REQUEST_PREPARING ~= 0 and sleeps < REQUEST_PREPARE_MAX do
+    ksi.sleep(1)
+    sleeps = sleeps + 1
+    status, ctl = rp(s, REQUEST_CONTROL)
+  end
+  if not nt.NT_SUCCESS(status) then
+    return status, 0, true
+  end
+  if ctl & REQUEST_PREPARING ~= 0 and not s.unprepared then
+    s.unprepared = true
+    ksi.trace('the request interface stays preparing')
+  end
+  local operation = REQUEST_READ_BYTE
+  if data then
+    operation = REQUEST_WRITE_BYTE
+  elseif protocol == 1 then
+    operation = REQUEST_READ_WORD
+  elseif protocol == 2 then
+    operation = REQUEST_READ_BLOCK
+  end
+  local writes = {
+    { REQUEST_OPERATION, operation },
+    { REQUEST_ADDRESS, address << 1 },
+    { REQUEST_COMMAND, command },
+  }
+  if data then
+    writes[4] = { REQUEST_DATA_OUT, data }
+  end
+  for _, w in ipairs(writes) do
+    status = wp(s, w[1], w[2])
+    if not nt.NT_SUCCESS(status) then
+      return status, 0, true
+    end
+  end
+  s.started = true
+  status = wp(s, REQUEST_CONTROL, REQUEST_START)
+  if not nt.NT_SUCCESS(status) then
+    return status, 0, true
+  end
+  local limit = ksi.time() + REQUEST_WAIT_MAX * 10000
+  local looks = 0
+  while true do
+    status, ctl = rp(s, REQUEST_CONTROL)
+    if not nt.NT_SUCCESS(status) then
+      return status, 0, true
+    end
+    if ctl & REQUEST_RUNNING == 0 then
+      break
+    end
+    if ksi.time() >= limit then
+      ksi.trace('request to 0x%x timed out', address)
+      return nt.STATUS_IO_TIMEOUT, 0, true
+    end
+    if looks < REQUEST_SPINS_MAX then
+      ksi.stall(REQUEST_SPIN)
+    else
+      ksi.sleep(1)
+    end
+    looks = looks + 1
+  end
+  local result = REQUEST_RESULT
+  if s.chip >> 8 == 0xd5 then
+    result = REQUEST_RESULT + 1
+  end
+  local code
+  status, code = rp(s, result)
+  if not nt.NT_SUCCESS(status) then
+    return status, 0, true
+  end
+  local value, block = 0, nil
+  if code ~= 0 then
+    ksi.trace('request to 0x%x ended with 0x%02x', address, code)
+    status = nt.STATUS_DEVICE_DATA_ERROR
+  elseif not data then
+    status, value = rp(s, REQUEST_DATA)
+    if nt.NT_SUCCESS(status) and protocol == 1 then
+      local high
+      status, high = rp(s, REQUEST_DATA + 1)
+      value = value | (high << 8)
+    elseif nt.NT_SUCCESS(status) and protocol == 2 then
+      if value == 0 or value > REQUEST_BLOCK_MAX then
+        ksi.trace('0x%x answered a block of %d bytes', address, value)
+        status, value = nt.STATUS_DEVICE_DATA_ERROR, 0
+      else
+        local bytes = {}
+        for i = 1, value do
+          local byte
+          status, byte = rp(s, REQUEST_DATA + i)
+          if not nt.NT_SUCCESS(status) then
+            break
+          end
+          bytes[i] = string.char(byte)
+        end
+        block = table.concat(bytes)
+      end
+    end
+    if not nt.NT_SUCCESS(status) and status ~= nt.STATUS_DEVICE_DATA_ERROR then
+      return status, 0, true
+    end
+  end
+  local astatus, after = rp(s, REQUEST_CONTROL)
+  if not nt.NT_SUCCESS(astatus) then
+    return astatus, 0, true
+  end
+  if after & REQUEST_RUNNING ~= 0 then
+    ksi.trace('another request began on the request interface')
+    return nt.STATUS_RETRY, 0, true
+  end
+  if not nt.NT_SUCCESS(status) then
+    return status, 0, false
+  end
+  return status, value, false, block
+end
+
 -- True for a listed regulator; nil, a status and stop on contention.
 local function bus_identified(s, a, xfer)
   local held = s.devices[a]
@@ -3162,31 +3358,56 @@ local function bus_identified(s, a, xfer)
   if not nt.NT_SUCCESS(rs) then
     return nil, rs, abort
   end
-  -- A word not read is 0; contention leaves the device unknown.
-  local words = {}
-  for i, command in ipairs({ 0x99, 0x9a, 0xad }) do
-    local ws, word, wabort = xfer(s, a, command, 1)
-    if ws == nt.STATUS_RETRY or wabort then
-      return nil, ws, wabort
-    end
-    words[i] = 0
-    if nt.NT_SUCCESS(ws) then
-      words[i] = word
-    end
-  end
   local known = false
-  for _, d in ipairs(BUS_WORD_DEVICES) do
-    local device = not d[4]
-    for _, word in ipairs(d[4] or {}) do
-      device = device or word == words[3]
+  if xfer == request_xfer then
+    -- A block not read is empty; contention leaves the device unknown.
+    local blocks = {}
+    for i, command in ipairs({ 0x99, 0x9a, 0xad }) do
+      local bs, _, babort, block = xfer(s, a, command, 2)
+      if bs == nt.STATUS_RETRY or babort then
+        return nil, bs, babort
+      end
+      blocks[i] = ''
+      if nt.NT_SUCCESS(bs) then
+        blocks[i] = block
+      end
     end
-    if
-      (not d[1] or d[1] == revision)
-      and (not d[2] or d[2] == words[1])
-      and (not d[3] or d[3] == words[2])
-      and device
-    then
-      known = true
+    local device = blocks[3]
+    if string.byte(device, #device) == 0 then
+      device = string.sub(device, 1, #device - 1)
+    end
+    known = blocks[1] == 'RI' and blocks[2] == '\x6c\x00'
+    for _, d in ipairs(BUS_DEVICES) do
+      if (not d[1] or d[1] == revision) and device == d[2] then
+        known = true
+      end
+    end
+  else
+    -- A word not read is 0; contention leaves the device unknown.
+    local words = {}
+    for i, command in ipairs({ 0x99, 0x9a, 0xad }) do
+      local ws, word, wabort = xfer(s, a, command, 1)
+      if ws == nt.STATUS_RETRY or wabort then
+        return nil, ws, wabort
+      end
+      words[i] = 0
+      if nt.NT_SUCCESS(ws) then
+        words[i] = word
+      end
+    end
+    for _, d in ipairs(BUS_WORD_DEVICES) do
+      local device = not d[4]
+      for _, word in ipairs(d[4] or {}) do
+        device = device or word == words[3]
+      end
+      if
+        (not d[1] or d[1] == revision)
+        and (not d[2] or d[2] == words[1])
+        and (not d[3] or d[3] == words[2])
+        and device
+      then
+        known = true
+      end
     end
   end
   if known then
@@ -3235,7 +3456,11 @@ local function bus_paged(s, entries, first, last, xfer, output)
       if st ~= nt.STATUS_RETRY then
         break
       end
-      ksi.stall(100)
+      if xfer == request_xfer then
+        ksi.sleep(1)
+      else
+        ksi.stall(100)
+      end
     end
     return st, v
   end
@@ -3419,7 +3644,8 @@ function bus_identify(input)
   return nt.STATUS_SUCCESS, table.concat(output)
 end
 
--- Reads bytes and words of the devices on the board's chip bus at a slot.
+-- Reads bytes, words and blocks of the devices on the board's chip bus at a
+-- slot.
 function bus_read(input)
   if not ksi.hw.port_read then
     ksi.trace('no port functions')
@@ -3501,6 +3727,9 @@ function bus_read(input)
     end
   end
   local xfer = master_xfer
+  if row.kind == BUS_REQUEST then
+    xfer = request_xfer
+  end
   local output = {}
   local stopped = false
   local i = 1
@@ -3521,15 +3750,23 @@ function bus_read(input)
       end
       stopped = bus_paged(s, entries, i, last, xfer, output)
     else
-      local es, value, abort = xfer(s, e[1], e[2], e[3])
+      local es, value, abort, block = xfer(s, e[1], e[2], e[3])
+      if block then
+        e.block = block
+        value = #block
+      end
       output[i] = { es, value }
       stopped = abort
     end
     i = last + 1
   end
   local records = {}
+  local blocks = {}
   for n, o in ipairs(output) do
     records[n] = string.pack('<i4I4', o[1], o[2])
+    if nt.NT_SUCCESS(o[1]) and entries[n].block then
+      blocks[#blocks + 1] = entries[n].block
+    end
   end
-  return nt.STATUS_SUCCESS, table.concat(records)
+  return nt.STATUS_SUCCESS, table.concat(records) .. table.concat(blocks)
 end
