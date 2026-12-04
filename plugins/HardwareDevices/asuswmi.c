@@ -14,12 +14,13 @@
 //
 // An ASUS board's hardware monitor through its firmware's WMI method (the asuswmi script) as a hardware sensor source:
 // the sensors the firmware lists, identified once and read every AW_INTERVAL_MS while the driver is connected, each
-// read running the board's AML. Water flow sensors are left out (no sensor type for their unit). A board the script
-// does not list ends the source for the session; no monitoring device, or AW_STRIKE_LIMIT failures in a row other than
-// contention or missing hardware data, back it off, and it is identified again when the delay has passed.
+// read running the board's AML. A board the script does not list ends the source for the session; no monitoring
+// device, or AW_STRIKE_LIMIT failures in a row other than contention or missing hardware data, back it off, and it is
+// identified again when the delay has passed.
 //
 
 #define AW_INTERVAL_MS 3000
+#define AW_FLOW_SCALE 1.44 // litres per hour a count
 #define AW_STRIKE_LIMIT 3
 #define AW_NOINTERFACE_POLLS 10 // polls between tries while there is no hardware data yet
 
@@ -212,6 +213,10 @@ static VOID NTAPI AsusWmiSourceCallback(
                 break;
             case KPH_HW_ASUSWMI_CURRENT:
                 report.Type = PhHwSensorTypeCurrent;
+                break;
+            case KPH_HW_ASUSWMI_WATER_FLOW:
+                report.Type = PhHwSensorTypeFlow;
+                value *= AW_FLOW_SCALE;
                 break;
             default:
                 continue;
