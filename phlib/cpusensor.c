@@ -978,6 +978,25 @@ FLOAT NTAPI PhIntelVidToVolts(
 }
 
 /**
+ * Determines whether the PCU mailbox's PCH energy counter counts in 64ths of
+ * the energy unit.
+ *
+ * \param Identity The CPU identity.
+ * \return TRUE on family 6 models CCh, E5h and D5h and on family 12h.
+ */
+BOOLEAN NTAPI PhIntelPchEnergyDivided(
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    static const UCHAR models[] = { 0xCC, 0xE5, 0xD5 };
+
+    if (!PhCpuIdentityIsIntel(Identity))
+        return FALSE;
+
+    return PhpCpuIdentityIsModel(Identity, 0x06, models, RTL_NUMBER_OF(models)) || Identity->DisplayFamily == 0x12;
+}
+
+/**
  * Converts SMN THM_TCON_CUR_TMP to Tctl in degrees Celsius.
  *
  * \param ThmTconCurTmp The register value.

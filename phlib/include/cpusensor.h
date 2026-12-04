@@ -464,6 +464,13 @@ PhIntelVidToVolts(
     _In_ ULONG64 VidStep
     );
 
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhIntelPchEnergyDivided(
+    _In_ PCPH_CPU_IDENTITY Identity
+    );
+
 _Success_(return)
 PHLIBAPI
 BOOLEAN
