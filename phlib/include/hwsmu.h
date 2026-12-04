@@ -154,6 +154,8 @@ typedef enum _PH_HW_SMU_ID
     PhHwSmuIdDramBandwidth,
     PhHwSmuIdDramBandwidthMax,
     PhHwSmuIdDramBandwidthUsed,
+    PhHwSmuIdProchot,
+    PhHwSmuIdFitLimit,
     PhHwSmuIdCoreRailVrm = 0x60,
     PhHwSmuIdSocRailVrm,
     PhHwSmuIdMiscRailVrm,
