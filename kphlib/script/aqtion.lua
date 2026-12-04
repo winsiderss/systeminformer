@@ -70,6 +70,14 @@ local MIF_BUSY = 0x100
 local POLLS = 100
 local ANSWER_STALL = 100
 local MIF_STALL = 10
+local SENSOR_PAGE = 0x3000
+local SENSOR_CONTROL = 0x100
+local SENSOR_DATA = 0x120
+local SENSOR_POWER_DOWN = 0x1
+local SENSOR_RESET = 0x4
+local SENSOR_READY = 0xc0000000
+local SENSOR_VALUE = 0xfff
+local SENSOR_WAIT_MAX = 50
 
 local kept = {}
 
@@ -107,10 +115,10 @@ local function address_bits()
 end
 
 local function release(s)
-  if s.map then
-    s.map:release()
-    s.map = nil
+  for _, m in pairs(s.maps) do
+    m:release()
   end
+  s.maps = {}
   s.device:release()
 end
 
@@ -150,7 +158,8 @@ local function session(locator)
     device:release()
     return nil, nt.STATUS_DEVICE_CONFIGURATION_ERROR
   end
-  local s = { device = device, key = header_key(header), kept = false, generation = DEVICES[id] }
+  local s =
+    { device = device, key = header_key(header), kept = false, generation = DEVICES[id], maps = {} }
   if not ksi.volatile and not nt.is_device_removable(device) then
     s.kept = true
     kept[locator] = s
@@ -241,15 +250,17 @@ local function bar(s)
   return base
 end
 
--- The page at Offset, mapped once per base after checking it lies in a memory
--- resource of the function.
+-- The page at Offset, mapped once per base and offset after checking it lies in
+-- a memory resource of the function.
 local function page(s, base, offset, writable)
-  if s.map and s.base == base then
-    return s.map
+  if s.base ~= base then
+    for _, m in pairs(s.maps) do
+      m:release()
+    end
+    s.maps, s.base = {}, base
   end
-  if s.map then
-    s.map:release()
-    s.map = nil
+  if s.maps[offset] then
+    return s.maps[offset]
   end
   local resources, failed = nt.resources(s.device)
   if not resources then
@@ -278,7 +289,7 @@ local function page(s, base, offset, writable)
     ksi.trace('page 0x%x not mapped: 0x%x', base + offset, mapFailed)
     return nil, mapFailed
   end
-  s.map, s.base = m, base
+  s.maps[offset] = m
   return m
 end
 
@@ -405,6 +416,61 @@ local function mailbox_temperature(m)
   return raw * 1000 // 256
 end
 
+-- The first generation's MAC temperature in millidegrees C, or nil and a
+-- status. A sensor found powered down is powered up for the read and down
+-- again.
+local function sensor_temperature(m)
+  local lock <close>, refused = ksi.lock('pci')
+  if not lock then
+    return nil, refused
+  end
+  local control = ksi.hw.map_read(m, SENSOR_CONTROL, 4)
+  if control == 0xffffffff then
+    return nil, nt.STATUS_DEVICE_NOT_READY
+  end
+  local powered = false
+  local restore <close> = setmetatable({}, {
+    __close = function()
+      if powered then
+        local now = ksi.hw.map_read(m, SENSOR_CONTROL, 4)
+        if now ~= 0xffffffff then
+          ksi.hw.map_write(m, SENSOR_CONTROL, 4, now | SENSOR_POWER_DOWN)
+        end
+      end
+    end,
+  })
+  if control & SENSOR_POWER_DOWN ~= 0 then
+    uninterrupted(function()
+      ksi.hw.map_write(m, SENSOR_CONTROL, 4, control & ~SENSOR_POWER_DOWN)
+      powered = true
+    end)
+    local value = ksi.hw.map_read(m, SENSOR_CONTROL, 4)
+    ksi.hw.map_write(m, SENSOR_CONTROL, 4, value | SENSOR_RESET)
+    value = ksi.hw.map_read(m, SENSOR_CONTROL, 4)
+    ksi.hw.map_write(m, SENSOR_CONTROL, 4, value & ~SENSOR_RESET)
+  end
+  local start = ksi.time()
+  while true do
+    local data = ksi.hw.map_read(m, SENSOR_DATA, 4)
+    if data == 0xffffffff then
+      return nil, nt.STATUS_DEVICE_NOT_READY
+    end
+    if data & SENSOR_READY == SENSOR_READY then
+      data = ksi.hw.map_read(m, SENSOR_DATA, 4)
+      if data == 0xffffffff then
+        return nil, nt.STATUS_DEVICE_NOT_READY
+      end
+      local t = data & SENSOR_VALUE
+      return 16 * t * t // 100000 + 60 * t - 83410
+    end
+    if ksi.time() - start >= SENSOR_WAIT_MAX * 10000 then
+      ksi.trace('the MAC sensor did not become ready')
+      return nil, nt.STATUS_IO_TIMEOUT
+    end
+    ksi.sleep(1)
+  end
+end
+
 -- The PHY and MAC temperatures in millidegrees C, each a value or nil and a
 -- status.
 local function temperature(s)
@@ -417,12 +483,18 @@ local function temperature(s)
     return nil, failed, nil, failed
   end
   if s.generation == 1 then
+    local phy, phyFailed
     local m, mapFailed = page(s, base, 0, true)
-    if not m then
-      return nil, mapFailed, nil, nt.STATUS_NOT_SUPPORTED
+    if m then
+      phy, phyFailed = mailbox_temperature(m)
+    else
+      phyFailed = mapFailed
     end
-    local phy, phyFailed = mailbox_temperature(m)
-    return phy, phyFailed, nil, nt.STATUS_NOT_SUPPORTED
+    local sensor, sensorFailed = page(s, base, SENSOR_PAGE, true)
+    if not sensor then
+      return phy, phyFailed, nil, sensorFailed
+    end
+    return phy, phyFailed, sensor_temperature(sensor)
   end
   local m, mapFailed = page(s, base, BLOCK, false)
   if not m then
