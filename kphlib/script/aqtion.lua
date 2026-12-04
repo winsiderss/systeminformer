@@ -50,6 +50,7 @@ local REVISION_2 =
   { [0x0001] = true, [0xd100] = true, [0xd107] = true, [0xd108] = true, [0xd109] = true }
 local BLOCK = 0x13000
 local HEALTH = 0x620
+local MAC_HEALTH = 0x610
 local PAGE = 0x1000
 local TRIES = 16
 local CONTROLLERS_MAX = 8
@@ -281,25 +282,32 @@ local function page(s, base, offset, writable)
   return m
 end
 
--- The second generation's temperature in millidegrees C, or nil and a status.
+-- The second generation's PHY and MAC temperatures in millidegrees C, each a
+-- value or nil and a status; a MAC byte of 0 is no reading.
 local function block_temperature(m)
   for _ = 1, TRIES do
     local before = ksi.hw.map_read(m, 0, 4)
     if before == 0xffffffff then
       ksi.trace('the block reads all-ones')
-      return nil, nt.STATUS_DEVICE_NOT_READY
+      return nil, nt.STATUS_DEVICE_NOT_READY, nil, nt.STATUS_DEVICE_NOT_READY
     end
     if before & 0xffff == before >> 16 then
       local health = ksi.hw.map_read(m, HEALTH, 4)
+      local macHealth = ksi.hw.map_read(m, MAC_HEALTH, 4)
       local after = ksi.hw.map_read(m, 0, 4)
       if after == before then
         local raw = (health >> 8) & 0xff
-        return (raw >= 0x80 and raw - 0x100 or raw) * 1000
+        local phy = (raw >= 0x80 and raw - 0x100 or raw) * 1000
+        local macRaw = (macHealth >> 8) & 0xff
+        if macRaw == 0 then
+          return phy, nil, nil, nt.STATUS_NOT_FOUND
+        end
+        return phy, nil, (macRaw >= 0x80 and macRaw - 0x100 or macRaw) * 1000
       end
     end
   end
   ksi.trace('the firmware kept writing the block')
-  return nil, nt.STATUS_DEVICE_BUSY
+  return nil, nt.STATUS_DEVICE_BUSY, nil, nt.STATUS_DEVICE_BUSY
 end
 
 -- Runs a step to its end even when the call reaches a limit meanwhile.
@@ -397,32 +405,42 @@ local function mailbox_temperature(m)
   return raw * 1000 // 256
 end
 
--- The temperature in millidegrees C, or nil and a status.
+-- The PHY and MAC temperatures in millidegrees C, each a value or nil and a
+-- status.
 local function temperature(s)
   local st = in_d0(s)
   if not nt.NT_SUCCESS(st) then
-    return nil, st
+    return nil, st, nil, st
   end
   local base, failed = bar(s)
   if not base then
-    return nil, failed
+    return nil, failed, nil, failed
   end
   if s.generation == 1 then
     local m, mapFailed = page(s, base, 0, true)
     if not m then
-      return nil, mapFailed
+      return nil, mapFailed, nil, nt.STATUS_NOT_SUPPORTED
     end
-    return mailbox_temperature(m)
+    local phy, phyFailed = mailbox_temperature(m)
+    return phy, phyFailed, nil, nt.STATUS_NOT_SUPPORTED
   end
   local m, mapFailed = page(s, base, BLOCK, false)
   if not m then
-    return nil, mapFailed
+    return nil, mapFailed, nil, mapFailed
   end
   return block_temperature(m)
 end
 
--- Per 4-byte locator (segment << 16 | bus << 8 | device << 3 | function): an i4
--- status and i4 millidegrees C.
+-- An i4 status and i4 millidegrees C.
+local function record(millidegrees, status)
+  if millidegrees then
+    return string.pack('<i4i4', nt.STATUS_SUCCESS, millidegrees)
+  end
+  return string.pack('<i4i4', status, 0)
+end
+
+-- Per 4-byte locator (segment << 16 | bus << 8 | device << 3 | function): the
+-- PHY's i4 status and i4 millidegrees C, then the MAC's.
 function read(input)
   if not ksi.hw.pci_open or not ksi.hw.map or not ksi.hw.cpuid then
     ksi.trace('no PCI, memory or CPUID functions')
@@ -435,18 +453,14 @@ function read(input)
   local output = {}
   for at = 1, #input, 4 do
     local s, refused = session(string.unpack('<I4', input, at))
-    local millidegrees, status = nil, refused
+    local phy, phyStatus, mac, macStatus = nil, refused, nil, refused
     if s then
-      millidegrees, status = temperature(s)
+      phy, phyStatus, mac, macStatus = temperature(s)
       if not s.kept then
         release(s)
       end
     end
-    if millidegrees then
-      output[#output + 1] = string.pack('<i4i4', nt.STATUS_SUCCESS, millidegrees)
-    else
-      output[#output + 1] = string.pack('<i4i4', status, 0)
-    end
+    output[#output + 1] = record(phy, phyStatus) .. record(mac, macStatus)
   end
   return nt.STATUS_SUCCESS, table.concat(output)
 end
