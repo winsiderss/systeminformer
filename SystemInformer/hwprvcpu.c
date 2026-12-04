@@ -213,6 +213,13 @@ static ULONG PhpHwCpuPolicyValid = 0; // 1 << the index into PhpHwCpuPolicy
 static KPH_HW_OC_PLANE PhpHwCpuOc[MaxKphHwOcPlane]; // Intel, the overclocking mailbox at its last read
 static BOOLEAN PhpHwCpuOcValid = FALSE;
 static NTSTATUS PhpHwCpuOcStatus = STATUS_NOT_SUPPORTED; // its last read's
+static KPH_HW_PCU_REPLY PhpHwCpuPcu[MaxKphHwPcuCommand]; // Intel, the PCU mailbox at its last read
+static KPH_HW_PCU_REPLY PhpHwCpuPcuLast[MaxKphHwPcuCommand]; // at the read before
+static ULONG PhpHwCpuPcuMask = 0; // 1 << KPH_HW_PCU_COMMAND of the commands still asked
+static ULONG PhpHwCpuPcuValid = 0; // 1 << KPH_HW_PCU_COMMAND of the replies that succeeded at the last read
+static ULONG PhpHwCpuPcuLastValid = 0; // at the read before
+static UCHAR PhpHwCpuPcuStrikes[MaxKphHwPcuCommand] = { 0 };
+static ULONG PhpHwCpuPcuIndex[MaxKphHwPcuCommand] = { ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX }; // package 0's named sensors
 static ULONG64 PhpHwCpuCppc[3] = { 0 }; // AMD, processor 0 at the probe: PhpHwRegCppcCapability1 to PhpHwRegCppcRequest
 static ULONG PhpHwCpuCppcValid = 0; // 1 << the index into PhpHwCpuCppc
 static PUCHAR PhpHwCpuCppcHighest = NULL; // AMD, per core: CPPC_CAP1 highest performance; 0 when unread
@@ -720,6 +727,54 @@ static VOID PhpHwCpuProbeReadArm64(
 }
 
 /**
+ * Reads the commands of the PCU mailbox still asked. A processor the script does not list clears the mask; a reply
+ * that failed for another reason than contention strikes, and PHP_HW_CPU_STRIKE_LIMIT strikes in a row take the
+ * command out of the mask.
+ *
+ * \param Strike Whether a failed reply strikes.
+ */
+static VOID PhpHwCpuReadPcu(
+    _In_ BOOLEAN Strike
+    )
+{
+    NTSTATUS status;
+
+    memcpy(PhpHwCpuPcuLast, PhpHwCpuPcu, sizeof(PhpHwCpuPcu));
+    PhpHwCpuPcuLastValid = PhpHwCpuPcuValid;
+    PhpHwCpuPcuValid = 0;
+
+    status = KphHwPcuMailboxRead(PhpHwCpuPcuMask, PhpHwCpuPcu);
+
+    if (status == STATUS_NOT_SUPPORTED)
+    {
+        PhpHwCpuPcuMask = 0;
+        return;
+    }
+
+    if (!NT_SUCCESS(status))
+        return;
+
+    for (ULONG i = 0; i < MaxKphHwPcuCommand; i++)
+    {
+        NTSTATUS reply = PhpHwCpuPcu[i].Status;
+
+        if (!(PhpHwCpuPcuMask & (1UL << i)))
+            continue;
+
+        if (NT_SUCCESS(reply))
+        {
+            PhpHwCpuPcuValid |= 1UL << i;
+            PhpHwCpuPcuStrikes[i] = 0;
+        }
+        else if (Strike && reply != STATUS_DEVICE_BUSY && reply != STATUS_RETRY)
+        {
+            if (++PhpHwCpuPcuStrikes[i] >= PHP_HW_CPU_STRIKE_LIMIT)
+                PhpHwCpuPcuMask &= ~(1UL << i);
+        }
+    }
+}
+
+/**
  * Reads the whole plan once, the thread and core registers on the first processor and the package registers on the
  * first processor of each package, and decides from it what the plan keeps and what it decodes with.
  */
@@ -790,6 +845,8 @@ static VOID PhpHwCpuProbeRead(
     {
         PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc);
         PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
+        PhpHwCpuPcuMask = (1UL << MaxKphHwPcuCommand) - 1;
+        PhpHwCpuReadPcu(FALSE);
     }
 
     for (ULONG k = 0; k < RTL_NUMBER_OF(PhpHwCpuCppc); k++)
@@ -990,6 +1047,31 @@ static BOOLEAN PhpHwCpuSampleWatts(
         return FALSE;
 
     watts = (FLOAT)(ULONG)(Sample->Value[Reg] - Sample->LastValue[Reg]) * EnergyUnit / Seconds;
+
+    if (watts > PHP_HW_CPU_ENERGY_MAX_WATTS)
+        return FALSE;
+
+    *Watts = watts;
+    return TRUE;
+}
+
+/**
+ * Converts the change of a PCU mailbox energy counter over the sample interval to watts.
+ */
+_Success_(return)
+static BOOLEAN PhpHwCpuPcuWatts(
+    _In_ ULONG Value,
+    _In_ ULONG LastValue,
+    _In_ FLOAT Seconds,
+    _Out_ PFLOAT Watts
+    )
+{
+    FLOAT watts;
+
+    if (Seconds <= 0.0f || PhpHwCpuEnergyUnit <= 0.0f)
+        return FALSE;
+
+    watts = (FLOAT)(ULONG)(Value - LastValue) * PhpHwCpuEnergyUnit / Seconds;
 
     if (watts > PHP_HW_CPU_ENERGY_MAX_WATTS)
         return FALSE;
@@ -1774,6 +1856,24 @@ static VOID PhpHwCpuPublish(
         PhpHwSetNamedSensor(PhpHwCpuPp1Index[p], graphicsValid, graphicsWatts);
     }
 
+    // The PCU mailbox's energy counters, on package 0, listed once they have moved.
+    for (ULONG c = KphHwPcuSystemAgentEnergy; c <= KphHwPcuRestOfChipEnergy; c++)
+    {
+        static CONST PCWSTR names[] = { L"System Agent", L"PCH", L"Rest of chip" };
+        FLOAT watts = 0.0f;
+        BOOLEAN valid = (PhpHwCpuPcuValid & PhpHwCpuPcuLastValid & (1UL << c)) &&
+            PhpHwCpuPcuWatts(PhpHwCpuPcu[c].Data, PhpHwCpuPcuLast[c].Data, seconds, &watts);
+
+        if (valid && c == KphHwPcuPchEnergy && PhIntelPchEnergyDivided(&PhpHwCpuIdentity))
+            watts /= 64.0f;
+        if (valid && watts > 0.0f && PhpHwCpuPcuIndex[c] == ULONG_MAX)
+            PhpHwCpuPcuIndex[c] = PhpHwAddNamedSensor(PhHwNamedSensorRaplPower, 0, 2 + c, names[c]);
+        if (!valid)
+            watts = 0.0f;
+
+        PhpHwSetNamedSensor(PhpHwCpuPcuIndex[c], valid, watts);
+    }
+
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
         PPH_HW_CPU_SENSOR sensor = &PhpHwCpuSensors[i];
@@ -2221,6 +2321,9 @@ NTSTATUS NTAPI PhpHwCpuPass(
 
     status = PhpHwCpuReadItems(TRUE);
 
+    if (PhpHwCpuPcuMask)
+        PhpHwCpuReadPcu(TRUE);
+
     PhpHwCpuLastSampleTime = PhpHwCpuSampleTime;
     PhpHwCpuSampleTime = PhpHwQueryTime();
 
@@ -2296,6 +2399,13 @@ VOID NTAPI PhpHwCpuEnd(
     memset(PhpHwCpuOc, 0, sizeof(PhpHwCpuOc));
     PhpHwCpuOcValid = FALSE;
     PhpHwCpuOcStatus = STATUS_NOT_SUPPORTED;
+    memset(PhpHwCpuPcu, 0, sizeof(PhpHwCpuPcu));
+    memset(PhpHwCpuPcuLast, 0, sizeof(PhpHwCpuPcuLast));
+    PhpHwCpuPcuMask = 0;
+    PhpHwCpuPcuValid = 0;
+    PhpHwCpuPcuLastValid = 0;
+    memset(PhpHwCpuPcuStrikes, 0, sizeof(PhpHwCpuPcuStrikes));
+    memset(PhpHwCpuPcuIndex, 0xFF, sizeof(PhpHwCpuPcuIndex));
     memset(PhpHwCpuCppc, 0, sizeof(PhpHwCpuCppc));
     PhpHwCpuCppcValid = 0;
     PhpHwCpuTccOffset = ULONG_MAX;

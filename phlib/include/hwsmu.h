@@ -52,7 +52,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorCoreIpc, // instructions per cycle, CPU component; Id is the flat processor index
     PhHwNamedSensorCoreMemoryStall, // percent of cycles stalled on memory, CPU component; Id is the flat processor index
     PhHwNamedSensorCStateResidency, // percent of time, CPU component; Id is the state, plus 0x100 + 16 * core for a core's
-    PhHwNamedSensorRaplPower, // watts, CPU component; Id is the RAPL domain (1 PP1, the integrated graphics)
+    PhHwNamedSensorRaplPower, // watts, CPU component; Id is the RAPL domain (1 PP1, the integrated graphics; 2 System Agent, 3 PCH, 4 rest of chip from the PCU mailbox)
     PhHwNamedSensorZoneTrip, // degrees Celsius, Windows component: ACPI thermal zone passive and critical trip points
     PhHwNamedSensorAcpiCurrent, // PH_HW_CAP_ACPI_TEMP, amperes, System component
     PhHwNamedSensorDuration, // PH_HW_CAP_ACPI_POWER, hours, System component
