@@ -37,6 +37,8 @@
 #define PHP_HW_MMIO_GT_VOLTAGE_ID 0x47560000 // named sensor id of the 7070h graphics voltage
 #define PHP_HW_MMIO_VDDQ_TX_ID 0x56510000 // named sensor id of the MC_BIOS_DATA VDDQ TX voltage
 #define PHP_HW_MMIO_SA_VOLTAGE_ID 0x53560000 // named sensor id of the SA_PERF_STATUS system agent voltage
+#define PHP_HW_MMIO_D2D_CLOCK_ID 0x44320000 // named sensor id of the 5940h die-to-die clock
+#define PHP_HW_MMIO_NGU_CLOCK_ID 0x4E470000 // named sensor id of the 5940h NGU clock
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
@@ -82,6 +84,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioEdramTemperature,
     PhpHwMmioSocTemperature, // Atom: in place of the 5978h block and 5C00h
     PhpHwMmioSaPerfStatusHigh, // SA_PERF_STATUS bits 63:32
+    PhpHwMmioD2dNguRatio,
     PhpHwMmioPchTemp, // the PCH thermal function's TEMP
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
@@ -131,6 +134,7 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_MCHBAR_EDRAM_TEMPERATURE, 4, 0 },
     { PH_INTEL_MCHBAR_SOC_TEMPERATURE, 4, 0 },
     { PH_INTEL_MCHBAR_SA_PERF_STATUS + 4, 4, 0 },
+    { PH_INTEL_MCHBAR_D2D_NGU_RATIO, 4, 0 },
     { PH_INTEL_PCH_THERMAL_TEMP, 2, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
@@ -219,6 +223,14 @@ static ULONG PhpHwMmioGtVoltageIndex = ULONG_MAX; // the named 7070h graphics vo
 static ULONG PhpHwMmioVddqIndex = ULONG_MAX; // the named VDDQ TX voltage
 static ULONG PhpHwMmioSaVoltageIndex = ULONG_MAX; // the named system agent voltage
 static ULONG PhpHwMmioSaVoltageShift = 0; // the voltage's first bit in SA_PERF_STATUS bits 63:32; 0 for none
+static ULONG PhpHwMmioD2dIndex = ULONG_MAX; // the named die-to-die clock
+static ULONG PhpHwMmioNguIndex = ULONG_MAX; // the named NGU clock
+
+// Family 6 models whose 5940h carries the D2D and NGU ratios.
+static CONST UCHAR PhpHwMmioD2dNguModels[] =
+{
+    0xCC, 0xD5, 0xE5,
+};
 
 // Family 6 models whose SA_PERF_STATUS carries the system agent voltage in bits 55:40.
 static CONST UCHAR PhpHwMmioSaVoltageModels[] =
@@ -1521,6 +1533,23 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     else
         PhpHwMmioDisable(PhpHwMmioSaPerfStatusHigh);
 
+    if (PhpHwMmioIdentity.DisplayFamily == 0x06 && PhpHwMmioValue(PhpHwMmioD2dNguRatio, &value))
+    {
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioD2dNguModels); i++)
+        {
+            if (PhpHwMmioIdentity.DisplayModel == PhpHwMmioD2dNguModels[i])
+            {
+                if ((value >> 24) & 0xFF)
+                    PhpHwMmioD2dIndex = PhpHwAddNamedSensor(PhHwNamedSensorUncoreClock, 0, PHP_HW_MMIO_D2D_CLOCK_ID, L"D2D");
+                if ((value >> 8) & 0xFF)
+                    PhpHwMmioNguIndex = PhpHwAddNamedSensor(PhHwNamedSensorUncoreClock, 0, PHP_HW_MMIO_NGU_CLOCK_ID, L"NGU");
+            }
+        }
+    }
+
+    if (PhpHwMmioD2dIndex == ULONG_MAX && PhpHwMmioNguIndex == ULONG_MAX)
+        PhpHwMmioDisable(PhpHwMmioD2dNguRatio);
+
     if (PhpHwMmioIdentity.DisplayFamily == 0x06 && PhpHwMmioValue(PhpHwMmioMcBiosData, &value) && ((value >> 17) & 0x3FF))
     {
         for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioVddqModels); i++)
@@ -1664,6 +1693,21 @@ NTSTATUS NTAPI PhpHwMmioPass(
         }
 
         PhpHwSetNamedSensor(PhpHwMmioSaVoltageIndex, saVoltageValid, saVoltage);
+    }
+
+    if (PhpHwMmioD2dIndex != ULONG_MAX || PhpHwMmioNguIndex != ULONG_MAX)
+    {
+        ULONG d2dRatio = 0;
+        ULONG nguRatio = 0;
+
+        if (PhpHwMmioValue(PhpHwMmioD2dNguRatio, &value))
+        {
+            d2dRatio = (value >> 24) & 0xFF;
+            nguRatio = (value >> 8) & 0xFF;
+        }
+
+        PhpHwSetNamedSensor(PhpHwMmioD2dIndex, !!d2dRatio, (FLOAT)(d2dRatio * 50));
+        PhpHwSetNamedSensor(PhpHwMmioNguIndex, !!nguRatio, (FLOAT)(nguRatio * 50));
     }
 
     if (PhpHwMmioVddqIndex != ULONG_MAX)
@@ -1841,6 +1885,7 @@ NTSTATUS NTAPI PhpHwMmioPass(
         (PhpHwMmioActive(PhpHwMmioPchTemp) ? PH_HW_CAP_CHIPSET_TEMP : 0) |
         ((PhpHwMmioRaplLimitedIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioRaplPerfStatus)) ? PH_HW_CAP_RESIDENCY : 0) |
         ((PhpHwMmioGtIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioGtPerfStatusRegister())) ? PH_HW_CAP_UNCORE_CLOCK : 0) |
+        (PhpHwMmioActive(PhpHwMmioD2dNguRatio) ? PH_HW_CAP_UNCORE_CLOCK : 0) |
         (((PhpHwMmioLimitIndex[0] != ULONG_MAX && PhpHwMmioActive(PhpHwMmioPowerLimit1)) ||
           (PhpHwMmioLimitIndex[1] != ULONG_MAX && PhpHwMmioActive(PhpHwMmioPowerLimit2))) ? PH_HW_CAP_PLATFORM_LIMITS : 0);
 
@@ -1895,6 +1940,8 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioVddqIndex = ULONG_MAX;
     PhpHwMmioSaVoltageIndex = ULONG_MAX;
     PhpHwMmioSaVoltageShift = 0;
+    PhpHwMmioD2dIndex = ULONG_MAX;
+    PhpHwMmioNguIndex = ULONG_MAX;
     PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioEdramIndex = ULONG_MAX;
