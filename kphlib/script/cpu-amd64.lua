@@ -974,6 +974,7 @@ local ROWS = {
         [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
         [0x606] = true,
         [0x611] = true,
+        [0x639] = true,
         [0x610] = true,
         [0x614] = true,
         [0x3fa] = true,
