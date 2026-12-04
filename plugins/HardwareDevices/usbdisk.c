@@ -13,10 +13,10 @@
 
 //
 // Drives behind USB bridges as a hardware sensor source, read through the driver every UB_INTERVAL_MS while it is
-// connected: an ATA drive's SMART temperature (attribute 194, else 190) and, beside 194, its airflow temperature
-// (190); an NVMe drive's composite temperature, the percentage of its rated life used and its available spare. A
-// drive in standby keeps its rows without values; the script does not wake it. Each disk keeps its component id
-// while its disk unit stays.
+// connected: an ATA drive's SMART temperature (attribute 194, else 190; with neither listed, its device statistics
+// temperature) and, beside 194, its airflow temperature (190); an NVMe drive's composite temperature, the percentage
+// of its rated life used and its available spare. A drive in standby keeps its rows without values; the script does
+// not wake it. Each disk keeps its component id while its disk unit stays.
 //
 
 #define UB_INTERVAL_MS 60000
@@ -61,7 +61,8 @@ static CONST PH_HW_SENSOR_TYPE UsbDiskSensorTypes[UB_SENSORS] =
 /**
  * Decodes a record's SMART data: an ATA drive's temperature from attribute 194, else 190 (the current degrees in
  * the low raw byte), and 190 as the airflow temperature when 194 gave the temperature; an NVMe drive's composite
- * temperature (kelvin), life used and available spare (percent).
+ * temperature (kelvin), life used and available spare (percent); from a device statistics temperature page, the
+ * signed low byte of the qword at offset 8 when its supported and valid bits (63 and 62) are set.
  */
 static VOID UsbDiskDecode(
     _In_ PKPH_HW_USB_DISK Record,
@@ -111,6 +112,17 @@ static VOID UsbDiskDecode(
         Values[1] = (FLOAT)Record->Data[5];
         Valid[2] = Record->Data[3] <= 100;
         Values[2] = (FLOAT)Record->Data[3];
+    }
+    else if (Record->Kind == KPH_HW_USB_DISK_STATISTICS)
+    {
+        ULONG64 current;
+        SCHAR celsius;
+
+        memcpy(&current, &Record->Data[8], sizeof(ULONG64));
+        celsius = (SCHAR)(current & 0xFF);
+
+        Valid[0] = !!(current & (1ULL << 63)) && !!(current & (1ULL << 62)) && celsius > 0;
+        Values[0] = (FLOAT)celsius;
     }
 }
 

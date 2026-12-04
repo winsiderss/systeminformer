@@ -763,6 +763,7 @@ KphHwProm21Read(
 #define KPH_HW_USB_DISK_ID 200
 #define KPH_HW_USB_DISK_ATA 1
 #define KPH_HW_USB_DISK_NVME 2
+#define KPH_HW_USB_DISK_STATISTICS 3 // the ATA device statistics temperature page
 
 typedef struct _KPH_HW_USB_DISK
 {
