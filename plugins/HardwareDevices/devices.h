@@ -1634,6 +1634,11 @@ typedef struct _MB_CHIP_STATE
     UCHAR FanSamples[32];
     UCHAR VoltageBank; // NCT610x: 0 until a bank reads, then 1 (00h) or 2 (300h)
     UCHAR VoltageBankZero; // NCT610x: all-zero samples in a row of the bank
+    BOOLEAN CpuSense; // ITE: firmware names the CPU sense inputs
+    UCHAR CpuVoltageRegister;
+    UCHAR CpuCurrentRegister;
+    USHORT CpuVoltageMultiplier;
+    ULONG CpuCurrentMultiplier;
 } MB_CHIP_STATE, *PMB_CHIP_STATE;
 typedef const MB_CHIP_STATE* PCMB_CHIP_STATE;
 
@@ -1643,6 +1648,12 @@ BOOLEAN SuperIoIdentifyChip(
     _In_opt_ PCPH_STRINGREF Manufacturer,
     _In_opt_ PCPH_STRINGREF Product,
     _Out_ PMB_CHIP_STATE State
+    );
+
+VOID SuperIoSetSenseTable(
+    _Inout_ PMB_CHIP_STATE State,
+    _In_reads_bytes_(Length) const UCHAR* Table,
+    _In_ ULONG Length
     );
 
 PCWSTR SuperIoGetChipName(

@@ -4943,6 +4943,43 @@ BOOLEAN SuperIoIdentifyChip(
     return FALSE;
 }
 
+/**
+ * Takes the ITE CPU voltage and current inputs from the firmware's sense block.
+ *
+ * \param State The chip state from SuperIoIdentifyChip(); other families are left alone.
+ * \param Table The ACPI table that may hold the 48-byte "ESDT" block.
+ * \param Length The table's length in bytes.
+ */
+VOID SuperIoSetSenseTable(
+    _Inout_ PMB_CHIP_STATE State,
+    _In_reads_bytes_(Length) const UCHAR* Table,
+    _In_ ULONG Length
+    )
+{
+    if (State->Chip->Family != MB_FAMILY_ITE || Length < 48)
+        return;
+
+    for (ULONG offset = 34; offset < Length - 48; offset++)
+    {
+        const UCHAR* block = Table + offset;
+
+        if (memcmp(block, "ESDT", 4) != 0)
+            continue;
+
+        // Voltage input +30 and multiplier +32; current +34 and +36.
+        if ((block[30] || block[31]) && (block[34] || block[35]))
+        {
+            State->CpuSense = TRUE;
+            State->CpuVoltageRegister = block[30];
+            State->CpuCurrentRegister = block[34];
+            memcpy(&State->CpuVoltageMultiplier, block + 32, sizeof(USHORT));
+            memcpy(&State->CpuCurrentMultiplier, block + 36, sizeof(ULONG));
+        }
+
+        return;
+    }
+}
+
 PCWSTR SuperIoGetChipName(
     _In_ PCMB_CHIP_STATE State
     )
@@ -5380,6 +5417,11 @@ ULONG SuperIoGetRegisters(
         break;
     case MB_FAMILY_ITE:
         SuperIoAddIteRegisters(State->Chip->Variant, &list);
+        if (State->CpuSense)
+        {
+            SuperIoAddRegister(&list, State->CpuVoltageRegister);
+            SuperIoAddRegister(&list, State->CpuCurrentRegister);
+        }
         break;
     case MB_FAMILY_FINTEK:
         if (State->Chip->Decoder == MB_DECODER_F71805F)
@@ -6422,6 +6464,8 @@ static VOID SuperIoDecodeIte(
 
             if (variant->AbsentInputMask & (1u << i))
                 continue;
+            if (Context->State->CpuSense && IteInputRegisters[i] == Context->State->CpuCurrentRegister)
+                continue;
             if (!SuperIoRead8(registers, IteInputRegisters[i], &value8))
                 continue;
 
@@ -6548,6 +6592,33 @@ static VOID SuperIoDecodeIte(
             // Bit 7 set: automatic mode, duty not readable.
             if (SuperIoRead8(registers, ItePwmControlRegisters[i], &value8) && !(value8 & 0x80))
                 SuperIoAddControl(Context, i, (value8 & 0x7f) * 100.0f / 127.0f);
+        }
+    }
+
+    if (Context->State->CpuSense && SuperIoRead8(registers, Context->State->CpuCurrentRegister, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT divisor = 10.0f;
+        FLOAT current;
+        UCHAR voltage;
+
+        if (Context->State->CpuCurrentMultiplier >= 16)
+            divisor = 100000.0f;
+
+        current = value8 * (FLOAT)Context->State->CpuCurrentMultiplier / divisor;
+
+        if (current < 0.1f || current > 1000.0f)
+            current = 0.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeCurrent, 0, current))
+            SuperIoSetName(sensor, L"CPU");
+
+        if (SuperIoRead8(registers, Context->State->CpuVoltageRegister, &voltage))
+        {
+            FLOAT power = voltage * Context->State->CpuVoltageMultiplier / 1000.0f * current;
+
+            if (sensor = SuperIoAddSensor(Context, PhHwSensorTypePower, 0, power))
+                SuperIoSetName(sensor, L"CPU");
         }
     }
 
