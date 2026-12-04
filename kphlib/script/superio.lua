@@ -44,6 +44,63 @@ local MAILBOX_READ = 0x02
 local MAILBOX_SPINS = 64
 local MAILBOX_NAPS = 32
 local EC_RESTORE_MAX = 3
+-- The SMBus host of the monitor's logical device, at its second base.
+local MASTER_BASE_REGISTER = 0x62
+local MASTER_EXTENT = 0x10
+local MASTER_DATA = 0x00
+local MASTER_OPERATION = 0x02
+local MASTER_INDEX = 0x03
+local MASTER_CONTROL = 0x04
+local MASTER_ADDRESS = 0x05
+local MASTER_ERROR = 0x09
+local MASTER_STATUS = 0x0e
+local MASTER_READ_BYTE = 0x00
+local MASTER_READ_WORD = 0x01
+local MASTER_WRITE_BYTE = 0x08
+local MASTER_START = 0x80
+local MASTER_RESET = 0x40
+local MASTER_EMPTY = 0x01
+local MASTER_FULL = 0x02
+local MASTER_ACTIVE = 0x04
+local MASTER_NO_ACK = 0x20
+local MASTER_WAIT_MAX = 35
+local MASTER_SPIN = 25
+local MASTER_SPINS_MAX = 80
+local MASTER_DRAIN_MAX = 32
+local STALE_MIN = 10000000
+local BUS_MASTER = 1
+local BUS_REQUEST = 2
+local BUS_PAGE = 0x00
+local BUS_PAGE_MAX = 3
+local BUS_MISSES_MAX = 3
+local BUS_ADDRESSES_MAX = 4
+local BUS_PUT_BACK_TRIES = 10
+-- Reads by host kind: commands, then byte, word, block, paged word and byte.
+local BUS_READS = {
+  [BUS_MASTER] = {
+    { 0x98, 0x98, true, false, false, false, false },
+    { 0x99, 0x9a, false, true, false, false, false },
+    { 0xad, 0xad, false, true, false, false, false },
+    { 0x20, 0x20, false, false, false, false, true },
+    { 0x88, 0x8d, false, false, false, true, false },
+    { 0x96, 0x97, false, false, false, true, false },
+  },
+  [BUS_REQUEST] = {
+    { 0x98, 0x98, true, false, false, false, false },
+    { 0x99, 0x9a, false, false, true, false, false },
+    { 0xad, 0xad, false, false, true, false, false },
+    { 0x20, 0x20, false, false, false, false, true },
+    { 0x88, 0x8d, false, false, false, true, false },
+    { 0x96, 0x97, false, false, false, true, false },
+  },
+}
+-- Regulators by word (a block's count and first byte); false takes any.
+local BUS_WORD_DEVICES = {
+  { false, 0x5202, 0x6c02, false },
+  { 0x33, false, false, { 0x8101, 0x8102 } },
+}
+-- Boards with a chip bus: board list, kind, chip family and IDs, addresses.
+local BUS_BOARDS = {}
 -- A count of FFh raises the divisor a step, 1.5 s apart, and halves the limit.
 local DIVISOR_MAX = 7
 local DIVISOR_INTERVAL = 15000000
@@ -2028,8 +2085,19 @@ local function configure(s, family)
   end
   local base_register = family.base_register or 0x60
   local base = base_of(s, family, base_register)
+  local bus = s.bus
+  local master = bus
+    and bus.kind == BUS_MASTER
+    and family.family == bus.family
+    and id >= bus.first
+    and id <= bus.last
+    and base_of(s, family, MASTER_BASE_REGISTER)
   ksi.sleep(1)
-  if rc(s, 0x07) ~= s.row.ldn or base_of(s, family, base_register) ~= base then
+  if
+    rc(s, 0x07) ~= s.row.ldn
+    or base_of(s, family, base_register) ~= base
+    or (master and base_of(s, family, MASTER_BASE_REGISTER) ~= master)
+  then
     ksi.trace('LDN 0x%02x base 0x%04x changed while read', s.row.ldn, base)
     s.contended = true
     return nt.STATUS_RETRY
@@ -2053,6 +2121,25 @@ local function configure(s, family)
   if base < BASE_MIN or base + (family.extent or block) - 1 > BASE_LAST then
     ksi.trace('monitor base 0x%04x is outside the permitted range', base)
     return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+  end
+  if master then
+    if master == 0 or master == 0xffff then
+      ksi.trace('master base 0x%04x is not set', master)
+      return nt.STATUS_DEVICE_NOT_READY
+    end
+    if master % 8 ~= 0 then
+      ksi.trace('master base 0x%04x is misaligned', master)
+      return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+    end
+    if master < BASE_MIN or master + MASTER_EXTENT - 1 > BASE_LAST then
+      ksi.trace('master base 0x%04x is outside the permitted range', master)
+      return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+    end
+    if master < base + block and base < master + MASTER_EXTENT then
+      ksi.trace('master base 0x%04x meets monitor base 0x%04x', master, base)
+      return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+    end
+    s.master = master
   end
   local status = config_sets(s, id, enable)
   if status ~= nt.STATUS_SUCCESS then
@@ -2864,4 +2951,566 @@ function read(input)
     }
   end
   return nt.STATUS_SUCCESS, table.concat(output)
+end
+
+local function forget_bus(s)
+  if kept.buses then
+    kept.buses[s.port] = nil
+  end
+end
+
+-- A transfer found running: STATUS_RETRY, or nil once seen a second apart.
+local function master_running(s)
+  local record = s.record
+  if not record then
+    ksi.trace('the register host is busy')
+    return nt.STATUS_RETRY
+  end
+  local now = ksi.time()
+  if not record.running then
+    record.running = now
+    ksi.trace('the register host is busy')
+    return nt.STATUS_RETRY
+  end
+  if now - record.running < STALE_MIN then
+    ksi.trace('the register host is still busy')
+    return nt.STATUS_RETRY
+  end
+  ksi.trace('transfer found running for %d ms is started over', (now - record.running) // 10000)
+  record.running = nil
+  return nil
+end
+
+-- Reads out bytes left in the register host's FIFO.
+local function master_drain(b, sts)
+  local n = 0
+  while sts & MASTER_EMPTY == 0 and n < MASTER_DRAIN_MAX do
+    ksi.hw.port_read(b + MASTER_DATA, 1)
+    sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+    n = n + 1
+  end
+  return sts
+end
+
+-- A byte or word read, or with data a byte write: status, value, stop.
+local function master_xfer(s, address, command, protocol, data)
+  local b = s.master
+  local sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+  if sts & (MASTER_EMPTY | MASTER_FULL) == (MASTER_EMPTY | MASTER_FULL) then
+    ksi.trace('the register host at 0x%x reads 0x%02x', b, sts)
+    forget_bus(s)
+    return nt.STATUS_DEVICE_NOT_READY, 0, true
+  end
+  local over = false
+  if sts & MASTER_ACTIVE == 0 then
+    if s.record then
+      s.record.running = nil
+    end
+  else
+    local refused = master_running(s)
+    if refused then
+      return refused, 0, true
+    end
+    over = true
+  end
+  if sts & MASTER_EMPTY == 0 then
+    for _ = 1, MASTER_DRAIN_MAX do
+      ksi.hw.port_read(b + MASTER_DATA, 1)
+      sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+      if not over and sts & MASTER_ACTIVE ~= 0 then
+        local refused = master_running(s)
+        if refused then
+          return refused, 0, true
+        end
+        over = true
+      end
+      if sts & MASTER_EMPTY ~= 0 then
+        break
+      end
+    end
+    if sts & MASTER_EMPTY == 0 then
+      ksi.trace('the register host FIFO does not empty')
+      return nt.STATUS_DEVICE_NOT_READY, 0, true
+    end
+  end
+  local err = ksi.hw.port_read(b + MASTER_ERROR, 1)
+  if err ~= 0 then
+    ksi.hw.port_write(b + MASTER_ERROR, 1, err)
+    err = ksi.hw.port_read(b + MASTER_ERROR, 1)
+    if err ~= 0 then
+      ksi.trace('host error 0x%02x does not clear', err)
+      return nt.STATUS_DEVICE_NOT_READY, 0, true
+    end
+  end
+  s.started = true
+  ksi.hw.port_write(b + MASTER_ADDRESS, 1, address << 1)
+  if data then
+    ksi.hw.port_write(b + MASTER_OPERATION, 1, MASTER_WRITE_BYTE)
+    ksi.hw.port_write(b + MASTER_INDEX, 1, command)
+    ksi.hw.port_write(b + MASTER_DATA, 1, data)
+  else
+    local operation = MASTER_READ_BYTE
+    if protocol == 1 then
+      operation = MASTER_READ_WORD
+    end
+    ksi.hw.port_write(b + MASTER_OPERATION, 1, operation)
+    ksi.hw.port_write(b + MASTER_INDEX, 1, command)
+  end
+  ksi.hw.port_write(b + MASTER_CONTROL, 1, MASTER_START)
+  -- Done on data or an error, a write also once it ran or took its byte.
+  local limit = ksi.time() + MASTER_WAIT_MAX * 10000
+  local looks = 0
+  local active, ran, done = false, false, false
+  ksi.stall(MASTER_SPIN)
+  while true do
+    sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+    active = sts & MASTER_ACTIVE ~= 0
+    if active then
+      ran = true
+    elseif data then
+      done = ran or sts & MASTER_EMPTY ~= 0 or ksi.hw.port_read(b + MASTER_ERROR, 1) ~= 0
+    else
+      done = sts & MASTER_EMPTY == 0 or ksi.hw.port_read(b + MASTER_ERROR, 1) ~= 0
+    end
+    if done or ksi.time() >= limit then
+      break
+    end
+    if looks < MASTER_SPINS_MAX then
+      ksi.stall(MASTER_SPIN)
+    else
+      ksi.sleep(1)
+    end
+    looks = looks + 1
+  end
+  if not done then
+    ksi.trace('transfer to 0x%x timed out', address)
+    if active then
+      ksi.hw.port_write(b + MASTER_CONTROL, 1, MASTER_RESET)
+    end
+    if data then
+      master_drain(b, ksi.hw.port_read(b + MASTER_STATUS, 1))
+    end
+    return nt.STATUS_IO_TIMEOUT, 0, true
+  end
+  local status, stop = nt.STATUS_SUCCESS, false
+  err = ksi.hw.port_read(b + MASTER_ERROR, 1)
+  if err ~= 0 then
+    ksi.hw.port_write(b + MASTER_ERROR, 1, err)
+    if err & MASTER_NO_ACK ~= 0 then
+      ksi.trace('0x%x does not answer', address)
+      status = nt.STATUS_NO_SUCH_DEVICE
+    else
+      ksi.trace('transfer to 0x%x failed: 0x%02x', address, err)
+      status, stop = nt.STATUS_RETRY, true
+    end
+  end
+  if data then
+    sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+    if sts & MASTER_ACTIVE ~= 0 then
+      ksi.trace('another transfer runs on the register host')
+      return nt.STATUS_RETRY, 0, true
+    end
+    master_drain(b, sts)
+    return status, 0, stop
+  end
+  if status ~= nt.STATUS_SUCCESS then
+    return status, 0, stop
+  end
+  local value = ksi.hw.port_read(b + MASTER_DATA, 1)
+  if protocol == 1 then
+    sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+    if sts & MASTER_EMPTY ~= 0 then
+      ksi.trace('0x%x gave one byte to a word read', address)
+      return nt.STATUS_DEVICE_DATA_ERROR, 0, false
+    end
+    value = value | (ksi.hw.port_read(b + MASTER_DATA, 1) << 8)
+  end
+  sts = ksi.hw.port_read(b + MASTER_STATUS, 1)
+  if sts & MASTER_EMPTY == 0 or sts & MASTER_ACTIVE ~= 0 then
+    ksi.trace('another transfer runs on the register host')
+    return nt.STATUS_RETRY, 0, true
+  end
+  return nt.STATUS_SUCCESS, value, false
+end
+
+-- True for a listed regulator; nil, a status and stop on contention.
+local function bus_identified(s, a, xfer)
+  local held = s.devices[a]
+  if held ~= nil and type(held) ~= 'number' then
+    return held
+  end
+  local rs, revision, abort = xfer(s, a, 0x98, 0)
+  if not nt.NT_SUCCESS(rs) then
+    return nil, rs, abort
+  end
+  -- A word not read is 0; contention leaves the device unknown.
+  local words = {}
+  for i, command in ipairs({ 0x99, 0x9a, 0xad }) do
+    local ws, word, wabort = xfer(s, a, command, 1)
+    if ws == nt.STATUS_RETRY or wabort then
+      return nil, ws, wabort
+    end
+    words[i] = 0
+    if nt.NT_SUCCESS(ws) then
+      words[i] = word
+    end
+  end
+  local known = false
+  for _, d in ipairs(BUS_WORD_DEVICES) do
+    local device = not d[4]
+    for _, word in ipairs(d[4] or {}) do
+      device = device or word == words[3]
+    end
+    if
+      (not d[1] or d[1] == revision)
+      and (not d[2] or d[2] == words[1])
+      and (not d[3] or d[3] == words[2])
+      and device
+    then
+      known = true
+    end
+  end
+  if known then
+    s.devices[a] = true
+    return true
+  end
+  local misses = (held or 0) + 1
+  if misses < BUS_MISSES_MAX then
+    s.devices[a] = misses
+    return false
+  end
+  s.devices[a] = false
+  return false
+end
+
+-- A read on the run's page; the page found is put back unless it moved.
+local function bus_paged(s, entries, first, last, xfer, output)
+  local e = entries[first]
+  local a = e[1]
+  local function all(status)
+    for i = first, last do
+      output[i] = { status, 0 }
+    end
+  end
+  local known, refused, stops = bus_identified(s, a, xfer)
+  if known == nil then
+    all(refused)
+    return stops
+  end
+  if known ~= true then
+    ksi.trace('0x%x is not a listed PMBus controller', a)
+    all(nt.STATUS_ACCESS_DENIED)
+    return false
+  end
+  local es, original, abort = xfer(s, a, BUS_PAGE, 0)
+  if not nt.NT_SUCCESS(es) then
+    all(es)
+    return abort
+  end
+  local pending = false
+  -- A transfer cut short by a limit leaves the host busy for a while.
+  local function settled(...)
+    local st, v
+    for _ = 1, BUS_PUT_BACK_TRIES do
+      st, v = xfer(s, a, BUS_PAGE, 0, ...)
+      if st ~= nt.STATUS_RETRY then
+        break
+      end
+      ksi.stall(100)
+    end
+    return st, v
+  end
+  local function put_back()
+    release_page(s)
+    local ws = settled(original)
+    local rs, back = settled()
+    pending = false
+    return nt.NT_SUCCESS(ws) and nt.NT_SUCCESS(rs) and back == original
+  end
+  local guard <close> = setmetatable({}, {
+    __close = function()
+      if pending then
+        put_back()
+      end
+    end,
+  })
+  if original ~= e[4] then
+    pending = true
+    local written, _, writeAbort = xfer(s, a, BUS_PAGE, 0, e[4])
+    es, abort = written, writeAbort
+    local now
+    if nt.NT_SUCCESS(es) then
+      es, now, abort = xfer(s, a, BUS_PAGE, 0)
+    end
+    if not nt.NT_SUCCESS(es) or now ~= e[4] then
+      ksi.trace('0x%x did not take page %d', a, e[4])
+      put_back()
+      local failure = es
+      if nt.NT_SUCCESS(es) then
+        failure = nt.STATUS_DEVICE_DATA_ERROR
+      end
+      all(failure)
+      return abort
+    end
+  end
+  local stop = false
+  for i = first, last do
+    if stop then
+      output[i] = { nt.STATUS_CANCELLED, 0 }
+    else
+      local kind = 0
+      if entries[i][3] == 3 then
+        kind = 1
+      end
+      local vs, value
+      vs, value, stop = xfer(s, a, entries[i][2], kind)
+      if not nt.NT_SUCCESS(vs) then
+        value = 0
+      end
+      output[i] = { vs, value }
+    end
+  end
+  local cs, current = xfer(s, a, BUS_PAGE, 0)
+  if nt.NT_SUCCESS(cs) and current ~= e[4] then
+    ksi.trace('another agent moved 0x%x to page %d', a, current)
+    pending = false
+    all(nt.STATUS_RETRY)
+    return false
+  end
+  if pending and not put_back() then
+    ksi.trace('page %d of 0x%x not put back', original, a)
+    all(nt.STATUS_DEVICE_CONFIGURATION_ERROR)
+    return true
+  end
+  if not nt.NT_SUCCESS(cs) then
+    all(cs)
+    return true
+  end
+  return stop
+end
+
+-- The first row of BUS_BOARDS that lists the board, or nil.
+local function bus_row()
+  for _, row in ipairs(BUS_BOARDS) do
+    if board_listed(row) then
+      return row
+    end
+  end
+  return nil
+end
+
+-- Whether a row permits an entry's address, command and protocol.
+local function bus_permitted(row, e)
+  local address = false
+  for _, a in ipairs(row.addresses) do
+    address = address or a == e[1]
+  end
+  if not address then
+    return false
+  end
+  for _, line in ipairs(BUS_READS[row.kind]) do
+    if e[2] >= line[1] and e[2] <= line[2] and line[3 + e[3]] then
+      return true
+    end
+  end
+  return false
+end
+
+-- Identifies the chip of a board row at the session's port and keeps it.
+local function bus_chip(s, row)
+  forget_bus(s)
+  s.bus = row
+  if not probe(s) then
+    return nt.STATUS_NOT_FOUND
+  end
+  local status = identify_chip(s)
+  if not nt.NT_SUCCESS(status) then
+    return status
+  end
+  if s.family.family ~= row.family or s.chip < row.first or s.chip > row.last then
+    ksi.trace('chip 0x%04x is not the one of the board row', s.chip)
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  if row.kind == BUS_MASTER then
+    local sts = ksi.hw.port_read(s.master + MASTER_STATUS, 1)
+    if sts & (MASTER_EMPTY | MASTER_FULL) == (MASTER_EMPTY | MASTER_FULL) then
+      ksi.trace('no register host at 0x%x: 0x%02x', s.master, sts)
+      return nt.STATUS_DEVICE_NOT_READY
+    end
+  end
+  s.devices = {}
+  if not ksi.volatile then
+    s.record = {
+      row = s.row,
+      family = s.family,
+      base = s.base,
+      master = s.master,
+      chip = s.chip,
+      devices = s.devices,
+    }
+    kept.buses = kept.buses or {}
+    kept.buses[s.port] = s.record
+  end
+  return nt.STATUS_SUCCESS
+end
+
+-- The kind, chip, host base and addresses of the board's chip bus.
+function bus_identify(input)
+  if not ksi.hw.port_read then
+    ksi.trace('no port functions')
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  if #input ~= 4 then
+    ksi.trace('input of %d bytes', #input)
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  local s, refused = session(input)
+  if not s then
+    return refused
+  end
+  local row = bus_row()
+  if not row then
+    ksi.trace('the board has no chip bus')
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local bus <close>, failed = ksi.lock('smbus')
+  if not bus then
+    ksi.trace('the smbus lock was not taken: 0x%08x', failed)
+    return failed
+  end
+  local lock <close>, refusal = ksi.lock('isa')
+  if not lock then
+    ksi.trace('the isa lock was not taken: 0x%08x', refusal)
+    return refusal
+  end
+  local putback <close> = setmetatable({}, {
+    __close = function()
+      finish(s, nt.STATUS_SUCCESS)
+    end,
+  })
+  local status = bus_chip(s, row)
+  if not nt.NT_SUCCESS(status) then
+    return status
+  end
+  local base = s.master or s.base
+  local output = { string.pack('<I4I4I4I4', row.kind, s.chip, base, #row.addresses) }
+  for i = 1, BUS_ADDRESSES_MAX do
+    output[i + 1] = string.char(row.addresses[i] or 0)
+  end
+  return nt.STATUS_SUCCESS, table.concat(output)
+end
+
+-- Reads bytes and words of the devices on the board's chip bus at a slot.
+function bus_read(input)
+  if not ksi.hw.port_read then
+    ksi.trace('no port functions')
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  if #input < 8 or (#input - 4) % 4 ~= 0 then
+    ksi.trace('input of %d bytes', #input)
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  local entries = {}
+  for i = 1, (#input - 4) // 4 do
+    local address, command, protocol, page = string.unpack('<I1I1I1I1', input, 5 + (i - 1) * 4)
+    local page_max = 0
+    if protocol == 3 or protocol == 4 then
+      page_max = BUS_PAGE_MAX
+    end
+    if address > 0x7f or protocol > 4 or page > page_max then
+      ksi.trace('entry %d malformed', i)
+      return nt.STATUS_INVALID_PARAMETER
+    end
+    entries[i] = { address, command, protocol, page }
+  end
+  local s, refused = session(input)
+  if not s then
+    return refused
+  end
+  local row = bus_row()
+  if not row then
+    ksi.trace('the board has no chip bus')
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local allowed = 0
+  for _, e in ipairs(entries) do
+    e.allowed = bus_permitted(row, e)
+    if e.allowed then
+      allowed = allowed + 1
+    else
+      ksi.trace('0x%x command 0x%x protocol %d is not permitted', e[1], e[2], e[3])
+    end
+  end
+  if allowed == 0 then
+    local denied = {}
+    for i = 1, #entries do
+      denied[i] = string.pack('<i4I4', nt.STATUS_ACCESS_DENIED, 0)
+    end
+    return nt.STATUS_SUCCESS, table.concat(denied)
+  end
+  local bus <close>, failed = ksi.lock('smbus')
+  if not bus then
+    ksi.trace('the smbus lock was not taken: 0x%08x', failed)
+    return failed
+  end
+  local lock <close>, refusal = ksi.lock('isa')
+  if not lock then
+    ksi.trace('the isa lock was not taken: 0x%08x', refusal)
+    return refusal
+  end
+  local putback <close> = setmetatable({}, {
+    __close = function()
+      finish(s, nt.STATUS_SUCCESS)
+    end,
+  })
+  local k = kept.buses and kept.buses[s.port]
+  if k then
+    s.row, s.family, s.base, s.master, s.chip = k.row, k.family, k.base, k.master, k.chip
+    s.record = k
+    s.devices = k.devices
+    if s.family.paged then
+      local status = customer(s)
+      if not nt.NT_SUCCESS(status) then
+        forget_bus(s)
+        return status
+      end
+    end
+  else
+    local status = bus_chip(s, row)
+    if not nt.NT_SUCCESS(status) then
+      return status
+    end
+  end
+  local xfer = master_xfer
+  local output = {}
+  local stopped = false
+  local i = 1
+  while i <= #entries do
+    local e = entries[i]
+    local last = i
+    if not e.allowed then
+      output[i] = { nt.STATUS_ACCESS_DENIED, 0 }
+    elseif stopped then
+      output[i] = { nt.STATUS_CANCELLED, 0 }
+    elseif e[3] == 3 or e[3] == 4 then
+      while last < #entries do
+        local n = entries[last + 1]
+        if not n.allowed or (n[3] ~= 3 and n[3] ~= 4) or n[1] ~= e[1] or n[4] ~= e[4] then
+          break
+        end
+        last = last + 1
+      end
+      stopped = bus_paged(s, entries, i, last, xfer, output)
+    else
+      local es, value, abort = xfer(s, e[1], e[2], e[3])
+      output[i] = { es, value }
+      stopped = abort
+    end
+    i = last + 1
+  end
+  local records = {}
+  for n, o in ipairs(output) do
+    records[n] = string.pack('<i4I4', o[1], o[2])
+  end
+  return nt.STATUS_SUCCESS, table.concat(records)
 end

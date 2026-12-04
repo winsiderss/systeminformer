@@ -24,6 +24,8 @@ This file is part of System Informer.
     <script name="superio" file="script/superio.lua" arch="amd64" desc="Super I/O hardware monitor">
         <routine name="identify" level="maximum"/>
         <routine name="read" level="maximum"/>
+        <routine name="bus_identify" level="maximum"/>
+        <routine name="bus_read" level="maximum"/>
     </script>
     <script name="acpi" file="script/acpi.lua" arch="amd64,arm64" desc="ACPI methods">
         <routine name="identify" level="maximum"/>
