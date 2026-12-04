@@ -32,6 +32,10 @@ extern ULONG PhpHwCapabilities;
 extern BOOLEAN PhpHwChipsetTemperatureValid;
 extern FLOAT PhpHwChipsetTemperature;
 
+#define PHP_HW_PCH_SENSORS 3 // THERMAL_TSS1 to THERMAL_TSS3 of the PMC, beside TSS0
+extern ULONG PhpHwPchTemperatureValidMask; // 1 << n for THERMAL_TSS(n + 1)
+extern FLOAT PhpHwPchTemperature[PHP_HW_PCH_SENSORS];
+
 extern PH_QUEUED_LOCK PhpHwFamilyLock;
 extern PH_QUEUED_LOCK PhpHwNamedSensorLock;
 extern PPH_HW_NAMED_SENSOR PhpHwNamedSensors;

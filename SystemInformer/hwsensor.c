@@ -108,6 +108,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorAcpiCurrent, // named
     PhpHwSensorDuration, // named
     PhpHwSensorEnergy, // named
+    PhpHwSensorPchTemperature,
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -188,6 +189,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentSystem, PhHwGroupCurrents, PH_HW_CAP_ACPI_TEMP, PhHwUnitCurrent, NULL, FALSE, TRUE },
     { PhHwComponentSystem, PhHwGroupDurations, PH_HW_CAP_ACPI_POWER, PhHwUnitDuration, NULL, FALSE, FALSE },
     { PhHwComponentSystem, PhHwGroupEnergy, PH_HW_CAP_ACPI_POWER, PhHwUnitEnergy, NULL, FALSE, FALSE },
+    { PhHwComponentChipset, PhHwGroupTemperatures, PH_HW_CAP_CHIPSET_TEMP, PhHwUnitTemperature, L"PCH ", TRUE, TRUE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -560,6 +562,12 @@ static VOID PhpHwEnumerateChipset(
 
     if (PhHwGetChipsetTemperature(&celsius))
         PhpHwEmitValue(Context, 0, PhpHwSensorChipsetTemperature, 0, celsius);
+
+    for (ULONG i = 0; i < PHP_HW_PCH_SENSORS; i++)
+    {
+        if (PhpHwAvailable && (PhpHwPchTemperatureValidMask & (1UL << i)))
+            PhpHwEmitValue(Context, 0, PhpHwSensorPchTemperature, 2 + i, PhpHwPchTemperature[i]);
+    }
 }
 
 static VOID PhpHwEnumerateNamed(

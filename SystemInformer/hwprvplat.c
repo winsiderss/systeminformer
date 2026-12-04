@@ -15,8 +15,8 @@
 #include <trace.h>
 
 // Collector platform: the Intel platform windows the ACPI low power idle table leads to, one KphHwPlatformRead each
-// per update: the LPIT S0ix residency counter, and the PMC's THERMAL_TSS0 as the chipset temperature when the PCH
-// thermal function's window (collector mmio) is not its source.
+// per update: the LPIT S0ix residency counter, and the PMC's THERMAL_TSS0 as the chipset temperature with TSS1 to
+// TSS3 beside it when the PCH thermal function's window (collector mmio) is not its source.
 
 #define PHP_HW_PLATFORM_STRIKE_LIMIT 3 // failures of a window before it leaves the plan for the session
 #define PHP_HW_PLATFORM_LPIT_ID 0 // named residency sensor id of the LPIT; PACKAGE_RAPL_PERF_STATUS is 1
@@ -244,15 +244,21 @@ NTSTATUS NTAPI PhpHwPlatformPass(
 
     if (PhpHwPlatformPwrm.Planned)
     {
+        KPH_HW_WINDOW_ITEM items[1 + PHP_HW_PCH_SENSORS];
+        KPH_HW_VALUE64 values[1 + PHP_HW_PCH_SENSORS];
+        ULONG pchValidMask = 0;
         FLOAT celsius;
 
-        item.Offset = PH_INTEL_PWRM_THERMAL_TSS0;
-        item.Width = 4;
+        for (ULONG i = 0; i < RTL_NUMBER_OF(items); i++)
+        {
+            items[i].Offset = PH_INTEL_PWRM_THERMAL_TSS0 + i * 4;
+            items[i].Width = 4;
+        }
 
         // TSRV clear is a reading in progress, not a failure.
-        if (PhpHwPlatformRead(&PhpHwPlatformPwrm, KPH_HW_PLATFORM_PWRM, &item, 1, &value))
+        if (PhpHwPlatformRead(&PhpHwPlatformPwrm, KPH_HW_PLATFORM_PWRM, items, RTL_NUMBER_OF(items), values))
         {
-            if (PhpHwPlatformDecodePwrmTemperature((ULONG)value.Value, &celsius))
+            if (PhpHwPlatformDecodePwrmTemperature((ULONG)values[0].Value, &celsius))
             {
                 PhpHwChipsetTemperature = celsius;
                 PhpHwChipsetTemperatureValid = TRUE;
@@ -260,6 +266,15 @@ NTSTATUS NTAPI PhpHwPlatformPass(
             else
             {
                 PhpHwChipsetTemperatureValid = FALSE;
+            }
+
+            for (ULONG i = 0; i < PHP_HW_PCH_SENSORS; i++)
+            {
+                if (!NT_SUCCESS(values[1 + i].Status) || !PhpHwPlatformDecodePwrmTemperature((ULONG)values[1 + i].Value, &celsius))
+                    continue;
+
+                PhpHwPchTemperature[i] = celsius;
+                pchValidMask |= 1UL << i;
             }
 
             answered = TRUE;
@@ -270,6 +285,8 @@ NTSTATUS NTAPI PhpHwPlatformPass(
             retried |= PhpHwPlatformPwrm.Status == STATUS_RETRY;
             answered |= PhpHwPlatformPwrm.Status != STATUS_RETRY;
         }
+
+        PhpHwPchTemperatureValidMask = pchValidMask;
     }
 
     if (PhpHwPlatformLpit.Planned && PhpHwPlatformLpitIndex != ULONG_MAX)
