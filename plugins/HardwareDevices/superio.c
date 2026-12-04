@@ -748,6 +748,34 @@ static CONST PCWSTR FintekInputLabels[] =
 };
 
 #define FINTEK_SCALED_INPUTS 0x181
+#define FINTEK_REG_DIGITAL_TEMP(n) (0x78 + (n))
+#define FINTEK_DIGITAL_TEMPS 7
+
+// Digital temperatures at 78h-7Eh, one signed byte each; NULL is not read.
+static CONST PCWSTR F71869DigitalLabels[] = { NULL, NULL, L"CPU DTS", L"PCH", L"MCH", L"Max", L"CPU PECI" };
+static CONST PCWSTR F71889fDigitalLabels[] = { NULL, NULL, L"T3", L"T2", L"T1", L"T1/D1+", NULL };
+static CONST PCWSTR F71889aDigitalLabels[] = { L"CPU PECI", NULL, L"T3", L"T2", L"T1", L"T1/D1+", NULL };
+static CONST PCWSTR F81768dDigitalLabels[] = { NULL, NULL, L"CPU DTS", L"PCH", NULL, NULL, L"CPU PECI" };
+static CONST PCWSTR F81866aDigitalLabels[] = { NULL, NULL, L"CPU DTS/TSI", L"PCH", L"MCH", L"Max", L"CPU (PECI)" };
+
+static CONST struct
+{
+    USHORT ChipId;
+    const PCWSTR* Labels;
+} FintekDigitalTemperatures[] =
+{
+    { 0x0901, F71869DigitalLabels },
+    { 0x1001, F71869DigitalLabels },
+    { 0x1106, F71869DigitalLabels },
+    { 0x0814, F71869DigitalLabels },
+    { 0x1007, F71869DigitalLabels },
+    { 0x0723, F71889fDigitalLabels },
+    { 0x0909, F71889fDigitalLabels },
+    { 0x1005, F71889aDigitalLabels },
+    { 0x1210, F81768dDigitalLabels },
+    { 0x1010, F81866aDigitalLabels },
+    { 0x1502, F81768dDigitalLabels },
+};
 
 static CONST MB_CHIP SuperIoChips[] =
 {
@@ -5329,11 +5357,27 @@ static VOID SuperIoAddIteRegisters(
     SuperIoAddRegister(List, ITE_REG_INTRUSION);
 }
 
+static const PCWSTR* SuperIoFintekDigitalLabels(
+    _In_ USHORT ChipId
+    )
+{
+    for (ULONG i = 0; i < RTL_NUMBER_OF(FintekDigitalTemperatures); i++)
+    {
+        if (FintekDigitalTemperatures[i].ChipId == ChipId)
+            return FintekDigitalTemperatures[i].Labels;
+    }
+
+    return NULL;
+}
+
 static VOID SuperIoAddFintekRegisters(
     _In_ PCMB_FINTEK_VARIANT Variant,
+    _In_ USHORT ChipId,
     _Inout_ PMB_REGISTER_LIST List
     )
 {
+    const PCWSTR* digitalLabels = SuperIoFintekDigitalLabels(ChipId);
+
     SuperIoAddRegister(List, FINTEK_REG_START);
 
     for (USHORT i = 0; i < RTL_NUMBER_OF(FintekInputLabels); i++)
@@ -5352,6 +5396,12 @@ static VOID SuperIoAddFintekRegisters(
 
     if (Variant->Temperature16)
         SuperIoAddRegister(List, FINTEK_REG_TEMP_CONFIG);
+
+    for (USHORT i = 0; digitalLabels && i < FINTEK_DIGITAL_TEMPS; i++)
+    {
+        if (digitalLabels[i])
+            SuperIoAddRegister(List, FINTEK_REG_DIGITAL_TEMP(i));
+    }
 
     SuperIoAddRegister(List, FINTEK_REG_PWM_ENABLE);
 
@@ -5464,7 +5514,7 @@ ULONG SuperIoGetRegisters(
         if (State->Chip->Decoder == MB_DECODER_F71805F)
             SuperIoAddF71805fRegisters(State->Chip->Variant, &list);
         else
-            SuperIoAddFintekRegisters(State->Chip->Variant, &list);
+            SuperIoAddFintekRegisters(State->Chip->Variant, State->Chip->Id, &list);
         break;
     case MB_FAMILY_SMSC:
         SuperIoAddSmscRegisters(State->Chip->Variant, &list);
@@ -6770,6 +6820,7 @@ static VOID SuperIoDecodeFintek(
     PCMB_REGISTERS registers = Context->Registers;
     USHORT scaled = FINTEK_SCALED_INPUTS;
     const PCWSTR* labels = FintekInputLabels;
+    const PCWSTR* digitalLabels = SuperIoFintekDigitalLabels(Context->State->Chip->Id);
     UCHAR pwmEnable;
     UCHAR start;
     UCHAR value8;
@@ -6834,6 +6885,16 @@ static VOID SuperIoDecodeFintek(
         }
 
         SuperIoAddTemperature(Context, i, i, temperature, L"Temperature #", i + 1);
+    }
+
+    for (USHORT i = 0; (start & 0x01) && digitalLabels && i < FINTEK_DIGITAL_TEMPS; i++)
+    {
+        USHORT reg = FINTEK_REG_DIGITAL_TEMP(i);
+
+        if (!digitalLabels[i] || !SuperIoRead8(registers, reg, &value8) || value8 == 0x7f || value8 == 0x80)
+            continue;
+
+        SuperIoAddTemperature(Context, reg, reg, (SCHAR)value8, digitalLabels[i], 0);
     }
 
     if (!SuperIoRead8(registers, FINTEK_REG_PWM_ENABLE, &pwmEnable))
