@@ -150,6 +150,7 @@ BOOLEAN PhpHwPmbusDecode(
     case PhpHwPmbusFamilyTiVid:
     case PhpHwPmbusFamilyTiLinear:
     case PhpHwPmbusFamilyIr35221:
+    case PhpHwPmbusFamilyGeneric:
         break;
     default:
         return FALSE;
@@ -227,12 +228,35 @@ PHP_HW_PMBUS_FAMILY PhpHwPmbusIdentify(
     return PhpHwPmbusFamilyNone;
 }
 
+/**
+ * Whether a controller no family names is a generic regulator: its
+ * PMBUS_REVISION is 12h or 33h and neither its MFR_ID nor its MFR_MODEL block
+ * is as long as the revision.
+ *
+ * \param Revision PMBUS_REVISION (98h).
+ * \param MfrIdCount The length of the MFR_ID (99h) block, 0 when not read.
+ * \param ModelCount The length of the MFR_MODEL (9Ah) block, 0 when not read.
+ * \return TRUE for a generic regulator.
+ */
+BOOLEAN PhpHwPmbusGeneric(
+    _In_ UCHAR Revision,
+    _In_ ULONG MfrIdCount,
+    _In_ ULONG ModelCount
+    )
+{
+    return (Revision == 0x12 || Revision == 0x33) && MfrIdCount != Revision && ModelCount != Revision;
+}
+
 // Collector vrm: PMBus controllers found on an SMBus host's port 0 by what they answer (the script permits only its
 // identification range), each page's output voltage, temperature and output power read in one paged read an update.
 
 #define PHP_HW_VRM_MAX_HOSTS 4
 #define PHP_HW_VRM_MAX 8 // controllers
 #define PHP_HW_VRM_PAGES 2
+#define PHP_HW_VRM_READINGS 9
+#define PHP_HW_VRM_NAMED_READINGS 3 // what a named family is asked
+#define PHP_HW_VRM_ABSENT_PASSES 3 // misses before a reading is not asked
+#define PHP_HW_VRM_DENIED_PASSES 3 // refused passes in a row that end it
 #define PHP_HW_VRM_MODE_INTERVAL 30 // passes between reads of a page's VOUT_MODE once it is known
 #define PHP_HW_VRM_PROBE_TRIES 3 // identifications of an address whose blocks were not all attempted
 #define PHP_HW_VRM_ID_BASE 0x56520000 // named sensor ids: + controller << 8 + page << 4 + quantity
@@ -241,12 +265,37 @@ typedef struct _PHP_HW_VRM
 {
     UCHAR Address;
     PHP_HW_PMBUS_FAMILY Family;
-    ULONG Named[PHP_HW_VRM_PAGES][3]; // voltage, temperature, power
+    UCHAR Revision;
+    UCHAR Rails; // generic: 0 not decided, 1 or 2
+    UCHAR Denied; // generic: passes in a row the script refused
+    ULONG Named[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS];
+    UCHAR Misses[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // generic
+    BOOLEAN Absent[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // generic, 20h at 0
+    BOOLEAN Seen[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // generic
     BOOLEAN ModeKnown[PHP_HW_VRM_PAGES];
     UCHAR Mode[PHP_HW_VRM_PAGES]; // VOUT_MODE
     UCHAR Strikes; // reads in a row in which it was asked and nothing of it answered
     BOOLEAN Ended;
 } PHP_HW_VRM, *PPHP_HW_VRM;
+
+static CONST struct
+{
+    UCHAR Command;
+    PHP_HW_PMBUS_QUANTITY Quantity;
+    PH_HW_NAMED_SENSOR_KIND Kind;
+    PCWSTR Name;
+} PhpHwVrmReadings[PHP_HW_VRM_READINGS] =
+{
+    { 0x8B, PhpHwPmbusVout, PhHwNamedSensorAcpiVoltage, L"voltage" },
+    { 0x8D, PhpHwPmbusTemperature, PhHwNamedSensorAcpiTemperature, L"temperature" },
+    { 0x96, PhpHwPmbusPout, PhHwNamedSensorAcpiPower, L"power" },
+    { 0x8C, PhpHwPmbusIout, PhHwNamedSensorAcpiCurrent, L"current" },
+    { 0x88, PhpHwPmbusVin, PhHwNamedSensorAcpiVoltage, L"input voltage" },
+    { 0x89, PhpHwPmbusIin, PhHwNamedSensorAcpiCurrent, L"input current" },
+    { 0x97, PhpHwPmbusPin, PhHwNamedSensorAcpiPower, L"input power" },
+    { 0x8E, PhpHwPmbusTemperature, PhHwNamedSensorAcpiTemperature, L"temperature 2" },
+    { 0x8F, PhpHwPmbusTemperature, PhHwNamedSensorAcpiTemperature, L"temperature 3" },
+};
 
 static CONST UCHAR PhpHwVrmAddresses[] =
 {
@@ -281,23 +330,36 @@ static BOOLEAN PhpHwVrmProbeIdentified = FALSE; // the probe's host was identifi
 static ULONG PhpHwVrmRefusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
- * Lists a controller's sensors: per page its output voltage, temperature and output power.
+ * Lists a controller's sensors: a named family's output voltage, temperature
+ * and output power on each page; a generic one's nine readings on each of its
+ * rails, the rail not numbered when it has one.
  */
 static VOID PhpHwVrmList(
     _In_ ULONG Index
     )
 {
-    static CONST PH_HW_NAMED_SENSOR_KIND kinds[3] = { PhHwNamedSensorAcpiVoltage, PhHwNamedSensorAcpiTemperature, PhHwNamedSensorAcpiPower };
-    static CONST PCWSTR quantities[3] = { L"voltage", L"temperature", L"power" };
     PPHP_HW_VRM vrm = &PhpHwVrms[Index];
+    ULONG pages = PHP_HW_VRM_PAGES;
+    ULONG readings = PHP_HW_VRM_NAMED_READINGS;
 
-    for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+    if (vrm->Family == PhpHwPmbusFamilyGeneric)
     {
-        for (ULONG q = 0; q < 3; q++)
-        {
-            PPH_STRING name = PhFormatString(L"VR %02Xh rail %lu %s", vrm->Address, page + 1, quantities[q]);
+        pages = vrm->Rails;
+        readings = PHP_HW_VRM_READINGS;
+    }
 
-            vrm->Named[page][q] = PhpHwAddNamedSensor(kinds[q], 0, PHP_HW_VRM_ID_BASE + (Index << 8) + (page << 4) + q, name->Buffer);
+    for (ULONG page = 0; page < pages; page++)
+    {
+        for (ULONG q = 0; q < readings; q++)
+        {
+            PPH_STRING name;
+
+            if (pages == 1)
+                name = PhFormatString(L"VR %02Xh %s", vrm->Address, PhpHwVrmReadings[q].Name);
+            else
+                name = PhFormatString(L"VR %02Xh rail %lu %s", vrm->Address, page + 1, PhpHwVrmReadings[q].Name);
+
+            vrm->Named[page][q] = PhpHwAddNamedSensor(PhpHwVrmReadings[q].Kind, 0, PHP_HW_VRM_ID_BASE + (Index << 8) + (page << 4) + q, name->Buffer);
             PhDereferenceObject(name);
         }
     }
@@ -372,6 +434,7 @@ static VOID PhpHwVrmProbeAddresses(
             ULONG i = PhpHwVrmProbeAddress;
             KPH_HW_PMBUS_IDENTITY identity;
             PHP_HW_PMBUS_FAMILY family;
+            PPHP_HW_VRM vrm;
             NTSTATUS status;
 
             if (PhpHwSmbusAddressRefused(PhpHwVrmRefusal, PhpHwVrmAddresses[i]))
@@ -413,19 +476,35 @@ static VOID PhpHwVrmProbeAddresses(
                 identity.DeviceIdLength
                 );
 
+            if (family == PhpHwPmbusFamilyNone && PhpHwPmbusGeneric(identity.Revision, identity.MfrIdLength, identity.ModelLength))
+                family = PhpHwPmbusFamilyGeneric;
+
             if (family == PhpHwPmbusFamilyNone || family == PhpHwPmbusFamilyMps)
             {
                 PhpHwVrmUnidentified++;
                 continue;
             }
 
-            PhpHwVrms[PhpHwVrmCount].Address = PhpHwVrmAddresses[i];
-            PhpHwVrms[PhpHwVrmCount].Family = family;
-            memset(PhpHwVrms[PhpHwVrmCount].ModeKnown, 0, sizeof(PhpHwVrms[PhpHwVrmCount].ModeKnown));
-            PhpHwVrms[PhpHwVrmCount].Strikes = 0;
-            PhpHwVrms[PhpHwVrmCount].Ended = FALSE;
+            vrm = &PhpHwVrms[PhpHwVrmCount];
+            memset(vrm, 0, sizeof(PHP_HW_VRM));
+            vrm->Address = PhpHwVrmAddresses[i];
+            vrm->Family = family;
+            vrm->Revision = identity.Revision;
+
+            for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+            {
+                for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+                    vrm->Named[page][q] = ULONG_MAX;
+            }
+
+            if (family == PhpHwPmbusFamilyGeneric && identity.Revision == 0x12)
+                vrm->Rails = 1;
+
             PhpHwVrmHost = host;
-            PhpHwVrmList(PhpHwVrmCount);
+
+            if (family != PhpHwPmbusFamilyGeneric || vrm->Rails == 1)
+                PhpHwVrmList(PhpHwVrmCount);
+
             PhpHwVrmCount++;
         }
 
@@ -480,6 +559,39 @@ NTSTATUS NTAPI PhpHwVrmProbe(
 }
 
 /**
+ * Whether a generic regulator's decoded reading is one it would give.
+ *
+ * \param Quantity What the reading is.
+ * \param Raw The reading's word; FFFFh is what an unanswered read looks like.
+ * \param Value The decoded value.
+ * \param Seen A valid value was read before: a current or power of 0 is then
+ * a value.
+ * \return TRUE when the reading is shown.
+ */
+static BOOLEAN PhpHwVrmGenericValue(
+    _In_ PHP_HW_PMBUS_QUANTITY Quantity,
+    _In_ USHORT Raw,
+    _In_ DOUBLE Value,
+    _In_ BOOLEAN Seen
+    )
+{
+    if (Raw == 0xFFFF)
+        return FALSE;
+
+    switch (Quantity)
+    {
+    case PhpHwPmbusVout:
+        return Raw != 0 && Raw < 0xFF00;
+    case PhpHwPmbusVin:
+        return Raw != 0 && Raw != 0x7FFF && Value >= 0;
+    case PhpHwPmbusTemperature:
+        return Raw != 0 && Raw != 0x7FFF;
+    }
+
+    return Value >= 0 && (Value != 0 || Seen);
+}
+
+/**
  * Reads every controller's pages in one paged read and publishes what decodes. Three failed reads in a row end the
  * source; another tool holding the bus is a retry.
  *
@@ -490,10 +602,11 @@ NTSTATUS NTAPI PhpHwVrmPass(
     VOID
     )
 {
-    static CONST UCHAR commands[4] = { 0x20, 0x8B, 0x8D, 0x96 }; // VOUT_MODE, READ_VOUT, READ_TEMPERATURE_1, READ_POUT
-    KPH_HW_SMBUS_ITEM items[PHP_HW_VRM_MAX * PHP_HW_VRM_PAGES * 4];
+    KPH_HW_SMBUS_ITEM items[PHP_HW_VRM_MAX * PHP_HW_VRM_PAGES * (PHP_HW_VRM_READINGS + 1)];
     KPH_HW_VALUE32 values[RTL_NUMBER_OF(items)];
     BOOLEAN asked[PHP_HW_VRM_MAX];
+    ULONG pages[PHP_HW_VRM_MAX];
+    ULONG readings[PHP_HW_VRM_MAX];
     ULONG count = 0;
     ULONG capabilities = 0;
     BOOLEAN read;
@@ -515,20 +628,39 @@ NTSTATUS NTAPI PhpHwVrmPass(
 
     for (ULONG i = 0; i < PhpHwVrmCount; i++)
     {
-        asked[i] = !PhpHwVrms[i].Ended;
+        PPHP_HW_VRM vrm = &PhpHwVrms[i];
 
-        for (ULONG page = 0; asked[i] && page < PHP_HW_VRM_PAGES; page++)
+        asked[i] = !vrm->Ended;
+        pages[i] = PHP_HW_VRM_PAGES;
+        readings[i] = PHP_HW_VRM_NAMED_READINGS;
+
+        if (vrm->Family == PhpHwPmbusFamilyGeneric)
         {
-            ULONG first = 1;
+            readings[i] = PHP_HW_VRM_READINGS;
 
-            if (modePass || !PhpHwVrms[i].ModeKnown[page])
-                first = 0;
+            if (vrm->Rails)
+                pages[i] = vrm->Rails;
+        }
 
-            for (ULONG c = first; c < 4; c++)
+        for (ULONG page = 0; asked[i] && page < pages[i]; page++)
+        {
+            if ((modePass || !vrm->ModeKnown[page]) && !vrm->Absent[page][0])
             {
-                items[count].Address = PhpHwVrms[i].Address;
-                items[count].Command = commands[c];
-                items[count].Protocol = c ? KPH_HW_SMBUS_PAGED_WORD : KPH_HW_SMBUS_PAGED_BYTE;
+                items[count].Address = vrm->Address;
+                items[count].Command = 0x20; // VOUT_MODE
+                items[count].Protocol = KPH_HW_SMBUS_PAGED_BYTE;
+                items[count].Page = (UCHAR)page;
+                count++;
+            }
+
+            for (ULONG q = 0; q < readings[i]; q++)
+            {
+                if (vrm->Absent[page][q])
+                    continue;
+
+                items[count].Address = vrm->Address;
+                items[count].Command = PhpHwVrmReadings[q].Command;
+                items[count].Protocol = KPH_HW_SMBUS_PAGED_WORD;
                 items[count].Page = (UCHAR)page;
                 count++;
             }
@@ -543,7 +675,7 @@ NTSTATUS NTAPI PhpHwVrmPass(
         {
             for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
             {
-                for (ULONG q = 0; q < 3; q++)
+                for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
                     PhpHwSetNamedSensor(PhpHwVrms[i].Named[page][q], FALSE, 0.0f);
             }
         }
@@ -556,13 +688,16 @@ NTSTATUS NTAPI PhpHwVrmPass(
     for (ULONG i = 0, at = 0; i < PhpHwVrmCount; i++)
     {
         PPHP_HW_VRM vrm = &PhpHwVrms[i];
+        BOOLEAN generic = vrm->Family == PhpHwPmbusFamilyGeneric;
         ULONG first = at;
+        ULONG second = at; // the first item of page 1
 
-        for (ULONG page = 0; asked[i] && page < PHP_HW_VRM_PAGES; page++, at += 3)
+        for (ULONG page = 0; asked[i] && page < pages[i]; page++)
         {
-            static CONST PHP_HW_PMBUS_QUANTITY quantities[3] = { PhpHwPmbusVout, PhpHwPmbusTemperature, PhpHwPmbusPout };
+            if (page == 1)
+                second = at;
 
-            if (modePass || !vrm->ModeKnown[page])
+            if ((modePass || !vrm->ModeKnown[page]) && !vrm->Absent[page][0])
             {
                 vrm->ModeKnown[page] = read && NT_SUCCESS(values[at].Status);
 
@@ -572,23 +707,60 @@ NTSTATUS NTAPI PhpHwVrmPass(
                 at++;
             }
 
-            for (ULONG q = 0; q < 3; q++)
+            for (ULONG q = 0; q < readings[i]; q++)
             {
                 DOUBLE value = 0;
-                BOOLEAN valid = read && NT_SUCCESS(values[at + q].Status) && (q != 0 || vrm->ModeKnown[page]) &&
-                    PhpHwPmbusDecode(vrm->Family, quantities[q], vrm->Mode[page], (USHORT)values[at + q].Value, &value);
-
+                USHORT raw;
+                NTSTATUS status;
+                BOOLEAN valid;
                 FLOAT published = 0.0f;
+
+                if (vrm->Absent[page][q])
+                    continue;
+
+                raw = (USHORT)values[at].Value;
+                status = values[at].Status;
+                at++;
+                valid = read && NT_SUCCESS(status) && (q != 0 || vrm->ModeKnown[page]) &&
+                    PhpHwPmbusDecode(vrm->Family, PhpHwVrmReadings[q].Quantity, vrm->Mode[page], raw, &value);
+
+                if (generic)
+                {
+                    valid = valid && PhpHwVrmGenericValue(PhpHwVrmReadings[q].Quantity, raw, value, vrm->Seen[page][q]);
+
+                    if (valid)
+                    {
+                        vrm->Seen[page][q] = TRUE;
+                        vrm->Misses[page][q] = 0;
+                    }
+                    else if (!vrm->Seen[page][q] && read && ((NT_SUCCESS(status) && raw == 0xFFFF) ||
+                        (!NT_SUCCESS(status) && status != STATUS_RETRY && status != STATUS_DEVICE_BUSY &&
+                        status != STATUS_CANCELLED && status != STATUS_ACCESS_DENIED)))
+                    {
+                        if (++vrm->Misses[page][q] >= PHP_HW_VRM_ABSENT_PASSES)
+                            vrm->Absent[page][q] = TRUE;
+                    }
+                }
 
                 if (valid)
                     published = (FLOAT)value;
 
                 PhpHwSetNamedSensor(vrm->Named[page][q], valid, published);
 
-                if (valid)
-                    capabilities |= q == 2 ? PH_HW_CAP_ACPI_POWER : PH_HW_CAP_ACPI_TEMP;
+                if (valid && (PhpHwVrmReadings[q].Kind == PhHwNamedSensorAcpiPower || PhpHwVrmReadings[q].Kind == PhHwNamedSensorAcpiCurrent))
+                    capabilities |= PH_HW_CAP_ACPI_POWER;
+                else if (valid)
+                    capabilities |= PH_HW_CAP_ACPI_TEMP;
             }
+
+            // an output voltage outside linear mode is not decoded: neither it
+            // nor its mode is asked again
+            if (generic && vrm->ModeKnown[page] && (vrm->Mode[page] >> 5) != 0)
+                vrm->Absent[page][0] = TRUE;
         }
+
+        if (pages[i] < 2)
+            second = at;
 
         // A controller strikes when its items were reached and none answered: contention is an answer, and an item
         // cancelled after another's failure was not reached. A read that failed counts against every one asked.
@@ -596,6 +768,7 @@ NTSTATUS NTAPI PhpHwVrmPass(
         {
             BOOLEAN answered = FALSE;
             BOOLEAN reached = !read;
+            BOOLEAN refused = read;
 
             for (ULONG item = first; read && item < at; item++)
             {
@@ -605,11 +778,72 @@ NTSTATUS NTAPI PhpHwVrmPass(
                     answered = TRUE;
                 if (status != STATUS_CANCELLED)
                     reached = TRUE;
+                if (status != STATUS_CANCELLED && status != STATUS_ACCESS_DENIED)
+                    refused = FALSE;
             }
 
-            if (answered)
-                vrm->Strikes = 0;
-            else if (reached && ++vrm->Strikes >= 3)
+            // the script refuses while it counts its identifications; a
+            // refusal that lasts is its verdict that this is no regulator
+            if (generic && refused && reached)
+            {
+                if (++vrm->Denied >= PHP_HW_VRM_DENIED_PASSES)
+                    vrm->Ended = TRUE;
+            }
+            else
+            {
+                if (generic)
+                    vrm->Denied = 0;
+
+                if (answered)
+                    vrm->Strikes = 0;
+                else if (reached && ++vrm->Strikes >= 3)
+                    vrm->Ended = TRUE;
+            }
+        }
+
+        if (generic && asked[i] && read && !vrm->Rails)
+        {
+            BOOLEAN zero = FALSE;
+            BOOLEAN one = FALSE;
+            BOOLEAN oneRefused = second < at;
+            BOOLEAN oneAbsent = TRUE;
+
+            for (ULONG item = first; item < second; item++)
+                zero = zero || NT_SUCCESS(values[item].Status);
+
+            for (ULONG item = second; item < at; item++)
+            {
+                one = one || NT_SUCCESS(values[item].Status);
+                oneRefused = oneRefused && values[item].Status == STATUS_ACCESS_DENIED;
+            }
+
+            for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+                oneAbsent = oneAbsent && vrm->Absent[1][q];
+
+            if (one)
+                vrm->Rails = 2;
+            else if (zero && (oneRefused || oneAbsent))
+                vrm->Rails = 1;
+
+            if (vrm->Rails)
+                PhpHwVrmList(i);
+        }
+
+        if (generic && asked[i] && !vrm->Ended)
+        {
+            ULONG rails = PHP_HW_VRM_PAGES;
+            BOOLEAN absent = TRUE;
+
+            if (vrm->Rails)
+                rails = vrm->Rails;
+
+            for (ULONG page = 0; page < rails; page++)
+            {
+                for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+                    absent = absent && vrm->Absent[page][q];
+            }
+
+            if (absent)
                 vrm->Ended = TRUE;
         }
 
@@ -673,13 +907,28 @@ VOID NTAPI PhpHwVrmDiagnostics(
         if (PhpHwVrms[i].Ended)
             controllerEnded = L", ended";
 
-        PhAppendFormatStringBuilder(
-            Builder,
-            L"    %02Xh: family %d%s\n",
-            PhpHwVrms[i].Address,
-            PhpHwVrms[i].Family,
-            controllerEnded
-            );
+        if (PhpHwVrms[i].Family == PhpHwPmbusFamilyGeneric)
+        {
+            PhAppendFormatStringBuilder(
+                Builder,
+                L"    %02Xh: family %d, revision %02Xh, %lu rail(s)%s\n",
+                PhpHwVrms[i].Address,
+                PhpHwVrms[i].Family,
+                PhpHwVrms[i].Revision,
+                (ULONG)PhpHwVrms[i].Rails,
+                controllerEnded
+                );
+        }
+        else
+        {
+            PhAppendFormatStringBuilder(
+                Builder,
+                L"    %02Xh: family %d%s\n",
+                PhpHwVrms[i].Address,
+                PhpHwVrms[i].Family,
+                controllerEnded
+                );
+        }
     }
 }
 
