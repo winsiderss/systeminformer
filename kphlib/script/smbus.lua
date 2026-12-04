@@ -523,6 +523,12 @@ local PMBUS_DEVICES = {
   { false, 'TI\x53\x67\x60' },
   { false, 'TI\x53\x6c\x70' },
 }
+-- PMBUS_REVISION of a regulator no line names, and whether it may have a
+-- second page.
+local GENERIC_REVISIONS = { [0x12] = false, [0x33] = true }
+local GENERIC_PAGE_MAX = 1
+local GENERIC = 'generic'
+local GENERIC_PAGED = 'paged'
 local PUT_BACK_TRIES = 10
 -- Module socket bus switches: maker, models, address, channel per 8 sockets.
 local MUXES = {
@@ -1754,14 +1760,58 @@ local function i801_xfer(s, address, command, protocol, data)
   return es, v, false, block
 end
 
--- Whether the device at an address answers as a listed PMBus controller; nil
--- and a status when it does not answer. A state keeps the answer: listed at
--- once, not listed after PMBUS_MISSES_MAX identifications in a row, since one
--- block not read looks the same.
+-- What a device no line names is: GENERIC_PAGED, GENERIC, or false; nil, a
+-- status and the stop flag when a read met contention.
+local function generic(s, a, xfer, revision)
+  if GENERIC_REVISIONS[revision] == nil then
+    return false
+  end
+  for _, command in ipairs({ 0x99, 0x9a }) do
+    local st, count, stop = xfer(s, a, command, 0)
+    if st == nt.STATUS_RETRY or stop then
+      return nil, st, stop
+    end
+    if nt.NT_SUCCESS(st) and count == revision then
+      return false
+    end
+  end
+  if not GENERIC_REVISIONS[revision] then
+    return GENERIC
+  end
+  local ps, page, pstop = xfer(s, a, PMBUS_PAGE, 0)
+  if ps == nt.STATUS_RETRY or pstop then
+    return nil, ps, pstop
+  end
+  if not nt.NT_SUCCESS(ps) or page > GENERIC_PAGE_MAX then
+    return GENERIC
+  end
+  local ms, mode, mstop = xfer(s, a, 0x20, 0)
+  if ms == nt.STATUS_RETRY or mstop then
+    return nil, ms, mstop
+  end
+  if not nt.NT_SUCCESS(ms) or mode == 0xff or (mode >> 5) > 3 then
+    return GENERIC
+  end
+  local vs, vout, vstop = xfer(s, a, 0x8b, 1)
+  if vs == nt.STATUS_RETRY or vstop then
+    return nil, vs, vstop
+  end
+  if not nt.NT_SUCCESS(vs) or vout == 0 or vout > 0xfeff then
+    return GENERIC
+  end
+  return GENERIC_PAGED
+end
+
+-- Whether the device at an address answers as a listed PMBus controller (true),
+-- as a regulator no line names (GENERIC_PAGED or GENERIC) or as neither
+-- (false); nil and a status when it does not answer. A state keeps the answer:
+-- listed at once, otherwise after PMBUS_MISSES_MAX identifications in a row,
+-- since one block not read looks the same. A state that is not kept gets only
+-- true or false.
 local function pmbus_identified(s, a, xfer)
   local key = s.pmbus_port * 0x100 + a
   local held = s.pmbus[key]
-  if held == true or held == false then
+  if held ~= nil and type(held) ~= 'number' then
     return held
   end
   local rs, revision, abort = xfer(s, a, 0x98, 0)
@@ -1789,15 +1839,30 @@ local function pmbus_identified(s, a, xfer)
   end
   if known then
     s.pmbus[key] = true
-  else
-    local misses = (held or 0) + 1
-    if misses >= PMBUS_MISSES_MAX then
-      s.pmbus[key] = false
-    else
-      s.pmbus[key] = misses
-    end
+    return true
   end
-  return known
+  local misses = (held or 0) + 1
+  if misses < PMBUS_MISSES_MAX then
+    s.pmbus[key] = misses
+    return false
+  end
+  if not s.kept then
+    s.pmbus[key] = false
+    return false
+  end
+  local answer, gs, gstop = generic(s, a, xfer, revision)
+  if answer == nil then
+    return nil, gs, gstop
+  end
+  s.pmbus[key] = answer
+  if answer then
+    local pages = 1
+    if answer == GENERIC_PAGED then
+      pages = 2
+    end
+    ksi.trace('0x%x answers as a regulator of revision 0x%x, pages %d', a, revision, pages)
+  end
+  return answer
 end
 
 -- A read on the entry's page; the old page is put back, also on unwind, unless
@@ -1810,6 +1875,7 @@ local function paged(s, entries, first, last, xfer, output)
       output[i] = { status, 0 }
     end
   end
+  local key = s.pmbus_port * 0x100 + a
   local known, refused, stops = pmbus_identified(s, a, xfer)
   if known == nil then
     all(refused)
@@ -1817,6 +1883,38 @@ local function paged(s, entries, first, last, xfer, output)
   end
   if not known then
     ksi.trace('0x%x is not a listed PMBus controller', a)
+    all(nt.STATUS_ACCESS_DENIED)
+    return false
+  end
+  -- Each entry's status and value, cancelled after a stop.
+  local function readings()
+    local stop = false
+    for i = first, last do
+      if stop then
+        output[i] = { nt.STATUS_CANCELLED, 0 }
+      else
+        local kind = 0
+        if entries[i][3] == 3 then
+          kind = 1
+        end
+        local vs, value
+        vs, value, stop = xfer(s, a, entries[i][2], kind)
+        if not nt.NT_SUCCESS(vs) then
+          value = 0
+        end
+        output[i] = { vs, value }
+      end
+    end
+    return stop
+  end
+  if known == GENERIC then
+    if e[4] ~= 0 then
+      all(nt.STATUS_ACCESS_DENIED)
+      return false
+    end
+    return readings()
+  end
+  if known == GENERIC_PAGED and e[4] > GENERIC_PAGE_MAX then
     all(nt.STATUS_ACCESS_DENIED)
     return false
   end
@@ -1846,8 +1944,8 @@ local function paged(s, entries, first, last, xfer, output)
   end
   local guard <close> = setmetatable({}, {
     __close = function()
-      if pending then
-        put_back()
+      if pending and not put_back() and known == GENERIC_PAGED then
+        s.pmbus[key] = GENERIC
       end
     end,
   })
@@ -1861,41 +1959,43 @@ local function paged(s, entries, first, last, xfer, output)
     end
     if not nt.NT_SUCCESS(es) or now ~= e[4] then
       ksi.trace('0x%x did not take page %d', a, e[4])
-      put_back()
+      local back = put_back()
       local failure = es
       if nt.NT_SUCCESS(es) then
         failure = nt.STATUS_DEVICE_DATA_ERROR
+      end
+      if known == GENERIC_PAGED and ((failure ~= nt.STATUS_RETRY and not abort) or not back) then
+        s.pmbus[key] = GENERIC
       end
       all(failure)
       return abort
     end
   end
-  local stop = false
-  for i = first, last do
-    if stop then
-      output[i] = { nt.STATUS_CANCELLED, 0 }
-    else
-      local kind = 0
-      if entries[i][3] == 3 then
-        kind = 1
-      end
-      local vs, value
-      vs, value, stop = xfer(s, a, entries[i][2], kind)
-      if not nt.NT_SUCCESS(vs) then
-        value = 0
-      end
-      output[i] = { vs, value }
-    end
-  end
+  local stop = readings()
   local cs, current = xfer(s, a, PMBUS_PAGE, 0)
   if nt.NT_SUCCESS(cs) and current ~= e[4] then
     ksi.trace('another agent moved 0x%x to page %d', a, current)
+    if known == GENERIC_PAGED and pending then
+      local moved = (s.moved[key] or 0) + 1
+      if moved >= PMBUS_MISSES_MAX then
+        s.moved[key] = nil
+        s.pmbus[key] = GENERIC
+      else
+        s.moved[key] = moved
+      end
+    end
     pending = false
     all(nt.STATUS_RETRY)
     return false
   end
+  if known == GENERIC_PAGED and pending and nt.NT_SUCCESS(cs) then
+    s.moved[key] = nil
+  end
   if pending and not put_back() then
     ksi.trace('page %d of 0x%x not put back', original, a)
+    if known == GENERIC_PAGED then
+      s.pmbus[key] = GENERIC
+    end
     all(nt.STATUS_DEVICE_CONFIGURATION_ERROR)
     return true
   end
@@ -2196,9 +2296,12 @@ function read(input)
   end
   s.pmbus_port = port
   s.pmbus = {}
+  s.moved = {}
   if s.kept then
     s.kept.pmbus = s.kept.pmbus or {}
     s.pmbus = s.kept.pmbus
+    s.kept.moved = s.kept.moved or {}
+    s.moved = s.kept.moved
   end
   if s.kind == KIND_INTEL then
     return i801_read(s, entries, port)
