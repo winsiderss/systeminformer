@@ -15,11 +15,13 @@
 #include <trace.h>
 
 // Collector smbus: the memory modules' thermal sensors on the first SMBus host that has them, and their DDR5 PMICs,
-// one KphHwSmbusRead every 3 seconds (the family's interval) carrying every module.
+// one KphHwSmbusRead every 3 seconds (the family's interval) for each group of modules.
 
 #define PHP_HW_SMBUS_MAX_HOSTS 8
 #define PHP_HW_SMBUS_STRIKE_LIMIT 2 // consecutive timed-out or not-ready reads that end the SMBus
 #define PHP_HW_DIMM_COUNT 8 // SPD 50h-57h, TSOD 18h-1Fh
+#define PHP_HW_DIMM_GROUP_MAX 4 // groups of eight module sockets behind a bus switch
+#define PHP_HW_DIMM_MAX (PHP_HW_DIMM_GROUP_MAX * PHP_HW_DIMM_COUNT)
 #define PHP_HW_DIMM_FAILURE_LIMIT 3 // consecutive reads without a value that drop a module
 #define PHP_HW_SPD_NVM_BYTES 14 // SPD bytes 2, 3, 20-21, 30-39 of NVM page 0
 #define PHP_HW_TSOD_ADDRESS 0x18
@@ -107,6 +109,16 @@ typedef struct _PHP_HW_DIMM_PROBE_STATE
 
 typedef const PHP_HW_DIMM_PROBE_STATE* PCPHP_HW_DIMM_PROBE_STATE;
 
+// What the groups' reads of one pass showed.
+typedef struct _PHP_HW_SMBUS_PASS
+{
+    BOOLEAN Read; // a group had a module to read
+    BOOLEAN Judge; // the ADC selects are read this pass
+    BOOLEAN Answered;
+    BOOLEAN Busy; // a read timed out or the host was not ready: a strike
+    BOOLEAN Waiting; // a dropped module waits for its back-off
+} PHP_HW_SMBUS_PASS, *PPHP_HW_SMBUS_PASS;
+
 static ULONG PhpHwSmbusHosts[PHP_HW_SMBUS_MAX_HOSTS];
 static ULONG PhpHwSmbusHostCount = 0;
 static ULONG PhpHwSmbusHost = ULONG_MAX; // the host with the modules
@@ -116,16 +128,16 @@ static BOOLEAN PhpHwSmbusProbedThisUpdate = FALSE; // the probe's answers stand 
 static BOOLEAN PhpHwSmbusEnded = FALSE;
 static BOOLEAN PhpHwSmbusProbeFailed = FALSE; // the probe left a host for a failure, not for what it is
 static UCHAR PhpHwSmbusStrikes = 0;
-static UCHAR PhpHwSmbusTimedOutSpd = 0; // slots never asked again
-static UCHAR PhpHwSmbusTimedOutTsod = 0;
+static UCHAR PhpHwSmbusTimedOutSpd[PHP_HW_DIMM_GROUP_MAX]; // slots never asked again, by group
+static UCHAR PhpHwSmbusTimedOutTsod[PHP_HW_DIMM_GROUP_MAX];
 static ULONG PhpHwSmbusRefusal = ULONG_MAX; // the board's refused SMBus addresses
 static KPH_HW_SMBUS_HOST PhpHwSmbusIdentity;
-static PHP_HW_DIMM PhpHwDimms[PHP_HW_DIMM_COUNT];
-static PHP_HW_SPD_REPORT PhpHwSpdReports[PHP_HW_DIMM_COUNT];
-static UCHAR PhpHwSmbusTimedOutPmic = 0;
-static UCHAR PhpHwPmicReportMask = 0; // the slots whose PMIC was read for the report
-static NTSTATUS PhpHwPmicReportStatus[PHP_HW_DIMM_COUNT];
-static UCHAR PhpHwPmicReportRegisters[PHP_HW_DIMM_COUNT][PH_HW_PMIC_REPORT_REGISTERS];
+static PHP_HW_DIMM PhpHwDimms[PHP_HW_DIMM_MAX]; // by group index * PHP_HW_DIMM_COUNT + slot
+static PHP_HW_SPD_REPORT PhpHwSpdReports[PHP_HW_DIMM_MAX];
+static UCHAR PhpHwSmbusTimedOutPmic[PHP_HW_DIMM_GROUP_MAX];
+static ULONG PhpHwPmicReportMask = 0; // the modules whose PMIC was read for the report
+static NTSTATUS PhpHwPmicReportStatus[PHP_HW_DIMM_MAX];
+static UCHAR PhpHwPmicReportRegisters[PHP_HW_DIMM_MAX][PH_HW_PMIC_REPORT_REGISTERS];
 static ULONG PhpHwPmicPasses = 0;
 static ULONG PhpHwSpdReportHost = ULONG_MAX;
 static KPH_HW_SMBUS_ITEM PhpHwSmbusItems[PHP_HW_SMBUS_MAX_ITEMS];
@@ -409,18 +421,39 @@ static VOID PhpHwSmbusItem(
 }
 
 /**
+ * The number of groups of module sockets on the host identified last: one without a bus switch.
+ */
+static ULONG PhpHwSmbusGroupCount(
+    VOID
+    )
+{
+    if (!PhpHwSmbusIdentity.Groups)
+        return 1;
+
+    return min(PhpHwSmbusIdentity.Groups, PHP_HW_DIMM_GROUP_MAX);
+}
+
+/**
  * Reads the first Count items on a host; a call that fails gives its status to every item.
  *
+ * \param Locator The host.
+ * \param Group The group index; the bus switch's group Group + 1 on a host with groups.
+ * \param Count The number of items.
  * \return The call's status.
  */
 static NTSTATUS PhpHwSmbusSend(
     _In_ ULONG Locator,
+    _In_ ULONG Group,
     _In_ ULONG Count
     )
 {
+    ULONG port = 0;
     NTSTATUS status;
 
-    status = KphHwSmbusRead(Locator, 0, PhpHwSmbusItems, Count, PhpHwSmbusValues);
+    if (PhpHwSmbusIdentity.Groups)
+        port = KPH_HW_SMBUS_PORT_GROUP(0, Group + 1);
+
+    status = KphHwSmbusRead(Locator, port, PhpHwSmbusItems, Count, PhpHwSmbusValues);
 
     for (ULONG i = 0; !NT_SUCCESS(status) && i < Count; i++)
     {
@@ -553,18 +586,20 @@ static VOID PhpHwPmicSetPoints(
  * \return FALSE when another agent held the bus; the probe is made again.
  */
 static BOOLEAN PhpHwProbePmics(
-    _In_ ULONG Locator
+    _In_ ULONG Locator,
+    _In_ ULONG Group
     )
 {
+    PPHP_HW_DIMM dimms = &PhpHwDimms[Group * PHP_HW_DIMM_COUNT];
     ULONG slots[PHP_HW_DIMM_COUNT];
     ULONG count = 0;
     BOOLEAN contended = FALSE;
 
     for (ULONG slot = 0; slot < PHP_HW_DIMM_COUNT; slot++)
     {
-        PhpHwDimms[slot].Pmic = FALSE;
+        dimms[slot].Pmic = FALSE;
 
-        if (PhpHwDimms[slot].Type != PhpHwDimmSpd5118 || (PhpHwSmbusTimedOutPmic & (1 << slot)))
+        if (dimms[slot].Type != PhpHwDimmSpd5118 || (PhpHwSmbusTimedOutPmic[Group] & (1 << slot)))
             continue;
         if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, (UCHAR)(PHP_HW_PMIC_ADDRESS + slot)))
             continue;
@@ -579,12 +614,13 @@ static BOOLEAN PhpHwProbePmics(
     if (!count)
         return TRUE;
 
-    PhpHwSmbusSend(Locator, count * PHP_HW_PMIC_PROBE_ITEMS);
+    PhpHwSmbusSend(Locator, Group, count * PHP_HW_PMIC_PROBE_ITEMS);
 
     for (ULONG i = 0; i < count; i++)
     {
         PKPH_HW_VALUE32 value = &PhpHwSmbusValues[i * PHP_HW_PMIC_PROBE_ITEMS];
-        PPHP_HW_DIMM dimm = &PhpHwDimms[slots[i]];
+        PPHP_HW_DIMM dimm = &dimms[slots[i]];
+        ULONG index = Group * PHP_HW_DIMM_COUNT + slots[i];
         UCHAR registers[PH_HW_PMIC_REPORT_REGISTERS];
         NTSTATUS status = STATUS_SUCCESS;
         BOOLEAN timedOut = FALSE;
@@ -612,7 +648,7 @@ static BOOLEAN PhpHwProbePmics(
         if (timedOut)
         {
             // A PMIC that hangs the bus is never asked again this session.
-            PhpHwSmbusTimedOutPmic |= (UCHAR)(1 << slots[i]);
+            PhpHwSmbusTimedOutPmic[Group] |= (UCHAR)(1 << slots[i]);
             status = STATUS_IO_TIMEOUT;
         }
         else if (busy)
@@ -622,9 +658,9 @@ static BOOLEAN PhpHwProbePmics(
             continue;
         }
 
-        memcpy(PhpHwPmicReportRegisters[slots[i]], registers, sizeof(registers));
-        PhpHwPmicReportMask |= (UCHAR)(1 << slots[i]);
-        PhpHwPmicReportStatus[slots[i]] = status;
+        memcpy(PhpHwPmicReportRegisters[index], registers, sizeof(registers));
+        PhpHwPmicReportMask |= 1UL << index;
+        PhpHwPmicReportStatus[index] = status;
 
         if (!NT_SUCCESS(status))
         {
@@ -655,16 +691,19 @@ static BOOLEAN PhpHwProbePmics(
  * Finds the modules' thermal sensors on a host and records what was read of each SPD for the report.
  *
  * \param Locator The host.
- * \param Reports Receives what was read of each SPD.
+ * \param Group The group index.
+ * \param Reports Receives what was read of each SPD of the group.
  * \return The outcome.
  */
 static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
     _In_ ULONG Locator,
+    _In_ ULONG Group,
     _Inout_updates_(PHP_HW_DIMM_COUNT) PPHP_HW_SPD_REPORT Reports
     )
 {
     static CONST UCHAR tsodCommands[5] = { 0x00, 0x01, 0x06, 0x07, 0x05 }; // CAP, CONFIG, MANID, DEVID, TEMP
     static CONST UCHAR nvmBytes[PHP_HW_SPD_NVM_BYTES] = { 2, 3, 20, 21, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 };
+    PPHP_HW_DIMM dimms = &PhpHwDimms[Group * PHP_HW_DIMM_COUNT];
     ULONG slots[PHP_HW_DIMM_COUNT];
     BOOLEAN present[PHP_HW_DIMM_COUNT] = { 0 };
     BOOLEAN ddr5[PHP_HW_DIMM_COUNT] = { 0 };
@@ -677,8 +716,8 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
     {
-        PhpHwDimms[i].Type = PhpHwDimmNone;
-        PhpHwDimms[i].Pmic = FALSE;
+        dimms[i].Type = PhpHwDimmNone;
+        dimms[i].Pmic = FALSE;
     }
 
     // An SPD5118 hub reads 51h, 18h from MR0:MR1; a DDR3/DDR4 EEPROM answers with SPD bytes 0 and 1.
@@ -686,7 +725,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
     {
-        if (PhpHwSmbusTimedOutSpd & (1 << i))
+        if (PhpHwSmbusTimedOutSpd[Group] & (1 << i))
             continue;
         if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, (UCHAR)(PHP_HW_SPD_ADDRESS + i)))
             continue;
@@ -696,11 +735,11 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
     }
 
     if (count)
-        PhpHwSmbusSend(Locator, count);
+        PhpHwSmbusSend(Locator, Group, count);
 
     for (ULONG i = 0; i < count; i++)
     {
-        if (PhpHwSmbusProbeItem(i, slots[i], &PhpHwSmbusTimedOutSpd, &state))
+        if (PhpHwSmbusProbeItem(i, slots[i], &PhpHwSmbusTimedOutSpd[Group], &state))
         {
             present[slots[i]] = TRUE;
             identity[slots[i]] = (USHORT)PhpHwSmbusValues[i].Value;
@@ -745,16 +784,16 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
     if (count)
     {
-        PhpHwSmbusSend(Locator, count * 2);
+        PhpHwSmbusSend(Locator, Group, count * 2);
 
         for (ULONG i = 0; i < count; i++)
         {
             PPHP_HW_SPD_REPORT report = &Reports[slots[i]];
-            BOOLEAN valid = PhpHwSmbusProbeItem(i * 2, slots[i], &PhpHwSmbusTimedOutSpd, &state);
+            BOOLEAN valid = PhpHwSmbusProbeItem(i * 2, slots[i], &PhpHwSmbusTimedOutSpd[Group], &state);
             ULONG first = PhpHwSmbusValues[i * 2].Value;
             ULONG second = PhpHwSmbusValues[i * 2 + 1].Value;
 
-            if (!PhpHwSmbusProbeItem(i * 2 + 1, slots[i], &PhpHwSmbusTimedOutSpd, &state) || !valid)
+            if (!PhpHwSmbusProbeItem(i * 2 + 1, slots[i], &PhpHwSmbusTimedOutSpd[Group], &state) || !valid)
                 continue;
 
             if (!identity[slots[i]])
@@ -811,7 +850,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
         ULONG nvmCount = 0;
         ULONG nvmSlots[PHP_HW_DIMM_COUNT];
 
-        PhpHwSmbusSend(Locator, count * 5);
+        PhpHwSmbusSend(Locator, Group, count * 5);
 
         for (ULONG i = 0; i < count; i++)
         {
@@ -821,7 +860,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
             for (ULONG j = 0; j < 5; j++)
             {
-                if (!PhpHwSmbusProbeItem(i * 5 + j, slots[i], &PhpHwSmbusTimedOutSpd, &state))
+                if (!PhpHwSmbusProbeItem(i * 5 + j, slots[i], &PhpHwSmbusTimedOutSpd[Group], &state))
                     valid = FALSE;
             }
 
@@ -839,7 +878,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
                 PhpHwDimmSpd5118Valid((USHORT)value[2].Value)
                 )
             {
-                PhpHwDimms[slots[i]].Type = PhpHwDimmSpd5118;
+                dimms[slots[i]].Type = PhpHwDimmSpd5118;
                 found = TRUE;
             }
 
@@ -859,7 +898,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
         if (nvmCount)
         {
-            PhpHwSmbusSend(Locator, nvmCount * PHP_HW_SPD_NVM_BYTES);
+            PhpHwSmbusSend(Locator, Group, nvmCount * PHP_HW_SPD_NVM_BYTES);
 
             for (ULONG i = 0; i < nvmCount; i++)
             {
@@ -868,7 +907,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
                 for (ULONG j = 0; j < PHP_HW_SPD_NVM_BYTES; j++)
                 {
-                    if (!PhpHwSmbusProbeItem(i * PHP_HW_SPD_NVM_BYTES + j, nvmSlots[i], &PhpHwSmbusTimedOutSpd, &state))
+                    if (!PhpHwSmbusProbeItem(i * PHP_HW_SPD_NVM_BYTES + j, nvmSlots[i], &PhpHwSmbusTimedOutSpd[Group], &state))
                         valid = FALSE;
 
                     report->Nvm[j] = (UCHAR)PhpHwSmbusValues[i * PHP_HW_SPD_NVM_BYTES + j].Value;
@@ -881,7 +920,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
                 return PhpHwDimmProbeOutcome(&state);
         }
 
-        if (found && !PhpHwProbePmics(Locator))
+        if (found && !PhpHwProbePmics(Locator, Group))
         {
             state.Contended = TRUE;
             return PhpHwDimmProbeOutcome(&state);
@@ -894,7 +933,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
     for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
     {
-        if (ddr5[i] || noTsod[i] || (spdAnswered && !present[i]) || (PhpHwSmbusTimedOutTsod & (1 << i)))
+        if (ddr5[i] || noTsod[i] || (spdAnswered && !present[i]) || (PhpHwSmbusTimedOutTsod[Group] & (1 << i)))
             continue;
         if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, (UCHAR)(PHP_HW_TSOD_ADDRESS + i)))
             continue;
@@ -907,7 +946,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
     if (count)
     {
-        PhpHwSmbusSend(Locator, count * 5);
+        PhpHwSmbusSend(Locator, Group, count * 5);
 
         for (ULONG i = 0; i < count; i++)
         {
@@ -917,7 +956,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
 
             for (ULONG j = 0; j < 5; j++)
             {
-                if (!PhpHwSmbusProbeItem(i * 5 + j, slots[i], &PhpHwSmbusTimedOutTsod, &state))
+                if (!PhpHwSmbusProbeItem(i * 5 + j, slots[i], &PhpHwSmbusTimedOutTsod[Group], &state))
                     valid = FALSE;
             }
 
@@ -931,7 +970,7 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
                 PhpHwDimmCelsiusValid(PhHwTsodToCelsius((USHORT)value[4].Value))
                 )
             {
-                PhpHwDimms[slots[i]].Type = PhpHwDimmTsod;
+                dimms[slots[i]].Type = PhpHwDimmTsod;
                 found = TRUE;
             }
         }
@@ -955,7 +994,7 @@ static VOID PhpHwSmbusNameDimms(
     ULONG dimmCount = 0;
     ULONG index = 0;
 
-    for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
     {
         if (PhpHwDimms[i].Type != PhpHwDimmNone)
             dimmCount++;
@@ -983,7 +1022,7 @@ static VOID PhpHwSmbusNameDimms(
         }
     }
 
-    for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
     {
         static CONST PCWSTR rails[PH_HW_PMIC_RAILS] = { L"VDD", L"VDDQ", L"VPP" };
         PPHP_HW_DIMM dimm = &PhpHwDimms[i];
@@ -1006,14 +1045,16 @@ static VOID PhpHwSmbusNameDimms(
         if (dimm->Type == PhpHwDimmNone)
             continue;
 
-        if (devices.Count == dimmCount && index < PHP_HW_MEMORY_DEVICE_MAX && devices.Locators[index] && devices.Locators[index]->Length)
+        // The memory devices' order against the groups is not known.
+        if (!PhpHwSmbusIdentity.Groups && devices.Count == dimmCount && index < PHP_HW_MEMORY_DEVICE_MAX &&
+            devices.Locators[index] && devices.Locators[index]->Length)
             slot = PhReferenceObject(devices.Locators[index]);
         else
             slot = PhFormatString(L"DIMM %lu", i);
 
         index++;
 
-        name = PhFormatString(L"%s (0x%02X)", slot->Buffer, PhpHwDimmAddress(dimm->Type, i));
+        name = PhFormatString(L"%s (0x%02X)", slot->Buffer, PhpHwDimmAddress(dimm->Type, i % PHP_HW_DIMM_COUNT));
         dimm->Index = PhpHwAddNamedSensor(PhHwNamedSensorDimmTemperature, 0, i, name->Buffer);
         PhDereferenceObject(name);
 
@@ -1151,7 +1192,7 @@ static VOID PhpHwSmbusEnd(
     VOID
     )
 {
-    for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
     {
         if (PhpHwDimms[i].Type != PhpHwDimmNone)
             PhpHwSmbusDropDimm(&PhpHwDimms[i]);
@@ -1190,8 +1231,8 @@ static NTSTATUS PhpHwSmbusProbeHosts(
     while (PhpHwSmbusProbeHost < PhpHwSmbusHostCount)
     {
         ULONG locator = PhpHwSmbusHosts[PhpHwSmbusProbeHost];
-        PHP_HW_SPD_REPORT reports[PHP_HW_DIMM_COUNT];
-        PHP_HW_DIMM_PROBE probe;
+        PHP_HW_SPD_REPORT reports[PHP_HW_DIMM_MAX];
+        PHP_HW_DIMM_PROBE probe = PhpHwDimmProbeNone;
 
         if (!PhpHwSmbusProbeIdentified)
         {
@@ -1211,10 +1252,25 @@ static NTSTATUS PhpHwSmbusProbeHosts(
         }
 
         memset(reports, 0, sizeof(reports));
-        probe = PhpHwProbeDimmSensorsOnHost(locator, reports);
+
+        // No module of another host's groups stays.
+        for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
+            PhpHwDimms[i].Type = PhpHwDimmNone;
+
+        for (ULONG group = 0; group < PhpHwSmbusGroupCount(); group++)
+        {
+            PHP_HW_DIMM_PROBE groupProbe;
+
+            groupProbe = PhpHwProbeDimmSensorsOnHost(locator, group, &reports[group * PHP_HW_DIMM_COUNT]);
+
+            if (groupProbe != PhpHwDimmProbeNone)
+                probe = groupProbe;
+            if (probe != PhpHwDimmProbeNone && probe != PhpHwDimmProbeFound)
+                break;
+        }
 
         // A host without SPD answers keeps what an earlier host showed (a locked hub, say).
-        for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+        for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
         {
             if (reports[i].Ddr4Read || reports[i].HubRead)
             {
@@ -1229,7 +1285,7 @@ static NTSTATUS PhpHwSmbusProbeHosts(
         case PhpHwDimmProbeRetry:
         case PhpHwDimmProbeContended:
             // Nothing is kept from a partial probe; it is repeated in full. Contention is not a strike.
-            for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+            for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
                 PhpHwDimms[i].Type = PhpHwDimmNone;
 
             if (probe == PhpHwDimmProbeRetry)
@@ -1251,9 +1307,9 @@ static NTSTATUS PhpHwSmbusProbeHosts(
         PhpHwSmbusProbeHost++;
         PhpHwSmbusProbeIdentified = FALSE;
         PhpHwSmbusStrikes = 0;
-        PhpHwSmbusTimedOutSpd = 0;
-        PhpHwSmbusTimedOutTsod = 0;
-        PhpHwSmbusTimedOutPmic = 0;
+        memset(PhpHwSmbusTimedOutSpd, 0, sizeof(PhpHwSmbusTimedOutSpd));
+        memset(PhpHwSmbusTimedOutTsod, 0, sizeof(PhpHwSmbusTimedOutTsod));
+        memset(PhpHwSmbusTimedOutPmic, 0, sizeof(PhpHwSmbusTimedOutPmic));
         status = STATUS_SUCCESS;
     }
 
@@ -1306,13 +1362,16 @@ NTSTATUS NTAPI PhpHwSmbusProbe(
 }
 
 /**
- * Reads every module's temperature and PMIC telemetry in one call: an SPD5118 hub's page (MR11) and MR49:MR50, a
- * TSOD's TEMP, a PMIC's SWA, SWB, SWC, power and telemetry modes and temperature.
+ * Reads a group's modules' temperature and PMIC telemetry in one call: an SPD5118 hub's page (MR11) and MR49:MR50,
+ * a TSOD's TEMP, a PMIC's SWA, SWB, SWC, power and telemetry modes and temperature.
  *
+ * \param Group The group index.
+ * \param Pass Receives what the read showed.
  * \return STATUS_RETRY when the call met contention, else STATUS_SUCCESS.
  */
-static NTSTATUS PhpHwSmbusRead(
-    VOID
+static NTSTATUS PhpHwSmbusReadGroup(
+    _In_ ULONG Group,
+    _Inout_ PPHP_HW_SMBUS_PASS Pass
     )
 {
     static CONST UCHAR pmicCommands[PHP_HW_PMIC_TELEMETRY] = { 0x0C, 0x0E, 0x0F, 0x1A, 0x1B, 0x33, 0x09 };
@@ -1330,9 +1389,10 @@ static NTSTATUS PhpHwSmbusRead(
     ULONG count = 0;
     ULONG items = 0;
     ULONG64 now = PHP_HW_BACKOFF_NOW();
+    ULONG first = Group * PHP_HW_DIMM_COUNT;
     NTSTATUS status;
 
-    for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = first; i < first + PHP_HW_DIMM_COUNT; i++)
     {
         PPHP_HW_DIMM dimm = &PhpHwDimms[i];
         UCHAR address;
@@ -1352,7 +1412,7 @@ static NTSTATUS PhpHwSmbusRead(
             continue;
         }
 
-        address = PhpHwDimmAddress(dimm->Type, i);
+        address = PhpHwDimmAddress(dimm->Type, i % PHP_HW_DIMM_COUNT);
         firsts[count] = items;
         slots[count++] = i;
 
@@ -1369,15 +1429,19 @@ static NTSTATUS PhpHwSmbusRead(
 
     if (!count)
     {
-        if (!waiting)
-            PhpHwSmbusEnd();
-
+        Pass->Waiting |= waiting;
         return STATUS_SUCCESS;
+    }
+
+    if (!Pass->Read)
+    {
+        Pass->Read = TRUE;
+        Pass->Judge = ++PhpHwPmicPasses % PHP_HW_PMIC_JUDGE_PASSES == 0;
     }
 
     pmicFirst = items;
 
-    for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = first; i < first + PHP_HW_DIMM_COUNT; i++)
     {
         PPHP_HW_DIMM dimm = &PhpHwDimms[i];
 
@@ -1391,7 +1455,7 @@ static NTSTATUS PhpHwSmbusRead(
             continue;
 
         for (ULONG j = 0; j < PHP_HW_PMIC_TELEMETRY; j++)
-            PhpHwSmbusItem(items++, (UCHAR)(PHP_HW_PMIC_ADDRESS + i), pmicCommands[j], PHP_HW_SMBUS_BYTE);
+            PhpHwSmbusItem(items++, (UCHAR)(PHP_HW_PMIC_ADDRESS + i % PHP_HW_DIMM_COUNT), pmicCommands[j], PHP_HW_SMBUS_BYTE);
 
         pmicSlots[pmicCount++] = i;
     }
@@ -1399,12 +1463,12 @@ static NTSTATUS PhpHwSmbusRead(
     judgeFirst = items;
 
     // Another agent moves the ADC select, so its hint at a set point encoding is taken again now and then.
-    if (++PhpHwPmicPasses % PHP_HW_PMIC_JUDGE_PASSES == 0)
+    if (Pass->Judge)
     {
         for (ULONG i = 0; i < pmicCount; i++)
         {
             PCUCHAR registers = PhpHwPmicReportRegisters[pmicSlots[i]];
-            UCHAR address = (UCHAR)(PHP_HW_PMIC_ADDRESS + pmicSlots[i]);
+            UCHAR address = (UCHAR)(PHP_HW_PMIC_ADDRESS + pmicSlots[i] % PHP_HW_DIMM_COUNT);
 
             if (PhpHwPmicRegister(registers, 0x3C) == 0x8A && PhpHwPmicRegister(registers, 0x3D) == 0x8C)
                 continue;
@@ -1416,7 +1480,7 @@ static NTSTATUS PhpHwSmbusRead(
         }
     }
 
-    status = PhpHwSmbusSend(PhpHwSmbusHosts[PhpHwSmbusHost], items);
+    status = PhpHwSmbusSend(PhpHwSmbusHosts[PhpHwSmbusHost], Group, items);
 
     for (ULONG i = 0; i < count; i++)
     {
@@ -1637,12 +1701,44 @@ static NTSTATUS PhpHwSmbusRead(
         }
     }
 
-    if (busy)
-        PhpHwSmbusStrike();
-    else if (answered)
-        PhpHwSmbusStrikes = 0;
+    Pass->Answered |= answered;
+    Pass->Busy |= busy;
 
     return status == STATUS_RETRY ? STATUS_RETRY : STATUS_SUCCESS;
+}
+
+/**
+ * Reads every group's modules, one call a group; a group without a module to read is not called.
+ *
+ * \return STATUS_RETRY when a call met contention, else STATUS_SUCCESS.
+ */
+static NTSTATUS PhpHwSmbusRead(
+    VOID
+    )
+{
+    PHP_HW_SMBUS_PASS pass = { 0 };
+    NTSTATUS status = STATUS_SUCCESS;
+
+    for (ULONG group = 0; group < PhpHwSmbusGroupCount(); group++)
+    {
+        if (PhpHwSmbusReadGroup(group, &pass) == STATUS_RETRY)
+            status = STATUS_RETRY;
+    }
+
+    if (!pass.Read)
+    {
+        if (!pass.Waiting)
+            PhpHwSmbusEnd();
+
+        return STATUS_SUCCESS;
+    }
+
+    if (pass.Busy)
+        PhpHwSmbusStrike();
+    else if (pass.Answered)
+        PhpHwSmbusStrikes = 0;
+
+    return status;
 }
 
 /**
@@ -1664,7 +1760,7 @@ NTSTATUS NTAPI PhpHwSmbusPass(
     if (!PhpHwSmbusEnded && PhpHwSmbusHost != ULONG_MAX)
         status = PhpHwSmbusRead();
 
-    for (ULONG i = 0; !PhpHwSmbusEnded && i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = 0; !PhpHwSmbusEnded && i < PHP_HW_DIMM_MAX; i++)
     {
         PPHP_HW_DIMM dimm = &PhpHwDimms[i];
 
@@ -1708,9 +1804,9 @@ VOID NTAPI PhpHwSmbusEndSession(
     PhpHwSmbusEnded = FALSE;
     PhpHwSmbusProbeFailed = FALSE;
     PhpHwSmbusStrikes = 0;
-    PhpHwSmbusTimedOutSpd = 0;
-    PhpHwSmbusTimedOutTsod = 0;
-    PhpHwSmbusTimedOutPmic = 0;
+    memset(PhpHwSmbusTimedOutSpd, 0, sizeof(PhpHwSmbusTimedOutSpd));
+    memset(PhpHwSmbusTimedOutTsod, 0, sizeof(PhpHwSmbusTimedOutTsod));
+    memset(PhpHwSmbusTimedOutPmic, 0, sizeof(PhpHwSmbusTimedOutPmic));
     PhpHwPmicReportMask = 0;
     PhpHwPmicPasses = 0;
     PhpHwSpdReportHost = ULONG_MAX;
@@ -1921,13 +2017,13 @@ VOID NTAPI PhpHwSmbusDiagnostics(
     if (PhpHwSpdReportHost != ULONG_MAX)
         PhAppendFormatStringBuilder(Builder, L"  SPD probe: host %lu\n", PhpHwSpdReportHost);
 
-    for (ULONG i = 0; i < PHP_HW_DIMM_COUNT; i++)
+    for (ULONG i = 0; i < PHP_HW_DIMM_MAX; i++)
     {
         PPHP_HW_SPD_REPORT report = &PhpHwSpdReports[i];
         PHP_HW_DIMM_TYPE type = PhpHwDimms[i].Type;
         PCWSTR typeName = dimmTypes[0];
 
-        if (type == PhpHwDimmNone && !(PhpHwPmicReportMask & (1 << i)) && !report->Ddr4Read && !report->HubRead)
+        if (type == PhpHwDimmNone && !(PhpHwPmicReportMask & (1UL << i)) && !report->Ddr4Read && !report->HubRead)
             continue;
 
         if (type < RTL_NUMBER_OF(dimmTypes))
@@ -1956,7 +2052,7 @@ VOID NTAPI PhpHwSmbusDiagnostics(
         if (report->NvmRead)
             PhpHwAppendSpd5118Nvm(Builder, report->Nvm);
 
-        if (PhpHwPmicReportMask & (1 << i))
+        if (PhpHwPmicReportMask & (1UL << i))
         {
             if (NT_SUCCESS(PhpHwPmicReportStatus[i]))
                 PhpHwAppendPmic(Builder, PhpHwPmicReportRegisters[i]);
