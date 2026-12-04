@@ -36,6 +36,7 @@
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
 #define PHP_HW_MMIO_GT_VOLTAGE_ID 0x47560000 // named sensor id of the 7070h graphics voltage
 #define PHP_HW_MMIO_VDDQ_TX_ID 0x56510000 // named sensor id of the MC_BIOS_DATA VDDQ TX voltage
+#define PHP_HW_MMIO_SA_VOLTAGE_ID 0x53560000 // named sensor id of the SA_PERF_STATUS system agent voltage
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
@@ -80,6 +81,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioDimmTemperature1,
     PhpHwMmioEdramTemperature,
     PhpHwMmioSocTemperature, // Atom: in place of the 5978h block and 5C00h
+    PhpHwMmioSaPerfStatusHigh, // SA_PERF_STATUS bits 63:32
     PhpHwMmioPchTemp, // the PCH thermal function's TEMP
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
@@ -128,6 +130,7 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_MCHBAR_DIMM_TEMPERATURE + 4, 4, 0 },
     { PH_INTEL_MCHBAR_EDRAM_TEMPERATURE, 4, 0 },
     { PH_INTEL_MCHBAR_SOC_TEMPERATURE, 4, 0 },
+    { PH_INTEL_MCHBAR_SA_PERF_STATUS + 4, 4, 0 },
     { PH_INTEL_PCH_THERMAL_TEMP, 2, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
@@ -214,6 +217,8 @@ static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency senso
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
 static ULONG PhpHwMmioGtVoltageIndex = ULONG_MAX; // the named 7070h graphics voltage
 static ULONG PhpHwMmioVddqIndex = ULONG_MAX; // the named VDDQ TX voltage
+static ULONG PhpHwMmioSaVoltageIndex = ULONG_MAX; // the named system agent voltage
+static ULONG PhpHwMmioSaVoltageShift = 0; // the voltage's first bit in SA_PERF_STATUS bits 63:32; 0 for none
 
 // Host bridges whose MC_BIOS_DATA carries the VDDQ TX voltage, bits 26:17 in 5 mV.
 static CONST USHORT PhpHwMmioVddqDevices[] =
@@ -1482,6 +1487,28 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     if (PhpHwMmioValue(PhpHwMmioGtPerfStatusLp, &value) && (value & 0xFF))
         PhpHwMmioGtVoltageIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_GT_VOLTAGE_ID, L"Graphics");
 
+    // The system agent voltage in 1/8192 V: SA_PERF_STATUS bits 55:40, or 61:46 on D7xxh.
+    switch (PhpHwMmioWindows[0].Device >> 8)
+    {
+    case 0x46:
+    case 0x64:
+    case 0x7D:
+    case 0x9A:
+    case 0xA7:
+    case 0xB0:
+    case 0xFD:
+        PhpHwMmioSaVoltageShift = 8;
+        break;
+    case 0xD7:
+        PhpHwMmioSaVoltageShift = 14;
+        break;
+    }
+
+    if (PhpHwMmioSaVoltageShift && PhpHwMmioValue(PhpHwMmioSaPerfStatusHigh, &value) && ((value >> PhpHwMmioSaVoltageShift) & 0xFFFF))
+        PhpHwMmioSaVoltageIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_SA_VOLTAGE_ID, L"System agent");
+    else
+        PhpHwMmioDisable(PhpHwMmioSaPerfStatusHigh);
+
     if (PhpHwMmioValue(PhpHwMmioMcBiosData, &value) && ((value >> 17) & 0x3FF))
     {
         for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioVddqDevices); i++)
@@ -1611,6 +1638,20 @@ NTSTATUS NTAPI PhpHwMmioPass(
             sensor->MemoryWriteBandwidth = writeBandwidth;
             valid |= PH_HW_CAP_MEMORY_BANDWIDTH;
         }
+    }
+
+    if (PhpHwMmioSaVoltageIndex != ULONG_MAX)
+    {
+        FLOAT saVoltage = 0.0f;
+        BOOLEAN saVoltageValid = FALSE;
+
+        if (PhpHwMmioValue(PhpHwMmioSaPerfStatusHigh, &value) && ((value >> PhpHwMmioSaVoltageShift) & 0xFFFF))
+        {
+            saVoltage = (FLOAT)((value >> PhpHwMmioSaVoltageShift) & 0xFFFF) / 8192.0f;
+            saVoltageValid = TRUE;
+        }
+
+        PhpHwSetNamedSensor(PhpHwMmioSaVoltageIndex, saVoltageValid, saVoltage);
     }
 
     if (PhpHwMmioVddqIndex != ULONG_MAX)
@@ -1840,6 +1881,8 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioGtIndex = ULONG_MAX;
     PhpHwMmioGtVoltageIndex = ULONG_MAX;
     PhpHwMmioVddqIndex = ULONG_MAX;
+    PhpHwMmioSaVoltageIndex = ULONG_MAX;
+    PhpHwMmioSaVoltageShift = 0;
     PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioEdramIndex = ULONG_MAX;
