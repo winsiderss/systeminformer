@@ -76,6 +76,9 @@ local RAIL_TEMPERATURE = 0x17
 local RAIL_CURRENT = 0x19
 local RAIL_VOLTAGE = 0x1b
 local RAIL_POWER = 0x1d
+local FAN_PLACE = 2
+local FAN_SELECT = 0x43
+local FAN_WORD = 0x57
 
 -- The VRM rails behind the index at bank 4 02h, named by selector.
 local RAILS = {
@@ -143,6 +146,7 @@ local FAMILIES = {
     temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
     in_vcore_latch_min = { VOLTAGE, 2, 1, 0x67, 'VCore Latch Min', STEP_6250 },
     in_vcore_latch_max = { VOLTAGE, 2, 1, 0x65, 'VCore Latch Max', STEP_6250 },
+    fan_vrm_hs_select = { FAN, 2, 0, FAN_WORD, 'VRM Heatsink Fan', 0, FAN_PLACE, 0x10 },
   },
   amd_800 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -195,6 +199,9 @@ local FAMILIES = {
     temp_ext_3 = { TEMPERATURE, 1, 0, 0x62, 'EXT Sensor 3' },
     temp_vrm = { TEMPERATURE, 1, 0, 0x3e, 'VRM' },
     fan_water_pump = { FAN, 2, 0, 0xbe, 'Water Pump' },
+    fan_ext1 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 1', 0, FAN_PLACE, 0x0a },
+    fan_ext2 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 2', 0, FAN_PLACE, 0x0b },
+    fan_ext3 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 3', 0, FAN_PLACE, 0x0c },
   },
   intel_300 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -226,6 +233,9 @@ local FAMILIES = {
     temp_opt_3 = { TEMPERATURE, 1, 1, 0x15, 'OPT 3' },
     fan_chassis_1b = { FAN, 2, 0, 0xba, 'Chassis Fan 1B' },
     fan_chassis_3b = { FAN, 2, 0, 0xbe, 'Chassis Fan 3B' },
+    fan_ext1 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 1', 0, FAN_PLACE, 0x0a },
+    fan_ext2 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 2', 0, FAN_PLACE, 0x0b },
+    fan_ext3 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 3', 0, FAN_PLACE, 0x0c },
   },
   intel_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -2017,6 +2027,68 @@ function read(input)
       end,
     })
     local index <close> = rail_back(s, c)
+    local fan <close> = setmetatable({}, {
+      __close = function()
+        if c.found_fan and c.fan ~= c.found_fan and c.bank == 0 then
+          put_back(s, FAN_SELECT, c.found_fan)
+        end
+      end,
+    })
+    -- Reads the selector again; its items read become STATUS_RETRY if it moved.
+    local function fan_checked()
+      if not c.fan_reading then
+        return nt.STATUS_SUCCESS
+      end
+      local status, now = ec_read(s, FAN_SELECT)
+      if status == nt.STATUS_SUCCESS and now ~= c.fan_reading then
+        for _, j in ipairs(c.fan_items) do
+          if string.unpack('<i4', output[j]) == nt.STATUS_SUCCESS then
+            output[j] = string.pack('<i4I4', nt.STATUS_RETRY, 0)
+          end
+        end
+      end
+      return status
+    end
+    -- Selects a fan item's selector, the one found read first.
+    local function fan_selected(selector, i)
+      if not c.found_fan then
+        local status, found = ec_read(s, FAN_SELECT)
+        if status ~= nt.STATUS_SUCCESS then
+          return status
+        end
+        c.found_fan = found
+        c.fan = found
+      end
+      if c.fan_reading ~= selector then
+        local status = fan_checked()
+        if status ~= nt.STATUS_SUCCESS then
+          return status
+        end
+        c.fan_reading = selector
+        c.fan_items = {}
+        if c.fan ~= selector then
+          c.fan = selector
+          status = ec_write(s, FAN_SELECT, selector)
+          if status ~= nt.STATUS_SUCCESS then
+            return status
+          end
+        end
+      end
+      c.fan_items[#c.fan_items + 1] = i
+      return nt.STATUS_SUCCESS
+    end
+    -- After the last fan item: its selector checked and the one found put back.
+    local function fan_done()
+      local status = fan_checked()
+      c.fan_reading = nil
+      if status == nt.STATUS_SUCCESS and c.fan ~= c.found_fan then
+        status = ec_write(s, FAN_SELECT, c.found_fan)
+        if status == nt.STATUS_SUCCESS then
+          c.fan = c.found_fan
+        end
+      end
+      return status
+    end
     -- The rail just read: its index read again, and its items that answered
     -- become STATUS_RETRY when it moved.
     local function rail_checked()
@@ -2129,6 +2201,9 @@ function read(input)
     for _, i in ipairs(order) do
       local item = items[i]
       local status, value = nt.STATUS_ACCESS_DENIED, 0
+      if c.fan_reading and item.place ~= FAN_PLACE and not stopped then
+        stopped = fan_done() ~= nt.STATUS_SUCCESS
+      end
       if item.allowed and stopped then
         status = nt.STATUS_CANCELLED
       elseif item.allowed then
@@ -2154,6 +2229,9 @@ function read(input)
         if status == nt.STATUS_SUCCESS and item.place == RAIL_PLACE then
           status = rail_selected(item.selector, i)
         end
+        if status == nt.STATUS_SUCCESS and item.place == FAN_PLACE then
+          status = fan_selected(item.selector, i)
+        end
         local latched = row.latch
           and item.place == 0
           and item.bank == row.latch[1]
@@ -2170,6 +2248,9 @@ function read(input)
         stopped = status ~= nt.STATUS_SUCCESS and not off
       end
       output[i] = string.pack('<i4I4', status, value)
+    end
+    if c.fan_reading and not stopped then
+      stopped = fan_done() ~= nt.STATUS_SUCCESS
     end
     if c.reading and not stopped then
       local status = rail_checked()
