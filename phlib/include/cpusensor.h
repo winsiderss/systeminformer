@@ -333,6 +333,14 @@ PhIntelUncoreRatio(
 PHLIBAPI
 FLOAT
 NTAPI
+PhIntelUncoreVolts(
+    _In_ ULONG64 UncorePerfStatus,
+    _In_ PCPH_CPU_IDENTITY Identity
+    );
+
+PHLIBAPI
+FLOAT
+NTAPI
 PhRaplEnergyUnitJoules(
     _In_ ULONG64 RaplPowerUnit,
     _In_ PCPH_CPU_IDENTITY Identity

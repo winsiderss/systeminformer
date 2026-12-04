@@ -614,6 +614,40 @@ ULONG NTAPI PhIntelUncoreRatio(
 }
 
 /**
+ * Extracts the uncore voltage from MSR_UNCORE_PERF_STATUS.
+ *
+ * \param UncorePerfStatus The MSR value.
+ * \param Identity The processor identity.
+ * \return The voltage (bits 63:48, in units of 1/8192 V), or 0 on a model without the field.
+ */
+FLOAT NTAPI PhIntelUncoreVolts(
+    _In_ ULONG64 UncorePerfStatus,
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    // Ice Lake and later, client and server; Nova Lake and Diamond Rapids.
+    static const UCHAR models6[] =
+    {
+        0x7D, 0x7E, 0x6A, 0x6C, 0x9D, 0xA7, 0xA8, 0x8C, 0x8D, 0x97, 0x9A, 0xBE, 0x8F, 0x95, 0xB7, 0xBF,
+        0xBA, 0xD7, 0xCF, 0xAA, 0xAC, 0xAD, 0xAE, 0xB5, 0xC5, 0xC6, 0xCA, 0xBC, 0xBD, 0xCC, 0xE5, 0xD5,
+    };
+    static const UCHAR models18[] = { 0x01, 0x03, 0x06, 0x07, 0x09, 0x0A };
+    static const UCHAR models19[] = { 0x01, 0x08 };
+
+    if (!PhCpuIdentityIsIntel(Identity))
+        return 0.0f;
+
+    if (!PhpCpuIdentityIsModel(Identity, 0x06, models6, RTL_NUMBER_OF(models6)) &&
+        !PhpCpuIdentityIsModel(Identity, 0x12, models18, RTL_NUMBER_OF(models18)) &&
+        !PhpCpuIdentityIsModel(Identity, 0x13, models19, RTL_NUMBER_OF(models19)))
+    {
+        return 0.0f;
+    }
+
+    return (FLOAT)(USHORT)(UncorePerfStatus >> 48) / 8192.0f;
+}
+
+/**
  * Decodes the energy status unit from MSR_RAPL_POWER_UNIT (Intel) or RAPL_PWR_UNIT (AMD).
  *
  * \param RaplPowerUnit The MSR value.
