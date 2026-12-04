@@ -1185,7 +1185,8 @@ local BOARDS = {
   },
 }
 
--- MSI laptop firmware string -> whether the GPU temperature is at MSI_GPU.
+-- MSI laptop firmware string -> whether MSI_GPU is the GPU's temperature, else
+-- the system's.
 local MSI_FIRMWARES = {
   ['14C1EMS1.012'] = true,
   ['14C1EMS1.101'] = true,
@@ -1643,10 +1644,12 @@ msi_row = function(system)
     sensors = { { TEMPERATURE, 1, 0, MSI_CPU, 'CPU', UNSIGNED } },
     allow = { { 0, MSI_CPU, MSI_CPU } },
   }
+  local second = 'System'
   if gpu then
-    row.sensors[2] = { TEMPERATURE, 1, 0, MSI_GPU, 'GPU', UNSIGNED }
-    row.allow[2] = { 0, MSI_GPU, MSI_GPU }
+    second = 'GPU'
   end
+  row.sensors[2] = { TEMPERATURE, 1, 0, MSI_GPU, second, UNSIGNED }
+  row.allow[2] = { 0, MSI_GPU, MSI_GPU }
   if not fans then
     if year[3] < '2' or year[4] < '2' then
       fans = MSI_FANS_TWO
