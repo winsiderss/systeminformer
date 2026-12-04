@@ -114,7 +114,7 @@ typedef struct _PHP_HW_VSEC_ENTRY
     PHP_HW_VSEC_KIND Kind;
     ULONG PackageIndex; // ULONG_MAX when not mapped to a package
     ULONG NamedIndex; // ULONG_MAX when the value feeds a package sensor; an uncore control's minimum
-    ULONG MaximumIndex; // an uncore control's maximum
+    ULONG MaximumIndex; // an uncore control's maximum; an uncore status's voltage
     FLOAT EnergyUnit; // joules
     ULONG Sample; // PMT: index in PhpHwPmtSamples
     BOOLEAN Disabled;
@@ -690,6 +690,7 @@ static VOID PhpHwVsecProbeUncore(
             unmappedId | (domain << 3) | i,
             name->Buffer
             );
+        entry->MaximumIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, namedPackage, unmappedId | (domain << 3) | i, name->Buffer);
         PhDereferenceObject(name);
 
         if (entry->NamedIndex == ULONG_MAX)
@@ -1128,11 +1129,15 @@ NTSTATUS NTAPI PhpHwVsecPass(
 
             if (entry->Kind == PhpHwVsecUncoreStatus)
             {
+                FLOAT volts = (FLOAT)((entry->Value >> 7) & 0xFFFF) / 8192.0f;
+
                 if (entry->Valid)
                 {
                     value = (FLOAT)(entry->Value & 0x7F) * 100.0f;
                     valid = TRUE;
                 }
+
+                PhpHwSetNamedSensor(entry->MaximumIndex, entry->Valid && volts > 0.0f, volts);
             }
             else if (entry->Kind == PhpHwVsecUncoreControl)
             {
