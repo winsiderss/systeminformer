@@ -269,6 +269,7 @@ typedef enum _PH_HW_SENSOR_GROUP
     PhHwGroupEnergy,
     PhHwGroupFlows,
     PhHwGroupPressures,
+    PhHwGroupConductivity,
     PhHwGroupMaximum
 } PH_HW_SENSOR_GROUP;
 
@@ -293,6 +294,7 @@ typedef enum _PH_HW_SENSOR_UNIT
     PhHwUnitEnergy, // watt-hours
     PhHwUnitFlow, // litres per hour
     PhHwUnitPressure, // bar
+    PhHwUnitConductivity, // microsiemens per centimetre
     PhHwUnitMaximum
 } PH_HW_SENSOR_UNIT;
 
