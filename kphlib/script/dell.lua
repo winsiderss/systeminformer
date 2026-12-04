@@ -29,6 +29,8 @@ local GET_FAN_TYPE = 0x03a3
 local GET_NOMINAL_SPEED = 0x04a3
 local GET_TEMP = 0x10a3
 local GET_TEMP_TYPE = 0x11a3
+local GET_ADAPTER = 0x24a3
+local QUERY = 0xf0a3
 local GET_SIGNATURE1 = 0xfea3
 local GET_SIGNATURE2 = 0xffa3
 
@@ -43,6 +45,8 @@ local FAN_RPM_THRESHOLD = 1000
 local TEMP_MAX = 127
 local ABSENT = 0xff
 local TEMP_OTHER = 3
+local ADAPTER_RATING = 0x300 -- the argument of GET_ADAPTER that answers watts
+local ADAPTER_QUERY = 0x2403 -- the argument of QUERY that offers it
 
 -- Manufacturer and product name, each matched contained, or the whole string
 -- where exact.
@@ -250,8 +254,8 @@ local function begin(input, length)
 end
 
 -- Returns the fan speed multiplier (4 bytes), each fan's type (4 bytes; FFh
--- for none), each temperature sensor's type (10 bytes; FFh for none) and two
--- zero bytes.
+-- for none), each temperature sensor's type (10 bytes; FFh for none), 1 when
+-- the AC adapter's rating can be read (1 byte) and a zero byte.
 function identify(input)
   local m, status = begin(input, 0)
   if not m then
@@ -326,22 +330,39 @@ function identify(input)
     end
     temps[#temps + 1] = string.char(kind)
   end
+  local offered, _, failed = smm(QUERY, ADAPTER_QUERY)
+  if nt.backing_off(kept.slow) then
+    return nt.STATUS_IO_TIMEOUT
+  end
+  if failed then
+    return failed
+  end
+  local adapter = 0
+  if offered and offered & 0xffff ~= 0 then
+    adapter = 1
+  end
   local reply = string.pack('<I4', multiplier) .. table.concat(fans) .. table.concat(temps)
-  return nt.STATUS_SUCCESS, reply .. '\0\0'
+  return nt.STATUS_SUCCESS, reply .. string.char(adapter) .. '\0'
 end
 
 -- Reads the fans and temperature sensors whose bits the input sets (a fan
--- mask and a sensor mask, 4 bytes each): each fan's speed before the
--- multiplier (4 bytes) and each sensor's degrees C (4 bytes, signed), -1 for
+-- mask and a sensor mask, 4 bytes each) and, when the third 4 bytes are 1, the
+-- AC adapter: each fan's speed before the multiplier (4 bytes), each sensor's
+-- degrees C and the adapter's rating in watts (4 bytes each, signed), -1 for
 -- one not asked for or without a reading.
 function read(input)
-  local m, status = begin(input, 8)
+  local m, status = begin(input, 12)
   if not m then
     return status
   end
-  local fanMask, tempMask = string.unpack('<I4I4', input)
-  if fanMask >> FANS_MAX ~= 0 or tempMask >> TEMPS_MAX ~= 0 or (fanMask ~= 0 and not m.fans) then
-    ksi.trace('masks 0x%x 0x%x', fanMask, tempMask)
+  local fanMask, tempMask, adapter = string.unpack('<I4I4I4', input)
+  if
+    fanMask >> FANS_MAX ~= 0
+    or tempMask >> TEMPS_MAX ~= 0
+    or adapter > 1
+    or (fanMask ~= 0 and not m.fans)
+  then
+    ksi.trace('masks 0x%x 0x%x %d', fanMask, tempMask, adapter)
     return nt.STATUS_INVALID_PARAMETER
   end
   if not kept.signature then
@@ -383,5 +404,16 @@ function read(input)
     end
     output[#output + 1] = string.pack('<i4', value)
   end
+  local watts = -1
+  if adapter == 1 then
+    local answer = smm(GET_ADAPTER, ADAPTER_RATING)
+    if nt.backing_off(kept.slow) then
+      return nt.STATUS_IO_TIMEOUT
+    end
+    if answer then
+      watts = answer & 0xffff
+    end
+  end
+  output[#output + 1] = string.pack('<i4', watts)
   return nt.STATUS_SUCCESS, table.concat(output)
 end
