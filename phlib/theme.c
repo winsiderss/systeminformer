@@ -734,10 +734,29 @@ static VOID PhpUpdateThemeWindowClassBrushes(
 
             if (UlongToHandle(processID) == NtCurrentProcessId())
             {
+                HMENU menuHandle;
+
                 PhpUpdateThemeWindowClassBrushEnumChildWindows(
                     currentWindow,
                     &context
                     );
+
+                // A menu bar keeps the brush handle from PhInitializeWindowThemeMainMenu and
+                // paints its empty area white once that brush is deleted.
+                if (menuHandle = GetMenu(currentWindow))
+                {
+                    MENUINFO menuInfo;
+
+                    memset(&menuInfo, 0, sizeof(MENUINFO));
+                    menuInfo.cbSize = sizeof(MENUINFO);
+                    menuInfo.fMask = MIM_BACKGROUND;
+
+                    if (GetMenuInfo(menuHandle, &menuInfo) && menuInfo.hbrBack == PreviousBrush)
+                    {
+                        PhInitializeWindowThemeMainMenu(menuHandle);
+                        DrawMenuBar(currentWindow);
+                    }
+                }
             }
         }
     } while (currentWindow);
