@@ -76,18 +76,18 @@ static CONST HD_NAME HidDevicesNames[] =
 
 static CONST PCWSTR HidDevicesKindNames[] =
 {
-    NULL, L"Temperature", L"Fan", L"Flow", L"Voltage", L"Current", L"Power", L"Pressure"
+    NULL, L"Temperature", L"Fan", L"Flow", L"Voltage", L"Current", L"Power", L"Pressure", L"Conductivity"
 };
 
 static CONST ULONG HidDevicesKindTypes[] =
 {
     0, PhHwSensorTypeTemperature, PhHwSensorTypeFan, PhHwSensorTypeFlow, PhHwSensorTypeVoltage, PhHwSensorTypeCurrent,
-    PhHwSensorTypePower, PhHwSensorTypePressure
+    PhHwSensorTypePower, PhHwSensorTypePressure, PhHwSensorTypeConductivity
 };
 
 static CONST FLOAT HidDevicesKindScales[] =
 {
-    0.0f, 0.001f, 1.0f, 0.1f, 0.001f, 0.001f, 0.001f, 0.001f
+    0.0f, 0.001f, 1.0f, 0.1f, 0.001f, 0.001f, 0.001f, 0.001f, 0.1f
 };
 
 /**
