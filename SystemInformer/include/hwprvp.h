@@ -352,7 +352,8 @@ typedef enum _PHP_HW_PMBUS_FAMILY
     PhpHwPmbusFamilyTiLinear, // TPS53676, TPS53685, TPS536C7: LINEAR16 VOUT, the rest LINEAR11
     PhpHwPmbusFamilyRenesasRaa, // ISL68xxx, ISL69xxx, RAA: DIRECT with fixed coefficients
     PhpHwPmbusFamilyIr35221, // LINEAR16 VOUT, the rest LINEAR11
-    PhpHwPmbusFamilyMps // MP2975, MP2973: VIN alone (the rest needs vendor page 2)
+    PhpHwPmbusFamilyMps, // MP2975, MP2973: VIN alone (the rest needs vendor page 2)
+    PhpHwPmbusFamilyGeneric // 12h or 33h unnamed: LINEAR16 VOUT, rest LINEAR11
 } PHP_HW_PMBUS_FAMILY;
 
 typedef enum _PHP_HW_PMBUS_QUANTITY
@@ -384,6 +385,12 @@ PHP_HW_PMBUS_FAMILY PhpHwPmbusIdentify(
     _In_ ULONG ModelLength,
     _In_reads_bytes_(DeviceIdLength) PCUCHAR DeviceId,
     _In_ ULONG DeviceIdLength
+    );
+
+BOOLEAN PhpHwPmbusGeneric(
+    _In_ UCHAR Revision,
+    _In_ ULONG MfrIdCount,
+    _In_ ULONG ModelCount
     );
 
 _Function_class_(PHP_HW_FAMILY_PROBE)
