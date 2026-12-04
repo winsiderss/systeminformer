@@ -4333,7 +4333,6 @@ NTSTATUS PhConvertRemoteInterfaceLuidToIndex(
 /**
  * Converts a GUID string to a GUID.
  *
- * \param SourceString The GUID string, with or without braces.
  * \param SourceString The GUID string enclosed in braces.
  * \param Guid Receives the GUID.
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
@@ -5173,7 +5172,7 @@ NTSTATUS PhIcmp6SendEcho2(
     if (PhIsInvalidIcmpHandle(IcmpHandle))
         return STATUS_INVALID_HANDLE;
 
-    handle = (ICMP_HANDLE_INTERNAL*)(IcmpHandle);
+    handle = (ICMP_HANDLE_INTERNAL*)IcmpHandle;
     if (handle->IsIpv4 || ReplySize < sizeof(ICMPV6_ECHO_REPLY))
         return STATUS_INVALID_PARAMETER;
 
@@ -7147,7 +7146,6 @@ NTSTATUS PhGetMulticastIpAddressTable(
 }
 
 /**
- * Checks that a caller buffer can hold a table with a count header and the specified rows.
  * Computes the size of a MIB table with a count header followed by rows.
  *
  * \param HeaderSize The offset of the row array in the table (FIELD_OFFSET(<table>, table)).
@@ -7464,7 +7462,6 @@ static NTSTATUS PhpGetTcpTableInternal(
         0,
         &statusTable,
         sizeof(NSI_TCP_STATUS_ROW),
-        (OwnerClass == 0) ? NULL : &ownerTable,
         OwnerClass == 0 ? NULL : &ownerTable,
         OwnerClass == 0 ? 0 : sizeof(NSI_TCP_OWNER_ROW),
         &count,
