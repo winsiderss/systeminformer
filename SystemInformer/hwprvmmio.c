@@ -35,6 +35,7 @@
 #define PHP_HW_MMIO_RAPL_LIMITED_ID 1 // named residency sensor id of PACKAGE_RAPL_PERF_STATUS; LPIT S0ix is 0
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
 #define PHP_HW_MMIO_GT_VOLTAGE_ID 0x47560000 // named sensor id of the 7070h graphics voltage
+#define PHP_HW_MMIO_VDDQ_TX_ID 0x56510000 // named sensor id of the MC_BIOS_DATA VDDQ TX voltage
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
@@ -212,6 +213,13 @@ static ULONG PhpHwMmioLimitIndex[2] = { ULONG_MAX, ULONG_MAX }; // the named PL1
 static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency sensor
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
 static ULONG PhpHwMmioGtVoltageIndex = ULONG_MAX; // the named 7070h graphics voltage
+static ULONG PhpHwMmioVddqIndex = ULONG_MAX; // the named VDDQ TX voltage
+
+// Host bridges whose MC_BIOS_DATA carries the VDDQ TX voltage, bits 26:17 in 5 mV.
+static CONST USHORT PhpHwMmioVddqDevices[] =
+{
+    0x7D00, 0x7D01, 0x7D02, 0x7D05, 0x7D10, 0x7D13, 0x7D14, 0x7D15, 0x7D16, 0x7D21, 0x7D22, 0x7D23, 0x7D24, 0x7D28,
+};
 static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
 static ULONG PhpHwMmioEdramIndex = ULONG_MAX; // the named EDRAM temperature
@@ -1474,6 +1482,15 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     if (PhpHwMmioValue(PhpHwMmioGtPerfStatusLp, &value) && (value & 0xFF))
         PhpHwMmioGtVoltageIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_GT_VOLTAGE_ID, L"Graphics");
 
+    if (PhpHwMmioValue(PhpHwMmioMcBiosData, &value) && ((value >> 17) & 0x3FF))
+    {
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioVddqDevices); i++)
+        {
+            if (PhpHwMmioWindows[0].Device == PhpHwMmioVddqDevices[i])
+                PhpHwMmioVddqIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_VDDQ_TX_ID, L"Memory VDDQ TX");
+        }
+    }
+
     // Firmware enables the PCH sensor (TSEL.ETS); it is never enabled here.
     if (
         (PhpHwMmioValue(PhpHwMmioPchTsel, &value) && !(value & 0x1)) ||
@@ -1594,6 +1611,20 @@ NTSTATUS NTAPI PhpHwMmioPass(
             sensor->MemoryWriteBandwidth = writeBandwidth;
             valid |= PH_HW_CAP_MEMORY_BANDWIDTH;
         }
+    }
+
+    if (PhpHwMmioVddqIndex != ULONG_MAX)
+    {
+        FLOAT vddq = 0.0f;
+        BOOLEAN vddqValid = FALSE;
+
+        if (PhpHwMmioValue(PhpHwMmioMcBiosData, &value) && ((value >> 17) & 0x3FF))
+        {
+            vddq = (FLOAT)((value >> 17) & 0x3FF) / 200.0f;
+            vddqValid = TRUE;
+        }
+
+        PhpHwSetNamedSensor(PhpHwMmioVddqIndex, vddqValid, vddq);
     }
 
     if (PhpHwMmioGtVoltageIndex != ULONG_MAX)
@@ -1808,6 +1839,7 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioRaplLimitedIndex = ULONG_MAX;
     PhpHwMmioGtIndex = ULONG_MAX;
     PhpHwMmioGtVoltageIndex = ULONG_MAX;
+    PhpHwMmioVddqIndex = ULONG_MAX;
     PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioEdramIndex = ULONG_MAX;
