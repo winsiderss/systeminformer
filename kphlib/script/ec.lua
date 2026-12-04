@@ -268,8 +268,9 @@ local FAMILIES = {
   },
 }
 
--- Each board: the SMBIOS baseboard products, the family, the sensors it has
--- and its set of RAILS, if any.
+-- Each board: the SMBIOS baseboard products, the family, the sensors it has,
+-- its set of RAILS and the bits it needs set, enable = { { bank, register,
+-- mask }, ... }, if any.
 local BOARDS = {
   {
     products = {
@@ -1374,6 +1375,7 @@ local function board()
             row.allow[#row.allow + 1] = { e[3], e[4], e[4] + e[2] - 1, e[7], e[8] }
           end
           row.rails = RAILS[b.rails]
+          row.enable = b.enable
           for r = 0, #(row.rails or {}) - 1 do
             row.allow[#row.allow + 1] = { RAIL_BANK, RAIL_CURRENT, RAIL_POWER + 1, RAIL_PLACE, r }
             if r >= 1 then
@@ -1741,10 +1743,12 @@ function identify(input)
   return nt.STATUS_SUCCESS, output
 end
 
--- The rails of a row with rails that answer: { [selector] = true }, empty
--- when the rails are off or unreadable; nil and a status when the EC is busy.
-local function rails(row)
-  if kept.rails then
+-- Sets a row's enable bits, each call, and finds its rails, once: the rails
+-- that answer, { [selector] = true }, empty when off, unreadable or none; nil
+-- and a status when the EC is busy.
+local function detect(row)
+  local find = row.rails and not kept.rails
+  if not row.enable and not find then
     return kept.rails
   end
   local s, status = nil, nt.STATUS_NOT_SUPPORTED
@@ -1776,13 +1780,36 @@ local function rails(row)
       end
       c.changed = value ~= RESTING_BANK
       c.bank = value
-      if value ~= RAIL_BANK then
+      local function to_bank(bank)
+        if c.bank == bank then
+          return nt.STATUS_SUCCESS
+        end
         c.changed = true
-        c.bank = RAIL_BANK
-        st = ec_write(s, row.bank_register, RAIL_BANK)
+        c.bank = bank
+        return ec_write(s, row.bank_register, bank)
+      end
+      for _, e in ipairs(row.enable or {}) do
+        st = to_bank(e[1])
         if st ~= nt.STATUS_SUCCESS then
           return st
         end
+        st, value = ec_read(s, e[2])
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+        if (value & e[3]) ~= e[3] then
+          st = ec_write(s, e[2], value | e[3])
+          if st ~= nt.STATUS_SUCCESS then
+            return st
+          end
+        end
+      end
+      if not find then
+        return nt.STATUS_SUCCESS
+      end
+      st = to_bank(RAIL_BANK)
+      if st ~= nt.STATUS_SUCCESS then
+        return st
       end
       st, value = ec_read(s, RAIL_ENABLE)
       if st ~= nt.STATUS_SUCCESS then
@@ -1835,13 +1862,13 @@ local function rails(row)
     return nil, status
   end
   if status ~= nt.STATUS_SUCCESS then
-    ksi.trace('rails not found: 0x%08x', status)
+    ksi.trace('detection ended: 0x%08x', status)
     found = {}
   end
-  if not ksi.volatile then
+  if find and not ksi.volatile then
     kept.rails = found
   end
-  return found
+  return kept.rails or found
 end
 
 -- Output <I1I1I1I1I1I1I1s1 kind, size, bank, register, form, place, selector,
@@ -1858,11 +1885,14 @@ function sensors(input)
     return nt.STATUS_NOT_FOUND
   end
   local list = row.sensors
-  if row.rails then
-    local present, busy = rails(row)
+  local present, busy = {}, nil
+  if row.rails or row.enable then
+    present, busy = detect(row)
     if not present then
       return busy
     end
+  end
+  if row.rails then
     list = {}
     for i, e in ipairs(row.sensors) do
       list[i] = e
