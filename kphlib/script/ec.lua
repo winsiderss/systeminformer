@@ -44,9 +44,11 @@ local VOLTAGE_SUM = 8
 local CURRENT_SUM = 9
 
 -- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
--- temperature read unsigned, none at 125 and above.
+-- temperature read unsigned, none at 125 and above; a voltage in counts of
+-- 3.128 mV, none at 8000h.
 local LITTLE = 0x10
 local UNSIGNED = 0x20
+local COUNTS_3128 = 0x40
 local EIGHTHS = 0x03
 
 local BOARD_MANUFACTURER = 'ASUSTeK COMPUTER INC.'
@@ -95,6 +97,7 @@ local FAMILIES = {
     temp_sensor_extra_1 = { TEMPERATURE, 1, 1, 0x09, 'Extra #1' },
     temp_sensor_extra_2 = { TEMPERATURE, 1, 1, 0x0b, 'Extra #2' },
     temp_sensor_extra_3 = { TEMPERATURE, 1, 1, 0x0c, 'Extra #3' },
+    in_1v_standby = { VOLTAGE, 2, 3, 0x08, '1.00V Standby', COUNTS_3128 },
   },
   amd_600 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -166,6 +169,7 @@ local FAMILIES = {
     fan_water_flow = { FAN, 2, 0, 0xbc, 'Water Flow' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
+    in_cpu_standby = { VOLTAGE, 2, 3, 0x0a, 'CPU Standby', COUNTS_3128 },
   },
   intel_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -175,6 +179,8 @@ local FAMILIES = {
     temp_vrm = { TEMPERATURE, 1, 0, 0x3e, 'VRM' },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     fan_vrm_hs = { FAN, 2, 0, 0xb2, 'VRM Heatsink Fan' },
+    in_pll_termination = { VOLTAGE, 2, 3, 0x0a, 'PLL Termination', COUNTS_3128 },
+    in_cpu_standby = { VOLTAGE, 2, 3, 0x0c, 'CPU Standby', COUNTS_3128 },
   },
   intel_600 = {
     temp_t_sensor = { TEMPERATURE, 1, 0, 0x3d, 'T Sensor' },
@@ -187,6 +193,8 @@ local FAMILIES = {
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
     sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
     sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
+    in_ivr_tx_vddq = { VOLTAGE, 2, 3, 0x10, 'IVR TX VDDQ', COUNTS_3128 },
+    in_ivr_vccio = { VOLTAGE, 2, 3, 0x20, 'IVR VCCIO Analog', COUNTS_3128 },
   },
   intel_700 = {
     temp_t_sensor = { TEMPERATURE, 1, 1, 0x09, 'T Sensor' },
@@ -199,6 +207,8 @@ local FAMILIES = {
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
     sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
     sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
+    in_ivr_tx_vddq = { VOLTAGE, 2, 3, 0x10, 'IVR TX VDDQ', COUNTS_3128 },
+    in_ivr_vccio = { VOLTAGE, 2, 3, 0x20, 'IVR VCCIO Analog', COUNTS_3128 },
   },
 }
 
@@ -221,6 +231,7 @@ local BOARDS = {
       'curr_cpu',
       'temp_water_in',
       'temp_water_out',
+      'in_1v_standby',
     },
   },
   {
@@ -243,6 +254,7 @@ local BOARDS = {
       'curr_cpu',
       'temp_water_in',
       'temp_water_out',
+      'in_1v_standby',
     },
   },
   {
@@ -259,6 +271,7 @@ local BOARDS = {
       'in_cpu_core',
       'fan_chipset',
       'curr_cpu',
+      'in_1v_standby',
     },
   },
   {
@@ -395,6 +408,7 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'in_cpu_standby',
     },
   },
   {
@@ -408,6 +422,8 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'in_ivr_tx_vddq',
+      'in_ivr_vccio',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -424,6 +440,8 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'in_ivr_tx_vddq',
+      'in_ivr_vccio',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -441,6 +459,8 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'in_ivr_tx_vddq',
+      'in_ivr_vccio',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -574,6 +594,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'in_ivr_tx_vddq',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -627,6 +648,7 @@ local BOARDS = {
       'in_cpu_core',
       'fan_chipset',
       'curr_cpu',
+      'in_1v_standby',
     },
   },
   {
@@ -902,6 +924,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'in_cpu_standby',
     },
   },
   {
@@ -918,6 +941,8 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'fan_vrm_hs',
+      'in_pll_termination',
+      'in_cpu_standby',
     },
   },
   {
@@ -928,6 +953,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
+      'in_ivr_tx_vddq',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -941,6 +967,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
+      'in_ivr_tx_vddq',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -955,6 +982,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'in_ivr_tx_vddq',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -968,6 +996,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
+      'in_ivr_tx_vddq',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -982,6 +1011,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'temp_t_sensor_2',
+      'in_ivr_tx_vddq',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -1029,6 +1059,7 @@ local BOARDS = {
       'temp_sensor_extra_1',
       'temp_sensor_extra_2',
       'temp_sensor_extra_3',
+      'in_1v_standby',
     },
   },
 }
