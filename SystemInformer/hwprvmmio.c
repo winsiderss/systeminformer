@@ -35,6 +35,7 @@
 #define PHP_HW_MMIO_RAPL_LIMITED_ID 1 // named residency sensor id of PACKAGE_RAPL_PERF_STATUS; LPIT S0ix is 0
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
+#define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_LIMIT_FIRST_ID 3 // named limit sensor ids of PL1 and PL2; cpu has 0 to 2
 #define PHP_HW_MMIO_IMC_COUNT_BYTES 64 // bytes per IMC data read/write count
 #define PHP_HW_MMIO_IMC_BYTES_PER_TRANSFER_BOUND 32 // twice the 16 bytes per transfer of two 64-bit client channels
@@ -66,6 +67,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioImc1WritesAlt,
     PhpHwMmioGtPerfStatus,
     PhpHwMmioGtPerfStatusLp, // Apollo Lake, Gemini Lake: GT_PERF_STATUS at 7070h, in place of PhpHwMmioGtPerfStatus
+    PhpHwMmioSaTemperature,
     PhpHwMmioPchTemp, // the PCH thermal function's TEMP
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
@@ -108,6 +110,7 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_MCHBAR_IMC_STRIDE + PH_INTEL_MCHBAR_IMC_WRITES_ALT, 8, 'W' },
     { PH_INTEL_MCHBAR_GT_PERF_STATUS, 4, 0 },
     { PH_INTEL_MCHBAR_GT_PERF_STATUS_LP, 4, 0 },
+    { PH_INTEL_MCHBAR_SA_TEMPERATURE, 4, 0 },
     { PH_INTEL_PCH_THERMAL_TEMP, 2, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
@@ -193,6 +196,7 @@ static ULONG PhpHwMmioLimitIndex[2] = { ULONG_MAX, ULONG_MAX }; // the named PL1
 static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency sensor
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
 static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
+static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
 static ULONG PhpHwMmioSmbiosDataRate = 0; // the SMBIOS configured speed, MT/s; 0 when unknown
 static ULONG PhpHwMmioGtCaps = 0; // RP_STATE_CAP at the probe, for the report
 static ULONG PhpHwMmioGtRpe = 0; // FREQ_INFO_REC at the probe, for the report
@@ -1312,6 +1316,11 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         PhpHwMmioDisable(PhpHwMmioPp0Temperature);
     if (PhpHwMmioValue(PhpHwMmioPp1Temperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioPp1Temperature);
+    if (PhpHwMmioValue(PhpHwMmioSaTemperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
+        PhpHwMmioDisable(PhpHwMmioSaTemperature);
+
+    if (PhpHwMmioActive(PhpHwMmioSaTemperature))
+        PhpHwMmioSaIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_SA_TEMP_ID, L"System agent (MMIO)");
 
     // The power unit is constant; the limits change at runtime (DTT).
     if (PhpHwMmioValue(PhpHwMmioPowerUnit, &value))
@@ -1513,6 +1522,15 @@ NTSTATUS NTAPI PhpHwMmioPass(
         PhpHwSetNamedSensor(PhpHwMmioGtIndex, gtValid, mhz);
     }
 
+    if (PhpHwMmioSaIndex != ULONG_MAX)
+    {
+        FLOAT saCelsius = 0.0f;
+        BOOLEAN saValid;
+
+        saValid = PhpHwMmioValue(PhpHwMmioSaTemperature, &value) && PhIntelMmioTemperatureToCelsius(value, &saCelsius);
+        PhpHwSetNamedSensor(PhpHwMmioSaIndex, saValid, saCelsius);
+    }
+
     if (PhpHwMmioPackageIndex != ULONG_MAX)
     {
         FLOAT packageCelsius = 0.0f;
@@ -1634,6 +1652,7 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioRaplLimitedIndex = ULONG_MAX;
     PhpHwMmioGtIndex = ULONG_MAX;
     PhpHwMmioPackageIndex = ULONG_MAX;
+    PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioSmbiosDataRate = 0;
     PhpHwMmioGtCaps = 0;
     PhpHwMmioGtRpe = 0;
