@@ -1239,6 +1239,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0002[] =
 {
     PHP_SMU_STORM_PEAK_FIELDS(61, 101),
     PHP_SMU_FIELD(12, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(28, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(29, SmuPower, Power, RestOfChip, L"Rest of chip"),
@@ -1250,6 +1252,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0002[] =
     PHP_SMU_FIELD(40, SmuClockLimit, FabricClock, FrequencyLimitVid, L"Frequency limit (VID)"),
     PHP_SMU_FIELD(51, SmuVoltage, RailVoltage, VoltageLimitFit, L"Voltage limit (FIT)"),
     PHP_SMU_FIELD(52, SmuVoltage, RailVoltage, VoltageLimitLatchup, L"Voltage limit (latchup)"),
+    PHP_SMU_FIELD(81, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
+    PHP_SMU_FIELD(82, SmuCurrent, Current, Edc, L"EDC"),
     PHP_SMU_FIELD(139, SmuBandwidth, Bandwidth, DfCcdRead, L"DF CCD read"),
     PHP_SMU_FIELD(140, SmuBandwidth, Bandwidth, DfCcdWrite, L"DF CCD write"),
     PHP_SMU_FIELD(141, SmuBandwidth, Bandwidth, DramRead, L"DRAM read"),
@@ -1266,6 +1270,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0203[] =
 {
     PHP_SMU_STORM_PEAK_FIELDS(63, 103),
     PHP_SMU_FIELD(12, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(28, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(29, SmuPower, Power, RestOfChip, L"Rest of chip"),
@@ -1277,6 +1283,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0203[] =
     PHP_SMU_FIELD(41, SmuClockLimit, FabricClock, FrequencyLimitVid, L"Frequency limit (VID)"),
     PHP_SMU_FIELD(53, SmuVoltage, RailVoltage, VoltageLimitFit, L"Voltage limit (FIT)"),
     PHP_SMU_FIELD(54, SmuVoltage, RailVoltage, VoltageLimitLatchup, L"Voltage limit (latchup)"),
+    PHP_SMU_FIELD(83, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
+    PHP_SMU_FIELD(84, SmuCurrent, Current, Edc, L"EDC"),
     PHP_SMU_FIELD(141, SmuBandwidth, Bandwidth, DfCcdRead, L"DF CCD read"),
     PHP_SMU_FIELD(142, SmuBandwidth, Bandwidth, DfCcdWrite, L"DF CCD write"),
     PHP_SMU_FIELD(143, SmuBandwidth, Bandwidth, DramRead, L"DRAM read"),
@@ -1292,6 +1300,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0203[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields730204[] =
 {
     PHP_SMU_FIELD(12, SmuVoltage, RailVoltage, VoltageLimitLuvl, L"Voltage limit (LUVL)"),
+    PHP_SMU_FIELD(38, SmuPower, Power, CoreRail, L"Core rail"),
+    PHP_SMU_FIELD(39, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(40, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(42, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(43, SmuPower, Power, RestOfChip, L"Rest of chip"),
@@ -1308,6 +1318,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields730204[] =
     PHP_SMU_FIELD(98, SmuTemperature, Temperature, CoreRailVrm, L"Core rail VRM"),
     PHP_SMU_FIELD(105, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, MiscRail, L"Misc rail"),
+    PHP_SMU_FIELD(114, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
+    PHP_SMU_FIELD(115, SmuCurrent, Current, Edc, L"EDC"),
     PHP_SMU_FIELD(131, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(135, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
     PHP_SMU_FIELD(165, SmuBandwidth, Bandwidth, DfCcdRead, L"DF CCD read"),
