@@ -889,12 +889,14 @@ private:
 #define PH_EMENU_DX_GLYPH_FONT_NAME_LEGACY L"Segoe MDL2 Assets"
 #define PH_EMENU_DX_GLYPH_EMOJI_FONT_NAME L"Segoe UI Emoji"
 
-#define PH_EMENU_DX_DARK_BACKGROUND D2D1::ColorF(0x2b2b2b, 1.0f) // #2B2B2B, as the Windows 11 menus
+#define PH_EMENU_DX_COLOR_FROM_RGB(Color, Alpha) D2D1::ColorF(GetRValue(Color) / 255.0f, GetGValue(Color) / 255.0f, GetBValue(Color) / 255.0f, (Alpha))
+
+// The dark menu follows the window theme palette so it matches the themed TrackPopupMenu menus.
+#define PH_EMENU_DX_DARK_BACKGROUND PH_EMENU_DX_COLOR_FROM_RGB(PhThemeWindowBackgroundColor, 1.0f)
 #define PH_EMENU_DX_LIGHT_BACKGROUND D2D1::ColorF(0.98f, 0.98f, 0.98f, 1.0f)
 
 #define PH_EMENU_DX_TEXT_BRUSH_OPACITY 1.0f
 #define PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY 1.0f
-#define PH_EMENU_DX_HOVER_DARK_OPACITY 0.25f
 #define PH_EMENU_DX_HOVER_LIGHT_OPACITY 0.15f
 #define PH_EMENU_DX_BORDER_DARK_OPACITY 0.12f
 #define PH_EMENU_DX_BORDER_LIGHT_OPACITY 0.08f
@@ -905,7 +907,7 @@ private:
 #define PH_EMENU_DX_TEXT_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::Black, PH_EMENU_DX_TEXT_BRUSH_OPACITY)
 #define PH_EMENU_DX_SHORTCUT_COLOR_DARK D2D1::ColorF(D2D1::ColorF::Gray, PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY)
 #define PH_EMENU_DX_SHORTCUT_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::DimGray, PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY)
-#define PH_EMENU_DX_HOVER_COLOR_DARK D2D1::ColorF(D2D1::ColorF::White, PH_EMENU_DX_HOVER_DARK_OPACITY)
+#define PH_EMENU_DX_HOVER_COLOR_DARK PH_EMENU_DX_COLOR_FROM_RGB(PhThemeWindowHighlightColor, PH_EMENU_DX_FULL_OPACITY)
 #define PH_EMENU_DX_HOVER_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::Black, PH_EMENU_DX_HOVER_LIGHT_OPACITY)
 #define PH_EMENU_DX_BORDER_COLOR_DARK D2D1::ColorF(D2D1::ColorF::White, PH_EMENU_DX_BORDER_DARK_OPACITY)
 #define PH_EMENU_DX_BORDER_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::Black, PH_EMENU_DX_BORDER_LIGHT_OPACITY)
@@ -1019,6 +1021,20 @@ BOOLEAN PhShowEMenuDX(
         return FALSE;
 
     return PH_EMENU_DX::ShowInternal(Menu, WindowHandle, Flags, Align, X, Y, DarkMode, nullptr, SelectedItem);
+}
+
+LONG NTAPI PhGetEMenuDxItemHeight(
+    VOID
+    )
+{
+    const PH_EMENU_DX_METRICS* metrics;
+
+    if (PhEnableEMenuDxCompact)
+        metrics = &PhpEMenuDxCompactMetrics;
+    else
+        metrics = &PhpEMenuDxDefaultMetrics;
+
+    return static_cast<LONG>(metrics->ItemHeight);
 }
 
 VOID PhCancelEMenuDX(

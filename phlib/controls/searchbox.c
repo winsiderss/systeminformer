@@ -156,16 +156,16 @@ VOID PhSearchControlInitializeColors(
     Context->WindowBorderOuterColor = PhThemeWindowBackground2Color;
     Context->WindowBorderInnerColor = PhSearchControlSelectColor(WindowBorderInnerThemeColor, WindowBorderInnerClassicColor);
     Context->WindowBackgroundColor = PhSearchControlSelectColor(PhThemeWindowBackgroundColor, GetSysColor(COLOR_WINDOW));
-    Context->FrameDefaultColor = PhSearchControlSelectColor(PhThemeWindowWindowFrameColor, GetSysColor(COLOR_WINDOWFRAME));
+    Context->FrameDefaultColor = PhSearchControlSelectColor(PhThemeWindowEditNormalBorderColor, GetSysColor(COLOR_WINDOWFRAME));
     Context->ButtonPushedColor = PhSearchControlSelectColor(ButtonPushedThemeColor, ButtonPushedClassicColor);
     Context->ButtonHotActiveColor = PhSearchControlSelectColor(ButtonHotActiveThemeColor, ButtonHotActiveClassicColor);
     Context->ButtonHotColor = PhSearchControlSelectColor(ButtonHotThemeColor, ButtonHotClassicColor);
     Context->ButtonErrorColor = PhSearchControlSelectColor(ButtonErrorThemeColor, ButtonErrorClassicColor);
     Context->ButtonActiveColor = PhSearchControlSelectColor(ButtonActiveThemeColor, ButtonActiveClassicColor);
-    Context->ButtonDefaultColor = PhSearchControlSelectColor(WindowBorderInnerThemeColor, GetSysColor(COLOR_WINDOW));
-    Context->FrameHotColor = PhSearchControlSelectColor(PhThemeWindowHighlight2Color, FrameHotClassicColor);
+    Context->ButtonDefaultColor = PhSearchControlSelectColor(PhThemeWindowEditColor, GetSysColor(COLOR_WINDOW));
+    Context->FrameHotColor = PhSearchControlSelectColor(PhThemeWindowEditHotBorderColor, FrameHotClassicColor);
     Context->CueBannerTextColor = PhSearchControlSelectColor(CueBannerTextThemeColor, GetSysColor(COLOR_GRAYTEXT));
-    Context->CueBannerBackgroundColor = PhSearchControlSelectColor(WindowBorderInnerThemeColor, GetSysColor(COLOR_WINDOW));
+    Context->CueBannerBackgroundColor = PhSearchControlSelectColor(PhThemeWindowEditColor, GetSysColor(COLOR_WINDOW));
 }
 
 /**
@@ -463,7 +463,12 @@ COLORREF PhSearchControlFrameColor(
     )
 {
     if (GetFocus() == WindowHandle)
+    {
+        if (PhEnableThemeSupport)
+            return Context->FrameHotColor;
+
         return PhThemeWindowHighlightColor;
+    }
 
     if (Context->Hot)
         return Context->FrameHotColor;

@@ -345,21 +345,21 @@ BOOLEAN PhEnableWindowBorderColor = TRUE;
 HBRUSH PhThemeWindowBackgroundBrush = NULL;
 COLORREF PhThemeWindowForegroundColor = RGB(28, 28, 28);
 COLORREF PhThemeWindowBackgroundColor = RGB(18, 18, 18); // RGB(43, 43, 43);
-COLORREF PhThemeWindowBackground2Color = RGB(65, 65, 65);
-COLORREF PhThemeWindowHighlightColor = RGB(128, 128, 128);
+COLORREF PhThemeWindowBackground2Color = RGB(26, 26, 26);
+COLORREF PhThemeWindowHighlightColor = RGB(52, 52, 52);
 COLORREF PhThemeWindowHighlight2Color = RGB(143, 143, 143);
 COLORREF PhThemeWindowTextColor = RGB(255, 255, 255);
 COLORREF PhThemeWindowDisabledTextColor = RGB(155, 155, 155);
 COLORREF PhThemeWindowBorderColor = RGB(95, 95, 95);
-COLORREF PhThemeWindowEditColor = RGB(60, 60, 60);
+COLORREF PhThemeWindowEditColor = RGB(26, 26, 26);
 COLORREF PhThemeWindowScrollbarColor = RGB(23, 23, 23);
 COLORREF PhThemeWindowFilteredBorderColor = RGB(255, 0, 0);
 COLORREF PhThemeWindowProtectedBorderColor = RGB(255, 128, 0);
 COLORREF PhThemeWindowFocusBorderColor = RGB(0, 120, 215);
 COLORREF PhThemeWindowGroupBoxFrameColor = RGB(95, 95, 95);
 COLORREF PhThemeWindowWindowFrameColor = RGB(95, 95, 95);
-COLORREF PhThemeWindowEditHotBorderColor = RGB(143, 143, 143);
-COLORREF PhThemeWindowEditNormalBorderColor = RGB(208, 208, 208);
+COLORREF PhThemeWindowEditHotBorderColor = RGB(52, 52, 52);
+COLORREF PhThemeWindowEditNormalBorderColor = RGB(45, 45, 45);
 COLORREF PhThemeWindowMenuSelectedTextColor = RGB(255, 255, 255);
 COLORREF PhThemeWindowMenuDisabledTextColor = RGB(155, 155, 155);
 
@@ -405,14 +405,14 @@ static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeDarkPalette =
 {
     RGB(28, 28, 28),    // ForegroundColor
     RGB(18, 18, 18),    // BackgroundColor // RGB(43, 43, 43)
-    RGB(65, 65, 65),    // Background2Color
-    RGB(128, 128, 128), // HighlightColor
+    RGB(26, 26, 26),    // Background2Color
+    RGB(52, 52, 52),    // HighlightColor
     RGB(143, 143, 143), // Highlight2Color
     RGB(255, 255, 255), // TextColor
     RGB(155, 155, 155), // DisabledTextColor
     RGB(95, 95, 95),    // BorderColor
     RGB(78, 78, 78),    // PressedColor
-    RGB(60, 60, 60),    // EditColor
+    RGB(26, 26, 26),    // EditColor
     RGB(23, 23, 23),    // ScrollbarColor
     RGB(222, 222, 222), // DropdownGlyphColor
     RGB(0, 120, 215),   // WindowActiveBorderColor
@@ -422,8 +422,8 @@ static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeDarkPalette =
     RGB(0, 120, 215),   // FocusBorderColor
     RGB(95, 95, 95),    // GroupBoxFrameColor
     RGB(95, 95, 95),    // WindowFrameColor
-    RGB(143, 143, 143), // EditHotBorderColor
-    RGB(60, 60, 60),    // EditNormalBorderColor
+    RGB(52, 52, 52),    // EditHotBorderColor
+    RGB(45, 45, 45),    // EditNormalBorderColor
     RGB(255, 255, 255), // MenuSelectedTextColor
     RGB(155, 155, 155)  // MenuDisabledTextColor
 };
@@ -2285,7 +2285,27 @@ BOOLEAN PhThemeWindowUahWndProc(
             // columns and use the popup metrics, so keep the default measurement
             // and only resize the menu bar items.
             if (item->um.dwFlags & UAHMENU_FLAG_POPUP)
+            {
+                // Give text items the row height of the DirectComposition menu so both
+                // menu renderers have the same spacing.
+                memset(&menuItemInfo, 0, sizeof(menuItemInfo));
+                menuItemInfo.cbSize = sizeof(menuItemInfo);
+                menuItemInfo.fMask = MIIM_FTYPE;
+
+                if (GetMenuItemInfo(item->um.hmenu, item->umi.iPosition, TRUE, &menuItemInfo) &&
+                    !(menuItemInfo.fType & (MFT_SEPARATOR | MFT_OWNERDRAW)))
+                {
+                    LONG itemHeight;
+
+                    dpiValue = PhGetWindowDpi(WindowHandle);
+                    itemHeight = PhScaleToDisplay(PhGetEMenuDxItemHeight(), dpiValue);
+
+                    if (item->mis.itemHeight < (UINT)itemHeight)
+                        item->mis.itemHeight = itemHeight;
+                }
+
                 return TRUE;
+            }
 
             memset(&menuItemInfo, 0, sizeof(menuItemInfo));
             menuItemInfo.cbSize = sizeof(menuItemInfo);
@@ -3568,6 +3588,7 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
             PPH_STRING buttonText;
             HICON buttonIcon;
             LONG dpiValue;
+            COLORREF frameColor;
 
             ULONG buttonType = buttonStyle & BS_TYPEMASK;
             BOOLEAN isCheckbox = buttonType == BS_AUTOCHECKBOX || buttonType == BS_CHECKBOX || buttonType == BS_AUTO3STATE || buttonType == BS_3STATE;
@@ -3624,7 +3645,7 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
                     else if (isHighlighted)
                     {
                         SetTextColor(DrawInfo->hdc, PhThemeWindowTextColor);
-                        PhpThemeFillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackground2Color);
+                        PhpThemeFillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowHighlightColor);
                     }
                     else
                     {
@@ -3633,7 +3654,7 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
                         FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
                     }
 
-                    PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackground2Color);
+                    PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowEditNormalBorderColor);
 
                     PhThemeDrawButtonIcon(DrawInfo, buttonIcon, &bufferRect, dpiValue);
                 }
@@ -3795,7 +3816,7 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
                 else if (isHighlighted)
                 {
                     SetTextColor(DrawInfo->hdc, PhThemeWindowTextColor);
-                    PhpThemeFillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackground2Color);
+                    PhpThemeFillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowHighlightColor);
                 }
                 else
                 {
@@ -3804,8 +3825,13 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
                     FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
                 }
 
+                if (isFocused)
+                    frameColor = PHP_THEME_WINDOW_BORDER_COLOR;
+                else
+                    frameColor = PhThemeWindowEditNormalBorderColor;
+
                 SetBkMode(DrawInfo->hdc, TRANSPARENT);
-                PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, !isFocused ? PhThemeWindowBackground2Color : PhThemeWindowHighlightColor);
+                PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, frameColor);
 
                 PhThemeDrawButtonIcon(DrawInfo, buttonIcon, &bufferRect, dpiValue);
 
@@ -5720,19 +5746,19 @@ VOID PhTheme_PaintControlBorder(
     COLORREF outerColor;
     //COLORREF innerColor;
 
-    if (Focused)
+    if (Focused && !PhEnableThemeSupport)
     {
         outerColor = PhThemeWindowFocusBorderColor;
         //innerColor = PhThemeWindowEditHotBorderColor;
     }
-    else if (Hot)
+    else if (Focused || Hot)
     {
-        outerColor = PhEnableThemeSupport ? PhThemeWindowHighlight2Color : PhThemeWindowEditHotBorderColor;
+        outerColor = PhThemeWindowEditHotBorderColor;
         //innerColor = PhThemeWindowEditNormalBorderColor;
     }
     else
     {
-        outerColor = PhEnableThemeSupport ? PhThemeWindowWindowFrameColor : GetSysColor(COLOR_WINDOWFRAME);
+        outerColor = PhEnableThemeSupport ? PhThemeWindowEditNormalBorderColor : GetSysColor(COLOR_WINDOWFRAME);
         //innerColor = PhThemeWindowEditNormalBorderColor;
     }
 
