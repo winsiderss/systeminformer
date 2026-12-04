@@ -39,7 +39,8 @@ typedef enum _PHP_HW_VSEC_KIND
     PhpHwVsecUncoreStatus = PhpHwVsecEnergyMaximum,
     PhpHwVsecUncoreControl,
     PhpHwVsecPmtSample,
-    PhpHwVsecPowerLimit // a RAPL package domain's PL1, PL2 or PL4
+    PhpHwVsecPowerLimit, // a RAPL package domain's PL1, PL2 or PL4
+    PhpHwVsecPerformanceLevel // an SST instance's current SST-PP level
 } PHP_HW_VSEC_KIND;
 
 typedef enum _PHP_HW_PMT_TRANSFORM
@@ -487,11 +488,14 @@ static ULONG PhpHwVsecEntryOrdinal(
     {
         PPHP_HW_VSEC_REGION region = i < PhpHwVsecRegionCount ? &PhpHwVsecRegions[i] : Region;
 
-        // Uncore control and power limit entries do not count, so TPMI power ids do not depend on them.
+        // Uncore control, power limit and level entries do not count, so TPMI power ids do not depend on them.
         for (ULONG j = 0; j < region->EntryCount; j++)
         {
-            if (region->Entries[j].Kind != PhpHwVsecUncoreControl && region->Entries[j].Kind != PhpHwVsecPowerLimit)
+            if (region->Entries[j].Kind != PhpHwVsecUncoreControl && region->Entries[j].Kind != PhpHwVsecPowerLimit &&
+                region->Entries[j].Kind != PhpHwVsecPerformanceLevel)
+            {
                 ordinal++;
+            }
         }
     }
 
@@ -667,6 +671,41 @@ static VOID PhpHwVsecProbeRapl(
 
     if (region->EntryCount)
         PhpHwVsecRegionCount++;
+}
+
+/**
+ * Adds the current SST-PP level of a TPMI SST instance that offers SST-PP.
+ */
+static VOID PhpHwVsecProbeSst(
+    _In_ ULONG Device,
+    _In_ PCKPH_HW_VSEC_REGION Region
+    )
+{
+    static CONST ULONG offset = 0;
+    PPHP_HW_VSEC_REGION region;
+    PPHP_HW_VSEC_ENTRY entry;
+    PPH_STRING name;
+    ULONG64 header;
+
+    PhpHwVsecReadOnce(PhpHwVsecLocators[Device], Region, &offset, 1);
+
+    // Interface version [7:0]: FFh is invalid, major [7:5] must be 0. SST-PP is cap bit 9.
+    if (!PhpHwVsecValue(0, &header))
+        return;
+    if ((UCHAR)header == 0xFF || ((header >> 5) & 0x7) || !(header & 0x200))
+        return;
+    if (!(region = PhpHwVsecBeginRegion(Device, Region)))
+        return;
+
+    entry = PhpHwVsecAddEntry(region, (ULONG)((header >> 24) & 0xFF) * 8 + PH_INTEL_TPMI_SST_PP_STATUS, PhpHwVsecPerformanceLevel, ULONG_MAX);
+    name = PhFormatString(L"SST-PP level (TPMI %lu)", Device);
+    entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPerformanceLevel, 0, Device, name->Buffer);
+    PhDereferenceObject(name);
+
+    if (entry->NamedIndex == ULONG_MAX)
+        return;
+
+    PhpHwVsecRegionCount++;
 }
 
 /**
@@ -979,6 +1018,8 @@ NTSTATUS NTAPI PhpHwVsecProbe(
                     PhpHwVsecProbeUncore(i, &regions[j], packageIndex, &domainIndex[packageIndex]);
                 break;
             case PH_INTEL_TPMI_ID_SST:
+                PhpHwVsecProbeSst(i, &regions[j]);
+                __fallthrough;
             case PH_INTEL_TPMI_ID_PLR:
                 if (PhpHwVsecReportCount < RTL_NUMBER_OF(PhpHwVsecReports))
                 {
@@ -1208,6 +1249,11 @@ NTSTATUS NTAPI PhpHwVsecPass(
                 value = (FLOAT)(entry->Value & mask) * entry->EnergyUnit;
                 valid = entry->Valid && (entry->Value & (1ULL << 62)) && value > 0.0f;
             }
+            else if (entry->Kind == PhpHwVsecPerformanceLevel)
+            {
+                value = (FLOAT)(entry->Value & 0x7);
+                valid = entry->Valid && (entry->Value & 0x7) <= PH_INTEL_TPMI_SST_PP_MAX_LEVEL;
+            }
             else if (entry->Valid && entry->LastValid && seconds > 0.0f)
             {
                 // ENERGY_STATUS [31:0] wraps.
@@ -1282,7 +1328,7 @@ NTSTATUS NTAPI PhpHwVsecPass(
                 capabilities |= PH_HW_CAP_UNCORE_CLOCK;
             else if (region->Entries[i].Kind == PhpHwVsecPmtSample)
                 capabilities |= PhpHwPmtSamples[region->Entries[i].Sample].Transform == PhpHwPmtTemperature ? PH_HW_CAP_TPMI_POWER : PH_HW_CAP_UNCORE_CLOCK;
-            else if (region->Entries[i].Kind == PhpHwVsecPowerLimit)
+            else if (region->Entries[i].Kind == PhpHwVsecPowerLimit || region->Entries[i].Kind == PhpHwVsecPerformanceLevel)
                 capabilities |= PH_HW_CAP_PLATFORM_LIMITS;
             else if (region->Entries[i].Kind < PhpHwVsecEnergyMaximum && region->Entries[i].NamedIndex != ULONG_MAX)
                 capabilities |= PH_HW_CAP_TPMI_POWER;
