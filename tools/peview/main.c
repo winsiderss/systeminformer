@@ -15,6 +15,59 @@
 #include <treehdr.h>
 
 PPH_STRING PvFileName = NULL;
+LARGE_INTEGER PvFileLastAccessTime;
+
+_Function_class_(PH_ENUM_DIRECTORY_FILE)
+static BOOLEAN NTAPI PvpCaptureFileLastAccessTimeCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PVOID Information,
+    _In_opt_ PVOID Context
+    )
+{
+    PFILE_DIRECTORY_INFORMATION directoryInfo = Information;
+    PLARGE_INTEGER lastAccessTime = Context;
+
+    *lastAccessTime = directoryInfo->LastAccessTime;
+    return FALSE;
+}
+
+static VOID PvpCaptureFileLastAccessTime(
+    _In_ PPH_STRING FileName
+    )
+{
+    PPH_STRING fullPath;
+    ULONG fileNameIndex;
+
+    PvFileLastAccessTime.QuadPart = 0;
+
+    if (!NT_SUCCESS(PhGetFullPath(PhGetString(FileName), &fullPath, &fileNameIndex)))
+        return;
+
+    if (fileNameIndex != ULONG_MAX)
+    {
+        PPH_STRING directoryPath = PhSubstring(fullPath, 0, fileNameIndex);
+        PH_STRINGREF fileName;
+        HANDLE directoryHandle;
+
+        PhInitializeStringRef(&fileName, fullPath->Buffer + fileNameIndex);
+
+        if (NT_SUCCESS(PhOpenFileWin32(
+            &directoryHandle,
+            PhGetString(directoryPath),
+            FILE_LIST_DIRECTORY | SYNCHRONIZE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT
+            )))
+        {
+            PhEnumDirectoryFile(directoryHandle, &fileName, PvpCaptureFileLastAccessTimeCallback, &PvFileLastAccessTime);
+            NtClose(directoryHandle);
+        }
+
+        PhDereferenceObject(directoryPath);
+    }
+
+    PhDereferenceObject(fullPath);
+}
 
 BOOLEAN PvInitializeExceptionPolicy(
     VOID
@@ -213,18 +266,28 @@ INT WINAPI wWinMain(
         NTSTATUS status;
         HANDLE fileHandle;
 
+        PvpCaptureFileLastAccessTime(PvFileName);
+
         status = PhCreateFileWin32(
             &fileHandle,
             PhGetString(PvFileName),
-            FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | FILE_READ_DATA | SYNCHRONIZE,
+            FILE_READ_ATTRIBUTES | FILE_READ_DATA | SYNCHRONIZE,
             FILE_ATTRIBUTE_NORMAL,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             FILE_OPEN,
             FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT
             );
 
-        if (!NT_SUCCESS(status))
+        if (status == STATUS_IO_REPARSE_TAG_NOT_HANDLED)
         {
+            PPH_STRING targetFileName;
+
+            if (targetFileName = PvResolveReparsePointTarget(PvFileName))
+            {
+                PhMoveReference(&PvFileName, targetFileName);
+                PvpCaptureFileLastAccessTime(PvFileName);
+            }
+
             status = PhCreateFileWin32(
                 &fileHandle,
                 PhGetString(PvFileName),
@@ -236,43 +299,8 @@ INT WINAPI wWinMain(
                 );
         }
 
-        if (status == STATUS_IO_REPARSE_TAG_NOT_HANDLED)
-        {
-            PPH_STRING targetFileName;
-
-            if (targetFileName = PvResolveReparsePointTarget(PvFileName))
-            {
-                PhMoveReference(&PvFileName, targetFileName);
-            }
-
-            status = PhCreateFileWin32(
-                &fileHandle,
-                PhGetString(PvFileName),
-                FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | FILE_READ_DATA | SYNCHRONIZE,
-                FILE_ATTRIBUTE_NORMAL,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                FILE_OPEN,
-                FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT
-                );
-
-            if (!NT_SUCCESS(status))
-            {
-                status = PhCreateFileWin32(
-                    &fileHandle,
-                    PhGetString(PvFileName),
-                    FILE_READ_ATTRIBUTES | FILE_READ_DATA | SYNCHRONIZE,
-                    FILE_ATTRIBUTE_NORMAL,
-                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                    FILE_OPEN,
-                    FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT
-                    );
-            }
-        }
-
         if (NT_SUCCESS(status))
         {
-            PvDisableFileTimestampUpdates(fileHandle);
-
             status = PhLoadMappedImageEx(
                 NULL,
                 fileHandle,
