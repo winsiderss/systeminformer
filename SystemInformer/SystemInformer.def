@@ -1104,6 +1104,7 @@ EXPORTS
     PhFindListViewItemByParam
     PhGetClassName
     PhGetComboBoxString
+    PhGetDC
     PhGetDialogContext
     PhGetDialogItemValue
     PhGetListBoxString
@@ -1162,6 +1163,7 @@ EXPORTS
     PhQueryDirectXExclusiveOwnership
     PhRegisterWindowCallback
     PhReInitializeWindowTheme
+    PhReleaseDC
     PhRemoveDialogContext
     PhRemoveListViewItem
     PhRemoveWindowContext

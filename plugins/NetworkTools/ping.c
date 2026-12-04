@@ -178,7 +178,6 @@ NTSTATUS NetworkPingThreadStart(
         IPAddr icmpRemoteAddr = 0;
         BOOLEAN icmpPacketSignature = FALSE;
         PICMP_ECHO_REPLY icmpReplyStruct = NULL;
-        UCHAR optionsData[MAX_OPT_SIZE];
 
         if (!NT_SUCCESS(PhIcmpCreateFile(&icmpHandle)))
             goto CleanupExit;

@@ -10,6 +10,7 @@
  */
 
 #include "updater.h"
+#include <ntstrsafe.h>
 
 /**
  * \brief Dialog procedure for the updater options dialog.
