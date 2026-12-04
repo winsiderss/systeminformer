@@ -34,6 +34,7 @@
 #define PHP_HW_MMIO_MC_COUNTER_MASK 0xFFFFFFFFFFFFULL
 #define PHP_HW_MMIO_RAPL_LIMITED_ID 1 // named residency sensor id of PACKAGE_RAPL_PERF_STATUS; LPIT S0ix is 0
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
+#define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_LIMIT_FIRST_ID 3 // named limit sensor ids of PL1 and PL2; cpu has 0 to 2
 #define PHP_HW_MMIO_IMC_COUNT_BYTES 64 // bytes per IMC data read/write count
 #define PHP_HW_MMIO_IMC_BYTES_PER_TRANSFER_BOUND 32 // twice the 16 bytes per transfer of two 64-bit client channels
@@ -191,6 +192,7 @@ static FLOAT PhpHwMmioUnitWatts = 0.0f; // watts a power limit increment
 static ULONG PhpHwMmioLimitIndex[2] = { ULONG_MAX, ULONG_MAX }; // the named PL1 and PL2 sensors
 static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency sensor
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
+static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSmbiosDataRate = 0; // the SMBIOS configured speed, MT/s; 0 when unknown
 static ULONG PhpHwMmioGtCaps = 0; // RP_STATE_CAP at the probe, for the report
 static ULONG PhpHwMmioGtRpe = 0; // FREQ_INFO_REC at the probe, for the report
@@ -1290,12 +1292,8 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         PhpHwMmioReadTimings(&PhpHwMmioWindows[0]);
     }
 
-    // The MMIO package temperature and TjMax stand in for the processor's registers only.
-    if (PhpHwCpuThermalPlanned())
-    {
-        PhpHwMmioDisable(PhpHwMmioPackageTemperature);
-    }
-    else if (PhpHwMmioValue(PhpHwMmioTemperatureTarget, &value))
+    // The MMIO TjMax stands in for the processor's register only.
+    if (!PhpHwCpuThermalPlanned() && PhpHwMmioValue(PhpHwMmioTemperatureTarget, &value))
     {
         ULONG tjMax = PhIntelTemperatureTargetTjMax(value);
 
@@ -1305,6 +1303,11 @@ NTSTATUS NTAPI PhpHwMmioProbe(
 
     if (PhpHwMmioValue(PhpHwMmioPackageTemperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioPackageTemperature);
+
+    // Beside the processor's registers the MMIO package temperature is a sensor of its own.
+    if (PhpHwCpuThermalPlanned() && PhpHwMmioActive(PhpHwMmioPackageTemperature))
+        PhpHwMmioPackageIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_PACKAGE_TEMP_ID, L"Package (MMIO)");
+
     if (PhpHwMmioValue(PhpHwMmioPp0Temperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioPp0Temperature);
     if (PhpHwMmioValue(PhpHwMmioPp1Temperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
@@ -1434,7 +1437,7 @@ NTSTATUS NTAPI PhpHwMmioPass(
     {
         PhpHwMmioOwned = 0;
 
-        if (PhpHwMmioActive(PhpHwMmioPackageTemperature))
+        if (PhpHwMmioActive(PhpHwMmioPackageTemperature) && PhpHwMmioPackageIndex == ULONG_MAX)
             PhpHwMmioOwned |= PH_HW_CAP_PACKAGE_TEMP;
         if (PhpHwMmioActive(PhpHwMmioPp0Temperature))
             PhpHwMmioOwned |= PH_HW_CAP_CORES_TEMP;
@@ -1510,7 +1513,15 @@ NTSTATUS NTAPI PhpHwMmioPass(
         PhpHwSetNamedSensor(PhpHwMmioGtIndex, gtValid, mhz);
     }
 
-    if (PhpHwMmioValue(PhpHwMmioPackageTemperature, &value) && PhIntelMmioTemperatureToCelsius(value, &celsius))
+    if (PhpHwMmioPackageIndex != ULONG_MAX)
+    {
+        FLOAT packageCelsius = 0.0f;
+        BOOLEAN packageValid;
+
+        packageValid = PhpHwMmioValue(PhpHwMmioPackageTemperature, &value) && PhIntelMmioTemperatureToCelsius(value, &packageCelsius);
+        PhpHwSetNamedSensor(PhpHwMmioPackageIndex, packageValid, packageCelsius);
+    }
+    else if (PhpHwMmioValue(PhpHwMmioPackageTemperature, &value) && PhIntelMmioTemperatureToCelsius(value, &celsius))
     {
         sensor->Temperature = celsius;
         valid |= PH_HW_CAP_PACKAGE_TEMP;
@@ -1622,6 +1633,7 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioLimitIndex[1] = ULONG_MAX;
     PhpHwMmioRaplLimitedIndex = ULONG_MAX;
     PhpHwMmioGtIndex = ULONG_MAX;
+    PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSmbiosDataRate = 0;
     PhpHwMmioGtCaps = 0;
     PhpHwMmioGtRpe = 0;
