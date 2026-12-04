@@ -46,10 +46,12 @@ local CURRENT_SUM = 9
 -- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
 -- temperature read unsigned, none at 125 and above; a voltage in counts of
 -- 3.128 mV, none at 8000h; a voltage of the word's high ten bits over 320, or
--- over 317.0577 with none when the first byte is FFh.
+-- over 317.0577 with none when the first byte is FFh; a fan of 478000 over the
+-- word, none from 1 to 28h.
 local LITTLE = 0x10
 local UNSIGNED = 0x20
 local COUNTS_3128 = 0x40
+local RECIPROCAL = 0x40
 local TEN_BIT = 0x80
 local TEN_BIT_317 = 0x81
 local EIGHTHS = 0x03
@@ -60,6 +62,8 @@ local MSI_FIRMWARE = 0xa0
 local MSI_FIRMWARE_LENGTH = 12
 local MSI_CPU = 0x68
 local MSI_GPU = 0x80
+local MSI_YEAR = 0xb0
+local MSI_YEAR_LENGTH = 4
 local BANK_REGISTER = 0xff
 local RESTING_BANK = 0
 
@@ -1219,13 +1223,51 @@ local MSI_FIRMWARES = {
   ['182KIMS1.113'] = true,
 }
 
+-- MSI laptop fans by layout: { register, label }, each a word.
+local MSI_FANS_ONE = { { 0xc8, 'CPU Fan' } }
+local MSI_FANS_TWO = { { 0xcc, 'CPU Fan' }, { 0xca, 'GPU Fan' } }
+local MSI_FANS_THREE = { { 0xc8, 'CPU Fan' }, { 0xca, 'GPU Fan' }, { 0xcc, 'GPU Fan 2' } }
+local MSI_FANS_FOUR =
+  { { 0xc8, 'CPU Fan' }, { 0xca, 'GPU Fan' }, { 0xcc, 'GPU Fan 2' }, { 0xce, 'Fan 4' } }
+
+-- System product substrings that choose a layout, in order; on none, the
+-- firmware year decides.
+local MSI_MODELS = {
+  { 'A13VK', MSI_FANS_FOUR },
+  { 'A13VM', MSI_FANS_FOUR },
+  { 'GT76', MSI_FANS_FOUR },
+  { 'GT77', MSI_FANS_FOUR },
+  { 'GS65', MSI_FANS_THREE },
+  { 'GS75', MSI_FANS_THREE },
+  { 'GS76', MSI_FANS_THREE },
+  { 'A10S', MSI_FANS_THREE },
+  { 'A10U', MSI_FANS_THREE },
+  { 'A11U', MSI_FANS_THREE },
+  { 'B11U', MSI_FANS_THREE },
+  { 'GE67', MSI_FANS_THREE },
+  { 'GE76', MSI_FANS_THREE },
+  { 'GE77', MSI_FANS_THREE },
+  { 'B12U', MSI_FANS_THREE },
+  { 'A12U', MSI_FANS_THREE },
+  { 'A12MT', MSI_FANS_THREE },
+  { 'A13U', MSI_FANS_THREE },
+  { 'A13V', MSI_FANS_THREE },
+  { 'WS65', MSI_FANS_THREE },
+  { 'WS66', MSI_FANS_THREE },
+  { 'WS75', MSI_FANS_THREE },
+  { 'WS76', MSI_FANS_THREE },
+  { 'A12M', MSI_FANS_THREE },
+  { 'B12M', MSI_FANS_THREE },
+}
+
 local ANY_BOARD = { allow = {} }
 
 -- Kept between calls: the board's row and each controller.
 local kept = {}
 
--- The manufacturer and product strings of the first SMBIOS baseboard structure,
--- or nil.
+-- The manufacturer and product strings of the first SMBIOS baseboard structure
+-- and the product string of a system structure before it ('' when none), or
+-- nil.
 local function baseboard_strings()
   local smbios = ksi.hw.firmware_table('RSMB', 0)
   if not smbios or #smbios < 8 then
@@ -1233,6 +1275,7 @@ local function baseboard_strings()
   end
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
   local at = 9
+  local system = ''
   while at + 3 <= last do
     local kind, length = string.byte(smbios, at, at + 1)
     if length < 4 or at + length - 1 > last then
@@ -1242,7 +1285,7 @@ local function baseboard_strings()
     if not ends or ends > last then
       return nil
     end
-    if kind == 2 then
+    if kind == 2 or (kind == 1 and length >= 6) then
       if length < 6 then
         return nil
       end
@@ -1254,7 +1297,11 @@ local function baseboard_strings()
         i = stop + 1
       end
       local manufacturer, product = string.byte(smbios, at + 4, at + 5)
-      return strings[manufacturer] or '', strings[product] or ''
+      if kind == 1 then
+        system = strings[product] or ''
+      else
+        return strings[manufacturer] or '', strings[product] or '', system
+      end
     end
     if kind == 127 then
       return nil
@@ -1273,10 +1320,10 @@ local function board()
     return kept.board
   end
   local row = ANY_BOARD
-  local manufacturer, product = baseboard_strings()
+  local manufacturer, product, system = baseboard_strings()
   if manufacturer and string.sub(manufacturer, 1, #MSI_MANUFACTURER) == MSI_MANUFACTURER then
     local failed
-    row, failed = msi_row()
+    row, failed = msi_row(system)
     if not row then
       return nil, failed
     end
@@ -1533,8 +1580,9 @@ local function with_locks(s, fn)
 end
 
 -- An MSI laptop's row by firmware string, ANY_BOARD when unlisted on two reads
--- that agree, or nil and a status.
-msi_row = function()
+-- that agree, or nil and a status; its fans by the system product's layout, or
+-- else by the firmware year.
+msi_row = function(system)
   local s, missing = controller(0)
   if not s then
     ksi.trace('no controller: 0x%08x', missing)
@@ -1547,9 +1595,15 @@ msi_row = function()
       end
     end,
   })
-  local function firmware(bytes)
-    for i = 0, MSI_FIRMWARE_LENGTH - 1 do
-      local st, value = ec_read(s, MSI_FIRMWARE + i)
+  local fans
+  for _, m in ipairs(MSI_MODELS) do
+    if not fans and string.find(system, m[1], 1, true) then
+      fans = m[2]
+    end
+  end
+  local function firmware(bytes, at, length)
+    for i = 0, length - 1 do
+      local st, value = ec_read(s, at + i)
       if st ~= nt.STATUS_SUCCESS then
         return st
       end
@@ -1559,12 +1613,19 @@ msi_row = function()
   end
   local bytes = {}
   local again = {}
+  local year = {}
   local status = with_locks(s, function()
-    local st = firmware(bytes)
-    if st ~= nt.STATUS_SUCCESS or MSI_FIRMWARES[table.concat(bytes)] ~= nil then
+    local st = firmware(bytes, MSI_FIRMWARE, MSI_FIRMWARE_LENGTH)
+    if st ~= nt.STATUS_SUCCESS then
       return st
     end
-    return firmware(again)
+    if MSI_FIRMWARES[table.concat(bytes)] == nil then
+      return firmware(again, MSI_FIRMWARE, MSI_FIRMWARE_LENGTH)
+    end
+    if not fans then
+      return firmware(year, MSI_YEAR, MSI_YEAR_LENGTH)
+    end
+    return st
   end)
   if status ~= nt.STATUS_SUCCESS then
     return nil, status
@@ -1585,6 +1646,19 @@ msi_row = function()
   if gpu then
     row.sensors[2] = { TEMPERATURE, 1, 0, MSI_GPU, 'GPU', UNSIGNED }
     row.allow[2] = { 0, MSI_GPU, MSI_GPU }
+  end
+  if not fans then
+    if year[3] < '2' or year[4] < '2' then
+      fans = MSI_FANS_TWO
+    elseif string.find(system, 'B2HMG', 1, true) then
+      fans = MSI_FANS_ONE
+    else
+      fans = MSI_FANS_THREE
+    end
+  end
+  for _, f in ipairs(fans) do
+    row.sensors[#row.sensors + 1] = { FAN, 2, 0, f[1], f[2], RECIPROCAL }
+    row.allow[#row.allow + 1] = { 0, f[1], f[1] + 1 }
   end
   return row
 end
