@@ -5211,6 +5211,9 @@ static VOID SuperIoAddNct610xRegisters(
         SuperIoAddRegister(List, NCT6106_REG_INTRUSION);
     else
         SuperIoAddRegister(List, NCT6116_REG_INTRUSION);
+
+    SuperIoAddWord(List, NCT67_REG_CPU_CURRENT);
+    SuperIoAddWord(List, NCT67_REG_CPU_POWER);
 }
 
 static VOID SuperIoAddNct668xRegisters(
@@ -6129,6 +6132,30 @@ static VOID SuperIoDecodeNct610x(
     {
         if (SuperIoRead8(registers, Nct610xPwmRegisters[i], &value8))
             SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
+    }
+
+    // CPU current and power; all ones when not connected.
+    {
+        PMB_SENSOR sensor;
+        UCHAR low;
+
+        if (SuperIoRead8(registers, NCT67_REG_CPU_CURRENT, &value8) &&
+            SuperIoRead8(registers, NCT67_REG_CPU_CURRENT + 1, &low))
+        {
+            ULONG current = ((ULONG)value8 << 1) | (low & 1);
+
+            if (current != 0x1ff && (sensor = SuperIoAddSensor(Context, PhHwSensorTypeCurrent, 0, current * 0.03125f)))
+                SuperIoSetName(sensor, L"CPU");
+        }
+
+        if (SuperIoRead8(registers, NCT67_REG_CPU_POWER, &value8) &&
+            SuperIoRead8(registers, NCT67_REG_CPU_POWER + 1, &low))
+        {
+            ULONG power = ((ULONG)value8 << 2) | (low & 3);
+
+            if (power != 0x3ff && (sensor = SuperIoAddSensor(Context, PhHwSensorTypePower, 0, power * 0.25f)))
+                SuperIoSetName(sensor, L"CPU");
+        }
     }
 
     if (variant == &Nct6106)
