@@ -531,7 +531,7 @@ static BOOLEAN PhpHwCpuApplyStatus(
 }
 
 static NTSTATUS PhpHwCpuReadItems(
-    VOID
+    _In_ BOOLEAN Sample
     );
 
 /**
@@ -658,7 +658,7 @@ static VOID PhpHwCpuProbeReadArm64(
 
     if (PhpHwCpuItemCount)
     {
-        PhpHwCpuReadItems();
+        PhpHwCpuReadItems(FALSE);
         PhpHwCpuStoreValues();
     }
 
@@ -771,7 +771,7 @@ static VOID PhpHwCpuProbeRead(
 
     if (PhpHwCpuItemCount)
     {
-        PhpHwCpuReadItems();
+        PhpHwCpuReadItems(FALSE);
         PhpHwCpuStoreValues();
     }
 
@@ -1213,10 +1213,12 @@ NTSTATUS NTAPI PhpHwCpuProbe(
  * Reads the items from Start in calls of at most PhpHwCpuBatch items, cut between processors. A call that meets the
  * script's limits halves the cut for the session and the rest is read again, once.
  *
+ * \param Sample On Intel, sample the registers: the script clears the log bits
+ * it saw set.
  * \return The status of the last call, STATUS_RETRY when every call was told to retry.
  */
 static NTSTATUS PhpHwCpuReadItems(
-    VOID
+    _In_ BOOLEAN Sample
     )
 {
     NTSTATUS status = STATUS_SUCCESS;
@@ -1243,7 +1245,10 @@ static NTSTATUS PhpHwCpuReadItems(
             end = next;
         }
 
-        status = KphHwCpuRead(&PhpHwCpuItems[start], end - start, &PhpHwCpuValues[start]);
+        if (Sample && PhpHwCpuClass == PhpHwCpuIntel)
+            status = KphHwCpuSample(&PhpHwCpuItems[start], end - start, &PhpHwCpuValues[start]);
+        else
+            status = KphHwCpuRead(&PhpHwCpuItems[start], end - start, &PhpHwCpuValues[start]);
 
         if ((status == STATUS_SI_SCRIPT_LIMIT || status == STATUS_INSUFFICIENT_RESOURCES) && !retried)
         {
@@ -1286,13 +1291,13 @@ static ULONG PhpHwCpuDecodeThrottle(
 {
     ULONG flags = 0;
 
-    if (ThermStatus & (1ULL << 0))
+    if (ThermStatus & ((1ULL << 0) | (1ULL << 1)))
         flags |= PH_HW_THROTTLE_THERMAL;
     if (ThermStatus & (1ULL << 2))
         flags |= PH_HW_THROTTLE_PROCHOT;
-    if (ThermStatus & (1ULL << 4))
+    if (ThermStatus & ((1ULL << 4) | (1ULL << 5)))
         flags |= PH_HW_THROTTLE_CRITICAL;
-    if (ThermStatus & (1ULL << 10))
+    if (ThermStatus & ((1ULL << 10) | (1ULL << 11)))
         flags |= PH_HW_THROTTLE_POWER_LIMIT;
 
     return flags;
@@ -2209,7 +2214,7 @@ NTSTATUS NTAPI PhpHwCpuPass(
     if (!PhpHwCpuItemCount)
         return STATUS_SUCCESS;
 
-    status = PhpHwCpuReadItems();
+    status = PhpHwCpuReadItems(TRUE);
 
     PhpHwCpuLastSampleTime = PhpHwCpuSampleTime;
     PhpHwCpuSampleTime = PhpHwQueryTime();
