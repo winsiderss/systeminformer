@@ -31,6 +31,7 @@ local KIND_VOLTAGE = 4 -- mV
 local KIND_CURRENT = 5 -- mA
 local KIND_POWER = 6 -- mW
 local KIND_PRESSURE = 7 -- mbar
+local KIND_CONDUCTIVITY = 8 -- 0.1 uS/cm
 
 local function be16(report, offset)
   return (string.unpack('>I2', report, offset + 1))
@@ -183,7 +184,19 @@ aquacomputer(
   { 0x72, 0x7f, 0x8c, 0x99 },
   { 0x76, 0x83, 0x90, 0x9d }
 )
-aquacomputer(0xf012, 0x65, 0x55, 2, {}, 8, { 0x51 }, { 0x61, 0x63 }, {}, watts)
+aquacomputer(
+  0xf012,
+  0x65,
+  0x55,
+  2,
+  {},
+  8,
+  { 0x51 },
+  { 0x61, 0x63 },
+  {},
+  watts,
+  { { KIND_CONDUCTIVITY, 0x5f } }
+)
 aquacomputer(
   0xf00b,
   0x59,
