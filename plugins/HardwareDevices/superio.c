@@ -189,6 +189,7 @@ struct _MB_CHIP
     PCWSTR Name;
     const VOID* Variant;
     UCHAR Decoder;
+    USHORT SetupRegister; // read once when the slot is identified; 0 when none
 };
 typedef struct _MB_CHIP MB_CHIP, *PMB_CHIP;
 typedef const MB_CHIP* PCMB_CHIP;
@@ -5005,6 +5006,7 @@ BOOLEAN SuperIoIdentifyChip(
         State->Chip = chip;
         State->Board = SuperIoFindBoard(chip, (USHORT)Identity->Chip, Manufacturer, Product);
         State->CustomerId = (USHORT)Identity->Customer;
+        State->ChipId = (USHORT)Identity->Chip;
         State->Configuration = (UCHAR)Identity->Configuration;
 
         if (State->Board && State->Board->Chip)
@@ -5013,6 +5015,34 @@ BOOLEAN SuperIoIdentifyChip(
     }
 
     return FALSE;
+}
+
+/**
+ * Returns the register read once when the slot is identified.
+ *
+ * \param State The chip state from SuperIoIdentifyChip().
+ * \return The register, or 0 when the chip has none.
+ */
+USHORT SuperIoGetSetupRegister(
+    _In_ PCMB_CHIP_STATE State
+    )
+{
+    return State->Chip->SetupRegister;
+}
+
+/**
+ * Applies the value of the set-up register to the chip state.
+ *
+ * \param State The chip state from SuperIoIdentifyChip().
+ * \param Value The value read from SuperIoGetSetupRegister()'s register.
+ */
+VOID SuperIoSetSetup(
+    _Inout_ PMB_CHIP_STATE State,
+    _In_ UCHAR Value
+    )
+{
+    State->Setup = Value;
+    State->SetupKnown = TRUE;
 }
 
 /**
