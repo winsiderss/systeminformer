@@ -28,6 +28,7 @@
 #define PHP_HW_VSEC_PMT_ID_BASE 0x50000000 // named sensor ids of the PMT samples: | device << 16 | group << 8 | sample
 #define PHP_HW_VSEC_UNCORE_MIN_ID 0x01000000 // named sensor id bit of an uncore cluster's minimum
 #define PHP_HW_VSEC_UNCORE_MAX_ID 0x02000000 // named sensor id bit of an uncore cluster's maximum
+#define PHP_HW_VSEC_LIMIT_ID_BASE 0x60000000 // named sensor ids of the RAPL power limits: | device << 8 | register
 
 typedef enum _PHP_HW_VSEC_KIND
 {
@@ -37,7 +38,8 @@ typedef enum _PHP_HW_VSEC_KIND
     PhpHwVsecEnergyMaximum,
     PhpHwVsecUncoreStatus = PhpHwVsecEnergyMaximum,
     PhpHwVsecUncoreControl,
-    PhpHwVsecPmtSample
+    PhpHwVsecPmtSample,
+    PhpHwVsecPowerLimit // a RAPL package domain's PL1, PL2 or PL4
 } PHP_HW_VSEC_KIND;
 
 typedef enum _PHP_HW_PMT_TRANSFORM
@@ -115,7 +117,7 @@ typedef struct _PHP_HW_VSEC_ENTRY
     ULONG PackageIndex; // ULONG_MAX when not mapped to a package
     ULONG NamedIndex; // ULONG_MAX when the value feeds a package sensor; an uncore control's minimum
     ULONG MaximumIndex; // an uncore control's maximum; an uncore status's voltage
-    FLOAT EnergyUnit; // joules
+    FLOAT EnergyUnit; // joules; a power limit's watts
     ULONG Sample; // PMT: index in PhpHwPmtSamples
     BOOLEAN Disabled;
     UCHAR Strikes;
@@ -514,6 +516,8 @@ static VOID PhpHwVsecProbeRapl(
     ULONG domainCount = min(Region->Size / PH_INTEL_TPMI_RAPL_DOMAIN_SIZE, PHP_HW_VSEC_REGION_ENTRIES);
     PPHP_HW_VSEC_REGION region;
     ULONG count = 0;
+    ULONG limitDomain = ULONG_MAX;
+    ULONG limitFlags = 0;
 
     if (domainCount == 0)
         return;
@@ -561,6 +565,13 @@ static VOID PhpHwVsecProbeRapl(
         if (kind == PhpHwVsecEnergyMaximum)
             break;
 
+        if (kind == PhpHwVsecPackageEnergy && limitDomain == ULONG_MAX &&
+            (flags & ((1UL << PH_INTEL_TPMI_RAPL_REG_PL1) | (1UL << PH_INTEL_TPMI_RAPL_REG_PL2) | (1UL << PH_INTEL_TPMI_RAPL_REG_PL4))))
+        {
+            limitDomain = i * PH_INTEL_TPMI_RAPL_DOMAIN_SIZE;
+            limitFlags = flags;
+        }
+
         // The MSRs serve the package totals where they exist (GNR/SRF); TPMI stands in without them (DMR).
         if (PhpHwCpuEnergyPlanned(kind))
             continue;
@@ -570,7 +581,7 @@ static VOID PhpHwVsecProbeRapl(
         count++;
     }
 
-    if (count == 0)
+    if (count == 0 && limitDomain == ULONG_MAX)
         return;
 
     for (ULONG i = 0; i < count; i++)
@@ -579,7 +590,8 @@ static VOID PhpHwVsecProbeRapl(
         offsets[i * 2 + 1] = domains[i] + PH_INTEL_TPMI_RAPL_REG_DOMAIN_INFO * 8;
     }
 
-    PhpHwVsecReadOnce(locator, Region, offsets, count * 2);
+    if (count)
+        PhpHwVsecReadOnce(locator, Region, offsets, count * 2);
 
     if (!(region = PhpHwVsecBeginRegion(Device, Region)))
         return;
@@ -605,6 +617,44 @@ static VOID PhpHwVsecProbeRapl(
             PPH_STRING name = PhFormatString(L"%s (TPMI %lu)", names[kinds[i]], Device);
 
             entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorTpmiPower, 0, PhpHwVsecEntryOrdinal(region) - 1, name->Buffer);
+            PhDereferenceObject(name);
+
+            if (entry->NamedIndex == ULONG_MAX)
+            {
+                region->EntryCount--;
+                break;
+            }
+        }
+    }
+
+    if (limitDomain != ULONG_MAX)
+    {
+        static CONST ULONG registers[] = { PH_INTEL_TPMI_RAPL_REG_PL1, PH_INTEL_TPMI_RAPL_REG_PL2, PH_INTEL_TPMI_RAPL_REG_PL4 };
+        static CONST PCWSTR limitNames[] = { L"PL1", L"PL2", L"PL4" };
+        ULONG64 unit;
+
+        offsets[0] = limitDomain + PH_INTEL_TPMI_RAPL_REG_UNIT * 8;
+
+        for (ULONG i = 0; i < RTL_NUMBER_OF(registers); i++)
+            offsets[i + 1] = limitDomain + registers[i] * 8;
+
+        PhpHwVsecReadOnce(locator, Region, offsets, RTL_NUMBER_OF(registers) + 1);
+
+        for (ULONG i = 0; i < RTL_NUMBER_OF(registers); i++)
+        {
+            PPHP_HW_VSEC_ENTRY entry;
+            PPH_STRING name;
+            ULONG64 limit;
+
+            // Only an enabled limit is listed.
+            if (!(limitFlags & (1UL << registers[i])) || !PhpHwVsecValue(0, &unit) || !PhpHwVsecValue(i + 1, &limit) || !(limit & (1ULL << 62)))
+                continue;
+            if (!(entry = PhpHwVsecAddEntry(region, offsets[i + 1], PhpHwVsecPowerLimit, PackageIndex)))
+                break;
+
+            entry->EnergyUnit = 1.0f / (FLOAT)(1UL << (unit & 0xF));
+            name = PhFormatString(L"%s (TPMI %lu)", limitNames[i], Device);
+            entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPowerLimit, 0, PHP_HW_VSEC_LIMIT_ID_BASE | (Device << 8) | registers[i], name->Buffer);
             PhDereferenceObject(name);
 
             if (entry->NamedIndex == ULONG_MAX)
@@ -1151,6 +1201,13 @@ NTSTATUS NTAPI PhpHwVsecPass(
             {
                 valid = entry->Valid && PhpHwVsecDecodePmtSample(&PhpHwPmtSamples[entry->Sample], entry->Value, &value);
             }
+            else if (entry->Kind == PhpHwVsecPowerLimit)
+            {
+                ULONG64 mask = (entry->Offset % PH_INTEL_TPMI_RAPL_DOMAIN_SIZE == PH_INTEL_TPMI_RAPL_REG_PL4 * 8) ? 0x1FFFF : 0x3FFFF;
+
+                value = (FLOAT)(entry->Value & mask) * entry->EnergyUnit;
+                valid = entry->Valid && (entry->Value & (1ULL << 62)) && value > 0.0f;
+            }
             else if (entry->Valid && entry->LastValid && seconds > 0.0f)
             {
                 // ENERGY_STATUS [31:0] wraps.
@@ -1225,6 +1282,8 @@ NTSTATUS NTAPI PhpHwVsecPass(
                 capabilities |= PH_HW_CAP_UNCORE_CLOCK;
             else if (region->Entries[i].Kind == PhpHwVsecPmtSample)
                 capabilities |= PhpHwPmtSamples[region->Entries[i].Sample].Transform == PhpHwPmtTemperature ? PH_HW_CAP_TPMI_POWER : PH_HW_CAP_UNCORE_CLOCK;
+            else if (region->Entries[i].Kind == PhpHwVsecPowerLimit)
+                capabilities |= PH_HW_CAP_PLATFORM_LIMITS;
             else if (region->Entries[i].Kind < PhpHwVsecEnergyMaximum && region->Entries[i].NamedIndex != ULONG_MAX)
                 capabilities |= PH_HW_CAP_TPMI_POWER;
         }

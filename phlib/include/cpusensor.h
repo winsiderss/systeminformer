@@ -166,6 +166,9 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_INTEL_TPMI_RAPL_DOMAIN_PACKAGE 2
 #define PH_INTEL_TPMI_RAPL_DOMAIN_MEMORY 4
 #define PH_INTEL_TPMI_RAPL_REG_UNIT 1 // register n of a domain is at +8n
+#define PH_INTEL_TPMI_RAPL_REG_PL1 2 // enabled [62], limit [17:0] in power units
+#define PH_INTEL_TPMI_RAPL_REG_PL2 3
+#define PH_INTEL_TPMI_RAPL_REG_PL4 5 // enabled [62], limit [16:0] in power units
 #define PH_INTEL_TPMI_RAPL_REG_ENERGY_STATUS 7
 #define PH_INTEL_TPMI_RAPL_REG_DOMAIN_INFO 10 // bit 0: root domain
 #define PH_INTEL_TPMI_RAPL_ENERGY_UNIT_SHIFT 6 // bits 10:6
