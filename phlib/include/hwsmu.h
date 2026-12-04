@@ -131,6 +131,7 @@ typedef enum _PH_HW_SMU_ID
     PhHwSmuIdIod,
     PhHwSmuIdGfx,
     PhHwSmuIdHotspot,
+    PhHwSmuIdDie,
     PhHwSmuIdVddp = 0x30,
     PhHwSmuIdVddg,
     PhHwSmuIdVddgIod,

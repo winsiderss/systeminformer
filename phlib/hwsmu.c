@@ -92,6 +92,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240903[] =
     PHP_SMU_FIELD(2, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(3, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(4, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
     PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
@@ -119,6 +120,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240803[] =
     PHP_SMU_FIELD(2, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(3, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(4, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
     PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
@@ -146,6 +148,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380804[] =
     PHP_SMU_FIELD(2, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(3, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(4, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
     PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
@@ -173,6 +176,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380805[] =
     PHP_SMU_FIELD(2, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(3, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(4, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
     PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
@@ -201,6 +205,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380904[] =
     PHP_SMU_FIELD(2, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(3, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(4, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
     PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
@@ -229,6 +234,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380905[] =
     PHP_SMU_FIELD(2, SmuCurrentLimit, CurrentLimit, Tdc, L"TDC limit"),
     PHP_SMU_FIELD(3, SmuCurrent, Current, Tdc, L"TDC"),
     PHP_SMU_FIELD(4, SmuTemperatureLimit, TemperatureLimit, Thermal, L"Thermal limit"),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(8, SmuCurrentLimit, CurrentLimit, Edc, L"EDC limit"),
     PHP_SMU_FIELD(24, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(25, SmuPower, Power, SocRail, L"SoC rail"),
@@ -252,12 +258,14 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380905[] =
 // Matisse 0x240802 and 0x240902: fabric clocks and SoC rails only
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240802[] =
 {
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(27, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(28, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(44, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(47, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(49, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+    PHP_SMU_FIELD(114, SmuTemperature, Temperature, Soc, L"SoC"),
     PHP_SMU_FIELD(124, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(125, SmuVoltage, RailVoltage, Vddg, L"VDDG"),
 };
@@ -265,6 +273,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240802[] =
 // Milan/Chagall 0x2d0008: fabric clocks and SoC rails only
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0008[] =
 {
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
+    PHP_SMU_FIELD(25, SmuTemperature, Temperature, Soc, L"SoC"),
     PHP_SMU_FIELD(31, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(32, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(33, SmuPower, Power, RestOfChip, L"Rest of chip"),
@@ -278,12 +288,14 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0008[] =
 // Vermeer 0x2d0803 and 0x2d0903: fabric clocks and SoC rails only
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0803[] =
 {
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(27, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(28, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(44, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(47, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(49, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+    PHP_SMU_FIELD(126, SmuTemperature, Temperature, Soc, L"SoC"),
     PHP_SMU_FIELD(136, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(137, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
 };
@@ -291,12 +303,14 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0803[] =
 // Milan/Chagall 0x380005, 0x380505, 0x380605 and 0x380705: fabric clocks and SoC rails only
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380005[] =
 {
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(27, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(28, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(45, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(48, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(50, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+    PHP_SMU_FIELD(127, SmuTemperature, Temperature, Soc, L"SoC"),
     PHP_SMU_FIELD(137, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(138, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
@@ -628,6 +642,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5d0008[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540004[] =
 {
     PHP_SMU_FIELD(3, SmuPower, Power, Ppt, L"PPT"),
+    PHP_SMU_FIELD(11, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(20, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(21, SmuPower, Power, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(22, SmuPower, Power, MiscRail, L"Misc rail"),
@@ -695,6 +710,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0002[] =
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(28, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(29, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(182, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Storm Peak 0x5C0003, 0x5C0103, 0x5C0203, 0x5C0303 and 0x5C0403
@@ -704,6 +720,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0203[] =
     PHP_SMU_FIELD(26, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(28, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(29, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(184, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Shimada Peak 0x730204-0x731004: SVI3 VDD and SoC/MISC rails, clocks and CLDO
@@ -719,6 +736,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields730204[] =
     PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, MiscRail, L"Misc rail"),
     PHP_SMU_FIELD(131, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(135, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+    PHP_SMU_FIELD(208, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(371, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(453, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(455, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
@@ -735,50 +753,62 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields730204[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540000[] =
 {
     PHP_SMU_RAPHAEL_FIELDS(33, 241),
+    PHP_SMU_FIELD(5, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(14, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(15, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(192, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Raphael 0x540002 and 0x540102
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540002[] =
 {
     PHP_SMU_RAPHAEL_FIELDS(46, 254),
+    PHP_SMU_FIELD(11, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(24, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(25, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(205, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Raphael 0x540003 and 0x540103
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540003[] =
 {
     PHP_SMU_RAPHAEL_FIELDS(46, 262),
+    PHP_SMU_FIELD(11, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(24, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(25, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(205, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Raphael 0x540005 and 0x540105
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540005[] =
 {
     PHP_SMU_RAPHAEL_FIELDS(52, 268),
+    PHP_SMU_FIELD(11, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(24, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(25, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(211, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Raphael 0x540108
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540108[] =
 {
     PHP_SMU_RAPHAEL_FIELDS(53, 269),
+    PHP_SMU_FIELD(11, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(24, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(25, SmuPower, Power, RestOfChip, L"Rest of chip"),
+    PHP_SMU_FIELD(212, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 // Raphael 0x540208: fabric clocks and SoC rails only
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540208[] =
 {
+    PHP_SMU_FIELD(11, SmuTemperature, Temperature, Die, L"Die (average)"),
     PHP_SMU_FIELD(24, SmuPower, Power, Vdd18, L"VDD18"),
     PHP_SMU_FIELD(25, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(53, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(71, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
     PHP_SMU_FIELD(75, SmuMemoryClock, FabricClock, Uclk, L"Controller (UCLK)"),
+    PHP_SMU_FIELD(212, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(269, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
 };
 
@@ -825,6 +855,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields620205[] =
     PHP_SMU_FIELD(261, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
     PHP_SMU_FIELD(269, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(270, SmuTemperature, Temperature, Hotspot, L"Hotspot"),
+    PHP_SMU_FIELD(278, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
 };
 
 #define PHP_SMU_FIELDS(Fields) (Fields), RTL_NUMBER_OF(Fields)
@@ -919,7 +950,7 @@ C_ASSERT(PH_HW_SMU_MAX_CORE_SLOTS <= sizeof(ULONG) * 8);
 C_ASSERT(PH_HW_SMU_MAX_READINGS >= PH_HW_SMU_MAX_CORE_SLOTS * 6 + 64);
 C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 2 <= 64 && RTL_NUMBER_OF(PhpHwSmuFields400005) <= 64);
 C_ASSERT(PhHwSmuIdTctl < PhHwSmuIdCoreRail && PhHwSmuIdRailSum < PhHwSmuIdSoc);
-C_ASSERT(PhHwSmuIdHotspot < PhHwSmuIdVddp && PhHwSmuIdVsoc < PhHwSmuIdFclk);
+C_ASSERT(PhHwSmuIdDie < PhHwSmuIdVddp && PhHwSmuIdVsoc < PhHwSmuIdFclk);
 
 static PCPHP_HW_SMU_LAYOUT PhpHwSmuFindLayout(
     _In_ ULONG Version
