@@ -51,7 +51,11 @@ local DIVISOR_ORDER = { 0x005d, 0x004c, 0x0047, 0x004b, 0x0059 }
 local LIMIT_MIN = 2
 local LIMIT_NONE = 0xff
 local MODE_SPEED_CRUISE = 2
-local DIVISOR_EXCLUDED = { maker = 'ASUS', contains = true, products = {} }
+local DIVISOR_EXCLUDED = {
+  maker = 'ASUS',
+  contains = true,
+  products = { 'P7P55', 'SABERTOOTH 55', 'P7H57', 'P7F7' },
+}
 
 local kept = {}
 -- The EC access bits a call cleared and could not set again, by port; kept
@@ -252,6 +256,86 @@ local function w83627thf_monitor()
     },
   }
 end
+
+local function w836_monitor()
+  return {
+    ids = {
+      { 0x804f, 0x5c, 0x5c },
+      { 0x004f, 0xa3, 0xa3 },
+    },
+    reads = {
+      { 0x004f, 0x1 },
+      { 0x804f, 0x1 },
+      { 0x0000, 0x18 },
+      { 0x0020, 0x20 },
+      { 0x0047, 0x6 },
+      { 0x0059, 0x1 },
+      { 0x005d, 0x1 },
+      { 0x0060, 0xd },
+      { 0x0076, 0x1 },
+      { 0x007c, 0x3 },
+      { 0x0150, 0x7 },
+      { 0x0250, 0x7 },
+      { 0x0454, 0x3 },
+      { 0x0459, 0x3 },
+      { 0x0550, 0x4 },
+      { 0x062b, 0x4 },
+    },
+  }
+end
+
+-- Fan inputs: count, divisor fields, limit, output mode and input test.
+local W836_FAN1 = {
+  count = 0x0028,
+  low = { 0x0047, 0x30, 4 },
+  high = { 0x005d, 0x20 },
+  limit = 0x003b,
+  mode = { 0x0004, 2 },
+}
+local W836_FAN2 = {
+  count = 0x0029,
+  low = { 0x0047, 0xc0, 6 },
+  high = { 0x005d, 0x40 },
+  limit = 0x003c,
+  mode = { 0x0004, 4 },
+}
+local W836_FAN3 = {
+  count = 0x002a,
+  low = { 0x004b, 0xc0, 6 },
+  high = { 0x005d, 0x80 },
+  limit = 0x003d,
+  mode = { 0x0012, 1 },
+}
+local W836_FAN4 = {
+  count = 0x003f,
+  low = { 0x0059, 0x03, 0 },
+  high = { 0x004c, 0x80 },
+  limit = 0x003e,
+  mode = { 0x0062, 4 },
+  present = { 0x0047, 0x04, 0x04 },
+  pin = 4,
+}
+local W836_HG_FAN4 = {
+  count = 0x003f,
+  low = { 0x0059, 0x03, 0 },
+  high = { 0x004c, 0x80 },
+  limit = 0x003e,
+  present = { 0x0047, 0x04, 0x04 },
+  pin = 4,
+}
+local W836_FAN5 = {
+  count = 0x0553,
+  low = { 0x0059, 0x0c, 2 },
+  high = { 0x0059, 0x80 },
+  limit = 0x055c,
+  present = { 0x0047, 0x02, 0x00 },
+  pin = 5,
+}
+local W836_FANS = { W836_FAN1, W836_FAN2, W836_FAN3, W836_FAN4, W836_FAN5 }
+-- The configuration bits that make fan pins 4 and 5 inputs.
+local W836_PINS = { [4] = { 0x29, 0x06, 0x00 }, [5] = { 0x24, 0x02, 0x00 } }
+local W836_HG_PINS = { [4] = { 0x27, 0x40, 0x40 }, [5] = { 0x27, 0x20, 0x20 } }
+local W836_CONTROL = { 0x0047, 0x01 }
 
 local NUVOTON_ROWS = {
   {
@@ -870,6 +954,20 @@ local NUVOTON_ROWS = {
       0x886d,
       0x886e,
       0x886f,
+    },
+    ldn = 0x0b,
+    exit = EXIT_KEY_AA,
+    bank_mask = 0x87,
+    sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
+    fans = W836_FANS,
+    pins = W836_PINS,
+    control = W836_CONTROL,
+    kind = { 0x0058, 0xa1 },
+    monitor = w836_monitor,
+  },
+  {
+    chips = {
       0xa020,
       0xa021,
       0xa022,
@@ -902,6 +1000,19 @@ local NUVOTON_ROWS = {
       0xb07d,
       0xb07e,
       0xb07f,
+    },
+    ldn = 0x0b,
+    exit = EXIT_KEY_AA,
+    bank_mask = 0x87,
+    sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
+    fans = W836_FANS,
+    pins = W836_PINS,
+    control = W836_CONTROL,
+    monitor = w836_monitor,
+  },
+  {
+    chips = {
       0xa230,
       0xa231,
       0xa232,
@@ -918,6 +1029,17 @@ local NUVOTON_ROWS = {
       0xa23d,
       0xa23e,
       0xa23f,
+    },
+    ldn = 0x0b,
+    exit = EXIT_KEY_AA,
+    bank_mask = 0x87,
+    sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
+    fans = { W836_FAN1, W836_FAN2 },
+    monitor = w836_monitor,
+  },
+  {
+    chips = {
       0xa510,
       0xa511,
       0xa512,
@@ -956,32 +1078,10 @@ local NUVOTON_ROWS = {
     bank_mask = 0x87,
     sets = { { 0x005d, 0x01 } },
     config_sets = { MONITOR_ENABLE, IO_UNLOCK },
-    monitor = function()
-      return {
-        ids = {
-          { 0x804f, 0x5c, 0x5c },
-          { 0x004f, 0xa3, 0xa3 },
-        },
-        reads = {
-          { 0x004f, 0x1 },
-          { 0x804f, 0x1 },
-          { 0x0000, 0x18 },
-          { 0x0020, 0x20 },
-          { 0x0047, 0x6 },
-          { 0x0059, 0x1 },
-          { 0x005d, 0x1 },
-          { 0x0060, 0xd },
-          { 0x0076, 0x1 },
-          { 0x007c, 0x3 },
-          { 0x0150, 0x7 },
-          { 0x0250, 0x7 },
-          { 0x0454, 0x3 },
-          { 0x0459, 0x3 },
-          { 0x0550, 0x4 },
-          { 0x062b, 0x4 },
-        },
-      }
-    end,
+    fans = { W836_FAN1, W836_FAN2, W836_FAN3, W836_HG_FAN4, W836_FAN5 },
+    pins = W836_HG_PINS,
+    control = W836_CONTROL,
+    monitor = w836_monitor,
   },
   {
     chips = {
