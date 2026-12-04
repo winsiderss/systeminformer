@@ -481,7 +481,9 @@ local PMBUS_DEVICES = {
 local PUT_BACK_TRIES = 10
 -- Module socket bus switches: maker, models, address, channel per 8 sockets.
 local MUXES = {
+  { 'Supermicro', { 'H11SS', 'H12SS' }, 0x74, { 0x01, 0x02 } },
   { 'Supermicro', { 'H11DS', 'H12DS' }, 0x74, { 0x01, 0x02, 0x04, 0x08 } },
+  { 'ASRock', { 'TRX40 Creator', 'TRX40 Taichi' }, 0x71, { 0x01, 0x02 } },
 }
 local GROUP_MAX = 4
 local RECEIVE_BYTE = 6
