@@ -66,6 +66,22 @@ local MSI_YEAR = 0xb0
 local MSI_YEAR_LENGTH = 4
 local BANK_REGISTER = 0xff
 local RESTING_BANK = 0
+local RAIL_PLACE = 1
+local RAIL_BANK = 4
+local RAIL_ENABLE = 0x00
+local RAIL_ENABLE_BIT = 0x02
+local RAIL_ENABLE_MASK = 0x03
+local RAIL_INDEX = 0x02
+local RAIL_TEMPERATURE = 0x17
+local RAIL_CURRENT = 0x19
+local RAIL_VOLTAGE = 0x1b
+local RAIL_POWER = 0x1d
+
+-- The VRM rails behind the index at bank 4 02h, named by selector.
+local RAILS = {
+  three = { 'VRM Vcore', 'VRM SOC', 'VRM VMISC' },
+  five = { 'VRM Vcore0', 'VRM VDDSOC', 'VRM Vcore1', 'VRM VDDIO', 'VRM VDD11 / MC' },
+}
 
 -- Each family: sensor -> { kind, size, bank, register, label, form, place,
 -- selector }; a size above 1 is big-endian unless form is LITTLE.
@@ -258,7 +274,8 @@ local FAMILIES = {
   },
 }
 
--- Each board: the SMBIOS baseboard products, the family and the sensors it has.
+-- Each board: the SMBIOS baseboard products, the family, the sensors it has
+-- and its set of RAILS, if any.
 local BOARDS = {
   {
     products = {
@@ -1339,6 +1356,14 @@ local function board()
             row.sensors[#row.sensors + 1] = e
             row.allow[#row.allow + 1] = { e[3], e[4], e[4] + e[2] - 1, e[7], e[8] }
           end
+          row.rails = RAILS[b.rails]
+          for r = 0, #(row.rails or {}) - 1 do
+            row.allow[#row.allow + 1] = { RAIL_BANK, RAIL_CURRENT, RAIL_POWER + 1, RAIL_PLACE, r }
+            if r >= 1 then
+              row.allow[#row.allow + 1] =
+                { RAIL_BANK, RAIL_TEMPERATURE, RAIL_TEMPERATURE + 1, RAIL_PLACE, r }
+            end
+          end
         end
       end
     end
@@ -1546,6 +1571,17 @@ local function controller(ordinal)
   return s
 end
 
+-- Puts the rail index back from a close handler when the call left it moved.
+local function rail_back(s, c)
+  return setmetatable({}, {
+    __close = function()
+      if c.found_rail and c.rail ~= c.found_rail and c.bank == RAIL_BANK then
+        put_back(s, RAIL_INDEX, c.found_rail)
+      end
+    end,
+  })
+end
+
 -- Calls fn under the Global Lock (when wanted) and the isa lock; returns fn's
 -- results or the refusing status.
 local function with_locks(s, fn)
@@ -1688,6 +1724,109 @@ function identify(input)
   return nt.STATUS_SUCCESS, output
 end
 
+-- The rails of a row with rails that answer: { [selector] = true }, empty
+-- when the rails are off or unreadable; nil and a status when the EC is busy.
+local function rails(row)
+  if kept.rails then
+    return kept.rails
+  end
+  local s, status = nil, nt.STATUS_NOT_SUPPORTED
+  if ksi.hw.port_read then
+    s, status = controller(0)
+  end
+  local found = {}
+  if s then
+    local release <close> = setmetatable({}, {
+      __close = function()
+        if ksi.volatile then
+          s.device:release()
+        end
+      end,
+    })
+    status = with_locks(s, function()
+      local c = {}
+      local bank <close> = setmetatable({}, {
+        __close = function()
+          if c.changed then
+            put_back(s, row.bank_register, RESTING_BANK)
+          end
+        end,
+      })
+      local index <close> = rail_back(s, c)
+      local st, value = ec_read(s, row.bank_register)
+      if st ~= nt.STATUS_SUCCESS then
+        return st
+      end
+      c.changed = value ~= RESTING_BANK
+      c.bank = value
+      if value ~= RAIL_BANK then
+        c.changed = true
+        c.bank = RAIL_BANK
+        st = ec_write(s, row.bank_register, RAIL_BANK)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+      end
+      st, value = ec_read(s, RAIL_ENABLE)
+      if st ~= nt.STATUS_SUCCESS then
+        return st
+      end
+      if (value & RAIL_ENABLE_BIT) == 0 then
+        st = ec_write(s, RAIL_ENABLE, value | RAIL_ENABLE_BIT)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+      end
+      st, value = ec_read(s, RAIL_ENABLE)
+      if st ~= nt.STATUS_SUCCESS or (value & RAIL_ENABLE_MASK) ~= RAIL_ENABLE_BIT then
+        return st
+      end
+      st, value = ec_read(s, RAIL_INDEX)
+      if st ~= nt.STATUS_SUCCESS then
+        return st
+      end
+      c.found_rail = value
+      c.rail = value
+      for r = 0, #row.rails - 1 do
+        c.rail = r
+        st = ec_write(s, RAIL_INDEX, r)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+        local hi, lo
+        st, hi = ec_read(s, RAIL_TEMPERATURE)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+        st, lo = ec_read(s, RAIL_TEMPERATURE + 1)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+        found[r] = lo ~= 0 or (hi ~= 0 and hi ~= 4)
+      end
+      if c.rail ~= c.found_rail then
+        st = ec_write(s, RAIL_INDEX, c.found_rail)
+        if st ~= nt.STATUS_SUCCESS then
+          return st
+        end
+        c.rail = c.found_rail
+      end
+      return nt.STATUS_SUCCESS
+    end)
+  end
+  if status == nt.STATUS_DEVICE_BUSY or status == nt.STATUS_RETRY then
+    return nil, status
+  end
+  if status ~= nt.STATUS_SUCCESS then
+    ksi.trace('rails not found: 0x%08x', status)
+    found = {}
+  end
+  if not ksi.volatile then
+    kept.rails = found
+  end
+  return found
+end
+
 -- Output <I1I1I1I1I1I1I1s1 kind, size, bank, register, form, place, selector,
 -- label per sensor; STATUS_NOT_FOUND on an unlisted board.
 function sensors(input)
@@ -1701,8 +1840,30 @@ function sensors(input)
   if not row.sensors then
     return nt.STATUS_NOT_FOUND
   end
+  local list = row.sensors
+  if row.rails then
+    local present, busy = rails(row)
+    if not present then
+      return busy
+    end
+    list = {}
+    for i, e in ipairs(row.sensors) do
+      list[i] = e
+    end
+    for r = 0, #row.rails - 1 do
+      if present[r] then
+        local label = row.rails[r + 1]
+        if r >= 1 then
+          list[#list + 1] = { TEMPERATURE, 2, RAIL_BANK, RAIL_TEMPERATURE, label, 0, RAIL_PLACE, r }
+        end
+        list[#list + 1] = { CURRENT, 2, RAIL_BANK, RAIL_CURRENT, label, 0, RAIL_PLACE, r }
+        list[#list + 1] = { VOLTAGE, 2, RAIL_BANK, RAIL_VOLTAGE, label, 0, RAIL_PLACE, r }
+        list[#list + 1] = { POWER, 2, RAIL_BANK, RAIL_POWER, label, 0, RAIL_PLACE, r }
+      end
+    end
+  end
   local output = {}
-  for i, e in ipairs(row.sensors) do
+  for i, e in ipairs(list) do
     local form, place, selector = e[6] or 0, e[7] or 0, e[8] or 0
     output[i] =
       string.pack('<I1I1I1I1I1I1I1s1', e[1], e[2], e[3], e[4], form, place, selector, e[5])
@@ -1767,6 +1928,75 @@ function read(input)
         end
       end,
     })
+    local index <close> = rail_back(s, c)
+    -- The rail just read: its index read again, and its items that answered
+    -- become STATUS_RETRY when it moved.
+    local function rail_checked()
+      if not c.reading then
+        return nt.STATUS_SUCCESS
+      end
+      local status, now = ec_read(s, RAIL_INDEX)
+      if status == nt.STATUS_SUCCESS and now ~= c.reading then
+        for _, j in ipairs(c.reading_items) do
+          if string.unpack('<i4', output[j]) == nt.STATUS_SUCCESS then
+            output[j] = string.pack('<i4I4', nt.STATUS_RETRY, 0)
+          end
+        end
+      end
+      return status
+    end
+    -- Selects a rail item's rail, the rails enabled first; STATUS_RETRY for
+    -- every rail item when they stay off.
+    local function rail_selected(selector, i)
+      if not c.found_rail and not c.rails_off then
+        local status, enable = ec_read(s, RAIL_ENABLE)
+        if status ~= nt.STATUS_SUCCESS then
+          return status
+        end
+        if (enable & RAIL_ENABLE_MASK) ~= RAIL_ENABLE_BIT then
+          if (enable & RAIL_ENABLE_BIT) == 0 then
+            status = ec_write(s, RAIL_ENABLE, enable | RAIL_ENABLE_BIT)
+            if status ~= nt.STATUS_SUCCESS then
+              return status
+            end
+          end
+          status, enable = ec_read(s, RAIL_ENABLE)
+          if status ~= nt.STATUS_SUCCESS then
+            return status
+          end
+          c.rails_off = (enable & RAIL_ENABLE_MASK) ~= RAIL_ENABLE_BIT
+        end
+        if not c.rails_off then
+          local found
+          status, found = ec_read(s, RAIL_INDEX)
+          if status ~= nt.STATUS_SUCCESS then
+            return status
+          end
+          c.found_rail = found
+          c.rail = found
+        end
+      end
+      if c.rails_off then
+        return nt.STATUS_RETRY
+      end
+      if c.reading ~= selector then
+        local status = rail_checked()
+        if status ~= nt.STATUS_SUCCESS then
+          return status
+        end
+        c.reading = selector
+        c.reading_items = {}
+        if c.rail ~= selector then
+          c.rail = selector
+          status = ec_write(s, RAIL_INDEX, selector)
+          if status ~= nt.STATUS_SUCCESS then
+            return status
+          end
+        end
+      end
+      c.reading_items[#c.reading_items + 1] = i
+      return nt.STATUS_SUCCESS
+    end
     local order = {}
     for i = 1, count do
       order[i] = i
@@ -1811,12 +2041,25 @@ function read(input)
             status = ec_write(s, row.bank_register, item.bank)
           end
         end
+        if status == nt.STATUS_SUCCESS and item.place == RAIL_PLACE then
+          status = rail_selected(item.selector, i)
+        end
         if status == nt.STATUS_SUCCESS then
           status, value = ec_read(s, item.reg)
         end
-        stopped = status ~= nt.STATUS_SUCCESS
+        stopped = status ~= nt.STATUS_SUCCESS and not c.rails_off
       end
       output[i] = string.pack('<i4I4', status, value)
+    end
+    if c.reading and not stopped then
+      local status = rail_checked()
+      if status == nt.STATUS_SUCCESS and c.rail ~= c.found_rail then
+        status = ec_write(s, RAIL_INDEX, c.found_rail)
+        if status == nt.STATUS_SUCCESS then
+          c.rail = c.found_rail
+        end
+      end
+      stopped = status ~= nt.STATUS_SUCCESS
     end
     if c.changed then
       -- Only an EC that answered every exchange can show a bank firmware
