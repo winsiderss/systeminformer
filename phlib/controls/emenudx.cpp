@@ -163,7 +163,7 @@ public:
         return S_OK;
     }
 
-    IFACEMETHODIMP GetProperty(_In_ UINT Index, _Outptr_ IPropertyValue** Value) noexcept override
+    IFACEMETHODIMP GetProperty(_In_ UINT Index, _Outptr_ ABI::Windows::Foundation::IPropertyValue** Value) noexcept override
     {
         HRESULT status;
         ComPtr<IPropertyValueStatics> propertyValueStatics;
