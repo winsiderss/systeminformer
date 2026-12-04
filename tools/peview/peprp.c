@@ -1736,6 +1736,18 @@ VOID PvpSetPeImageCharacteristics(
     PhDeleteStringBuilder(&stringBuilder);
 }
 
+static VOID PvpSetPeImageLastAccessTime(
+    _In_ HWND ListViewHandle
+    )
+{
+    if (PvFileLastAccessTime.QuadPart != 0)
+    {
+        PPH_STRING string = PvGetRelativeTimeString(&PvFileLastAccessTime);
+        PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILELASTACCESSTIME, 1, PhGetString(string));
+        PhDereferenceObject(string);
+    }
+}
+
 VOID PvpSetPeImageFileProperties(
     _In_ HWND ListViewHandle
     )
