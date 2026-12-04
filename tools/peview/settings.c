@@ -147,11 +147,6 @@ VOID PvUpdateCachedSettings(
     PhThemeWindowHighlightColor = PhGetIntegerSetting(L"ThemeWindowHighlightColor");
     PhThemeWindowHighlight2Color = PhGetIntegerSetting(L"ThemeWindowHighlight2Color");
     PhThemeWindowTextColor = PhGetIntegerSetting(L"ThemeWindowTextColor");
-    // Always off: phlib's listview branch applies WS_BORDER *and* WS_EX_CLIENTEDGE
-    // together, which renders as two nested frames. peview owns listview border
-    // policy through PvConfigTreeBorders and the dialog templates, so the "Enable
-    // view borders" option drives those instead. (dmex)
-    PhEnableThemeListviewBorder = FALSE;
 }
 
 VOID PvInitializeSettings(

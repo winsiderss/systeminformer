@@ -4376,7 +4376,6 @@ extern BOOLEAN PhEnableThemeSupport;
 extern BOOLEAN PhEnableThemeAcrylicSupport;
 extern BOOLEAN PhEnableThemeAcrylicWindowSupport;
 extern BOOLEAN PhEnableThemeNativeButtons;
-extern BOOLEAN PhEnableThemeListviewBorder;
 EXTERN_C BOOLEAN PhEnableWindowBorderColor;
 
 typedef enum _PH_WINDOW_THEME_ID
@@ -4619,6 +4618,22 @@ VOID
 NTAPI
 PhInitializeThemeWindowGroupBoxes(
     _In_ HWND ParentWindowHandle
+    );
+
+/**
+ * Paints the WS_BORDER and WS_EX_CLIENTEDGE band of a control as a themed outline. Call it
+ * from the control's WM_NCPAINT handler, after any default painting of the scrollbars.
+ *
+ * \param WindowHandle A handle to the control.
+ * \param UpdateRegion The WM_NCPAINT update region, or NULL or HRGN_FULL for the whole frame.
+ * \return TRUE if the control has a border and it was painted.
+ */
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhThemeWindowDrawControlBorder(
+    _In_ HWND WindowHandle,
+    _In_opt_ HRGN UpdateRegion
     );
 
 PHLIBAPI

@@ -1312,9 +1312,13 @@ BOOLEAN PhTnpOnNcPaint(
 {
     PhTnpInitializeThemeData(Context);
 
-    // Themed border. The visual style border follows the system light/dark setting, so when the
-    // control carries our own theme it has to be drawn from the palette instead. (dmex)
-    if ((Context->ExtendedStyle & WS_EX_CLIENTEDGE) && (Context->ThemeSupport || Context->ThemeData))
+    // The visual style border follows the system light/dark setting, so when the control carries
+    // our own theme it has to be drawn from the palette instead. (dmex)
+    if (Context->ThemeSupport)
+        return PhThemeWindowDrawControlBorder(WindowHandle, UpdateRegion);
+
+    // Themed border.
+    if ((Context->ExtendedStyle & WS_EX_CLIENTEDGE) && Context->ThemeData)
     {
         HDC hdc;
         ULONG flags;
@@ -8717,15 +8721,6 @@ VOID PhTnpDrawThemedBorder(
 
     // Make sure we don't paint in the client area.
     ExcludeClipRect(hdc, clientRect.left, clientRect.top, clientRect.right, clientRect.bottom);
-
-    if (Context->ThemeSupport)
-    {
-        // The visual style border is drawn from the system palette and stays light while the
-        // control is dark, so use the theme border color instead. (dmex)
-        SetDCBrushColor(hdc, PhThemeWindowBorderColor);
-        FillRect(hdc, &windowRect, PhGetStockBrush(DC_BRUSH));
-        return;
-    }
 
     if (!Context->ThemeData)
         return;

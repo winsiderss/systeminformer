@@ -169,6 +169,13 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
     _In_ LPARAM lParam
     );
 
+LRESULT CALLBACK PhpThemeWindowListViewControlSubclassProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    );
+
 LRESULT CALLBACK PhpThemeWindowComboBoxControlSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -340,7 +347,6 @@ BOOLEAN PhEnableThemeSupport = FALSE;
 BOOLEAN PhEnableThemeAcrylicSupport = FALSE;
 BOOLEAN PhEnableThemeAcrylicWindowSupport = FALSE;
 BOOLEAN PhEnableThemeNativeButtons = FALSE;
-BOOLEAN PhEnableThemeListviewBorder = FALSE;
 BOOLEAN PhEnableWindowBorderColor = TRUE;
 HBRUSH PhThemeWindowBackgroundBrush = NULL;
 COLORREF PhThemeWindowForegroundColor = RGB(28, 28, 28);
@@ -1313,7 +1319,6 @@ VOID PhpUninitializeWindowTheme(
         }
 
         //PhSetControlTheme(WindowHandle, L"");
-        PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, WS_EX_CLIENTEDGE);
         PhSetWindowFrameChanged(WindowHandle);
     }
     else if (PhEqualStringZ(windowClassName, WC_TABCONTROL, FALSE))
@@ -1358,8 +1363,6 @@ VOID PhpUninitializeWindowTheme(
             PhWindowThemeSetDarkMode(tooltipWindow, FALSE);
         }
 
-        PhSetWindowStyle(WindowHandle, WS_BORDER, WS_BORDER);
-        PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, WS_EX_CLIENTEDGE);
         PhSetWindowFrameChanged(WindowHandle);
 
         ListView_SetBkColor(WindowHandle, CLR_NONE);
@@ -1382,7 +1385,6 @@ VOID PhpUninitializeWindowTheme(
     else if (PhEqualStringZ(windowClassName, L"RICHEDIT50W", FALSE))
     {
         SendMessage(WindowHandle, WM_USER + 67, TRUE, 0);
-        PhSetWindowStyle(WindowHandle, WS_BORDER, WS_BORDER);
         PhWindowThemeSetDarkMode(WindowHandle, FALSE);
         PhSetWindowFrameChanged(WindowHandle);
     }
@@ -2805,15 +2807,10 @@ VOID PhpApplyThemeWindow(
             PhWindowThemeSetDarkMode(tooltipWindow, TRUE);
         }
 
-        if (PhEnableThemeListviewBorder)
+        if (!PhGetWindowContext(WindowHandle, LONG_MAX))
         {
-            PhSetWindowStyle(WindowHandle, WS_BORDER, WS_BORDER);
-            PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, WS_EX_CLIENTEDGE);
-        }
-        else
-        {
-            PhSetWindowStyle(WindowHandle, WS_BORDER, 0);
-            PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, 0);
+            PhSetWindowContext(WindowHandle, LONG_MAX, PhGetWindowProcedure(WindowHandle));
+            PhSetWindowProcedure(WindowHandle, PhpThemeWindowListViewControlSubclassProc);
         }
 
         PhSetWindowFrameChanged(WindowHandle);
@@ -2839,13 +2836,6 @@ VOID PhpApplyThemeWindow(
     }
     else if (PhEqualStringZ(windowClassName, L"RICHEDIT50W", FALSE))
     {
-        if (PhEnableThemeListviewBorder)
-            PhSetWindowStyle(WindowHandle, WS_BORDER, WS_BORDER);
-        else
-            PhSetWindowStyle(WindowHandle, WS_BORDER, 0);
-
-        PhSetWindowFrameChanged(WindowHandle);
-
         #define EM_SETBKGNDCOLOR (WM_USER + 67)
         SendMessage(WindowHandle, EM_SETBKGNDCOLOR, 0, PhThemeWindowBackgroundColor);
         PhWindowThemeSetDarkMode(WindowHandle, TRUE);
@@ -2861,11 +2851,6 @@ VOID PhpApplyThemeWindow(
             PhWindowThemeSetDarkMode(WindowHandle, TRUE);
             PhAllowDarkModeForWindow(WindowHandle, TRUE);
         }
-
-        if (PhEnableThemeListviewBorder)
-            PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, WS_EX_CLIENTEDGE);
-        else
-            PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, 0);
 
         PhSetWindowFrameChanged(WindowHandle);
 
@@ -5495,6 +5480,102 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
             context->WindowDpi = PhGetWindowDpi(WindowHandle);
         }
         break;
+    }
+
+    return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
+}
+
+BOOLEAN NTAPI PhThemeWindowDrawControlBorder(
+    _In_ HWND WindowHandle,
+    _In_opt_ HRGN UpdateRegion
+    )
+{
+    ULONG style;
+    ULONG exStyle;
+    LONG dpiValue;
+    LONG borderX = 0;
+    LONG borderY = 0;
+    RECT windowRect;
+    RECT innerRect;
+    ULONG flags;
+    HDC hdc;
+
+    style = PhGetWindowStyle(WindowHandle);
+    exStyle = PhGetWindowStyleEx(WindowHandle);
+    dpiValue = PhGetWindowDpi(WindowHandle);
+
+    if (style & WS_BORDER)
+    {
+        borderX += PhGetSystemMetrics(SM_CXBORDER, dpiValue);
+        borderY += PhGetSystemMetrics(SM_CYBORDER, dpiValue);
+    }
+
+    if (exStyle & WS_EX_CLIENTEDGE)
+    {
+        borderX += PhGetSystemMetrics(SM_CXEDGE, dpiValue);
+        borderY += PhGetSystemMetrics(SM_CYEDGE, dpiValue);
+    }
+
+    if (!borderX && !borderY)
+        return FALSE;
+    if (!PhGetWindowRect(WindowHandle, &windowRect))
+        return FALSE;
+
+    PhOffsetRect(&windowRect, -windowRect.left, -windowRect.top);
+    innerRect = windowRect;
+    innerRect.left += borderX;
+    innerRect.top += borderY;
+    innerRect.right -= borderX;
+    innerRect.bottom -= borderY;
+
+    if (UpdateRegion == HRGN_FULL)
+        UpdateRegion = NULL;
+
+    flags = DCX_WINDOW | DCX_CACHE | DCX_USESTYLE;
+
+    if (UpdateRegion)
+        flags |= DCX_INTERSECTRGN | DCX_NODELETERGN;
+
+    if (!(hdc = GetDCEx(WindowHandle, UpdateRegion, flags)))
+        return FALSE;
+
+    ExcludeClipRect(hdc, innerRect.left, innerRect.top, innerRect.right, innerRect.bottom);
+    FillRect(hdc, &windowRect, PhThemeWindowBackgroundBrush);
+    PhpThemeFrameRect(hdc, &windowRect, PhThemeWindowEditNormalBorderColor);
+
+    ReleaseDC(WindowHandle, hdc);
+    return TRUE;
+}
+
+LRESULT CALLBACK PhpThemeWindowListViewControlSubclassProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    WNDPROC oldWndProc;
+
+    if (!(oldWndProc = PhGetWindowContext(WindowHandle, LONG_MAX)))
+        return FALSE;
+
+    switch (uMsg)
+    {
+    case WM_NCDESTROY:
+        PhpThemeRestoreSubclassWindowProcedure(WindowHandle, oldWndProc, LONG_MAX);
+        break;
+    case WM_NCPAINT:
+        {
+            LRESULT result;
+
+            // The default handler paints the scrollbars; the border band is repainted over it.
+            result = CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
+
+            if (PhEnableThemeSupport)
+                PhThemeWindowDrawControlBorder(WindowHandle, (HRGN)wParam);
+
+            return result;
+        }
     }
 
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
