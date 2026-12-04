@@ -65,6 +65,7 @@ typedef enum _PHP_HW_REG
     PhpHwRegVrCurrentConfig, // Intel MSR_VR_CURRENT_CONFIG, PL4
     PhpHwRegPlatformPowerLimit, // Intel MSR_PLATFORM_POWER_LIMIT
     PhpHwRegUncorePerfStatus, // Intel MSR_UNCORE_PERF_STATUS
+    PhpHwRegUncoreRatioLimit, // Intel MSR_UNCORE_RATIO_LIMIT, read every update: tuning tools change it at runtime
     PhpHwRegCuPowerAccumulator, // AMD 15h and 16h CU_PWR_ACCUMULATOR
     PhpHwRegPtsc, // AMD 15h and 16h PTSC, read with the accumulator
     PhpHwRegCentaurTemperature, // Centaur and Zhaoxin 1423h (core)
@@ -202,6 +203,7 @@ static PBOOLEAN PhpHwCpuDramEnergySeen = NULL;
 static PBOOLEAN PhpHwCpuPlatformEnergySeen = NULL;
 static PULONG PhpHwCpuUncoreIndex = NULL; // per package, the uncore clock's named sensor; ULONG_MAX when not listed
 static PULONG PhpHwCpuUncoreVoltageIndex = NULL; // per package, the uncore voltage's named sensor; ULONG_MAX when not listed
+static PULONG PhpHwCpuUncoreLimitIndex = NULL; // per package, the uncore clock limit's named sensor; ULONG_MAX when not listed
 static PULONG PhpHwCpuLimitIndex = NULL; // per package, PHP_HW_CPU_LIMIT_SENSORS named sensors; ULONG_MAX when not listed
 static ULONG64 PhpHwCpuPolicy[12] = { 0 }; // Intel, processor 0 at the probe: PhpHwRegPmEnable to PhpHwRegTurboActivationRatio
 static ULONG PhpHwCpuTccOffset = ULONG_MAX; // Intel MSR_TEMPERATURE_TARGET 29:24; ULONG_MAX when unread
@@ -353,6 +355,7 @@ static VOID PhpHwCpuInitializePlan(
         PhpHwCpuSetRegister(PhpHwRegLimitReasons, PhIntelLimitReasonsMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegPlatformPowerLimit, PH_INTEL_MSR_PLATFORM_POWER_LIMIT, PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegUncorePerfStatus, PH_INTEL_MSR_UNCORE_PERF_STATUS, PhpHwScopePackage);
+        PhpHwCpuSetRegister(PhpHwRegUncoreRatioLimit, PH_INTEL_MSR_UNCORE_RATIO_LIMIT, PhpHwScopePackage);
 
         PhpHwCpuSetRegister(PhpHwRegPmEnable, 0x770, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegHwpCapabilities, 0x771, PhpHwScopeThread);
@@ -599,6 +602,9 @@ static VOID PhpHwCpuProbeNamed(
         {
             PhpHwCpuUncoreVoltageIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, i, PHP_HW_CPU_UNCORE_ID, L"Uncore");
         }
+
+        if ((sample->Valid & (1ULL << PhpHwRegUncoreRatioLimit)) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F))
+            PhpHwCpuUncoreLimitIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorSmuClockLimit, i, PHP_HW_CPU_UNCORE_ID, L"Uncore");
     }
 }
 
@@ -1147,6 +1153,7 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     PhpHwCpuPlatformEnergySeen = PhAllocateZero(sizeof(BOOLEAN) * max(PhpHwPackageCount, 1));
     PhpHwCpuUncoreIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuUncoreVoltageIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
+    PhpHwCpuUncoreLimitIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuLimitIndex = PhAllocate(sizeof(ULONG) * PHP_HW_CPU_LIMIT_SENSORS * max(PhpHwPackageCount, 1));
     PhpHwCpuPp1Index = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuPp1Index, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
@@ -1154,6 +1161,7 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     memset(PhpHwCpuResidencyIndex, 0xFF, sizeof(ULONG) * (PhpHwCpuCoreCount * PHP_HW_CPU_CORE_STATES + PhpHwPackageCount * PHP_HW_CPU_PACKAGE_STATES + 1));
     memset(PhpHwCpuUncoreIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuUncoreVoltageIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
+    memset(PhpHwCpuUncoreLimitIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuLimitIndex, 0xFF, sizeof(ULONG) * PHP_HW_CPU_LIMIT_SENSORS * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuCoreFirst, 0xFF, sizeof(ULONG) * PhpHwCpuCoreCount);
     memset(PhpHwCpuPackageFirst, 0, sizeof(ULONG) * max(PhpHwPackageCount, 1));
@@ -2001,6 +2009,19 @@ static VOID PhpHwCpuPublish(
             PhpHwSetNamedSensor(PhpHwCpuUncoreVoltageIndex[i], voltageValid, volts);
         }
 
+        // The maximum uncore ratio, in units of the bus clock.
+        if (PhpHwCpuUncoreLimitIndex[i] != ULONG_MAX)
+        {
+            BOOLEAN limitValid = (sample->Valid & (1ULL << PhpHwRegUncoreRatioLimit)) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F);
+            FLOAT busMhz = sensor->BusMhz > 0.0f ? sensor->BusMhz : PHP_HW_CPU_BUS_MHZ;
+            FLOAT limitMhz = 0.0f;
+
+            if (limitValid)
+                limitMhz = (FLOAT)(sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F) * busMhz;
+
+            PhpHwSetNamedSensor(PhpHwCpuUncoreLimitIndex[i], limitValid, limitMhz);
+        }
+
         if (valid & PH_HW_CAP_CORE_TEMP)
             sensor->MaxCoreTemperature = PhpHwCpuTickMaxCore[i];
 
@@ -2237,6 +2258,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuFree(&PhpHwCpuPlatformEnergySeen);
     PhpHwCpuFree(&PhpHwCpuUncoreIndex);
     PhpHwCpuFree(&PhpHwCpuUncoreVoltageIndex);
+    PhpHwCpuFree(&PhpHwCpuUncoreLimitIndex);
     PhpHwCpuFree(&PhpHwCpuLimitIndex);
     PhpHwCpuFree(&PhpHwCpuResidencyIndex);
     PhpHwCpuFree(&PhpHwCpuPp1Index);
