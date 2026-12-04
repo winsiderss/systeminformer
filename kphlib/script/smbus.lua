@@ -417,6 +417,51 @@ local I801_DEVICES = {
   [0x80863a60] = true,
 }
 
+-- The Intel hosts whose enable and I/O space firmware may leave clear.
+local I801_ENABLE = {
+  [0x80863b30] = true,
+  [0x80861c22] = true,
+  [0x80861d22] = true,
+  [0x80862330] = true,
+  [0x808623b0] = true,
+  [0x808618df] = true,
+  [0x80862930] = true,
+  [0x80863a30] = true,
+  [0x80863a60] = true,
+  [0x80861e22] = true,
+  [0x80868c22] = true,
+  [0x80869c22] = true,
+  [0x80868ca2] = true,
+  [0x80869ca2] = true,
+  [0x80868d22] = true,
+  [0x80869d23] = true,
+  [0x8086a123] = true,
+  [0x8086a2a3] = true,
+  [0x8086a1a3] = true,
+  [0x8086a223] = true,
+  [0x80869da3] = true,
+  [0x8086a323] = true,
+  [0x808602a3] = true,
+  [0x808606a3] = true,
+  [0x8086a3a3] = true,
+  [0x808634a3] = true,
+  [0x8086a0a3] = true,
+  [0x808643a3] = true,
+  [0x80867aa3] = true,
+  [0x808651a3] = true,
+  [0x808654a3] = true,
+  [0x80867a23] = true,
+  [0x80861bc9] = true,
+  [0x80867e22] = true,
+  [0x80867722] = true,
+  [0x80867f23] = true,
+  [0x8086ae22] = true,
+  [0x8086e322] = true,
+  [0x8086e422] = true,
+  [0x80864d22] = true,
+  [0x80866e23] = true,
+}
+
 -- An SCH5027 hardware monitor at 2Ch-2Eh: identification, voltages,
 -- temperatures and fans, as bytes.
 local I801_READS = {
@@ -1196,6 +1241,37 @@ local function i801_open(s)
   return nt.STATUS_SUCCESS
 end
 
+-- Sets the mask in a configuration register firmware left clear: read again
+-- under the pci lock, written only when clear, read back. Not put back.
+local function enable(s, offset, width, mask)
+  local lock <close>, failed = ksi.lock('pci')
+  if not lock then
+    ksi.trace('the pci lock was not taken: 0x%x', failed)
+    return nil, failed
+  end
+  local value
+  value, failed = ksi.hw.pci_read(s.device, offset, width)
+  if not value then
+    ksi.trace('enable at 0x%x not read: 0x%x', offset, failed)
+    return nil, failed
+  end
+  if value & mask ~= 0 then
+    return value
+  end
+  local written
+  written, failed = ksi.hw.pci_write(s.device, offset, width, value | mask)
+  if not written then
+    ksi.trace('enable at 0x%x not written: 0x%x', offset, failed)
+    return nil, failed
+  end
+  value, failed = ksi.hw.pci_read(s.device, offset, width)
+  if not value then
+    ksi.trace('enable at 0x%x not read back: 0x%x', offset, failed)
+    return nil, failed
+  end
+  return value
+end
+
 -- Returns the host's IDs, revision, kind (1 for the AMD FCH, 2 for the Intel
 -- host) and SMBus base.
 function identify(input)
@@ -1219,6 +1295,26 @@ function identify(input)
       ksi.trace('host configuration reads all ones')
       return nt.STATUS_DEVICE_NOT_READY
     end
+    local bar = s.bar
+    if
+      I801_ENABLE[(s.vendor << 16) | s.id]
+      and bar & 0x01 ~= 0
+      and bar & ~0xffe1 == 0
+      and bar & 0xffe0 >= LEGACY_IO_END
+    then
+      if s.cmd & 0x01 == 0 then
+        s.cmd, failed = enable(s, 0x04, 2, 0x0001)
+        if not s.cmd then
+          return failed
+        end
+      end
+      if s.hostc & 0x01 == 0 and s.cmd & 0x01 ~= 0 and s.hostc & 0x04 == 0 then
+        s.hostc, failed = enable(s, 0x40, 1, 0x01)
+        if not s.hostc then
+          return failed
+        end
+      end
+    end
     local st = i801_open(s)
     if not nt.NT_SUCCESS(st) then
       return st
@@ -1230,6 +1326,13 @@ function identify(input)
     end
     return nt.STATUS_SUCCESS,
       string.pack('<I2I2I4I4I4I4', s.vendor, s.id, revision, KIND_INTEL, s.base, 0)
+  end
+  local l = s.layout
+  if l.pm == 3 and s.hostc & l.en_mask == 0 and s.cbase & l.base_mask >= LEGACY_IO_END then
+    s.hostc, failed = enable(s, l.en_reg, 1, l.en_mask)
+    if not s.hostc then
+      return failed
+    end
   end
   local st = open_host(s)
   if s.view then
