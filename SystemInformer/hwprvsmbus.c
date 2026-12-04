@@ -31,7 +31,7 @@
 #define PHP_HW_DIMM_MAX_CELSIUS 120.0f
 #define PHP_HW_PMIC_ADDRESS 0x48
 #define PHP_HW_PMIC_RAIL_VPP 2 // rails are VDD, VDDQ, VPP
-#define PHP_HW_PMIC_TELEMETRY 6 // SWA, SWB, SWC, power mode, telemetry mode, temperature
+#define PHP_HW_PMIC_TELEMETRY 7 // SWA, SWB, SWC, power mode, telemetry mode, temperature, status
 #define PHP_HW_PMIC_PROBE_ITEMS (PH_HW_PMIC_REPORT_REGISTERS + 1) // the report registers, then the ADC select again
 #define PHP_HW_PMIC_JUDGE_PASSES 20 // passes between readings of the ADC select and value, a minute at 3 s
 #define PHP_HW_PMIC_JUDGE_ITEMS 3 // the ADC select, its value, the select again
@@ -1070,11 +1070,17 @@ static VOID PhpHwListPmicSensor(
         id = i * (PH_HW_PMIC_RAILS + 1) + PH_HW_PMIC_RAILS;
         name = PhFormatString(L"%s total", Dimm->Slot);
     }
-    else
+    else if (Sensor == PH_HW_PMIC_SENSOR_TEMPERATURE)
     {
         kind = PhHwNamedSensorDimmPmicTemperature;
         id = i;
         name = PhFormatString(L"%s PMIC (coarse)", Dimm->Slot);
+    }
+    else
+    {
+        kind = PhHwNamedSensorDimmPmicFlag;
+        id = i * 3;
+        name = PhFormatString(L"%s PMIC high temperature", Dimm->Slot);
     }
 
     Dimm->PmicIndex[Sensor] = PhpHwAddNamedSensor(kind, 0, id, name->Buffer);
@@ -1308,7 +1314,7 @@ static NTSTATUS PhpHwSmbusRead(
     VOID
     )
 {
-    static CONST UCHAR pmicCommands[PHP_HW_PMIC_TELEMETRY] = { 0x0C, 0x0E, 0x0F, 0x1A, 0x1B, 0x33 };
+    static CONST UCHAR pmicCommands[PHP_HW_PMIC_TELEMETRY] = { 0x0C, 0x0E, 0x0F, 0x1A, 0x1B, 0x33, 0x09 };
     ULONG slots[PHP_HW_DIMM_COUNT];
     ULONG firsts[PHP_HW_DIMM_COUNT];
     ULONG pmicSlots[PHP_HW_DIMM_COUNT];
@@ -1576,6 +1582,7 @@ static NTSTATUS PhpHwSmbusRead(
             (UCHAR)value[3].Value,
             (UCHAR)value[4].Value,
             (UCHAR)value[5].Value,
+            (UCHAR)value[6].Value,
             valid,
             values
             );
