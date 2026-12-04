@@ -116,13 +116,20 @@ PVOID PhImageDirectoryEntryToData(
             if (rva >= section->VirtualAddress &&
                 rva < (ULONG_PTR)section->VirtualAddress + sectionSize)
             {
-                ULONG_PTR sectionOffset = rva - section->VirtualAddress;
+                ULONG sectionOffset;
+                ULONG fileOffset;
+
+                if (!NT_SUCCESS(RtlULongSub((ULONG)rva, section->VirtualAddress, &sectionOffset)))
+                    return NULL;
 
                 if (sectionOffset >= section->SizeOfRawData)
                     return NULL;
 
+                if (!NT_SUCCESS(RtlULongAdd(section->PointerToRawData, sectionOffset, &fileOffset)))
+                    return NULL;
+
                 *Size = dataDirectory->Size;
-                return PTR_ADD_OFFSET(BaseOfImage, section->PointerToRawData + sectionOffset);
+                return PTR_ADD_OFFSET(BaseOfImage, fileOffset);
             }
 
             section++;
@@ -272,7 +279,7 @@ PVOID PhLoadLibrary(
     // - If the file name qualified this will succeed.
     // Note: Directories in the standard search path are not searched.
 
-    if (baseAddress = LoadLibraryEx(FileName, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32))
+    if (NT_SUCCESS(PhLoadLibraryEx(&baseAddress, FileName, LOAD_LIBRARY_SEARCH_SYSTEM32)))
         return baseAddress;
 
     // Force the current executable directory as the default search path.
@@ -280,7 +287,7 @@ PVOID PhLoadLibrary(
     // - If the file name qualified this will succeed.
     // Note: Directories in the standard search path are not searched.
 
-    if (baseAddress = LoadLibraryEx(FileName, NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR))
+    if (NT_SUCCESS(PhLoadLibraryEx(&baseAddress, FileName, LOAD_LIBRARY_SEARCH_APPLICATION_DIR)))
         return baseAddress;
 
     // Windows 7, Windows 8, Windows Server 2008 R2, and Windows Server 2008
@@ -290,7 +297,7 @@ PVOID PhLoadLibrary(
     {
         // Note: This case is required for Windows 7 without KB2533623 (dmex)
 
-        if (baseAddress = LoadLibraryEx(FileName, NULL, 0))
+        if (NT_SUCCESS(PhLoadLibraryEx(&baseAddress, FileName, 0)))
         {
             return baseAddress;
         }
@@ -800,17 +807,25 @@ NTSTATUS PhGetProcedureAddressRemote(
     }
 
 #ifdef _M_ARM64
-    exportsFlags = 0;
-    if (mappedImage.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
-        mappedImage.NtHeaders->FileHeader.Machine == IMAGE_FILE_MACHINE_ARM64)
+    __try
     {
-        status = PhGetProcessArchitecture(ProcessHandle, &processArchitecture);
-
-        if (!NT_SUCCESS(status))
-            goto CleanupExit;
-
-        if (processArchitecture == IMAGE_FILE_MACHINE_AMD64)
-            exportsFlags |= PH_GET_IMAGE_EXPORTS_ARM64X;
+        exportsFlags = 0;
+        if (mappedImage.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
+            mappedImage.NtHeaders->FileHeader.Machine == IMAGE_FILE_MACHINE_ARM64)
+        {
+            status = PhGetProcessArchitecture(ProcessHandle, &processArchitecture);
+    
+            if (!NT_SUCCESS(status))
+                goto CleanupExit;
+    
+            if (processArchitecture == IMAGE_FILE_MACHINE_AMD64)
+                exportsFlags |= PH_GET_IMAGE_EXPORTS_ARM64X;
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        status = GetExceptionCode();
+        goto CleanupExit;
     }
 
     status = PhGetMappedImageExportsEx(&exports, &mappedImage, exportsFlags);
@@ -1702,7 +1717,16 @@ NTSTATUS PhLoaderEntryImageRvaToFileOffset(
             Rva < sectionHeader->VirtualAddress + sectionHeader->SizeOfRawData
             )
         {
-            *Offset = sectionHeader->PointerToRawData + (Rva - sectionHeader->VirtualAddress);
+            ULONG sectionOffset;
+            ULONG fileOffset;
+
+            if (!NT_SUCCESS(RtlULongSub((ULONG)Rva, sectionHeader->VirtualAddress, &sectionOffset)))
+                continue;
+
+            if (!NT_SUCCESS(RtlULongAdd(sectionHeader->PointerToRawData, sectionOffset, &fileOffset)))
+                continue;
+
+            *Offset = fileOffset;
             return STATUS_SUCCESS;
         }
     }
@@ -1811,10 +1835,16 @@ NTSTATUS PhLoaderEntryImageRvaToVa(
     if (!NT_SUCCESS(status))
         return status;
 
-    *Va = PTR_ADD_OFFSET(BaseAddress, UInt32Add32To64(
-        UInt32Sub32To64(Rva, imageSection->VirtualAddress),
-        imageSection->PointerToRawData
-        ));
+    ULONG sectionOffset;
+    ULONG fileOffset;
+
+    if (!NT_SUCCESS(RtlULongSub((ULONG)Rva, imageSection->VirtualAddress, &sectionOffset)))
+        return STATUS_FAIL_CHECK;
+
+    if (!NT_SUCCESS(RtlULongAdd(sectionOffset, imageSection->PointerToRawData, &fileOffset)))
+        return STATUS_FAIL_CHECK;
+
+    *Va = PTR_ADD_OFFSET(BaseAddress, fileOffset);
 
     return STATUS_SUCCESS;
 }
