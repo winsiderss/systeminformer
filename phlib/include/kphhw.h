@@ -48,6 +48,7 @@ typedef struct _KPH_HW_SUPERIO_CHIP
     ULONG Family;
     ULONG Chip;
     ULONG Customer;
+    ULONG Configuration; // the row's configuration register, masked; 0 if none
 } KPH_HW_SUPERIO_CHIP, *PKPH_HW_SUPERIO_CHIP;
 typedef const KPH_HW_SUPERIO_CHIP* PCKPH_HW_SUPERIO_CHIP;
 
@@ -472,7 +473,7 @@ typedef struct _KPH_HW_SPBM_SAMPLE
 C_ASSERT(sizeof(KPH_HW_CPU_IDENTITY) == 36);
 C_ASSERT(sizeof(KPH_HW_CPU_ITEM) == 8);
 C_ASSERT(sizeof(KPH_HW_VALUE64) == 16);
-C_ASSERT(sizeof(KPH_HW_SUPERIO_CHIP) == 12);
+C_ASSERT(sizeof(KPH_HW_SUPERIO_CHIP) == 16);
 C_ASSERT(sizeof(KPH_HW_SUPERIO_BUS) == 20);
 C_ASSERT(sizeof(KPH_HW_VALUE32) == 8);
 C_ASSERT(sizeof(KPH_HW_SMN_IDENTITY) == 16);
