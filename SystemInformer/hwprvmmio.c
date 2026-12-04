@@ -36,6 +36,7 @@
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
+#define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
 #define PHP_HW_MMIO_MEMORY_TEMP_ID 0x4D540000 // named sensor ids of the memory temperatures: + index
 #define PHP_HW_MMIO_RANK_TEMPS 3 // channel rank maxima, then two DIMMs of two channels
 #define PHP_HW_MMIO_MEMORY_TEMPS (PHP_HW_MMIO_RANK_TEMPS + 4)
@@ -74,6 +75,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioRankTemperature,
     PhpHwMmioDimmTemperature0,
     PhpHwMmioDimmTemperature1,
+    PhpHwMmioEdramTemperature,
     PhpHwMmioPchTemp, // the PCH thermal function's TEMP
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
@@ -120,6 +122,7 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_MCHBAR_CHANNEL_TEMPERATURE, 4, 0 },
     { PH_INTEL_MCHBAR_DIMM_TEMPERATURE, 4, 0 },
     { PH_INTEL_MCHBAR_DIMM_TEMPERATURE + 4, 4, 0 },
+    { PH_INTEL_MCHBAR_EDRAM_TEMPERATURE, 4, 0 },
     { PH_INTEL_PCH_THERMAL_TEMP, 2, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
@@ -206,6 +209,7 @@ static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency senso
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
 static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
+static ULONG PhpHwMmioEdramIndex = ULONG_MAX; // the named EDRAM temperature
 // the named memory temperatures
 static ULONG PhpHwMmioMemoryIndex[PHP_HW_MMIO_MEMORY_TEMPS] = { ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX };
 static ULONG PhpHwMmioSmbiosDataRate = 0; // the SMBIOS configured speed, MT/s; 0 when unknown
@@ -1354,9 +1358,13 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         PhpHwMmioDisable(PhpHwMmioPp1Temperature);
     if (PhpHwMmioValue(PhpHwMmioSaTemperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioSaTemperature);
+    if (PhpHwMmioValue(PhpHwMmioEdramTemperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
+        PhpHwMmioDisable(PhpHwMmioEdramTemperature);
 
     if (PhpHwMmioActive(PhpHwMmioSaTemperature))
         PhpHwMmioSaIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_SA_TEMP_ID, L"System agent (MMIO)");
+    if (PhpHwMmioActive(PhpHwMmioEdramTemperature))
+        PhpHwMmioEdramIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_EDRAM_TEMP_ID, L"EDRAM");
 
     // A channel's rank maximum is listed from 10 C; a register none of whose bytes is listed leaves the plan.
     for (ULONG i = 0; i < PHP_HW_MMIO_MEMORY_TEMPS; i++)
@@ -1594,6 +1602,15 @@ NTSTATUS NTAPI PhpHwMmioPass(
         PhpHwSetNamedSensor(PhpHwMmioMemoryIndex[i], memoryValid, memoryCelsius);
     }
 
+    if (PhpHwMmioEdramIndex != ULONG_MAX)
+    {
+        FLOAT edramCelsius = 0.0f;
+        BOOLEAN edramValid;
+
+        edramValid = PhpHwMmioValue(PhpHwMmioEdramTemperature, &value) && PhIntelMmioTemperatureToCelsius(value, &edramCelsius);
+        PhpHwSetNamedSensor(PhpHwMmioEdramIndex, edramValid, edramCelsius);
+    }
+
     if (PhpHwMmioSaIndex != ULONG_MAX)
     {
         FLOAT saCelsius = 0.0f;
@@ -1725,6 +1742,7 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioGtIndex = ULONG_MAX;
     PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSaIndex = ULONG_MAX;
+    PhpHwMmioEdramIndex = ULONG_MAX;
     for (ULONG i = 0; i < PHP_HW_MMIO_MEMORY_TEMPS; i++)
         PhpHwMmioMemoryIndex[i] = ULONG_MAX;
     PhpHwMmioSmbiosDataRate = 0;
