@@ -473,6 +473,8 @@ static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
 #define NCT610X_FIXED_COUNT 6
 #define NCT610X_FAN_MINIMUM_RPM 164 // 1350000 / 1FFFh, the count of a stopped fan
 #define NCT610X_TEMPERATURE_MASK 0x007ffffe // sources 1-22 of Nct6776TemperatureLabels
+#define NCT6106_REG_INTRUSION 0x42 // bit 4
+#define NCT6116_REG_INTRUSION 0x76 // bit 0, on the NCT6116D, NCT6122D and NCT6126D
 
 static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6106FixedHalfRegisters };
 static CONST MB_NCT610X_VARIANT Nct6116 = { 5, 5, 2, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6116FixedHalfRegisters };
@@ -5204,6 +5206,11 @@ static VOID SuperIoAddNct610xRegisters(
         SuperIoAddWord(List, (USHORT)(NCT610X_REG_FAN_RPM + i * 2));
     for (ULONG i = 0; i < Variant->PwmCount; i++)
         SuperIoAddRegister(List, Nct610xPwmRegisters[i]);
+
+    if (Variant == &Nct6106)
+        SuperIoAddRegister(List, NCT6106_REG_INTRUSION);
+    else
+        SuperIoAddRegister(List, NCT6116_REG_INTRUSION);
 }
 
 static VOID SuperIoAddNct668xRegisters(
@@ -5983,6 +5990,8 @@ static VOID SuperIoDecodeNct610x(
     PCMB_REGISTERS registers = Context->Registers;
     const USHORT* inputs;
     ULONG mask = 0;
+    USHORT intrusionRegister = NCT6116_REG_INTRUSION;
+    UCHAR intrusionMask = 0x01;
     UCHAR value8;
     USHORT value16;
 
@@ -6120,6 +6129,24 @@ static VOID SuperIoDecodeNct610x(
     {
         if (SuperIoRead8(registers, Nct610xPwmRegisters[i], &value8))
             SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
+    }
+
+    if (variant == &Nct6106)
+    {
+        intrusionRegister = NCT6106_REG_INTRUSION;
+        intrusionMask = 0x10;
+    }
+
+    if (SuperIoRead8(registers, intrusionRegister, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT state = 0.0f;
+
+        if (value8 & intrusionMask)
+            state = 1.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
+            SuperIoSetName(sensor, L"Chassis intrusion");
     }
 }
 
