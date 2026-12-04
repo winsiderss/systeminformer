@@ -229,6 +229,32 @@ PHP_HW_PMBUS_FAMILY PhpHwPmbusIdentify(
 }
 
 /**
+ * Identifies a PMBus controller's family by words, where a word of a block
+ * is the block's count and first byte.
+ *
+ * \param Revision PMBUS_REVISION (98h).
+ * \param MfrId The MFR_ID (99h) word, 0 when not read.
+ * \param Model The MFR_MODEL (9Ah) word, 0 when not read.
+ * \param DeviceId The IC_DEVICE_ID (ADh) word, 0 when not read.
+ * \return The family, or PhpHwPmbusFamilyNone.
+ */
+static PHP_HW_PMBUS_FAMILY PhpHwPmbusIdentifyWords(
+    _In_ UCHAR Revision,
+    _In_ USHORT MfrId,
+    _In_ USHORT Model,
+    _In_ USHORT DeviceId
+    )
+{
+    if (MfrId == 0x5202 && Model == 0x6C02)
+        return PhpHwPmbusFamilyIr35221;
+
+    if (Revision == 0x33 && (DeviceId == 0x8101 || DeviceId == 0x8102))
+        return PhpHwPmbusFamilyTiVid;
+
+    return PhpHwPmbusFamilyNone;
+}
+
+/**
  * Whether a controller no family names is a generic regulator: its
  * PMBUS_REVISION is 12h or 33h and neither its MFR_ID nor its MFR_MODEL block
  * is as long as the revision.
@@ -260,6 +286,7 @@ BOOLEAN PhpHwPmbusGeneric(
 #define PHP_HW_VRM_MODE_INTERVAL 30 // passes between reads of a page's VOUT_MODE once it is known
 #define PHP_HW_VRM_PROBE_TRIES 3 // identifications of an address whose blocks were not all attempted
 #define PHP_HW_VRM_ID_BASE 0x56520000 // named sensor ids: + controller << 8 + page << 4 + quantity
+#define PHP_HW_VRM_SLOTS 2 // Super I/O configuration ports
 
 typedef struct _PHP_HW_VRM
 {
@@ -316,6 +343,11 @@ static PHP_HW_VRM PhpHwVrms[PHP_HW_VRM_MAX];
 static BOOLEAN PhpHwVrmRowBoard = FALSE; // the board has a row: discovery does not run
 static ULONG PhpHwVrmCount = 0;
 static ULONG PhpHwVrmHost = 0;
+static BOOLEAN PhpHwVrmChipBus = FALSE; // the controllers are on a Super I/O chip's bus
+static ULONG PhpHwVrmChipSlot = 0;
+static KPH_HW_SUPERIO_BUS PhpHwVrmChip;
+static BOOLEAN PhpHwVrmChipKnown = FALSE; // the slot being probed has answered its identification
+static BOOLEAN PhpHwVrmChipFailed = FALSE; // the chip bus probe met a failure that says nothing about the machine
 static ULONG PhpHwVrmUnidentified = 0; // devices that answered and were not identified
 static NTSTATUS PhpHwVrmStatus = STATUS_NOT_SUPPORTED; // the last read, for the report
 static ULONG PhpHwVrmPasses = 0;
@@ -515,6 +547,147 @@ static VOID PhpHwVrmProbeAddresses(
         PhpHwVrmProbeAddress = 0;
         PhpHwVrmProbeIdentified = FALSE;
     }
+
+    if (PhpHwVrmCount)
+        return;
+
+    while (PhpHwVrmProbeHost < PhpHwVrmHostCount + PHP_HW_VRM_SLOTS)
+    {
+        ULONG slot = PhpHwVrmProbeHost - PhpHwVrmHostCount;
+
+        if (!PhpHwVrmChipKnown)
+        {
+            NTSTATUS status;
+
+            status = KphHwSuperIoBusIdentify(slot, &PhpHwVrmChip);
+
+            if (status == STATUS_RETRY)
+            {
+                PhpHwVrmProbing = TRUE;
+                return;
+            }
+
+            if (!NT_SUCCESS(status))
+            {
+                if (status != STATUS_NOT_SUPPORTED && !PhpHwStatusNotShipped(status))
+                    PhpHwVrmChipFailed = TRUE;
+
+                PhpHwVrmProbeHost++;
+                PhpHwVrmProbeAddress = 0;
+                continue;
+            }
+
+            PhpHwVrmChipKnown = TRUE;
+        }
+
+        for (; PhpHwVrmChip.Kind == KPH_HW_SUPERIO_BUS_MASTER && PhpHwVrmProbeAddress < PhpHwVrmChip.Count &&
+            PhpHwVrmCount < PHP_HW_VRM_MAX; PhpHwVrmProbeAddress++)
+        {
+            static CONST UCHAR commands[4] = { 0x98, 0x99, 0x9A, 0xAD };
+            UCHAR address = PhpHwVrmChip.Addresses[PhpHwVrmProbeAddress];
+            KPH_HW_SMBUS_ITEM items[4];
+            KPH_HW_VALUE32 values[4];
+            USHORT words[4] = { 0 };
+            BOOLEAN contended = FALSE;
+            BOOLEAN cancelled = FALSE;
+            PHP_HW_PMBUS_FAMILY family;
+            PPHP_HW_VRM vrm;
+            NTSTATUS status;
+
+            for (ULONG i = 0; i < 4; i++)
+            {
+                items[i].Address = address;
+                items[i].Command = commands[i];
+                items[i].Protocol = i ? KPH_HW_SMBUS_WORD : KPH_HW_SMBUS_BYTE;
+                items[i].Page = 0;
+            }
+
+            status = KphHwSuperIoBusRead(slot, items, 4, values);
+
+            if (status == STATUS_RETRY || (NT_SUCCESS(status) && values[0].Status == STATUS_RETRY))
+            {
+                PhpHwVrmProbing = TRUE;
+                return;
+            }
+
+            if (!NT_SUCCESS(status) || !NT_SUCCESS(values[0].Status))
+            {
+                if (status != STATUS_NO_SUCH_DEVICE && values[0].Status != STATUS_NO_SUCH_DEVICE)
+                    PhpHwVrmChipFailed = TRUE;
+
+                continue;
+            }
+
+            for (ULONG i = 1; i < 4; i++)
+            {
+                if (values[i].Status == STATUS_RETRY)
+                    contended = TRUE;
+                else if (values[i].Status == STATUS_CANCELLED)
+                    cancelled = TRUE;
+                else if (NT_SUCCESS(values[i].Status))
+                    words[i] = (USHORT)values[i].Value;
+            }
+
+            if (contended)
+            {
+                PhpHwVrmProbing = TRUE;
+                return;
+            }
+
+            if (cancelled)
+            {
+                if (++PhpHwVrmProbeTries < PHP_HW_VRM_PROBE_TRIES)
+                {
+                    PhpHwVrmProbing = TRUE;
+                    return;
+                }
+
+                PhpHwVrmProbeTries = 0;
+                PhpHwVrmUnidentified++;
+                PhpHwVrmChipFailed = TRUE;
+                continue;
+            }
+
+            PhpHwVrmProbeTries = 0;
+            family = PhpHwPmbusIdentifyWords((UCHAR)values[0].Value, words[1], words[2], words[3]);
+
+            if (family == PhpHwPmbusFamilyNone)
+            {
+                PhpHwVrmUnidentified++;
+                continue;
+            }
+
+            vrm = &PhpHwVrms[PhpHwVrmCount];
+            memset(vrm, 0, sizeof(PHP_HW_VRM));
+            vrm->Address = address;
+            vrm->Family = family;
+            vrm->Revision = (UCHAR)values[0].Value;
+
+            for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+            {
+                for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+                    vrm->Named[page][q] = ULONG_MAX;
+            }
+
+            if (family == PhpHwPmbusFamilyGeneric && vrm->Revision == 0x12)
+                vrm->Rails = 1;
+
+            PhpHwVrmChipBus = TRUE;
+            PhpHwVrmChipSlot = slot;
+
+            if (family != PhpHwPmbusFamilyGeneric || vrm->Rails == 1)
+                PhpHwVrmList(PhpHwVrmCount);
+
+            PhpHwVrmCount++;
+        }
+
+        if (PhpHwVrmCount)
+            break;
+
+        PhpHwVrmChipKnown = FALSE;
+        PhpHwVrmProbeAddress = 0;
+        PhpHwVrmProbeHost++;
+    }
 }
 
 /**
@@ -550,10 +723,16 @@ NTSTATUS NTAPI PhpHwVrmProbe(
     PhpHwVrmProbeTries = 0;
     PhpHwVrmProbeIdentified = FALSE;
     PhpHwVrmRefusal = PhpHwSmbusBoardRefusal();
+    PhpHwVrmChipBus = FALSE;
+    PhpHwVrmChipKnown = FALSE;
+    PhpHwVrmChipFailed = FALSE;
     PhpHwVrmProbeAddresses();
 
     if (PhpHwVrmProbing)
         return STATUS_SUCCESS;
+
+    if (!PhpHwVrmCount && PhpHwVrmChipFailed)
+        PhpHwFamilies[PhpHwFamilyVrm].GaveUp = TRUE;
 
     return PhpHwVrmCount ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
 }
@@ -622,7 +801,12 @@ NTSTATUS NTAPI PhpHwVrmPass(
     }
 
     if (PhpHwVrmEnded || !PhpHwVrmCount)
+    {
+        if (!PhpHwVrmCount && PhpHwVrmChipFailed)
+            PhpHwFamilies[PhpHwFamilyVrm].GaveUp = TRUE;
+
         return STATUS_NOT_SUPPORTED;
+    }
 
     modePass = PhpHwVrmPasses++ % PHP_HW_VRM_MODE_INTERVAL == 0;
 
@@ -667,7 +851,10 @@ NTSTATUS NTAPI PhpHwVrmPass(
         }
     }
 
-    PhpHwVrmStatus = KphHwSmbusRead(PhpHwVrmHost, 0, items, count, values);
+    if (PhpHwVrmChipBus)
+        PhpHwVrmStatus = KphHwSuperIoBusRead(PhpHwVrmChipSlot, items, count, values);
+    else
+        PhpHwVrmStatus = KphHwSmbusRead(PhpHwVrmHost, 0, items, count, values);
 
     if (PhpHwVrmStatus == STATUS_RETRY)
     {
@@ -870,6 +1057,7 @@ VOID NTAPI PhpHwVrmEnd(
     PhpHwVrmPasses = 0;
     PhpHwVrmEnded = FALSE;
     PhpHwVrmProbing = FALSE;
+    PhpHwVrmChipBus = FALSE;
 }
 
 /**
@@ -892,13 +1080,18 @@ VOID NTAPI PhpHwVrmDiagnostics(
 
     PhAppendFormatStringBuilder(
         Builder,
-        L"  VR controllers: last read 0x%08lx, %lu found, %lu unidentified%s%s\n",
+        L"  VR controllers: last read 0x%08lx, %lu found, %lu unidentified%s%s",
         PhpHwVrmStatus,
         PhpHwVrmCount,
         PhpHwVrmUnidentified,
         ended,
         rowBoard
         );
+
+    if (PhpHwVrmChipBus)
+        PhAppendFormatStringBuilder(Builder, L", on the Super I/O chip at slot %lu", PhpHwVrmChipSlot);
+
+    PhAppendStringBuilder2(Builder, L"\n");
 
     for (ULONG i = 0; i < PhpHwVrmCount; i++)
     {
