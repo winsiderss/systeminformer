@@ -1629,6 +1629,9 @@ typedef struct _MB_CHIP_STATE
     const struct _MB_BOARD* Board;
     USHORT CustomerId;
     UCHAR Configuration; // the configuration register identify returned
+    USHORT ChipId;
+    UCHAR Setup; // the chip's set-up register, valid when SetupKnown
+    BOOLEAN SetupKnown;
     ULONG SeenVoltages;
     ULONG SeenFans;
     UCHAR VoltageSamples[32]; // non-zero samples in a row of each input
@@ -1649,6 +1652,15 @@ BOOLEAN SuperIoIdentifyChip(
     _In_opt_ PCPH_STRINGREF Manufacturer,
     _In_opt_ PCPH_STRINGREF Product,
     _Out_ PMB_CHIP_STATE State
+    );
+
+USHORT SuperIoGetSetupRegister(
+    _In_ PCMB_CHIP_STATE State
+    );
+
+VOID SuperIoSetSetup(
+    _Inout_ PMB_CHIP_STATE State,
+    _In_ UCHAR Value
     );
 
 VOID SuperIoSetSenseTable(

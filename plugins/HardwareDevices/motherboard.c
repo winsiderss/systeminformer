@@ -37,6 +37,7 @@ typedef struct _MB_SLOT
     UCHAR Strikes;
     UCHAR Rejected; // consecutive snapshots the decoder rejected
     UCHAR Backoff; // polls left before the next try after STATUS_NOINTERFACE
+    UCHAR SetupRetries; // set-up reads in a row that asked for a retry
     PH_HW_BACKOFF Retry; // armed when the slot gave up
     KPH_HW_SUPERIO_CHIP Identity;
     MB_CHIP_STATE Chip;
@@ -213,6 +214,7 @@ static VOID MotherboardResetSlot(
     Slot->State = MbSlotProbe;
     Slot->Strikes = 0;
     Slot->Backoff = 0;
+    Slot->SetupRetries = 0;
     PhHwBackoffReset(&Slot->Retry);
     Slot->RegisterCount = 0;
     memset(&Slot->Identity, 0, sizeof(KPH_HW_SUPERIO_CHIP));
@@ -269,6 +271,7 @@ static VOID MotherboardIdentify(
     WCHAR componentName[RTL_NUMBER_OF(Slot->ComponentName)];
     PCPH_STRINGREF manufacturer = NULL;
     PCPH_STRINGREF product = NULL;
+    ULONG setupRegister;
 
     memset(Slot->Snapshot.Valid, 0, sizeof(Slot->Snapshot.Valid));
     memset(Slot->Denied, 0, sizeof(Slot->Denied));
@@ -301,6 +304,34 @@ static VOID MotherboardIdentify(
             Context->SenseTable->TableBuffer,
             Context->SenseTable->TableBufferLength
             );
+    }
+
+    setupRegister = SuperIoGetSetupRegister(&Slot->Chip);
+
+    if (setupRegister)
+    {
+        NTSTATUS status;
+        KPH_HW_VALUE32 value;
+
+        status = KphHwSuperIoRead(Slot->Slot, &setupRegister, 1, &value);
+
+        if (NT_SUCCESS(status))
+            status = value.Status;
+
+        if (NT_SUCCESS(status))
+        {
+            SuperIoSetSetup(&Slot->Chip, (UCHAR)value.Value);
+        }
+        else if ((status == STATUS_RETRY || status == STATUS_IO_TIMEOUT || status == STATUS_DEVICE_BUSY) &&
+            Slot->SetupRetries < MB_STRIKE_LIMIT)
+        {
+            // Another tool held the chip: identify again next poll.
+            Slot->SetupRetries++;
+            MotherboardPublish(Context, Slot, 0);
+            return;
+        }
+
+        Slot->SetupRetries = 0;
     }
 
     Slot->RegisterCount = SuperIoGetRegisters(&Slot->Chip, registers, RTL_NUMBER_OF(registers));
