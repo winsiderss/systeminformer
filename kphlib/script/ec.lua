@@ -32,12 +32,13 @@ local EVAL_MS = 100
 local STALE_MIN = 10000000
 
 -- Sensor kinds: temperature in degrees C (signed), voltage in mV, current in A,
--- fan or flow in RPM.
+-- fan or flow in RPM, duration in counts of two seconds.
 local TEMPERATURE = 1
 local VOLTAGE = 2
 local CURRENT = 3
 local FAN = 4
 local POWER = 5
+local DURATION = 7
 
 -- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
 -- temperature read unsigned, none at 125 and above.
@@ -55,7 +56,7 @@ local BANK_REGISTER = 0xff
 local RESTING_BANK = 0
 
 -- Each family: sensor -> { kind, size, bank, register, label, form, place,
--- selector }; size 2 is big-endian unless form is LITTLE.
+-- selector }; a size above 1 is big-endian unless form is LITTLE.
 local FAMILIES = {
   amd_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -102,6 +103,7 @@ local FAMILIES = {
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
+    time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
   },
   amd_800 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -116,6 +118,7 @@ local FAMILIES = {
     power_vrm_core = { POWER, 2, 1, 0x5c, 'VRM Vcore', EIGHTHS },
     power_vrm_soc = { POWER, 2, 4, 0x1e, 'VRM SOC', LITTLE },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
+    time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
   },
   amd_trx_50 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -174,6 +177,7 @@ local FAMILIES = {
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
+    time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
   },
   intel_700 = {
     temp_t_sensor = { TEMPERATURE, 1, 1, 0x09, 'T Sensor' },
@@ -183,6 +187,7 @@ local FAMILIES = {
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     temp_t_sensor_2 = { TEMPERATURE, 1, 1, 0x05, 'T Sensor 2' },
+    time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
   },
 }
 
@@ -258,6 +263,7 @@ local BOARDS = {
       'temp_vrm',
       'temp_water_in',
       'temp_water_out',
+      'time_cpu',
     },
   },
   {
@@ -271,6 +277,7 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -285,6 +292,7 @@ local BOARDS = {
       'temp_vrm',
       'temp_water_in',
       'temp_water_out',
+      'time_cpu',
     },
   },
   {
@@ -301,6 +309,7 @@ local BOARDS = {
       'power_vrm_core',
       'power_vrm_soc',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -315,6 +324,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -377,6 +387,7 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'time_cpu',
     },
   },
   {
@@ -390,6 +401,7 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'time_cpu',
     },
   },
   {
@@ -404,6 +416,7 @@ local BOARDS = {
       'fan_water_flow',
       'temp_water_in',
       'temp_water_out',
+      'time_cpu',
     },
   },
   {
@@ -503,6 +516,7 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -517,6 +531,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -528,6 +543,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -759,6 +775,7 @@ local BOARDS = {
       'temp_cpu_package',
       'temp_mb',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -784,6 +801,7 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -796,6 +814,7 @@ local BOARDS = {
       'temp_cpu_package',
       'temp_mb',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -811,6 +830,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -825,6 +845,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -864,6 +885,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -874,6 +896,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -885,6 +908,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
+      'time_cpu',
     },
   },
   {
@@ -895,6 +919,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
+      'time_cpu',
     },
   },
   {
@@ -906,6 +931,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'temp_t_sensor_2',
+      'time_cpu',
     },
   },
   {
