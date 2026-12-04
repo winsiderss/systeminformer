@@ -3148,7 +3148,7 @@ static CONST MB_BOARD_LABEL MsiZ790GodlikeMaxFans[] =
 {
     { 0, L"CPU Fan" }, { 1, L"Pump Fan #1" }, { 2, L"System Fan #1" }, { 3, L"System Fan #2" },
     { 4, L"System Fan #3" }, { 5, L"System Fan #4" }, { 6, L"System Fan #5" }, { 7, L"System Fan #6" },
-    { 8, L"Pump Fan #2" }, { 9, L"EZ-Connect Fan" },
+    { 8, L"Pump Fan #2" }, { 9, L"EZ-Connect Fan" }, { 25, L"System Fan #7" },
 };
 
 static CONST MB_BOARD_LABEL MsiZ790GodlikeMaxControls[] =
