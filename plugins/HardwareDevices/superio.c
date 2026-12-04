@@ -101,6 +101,7 @@ typedef const MB_W836_VARIANT* PCMB_W836_VARIANT;
 
 #define MB_W83627HF_VRM_IN0 0x1 // in0 reads the VRM when 18h bit 0 is set
 #define MB_W83627HF_THF_PWM 0x2 // PWM at 01h, 03h and 11h, low nibble reserved; else 5Ah and 5Bh
+#define MB_W83627HF_INTRUSION 0x4 // chassis intrusion at 76h bit 0
 
 typedef struct _MB_W83627HF_VARIANT
 {
@@ -553,8 +554,9 @@ static CONST PCWSTR W836TemperatureLabels[] =
 };
 
 // W83627HF, W83627THF and W83687THF: 16 mV inputs at 20h-26h, 550h and 551h; three fans.
-static CONST MB_W83627HF_VARIANT W83627hf = { 0x1ff, 2, 0, 50.0f / 33.0f };
-static CONST MB_W83627HF_VARIANT W83627thf = { 0x19f, 3, MB_W83627HF_VRM_IN0 | MB_W83627HF_THF_PWM, 1.68f };
+static CONST MB_W83627HF_VARIANT W83627hf = { 0x1ff, 2, MB_W83627HF_INTRUSION, 50.0f / 33.0f };
+static CONST MB_W83627HF_VARIANT W83627thf = { 0x19f, 3, MB_W83627HF_VRM_IN0 | MB_W83627HF_THF_PWM | MB_W83627HF_INTRUSION, 1.68f };
+static CONST MB_W83627HF_VARIANT W83687thf = { 0x19f, 3, MB_W83627HF_VRM_IN0 | MB_W83627HF_THF_PWM, 1.68f };
 
 static CONST USHORT W83627hfInputRegisters[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x550, 0x551 };
 static CONST PCWSTR W83627hfInputLabels[] =
@@ -814,7 +816,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_NUVOTON, 0x5230, 0xfff0, L"W83627HF", &W83627hf, MB_DECODER_W83627HF },
     { MB_FAMILY_NUVOTON, 0x5240, 0xfff0, L"W83627HF", &W83627hf, MB_DECODER_W83627HF },
     { MB_FAMILY_NUVOTON, 0x8280, 0xfff0, L"W83627THF", &W83627thf, MB_DECODER_W83627HF },
-    { MB_FAMILY_NUVOTON, 0x8540, 0xfff0, L"W83687THF", &W83627thf, MB_DECODER_W83627HF },
+    { MB_FAMILY_NUVOTON, 0x8540, 0xfff0, L"W83687THF", &W83687thf, MB_DECODER_W83627HF },
     { MB_FAMILY_NUVOTON, 0x8850, 0xfff0, L"W83627EHF", &W83627ehf, MB_DECODER_W836 },
     { MB_FAMILY_NUVOTON, 0x8860, 0xfff0, L"W83627EHG", &W83627ehf, MB_DECODER_W836 },
     { MB_FAMILY_NUVOTON, 0xa020, 0xfff0, L"W83627DHG", &W83627dhg, MB_DECODER_W836 },
@@ -5162,6 +5164,8 @@ static VOID SuperIoAddW836Registers(
         SuperIoAddRegister(List, W836FanRegisters[i]);
     for (ULONG i = 0; i < Variant->PwmCount; i++)
         SuperIoAddRegister(List, W836PwmRegisters[i]);
+
+    SuperIoAddRegister(List, NCT67_REG_INTRUSION);
 }
 
 static VOID SuperIoAddW83627hfRegisters(
@@ -5200,6 +5204,9 @@ static VOID SuperIoAddW83627hfRegisters(
         else
             SuperIoAddRegister(List, W83627hfPwmRegisters[i]);
     }
+
+    if (Variant->Flags & MB_W83627HF_INTRUSION)
+        SuperIoAddRegister(List, NCT67_REG_INTRUSION);
 }
 
 static VOID SuperIoAddF71805fRegisters(
@@ -6451,6 +6458,18 @@ static VOID SuperIoDecodeW836(
         if (SuperIoRead8(registers, W836PwmRegisters[i], &value8))
             SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
     }
+
+    if (SuperIoRead8(registers, NCT67_REG_INTRUSION, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT state = 0.0f;
+
+        if (value8 & 0x01)
+            state = 1.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
+            SuperIoSetName(sensor, L"Chassis intrusion");
+    }
 }
 
 static VOID SuperIoDecodeW83627hf(
@@ -6545,6 +6564,18 @@ static VOID SuperIoDecodeW83627hf(
             if (SuperIoRead8(registers, W83627hfPwmRegisters[i], &value8))
                 SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
         }
+    }
+
+    if ((variant->Flags & MB_W83627HF_INTRUSION) && SuperIoRead8(registers, NCT67_REG_INTRUSION, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT state = 0.0f;
+
+        if (value8 & 0x01)
+            state = 1.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
+            SuperIoSetName(sensor, L"Chassis intrusion");
     }
 }
 
