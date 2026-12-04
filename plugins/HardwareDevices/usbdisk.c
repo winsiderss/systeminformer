@@ -13,13 +13,14 @@
 
 //
 // Drives behind USB bridges as a hardware sensor source, read through the driver every UB_INTERVAL_MS while it is
-// connected: an ATA drive's SMART temperature (attribute 194, else 190), an NVMe drive's composite temperature, the
-// percentage of its rated life used and its available spare. A drive in standby keeps its rows without values; the
-// script does not wake it. Each disk keeps its component id while its disk unit stays.
+// connected: an ATA drive's SMART temperature (attribute 194, else 190) and, beside 194, its airflow temperature
+// (190); an NVMe drive's composite temperature, the percentage of its rated life used and its available spare. A
+// drive in standby keeps its rows without values; the script does not wake it. Each disk keeps its component id
+// while its disk unit stays.
 //
 
 #define UB_INTERVAL_MS 60000
-#define UB_SENSORS 3 // temperature, life used, available spare
+#define UB_SENSORS 4 // temperature, life used, available spare, airflow temperature
 
 typedef struct _UB_DISK
 {
@@ -48,15 +49,19 @@ static PPH_HW_SENSOR_SOURCE_REGISTRATION UsbDiskRegistration = NULL;
 // GUID_DEVCLASS_DISKDRIVE
 static CONST GUID UsbDiskClass = { 0x4d36e967, 0xe325, 0x11ce, { 0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18 } };
 
-static CONST PCWSTR UsbDiskSensorNames[UB_SENSORS] = { L"Temperature", L"Life used", L"Available spare" };
+static CONST PCWSTR UsbDiskSensorNames[UB_SENSORS] =
+{
+    L"Temperature", L"Life used", L"Available spare", L"Airflow temperature"
+};
 static CONST PH_HW_SENSOR_TYPE UsbDiskSensorTypes[UB_SENSORS] =
 {
-    PhHwSensorTypeTemperature, PhHwSensorTypeControl, PhHwSensorTypeControl
+    PhHwSensorTypeTemperature, PhHwSensorTypeControl, PhHwSensorTypeControl, PhHwSensorTypeTemperature
 };
 
 /**
  * Decodes a record's SMART data: an ATA drive's temperature from attribute 194, else 190 (the current degrees in
- * the low raw byte); an NVMe drive's composite temperature (kelvin), life used and available spare (percent).
+ * the low raw byte), and 190 as the airflow temperature when 194 gave the temperature; an NVMe drive's composite
+ * temperature (kelvin), life used and available spare (percent).
  */
 static VOID UsbDiskDecode(
     _In_ PKPH_HW_USB_DISK Record,
@@ -85,9 +90,16 @@ static VOID UsbDiskDecode(
                 found = attribute[0];
                 Values[0] = (FLOAT)celsius;
             }
+
+            if (attribute[0] == 190 && celsius > 0 && celsius < 128)
+            {
+                Valid[3] = TRUE;
+                Values[3] = (FLOAT)celsius;
+            }
         }
 
         Valid[0] = !!found;
+        Valid[3] = Valid[3] && found == 194;
     }
     else if (Record->Kind == KPH_HW_USB_DISK_NVME)
     {
