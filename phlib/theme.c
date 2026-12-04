@@ -828,6 +828,40 @@ static VOID PhpThemeFillRect(
     FillRect(Hdc, Rect, PhStockDcBrush);
 }
 
+/**
+ * Blends two colors.
+ *
+ * \param Color The dominant color.
+ * \param OtherColor The color blended in.
+ * \param Eighths The weight of Color in eighths, 0 to 8.
+ * \return The blended color.
+ */
+static COLORREF PhpThemeBlendColor(
+    _In_ COLORREF Color,
+    _In_ COLORREF OtherColor,
+    _In_ ULONG Eighths
+    )
+{
+    ULONG otherEighths = 8 - Eighths;
+
+    return RGB(
+        (GetRValue(Color) * Eighths + GetRValue(OtherColor) * otherEighths) / 8,
+        (GetGValue(Color) * Eighths + GetGValue(OtherColor) * otherEighths) / 8,
+        (GetBValue(Color) * Eighths + GetBValue(OtherColor) * otherEighths) / 8
+        );
+}
+
+/**
+ * Returns the color of a list view group header's label, rule and collapse button, midway
+ * between the text and background colors.
+ */
+static COLORREF PhpThemeListViewGroupColor(
+    VOID
+    )
+{
+    return PhpThemeBlendColor(PhThemeWindowTextColor, PhThemeWindowBackgroundColor, 4);
+}
+
 static VOID PhpThemeFrameRect(
     _In_ HDC Hdc,
     _In_ PRECT Rect,
@@ -4150,7 +4184,7 @@ VOID PhpThemeWindowDrawListViewGroupButton(
         // Outlined circle on hover (matches the light listview group button).
         SelectPen(Hdc, PhGetStockPen(DC_PEN));
         SelectBrush(Hdc, PhGetStockBrush(NULL_BRUSH));
-        SetDCPenColor(Hdc, PhThemeWindowFocusBorderColor);
+        SetDCPenColor(Hdc, PhpThemeListViewGroupColor());
         Ellipse(Hdc, buttonRect.left, buttonRect.top, buttonRect.right, buttonRect.bottom);
     }
 
@@ -4175,7 +4209,7 @@ VOID PhpThemeWindowDrawListViewGroupButton(
         chevron[2].y = centerY + chevronHalfHeight;
     }
 
-    if (chevronPen = CreatePen(PS_SOLID, penWidth + 1, PhThemeWindowFocusBorderColor))
+    if (chevronPen = CreatePen(PS_SOLID, penWidth + 1, PhpThemeListViewGroupColor()))
     {
         SelectPen(Hdc, chevronPen);
         Polyline(Hdc, chevron, RTL_NUMBER_OF(chevron));
@@ -4228,18 +4262,27 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
             {
                 RECT textRect;
                 BOOLEAN collapsible;
+                BOOLEAN hot = FALSE;
+                POINT cursorPoint;
 
-                SetTextColor(DrawInfo->nmcd.hdc, PhThemeWindowTextColor);
-                SetDCBrushColor(DrawInfo->nmcd.hdc, PhThemeWindowBackground2Color);
+                collapsible = !!(groupInfo.state & LVGS_COLLAPSIBLE);
 
-                DrawInfo->rcText.top += PhScaleToDisplay(2, dpiValue);
-                DrawInfo->rcText.bottom -= PhScaleToDisplay(2, dpiValue);
-                FillRect(DrawInfo->nmcd.hdc, &DrawInfo->rcText, PhStockDcBrush);
-                DrawInfo->rcText.top -= PhScaleToDisplay(2, dpiValue);
-                DrawInfo->rcText.bottom += PhScaleToDisplay(2, dpiValue);
+                // CDIS_HOT isn't set for group headers, so hit-test the cursor. Only a collapsible
+                // header can be clicked, so only it shows the hover.
+                if (collapsible && GetCursorPos(&cursorPoint) && ScreenToClient(DrawInfo->nmcd.hdr.hwndFrom, &cursorPoint))
+                {
+                    hot = !!PtInRect(&DrawInfo->rcText, cursorPoint);
+                }
+
+                // A bold heading followed by a rule in the same color, like the native light group header.
+                SetTextColor(DrawInfo->nmcd.hdc, PhpThemeListViewGroupColor());
+
+                if (hot)
+                    PhpThemeFillRect(DrawInfo->nmcd.hdc, &DrawInfo->rcText, PhMakeColorBrighter(PhThemeWindowBackground2Color, 8));
+                else
+                    FillRect(DrawInfo->nmcd.hdc, &DrawInfo->rcText, PhThemeWindowBackgroundBrush);
 
                 textRect = DrawInfo->rcText;
-                collapsible = !!(groupInfo.state & LVGS_COLLAPSIBLE);
 
                 if (collapsible)
                 {
@@ -4251,14 +4294,37 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
 
                 if (groupInfo.pszHeader)
                 {
+                    UINT headerLength = (UINT)PhCountStringZ(groupInfo.pszHeader);
+                    RECT measureRect;
+                    RECT lineRect;
+
                     textRect.left += PhScaleToDisplay(10, dpiValue);
                     DrawText(
                         DrawInfo->nmcd.hdc,
                         groupInfo.pszHeader,
-                        (UINT)PhCountStringZ(groupInfo.pszHeader),
+                        headerLength,
                         &textRect,
-                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_HIDEPREFIX
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_HIDEPREFIX | DT_END_ELLIPSIS
                         );
+
+                    measureRect = textRect;
+                    DrawText(
+                        DrawInfo->nmcd.hdc,
+                        groupInfo.pszHeader,
+                        headerLength,
+                        &measureRect,
+                        DT_LEFT | DT_SINGLELINE | DT_HIDEPREFIX | DT_CALCRECT
+                        );
+
+                    lineRect.left = measureRect.right + PhScaleToDisplay(2, dpiValue);
+                    lineRect.right = textRect.right;
+                    lineRect.top = textRect.top + (textRect.bottom - textRect.top) / 2;
+                    lineRect.bottom = lineRect.top + 1;
+
+                    if (lineRect.left < lineRect.right)
+                    {
+                        PhpThemeFillRect(DrawInfo->nmcd.hdc, &lineRect, PhpThemeListViewGroupColor());
+                    }
                 }
 
                 if (collapsible)
