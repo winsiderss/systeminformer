@@ -14,8 +14,9 @@
 //
 // Drive temperatures as a hardware sensor source: each NVMe disk's composite temperature and its temperature sensors 1
 // to 8 from the SMART / health information log page, every DT_INTERVAL_MS; each ATA disk's SMART temperature
-// (attribute 194, else 190) and, beside 194, its airflow temperature (190), every DT_ATA_INTERVAL_MS. A SMART
-// command wakes a sleeping hard disk, so a rotational disk is read only while Windows has it in D0.
+// (attribute 194, else 190; with neither listed, the device statistics temperature) and, beside 194, its airflow
+// temperature (190), every DT_ATA_INTERVAL_MS. A SMART command wakes a sleeping hard disk, so a rotational disk is
+// read only while Windows has it in D0.
 //
 
 #define DT_INTERVAL_MS 5000
@@ -23,6 +24,9 @@
 #define DT_MAX_DISKS 32
 #define DT_SENSORS 9 // the composite temperature, then sensors 1 to 8
 #define DT_ENUMERATE_POLLS 12 // the disks are listed again every this many polls: new ones added, gone ones dropped
+#define DT_ATA_STATISTICS_LOG 0x04 // the device statistics log
+#define DT_ATA_STATISTICS_TEMPERATURE 0x05 // its temperature statistics page
+#define DT_ATA_STATISTICS_PAGE 512
 
 typedef struct _DT_DISK
 {
@@ -68,8 +72,75 @@ static ULONG64 DiskTemperatureQueryTime(
 }
 
 /**
- * Reads an ATA disk's SMART temperature: attribute 194, else 190, the current degrees in the low raw byte. Airflow
- * receives 190 when 194 gave the temperature, else 0.
+ * Reads an ATA disk's current temperature from the device statistics log,
+ * temperature statistics page: the signed low byte of the qword at offset 8
+ * when its supported and valid bits (63 and 62) are set. Airflow receives 0.
+ */
+static NTSTATUS DiskTemperatureQueryStatistics(
+    _In_ HANDLE Handle,
+    _Out_ PFLOAT Celsius,
+    _Out_opt_ PFLOAT Airflow
+    )
+{
+    NTSTATUS status;
+    ULONG returnedLength = 0;
+    PSTORAGE_PROPERTY_QUERY query;
+    PSTORAGE_PROTOCOL_SPECIFIC_DATA protocolData;
+    PSTORAGE_PROTOCOL_DATA_DESCRIPTOR descriptor;
+    ULONG64 current;
+    SCHAR celsius;
+    BYTE buffer[FIELD_OFFSET(STORAGE_PROPERTY_QUERY, AdditionalParameters) + sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) + DT_ATA_STATISTICS_PAGE];
+
+    memset(buffer, 0, sizeof(buffer));
+
+    query = (PSTORAGE_PROPERTY_QUERY)buffer;
+    query->PropertyId = StorageDeviceProtocolSpecificProperty;
+    query->QueryType = PropertyStandardQuery;
+
+    protocolData = (PSTORAGE_PROTOCOL_SPECIFIC_DATA)query->AdditionalParameters;
+    protocolData->ProtocolType = ProtocolTypeAta;
+    protocolData->DataType = AtaDataTypeLogPage;
+    protocolData->ProtocolDataRequestValue = DT_ATA_STATISTICS_LOG;
+    protocolData->ProtocolDataRequestSubValue = DT_ATA_STATISTICS_TEMPERATURE;
+    protocolData->ProtocolDataOffset = sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA);
+    protocolData->ProtocolDataLength = DT_ATA_STATISTICS_PAGE;
+
+    status = PhDeviceIoControlFile(Handle, IOCTL_STORAGE_QUERY_PROPERTY, buffer, sizeof(buffer), buffer, sizeof(buffer), &returnedLength);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    descriptor = (PSTORAGE_PROTOCOL_DATA_DESCRIPTOR)buffer;
+    protocolData = &descriptor->ProtocolSpecificData;
+
+    if (returnedLength < sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR) ||
+        descriptor->Version != sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR) ||
+        descriptor->Size != sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR) ||
+        protocolData->ProtocolDataOffset < sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) ||
+        protocolData->ProtocolDataOffset > sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) + DT_ATA_STATISTICS_PAGE - 16 ||
+        protocolData->ProtocolDataLength < 16)
+    {
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    current = *(PULONG64)PTR_ADD_OFFSET(protocolData, protocolData->ProtocolDataOffset + 8);
+    celsius = (SCHAR)(current & 0xFF);
+
+    if (!(current & (1ULL << 63)) || !(current & (1ULL << 62)) || celsius <= 0)
+        return STATUS_NOT_FOUND;
+
+    *Celsius = (FLOAT)celsius;
+
+    if (Airflow)
+        *Airflow = 0.0f;
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Reads an ATA disk's SMART temperature: attribute 194, else 190, the current degrees in the low raw byte; with
+ * neither listed, or no attributes, the device statistics temperature. Airflow receives 190 when 194 gave the
+ * temperature, else 0.
  */
 static NTSTATUS DiskTemperatureQuerySmart(
     _In_ HANDLE Handle,
@@ -82,9 +153,10 @@ static NTSTATUS DiskTemperatureQuerySmart(
     ULONG found = 0;
     ULONG value = 0;
     ULONG airflow = 0;
+    BOOLEAN listed = FALSE;
 
     if (!NT_SUCCESS(status = DiskDriveQueryImminentFailure(Handle, &attributes)))
-        return status;
+        return DiskTemperatureQueryStatistics(Handle, Celsius, Airflow);
 
     for (ULONG i = 0; i < attributes->Count; i++)
     {
@@ -100,10 +172,16 @@ static NTSTATUS DiskTemperatureQuerySmart(
         if (attribute->AttributeId == 190 && celsius > 0 && celsius < 128)
             airflow = celsius;
 
+        if (attribute->AttributeId == 194 || attribute->AttributeId == 190)
+            listed = TRUE;
+
         PhFree(attribute);
     }
 
     PhDereferenceObject(attributes);
+
+    if (!listed)
+        return DiskTemperatureQueryStatistics(Handle, Celsius, Airflow);
 
     if (!found)
         return STATUS_NOT_FOUND;
