@@ -1422,6 +1422,15 @@ local function chassis_permitted()
   return false
 end
 
+-- The text without its trailing spaces, upper-cased.
+local function upper_trimmed(text)
+  local last = #text
+  while last > 0 and string.byte(text, last) == 0x20 do
+    last = last - 1
+  end
+  return string.upper(string.sub(text, 1, last))
+end
+
 -- The manufacturer and product of the first baseboard structure, trailing
 -- spaces dropped and upper-cased, or nil.
 local function board_strings()
@@ -1455,8 +1464,8 @@ local function board_strings()
         i = stop + 1
       end
       local manufacturer, product = string.byte(smbios, at + 4, at + 5)
-      manufacturer = string.upper((string.gsub(strings[manufacturer] or '', ' +$', '')))
-      product = string.upper((string.gsub(strings[product] or '', ' +$', '')))
+      manufacturer = upper_trimmed(strings[manufacturer] or '')
+      product = upper_trimmed(strings[product] or '')
       kept.board = { manufacturer, product }
       return manufacturer, product
     end
