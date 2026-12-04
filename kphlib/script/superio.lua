@@ -1557,11 +1557,12 @@ local function abandon(s)
 end
 
 local function put_back(s)
-  if s.ldn_select and not s.contended and s.orig_ldn ~= s.selected then
+  if s.ldn_select and not s.contended and (s.orig_ldn ~= s.selected or s.previous) then
     local current = rc(s, 0x07)
-    if current == s.selected then
+    local ours = current == s.selected or current == s.previous
+    if ours and current ~= s.orig_ldn then
       wc(s, 0x07, s.orig_ldn)
-    elseif s.ldn_set or current ~= s.orig_ldn then
+    elseif not ours and (s.ldn_set or current ~= s.orig_ldn) then
       ksi.trace('LDN 0x%02x selected, not 0x%02x: not restored', current, s.selected)
       s.contended = true
     end
@@ -1721,8 +1722,9 @@ local function config_sets(s, id, enable)
     if applies then
       local other = e.ldn and e.ldn ~= s.row.ldn
       if other then
-        wc(s, 0x07, e.ldn)
+        s.previous = s.selected
         s.selected = e.ldn
+        wc(s, 0x07, e.ldn)
       end
       if e.ldn and rc(s, 0x07) ~= e.ldn then
         ksi.trace('LDN 0x%02x changed under register 0x%02x', e.ldn, e.reg)
@@ -1746,8 +1748,9 @@ local function config_sets(s, id, enable)
         return nt.STATUS_DEVICE_NOT_READY
       end
       if other then
-        wc(s, 0x07, s.row.ldn)
+        s.previous = s.selected
         s.selected = s.row.ldn
+        wc(s, 0x07, s.row.ldn)
         if rc(s, 0x07) ~= s.row.ldn then
           ksi.trace('LDN 0x%02x changed under register 0x%02x', s.row.ldn, e.reg)
           s.contended = true
