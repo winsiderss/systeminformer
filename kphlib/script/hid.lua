@@ -55,6 +55,16 @@ local function centi(values, kind, report, offsets)
   end
 end
 
+-- Flows as big-endian dL/h, 7FFFh not connected.
+local function decilitres(values, report, offsets)
+  for i, offset in ipairs(offsets) do
+    local raw = be16(report, offset)
+    if raw ~= 0x7fff then
+      values[#values + 1] = { KIND_FLOW, i - 1, raw }
+    end
+  end
+end
+
 local function speeds(values, kind, report, offsets, at)
   for i, offset in ipairs(offsets) do
     values[#values + 1] = { kind, i - 1, be16(report, offset + at) }
@@ -86,7 +96,7 @@ local function aquacomputer(product, minimum, first, count, fans, at, flows, vol
     decode = function(values, report)
       centidegrees(values, report, first, count)
       speeds(values, KIND_FAN, report, fans, at)
-      speeds(values, KIND_FLOW, report, flows, 0)
+      decilitres(values, report, flows)
       centi(values, KIND_VOLTAGE, report, volts)
       centi(values, KIND_POWER, report, watts)
       if other then
@@ -125,7 +135,7 @@ aquacomputer(
   1,
   { 0x6c, 0x5f },
   8,
-  {},
+  { 0x59 },
   { 0x6e, 0x61, 0x39, 0x37 },
   { 0x72, 0x65 }
 )
@@ -144,7 +154,18 @@ aquacomputer(
   { 0x76, 0x83, 0x90, 0x9d }
 )
 aquacomputer(0xf012, 0x65, 0x55, 2, {}, 8, { 0x51 }, { 0x61, 0x63 }, {}, watts)
-aquacomputer(0xf00b, 0x59, 0x2d, 2, { 0x41, 0x4b }, 6, { 0x37 }, { 0x43, 0x3d }, {}, products)
+aquacomputer(
+  0xf00b,
+  0x59,
+  0x2d,
+  2,
+  { 0x41, 0x4b },
+  6,
+  { 0x37, 0x39, 0x3b },
+  { 0x43, 0x3d },
+  {},
+  products
+)
 
 local function hex4(text, at)
   local n = tonumber(string.sub(text, at, at + 3), 16)
