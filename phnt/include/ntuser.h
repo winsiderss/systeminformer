@@ -7,6 +7,274 @@
 #ifndef _NTUSER_H
 #define _NTUSER_H
 
+//
+// Exported data
+//
+
+/**
+ * The GdiBatchLimit variable is a DATA export to the GDI batch limit.
+ */
+NTSYSAPI ULONG GdiBatchLimit;
+
+/**
+ * The gMaxGdiHandleCount variable is a DATA export to the GDI handle limit.
+ */
+NTSYSAPI ULONG gMaxGdiHandleCount;
+
+/**
+ * The pGdiDevCaps variable is a DATA export pointer to device capability data.
+ */
+NTSYSAPI PVOID pGdiDevCaps;
+
+/**
+ * The pGdiSharedHandleTable variable is a DATA export pointer to the GDI shared handle table.
+ */
+NTSYSAPI PVOID pGdiSharedHandleTable;
+
+/**
+ * The pGdiSharedMemory variable is a DATA export pointer to the GDI shared memory region.
+ */
+NTSYSAPI PVOID pGdiSharedMemory;
+
+// rev
+/**
+ * The LpkEditControl variable is a DATA export pointer to the in-place edit-control hook table.
+ */
+NTSYSAPI struct _LPK_EDIT_CONTROL_DATA* LpkEditControl;
+
+// rev
+/**
+ * The LpkpInitializeEditControl variable is DATA export to the edit-control slot count (14).
+ */
+NTSYSAPI ULONG LpkpEditControlSize;
+
+// rev
+/**
+ * Encoded pointer to ClosePrinter exported by gdi32.dll.
+ *
+ * \remarks GdiGetSpoolFileHandle in gdi32full.dll decodes this pointer with RtlDecodePointer before use.
+ */
+NTSYSAPI PVOID fpClosePrinter;
+
+// rev
+/**
+ * Pointer-sized cookie exported by gdi32.dll.
+ */
+NTSYSAPI PVOID gCookie;
+
+// rev
+/**
+ * GDI process identifier exported by gdi32.dll.
+ */
+NTSYSAPI ULONG gW32PID;
+
+// rev
+/**
+ * System-call filter identifier exported by gdi32.dll.
+ */
+NTSYSAPI ULONG g_systemCallFilterId;
+
+// rev
+/**
+ * Image Color Management (ICM) state exported by gdi32.dll.
+ */
+NTSYSAPI PVOID ghICM;
+
+//
+// gapfnScSendMessage: USER32 exported data and historical kernel-table notes.
+//
+// This declaration imports the data array exported by user32.dll.
+//
+// The same symbol name also identifies a kernel-side Sfn* message-marshalling
+// table. That table is distinct from USER32's array and from the user-mode
+// callback dispatch table (PEB.KernelCallbackTable / user32!apfnDispatch).
+// A shared name or slot index does not establish an identical callback ABI.
+//
+// The historical kernel table contains 73 entries followed by a NULL terminator. Its layout is
+// build-specific.
+//
+// SFNSCSENDMESSAGE retains the historical kernel callback signature.
+//
+typedef _Function_class_(SFNSCSENDMESSAGE_ROUTINE)
+LRESULT NTAPI SFNSCSENDMESSAGE_ROUTINE(
+    _In_ PVOID Window,              // Kernel window object.
+    _In_ ULONG Message,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _In_ ULONG_PTR ExtraInfo,      // rev
+    _In_opt_ PVOID WindowProc,     // rev
+    _In_ ULONG SendMessageFlags    // Bit 0 selects ANSI. // rev
+    );
+typedef SFNSCSENDMESSAGE_ROUTINE* SFNSCSENDMESSAGE;
+
+#define FNSCSENDMESSAGE_COUNT 73
+
+// Historical kernel slot map for the layout above; build-specific:
+//   [ 0] SfnDWORD
+//   [ 1] SfnNCDESTROY
+//   [ 2] SfnINLPCREATESTRUCT
+//   [ 3] SfnINSTRINGNULL
+//   [ 4] SfnOUTSTRING
+//   [ 5] SfnINSTRING
+//   [ 6] SfnINOUTLPPOINT5
+//   [ 7] SfnINLPDRAWITEMSTRUCT
+//   [ 8] SfnINOUTLPMEASUREITEMSTRUCT
+//   [ 9] SfnINLPDELETEITEMSTRUCT
+//   [10] SfnINWPARAMCHAR
+//   [11] SfnINLPHLPSTRUCT
+//   [12] SfnINLPCOMPAREITEMSTRUCT
+//   [13] SfnINOUTLPWINDOWPOS
+//   [14] SfnINLPWINDOWPOS
+//   [15] SfnCOPYGLOBALDATA
+//   [16] SfnCOPYDATA
+//   [17] SfnINLPHELPINFOSTRUCT
+//   [18] SfnGETWINDOWDATA
+//   [19] SfnINOUTSTYLECHANGE
+//   [20] SfnINOUTNCCALCSIZE
+//   [21] SfnDWORDOPTINLPMSG
+//   [22] SfnINOUTLPSIZE
+//   [23] SfnINOUTLPRECT
+//   [24] SfnOPTOUTLPDWORDOPTOUTLPDWORD
+//   [25] SfnOUTLPRECT
+//   [26] SfnINCNTOUTSTRING
+//   [27] SfnPOPTINLPUINT
+//   [28] SfnINOUTLPSCROLLINFO
+//   [29] SfnINCBOXSTRING
+//   [30] SfnOUTCBOXSTRING
+//   [31] SfnINLBOXSTRING
+//   [32] SfnOUTLBOXSTRING
+//   [33] SfnPOUTLPINT
+//   [34] SfnOUTDWORDINDWORD
+//   [35] SfnINOUTNEXTMENU
+//   [36] SfnINDEVICECHANGE
+//   [37] SfnINLPMDICREATESTRUCT
+//   [38] SfnINOUTDRAG
+//   [39] SfnINDESTROYCLIPBRD
+//   [40] SfnINPAINTCLIPBRD
+//   [41] SfnINSIZECLIPBRD
+//   [42] SfnINCNTOUTSTRINGNULL
+//   [43] SfnDWORD
+//   [44] SfnDWORD
+//   [45] SfnSENTDDEMSG
+//   [46] SfnGETDBCSTEXTLENGTHS
+//   [47] SfnOPTOUTLPDWORDOPTOUTLPDWORD
+//   [48] SfnDWORD
+//   [49] SfnINWPARAMDBCSCHAR
+//   [50] SfnOPTOUTLPDWORDOPTOUTLPDWORD
+//   [51] SfnIMECONTROL
+//   [52] SfnINOUTMENUGETOBJECT
+//   [53] SfnPOWERBROADCAST
+//   [54] SfnOUTLPCOMBOBOXINFO
+//   [55] SfnOUTLPSCROLLBARINFO
+//   [56] SfnINLPUAHDRAWMENU
+//   [57] SfnINLPUAHDRAWMENUITEM
+//   [58] SfnINLPUAHINITMENU
+//   [59] SfnINOUTLPUAHMEASUREMENUITEM
+//   [60] SfnINLPUAHNCPAINTMENUPOPUP
+//   [61] SfnOUTLPTITLEBARINFOEX
+//   [62] SfnTOUCH
+//   [63] SfnGESTURE
+//   [64] SfnINPGESTURENOTIFYSTRUCT
+//   [65] SfnDWORD
+//   [66] SfnDWORD
+//   [67] SfnTOUCHHITTESTING
+//   [68] SfnSHELLWINDOWMANAGEMENTCALLOUT
+//   [69] SfnSHELLWINDOWMANAGEMENTNOTIFY
+//   [70] SfnSHELLSYNCDISPLAYCHANGED
+//   [71] SfnINTERCEPTEDWINDOWACTION
+//   [72] SfnEMPTY
+//
+//
+// The historical USER32 slot map lists 73 entries indexed against the kernel map above.
+// NtUserMessageCall_0 is the common pass-through thunk. The current USER32 array size and
+// callback types remain unverified.
+//
+// Historical USER32 slot -> client thunk:
+//   [ 0] NtUserMessageCall_0
+//   [ 1] NtUserMessageCall_0
+//   [ 2] NtUserMessageCall_0
+//   [ 3] NtUserMessageCall_0
+//   [ 4] NtUserMessageCall_0
+//   [ 5] NtUserMessageCall_0
+//   [ 6] NtUserMessageCall_0
+//   [ 7] NtUserMessageCall_0
+//   [ 8] NtUserMessageCall_0
+//   [ 9] NtUserMessageCall_0
+//   [10] NtUserMessageCall_0
+//   [11] NtUserMessageCall_0
+//   [12] NtUserMessageCall_0
+//   [13] NtUserMessageCall_0
+//   [14] NtUserMessageCall_0
+//   [15] fnCOPYGLOBALDATA
+//   [16] NtUserMessageCall_0
+//   [17] NtUserMessageCall_0
+//   [18] NtUserMessageCall_0
+//   [19] NtUserMessageCall_0
+//   [20] NtUserMessageCall_0
+//   [21] NtUserMessageCall_0
+//   [22] NtUserMessageCall_0
+//   [23] NtUserMessageCall_0
+//   [24] NtUserMessageCall_0
+//   [25] NtUserMessageCall_0
+//   [26] NtUserMessageCall_0
+//   [27] NtUserMessageCall_0
+//   [28] NtUserMessageCall_0
+//   [29] NtUserMessageCall_0
+//   [30] NtUserMessageCall_0
+//   [31] NtUserMessageCall_0
+//   [32] NtUserMessageCall_0
+//   [33] NtUserMessageCall_0
+//   [34] NtUserMessageCall_0
+//   [35] NtUserMessageCall_0
+//   [36] fnINDEVICECHANGE
+//   [37] NtUserMessageCall_0
+//   [38] NtUserMessageCall_0
+//   [39] NtUserMessageCall_0
+//   [40] fnINPAINTCLIPBRD
+//   [41] fnINPAINTCLIPBRD
+//   [42] NtUserMessageCall_0
+//   [43] NtUserMessageCall_0
+//   [44] NtUserMessageCall_0
+//   [45] NtUserMessageCall_0
+//   [46] NtUserMessageCall_0
+//   [47] fnEMGETSEL
+//   [48] fnEMSETSEL
+//   [49] fnINWPARAMDBCSCHAR
+//   [50] fnCBGETEDITSEL
+//   [51] fnIMECONTROL
+//   [52] NtUserMessageCall_0
+//   [53] fnPOWERBROADCAST
+//   [54] NtUserMessageCall_0
+//   [55] NtUserMessageCall_0
+//   [56] NtUserMessageCall_0
+//   [57] NtUserMessageCall_0
+//   [58] NtUserMessageCall_0
+//   [59] NtUserMessageCall_0
+//   [60] NtUserMessageCall_0
+//   [61] NtUserMessageCall_0
+//   [62] fnTOUCH
+//   [63] fnGESTURE
+//   [64] NtUserMessageCall_0
+//   [65] NtUserMessageCall_0
+//   [66] NtUserMessageCall_0
+//   [67] NtUserMessageCall_0
+//   [68] NtUserMessageCall_0
+//   [69] NtUserMessageCall_0
+//   [70] NtUserMessageCall_0
+//   [71] NtUserMessageCall_0
+//   [72] NtUserMessageCall_0
+//
+// USER32 imported DATA array. NTSYSAPI supplies DLL-import decoration in consumer builds; it
+// does not select a DLL or provide an import library. Direct references compile to
+// __imp_gapfnScSendMessage and require a matching USER32 data import in the linked import
+// library. The Windows SDK x64 user32.lib has no matching symbol; linking was not validated.
+//
+// The existing SFNSCSENDMESSAGE type and FNSCSENDMESSAGE_COUNT (73) are retained
+// unchanged. Neither the historical kernel signature nor the old slot map
+// independently establishes the current USER32 callback contract. Verify the
+// target build and entry signature before invoking an array element.
+NTSYSAPI extern SFNSCSENDMESSAGE gapfnScSendMessage[FNSCSENDMESSAGE_COUNT];
+
  // SDK rimext.h types used by the native raw input entry points.
 struct RIM_DEVICE_PROPERTIES;
 struct _RIM_USAGE_ANDPAGE;
@@ -37,7 +305,8 @@ typedef struct _CACHESTATISTICS* PCACHESTATISTICS;
 typedef struct _DONOTIFYDATA* PDONOTIFYDATA;
 typedef struct _LARGE_STRING* PLARGE_STRING;
 
-typedef BOOL(NTAPI* PRIM_DEVICE_CHANGE_CALLBACK)(
+typedef _Function_class_(RIM_DEVICE_CHANGE_CALLBACK)
+BOOL NTAPI RIM_DEVICE_CHANGE_CALLBACK(
     _In_ HANDLE InputManagerHandle,
     _In_ HANDLE DeviceHandle,
     _In_ ULONG DeviceIdentity,
@@ -48,10 +317,11 @@ typedef BOOL(NTAPI* PRIM_DEVICE_CHANGE_CALLBACK)(
     _In_ USHORT UsagePage,
     _In_opt_ PVOID Context
     );
+typedef RIM_DEVICE_CHANGE_CALLBACK* PRIM_DEVICE_CHANGE_CALLBACK;
 
 /**
  * The SFI_CREATEMENU constant has the following definition:
- * Server-function index (SFI_*) selectors passed to the NtUserCall* dispatch family
+ * Server-function index (SFI_*) Infoclass passed to the NtUserCall* dispatch family
  * (NtUserCallNoParam / OneParam / TwoParam / Hwnd*). Values are build-specific.
  */
 #define SFI_CREATEMENU                              0 // NtUserCallNoParam
@@ -191,13 +461,6 @@ typedef BOOL(NTAPI* PRIM_DEVICE_CHANGE_CALLBACK)(
 #define SFI_CITSETINFO                              140 // NtUserCallTwoParam
 #define SFI_SCALESYSTEMMETRICFORDPIWITHOUTCACHE     141 // NtUserCallTwoParam
 
-typedef _Function_class_(FN_DISPATCH)
-NTSTATUS FASTCALL FN_DISPATCH(
-    _Inout_ PVOID Arguments
-    );
-
-typedef FN_DISPATCH* PFN_DISPATCH;
-
 typedef struct _CAPTUREBUF
 {
     PVOID pbData;
@@ -205,37 +468,55 @@ typedef struct _CAPTUREBUF
     UCHAR pbReserved0C[12];
     ULONG ibPointerOffsets;
     ULONG aPointerOffsets[1];
-} CAPTUREBUF, *PCAPTUREBUF;
+} CAPTUREBUF, * PCAPTUREBUF;
 
-typedef struct _CAPTUREBUF2 // sizeof=0x20
+typedef struct _CAPTUREBUF2
 {
     ULONG Count;
     ULONG Offset;
 } CAPTUREBUF2;
 
-typedef NTSTATUS FASTCALL KCALLBACKPROC(
+typedef _Function_class_(FN_DISPATCH)
+NTSTATUS FASTCALL FN_DISPATCH(
     _Inout_ PVOID Arguments
     );
+typedef FN_DISPATCH* PFN_DISPATCH;
 
-typedef NTSTATUS FASTCALL KCALLBACKPROC_CAPTUREBUF(
+typedef _Function_class_(KCALLBACKPROC)
+NTSTATUS FASTCALL KCALLBACKPROC(
+    _Inout_ PVOID Arguments
+    );
+typedef KCALLBACKPROC* PKCALLBACKPROC;
+
+typedef _Function_class_(KCALLBACKPROC_CAPTUREBUF)
+NTSTATUS FASTCALL KCALLBACKPROC_CAPTUREBUF(
     _Inout_ PCAPTUREBUF Arguments
     );
+typedef KCALLBACKPROC_CAPTUREBUF* PKCALLBACKPROC_CAPTUREBUF;
 
-typedef NTSTATUS FASTCALL KCALLBACKPROC_ULONG(
+typedef _Function_class_(KCALLBACKPROC_ULONG)
+NTSTATUS FASTCALL KCALLBACKPROC_ULONG(
     _Inout_ PULONG Arguments
     );
+typedef KCALLBACKPROC_ULONG* PKCALLBACKPROC_ULONG;
 
-typedef NTSTATUS FASTCALL KCALLBACKPROC_POINTER(
+typedef _Function_class_(KCALLBACKPROC_POINTER)
+NTSTATUS FASTCALL KCALLBACKPROC_POINTER(
     _Inout_ PVOID Arguments
     );
+typedef KCALLBACKPROC_POINTER* PKCALLBACKPROC_POINTER;
 
-typedef NTSTATUS FASTCALL KCALLBACKPROC_NOARG(
+typedef _Function_class_(KCALLBACKPROC_NOARG)
+NTSTATUS FASTCALL KCALLBACKPROC_NOARG(
     VOID
     );
+typedef KCALLBACKPROC_NOARG* PKCALLBACKPROC_NOARG;
 
-typedef NTSTATUS FASTCALL KCALLBACKPROC_DUMMY(
+typedef _Function_class_(KCALLBACKPROC_DUMMY)
+NTSTATUS FASTCALL KCALLBACKPROC_DUMMY(
     VOID
     );
+typedef KCALLBACKPROC_DUMMY* PKCALLBACKPROC_DUMMY;
 
 /**
  * The FixupCallbackPointers routine fixes up relative pointers in a callback capture buffer to absolute addresses.
@@ -271,10 +552,10 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __fnDWORDOPTINLPMSG;
     PFN_DISPATCH __fnINOUTDRAG;
     PFN_DISPATCH __fnGETTEXTLENGTHS1;
-    KCALLBACKPROC_CAPTUREBUF* __fnINCNTOUTSTRING;
-    KCALLBACKPROC_CAPTUREBUF* __fnINCNTOUTSTRINGNULL;
+    PKCALLBACKPROC_CAPTUREBUF __fnINCNTOUTSTRING;
+    PKCALLBACKPROC_CAPTUREBUF __fnINCNTOUTSTRINGNULL;
     PFN_DISPATCH __fnINLPCOMPAREITEMSTRUCT;
-    KCALLBACKPROC_CAPTUREBUF* __fnINLPCREATESTRUCT;
+    PKCALLBACKPROC_CAPTUREBUF __fnINLPCREATESTRUCT;
     PFN_DISPATCH __fnINLPDELETEITEMSTRUCT;
     PFN_DISPATCH __fnINLPDRAWITEMSTRUCT;
     PFN_DISPATCH __fnPOPTINLPUINT1;
@@ -290,8 +571,8 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __fnINPAINTCLIPBRD;
     PFN_DISPATCH __fnINSIZECLIPBRD;
     PFN_DISPATCH __fnINDESTROYCLIPBRD;
-    KCALLBACKPROC_CAPTUREBUF* __fnINSTRINGNULL1;
-    KCALLBACKPROC_CAPTUREBUF* __fnINSTRINGNULL2;
+    PKCALLBACKPROC_CAPTUREBUF __fnINSTRINGNULL1;
+    PKCALLBACKPROC_CAPTUREBUF __fnINSTRINGNULL2;
     PFN_DISPATCH __fnINDEVICECHANGE;
     PFN_DISPATCH __fnPOWERBROADCAST;
     PFN_DISPATCH __fnINLPUAHDRAWMENU1;
@@ -299,27 +580,27 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __fnOPTOUTLPDWORDOPTOUTLPDWORD2;
     PFN_DISPATCH __fnOUTDWORDINDWORD;
     PFN_DISPATCH __fnOUTLPRECT;
-    KCALLBACKPROC_CAPTUREBUF* __fnOUTSTRING;
+    PKCALLBACKPROC_CAPTUREBUF __fnOUTSTRING;
     PFN_DISPATCH __fnPOPTINLPUINT3;
     PFN_DISPATCH __fnPOUTLPINT;
     PFN_DISPATCH __fnSENTDDEMSG;
     PFN_DISPATCH __fnINOUTSTYLECHANGE1;
     PFN_DISPATCH __fnHkINDWORD;
-    KCALLBACKPROC_ULONG* __fnHkINLPCBTACTIVATESTRUCT;
+    PKCALLBACKPROC_ULONG __fnHkINLPCBTACTIVATESTRUCT;
     PFN_DISPATCH __fnHkINLPCBTCREATESTRUCT;
-    KCALLBACKPROC_ULONG* __fnHkINLPDEBUGHOOKSTRUCT;
+    PKCALLBACKPROC_ULONG __fnHkINLPDEBUGHOOKSTRUCT;
     PFN_DISPATCH __fnHkINLPMOUSEHOOKSTRUCTEX1;
     PFN_DISPATCH __fnHkINLPKBDLLHOOKSTRUCT;
     PFN_DISPATCH __fnHkINLPMSLLHOOKSTRUCT;
     PFN_DISPATCH __fnHkINLPMSG;
     PFN_DISPATCH __fnHkINLPRECT;
-    KCALLBACKPROC_ULONG* __fnHkOPTINLPEVENTMSG;
+    PKCALLBACKPROC_ULONG __fnHkOPTINLPEVENTMSG;
     PFN_DISPATCH __xxxClientCallDelegateThread;
-    KCALLBACKPROC_DUMMY* __ClientCallDummyCallback1;
-    KCALLBACKPROC_DUMMY* __ClientCallDummyCallback2;
+    PKCALLBACKPROC_DUMMY __ClientCallDummyCallback1;
+    PKCALLBACKPROC_DUMMY __ClientCallDummyCallback2;
     PFN_DISPATCH __fnSHELLWINDOWMANAGEMENTCALLOUT;
     PFN_DISPATCH __fnSHELLWINDOWMANAGEMENTNOTIFY;
-    KCALLBACKPROC_DUMMY* __ClientCallDummyCallback3;
+    PKCALLBACKPROC_DUMMY __ClientCallDummyCallback3;
     PFN_DISPATCH __xxxClientCallDitThread;
     PFN_DISPATCH __xxxClientEnableMMCSS;
     PFN_DISPATCH __xxxClientUpdateDpi;
@@ -333,37 +614,37 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __ClientFindMnemChar;
     PFN_DISPATCH __ClientFreeDDEHandle;
     PFN_DISPATCH __ClientFreeLibrary;
-    KCALLBACKPROC_ULONG* __ClientGetCharsetInfo;
+    PKCALLBACKPROC_ULONG __ClientGetCharsetInfo;
     PFN_DISPATCH __ClientGetDDEFlags;
     PFN_DISPATCH __ClientGetDDEHookData;
-    KCALLBACKPROC_CAPTUREBUF* __ClientGetListboxString;
+    PKCALLBACKPROC_CAPTUREBUF __ClientGetListboxString;
     PFN_DISPATCH __ClientGetMessageMPH;
     PFN_DISPATCH __ClientLoadImage;
-    KCALLBACKPROC_CAPTUREBUF* __ClientLoadLibrary;
-    KCALLBACKPROC_CAPTUREBUF* __ClientLoadMenu;
-    KCALLBACKPROC_NOARG* __ClientLoadLocalT1Fonts;
+    PKCALLBACKPROC_CAPTUREBUF __ClientLoadLibrary;
+    PKCALLBACKPROC_CAPTUREBUF __ClientLoadMenu;
+    PKCALLBACKPROC_NOARG __ClientLoadLocalT1Fonts;
     PFN_DISPATCH __ClientPSMTextOut;
     PFN_DISPATCH __ClientLpkDrawTextEx;
     PFN_DISPATCH __ClientExtTextOutW;
     PFN_DISPATCH __ClientGetTextExtentPointW;
     PFN_DISPATCH __ClientCharToWchar;
     PFN_DISPATCH __ClientAddFontResourceW;
-    KCALLBACKPROC_NOARG* __ClientThreadSetup;
-    KCALLBACKPROC_NOARG* __ClientDeliverUserApc;
-    KCALLBACKPROC_NOARG* __ClientNoMemoryPopup;
+    PKCALLBACKPROC_NOARG __ClientThreadSetup;
+    PKCALLBACKPROC_NOARG __ClientDeliverUserApc;
+    PKCALLBACKPROC_NOARG __ClientNoMemoryPopup;
     PFN_DISPATCH __ClientMonitorEnumProc;
     PFN_DISPATCH __ClientCallWinEventProc;
-    KCALLBACKPROC_ULONG* __ClientWaitMessageExMPH;
-    KCALLBACKPROC_DUMMY* __ClientCallDummyCallback4;
-    KCALLBACKPROC_DUMMY* __ClientCallDummyCallback5;
+    PKCALLBACKPROC_ULONG __ClientWaitMessageExMPH;
+    PKCALLBACKPROC_DUMMY __ClientCallDummyCallback4;
+    PKCALLBACKPROC_DUMMY __ClientCallDummyCallback5;
     PFN_DISPATCH __ClientImmLoadLayout;
     PFN_DISPATCH __ClientImmProcessKey;
-    KCALLBACKPROC_CAPTUREBUF* __fnIMECONTROL;
+    PKCALLBACKPROC_CAPTUREBUF __fnIMECONTROL;
     PFN_DISPATCH __fnINWPARAMDBCSCHAR;
     PFN_DISPATCH __fnGETTEXTLENGTHS2;
-    KCALLBACKPROC_DUMMY* __ClientCallDummyCallback6;
+    PKCALLBACKPROC_DUMMY __ClientCallDummyCallback6;
     PFN_DISPATCH __ClientLoadStringW;
-    KCALLBACKPROC_NOARG* __ClientLoadOLE;
+    PKCALLBACKPROC_NOARG __ClientLoadOLE;
     PFN_DISPATCH __ClientRegisterDragDrop;
     PFN_DISPATCH __ClientRevokeDragDrop;
     PFN_DISPATCH __fnINOUTMENUGETOBJECT;
@@ -384,10 +665,10 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __fnEMPTY2;
     PFN_DISPATCH __ClientRimDevCallback;
     PFN_DISPATCH __xxxClientCallMinTouchHitTestingCallback;
-    KCALLBACKPROC_NOARG* __ClientCallLocalMouseHooks;
+    PKCALLBACKPROC_NOARG __ClientCallLocalMouseHooks;
     PFN_DISPATCH __xxxClientBroadcastThemeChange;
     PFN_DISPATCH __xxxClientCallDevCallbackSimple;
-    KCALLBACKPROC_ULONG* __xxxClientAllocWindowClassExtraBytes;
+    PKCALLBACKPROC_ULONG __xxxClientAllocWindowClassExtraBytes;
     PFN_DISPATCH __xxxClientFreeWindowClassExtraBytes;
     PFN_DISPATCH __fnGETWINDOWDATA;
     PFN_DISPATCH __fnINOUTSTYLECHANGE2;
@@ -396,7 +677,7 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __fnSHELLSYNCDISPLAYCHANGED;
     PFN_DISPATCH __fnHkINLPCHARHOOKSTRUCT;
     PFN_DISPATCH __fnINTERCEPTEDWINDOWACTION;
-    KCALLBACKPROC_ULONG* __xxxTooltipCallback;
+    PKCALLBACKPROC_ULONG __xxxTooltipCallback;
     PFN_DISPATCH __xxxClientInitPSBInfo;
     PFN_DISPATCH __xxxClientDoScrollMenu;
     PFN_DISPATCH __xxxClientEndScroll;
@@ -405,211 +686,6 @@ typedef struct _KERNEL_CALLBACK_TABLE
     PFN_DISPATCH __xxxClientHitTestScrollBar;
     PFN_DISPATCH __xxxClientTrackInit;
 } KERNEL_CALLBACK_TABLE, *PKERNEL_CALLBACK_TABLE;
-
-//
-// gapfnScSendMessage: USER32 exported data and historical kernel-table notes.
-//
-// The declaration below imports the USER32 data array, not a function and not
-// win32kfull.sys kernel storage. The user32.dll exports
-// it by name at ordinal 2583, .rdata RVA 0xB4230. Addresses and ordinals are
-// build-specific; the older USER32 slot map below records RVA 0xAB440.
-//
-// The same symbol name also identifies a kernel-side Sfn* message-marshalling
-// table. That table is distinct from USER32's array and from the user-mode
-// callback dispatch table (PEB.KernelCallbackTable / user32!apfnDispatch).
-// A shared name or slot index does not establish an identical callback ABI.
-//
-// Historical kernel table layout:
-// win32kfull.sys (10.0), PDB 669FC53C-9730-AECB-4422-DB5F4BCE964E,
-// .rdata RVA 0x34AFE0: 73 slots [0..72], followed by a NULL terminator and
-// gapfnMessageCall. This layout has not been revalidated for every build.
-//
-// SFNSCSENDMESSAGE retains the historical kernel-side layout for
-// compatibility. Its first four arguments were described from SfnDWORD
-// (RVA 0xD88E0), SfnCOPYDATA (RVA 0xFD8B0), and SfnINLPCREATESTRUCT
-// (RVA 0x248930); the trailing argument contracts are unspecified. These notes do
-// not independently verify the signatures of USER32's exported array entries.
-//
-typedef LRESULT (NTAPI* SFNSCSENDMESSAGE)(
-    _In_ PVOID Window,              // RCX - tagWND* (kernel window object)
-    _In_ ULONG Message,             // EDX
-    _In_ WPARAM wParam,            // R8
-    _In_ LPARAM lParam,            // R9
-    _In_ ULONG_PTR ExtraInfo,      // stack - xParam // rev
-    _In_opt_ PVOID WindowProc,     // stack - xpfnProc // rev
-    _In_ ULONG SendMessageFlags    // stack - dwSCMSFlags (bit 0 == ANSI) // rev
-    );
-
-#define FNSCSENDMESSAGE_COUNT 73
-
-// Historical kernel slot map for the layout above; build-specific:
-//   [ 0] SfnDWORD
-//   [ 1] SfnNCDESTROY
-//   [ 2] SfnINLPCREATESTRUCT
-//   [ 3] SfnINSTRINGNULL
-//   [ 4] SfnOUTSTRING
-//   [ 5] SfnINSTRING
-//   [ 6] SfnINOUTLPPOINT5
-//   [ 7] SfnINLPDRAWITEMSTRUCT
-//   [ 8] SfnINOUTLPMEASUREITEMSTRUCT
-//   [ 9] SfnINLPDELETEITEMSTRUCT
-//   [10] SfnINWPARAMCHAR
-//   [11] SfnINLPHLPSTRUCT
-//   [12] SfnINLPCOMPAREITEMSTRUCT
-//   [13] SfnINOUTLPWINDOWPOS
-//   [14] SfnINLPWINDOWPOS
-//   [15] SfnCOPYGLOBALDATA
-//   [16] SfnCOPYDATA
-//   [17] SfnINLPHELPINFOSTRUCT
-//   [18] SfnGETWINDOWDATA
-//   [19] SfnINOUTSTYLECHANGE
-//   [20] SfnINOUTNCCALCSIZE
-//   [21] SfnDWORDOPTINLPMSG
-//   [22] SfnINOUTLPSIZE
-//   [23] SfnINOUTLPRECT
-//   [24] SfnOPTOUTLPDWORDOPTOUTLPDWORD
-//   [25] SfnOUTLPRECT
-//   [26] SfnINCNTOUTSTRING
-//   [27] SfnPOPTINLPUINT
-//   [28] SfnINOUTLPSCROLLINFO
-//   [29] SfnINCBOXSTRING
-//   [30] SfnOUTCBOXSTRING
-//   [31] SfnINLBOXSTRING
-//   [32] SfnOUTLBOXSTRING
-//   [33] SfnPOUTLPINT
-//   [34] SfnOUTDWORDINDWORD
-//   [35] SfnINOUTNEXTMENU
-//   [36] SfnINDEVICECHANGE
-//   [37] SfnINLPMDICREATESTRUCT
-//   [38] SfnINOUTDRAG
-//   [39] SfnINDESTROYCLIPBRD
-//   [40] SfnINPAINTCLIPBRD
-//   [41] SfnINSIZECLIPBRD
-//   [42] SfnINCNTOUTSTRINGNULL
-//   [43] SfnDWORD
-//   [44] SfnDWORD
-//   [45] SfnSENTDDEMSG
-//   [46] SfnGETDBCSTEXTLENGTHS
-//   [47] SfnOPTOUTLPDWORDOPTOUTLPDWORD
-//   [48] SfnDWORD
-//   [49] SfnINWPARAMDBCSCHAR
-//   [50] SfnOPTOUTLPDWORDOPTOUTLPDWORD
-//   [51] SfnIMECONTROL
-//   [52] SfnINOUTMENUGETOBJECT
-//   [53] SfnPOWERBROADCAST
-//   [54] SfnOUTLPCOMBOBOXINFO
-//   [55] SfnOUTLPSCROLLBARINFO
-//   [56] SfnINLPUAHDRAWMENU
-//   [57] SfnINLPUAHDRAWMENUITEM
-//   [58] SfnINLPUAHINITMENU
-//   [59] SfnINOUTLPUAHMEASUREMENUITEM
-//   [60] SfnINLPUAHNCPAINTMENUPOPUP
-//   [61] SfnOUTLPTITLEBARINFOEX
-//   [62] SfnTOUCH
-//   [63] SfnGESTURE
-//   [64] SfnINPGESTURENOTIFYSTRUCT
-//   [65] SfnDWORD
-//   [66] SfnDWORD
-//   [67] SfnTOUCHHITTESTING
-//   [68] SfnSHELLWINDOWMANAGEMENTCALLOUT
-//   [69] SfnSHELLWINDOWMANAGEMENTNOTIFY
-//   [70] SfnSHELLSYNCDISPLAYCHANGED
-//   [71] SfnINTERCEPTEDWINDOWACTION
-//   [72] SfnEMPTY
-//
-//
-// Historical USER32 slot map (original recorded .rdata RVA 0xAB440).
-// The historical table lists 73 entries [0..72], indexed against the
-// kernel map above, with NtUserMessageCall_0 as the common pass-through thunk.
-// Retained as reference data, subject to change; this map does not establish the current
-// user32.dll array at RVA 0xB4230, its size, or callback types.
-//
-// Historical USER32 slot -> client thunk:
-//   [ 0] NtUserMessageCall_0
-//   [ 1] NtUserMessageCall_0
-//   [ 2] NtUserMessageCall_0
-//   [ 3] NtUserMessageCall_0
-//   [ 4] NtUserMessageCall_0
-//   [ 5] NtUserMessageCall_0
-//   [ 6] NtUserMessageCall_0
-//   [ 7] NtUserMessageCall_0
-//   [ 8] NtUserMessageCall_0
-//   [ 9] NtUserMessageCall_0
-//   [10] NtUserMessageCall_0
-//   [11] NtUserMessageCall_0
-//   [12] NtUserMessageCall_0
-//   [13] NtUserMessageCall_0
-//   [14] NtUserMessageCall_0
-//   [15] fnCOPYGLOBALDATA
-//   [16] NtUserMessageCall_0
-//   [17] NtUserMessageCall_0
-//   [18] NtUserMessageCall_0
-//   [19] NtUserMessageCall_0
-//   [20] NtUserMessageCall_0
-//   [21] NtUserMessageCall_0
-//   [22] NtUserMessageCall_0
-//   [23] NtUserMessageCall_0
-//   [24] NtUserMessageCall_0
-//   [25] NtUserMessageCall_0
-//   [26] NtUserMessageCall_0
-//   [27] NtUserMessageCall_0
-//   [28] NtUserMessageCall_0
-//   [29] NtUserMessageCall_0
-//   [30] NtUserMessageCall_0
-//   [31] NtUserMessageCall_0
-//   [32] NtUserMessageCall_0
-//   [33] NtUserMessageCall_0
-//   [34] NtUserMessageCall_0
-//   [35] NtUserMessageCall_0
-//   [36] fnINDEVICECHANGE
-//   [37] NtUserMessageCall_0
-//   [38] NtUserMessageCall_0
-//   [39] NtUserMessageCall_0
-//   [40] fnINPAINTCLIPBRD
-//   [41] fnINPAINTCLIPBRD
-//   [42] NtUserMessageCall_0
-//   [43] NtUserMessageCall_0
-//   [44] NtUserMessageCall_0
-//   [45] NtUserMessageCall_0
-//   [46] NtUserMessageCall_0
-//   [47] fnEMGETSEL
-//   [48] fnEMSETSEL
-//   [49] fnINWPARAMDBCSCHAR
-//   [50] fnCBGETEDITSEL
-//   [51] fnIMECONTROL
-//   [52] NtUserMessageCall_0
-//   [53] fnPOWERBROADCAST
-//   [54] NtUserMessageCall_0
-//   [55] NtUserMessageCall_0
-//   [56] NtUserMessageCall_0
-//   [57] NtUserMessageCall_0
-//   [58] NtUserMessageCall_0
-//   [59] NtUserMessageCall_0
-//   [60] NtUserMessageCall_0
-//   [61] NtUserMessageCall_0
-//   [62] fnTOUCH
-//   [63] fnGESTURE
-//   [64] NtUserMessageCall_0
-//   [65] NtUserMessageCall_0
-//   [66] NtUserMessageCall_0
-//   [67] NtUserMessageCall_0
-//   [68] NtUserMessageCall_0
-//   [69] NtUserMessageCall_0
-//   [70] NtUserMessageCall_0
-//   [71] NtUserMessageCall_0
-//   [72] NtUserMessageCall_0
-//
-// USER32 imported DATA array. NTSYSAPI supplies DLL-import decoration in
-// consumer builds; it does not select a DLL or provide an import library.
-// Direct references compile to __imp_gapfnScSendMessage and require a matching
-// USER32 data import in the linked import library. The Windows SDK
-// x64 user32.lib has no matching symbol; linking was not validated.
-//
-// The existing SFNSCSENDMESSAGE type and FNSCSENDMESSAGE_COUNT (73) are retained
-// unchanged. Neither the historical kernel signature nor the old slot map
-// independently establishes the current USER32 callback contract. Verify the
-// target build and entry signature before invoking an array element.
-NTSYSAPI extern SFNSCSENDMESSAGE gapfnScSendMessage[FNSCSENDMESSAGE_COUNT];
 
 //
 // Window Stations (HWINSTA)
@@ -640,21 +716,15 @@ typedef WINSTATIONINFO WSINFO;
 typedef PWINSTATIONINFO PWSINFO;
 
 /**
- * The NtUserCreateWindowStation routine provides the operation described below.
+ * The NtUserCreateWindowStation routine loads a keyboard layout using 32-bit offsets to the layout and NLS data.
  *
- * win32kbase: offsets are 32-bit values, not pointers.
- * Argument 4 is preserved through R9D at 0x1401b4649; argument 5 is copied
- * through EAX at 0x14017c416. Other parameters retain their existing declarations.
- *
- * \param ObjectAttributes Object attributes for the requested object.
- * \param DesiredAccess Requested access rights.
- * \param KeyboardLayoutHandle The keyboard layout handle argument.
- * \param KeyboardLayoutOffset The keyboard layout offset argument.
- * \param NlsTableOffset The nls table offset argument.
- * \param KeyboardDescriptor The keyboard descriptor argument.
- * \param LanguageIdString The language id string argument.
- * \param KeyboardLocale The keyboard locale argument.
- * \returns The HWINSTA result described above.
+ * \param[in] ObjectAttributes Object attributes for the requested object.
+ * \param[in] DesiredAccess Requested access rights.
+ * \param[in] KeyboardLayoutHandle Handle identifying the object used by this operation.
+ * \param[in] KeyboardLayoutOffset Offset of the keyboard layout data.
+ * \param[in] NlsTableOffset Offset of the NLS table.
+ * \param[in] LanguageIdString Language identifier string.
+ * \param[in] KeyboardLocale Locale associated with the keyboard layout.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -793,11 +863,10 @@ NtUserBuildNameList(
 
 /**
  * The USER_PROPERTY_ENTRY structure has the following layout:
- * A property value/atom pair returned by NtUserBuildPropList.
- * The wire record has a 16-byte stride on native x64 and WoW64. Data is a
- * fixed-width handle value; WoW64 zero-extends its low 32 bits. Atom is at
- * offset 8. The 6 trailing padding bytes are not initialized by either path.
- * These type and field names describe the wire format.
+ * A property value/atom pair returned by NtUserBuildPropList. The wire record has a 16-byte
+ * stride on native x64 and WoW64. Data is a fixed-width handle value; WoW64 zero-extends its
+ * low 32 bits. The trailing padding is uninitialized. These type and field names describe the
+ * wire format.
  */
 typedef struct _USER_PROPERTY_ENTRY
 {
@@ -1085,9 +1154,8 @@ NtUserOpenThreadDesktop(
     _In_ ACCESS_MASK DesiredAccess
     );
 
-// Send to the window registered with NtUserRegisterCloakedNotification
-// when cloak state of the window has changed
-// wParam - if window cloak state changed contains cloaking value
+// Send to the window registered with NtUserRegisterCloakedNotification when cloak state of the
+// window has changed wParam - if window cloak state changed contains cloaking value
 //          which can be one/all of the below
 //          DWM_CLOAKED_APP(0x0000001).The window was cloaked by its owner application.
 //          DWM_CLOAKED_SHELL(0x0000002).The window was cloaked by the Shell.
@@ -1123,12 +1191,12 @@ NtUserRegisterCloakedNotification(
  * \param DesiredAccess Requested desktop access rights. DESKTOP_READOBJECTS and
  *     DESKTOP_WRITEOBJECTS are always added.
  * \returns A handle to the desktop on success, or NULL on failure.
- * \remarks Forwards to the NtUserOpenThreadDesktop system call.
- * Resolves the thread's desktop, with a console-desktop fallback when no GUI thread information is found.
- * Opens a new handle with DesiredAccess | 0x81 and OBJ_INHERIT when Inherit is nonzero.
- * The open enforces the desktop's security in user mode and rejects desktops outside the current session.
- * DF_ALLOWOTHERACCOUNTHOOK permits processes running under other accounts on the desktop to set hooks
- * in this process. Native failure statuses are translated to Win32 last-error codes.
+ * \remarks Forwards to the NtUserOpenThreadDesktop system call. Resolves the thread's desktop,
+ * with a console-desktop fallback when no GUI thread information is found. Opens a new handle
+ * with DesiredAccess | 0x81 and OBJ_INHERIT when Inherit is nonzero. The open enforces the
+ * desktop's security in user mode and rejects desktops outside the current session.
+ * DF_ALLOWOTHERACCOUNTHOOK permits processes running under other accounts on the desktop to set
+ * hooks in this process. Native failure statuses are translated to Win32 last-error codes.
  */
 _Success_(return != NULL)
 NTSYSAPI
@@ -1160,14 +1228,12 @@ CheckWindowThreadDesktop(
 
 // rev
 /**
- * The GetDesktopID routine has the following behavior:
- * DWM-only desktop identifier query. The native entry recognizes selectors 1, 2 and 4 and copies exactly 8
- * bytes on success. The payload remains opaque rather than assuming a GUID or owned HANDLE. Non-DWM callers
- * fail with ERROR_ACCESS_DENIED (5).
+ * The GetDesktopID routine is a DWM-only desktop identifier query. The native entry recognizes Infoclass 1, 2 and 4
+ * and copies exactly 8 bytes on success. The payload remains opaque rather than assuming a GUID
+ * or owned HANDLE. Non-DWM callers fail with ERROR_ACCESS_DENIED (5).
  *
- * \param DesktopIndex Index of the desktop.
- * \param DesktopId Receives the desktop identifier.
- * \returns The LOGICAL result described above.
+ * \param[in] DesktopIndex Index of the desktop.
+ * \param[out] DesktopId Receives the desktop identifier.
  */
 NTSYSAPI
 LOGICAL
@@ -1192,13 +1258,11 @@ GetInputDesktop(
 
 // rev
 /**
- * The IsInDesktopWindowBand routine tests a validated window band against desktop-associated band
- * IDs 1, 2 and 16. Returns 1 for those values and
- * 0 otherwise. Tests compare against GetWindowBand on an owned hidden window; other processes and shell bands
- * are not manipulated.
+ * The IsInDesktopWindowBand routine tests a validated window band against desktop-associated band IDs 1, 2 and 16. Returns
+ * 1 for those values and 0 otherwise. Tests compare against GetWindowBand on an owned hidden
+ * window; other processes and shell bands are not manipulated.
  *
- * \param WindowHandle Handle to the window.
- * \returns The BOOL result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 BOOL
@@ -1209,11 +1273,10 @@ IsInDesktopWindowBand(
 
 // rev
 /**
- * The IsThreadDesktopComposited routine reads the calling GUI thread desktop composition state. If
- * thread GUI initialization fails, the client returns 1; otherwise it reads a low-bit state value.
- * The predicate does not establish ownership of any
- * desktop object or imply that a composition operation was performed.
- * \returns The BOOL result described above.
+ * The IsThreadDesktopComposited routine reads the calling GUI thread desktop composition state. If thread GUI initialization
+ * fails, the client returns 1; otherwise it reads a low-bit state value. The predicate does not
+ * establish ownership of any desktop object or imply that a composition operation was
+ * performed.
  */
 NTSYSAPI
 BOOL
@@ -1289,7 +1352,6 @@ NtUserGetDesktopID(
  *
  * \param VisualTransform Pointer to a structure receiving desktop transform matrix parameters.
  * \returns NTSTATUS Successful or errant status.
- * \remarks win32u.dll ordinal 1004, syscall 0x1438.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1366,7 +1428,7 @@ NtDesktopCaptureBits(
  * \remarks Previously exposed via NtUserCallNoParam(SFI_DEFERREDDESKTOPROTATION).
  * \remarks This export can resolve to a fail-fast compatibility stub that calls
  * RaiseFailFastException(NULL, NULL, 0) instead of a system service. Export presence
- * does not establish support. Historical rotation behavior is not validated.
+ * does not establish support.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1537,12 +1599,8 @@ ResolveDesktopForWOW(
 
 // rev
 /**
- * The SetDeskWallpaper routine calls SystemParametersInfoA with action 0x14, UiParam 0 and flags 1.
- * This can persist desktop wallpaper
- * settings; it is not a passive desktop query.
- *
- * \param FileName The file name argument.
- * \returns The BOOL result described above.
+ * The SetDeskWallpaper routine calls SystemParametersInfoA with action 0x14, UiParam 0 and flags 1. This can persist
+ * desktop wallpaper settings; it is not a passive desktop query.
  */
 NTSYSAPI
 BOOL
@@ -2869,10 +2927,9 @@ NtUserChangeClipboardChain(
 
 // rev
 /**
- * The USER_SET_CLIPBOARD_INFORMATION structure has the following layout:
- * Captured options for native clipboard publication, not a scalar flags mask.
- * The record is 8 bytes on native x64 and WoW64. Field names describe the
- * observed USER32 producer and win32k consumer; they are not PDB field names.
+ * Options for publishing clipboard data.
+ *
+ * \remarks The record is 8 bytes on native x64 and WoW64.
  */
 typedef struct _USER_SET_CLIPBOARD_INFORMATION
 {
@@ -2887,8 +2944,9 @@ typedef struct _USER_SET_CLIPBOARD_INFORMATION
  * \param ClipboardData A handle to the data in the specified format.
  * \param Information Required pointer to the captured 8-byte options record, not a flags scalar.
  * \returns Nonzero Boolean on success, zero on failure; this syscall does not return the data handle.
- * \remarks USER32 supplies a converted-global-memory indicator and a sequence-update indicator, then returns
- * its original caller handle after Boolean success. GlobalHandle and UpdateSequence are descriptive names.
+ * \remarks USER32 supplies a converted-global-memory indicator and a sequence-update indicator,
+ * then returns its original caller handle after Boolean success. GlobalHandle and
+ * UpdateSequence are descriptive names.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2978,17 +3036,15 @@ NtUserCreateEmptyCursorObject(
 
 // rev
 /**
- * The GetCursorFrameInfo routine queries a cursor/icon frame when CursorHandle is non-NULL. When it
- * is NULL, the client instead calls its
- * resource-loading helper using ResourceName and does not fill Rate/NumSteps through the frame-query path.
- * The resource-loading and animated-frame lifetime contracts are unspecified here.
+ * The GetCursorFrameInfo routine queries a cursor/icon frame when CursorHandle is non-NULL. When it is NULL, the client
+ * instead calls its resource-loading helper using ResourceName and does not fill Rate/NumSteps
+ * through the frame-query path. The resource-loading and animated-frame lifetime contracts are
+ * unspecified here.
  *
- * \param CursorHandle The cursor handle argument.
- * \param ResourceName The resource name argument.
- * \param Step The step argument.
- * \param Rate Receives the rate.
- * \param NumSteps Receives the num steps.
- * \returns The HICON result described above.
+ * \param[in] CursorHandle Handle to the cursor.
+ * \param[in] Step Index of the animation step to query.
+ * \param[out] Rate Receives the rate.
+ * \param[out] NumSteps Receives the num steps.
  */
 NTSYSAPI
 HICON
@@ -3256,19 +3312,16 @@ NtUserInternalGetWindowIcon(
 
 // rev
 /**
- * The DrawCaptionTempA routine draws a caption from an optional ANSI string. The client converts
- * text into a counted Unicode descriptor
- * before calling NtUserDrawCaptionTemp and releases any temporary heap storage. This is not a direct raw-string
- * syscall. Conversion failure returns zero.
+ * The DrawCaptionTempA routine draws a caption from an optional ANSI string. The client converts text into a counted
+ * Unicode descriptor before calling NtUserDrawCaptionTemp and releases any temporary heap
+ * storage. This is not a direct raw-string syscall. Conversion failure returns zero.
  *
- * \param WindowHandle Handle to the window.
- * \param Hdc The hdc argument.
- * \param Rect The rect argument.
- * \param FontHandle The font handle argument.
- * \param IconHandle The icon handle argument.
- * \param Text The text argument.
- * \param Flags Operation-specific flags.
- * \returns The ULONG_PTR result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] Hdc Handle to the device context.
+ * \param[in] Rect Rectangle used by the operation.
+ * \param[in] FontHandle Handle to the font.
+ * \param[in] IconHandle Handle to the icon.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 ULONG_PTR
@@ -3285,19 +3338,16 @@ DrawCaptionTempA(
 
 // rev
 /**
- * The DrawCaptionTempW routine draws a caption through NtUserDrawCaptionTemp after constructing a
- * counted Unicode descriptor for the
- * optional wide text. The native target does not receive the public raw PWSTR directly. Text and graphics
- * behavior depends on the worker and device context.
+ * The DrawCaptionTempW routine draws a caption through NtUserDrawCaptionTemp after constructing a counted Unicode
+ * descriptor for the optional wide text. The native target does not receive the public raw
+ * PWSTR directly. Text and graphics behavior depends on the worker and device context.
  *
- * \param WindowHandle Handle to the window.
- * \param Hdc The hdc argument.
- * \param Rect The rect argument.
- * \param FontHandle The font handle argument.
- * \param IconHandle The icon handle argument.
- * \param Text The text argument.
- * \param Flags Operation-specific flags.
- * \returns The ULONG_PTR result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] Hdc Handle to the device context.
+ * \param[in] Rect Rectangle used by the operation.
+ * \param[in] FontHandle Handle to the font.
+ * \param[in] IconHandle Handle to the icon.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 ULONG_PTR
@@ -3329,17 +3379,14 @@ NtSetCursorInputSpace(
 
 // rev
 /**
- * The NtSetShellCursorState routine sets shell cursor orientation and clipping rectangles.
- * Orientation is a 32-bit scalar in 1..4, not ULONG64.
- * The second argument is a read-only RECT array, not a string; each element is 16 bytes. A zero count requires
- * NULL, and the allocation path rejects total byte length at or above 0x2710000. Native x64 capture
- * checks 4-byte alignment; WoW64 forwards three ULONG slots. Restricted shell/capability checks apply. Static-
- * only; no cursor state is changed.
+ * The NtSetShellCursorState routine sets shell cursor orientation and clipping rectangles. Orientation is a 32-bit scalar
+ * in 1..4, not ULONG64. The second argument is a read-only RECT array, not a string; each
+ * element is 16 bytes. A zero count requires NULL, and the allocation path rejects total byte
+ * length at or above 0x2710000. Native x64 capture checks 4-byte alignment; WoW64 forwards
+ * three ULONG slots. Restricted shell/capability checks apply. Static- only; no cursor state is
+ * changed.
  *
- * \param Orientation The orientation argument.
- * \param Rectangles The rectangles argument.
- * \param RectangleCount The rectangle count argument.
- * \returns The LOGICAL result described above.
+ * \param[in] RectangleCount Number of entries in Rectangles.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3904,9 +3951,8 @@ typedef FNUNREGISTERMESSAGEPUMPHOOK* PFNUNREGISTERMESSAGEPUMPHOOK;
 /**
  * The USERAPIHOOKINFO structure specifies the DLL and initialization export names for RegisterUserApiHook.
  *
- * Size must be sizeof(USERAPIHOOKINFO): 0x28 on x64 or 0x14 on x86.
- * All names, including export names, are Unicode strings.
- * The x86 wrapper ignores the second DLL/export pair.
+ * Size must be sizeof(USERAPIHOOKINFO): 0x28 on x64 or 0x14 on x86. All names, including export
+ * names, are Unicode strings. The x86 wrapper ignores the second DLL/export pair.
  */
 typedef struct _USERAPIHOOKINFO
 {
@@ -3921,7 +3967,7 @@ typedef struct _USERAPIHOOKINFO
 /**
  * The NtUserRegisterDManipHook routine registers DirectManipulation hooks within the window manager.
  * \returns LOGICAL Non-zero on success, zero otherwise.
- * \remarks Takes no arguments on the x64 and WoW64 paths (x86 ret 0). It changes current-thread DirectManipulation state.
+ * \remarks Takes no arguments on the x64 and WoW64 paths. It changes current-thread DirectManipulation state.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4021,10 +4067,8 @@ NtUserSetWindowsHookEx(
 // rev
 /**
  * The RegisterDManipHook routine registers the current-thread direct-manipulation hook through
- * NtUserRegisterDManipHook. The USER32 export is a
- * direct thunk; x86 consumes zero argument bytes, not a hook procedure and flags. The native entry returns a
+ * NtUserRegisterDManipHook. The USER32 export is a direct thunk. The native entry returns a
  * 32-bit logical result.
- * \returns The LOGICAL result described above.
  */
 NTSYSAPI
 LOGICAL
@@ -4448,14 +4492,13 @@ NtUserKillTimer(
 
 // rev
 /**
- * The ABI_Get_currentMonitorTopologyId routine has the following behavior:
- * Internal shared-server-state accessor exported by win32u x64 but absent from its x86 PE export table.
- * The body directly reads 4 bytes at ServerInfo + 7500; it does not validate the supplied
- * pointer or perform a syscall. The opaque SERVERINFO layout and lifetime remain unspecified. Do
- * not fabricate or dereference a shared object without its layout and lifetime contract.
+ * The ABI_Get_currentMonitorTopologyId routine is an internal shared-server-state accessor exported by win32u x64 but absent from its x86
+ * PE export table. The body directly reads 4 bytes at ServerInfo + 7500; it does not validate
+ * the supplied pointer or perform a syscall. The opaque SERVERINFO layout and lifetime remain
+ * unspecified. Do not fabricate or dereference a shared object without its layout and lifetime
+ * contract.
  *
- * \param ServerInfo Pointer to the server information.
- * \returns The ULONG result described above.
+ * \param[in] ServerInfo Pointer to the server information.
  */
 NTSYSAPI
 ULONG
@@ -4466,14 +4509,13 @@ ABI_Get_currentMonitorTopologyId(
 
 // rev
 /**
- * The ABI_Get_ForegroundWindow routine has the following behavior:
- * Internal shared-server-state accessor exported by win32u x64 but absent from its x86 PE export table.
- * The body directly reads 8 bytes at ServerInfo + 7648; it does not validate the supplied
- * pointer or perform a syscall. The opaque SERVERINFO layout and lifetime remain unspecified. Do
- * not fabricate or dereference a shared object without its layout and lifetime contract.
+ * The ABI_Get_ForegroundWindow routine is an internal shared-server-state accessor exported by win32u x64 but absent from its x86
+ * PE export table. The body directly reads 8 bytes at ServerInfo + 7648; it does not validate
+ * the supplied pointer or perform a syscall. The opaque SERVERINFO layout and lifetime remain
+ * unspecified. Do not fabricate or dereference a shared object without its layout and lifetime
+ * contract.
  *
- * \param ServerInfo Pointer to the server information.
- * \returns The HWND result described above.
+ * \param[in] ServerInfo Pointer to the server information.
  */
 NTSYSAPI
 HWND
@@ -4484,11 +4526,10 @@ ABI_Get_ForegroundWindow(
 
 // rev
 /**
- * The DwmGetRemoteSessionOcclusionEvent routine obtains the remote-session occlusion event for DWM
- * through a zero-argument native thunk (x86 ret 0). The
- * native entry requires the current process to be DWM and requests event access 0x1F0003; non-DWM calls
- * return NULL and set ERROR_ACCESS_DENIED (5). Successful output is an NT event handle, not an output- buffer write.
- * \returns The HANDLE result described above.
+ * The DwmGetRemoteSessionOcclusionEvent routine obtains the remote-session occlusion event for DWM through a zero-argument native
+ * thunk. The native entry requires the current process to be DWM and requests event access
+ * 0x1F0003; non-DWM calls return NULL and set ERROR_ACCESS_DENIED (5). Successful output is an
+ * NT event handle, not an output- buffer write.
  */
 NTSYSAPI
 HANDLE
@@ -4515,16 +4556,14 @@ DwmGetRemoteSessionOcclusionState(
 
 // rev
 /**
- * The GetDpiForMonitorInternal routine returns Boolean success for monitor-DPI retrieval, not a
- * pointer-sized value. DpiType 0, 1 or 2 is accepted
- * by the client; other values return FALSE and ERROR_BAD_ARGUMENTS (160) before the syscall, preserving
- * outputs. Native success fills two 4-byte DPI outputs.
+ * The GetDpiForMonitorInternal routine returns Boolean success for monitor-DPI retrieval, not a pointer-sized value. DpiType
+ * 0, 1 or 2 is accepted by the client; other values return FALSE and ERROR_BAD_ARGUMENTS (160)
+ * before the syscall, preserving outputs. Native success fills two 4-byte DPI outputs.
  *
- * \param MonitorHandle The monitor handle argument.
- * \param DpiType The dpi type argument.
- * \param DpiX Receives the dpi x.
- * \param DpiY Receives the dpi y.
- * \returns The BOOL result described above.
+ * \param[in] MonitorHandle Handle to the monitor.
+ * \param[in] DpiType Type of DPI information requested.
+ * \param[out] DpiX Receives the dpi x.
+ * \param[out] DpiY Receives the dpi y.
  */
 NTSYSAPI
 BOOL
@@ -4538,14 +4577,13 @@ GetDpiForMonitorInternal(
 
 // rev
 /**
- * The GetNumberOfPhysicalMonitors routine has the following behavior:
- * GDI32 directly forwards to NtGdiGetNumberOfPhysicalMonitors. It takes an input monitor handle and a
- * required count output (x86 ret 8), not VOID, and returns a 32-bit status. The kernel path acquires
- * display-state synchronization and asks the driver for a suggested array size.
+ * The GetNumberOfPhysicalMonitors routine in GDI32 directly forwards to NtGdiGetNumberOfPhysicalMonitors. It takes an input monitor
+ * handle and a required count output, not VOID, and returns a 32-bit status. The kernel path
+ * acquires display-state synchronization and asks the driver for a suggested array size.
  *
- * \param MonitorHandle The monitor handle argument.
- * \param NumberOfPhysicalMonitors Receives the number of physical monitors.
- * \returns Status code returned by the operation.
+ * \param[in] MonitorHandle Handle to the monitor.
+ * \param[out] NumberOfPhysicalMonitors Receives the number of physical monitors.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -4557,15 +4595,13 @@ GetNumberOfPhysicalMonitors(
 
 // rev
 /**
- * The GetPhysicalMonitorDescription routine retrieves a physical-monitor description.
- * DescriptionLength is a WCHAR count, not a byte count. The native
- * entry requires exactly 128 and, on success, copies 256 bytes; other lengths return STATUS_INVALID_PARAMETER
- * (0xC000000D) before querying the monitor. The GDI32 wrapper is a direct 3-argument thunk.
+ * The GetPhysicalMonitorDescription routine retrieves a physical-monitor description. DescriptionLength is a WCHAR count, not a
+ * byte count. The native entry requires exactly 128 and, on success, copies 256 bytes; other
+ * lengths return STATUS_INVALID_PARAMETER (0xC000000D) before querying the monitor. The GDI32
+ * wrapper is a direct 3-argument thunk.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param DescriptionLength The description length argument.
- * \param Description Receives the description.
- * \returns Status code returned by the operation.
+ * \param[out] Description Receives the description.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -4578,16 +4614,14 @@ GetPhysicalMonitorDescription(
 
 // rev
 /**
- * The GetPhysicalMonitors routine has the following behavior:
- * GDI32 directly forwards the four-argument NtGdiGetPhysicalMonitors service (x86 ret 16), not VOID. Returns
+ * The GetPhysicalMonitors routine in GDI32 directly forwards the four-argument NtGdiGetPhysicalMonitors service, not VOID. Returns
  * a 32-bit status. Output payloads, capacity units, and ownership follow a private driver contract. This
  * function can create physical-monitor objects.
  *
- * \param MonitorHandle The monitor handle argument.
- * \param ArraySize The array size argument.
- * \param PhysicalMonitorArray Receives the physical monitor array.
- * \param PhysicalMonitorHandles Receives the physical monitor handles.
- * \returns Status code returned by the operation.
+ * \param[in] MonitorHandle Handle to the monitor.
+ * \param[out] PhysicalMonitorArray Receives the physical monitor array.
+ * \param[out] PhysicalMonitorHandles Receives the physical monitor handles.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -4635,15 +4669,13 @@ NtGdiGetNumberOfPhysicalMonitors(
 
 // rev
 /**
- * The NtGdiGetPhysicalMonitorDescription routine retrieves a physical-monitor description.
- * DescriptionLength is a WCHAR count, not a byte count. The native
- * entry requires exactly 128 and, on success, copies 256 bytes; other lengths return STATUS_INVALID_PARAMETER
- * (0xC000000D) before querying the monitor. The GDI32 wrapper is a direct 3-argument thunk.
+ * The NtGdiGetPhysicalMonitorDescription routine retrieves a physical-monitor description. DescriptionLength is a WCHAR count, not a
+ * byte count. The native entry requires exactly 128 and, on success, copies 256 bytes; other
+ * lengths return STATUS_INVALID_PARAMETER (0xC000000D) before querying the monitor. The GDI32
+ * wrapper is a direct 3-argument thunk.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param DescriptionLength The description length argument.
- * \param Description Receives the description.
- * \returns Status code returned by the operation.
+ * \param[out] Description Receives the description.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -5519,7 +5551,7 @@ NtUserBuildHimcList(
 /**
  * The NtUserCheckImeShowStatusInThread routine checks the IME show status in the calling thread.
  *
- * \param Ime Pointer to a variable receiving the thread IME show status.
+ * \param Ime Handle to the IME window.
  * \returns TRUE on success, FALSE otherwise.
  * \remarks Previously exposed via NtUserCallHwndLock[Safe](SFI_CHECKIMESHOWSTATUSINTHREAD).
  */
@@ -5590,12 +5622,12 @@ NtUserGetImeHotKey(
 /**
  * The NtUserGetImeInfoEx routine retrieves extended information about an Input Method Editor (IME).
  *
- * \param ImeInfoEx Pointer to an IMEINFOEX structure specifying the search criteria and receiving
+ * \param[in,out] ImeInfoEx Pointer to an IMEINFOEX structure specifying the search criteria and receiving
  *     the output information.
  * \param SearchType Search type specifier (e.g. ImeSearchByHKL, ImeSearchByName).
  *
- * \param InfoType The info type argument.
- * \returns LOGICAL Non-zero on success, zero otherwise.
+ * \param[in] InfoType Information class that selects the operation or buffer layout.
+ * \return LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -5678,7 +5710,7 @@ NtUserAssociateInputContext(
 /**
  * The NtUserBroadcastImeShowStatusChange routine broadcasts an IME show-status change.
  *
- * \param Ime Pointer to a variable receiving the thread IME show status.
+ * \param Ime Handle to the IME window.
  * \param Show Visibility state or show command flag.
  * \returns TRUE on success, FALSE otherwise.
  * \remarks Previously exposed via NtUserCallHwndParamLock(SFI_BROADCASTIMESHOWSTATUSCHANGE).
@@ -5929,14 +5961,12 @@ typedef enum _THREAD_QUEUE_MERGE_FLAGS
 
 // rev
 /**
- * The IsThreadMessageQueueAttached routine checks whether the calling thread shares a queue with
- * ThreadId, or whether its own queue has multiple
- * participants when ThreadId is zero. The native path also clears current-thread state bit 0x200,
- * so it is
- * not a completely side-effect-free shared-memory getter.
+ * The IsThreadMessageQueueAttached routine checks whether the calling thread shares a queue with ThreadId, or whether its own
+ * queue has multiple participants when ThreadId is zero. The native path also clears
+ * current-thread state bit 0x200, so it is not a completely side-effect-free shared-memory
+ * getter.
  *
- * \param ThreadId Thread identifier.
- * \returns The LOGICAL result described above.
+ * \param[in] ThreadId Thread identifier.
  */
 NTSYSAPI
 LOGICAL
@@ -5999,20 +6029,16 @@ NtUserThreadMessageQueueAttached(
 
 // rev
 /**
- * The GdiGetSpoolMessage routine has the following behavior:
- * Compatibility spool-message entry with four ABI slots (x86 ret 16). The session dispatcher narrows
- * MessageLength and OutputLength to 32 bits; context/output-address slots remain pointer-width. Historical
- * payload types and buffer SAL are not established by this stub. The native target returns zero. WoW64
- * instead logs an unsupported thunk and raises STATUS_NOT_IMPLEMENTED (0xC0000002); the x86 entry returns
- * zero and sets error 1, while the x64 entry preserves last error. Zero must not be interpreted as
- * proof of a
- * supported spool operation. Only four-zero probes were run; no printing or spooler payload operation was performed.
+ * The GdiGetSpoolMessage routine is a compatibility entry for spool messages. The session dispatcher narrows MessageLength
+ * and OutputLength to 32 bits; context/output-address slots remain pointer-width. The native target returns
+ * zero. WoW64 instead logs an unsupported thunk and raises STATUS_NOT_IMPLEMENTED (0xC0000002);
+ * the x86 entry returns zero and sets error 1, while the x64 entry preserves last error. Zero
+ * must not be interpreted as proof of a supported spool operation. Only four-zero probes were
+ * run; no printing or spooler payload operation was performed.
  *
- * \param SpoolContext The spool context argument.
- * \param MessageLength The message length argument.
- * \param OutputBufferAddress The output buffer address argument.
- * \param OutputLength The output length argument.
- * \returns Status code returned by the operation.
+ * \param[in] SpoolContext Spooler context for the operation.
+ * \param[in] OutputBufferAddress Address of the buffer for the reply.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -6041,20 +6067,16 @@ GetSendMessageReceiver(
 
 // rev
 /**
- * The NtGdiGetSpoolMessage routine has the following behavior:
- * Compatibility spool-message entry with four ABI slots (x86 ret 16). The session dispatcher narrows
- * MessageLength and OutputLength to 32 bits; context/output-address slots remain pointer-width. Historical
- * payload types and buffer SAL are not established by this stub. The native target returns zero. WoW64
- * instead logs an unsupported thunk and raises STATUS_NOT_IMPLEMENTED (0xC0000002); the x86 entry returns
- * zero and sets error 1, while the x64 entry preserves last error. Zero must not be interpreted as
- * proof of a
- * supported spool operation. Only four-zero probes were run; no printing or spooler payload operation was performed.
+ * The NtGdiGetSpoolMessage routine is a compatibility entry for spool messages. The session dispatcher narrows MessageLength
+ * and OutputLength to 32 bits; context/output-address slots remain pointer-width. The native target returns
+ * zero. WoW64 instead logs an unsupported thunk and raises STATUS_NOT_IMPLEMENTED (0xC0000002);
+ * the x86 entry returns zero and sets error 1, while the x64 entry preserves last error. Zero
+ * must not be interpreted as proof of a supported spool operation. Only four-zero probes were
+ * run; no printing or spooler payload operation was performed.
  *
- * \param SpoolContext The spool context argument.
- * \param MessageLength The message length argument.
- * \param OutputBufferAddress The output buffer address argument.
- * \param OutputLength The output length argument.
- * \returns Status code returned by the operation.
+ * \param[in] SpoolContext Spooler context for the operation.
+ * \param[in] OutputBufferAddress Address of the buffer for the reply.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -6941,13 +6963,11 @@ SoftModalMessageBox(
 
 // rev
 /**
- * The TranslateMessageEx routine translates keyboard messages through NtUserTranslateMessage only
- * for message IDs 256, 257, 260 and 261.
- * Other ordinary messages return zero; message bits masked by 0xFFFE0000 additionally set ERROR_INVALID_PARAMETER (87).
+ * The TranslateMessageEx routine translates keyboard messages through NtUserTranslateMessage only for message IDs 256,
+ * 257, 260 and 261. Other ordinary messages return zero; message bits masked by 0xFFFE0000
+ * additionally set ERROR_INVALID_PARAMETER (87).
  *
- * \param Message The message argument.
- * \param Flags Operation-specific flags.
- * \returns The LONG result described above.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 LONG
@@ -7153,10 +7173,9 @@ NtUserHungWindowFromGhostWindow(
 //
 
 /**
- * The CONSOLECONTROL enumeration is the class selector for NtUserConsoleControl(Command, ConsoleInformation, ConsoleInformationLength).
- * The outer syscall guard enforces "cmp class,6 / ja" (classes 0..6 only) plus "cbInfo <= 0x18";
- * the dispatcher is a sub/jz
- * ladder over classes 0..6, and any class > 6 returns STATUS_INVALID_INFO_CLASS.
+ * The CONSOLECONTROL enumeration is the class selector for NtUserConsoleControl(Command,
+ * ConsoleInformation, ConsoleInformationLength). Commands 0 through 6 are accepted, with an
+ * information buffer of at most 24 bytes. A command above 6 returns STATUS_INVALID_INFO_CLASS.
  */
 typedef enum _CONSOLECONTROL
 {
@@ -7306,13 +7325,12 @@ NtUserConsoleControl(
  */
 typedef enum _WINDOWINFOCLASS
 {
-    // NtUserQueryWindow resolves pwnd with ValidateHwnd(WindowHandle).
-    // pti = *(pwnd+0x10); pq = *(pti+0x1D8). Unhandled classes -> return 0.
+    // Unhandled classes return zero.
     WindowProcess = 0,                                      // q: ULONG (owner process id)
     WindowRealProcess = 1,                                  // q: ULONG (real owner pid; may differ from WindowProcess for server-side owned windows)
     WindowThread = 2,                                       // q: ULONG (owner thread id)
-    WindowActiveWindow = 3,                                 // q: HWND (pq->spwndActive)
-    WindowFocusWindow = 4,                                  // q: HWND (pq->spwndFocus)
+    WindowActiveWindow = 3,                                 // HWND (active window)
+    WindowFocusWindow = 4,                                  // HWND (window with keyboard focus)
     WindowIsHung = 5,                                       // q: BOOLEAN (backs IsHungAppWindow)
     WindowClientBase = 6,                                   // q: unsupported selector (returns 0)
     WindowIsForegroundThread = 7,                           // q: BOOLEAN (thread queue == foreground queue)
@@ -7334,31 +7352,31 @@ typedef enum _WINDOWINFOCLASS
  * Packed window-word state values (byte offset in the high byte, bit mask in the low byte) used
  * with NtUserSetWindowState and NtUserClearWindowState.
  */
-#define WFWIN40COMPAT           0x0502 // [+0x05 state2, bit 0x02] internal: Win4.0 (Win95) compatibility behavior
-#define WFNOANIMATE             0x0710 // [+0x07 state2, bit 0x10] internal: suppress open/close animation
-#define WEFWINDOWEDGE           0x0901 // [+0x09 exStyle, bit 0x01] WS_EX_WINDOWEDGE (0x00000100) - raised outer edge
-#define WEFCLIENTEDGE           0x0902 // [+0x09 exStyle, bit 0x02] WS_EX_CLIENTEDGE (0x00000200) - sunken client edge
-#define WEFSTATICEDGE           0x0A02 // [+0x0A exStyle, bit 0x02] WS_EX_STATICEDGE (0x00020000) - 3D border for non-interactive items
-#define BFRIGHTBUTTON           0x0C20 // [+0x0C style, bit 0x20] BS_LEFTTEXT/BS_RIGHTBUTTON (0x0020) - check/radio glyph on right
-#define BFRIGHT                 0x0D02 // [+0x0D style, bit 0x02] BS_RIGHT (0x0200) - right-align button text
-#define BFBOTTOM                0x0D08 // [+0x0D style, bit 0x08] BS_BOTTOM (0x0800) - bottom-align button text
-#define DFLOCALEDIT             0x0C20 // [+0x0C style, bit 0x20] DS_LOCALEDIT (0x0020) - dialog edits use app-local memory
-#define CBFOWNERDRAWVAR         0x0C20 // [+0x0C style, bit 0x20] CBS_OWNERDRAWVARIABLE (0x0020) - owner-draw, variable item height
-#define CBFHASSTRINGS           0x0D02 // [+0x0D style, bit 0x02] CBS_HASSTRINGS (0x0200) - owner-draw combobox keeps item strings
-#define CBFDISABLENOSCROLL      0x0D08 // [+0x0D style, bit 0x08] CBS_DISABLENOSCROLL (0x0800) - show disabled vertical scrollbar
-#define EFPASSWORD              0x0C20 // [+0x0C style, bit 0x20] ES_PASSWORD (0x0020) - mask typed characters
-#define EFCOMBOBOX              0x0D02 // [+0x0D style, bit 0x02] internal (0x0200): edit is the combobox child edit
-#define EFREADONLY              0x0D08 // [+0x0D style, bit 0x08] ES_READONLY (0x0800) - text cannot be edited
-#define SFWIDELINESPACING       0x0C20 // [+0x0C style, bit 0x20] SS_* (0x0020) - static wide line-spacing variant
-#define SFCENTERIMAGE           0x0D02 // [+0x0D style, bit 0x02] SS_CENTERIMAGE (0x0200) - center bitmap/icon in static
-#define SFREALSIZEIMAGE         0x0D08 // [+0x0D style, bit 0x08] SS_REALSIZEIMAGE (0x0800) - do not stretch image to control
-#define WFMAXBOX                0x0E01 // [+0x0E style, bit 0x01] WS_MAXIMIZEBOX (0x00010000) - has Maximize button
-#define WFTABSTOP               0x0E01 // [+0x0E style, bit 0x01] WS_TABSTOP (0x00010000) - alias of WS_MAXIMIZEBOX; tab-navigable control
-#define WFSYSMENU               0x0E08 // [+0x0E style, bit 0x08] WS_SYSMENU (0x00080000) - has window (system) menu
-#define WFHSCROLL               0x0E10 // [+0x0E style, bit 0x10] WS_HSCROLL (0x00100000) - has horizontal scrollbar
-#define WFVSCROLL               0x0E20 // [+0x0E style, bit 0x20] WS_VSCROLL (0x00200000) - has vertical scrollbar
-#define WFBORDER                0x0E80 // [+0x0E style, bit 0x80] WS_BORDER (0x00800000) - has thin-line border
-#define WFCLIPCHILDREN          0x0F02 // [+0x0F style, bit 0x02] WS_CLIPCHILDREN (0x02000000) - exclude child areas when drawing parent
+#define WFWIN40COMPAT           0x0502 // internal: Win4.0 (Win95) compatibility behavior
+#define WFNOANIMATE             0x0710 // internal: suppress open/close animation
+#define WEFWINDOWEDGE           0x0901 // WS_EX_WINDOWEDGE (0x00000100) - raised outer edge
+#define WEFCLIENTEDGE           0x0902 // WS_EX_CLIENTEDGE (0x00000200) - sunken client edge
+#define WEFSTATICEDGE           0x0A02 // WS_EX_STATICEDGE (0x00020000) - 3D border for non-interactive items
+#define BFRIGHTBUTTON           0x0C20 // BS_LEFTTEXT/BS_RIGHTBUTTON (0x0020) - check/radio glyph on right
+#define BFRIGHT                 0x0D02 // BS_RIGHT (0x0200) - right-align button text
+#define BFBOTTOM                0x0D08 // BS_BOTTOM (0x0800) - bottom-align button text
+#define DFLOCALEDIT             0x0C20 // DS_LOCALEDIT (0x0020) - dialog edits use app-local memory
+#define CBFOWNERDRAWVAR         0x0C20 // CBS_OWNERDRAWVARIABLE (0x0020) - owner-draw, variable item height
+#define CBFHASSTRINGS           0x0D02 // CBS_HASSTRINGS (0x0200) - owner-draw combobox keeps item strings
+#define CBFDISABLENOSCROLL      0x0D08 // CBS_DISABLENOSCROLL (0x0800) - show disabled vertical scrollbar
+#define EFPASSWORD              0x0C20 // ES_PASSWORD (0x0020) - mask typed characters
+#define EFCOMBOBOX              0x0D02 // internal (0x0200): edit is the combobox child edit
+#define EFREADONLY              0x0D08 // ES_READONLY (0x0800) - text cannot be edited
+#define SFWIDELINESPACING       0x0C20 // SS_* (0x0020) - static wide line-spacing variant
+#define SFCENTERIMAGE           0x0D02 // SS_CENTERIMAGE (0x0200) - center bitmap/icon in static
+#define SFREALSIZEIMAGE         0x0D08 // SS_REALSIZEIMAGE (0x0800) - do not stretch image to control
+#define WFMAXBOX                0x0E01 // WS_MAXIMIZEBOX (0x00010000) - has Maximize button
+#define WFTABSTOP               0x0E01 // WS_TABSTOP (0x00010000) - alias of WS_MAXIMIZEBOX; tab-navigable control
+#define WFSYSMENU               0x0E08 // WS_SYSMENU (0x00080000) - has window (system) menu
+#define WFHSCROLL               0x0E10 // WS_HSCROLL (0x00100000) - has horizontal scrollbar
+#define WFVSCROLL               0x0E20 // WS_VSCROLL (0x00200000) - has vertical scrollbar
+#define WFBORDER                0x0E80 // WS_BORDER (0x00800000) - has thin-line border
+#define WFCLIPCHILDREN          0x0F02 // WS_CLIPCHILDREN (0x02000000) - exclude child areas when drawing parent
 
 /**
  * The SV_UNSET constant has the following definition:
@@ -7390,8 +7408,9 @@ typedef enum _WINDOWINFOCLASS
 
 // rev
 /**
- * The ZBID enumeration specifies z-order band identifiers used by win32kbase.sys and user32.dll to place top-level
- * windows into fixed z-order bands. GetWindowBand, SetWindowBand and CreateWindowInBand(Ex) take a ZBID.
+ * The ZBID enumeration specifies z-order band identifiers used by win32kbase.sys and user32.dll
+ * to place top-level windows into fixed z-order bands. GetWindowBand, SetWindowBand and
+ * CreateWindowInBand(Ex) take a ZBID.
  *
  * The bottom-to-top band order is fixed by an internal 18-entry ordinal table in win32kfull.sys and is
  * NOT the numeric order of the enumerators (ZBID_DESKTOP is lowest, ZBID_UIACCESS is highest):
@@ -7400,9 +7419,9 @@ typedef enum _WINDOWINFOCLASS
  *   <
  *   IMMERSIVE_MOGO < IMMERSIVE_SEARCH < IMMERSIVE_NOTIFICATION < IMMERSIVE_EDGY < SYSTEM_TOOLS <
  *   LOCK < ABOVELOCK_UX < IMMERSIVE_IHM < GENUINE_WINDOWS < UIACCESS.
- * \remarks The enumerator values and band ordering match the
- * win32kfull.sys band table (IsValidBand / GetBandOrdinal); the enumerator names follow the established
- * public convention. ZBID_DEFAULT is the default band and is not part of the ordinal table.
+ * \remarks The enumerator values and band ordering match the win32kfull.sys band table
+ * (IsValidBand / GetBandOrdinal); the enumerator names follow the established public
+ * convention. ZBID_DEFAULT is the default band and is not part of the ordinal table.
  */
 typedef enum _ZBID
 {
@@ -7429,18 +7448,16 @@ typedef enum _ZBID
 
 // rev
 /**
- * The CreateDialogIndirectParamAorW routine creates a modeless dialog from a validated template.
- * Flags is a 32-bit bitmask: the client forwards (value &
+ * The CreateDialogIndirectParamAorW routine creates a modeless dialog from a validated template. Flags is a 32-bit bitmask: the
+ * client forwards (value &
  * 2) | 1 to its internal dialog creation helper, not a simple true/false Unicode selection. The native slot
  * width is unchanged; meanings beyond the supported mask are unspecified. No dialog or callback is created.
  *
- * \param Instance The instance argument.
- * \param Template The template argument.
- * \param OwnerWindow The owner window argument.
- * \param DialogProc The dialog proc argument.
- * \param InitParam The init param argument.
- * \param Flags Operation-specific flags.
- * \returns The HWND result described above.
+ * \param[in] Instance Module instance handle.
+ * \param[in] OwnerWindow Handle to the owner window.
+ * \param[in] DialogProc Dialog procedure callback.
+ * \param[in] InitParam Value supplied to the dialog procedure during initialization.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 HWND
@@ -7975,15 +7992,14 @@ DwmValidateWindow(
 
 // rev
 /**
- * The GetInternalWindowPos routine gets internal window placement through NtUserGetWindowPlacement.
- * Returns the 32-bit show-command on
- * success, not a pointer-sized value. Optional RECT and POINT outputs are cleared before querying, then
- * populated from the placement record on success. A zero return can also be a show command; do not assume nonzero-only success.
+ * The GetInternalWindowPos routine gets internal window placement through NtUserGetWindowPlacement. Returns the 32-bit
+ * show-command on success, not a pointer-sized value. Optional RECT and POINT outputs are
+ * cleared before querying, then populated from the placement record on success. A zero return
+ * can also be a show command; do not assume nonzero-only success.
  *
- * \param WindowHandle Handle to the window.
- * \param NormalPosition Receives the normal position.
- * \param MinPosition Receives the min position.
- * \returns The ULONG result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[out] NormalPosition Receives the normal position.
+ * \param[out] MinPosition Receives the min position.
  */
 NTSYSAPI
 ULONG
@@ -8007,13 +8023,11 @@ GetProgmanWindow(
     );
 
 /**
- * The GetRealWindowOwner routine has the following behavior:
- * Nonexported USER32 helper located by its internal symbol, not a GetProcAddress-callable API. Its
- * result follows window-owner/process-ID logic, not ownership of an opened process HANDLE.
- * Historical declaration; its signature and caller requirements are not established.
+ * The GetRealWindowOwner routine is a nonexported USER32 helper located by its internal symbol, not a
+ * GetProcAddress-callable API. Its result follows window-owner/process-ID logic, not ownership
+ * of an opened process HANDLE.
  *
- * \param WindowHandle Handle to the window.
- * \returns The HANDLE result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -8064,14 +8078,13 @@ GetTopLevelWindow(
 
 // rev
 /**
- * The GetWindowBand routine queries a window band using validated client-side USER window state.
- * BandId is a required 4-byte output. NULL
- * output returns FALSE/error 87; invalid HWND returns FALSE/error 1400 and leaves the output unchanged. Tests
- * are restricted to owned hidden windows; no global window enumeration occurs.
+ * The GetWindowBand routine queries a window band using validated client-side USER window state. BandId is a
+ * required 4-byte output. NULL output returns FALSE/error 87; invalid HWND returns FALSE/error
+ * 1400 and leaves the output unchanged. Tests are restricted to owned hidden windows; no global
+ * window enumeration occurs.
  *
- * \param WindowHandle Handle to the window.
- * \param BandId Receives the band id.
- * \returns The BOOL result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[out] BandId Receives the band id.
  */
 NTSYSAPI
 BOOL
@@ -8099,15 +8112,14 @@ GetWindowMinimizeRect(
     );
 
 /**
- * The GetWindowProcessHandle routine has the following behavior:
- * Client helper, not a direct syscall: resolves the owning process ID, calls OpenProcess with DesiredAccess
- * and inheritance FALSE, and falls back to NtUserGetWindowProcessHandle if needed. The returned process
- * handle is caller-owned and must be closed. Tests use only an owned window and
- * PROCESS_QUERY_LIMITED_INFORMATION (0x1000); cross-process access is subject to the target process security policy.
+ * The GetWindowProcessHandle routine is a client helper, not a direct syscall: resolves the owning process ID, calls OpenProcess
+ * with DesiredAccess and inheritance FALSE, and falls back to NtUserGetWindowProcessHandle if
+ * needed. The returned process handle is caller-owned and must be closed. Tests use only an
+ * owned window and PROCESS_QUERY_LIMITED_INFORMATION (0x1000); cross-process access is subject
+ * to the target process security policy.
  *
- * \param WindowHandle Handle to the window.
- * \param DesiredAccess Requested access rights.
- * \returns The HANDLE result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] DesiredAccess Requested access rights.
  */
 _Kernel_entry_
 NTSYSAPI
@@ -8139,12 +8151,11 @@ GetWindowRgnEx(
 
 // rev
 /**
- * The IsServerSideWindow routine queries a validated window state bit. The client returns mask 0x4
- * when set, not necessarily the normalized
- * value TRUE (1), and zero when clear or validation fails. Treat nonzero as true.
+ * The IsServerSideWindow routine queries a validated window state bit. The client returns mask 0x4 when set, not
+ * necessarily the normalized value TRUE (1), and zero when clear or validation fails. Treat
+ * nonzero as true.
  *
- * \param WindowHandle Handle to the window.
- * \returns The BOOL result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 BOOL
@@ -8170,13 +8181,11 @@ IsTopLevelWindow(
 
 // rev
 /**
- * The IsWindowInDestroy routine queries destruction state on a validated USER window object. The
- * client returns mask 0x80 when set,
- * not necessarily 1. A successfully completed DestroyWindow followed by validation is not the same as observing
- * the in-progress destruction bit.
+ * The IsWindowInDestroy routine queries destruction state on a validated USER window object. The client returns mask
+ * 0x80 when set, not necessarily 1. A successfully completed DestroyWindow followed by
+ * validation is not the same as observing the in-progress destruction bit.
  *
- * \param WindowHandle Handle to the window.
- * \returns The BOOL result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 BOOL
@@ -8187,13 +8196,11 @@ IsWindowInDestroy(
 
 // rev
 /**
- * The IsWindowRedirectedForPrint routine queries a validated client window printing-redirection
- * bit. The x64 client computes a 32-bit negated low
- * bit (0 or 0xFFFFFFFF); the historical pointer-sized declaration is retained pending broader caller
- * evidence. Treat nonzero as a predicate, not as an object pointer.
+ * The IsWindowRedirectedForPrint routine queries a validated client window printing-redirection bit. The x64 client computes a
+ * 32-bit negated low bit (0 or 0xFFFFFFFF). Treat nonzero as a predicate, not as an object
+ * pointer.
  *
- * \param WindowHandle Handle to the window.
- * \returns The ULONG_PTR result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 ULONG_PTR
@@ -9007,7 +9014,7 @@ NtUserQueryWindow(
  * \param WindowHandle A handle to a scroll bar control or a window with a standard scroll bar.
  * \param ScrollBar Specifies the scroll bar type (SB_CTL, SB_HORZ, or SB_VERT).
  * \param ScrollBarData A pointer to the internal scroll bar data buffer.
- * \param ScrollInfo A pointer to a SCROLLINFO structure receiving the parameters.
+ * \param ScrollInfo Address of the SCROLLINFO structure that receives the scroll parameters, passed as a ULONG_PTR.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -9105,13 +9112,12 @@ QueryBSDRWindow(
 
 // rev
 /**
- * The TestWindowProcess routine has the following behavior:
- * Nonexported USER32 helper. It reads internal window-object state, not an ordinary public HWND-only
- * contract. Symbol availability does not establish the existing declaration and must not be used to call an
- * undocumented address. Static entry triage only; no internal/shared-memory objects are fabricated.
+ * The TestWindowProcess routine is a nonexported USER32 helper. It reads internal window-object state, not an ordinary
+ * public HWND-only contract. Symbol availability does not establish the existing declaration
+ * and must not be used to call an undocumented address. Static entry triage only; no
+ * internal/shared-memory objects are fabricated.
  *
- * \param WindowHandle Handle to the window.
- * \returns The BOOLEAN result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 BOOLEAN
@@ -9122,14 +9128,11 @@ TestWindowProcess(
 
 // rev
 /**
- * The ValidateHwnd routine has the following behavior:
- * Located as a mangled internal USER32 function, not a named public export. It resolves an HWND to internal
- * USER window state. A returned pointer is borrowed internal state, not a new allocation;
- * lifetime/race
- * behavior is not fully specified.
+ * The ValidateHwnd routine is located as a mangled internal USER32 function, not a named public export. It resolves
+ * an HWND to internal USER window state. A returned pointer is borrowed internal state, not a
+ * new allocation; lifetime/race behavior is not fully specified.
  *
- * \param WindowHandle Handle to the window.
- * \returns The PVOID result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 PVOID
@@ -9187,22 +9190,19 @@ ChildWindowFromPoint(
 
 // rev
 /**
- * The DeferWindowPosAndBand routine adds window geometry and a band to a deferred positioning
- * batch. USER32 accepts 9 arguments (x86 ret 36),
- * forwards them to the 10-argument native service and supplies final argument 1 itself. X/Y/Width/Height
- * precede positioning Flags; the previous declaration incorrectly shifted these arguments. The returned HDWP
- * may change and must replace the input batch handle.
+ * The DeferWindowPosAndBand routine adds window geometry and a band to a deferred positioning batch. USER32 accepts 9
+ * arguments, forwards them to the 10-argument native service and supplies final argument 1
+ * itself. X/Y/Width/Height precede positioning Flags; the previous declaration incorrectly
+ * shifted these arguments. The returned HDWP may change and must replace the input batch
+ * handle.
  *
- * \param WindowPosInfo The window pos info argument.
- * \param WindowHandle Handle to the window.
- * \param InsertAfterWindowHandle The insert after window handle argument.
- * \param X The x argument.
- * \param Y The y argument.
- * \param Width The width argument.
- * \param Height The height argument.
- * \param Flags Operation-specific flags.
- * \param Band The band argument.
- * \returns The HDWP result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] InsertAfterWindowHandle Handle identifying the window to precede this one in the Z order.
+ * \param[in] X Horizontal coordinate.
+ * \param[in] Y Vertical coordinate.
+ * \param[in] Width Horizontal extent.
+ * \param[in] Height Vertical extent.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 HDWP
@@ -9221,19 +9221,14 @@ DeferWindowPosAndBand(
 
 // rev
 /**
- * The DelegateInput routine forwards six ABI arguments to NtUserDelegateInput (x86 ret 24), not
- * three. The native entry resolves
- * ThreadId (zero selects the current thread), validates a receiving HWND, and uses two pointer-sized context
- * values plus nonzero constrained flags. The sixth ULONG is forwarded by WoW64 but not consumed in the native
- * body; its semantics remain unverified.
+ * The DelegateInput routine delegates input through NtUserDelegateInput. The native entry resolves ThreadId (zero
+ * selects the current thread), validates a receiving HWND, and uses two pointer-sized context
+ * values plus nonzero constrained flags. The sixth ULONG is forwarded by WoW64 but not consumed
+ * in the native body; its semantics remain unverified.
  *
- * \param ThreadId Thread identifier.
- * \param Context1 The context1 argument.
- * \param Context2 The context2 argument.
- * \param WindowHandle Handle to the window.
- * \param Flags Operation-specific flags.
- * \param AdditionalParameter The additional parameter argument.
- * \returns The LOGICAL result described above.
+ * \param[in] ThreadId Thread identifier.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 LOGICAL
@@ -9249,17 +9244,15 @@ DelegateInput(
 
 // rev
 /**
- * The DialogBoxIndirectParamAorW routine runs a modal dialog from a validated template. Flags is a
- * 32-bit bitmask, forwarding (value & 2) | 1 to the
- * internal dialog-box helper. This is not a simple Boolean Unicode selector; no modal loop or callback is executed.
+ * The DialogBoxIndirectParamAorW routine runs a modal dialog from a validated template. Flags is a 32-bit bitmask, forwarding
+ * (value & 2) | 1 to the internal dialog-box helper. This is not a simple Boolean Unicode
+ * selector; no modal loop or callback is executed.
  *
- * \param Instance The instance argument.
- * \param Template The template argument.
- * \param OwnerWindow The owner window argument.
- * \param DialogProc The dialog proc argument.
- * \param InitParam The init param argument.
- * \param Flags Operation-specific flags.
- * \returns The INT_PTR result described above.
+ * \param[in] Instance Module instance handle.
+ * \param[in] OwnerWindow Handle to the owner window.
+ * \param[in] DialogProc Dialog procedure callback.
+ * \param[in] InitParam Value supplied to the dialog procedure during initialization.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 INT_PTR
@@ -9290,18 +9283,12 @@ DwmWindowNotificationsEnabled(
 
 // rev
 /**
- * The EditWndProc routine has the following behavior:
- * Internal edit-control procedure. WindowObject is a fixed 64-bit pointer to USER window-object  state, not an
- * HWND. The x86 body uses its low ULONG as the object address and forwards both DWORDs to helpers whose symbols
- * encode a 64-bit pointer; message/wParam/lParam follow that 8-byte value. Thus x86 consumes 20 bytes for four
- * logical arguments. MSVC PVOID64 sizeof and decorated-call tests verify this footprint. The internal object
- * layout/lifetime is unspecified; do not call this as a normal WNDPROC or dereference arbitrary shared objects.
+ * The EditWndProc routine is an internal edit-control procedure. WindowObject is a fixed 64-bit pointer to USER
+ * window-object  state, not an HWND. The internal object layout/lifetime is unspecified; do not
+ * call this as a normal WNDPROC or dereference arbitrary shared objects.
  *
- * \param WindowObject The window object argument.
- * \param Message The message argument.
- * \param wParam The w param argument.
- * \param lParam The l param argument.
- * \returns The LRESULT result described above.
+ * \param[in] wParam WPARAM value associated with the message.
+ * \param[in] lParam LPARAM value associated with the message.
  */
 NTSYSAPI
 LRESULT
@@ -9337,10 +9324,11 @@ EnableSynchronizedLayout(
  * \param Mask Mask selecting behavior bits to update. Only bits 0x01, 0x02, and 0x04 participate.
  * \param Values New values for the selected bits. Higher bits are ignored.
  * \returns TRUE on success, FALSE otherwise.
- * \remarks Forwards to the NtUserEnableWindowShellWindowManagementBehavior system call.
- * Updates the window flags as (OldFlags & ~(Mask & 7)) | (Values & Mask & 7).
- * The caller must be the registered shell-management thread or have IAM access.
- * Failure sets ERROR_INVALID_WINDOW_HANDLE for an invalid window or ERROR_ACCESS_DENIED for insufficient access.
+ * \remarks Forwards to the NtUserEnableWindowShellWindowManagementBehavior system call. Updates
+ * the window flags as (OldFlags & ~(Mask & 7)) | (Values & Mask & 7). The caller must be the
+ * registered shell-management thread or have IAM access. Failure sets
+ * ERROR_INVALID_WINDOW_HANDLE for an invalid window or ERROR_ACCESS_DENIED for insufficient
+ * access.
  */
 _Success_(return != 0)
 NTSYSAPI
@@ -9385,15 +9373,12 @@ ImpersonateDdeClientWindow(
 
 // rev
 /**
- * The MirrorRgn routine has the following behavior:
- * GDI32 forwards to GDI32FULL, which obtains the supplied window rectangle and passes its width
- * with the region
- * to a mirroring worker. Full geometry/return and invalid-window behavior remain unverified. No region is
- * mirrored during runtime tests.
+ * The MirrorRgn routine in GDI32 forwards to GDI32FULL, which obtains the supplied window rectangle and passes
+ * its width with the region to a mirroring worker. Full geometry/return and invalid-window
+ * behavior remain unverified. No region is mirrored during runtime tests.
  *
- * \param WindowHandle Handle to the window.
- * \param RegionHandle The region handle argument.
- * \returns The LONG_PTR result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] RegionHandle Handle to the region.
  */
 NTSYSAPI
 LONG_PTR
@@ -9422,10 +9407,9 @@ NotifyOverlayWindow(
 
 // rev
 /**
- * The NtCompositorNotifyExitWindows routine notifies the compositor through a zero-argument service
- * ABI; x86 consumes no argument bytes. The return
- * value and final compositor effects are private.
- * \returns Status code returned by the operation.
+ * The NtCompositorNotifyExitWindows routine notifies the compositor through a zero-argument
+ * service ABI. The return value and final compositor effects are private.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -9480,8 +9464,6 @@ NtUserAllowSetForegroundWindow(
  * \param SetFlags Style bits to set.
  * \param ClearFlags Style bits to clear.
  * \returns TRUE on success, FALSE otherwise.
- * \remarks The win32k.sys entry uses syscall 0x10C0 (implementation at 0x14001209C);
- * the routine consumes exactly 3 arguments - RCX (HWND), EDX and R8D (32-bit); R9 is not an input.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -9717,8 +9699,7 @@ NtUserDeferWindowPosAndBand(
  * \param Flags Additional delegation control flags.
  * \param AdditionalParameter Sixth 32-bit argument forwarded by WoW64; semantics not established.
  * \returns LOGICAL Non-zero on success, zero otherwise.
- * \remarks The x86 export consumes 24 argument bytes and WoW64 forwards six arguments. The native
- * implementation uses the first five; the sixth argument semantics remain unknown.
+ * \remarks WoW64 forwards AdditionalParameter. Its meaning is unverified.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11124,15 +11105,12 @@ NtUserSetProp(
 
 // rev
 /**
- * The NtUserSetProp2 routine sets a window property using a captured counted name rather than a
- * pre-resolved atom. PropName is
- * read-only. The worker obtains a USER atom and associates the caller value with the window; remove owned
- * properties before destroying the window.
+ * The NtUserSetProp2 routine sets a window property using a captured counted name rather than a pre-resolved atom.
+ * PropName is read-only. The worker obtains a USER atom and associates the caller value with
+ * the window; remove owned properties before destroying the window.
  *
- * \param WindowHandle Handle to the window.
- * \param PropName The prop name argument.
- * \param Data The data argument.
- * \returns The LOGICAL result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] PropName Name of the window property.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11172,14 +11150,13 @@ NtUserSetScrollInfo(
 // rev
 /**
  * The NtUserSetSharedWindowData routine dispatches shared-window data through a session handler.
- * The first two arguments retain their existing
- * opaque pointer-sized contracts. The third is captured and forwarded through R8D, so DataParameter is
- * 32-bit, not PVOID; exact semantics and return interpretation of the final handler remain unverified.
  *
- * \param Param1 Operation-specific argument; its contract is not specified here.
- * \param Param2 Operation-specific argument; its contract is not specified here.
- * \param DataParameter The data parameter argument.
- * \returns Status code returned by the operation.
+ * The first two arguments are opaque pointer-sized values. The meaning of
+ * DataParameter is unverified.
+ *
+ * \param[in] Param1 Operation-specific argument; its contract is not specified here.
+ * \param[in] Param2 Operation-specific argument; its contract is not specified here.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11370,15 +11347,14 @@ NtUserSetWindowFeedbackSetting(
 
 // rev
 /**
- * The NtUserSetWindowLong routine sets a 32-bit window value and returns the previous 32-bit value,
- * not LONG_PTR. Native capture uses R8D and returns EAX; use SetWindowLongPtr for pointer-sized
- * values. Zero may be a valid previous value; clear/check last error to distinguish failure.
+ * The NtUserSetWindowLong routine sets a 32-bit window value.
  *
- * \param WindowHandle Handle to the window.
- * \param Index The index argument.
- * \param NewValue The new value argument.
- * \param Ansi The ansi argument.
- * \returns The LONG result described above.
+ * \return The previous value. Because zero is a valid previous value, clear
+ * last error before calling and check it if the result is zero.
+ *
+ * \remarks Use SetWindowLongPtr for pointer-sized values.
+ *
+ * \param[in] WindowHandle Handle to the window.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11393,8 +11369,8 @@ NtUserSetWindowLong(
 
 // rev
 /**
- * The NtUserSetWindowLongPtr routine changes an attribute of the specified window at the specified offset in
- * the extra window memory with pointer-sized precision.
+ * The NtUserSetWindowLongPtr routine changes an attribute of the specified window at the
+ * specified offset in the extra window memory with pointer-sized precision.
  *
  * \param WindowHandle A handle to the window and, indirectly, the class to which the window belongs.
  * \param Index The zero-based offset to the value to be set (e.g. GWLP_WNDPROC, GWLP_HINSTANCE).
@@ -11402,8 +11378,7 @@ NtUserSetWindowLong(
  * \param Ansi Nonzero if handling ANSI window messages; zero for Unicode.
  * \returns The previous value of the specified offset, or zero on failure.
  * \remarks Pointer-width counterpart to NtUserSetWindowLong. The x64 export preserves the full
- * value. It is
- * not exported by x86 win32u; the source declaration remains visible.
+ * value. It is not exported by x86 win32u; the source declaration remains visible.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11467,9 +11442,9 @@ NtUserSetWindowPos(
  *
  * \param WindowHandle A handle to the window to bring to the top.
  * \returns TRUE if successful, FALSE otherwise.
- * \remarks This is an inline wrapper around NtUserSetWindowPos with SWP_NOSIZE | SWP_NOMOVE (3),
- * not a win32u
- * export. It does not include SWP_NOACTIVATE, so bringing a top-level window forward may activate it.
+ * \remarks This is an inline wrapper around NtUserSetWindowPos with SWP_NOSIZE | SWP_NOMOVE
+ * (3), not a win32u export. It does not include SWP_NOACTIVATE, so bringing a top-level window
+ * forward may activate it.
  */
 FORCEINLINE
 NTSYSAPI
@@ -11590,14 +11565,12 @@ NtUserSetWindowWord(
     );
 
 /**
- * The NtUserShellForegroundBoostProcess routine enables or disables shell foreground boosting.
- * Enable is a 32-bit BOOL; the return is Boolean, not HWND.
- * The implementation requires PROCESS_SET_INFORMATION (0x0200) and a handle to the calling shell process.
- * Non-shell requests fail.
+ * The NtUserShellForegroundBoostProcess routine enables or disables shell foreground boosting. Enable is a 32-bit BOOL; the return is
+ * Boolean, not HWND. The implementation requires PROCESS_SET_INFORMATION (0x0200) and a handle
+ * to the calling shell process. Non-shell requests fail.
  *
- * \param ProcessHandle The process handle argument.
- * \param Enable The enable argument.
- * \returns The BOOL result described above.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
+ * \param[in] Enable Nonzero to enable the feature or zero to disable it.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11787,23 +11760,18 @@ NtUserUpdateClientRect(
 
 // rev
 /**
- * The NtUserUpdateLayeredWindow routine updates the pixels and geometry of a layered window.
- * DestPoint, Size and SrcPoint are optional pointers to 8-byte POINT/SIZE records; Blend points to
- * a 4-byte BLENDFUNCTION and DirtyRect to a 16-byte RECT. Inputs are captured, not scalar
- * pointer-sized integers. Nullability does not imply every combination is valid; nested
- * rendering/lifetime behavior is not exhaustively covered.
+ * The NtUserUpdateLayeredWindow routine updates the pixels and geometry of a layered window. DestPoint, Size and SrcPoint are
+ * optional pointers to 8-byte POINT/SIZE records; Blend points to a 4-byte BLENDFUNCTION and
+ * DirtyRect to a 16-byte RECT. Inputs are captured, not scalar pointer-sized integers.
+ * Nullability does not imply every combination is valid; nested rendering/lifetime behavior is
+ * not exhaustively covered.
  *
- * \param WindowHandle Handle to the window.
- * \param HdcDest The hdc dest argument.
- * \param DestPoint The dest point argument.
- * \param Size The size argument.
- * \param HdcSrc The hdc src argument.
- * \param SrcPoint The src point argument.
- * \param ColorKey The color key argument.
- * \param Blend The blend argument.
- * \param Flags Operation-specific flags.
- * \param DirtyRect The dirty rect argument.
- * \returns The LOGICAL result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] HdcDest Handle to the destination device context.
+ * \param[in] DestPoint Position in the destination device context.
+ * \param[in] HdcSrc Handle to the source device context.
+ * \param[in] SrcPoint Position in the source device context.
+ * \param[in] Flags Operation-specific flags.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11860,15 +11828,14 @@ NtUserUpdateWindowInputSinkHints(
 
 // rev
 /**
- * The NtUserUpdateWindowTrackingInfo routine supplies maximum and minimum sizing bounds for
- * shell-managed interactive resizing. Each input is an 8-byte
- * SIZE, not an opaque previous-state record. The entry requires positive components and maximum >= minimum,
- * shell participation and IAM access. Both input records are captured read-only.
+ * The NtUserUpdateWindowTrackingInfo routine supplies maximum and minimum sizing bounds for shell-managed interactive resizing.
+ * Each input is an 8-byte SIZE, not an opaque previous-state record. The entry requires
+ * positive components and maximum >= minimum, shell participation and IAM access. Both input
+ * records are captured read-only.
  *
- * \param WindowHandle Handle to the window.
- * \param MaxTrackSize The max track size argument.
- * \param MinTrackSize The min track size argument.
- * \returns The LOGICAL result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] MaxTrackSize Maximum size when tracking a window resize.
+ * \param[in] MinTrackSize Minimum size when tracking a window resize.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11988,13 +11955,11 @@ ScrollChildren(
     );
 
 /**
- * The SetChildWindowNoActivate routine has the following behavior:
- * No matching named USER32 export was located. A nearby internal thunk targets NtUserSetChildWindowNoActivate,
- * but that does not establish this declaration as callable through the loader. Retain it as
- * unresolved/historical rather than silently forwarding to another name. Not invoked.
+ * The SetChildWindowNoActivate routine has no verified named USER32 export. A nearby internal thunk targets
+ * NtUserSetChildWindowNoActivate, but that does not establish this declaration as callable
+ * through the loader. Not invoked.
  *
- * \param WindowHandle Handle to the window.
- * \returns The BOOL result described above.
+ * \param[in] WindowHandle Handle to the window.
  */
 NTSYSAPI
 BOOL
@@ -12041,17 +12006,15 @@ SetCoveredWindowStates(
 
 // rev
 /**
- * The SetInternalWindowPos routine forwards four arguments to NtUserSetInternalWindowPos (x86 ret
- * 16), not an opaque third placement object
- * alone. The native path captures the 16-byte rectangle after window validation and checks the show- command
- * mask; the fourth ABI pointer is retained as the existing native POINT contract. Complete worker behavior
- * and nullability are unspecified.
+ * The SetInternalWindowPos routine supplies placement information for a window.
  *
- * \param WindowHandle Handle to the window.
- * \param ShowCommand The show command argument.
- * \param Rectangle The rectangle argument.
- * \param Point The point argument.
- * \returns The LOGICAL result described above.
+ * \param[in] WindowHandle Handle to the target window.
+ * \param[in] ShowCommand Window show command subject to the routine's validation mask.
+ * \param[in] Rectangle Pointer to the placement rectangle, captured after window validation.
+ * \param[in] Point Pointer to the placement point.
+ * \return A LOGICAL result whose full semantics are unverified.
+ *
+ * \remarks Pointer nullability and the full behavior of the placement worker are unverified.
  */
 NTSYSAPI
 LOGICAL
@@ -12092,7 +12055,7 @@ NTSYSAPI
 LOGICAL
 NTAPI
 SetProgmanWindow(
-    _In_ _In_opt_ HWND WindowHandle
+    _In_opt_ HWND WindowHandle
     );
 
 // rev
@@ -12154,7 +12117,7 @@ NTSYSAPI
 LOGICAL
 NTAPI
 SetTaskmanWindow(
-    _In_ _In_opt_ HWND WindowHandle
+    _In_opt_ HWND WindowHandle
     );
 
 // rev
@@ -12178,15 +12141,14 @@ SetWindowBand(
 
 // rev
 /**
- * The SetWindowRgnEx routine sets a window region through NtUserSetWindowRgnEx. On nonzero native
- * success, the USER32 wrapper calls
- * DeleteObject on the supplied region handle. This ownership consumption differs from directly calling the
- * native entry; callers must not continue using or separately free the region after success.
+ * The SetWindowRgnEx routine sets a window region through NtUserSetWindowRgnEx. On nonzero native success, the
+ * USER32 wrapper calls DeleteObject on the supplied region handle. This ownership consumption
+ * differs from directly calling the native entry; callers must not continue using or separately
+ * free the region after success.
  *
- * \param WindowHandle Handle to the window.
- * \param RegionHandle The region handle argument.
- * \param Flags Operation-specific flags.
- * \returns The ULONG_PTR result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] RegionHandle Handle to the region.
+ * \param[in] Flags Operation-specific flags.
  */
 NTSYSAPI
 ULONG_PTR
@@ -12199,14 +12161,12 @@ SetWindowRgnEx(
 
 // rev
 /**
- * The ShellForegroundBoostProcess routine has the following behavior:
- * Direct USER32 thunk for NtUserShellForegroundBoostProcess. The second argument and return are 32-bit BOOL
- * values, not HWNDs. Native code requires PROCESS_SET_INFORMATION (0x0200) and the calling shell process; it
- * enables/disables shell foreground boosting.
+ * The ShellForegroundBoostProcess routine is a direct USER32 thunk for NtUserShellForegroundBoostProcess. The second argument and
+ * return are 32-bit BOOL values, not HWNDs. Native code requires PROCESS_SET_INFORMATION
+ * (0x0200) and the calling shell process; it enables/disables shell foreground boosting.
  *
- * \param ProcessHandle The process handle argument.
- * \param Enable The enable argument.
- * \returns The BOOL result described above.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
+ * \param[in] Enable Nonzero to enable the feature or zero to disable it.
  */
 NTSYSAPI
 BOOL
@@ -12331,14 +12291,14 @@ UpdateWindowInputSinkHints(
 
 // rev
 /**
- * The EndDeferWindowPosEx routine completes a deferred positioning batch through
- * NtUserEndDeferWindowPosEx. The public and WoW64 wrappers
- * forward two ULONG/native-handle slots (x86 ret 8); Async must not be omitted even though the native entry
- * uses only one argument.
+ * The EndDeferWindowPosEx routine applies a batch of deferred window-position changes.
  *
- * \param WindowPosInfo The window pos info argument.
- * \param Async The async argument.
- * \returns The LOGICAL result described above.
+ * \param[in] WindowPosInfo Handle to the deferred window-position batch.
+ * \param[in] Async Asynchronous-operation flag forwarded by the wrapper and ignored by
+ * the native entry on the inspected builds. Supply this argument on both architectures.
+ * \return Nonzero on success or zero on failure.
+ *
+ * \remarks The public and WoW64 wrappers forward both arguments to NtUserEndDeferWindowPosEx.
  */
 NTSYSAPI
 LOGICAL
@@ -12463,15 +12423,14 @@ NtRIMAddInputObserver(
 
 // rev
 /**
- * The NtRIMAreSiblingDevices routine compares two RIM devices for a shared physical ancestry
- * identifier. The public client/syscall ABI has three
- * arguments (x86 ret 12); the kernel helper supplies a separate capture-mode parameter internally. Successful
- * output is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not initialize the result.
+ * The NtRIMAreSiblingDevices routine compares two RIM devices for a shared physical ancestry identifier. Successful output
+ * is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not
+ * initialize the result.
  *
- * \param DeviceHandle1 The device handle1 argument.
- * \param DeviceHandle2 The device handle2 argument.
- * \param Siblings Receives the siblings.
- * \returns Status code returned by the operation.
+ * \param[in] DeviceHandle1 Handle supplied in the first device slot.
+ * \param[in] DeviceHandle2 Handle supplied in the second device slot.
+ * \param[out] Siblings Receives the siblings.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -12485,23 +12444,18 @@ NtRIMAreSiblingDevices(
 
 // rev
 /**
- * The NtRIMDeviceIoControl routine provides the operation described below.
+ * The NtRIMDeviceIoControl routine sends an I/O control request to a raw input device.
  *
- * win32kbase: nine syscall arguments; argument 9 is a ULONG
- * (0x1401f43f8), not an IO_STATUS_BLOCK pointer. Its semantic name is unspecified.
- * OutputBuffer is captured before the operation and copied back afterwards.
- * ReturnLength is optional (0x1401f44c3-0x1401f44de).
- *
- * \param InputManagerHandle The input manager handle argument.
- * \param DeviceHandle The device handle argument.
- * \param IoControlCode The io control code argument.
- * \param InputBuffer The input buffer argument.
- * \param InputBufferLength The input buffer length argument.
- * \param OutputBuffer Supplies and receives the output buffer.
- * \param OutputBufferLength The output buffer length argument.
- * \param ReturnLength Receives the return length.
- * \param Param9 Operation-specific argument; its contract is not specified here.
- * \returns Status code returned by the operation.
+ * \param[in] InputManagerHandle Handle to the raw input manager.
+ * \param[in] DeviceHandle Handle to the target raw input device.
+ * \param[in] IoControlCode I/O control code that selects the request.
+ * \param[in] InputBuffer Optional buffer containing the request data.
+ * \param[in] InputBufferLength Length of the input buffer in bytes.
+ * \param[in,out] OutputBuffer Optional buffer captured before the operation and copied back afterwards.
+ * \param[in] OutputBufferLength Capacity of the output buffer in bytes.
+ * \param[out] ReturnLength Optional pointer that receives the number of bytes returned.
+ * \param[in] Param9 Operation-specific value whose meaning is unverified.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -12521,17 +12475,15 @@ NtRIMDeviceIoControl(
 
 // rev
 /**
- * The NtRIMEnableMonitorMappingForDevice routine enables monitor mapping for a RIM device. The
- * syscall/client ABI has exactly 3 arguments (x86 ret 12): two
- * input handles and an optional pointer-sized monitor-ID slot. There is no public EnableFlags argument; the
- * native wrapper supplies internal user-mode capture flag 1 itself. WoW64 reads the initial 4-byte slot,
- * widens it, and copies it back even on failure, hence input/output SAL. Device mapping and ownership
- * requirements are private.
+ * The NtRIMEnableMonitorMappingForDevice routine enables monitor mapping for a raw input device.
  *
- * \param InputManagerHandle The input manager handle argument.
- * \param DeviceHandle The device handle argument.
- * \param MonitorId Supplies and receives the monitor id.
- * \returns Status code returned by the operation.
+ * \remarks WoW64 reads the initial monitor ID and copies it back even on
+ * failure. Device mapping and ownership requirements are private.
+ *
+ * \param[in] InputManagerHandle Handle to the raw input manager.
+ * \param[in] DeviceHandle Handle to the target raw input device.
+ * \param[in,out] MonitorId Optional pointer-sized slot that supplies the initial monitor ID and receives the result.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -12644,7 +12596,7 @@ NtRIMGetDevicePropertiesLockfree(
  * The NtRIMGetPhysicalDeviceRect routine retrieves the physical device rectangle for a raw input device.
  *
  * \param InputManagerHandle Handle to the raw input manager.
- * \param DeviceHandle The raw input device identifier.
+ * \param DeviceHandle Handle to the target raw input device.
  * \param PhysicalRect A pointer receiving the physical rectangle.
  * \returns NTSTATUS Successful or errant status.
  */
@@ -12663,7 +12615,7 @@ NtRIMGetPhysicalDeviceRect(
  * The NtRIMGetSourceProcessId routine retrieves the source process identifier for raw input.
  *
  * \param InputManagerHandle Handle to the raw input manager.
- * \param DeviceHandle The raw input device identifier.
+ * \param DeviceHandle Handle to the target raw input device.
  * \param ProcessId Pointer to a variable that receives the source process identifier.
  * \returns NTSTATUS Successful or errant status.
  */
@@ -12835,8 +12787,7 @@ NtRIMRemoveInputObserver(
  *
  * \param Param1 Deadzone rotation configuration parameter.
  *
- * \param Rotation The rotation argument.
- * \returns ULONG 0 on success; otherwise a Win32 error code.
+ * \return ULONG 0 on success; otherwise a Win32 error code.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -13074,15 +13025,14 @@ RIMAddInputObserver(
 
 // rev
 /**
- * The RIMAreSiblingDevices routine compares two RIM devices for a shared physical ancestry
- * identifier. The public client/syscall ABI has three
- * arguments (x86 ret 12); the kernel helper supplies a separate capture-mode parameter internally. Successful
- * output is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not initialize the result.
+ * The RIMAreSiblingDevices routine compares two RIM devices for a shared physical ancestry identifier. Successful output
+ * is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not
+ * initialize the result.
  *
- * \param DeviceHandle1 The device handle1 argument.
- * \param DeviceHandle2 The device handle2 argument.
- * \param Siblings Receives the siblings.
- * \returns Status code returned by the operation.
+ * \param[in] DeviceHandle1 Handle supplied in the first device slot.
+ * \param[in] DeviceHandle2 Handle supplied in the second device slot.
+ * \param[out] Siblings Receives the siblings.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -13095,22 +13045,20 @@ RIMAreSiblingDevices(
 
 // rev
 /**
- * The RIMDeviceIoControl routine has the following behavior:
- * USER32 directly forwards the 9-argument NtRIMDeviceIoControl contract (x86 ret 36), not the wider kernel-
- * helper contract with IO_STATUS_BLOCK and asynchronous arguments. Both input and output buffers are captured
- * before dispatch; successful native copyback uses the full OutputBufferLength, with an optional 4-byte
- * ReturnLength write. ControlParameter is the ninth ULONG; detailed selector/driver semantics remain unverified.
+ * The RIMDeviceIoControl routine sends an I/O control request through NtRIMDeviceIoControl.
  *
- * \param InputManagerHandle The input manager handle argument.
- * \param DeviceHandle The device handle argument.
- * \param IoControlCode The io control code argument.
- * \param InputBuffer The input buffer argument.
- * \param InputBufferLength The input buffer length argument.
- * \param OutputBuffer Supplies and receives the output buffer.
- * \param OutputBufferLength The output buffer length argument.
- * \param ReturnLength Receives the return length.
- * \param ControlParameter The control parameter argument.
- * \returns Status code returned by the operation.
+ * \remarks Both buffers are captured before dispatch. On success, the full
+ * output buffer is copied back. The control parameter's meaning is unverified.
+ *
+ * \param[in] InputManagerHandle Handle to the raw input manager.
+ * \param[in] DeviceHandle Handle to the target raw input device.
+ * \param[in] IoControlCode I/O control code that selects the request.
+ * \param[in] InputBuffer Optional buffer containing the request data.
+ * \param[in] InputBufferLength Length of the input buffer in bytes.
+ * \param[in,out] OutputBuffer Optional buffer captured before the operation and copied back afterwards.
+ * \param[in] OutputBufferLength Capacity of the output buffer in bytes.
+ * \param[out] ReturnLength Optional pointer that receives the number of bytes returned.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -13129,17 +13077,15 @@ RIMDeviceIoControl(
 
 // rev
 /**
- * The RIMEnableMonitorMappingForDevice routine enables monitor mapping for a RIM device. The
- * syscall/client ABI has exactly 3 arguments (x86 ret 12): two
- * input handles and an optional pointer-sized monitor-ID slot. There is no public EnableFlags argument; the
- * native wrapper supplies internal user-mode capture flag 1 itself. WoW64 reads the initial 4-byte slot,
- * widens it, and copies it back even on failure, hence input/output SAL. Device mapping and ownership
- * requirements are private.
+ * The RIMEnableMonitorMappingForDevice routine enables monitor mapping for a raw input device.
  *
- * \param InputManagerHandle The input manager handle argument.
- * \param DeviceHandle The device handle argument.
- * \param MonitorId Supplies and receives the monitor id.
- * \returns Status code returned by the operation.
+ * \remarks WoW64 reads the initial monitor ID and copies it back even on
+ * failure. Device mapping and ownership requirements are private.
+ *
+ * \param[in] InputManagerHandle Handle to the raw input manager.
+ * \param[in] DeviceHandle Handle to the target raw input device.
+ * \param[in,out] MonitorId Optional pointer-sized slot that supplies the initial monitor ID and receives the result.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -13172,13 +13118,13 @@ RIMFreeInputBuffer(
  * The RIMGetDevicePreparsedData routine retrieves the HID preparsed data describing a raw input device.
  *
  * \param RimHandle Handle to the raw input manager.
- * \param DeviceHandle Handle to the target HID device.
+ * \param DeviceHandle Handle to the target raw input device.
  * \param Buffer Optional buffer receiving the HID preparsed data. Specify NULL to query the required size.
  * \param BufferSize Size of Buffer, in bytes. Receives the required size only when Buffer is NULL.
  * \returns NTSTATUS Successful or errant status.
- * \remarks Forwards to the NtRIMGetDevicePreparsedData system call.
- * When Buffer is non-NULL, copies the smaller of the supplied size and the preparsed-data size
- * without updating BufferSize or reporting a short buffer. Non-HID devices return STATUS_INVALID_PARAMETER.
+ * \remarks Forwards to the NtRIMGetDevicePreparsedData system call. When Buffer is non-NULL,
+ * copies the smaller of the supplied size and the preparsed-data size without updating
+ * BufferSize or reporting a short buffer. Non-HID devices return STATUS_INVALID_PARAMETER.
  */
 NTSYSAPI
 NTSTATUS
@@ -13195,7 +13141,7 @@ RIMGetDevicePreparsedData(
  * The RIMGetDevicePreparsedDataLockfree routine is a lock-free variant that retrieves HID preparsed
  * data for a raw input device.
  *
- * \param DeviceHandle Handle to the target HID device.
+ * \param DeviceHandle Handle to the target raw input device.
  * \param Buffer Optional buffer receiving the HID preparsed data.
  * \param BufferSize In/out pointer specifying buffer size and receiving required size.
  * \returns NTSTATUS Successful or errant status.
@@ -13252,7 +13198,7 @@ RIMGetDevicePropertiesLockfree(
  * The RIMGetPhysicalDeviceRect routine retrieves the physical screen rectangle mapped to a raw input device.
  *
  * \param InputManagerHandle Handle to the raw input manager.
- * \param DeviceHandle Handle to the target input device.
+ * \param DeviceHandle Handle to the target raw input device.
  * \param PhysicalRect Pointer to a RECT structure that receives the physical coordinates.
  * \returns NTSTATUS Successful or errant status.
  * \remarks Forwards to the NtRIMGetPhysicalDeviceRect system call.
@@ -13337,8 +13283,8 @@ RIMOnPnpNotification(
  * The argument is a handle forwarded by value, not a character buffer.
  * This input-service operation is not intended as a general-purpose timer API.
  *
- * \param Handle The handle argument.
- * \returns Status code returned by the operation.
+ * \param[in] Handle Handle identifying the object used by this operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -13352,7 +13298,7 @@ RIMOnTimerNotification(
  * The RIMQueryDevicePath routine retrieves the device interface path of a raw input device.
  *
  * \param DevicePath Pointer to a UNICODE_STRING containing the device interface path.
- * \param DeviceHandle Pointer that receives the opened raw input device handle.
+ * \param DeviceHandle Handle to the target raw input device.
  * \returns NTSTATUS Successful or errant status.
  * \remarks Forwards to the NtRIMQueryDevicePath system call.
  */
@@ -13393,10 +13339,8 @@ RIMReadInput(
 
 // rev
 /**
- * The RIMRegisterForInput routine has the following behavior:
- * Legacy raw-input registration export. This client entry raises fail-fast rather than registering input. Do
- * not call it as a capability probe. The historical prototype is retained, not a supported callable contract.
- * \returns Status code returned by the operation.
+ * The RIMRegisterForInput routine is a legacy raw-input registration export. This client entry raises fail-fast rather than
+ * registering input. Do not call it as a capability probe.
  */
 NTSYSAPI
 NTSTATUS
@@ -13539,14 +13483,13 @@ typedef enum _LOW_LATENCY_PROFILE_REQUEST_REASON
 
 // rev
 /**
- * The GetExtendedPointerDeviceProperty routine queries an extended property of a pointer device.
- * The caller supplies a 20-byte property record; the native
- * entry captures and updates that record on success. Returns a 32-bit Boolean result. Device registration
- * requirements and property selector meanings are private.
+ * The GetExtendedPointerDeviceProperty routine queries an extended property of a pointer device. The caller supplies a 20-byte
+ * property record; the native entry captures and updates that record on success. Returns a
+ * 32-bit Boolean result. Device registration requirements and property selector meanings are
+ * private.
  *
- * \param DeviceHandle The device handle argument.
- * \param Property Supplies and receives the property.
- * \returns The LOGICAL result described above.
+ * \param[in] DeviceHandle Handle identifying the object used by this operation.
+ * \param[in,out] Property Supplies and receives the property.
  */
 NTSYSAPI
 LOGICAL
@@ -13562,9 +13505,8 @@ GetExtendedPointerDeviceProperty(
  * Returns a 32-bit Boolean result; a failed device lookup does not initialize
  * the output. The special mouse handle is not an invalid-handle sentinel.
  *
- * \param DeviceHandle The device handle argument.
- * \param InputSpace Receives the input space.
- * \returns The LOGICAL result described above.
+ * \param[in] DeviceHandle Handle identifying the object used by this operation.
+ * \param[out] InputSpace Receives the input space.
  */
 NTSYSAPI
 LOGICAL
@@ -13576,14 +13518,12 @@ GetPointerDeviceInputSpace(
 
 // rev
 /**
- * The GetPointerDeviceOrientation routine retrieves the 4-byte orientation value for a pointer device.
- * Returns a 32-bit Boolean result and writes the output only after device resolution.
- * (HANDLE)-1 selects the real mouse rather than
- * an invalid device; callers must not use it for a negative-path probe.
+ * The GetPointerDeviceOrientation routine retrieves the 4-byte orientation value for a pointer device. Returns a 32-bit Boolean
+ * result and writes the output only after device resolution. (HANDLE)-1 selects the real mouse
+ * rather than an invalid device; callers must not use it for a negative-path probe.
  *
- * \param DeviceHandle The device handle argument.
- * \param Orientation Receives the orientation.
- * \returns The LOGICAL result described above.
+ * \param[in] DeviceHandle Handle identifying the object used by this operation.
+ * \param[out] Orientation Receives the orientation.
  */
 NTSYSAPI
 LOGICAL
@@ -13614,18 +13554,12 @@ GetPointerFrameTimes(
 
 // rev
 /**
- * The InitializePointerDeviceInjection routine constructs a synthetic-pointer-device request and
- * returns its device handle. DeviceData is a consumed
- * pointer-width field, not padding. The other scalar inputs occupy 4 bytes each; their exact
- * meanings are not
- * established here. The return value is a 32-bit Boolean. The nested DeviceData schema is private.
+ * The InitializePointerDeviceInjection routine constructs a synthetic-pointer-device request and returns its device handle.
+ * DeviceData is a consumed pointer-width field, not padding. The other scalar inputs occupy 4
+ * bytes each; their exact meanings are not established here. The return value is a 32-bit
+ * Boolean. The nested DeviceData schema is private.
  *
- * \param DeviceParameter1 The device parameter1 argument.
- * \param DeviceParameter2 The device parameter2 argument.
- * \param DeviceData The device data argument.
- * \param DeviceParameter4 The device parameter4 argument.
- * \param DeviceHandle Receives the device handle.
- * \returns The LOGICAL result described above.
+ * \param[out] DeviceHandle Receives the device handle.
  */
 NTSYSAPI
 LOGICAL
@@ -13640,20 +13574,14 @@ InitializePointerDeviceInjection(
 
 // rev
 /**
- * The InitializePointerDeviceInjectionEx routine has the following behavior:
- * Extended synthetic-pointer-device creation wrapper. The clients
+ * The InitializePointerDeviceInjectionEx routine is an extended synthetic-pointer-device creation wrapper. The clients
  * forward arguments 1 through 4 and argument 6 to InitializePointerDeviceInjection;
  * argument 5 is ignored. DeviceData is pointer-width, not a 32-bit count.
  * The return value is a 32-bit Boolean. No device was created and no input
  * was injected; nested data semantics remain unverified.
  *
- * \param DeviceParameter1 The device parameter1 argument.
- * \param DeviceParameter2 The device parameter2 argument.
- * \param DeviceData The device data argument.
- * \param DeviceParameter4 The device parameter4 argument.
- * \param UnusedParameter The unused parameter argument.
- * \param DeviceHandle Receives the device handle.
- * \returns The LOGICAL result described above.
+ * \param[in] UnusedParameter Reserved argument ignored by the inspected implementation.
+ * \param[out] DeviceHandle Receives the device handle.
  */
 NTSYSAPI
 LOGICAL
@@ -13703,14 +13631,12 @@ MITSynthesizeTouchInput(
 
 // rev
 /**
- * The NtHWCursorUpdatePointer routine updates hardware-cursor state for the graphics/input
- * subsystem. CursorInfo is a required pointer to a
- * 28-byte input record, not a 64-bit cursor ID. PointerInfo is an optional shape descriptor (32 bytes on
- * native x64, including a nested pixel-data pointer); a NULL descriptor selects the position-only path.
+ * The NtHWCursorUpdatePointer routine updates hardware-cursor state for the graphics/input subsystem. CursorInfo is a
+ * required pointer to a 28-byte input record, not a 64-bit cursor ID. PointerInfo is an
+ * optional shape descriptor (32 bytes on native x64, including a nested pixel-data pointer); a
+ * NULL descriptor selects the position-only path.
  *
- * \param CursorInfo The cursor info argument.
- * \param PointerInfo The pointer info argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -13897,12 +13823,11 @@ NtUserEnableMouseInPointerForWindow(
 
 // rev
 /**
- * The NtUserEnableTouchPad routine enables/disables precision touchpad devices after a UIPI check.
+ * The NtUserEnableTouchPad routine enables or disables precision touchpad devices after a UIPI check.
  * The argument is a 32-bit BOOL, not pointer-sized. This affects system input and has
  * architecture-specific forwarding requirements.
  *
- * \param Enable The enable argument.
- * \returns The LOGICAL result described above.
+ * \param[in] Enable Nonzero to enable the feature or zero to disable it.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -13936,13 +13861,14 @@ NtUserGetExtendedPointerDeviceProperty(
  * \param Hwnd Handle to the window whose gesture configuration is queried.
  * \param DwReserved Reserved; must be 0.
  * \param DwFlags Configuration query flags.
- * \param PcIDs Pointer to a variable holding the number of GESTURECONFIG structures, and receiving the returned count.
- * \param PGestureConfig Pointer to an array of GESTURECONFIG structures receiving configuration.
+ * \param PcIDs Pointer to the number of GESTURECONFIG structures in the PGestureConfig array.
+ * \param PGestureConfig Array of GESTURECONFIG structures supplying gesture IDs and receiving their configuration.
  * \param CbSize Size, in bytes, of a single GESTURECONFIG structure.
  * \returns BOOL TRUE on success, FALSE on failure.
  * \remarks Native entry point for USER32!GetGestureConfig.
- * \remarks The caller supplies gesture IDs in the input/output array. The entry accepts counts 1 through 256,
- * element size 12, and Flags bits limited to 1. Count is read, not used as an output sizing query.
+ * \remarks The caller supplies gesture IDs in the input/output array. The entry accepts counts
+ * 1 through 256, element size 12, and Flags bits limited to 1. Count is read, not used as an
+ * output sizing query.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -13978,14 +13904,14 @@ NtUserGetGestureExtArgs(
 
 // rev
 /**
- * The NtUserGetGestureInfo routine retrieves an owned gesture record. Initialize cbSize: 56 bytes
- * for native x64, 48 for WoW64. The buffer is
- * input/output, not write-only. The native handle must belong to the calling thread. WoW64 copies its
- * temporary record back even on failure, so consume output only on success.
+ * The NtUserGetGestureInfo routine retrieves information for a gesture owned by the calling thread.
  *
- * \param GestureHandle The gesture handle argument.
- * \param GestureInfo Supplies and receives the gesture info.
- * \returns The LOGICAL result described above.
+ * \param[in] GestureHandle Handle to the gesture.
+ * \param[in,out] GestureInfo Gesture information record. Set its cbSize member to
+ * sizeof(GESTUREINFO) before calling (56 bytes on native x64 and 48 bytes on WoW64).
+ * \return Nonzero on success or zero on failure.
+ * \remarks WoW64 can copy its temporary record back even on failure. Use the
+ * returned information only on success.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -14037,8 +13963,7 @@ NtUserGetPointerDevice(
  * The NtUserGetPointerDeviceCursors routine retrieves cursor information for the specified pointer device.
  *
  * \param Device Handle to the pointer device.
- * \param CursorCount Pointer to a variable holding the maximum cursors to receive, and receiving
- *     the returned count.
+ * \param CursorCount Pointer to a variable holding the maximum cursors to receive, and receiving the returned count.
  * \param DeviceCursors Optional pointer to an array of POINTER_DEVICE_CURSOR_INFO structures.
  * \returns BOOL TRUE on success, FALSE on failure.
  * \remarks Native entry point for USER32!GetPointerDeviceCursors.
@@ -14093,8 +14018,7 @@ NtUserGetPointerDeviceOrientation(
  * The NtUserGetPointerDeviceProperties routine retrieves the extended properties of a pointer device.
  *
  * \param Device Handle to the pointer device.
- * \param PropertyCount Pointer to a variable holding the maximum properties to receive, and
- *     receiving the returned count.
+ * \param PropertyCount Pointer to a variable holding the maximum properties to receive, and receiving the returned count.
  * \param PointerProperties Optional pointer to an array of POINTER_DEVICE_PROPERTY structures.
  * \returns BOOL TRUE on success, FALSE on failure.
  * \remarks Native entry point for USER32!GetPointerDeviceProperties.
@@ -14181,21 +14105,21 @@ NtUserGetPointerIdForPromotion(
 
 // rev
 /**
- * The NtUserGetPointerInfoList routine retrieves current, history or frame pointer information.
- * Output capacity is EntryCount * PointerCount *
- * ElementSize bytes, with checked 32-bit products in the native entry; both counts are
- * input/output. A NULL
- * list is only accepted in history/frame modes.
+ * The NtUserGetPointerInfoList routine retrieves current, historical, or frame-based pointer information.
  *
- * \param PointerId The pointer id argument.
- * \param PointerType The pointer type argument.
- * \param History The history argument.
- * \param Frame The frame argument.
- * \param ElementSize The element size argument.
- * \param EntryCount Supplies and receives the entry count.
- * \param PointerCount Supplies and receives the pointer count.
- * \param PointerInfoList Receives the pointer info list.
- * \returns The BOOL result described above.
+ * \param[in] PointerId Identifier of the pointer to query.
+ * \param[in] PointerType Type of pointer information requested.
+ * \param[in] History Indicates whether to include historical entries.
+ * \param[in] Frame Indicates whether to include the other pointers in each frame.
+ * \param[in] ElementSize Size of one pointer information record, in bytes.
+ * \param[in,out] EntryCount Supplies the entry capacity and receives the resulting entry count.
+ * \param[in,out] PointerCount Supplies the pointer capacity per entry and receives the resulting pointer count.
+ * \param[out] PointerInfoList Buffer that receives the pointer information records.
+ * This parameter may be NULL in history or frame mode.
+ * \return Nonzero on success or zero on failure.
+ *
+ * \remarks The input buffer capacity in bytes is the product of the two input
+ * counts and ElementSize. The native entry checks the 32-bit products for overflow.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -14235,13 +14159,12 @@ NtUserGetPointerInputTransform(
 
 // rev
 /**
- * The NtUserGetPointerProprietaryId routine retrieves a proprietary 16-byte GUID for a pointer ID.
- * The input is a full 32-bit ID, not USHORT. Native success copies exactly 16 bytes; failure
- * reports no-data without a success output. No live pointer history was collected.
+ * The NtUserGetPointerProprietaryId routine retrieves a proprietary 16-byte GUID for a pointer ID. The input is a full 32-bit ID,
+ * not USHORT. Native success copies exactly 16 bytes; failure reports no-data without a success
+ * output. No live pointer history was collected.
  *
- * \param PointerId The pointer id argument.
- * \param ProprietaryId Receives the proprietary id.
- * \returns The LOGICAL result described above.
+ * \param[in] PointerId Identifier of the pointer.
+ * \param[out] ProprietaryId Receives the proprietary id.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -14428,21 +14351,21 @@ NtUserInjectTouchInput(
 
 // rev
 /**
- * The NtUserInjectTouchpadAction routine injects a high-level touchpad action or gesture into the system.
+ * The NtUserInjectTouchpadAction routine injects a touchpad action from a synthetic touchpad device.
  *
- * \param HDevice Handle to the synthetic touchpad device.
- * \param Action Touchpad action code (TOUCHPAD_ACTION).
- * \returns BOOL TRUE on success, FALSE on failure.
- * \remarks Native entry point for USER32!InjectTouchpadAction.
+ * \param[in] HDevice Handle to the synthetic touchpad device.
+ * \param[in] Action A TOUCHPAD_ACTION value passed as a 32-bit integer.
+ * \return Nonzero on success or zero on failure.
+ * \remarks Native entry point for InjectTouchpadAction in user32.dll.
  */
-//_Kernel_entry_
-//NTSYSCALLAPI
-//BOOL
-//NTAPI
-//NtUserInjectTouchpadAction(
-//    _In_ HSYNTHETICPOINTERDEVICE HDevice,
-//    _In_ TOUCHPAD_ACTION Action
-//    );
+_Kernel_entry_
+NTSYSCALLAPI
+BOOL
+NTAPI
+NtUserInjectTouchpadAction(
+    _In_ HSYNTHETICPOINTERDEVICE HDevice,
+    _In_ INT Action
+    );
 
 // rev
 /**
@@ -14500,13 +14423,9 @@ NtUserModifyWindowTouchCapability(
 
 // rev
 /**
- * The NtUserPromoteMouseInPointer routine requests promotion within current-thread mouse-in-pointer
- * state. The x86 export consumes 4 argument bytes
- * and WoW64 forwards one ULONG. The native body does not consume PromotionParameter; its historical semantics
- * are unknown. The unused parameter is still part of the API signature.
- *
- * \param PromotionParameter The promotion parameter argument.
- * \returns The LOGICAL result described above.
+ * The NtUserPromoteMouseInPointer routine requests promotion within current-thread mouse-in-pointer state. The native body does
+ * not consume PromotionParameter. The unused parameter is
+ * still part of the API signature.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -14599,8 +14518,8 @@ NtUserRegisterPointerInputTarget(
  * \param Value Registration options or flags specifying hit-testing processing behavior.
  * \returns TRUE if the function succeeds; otherwise, FALSE.
  * \remarks Native entry point for USER32!RegisterTouchHitTestingWindow.
- * \remarks Controls hit-testing policy for an owned window. The hit-testing policy does not itself deliver
- * physical touch input.
+ * \remarks Controls hit-testing policy for an owned window. The hit-testing policy does not
+ * itself deliver physical touch input.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -14805,8 +14724,7 @@ SetPointerDeviceInputSpace(
  * The output pointer is optional and is written only on success. This client
  * returns a 32-bit Boolean result, not a pointer-width integer.
  *
- * \param ColorEffect Receives the color effect.
- * \returns The LOGICAL result described above.
+ * \param[out] ColorEffect Receives the color effect.
  */
 NTSYSAPI
 LOGICAL
@@ -14817,16 +14735,15 @@ GetMagnificationDesktopColorEffect(
 
 // rev
 /**
- * The GetMagnificationDesktopMagnification routine retrieves the desktop magnifier scale and signed
- * pixel offsets. The scale is
- * an 8-byte DOUBLE, not an integer encoding, and both offsets are signed LONGs.
- * Outputs are written only when the internal magnification query succeeds.
- * This query does not enable or change magnification.
+ * The GetMagnificationDesktopMagnification routine queries the desktop magnifier scale and pixel offsets.
  *
- * \param MagnificationFactor Receives the magnification factor.
- * \param OffsetX Receives the offset x.
- * \param OffsetY Receives the offset y.
- * \returns The LOGICAL result described above.
+ * \param[out] MagnificationFactor Receives the scale as a DOUBLE.
+ * \param[out] OffsetX Receives the signed horizontal pixel offset.
+ * \param[out] OffsetY Receives the signed vertical pixel offset.
+ * \return Nonzero on success or zero on failure.
+ *
+ * \remarks The routine writes the outputs only on success and leaves the
+ * magnification settings unchanged.
  */
 NTSYSAPI
 LOGICAL
@@ -14839,17 +14756,16 @@ GetMagnificationDesktopMagnification(
 
 // rev
 /**
- * The GetMagnificationDesktopMonitorMagnification routine retrieves monitor magnifier scale and
- * signed offsets; outputs are written
- * only on success, and the client is feature-gated.
- * The scale is an 8-byte DOUBLE and offsets are 4-byte signed LONGs.
- * The return value is a 32-bit Boolean result, not a pointer-width integer.
+ * The GetMagnificationDesktopMonitorMagnification routine queries the magnifier scale and offsets for a monitor.
  *
- * \param MonitorHandle The monitor handle argument.
- * \param MagnificationFactor Receives the magnification factor.
- * \param OffsetX Receives the offset x.
- * \param OffsetY Receives the offset y.
- * \returns The LOGICAL result described above.
+ * \param[in] MonitorHandle Handle to the monitor to query.
+ * \param[out] MagnificationFactor Receives the scale as a DOUBLE.
+ * \param[out] OffsetX Receives the signed horizontal offset.
+ * \param[out] OffsetY Receives the signed vertical offset.
+ * \return Nonzero on success or zero on failure.
+ *
+ * \remarks The client guards this query with a feature check. The routine writes
+ * the outputs only on success.
  */
 NTSYSAPI
 LOGICAL
@@ -14863,13 +14779,11 @@ GetMagnificationDesktopMonitorMagnification(
 
 // rev
 /**
- * The GetMagnificationDesktopSamplingMode routine queries the desktop magnifier sampling mode. A
- * non-NULL output receives
- * one 4-byte value only on success; NULL is accepted. The result is a
- * 32-bit Boolean. Supported sampling values require separate validation.
+ * The GetMagnificationDesktopSamplingMode routine queries the desktop magnifier sampling mode. A non-NULL output receives one 4-byte
+ * value only on success; NULL is accepted. The result is a 32-bit Boolean. Supported sampling
+ * values require separate validation.
  *
- * \param SamplingMode Receives the sampling mode.
- * \returns The LOGICAL result described above.
+ * \param[out] SamplingMode Receives the sampling mode.
  */
 NTSYSAPI
 LOGICAL
@@ -14880,16 +14794,16 @@ GetMagnificationDesktopSamplingMode(
 
 // rev
 /**
- * The GetMagnificationInputTransformForMonitor routine queries a monitor-specific magnification
- * input transform. On success the outputs are a 4-byte Boolean and
- * two 16-byte RECTs; all three are required. The Boolean is derived from whether the source rectangle is
- * nonempty. The client is feature-gated and can return zero without initializing outputs.
+ * The GetMagnificationInputTransformForMonitor routine queries the magnification input transform for a monitor.
  *
- * \param MonitorHandle The monitor handle argument.
- * \param Enabled Receives the enabled.
- * \param SourceRect Receives the source rect.
- * \param DestinationRect Receives the destination rect.
- * \returns The LOGICAL result described above.
+ * \param[in] MonitorHandle Handle to the monitor to query.
+ * \param[out] Enabled Receives whether the source rectangle is nonempty.
+ * \param[out] SourceRect Receives the source rectangle for the transform.
+ * \param[out] DestinationRect Receives the destination rectangle for the transform.
+ * \return Nonzero on success or zero on failure.
+ *
+ * \remarks All three output pointers are required. The feature-gated client
+ * can return zero without initializing them.
  */
 NTSYSAPI
 LOGICAL
@@ -14920,17 +14834,17 @@ NtUserMagControl(
 
 // rev
 /**
- * The NtUserMagGetContextInformation routine queries a magnifier context. InformationLength is a
- * required pointer to a 32-bit byte capacity, updated on
- * native success, not a scalar size. Some selectors consume input fields before returning data, hence
- * Information is input/output. HWND NULL and special value -3 are recognized by the native entry;
- * selector-specific WoW64 layouts require separate care.
+ * The NtUserMagGetContextInformation routine queries information about a magnifier context.
  *
- * \param WindowHandle Handle to the window.
- * \param InfoType The info type argument.
- * \param Information Supplies and receives the information.
- * \param InformationLength Supplies and receives the information length.
- * \returns The LOGICAL result described above.
+ * \param[in] WindowHandle Handle to the context window. The native entry also
+ * recognizes NULL and the special handle value -3.
+ * \param[in] InfoType Information class to query.
+ * \param[in,out] Information Optional buffer for class-specific input and output.
+ * Some classes read input fields before writing the result.
+ * \param[in,out] InformationLength Required pointer to a ULONG that supplies the
+ * buffer capacity in bytes and receives the resulting length on native success.
+ * \return Nonzero on success or zero on failure.
+ * \remarks Verify the buffer layout for the selected information class when calling from WoW64.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -14986,12 +14900,10 @@ NtUserSetFullscreenMagnifierOffsetsDWMUpdated(
 
 // rev
 /**
- * The NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated routine has the following behavior:
- * Compatibility entry for magnifier updates. X86 consumes 4 argument bytes and WoW64 forwards one ULONG. The
- * native implementation is a constant-zero stub; UpdateParameter semantics and behavior on other builds are not established.
+ * The NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated routine is a compatibility entry for magnifier updates.
  *
- * \param UpdateParameter The update parameter argument.
- * \returns Status code returned by the operation.
+ * \param[in] UpdateParameter Update argument whose meaning is unverified.
+ * \return The inspected implementation returns zero without applying an update.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -15023,11 +14935,8 @@ SetFullscreenMagnifierOffsetsDWMUpdated(
 
 // rev
 /**
- * The SetMagicColors routine has the following behavior:
- * Legacy GDI export. Both client implementations return immediately
- * without establishing a result value. The historical declaration is retained
- * pending evidence of its original contract; do not rely on the return value.
- * \returns The ULONG_PTR result described above.
+ * The SetMagicColors routine is a legacy GDI export. Both client implementations return immediately
+ * without establishing a result value. Do not rely on the return value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -15038,13 +14947,9 @@ SetMagicColors(
 
 // rev
 /**
- * The SetMagnificationDesktopColorEffect routine changes the desktop magnifier color matrix using a
- * 100-byte MAGCOLOREFFECT record (5 by 5 FLOATs). Include
- * magnification.h for the SDK definition. NULL supplies an identity matrix; it is not an invalid-argument
- * test. The matrix is captured by the client.
- *
- * \param ColorEffect The color effect argument.
- * \returns The LOGICAL result described above.
+ * The SetMagnificationDesktopColorEffect routine changes the desktop magnifier color matrix using a 100-byte MAGCOLOREFFECT record (5
+ * by 5 FLOATs). Include magnification.h for the SDK definition. NULL supplies an identity
+ * matrix; it is not an invalid-argument test. The matrix is captured by the client.
  */
 NTSYSAPI
 LOGICAL
@@ -15055,14 +14960,11 @@ SetMagnificationDesktopColorEffect(
 
 // rev
 /**
- * The SetMagnificationDesktopMagnification routine changes desktop magnifier scale and signed
- * offsets. The scale is an 8-byte DOUBLE and offsets are 4-byte
- * signed LONGs. The return value is a 32-bit Boolean result, not a pointer-width integer.
+ * The SetMagnificationDesktopMagnification routine changes desktop magnifier scale and signed offsets. The scale is an 8-byte DOUBLE and
+ * offsets are 4-byte signed LONGs. The return value is a 32-bit Boolean result, not a
+ * pointer-width integer.
  *
- * \param MagnificationFactor The magnification factor argument.
- * \param OffsetX The offset x argument.
- * \param OffsetY The offset y argument.
- * \returns The LOGICAL result described above.
+ * \param[in] MagnificationFactor Scale factor applied by the magnifier.
  */
 NTSYSAPI
 LOGICAL
@@ -15075,13 +14977,10 @@ SetMagnificationDesktopMagnification(
 
 // rev
 /**
- * The SetMagnificationDesktopMagnifierOffsetsDWMUpdated routine has the following behavior:
- * Legacy magnifier-update entry. The x86 client and syscall wrappers have one
- * 4-byte argument, not two floating-point offsets. The native body
- * returns zero without consuming it; its historical meaning is not established.
+ * The SetMagnificationDesktopMagnifierOffsetsDWMUpdated routine is a legacy magnifier-update entry. The x86 client and syscall wrappers have one 4-byte
+ * argument, not two floating-point offsets. The native body returns zero without consuming it.
  *
- * \param UpdateParameter The update parameter argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -15092,16 +14991,10 @@ SetMagnificationDesktopMagnifierOffsetsDWMUpdated(
 
 // rev
 /**
- * The SetMagnificationDesktopMonitorTransformList routine updates per-monitor desktop magnification
- * from an array of 40-byte records on both x64 and x86. NULL is
- * accepted only at Count zero. The client captures the array after an 8-byte private header and
- * checks 40 *
- * Count + 8 for 32-bit overflow. The member schema is unspecified. The operation is feature-gated and
- * changes compositor state.
- *
- * \param Count The count argument.
- * \param TransformList The transform list argument.
- * \returns The LOGICAL result described above.
+ * The SetMagnificationDesktopMonitorTransformList routine updates per-monitor desktop magnification from an array of 40-byte records on both x64
+ * and x86. NULL is accepted only at Count zero. The client captures the array after an 8-byte
+ * private header and checks 40 * Count + 8 for 32-bit overflow. The member schema is
+ * unspecified. The operation is feature-gated and changes compositor state.
  */
 NTSYSAPI
 LOGICAL
@@ -15113,12 +15006,8 @@ SetMagnificationDesktopMonitorTransformList(
 
 // rev
 /**
- * The SetMagnificationDesktopSamplingMode routine changes the desktop magnifier sampling mode from
- * a 4-byte input value.
- * NULL supplies mode zero. The input is read-only and the result is a 32-bit Boolean.
- *
- * \param SamplingMode The sampling mode argument.
- * \returns The LOGICAL result described above.
+ * The SetMagnificationDesktopSamplingMode routine changes the desktop magnifier sampling mode from a 4-byte input value. NULL supplies
+ * mode zero. The input is read-only and the result is a 32-bit Boolean.
  */
 NTSYSAPI
 LOGICAL
@@ -15129,16 +15018,10 @@ SetMagnificationDesktopSamplingMode(
 
 // rev
 /**
- * The SetMagnificationInputTransformList routine updates magnifier input transformation from an
- * array of 40-byte records on both x64 and x86. NULL is
- * accepted only at Count zero. The client captures the array after an 8-byte private header and
- * checks 40 *
- * Count + 8 for 32-bit overflow. The member schema is unspecified. The operation is feature-gated and
- * changes compositor state.
- *
- * \param Count The count argument.
- * \param TransformList The transform list argument.
- * \returns The LOGICAL result described above.
+ * The SetMagnificationInputTransformList routine updates magnifier input transformation from an array of 40-byte records on both x64
+ * and x86. NULL is accepted only at Count zero. The client captures the array after an 8-byte
+ * private header and checks 40 * Count + 8 for 32-bit overflow. The member schema is
+ * unspecified. The operation is feature-gated and changes compositor state.
  */
 NTSYSAPI
 LOGICAL
@@ -15243,7 +15126,14 @@ typedef ULONG64 COMPOSITION_FRAME_ID;
 // Composition Stats
 //
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmicrosoft-enum-forward-reference"
+#endif
 typedef enum COMPOSITION_FRAME_ID_TYPE COMPOSITION_FRAME_ID_TYPE;
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 
 typedef ULONG64 COMPOSITION_FRAME_ID;
 
@@ -15330,9 +15220,9 @@ typedef enum _WINDOWCOMPOSITIONATTRIB
     WCA_FORCE_ICONIC_REPRESENTATION = 7,        // s: BOOL
     WCA_EXTENDED_FRAME_BOUNDS = 8,              // q: RECT
     WCA_HAS_ICONIC_BITMAP = 9,                  // q: BOOL
-    WCA_THEME_ATTRIBUTES = 10,                  // s: ULONG
-    WCA_NCRENDERING_EXILED = 11,                // q: BOOL
-    WCA_NCADORNMENTINFO = 12,                   // q:
+    WCA_THEME_ATTRIBUTES = 10,                  // s: ULONG // Forwarded to DWM; value semantics are opaque here.
+    WCA_NCRENDERING_EXILED = 11,                // s: BOOL // Updates the non-client rendering exiled state.
+    WCA_NCADORNMENTINFO = 12,                   // q: ULONG // Synchronous DWM query; subfield semantics are undocumented.
     WCA_EXCLUDED_FROM_LIVEPREVIEW = 13,         // s: BOOL
     WCA_VIDEO_OVERLAY_ACTIVE = 14,              // q: BOOL
     WCA_FORCE_ACTIVEWINDOW_APPEARANCE = 15,     // s: BOOL
@@ -15342,7 +15232,7 @@ typedef enum _WINDOWCOMPOSITIONATTRIB
     WCA_ACCENT_POLICY = 19,                     // s: ACCENT_POLICY // since WIN11
     WCA_FREEZE_REPRESENTATION = 20,             // s: BOOL
     WCA_EVER_UNCLOAKED = 21,                    // q: BOOL
-    WCA_VISUAL_OWNER = 22,                      // s: HANDLE
+    WCA_VISUAL_OWNER = 22,                      // s: HANDLE // Stores the visual-owner handle in composition state.
     WCA_HOLOGRAPHIC = 23,                       // q: BOOL
     WCA_EXCLUDED_FROM_DDA = 24,                 // s: BOOL
     WCA_PASSIVEUPDATEMODE = 25,                 // s: BOOL
@@ -15351,10 +15241,10 @@ typedef enum _WINDOWCOMPOSITIONATTRIB
     WCA_PART_COLOR = 28,                        // s: { ULONG Part; COLORREF Color } // Part 0-2
     WCA_DISABLE_MOVESIZE_FEEDBACK = 29,         // s: BOOL
     WCA_SYSTEMBACKDROP_TYPE = 30,               // s: ULONG // DWM_SYSTEMBACKDROP_TYPE
-    WCA_SET_TAGGED_WINDOW_RECT = 31,            // s: RECT
-    WCA_CLEAR_TAGGED_WINDOW_RECT = 32,          // s: RECT
+    WCA_SET_TAGGED_WINDOW_RECT = 31,            // s: RECT // Maximize/snap transition start rectangle.
+    WCA_CLEAR_TAGGED_WINDOW_RECT = 32,          // s: RECT // Clears the tagged transition rectangle.
     WCA_REMOTEAPP_POLICY = 33,                  // s: ULONG // since 24H2
-    WCA_HAS_ACCENT_POLICY = 34,                 // q: BOOL
+    WCA_HAS_ACCENT_POLICY = 34,                 // q: BOOL // Reports whether composition info has an accent policy.
     WCA_REDIRECTIONBITMAP_FILL_COLOR = 35,      // s: ULONG // COLORREF
     WCA_REDIRECTIONBITMAP_ALPHA = 36,           // s: BOOL
     WCA_BORDER_MARGINS = 37,                    // s: USHORT[4] // each below 0x8000, all zero or all non-zero
@@ -15363,8 +15253,9 @@ typedef enum _WINDOWCOMPOSITIONATTRIB
 
 // rev
 /**
- * The WINDOWCOMPOSITIONATTRIBUTEDATA structure is the descriptor passed to the Get/SetWindowCompositionAttribute
- * routines (24 bytes on x64). It describes the attribute and the caller buffer, not the attribute payload.
+ * The WINDOWCOMPOSITIONATTRIBUTEDATA structure is the descriptor passed to the
+ * Get/SetWindowCompositionAttribute routines (24 bytes on x64). It describes the attribute and
+ * the caller buffer, not the attribute payload.
  */
 typedef struct _WINDOWCOMPOSITIONATTRIBUTEDATA
 {
@@ -15591,18 +15482,16 @@ NtDCompositionBoostCompositorClock(
 /**
  * The NtDCompositionCommitChannel routine commits pending commands and resources on a DirectComposition channel.
  *
- * \param Channel The DirectComposition channel identifier.
+ * \param[in] Channel The DirectComposition channel identifier.
  * \param CommitSize The size of the commit batch buffer.
- * \param BatchId The batch identifier.
- * \param Flags Channel commit flags.
+ * \param[out] BatchId The batch identifier.
+ * \param[in] Flags Channel commit flags.
  * \param BatchBuffer A pointer to the batch command buffer.
- * \param MarshalData A pointer to marshalling data.
+ * \param[in] MarshalData A pointer to marshalling data.
  * \param ResourcesToRelease A pointer to an array of resources to release.
- * \param ResourceCount The number of resources to release.
+ * \param[in] ResourceCount The number of resources to release.
  *
- * \param CommitResult Receives the commit result.
- * \param SynchronizationObject The synchronization object argument.
- * \param Resources The resources argument.
+ * \param[out] CommitResult Receives the commit result.
  * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
@@ -15654,16 +15543,13 @@ NtDCompositionConfirmFrame(
 
 // rev
 /**
- * The NtDCompositionConnectPipe routine has the following behavior:
- * Legacy composition-pipe entry. The native implementation returns
+ * The NtDCompositionConnectPipe routine is a legacy composition-pipe entry. The native implementation returns
  * STATUS_PROCEDURE_NOT_FOUND (0xC000007A) without using its arguments.
- * Three opaque ABI slots preserve the x86 12-byte stack footprint; this does not
- * certify the historical parameter types or provide a working connection API.
  *
- * \param Param1 Operation-specific argument; its contract is not specified here.
- * \param Param2 Operation-specific argument; its contract is not specified here.
- * \param Param3 Operation-specific argument; its contract is not specified here.
- * \returns Status code returned by the operation.
+ * \param[in] Param1 Operation-specific argument; its contract is not specified here.
+ * \param[in] Param2 Operation-specific argument; its contract is not specified here.
+ * \param[in] Param3 Operation-specific argument; its contract is not specified here.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -15677,18 +15563,15 @@ NtDCompositionConnectPipe(
 
 // rev
 /**
- * The NtDCompositionCreateAndBindSharedSection routine creates a shared section and binds it to an
- * existing mapped-section resource
- * on a composition channel. ResourceId selects the resource marshaler; SectionSize
- * is pointer-sized and SectionHandle receives a user section handle, not a mapping.
- * The native output is written only on success; the WoW64 thunk copies its temporary
- * handle back on failure as well. A successful handle must be closed by the caller.
+ * The NtDCompositionCreateAndBindSharedSection routine creates a shared section and binds it to an existing mapped-section resource on a
+ * composition channel. ResourceId selects the resource marshaler; SectionSize is pointer-sized
+ * and SectionHandle receives a user section handle, not a mapping. The native output is written
+ * only on success; the WoW64 thunk copies its temporary handle back on failure as well. A
+ * successful handle must be closed by the caller.
  *
- * \param Channel The channel argument.
- * \param ResourceId The resource id argument.
- * \param SectionSize The section size argument.
- * \param SectionHandle Receives the section handle.
- * \returns Status code returned by the operation.
+ * \param[in] ResourceId Identifier of the composition resource.
+ * \param[out] SectionHandle Receives the section handle.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -15703,19 +15586,18 @@ NtDCompositionCreateAndBindSharedSection(
 
 // rev
 /**
- * The NtDCompositionCreateBufferCollection routine creates a composition buffer-collection object.
- * The native entry accepts at
- * most 64 pointer-width buffer identifiers and returns a handle. CollectionParameter
- * is a by-value 64-bit field, not a pointer-sized argument; its semantics remain
- * opaque. The WoW64 thunk reads the first buffer slot even at count zero and widens
- * the array before native validation, so provide readable backing storage and do
- * not rely on native count validation to bound WoW64 temporary allocation.
+ * The NtDCompositionCreateBufferCollection routine creates a DirectComposition buffer collection.
  *
- * \param BufferCount The buffer count argument.
- * \param Buffers The buffers argument.
- * \param CollectionParameter The collection parameter argument.
- * \param BufferCollectionHandle Receives the buffer collection handle.
- * \returns Status code returned by the operation.
+ * \param[in] BufferCount Number of identifiers in Buffers. The native entry accepts at most 64.
+ * \param[in] Buffers Array of pointer-sized buffer identifiers. Provide at least one readable
+ * element even when BufferCount is zero.
+ * \param[in] CollectionParameter Opaque 64-bit value passed by value on both native and WoW64 paths.
+ * \param[out] BufferCollectionHandle Receives the handle to the new collection on success.
+ * \return An NTSTATUS value. Use NT_SUCCESS to test whether the collection was created.
+ *
+ * \remarks The WoW64 thunk reads the first array element even when BufferCount is zero.
+ * It widens the array before the native entry validates the count, so callers must bound
+ * BufferCount before calling to limit temporary allocation on WoW64.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -15992,16 +15874,15 @@ NtDCompositionGetFrameIdFromBatchId(
 
 // rev
 /**
- * The NtDCompositionGetFrameLegacyTokens routine retrieves frame token delivery metadata for the
- * compositor connection. FrameId points to a pointer-width
- * value: WoW64 widens a 4-byte input to 8 bytes. The final two arguments receive 4-byte count and
- * continuation values, not payload buffers. Both are copied back even on native failure; payload delivery
- * uses connection-owned storage.
+ * The NtDCompositionGetFrameLegacyTokens routine retrieves frame token delivery metadata for the compositor connection.
  *
- * \param FrameId The frame id argument.
- * \param TokenCount Receives the token count.
- * \param MoreTokens Receives the more tokens.
- * \returns Status code returned by the operation.
+ * \param[in] FrameId Pointer to a pointer-sized frame identifier.
+ * \param[out] TokenCount Receives the 32-bit token count.
+ * \param[out] MoreTokens Receives a 32-bit value indicating whether more tokens remain.
+ * \returns NTSTATUS Successful or errant status.
+ *
+ * \remarks The compositor connection owns the token payload storage. WoW64
+ * widens the frame identifier and copies back both outputs even on failure.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16015,16 +15896,15 @@ NtDCompositionGetFrameLegacyTokens(
 
 // rev
 /**
- * The NtDCompositionGetFrameStatistics routine queries timing statistics for the composition
- * connection. There is no FrameId
- * argument: the first buffer is a 40-byte record and the optional second buffer is
- * 20 bytes. Native output is written only on success. WoW64 first reads and later
- * copies back the entire first record, including on failure, hence its Inout SAL.
- * Initialize caller storage and consume statistics only after success.
+ * The NtDCompositionGetFrameStatistics routine queries timing statistics for the composition connection.
  *
- * \param Statistics Supplies and receives the statistics.
- * \param AdditionalStatistics Receives the additional statistics.
- * \returns Status code returned by the operation.
+ * \param[in,out] Statistics Pointer to an initialized 40-byte statistics buffer.
+ * \param[out] AdditionalStatistics Optional pointer to a 20-byte output buffer.
+ * \returns NTSTATUS Successful or errant status.
+ *
+ * \remarks Native output is written only on success. WoW64 reads the first
+ * buffer before the call and copies it back even on failure. Use the returned
+ * statistics only on success.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16037,16 +15917,15 @@ NtDCompositionGetFrameStatistics(
 
 // rev
 /**
- * The NtDCompositionGetFrameSurfaceUpdates routine retrieves frame update delivery metadata for the
- * compositor connection. FrameId points to a pointer-width
- * value: WoW64 widens a 4-byte input to 8 bytes. The final two arguments receive 4-byte count and
- * continuation values, not payload buffers. Both are copied back even on native failure; payload delivery
- * uses connection-owned storage.
+ * The NtDCompositionGetFrameSurfaceUpdates routine retrieves frame update delivery metadata for the compositor connection. FrameId points
+ * to a pointer-width value: WoW64 widens a 4-byte input to 8 bytes. The final two arguments
+ * receive 4-byte count and continuation values, not payload buffers. Both are copied back even
+ * on native failure; payload delivery uses connection-owned storage.
  *
- * \param FrameId The frame id argument.
- * \param UpdateCount Receives the update count.
- * \param MoreUpdates Receives the more updates.
- * \returns Status code returned by the operation.
+ * \param[in] FrameId Identifier of the composition frame.
+ * \param[out] UpdateCount Receives the update count.
+ * \param[out] MoreUpdates Receives the more updates.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16060,27 +15939,14 @@ NtDCompositionGetFrameSurfaceUpdates(
 
 // rev
 /**
- * The NtDCompositionGetMaterialProperty routine has the following behavior:
- * Historical purpose: the NtDCompositionGetMaterialProperty routine retrieves a material property in DirectComposition.
+ * The NtDCompositionGetMaterialProperty routine is a historical export for querying a DirectComposition material property.
  *
- * \param Param1 The first property parameter.
- * \param Param2 The second property parameter.
- * \returns Historical contract only (unavailable through fail-fast stubs): NTSTATUS Successful or errant status.
+ * \param[in] Param1 First argument in the historical prototype.
+ * \param[in] Param2 Second argument in the historical prototype.
  *
- * \warning This export can resolve to the DeadExport compatibility stub, which invokes
- * RaiseFailFastException(NULL, NULL, 0) instead of performing the historical operation.
- * Do not call it or use a non-NULL GetProcAddress result as a support check.
- * The historical prototype below is not validated by this fail-fast body.
- */
-/**
- * The NtDCompositionGetMaterialProperty routine has the following behavior:
- * Legacy composition-material query export. Both win32u architectures
- * raise fail-fast rather than issuing a syscall. Do not invoke it to probe support.
- * Its historical payload and signature do not define a supported callable contract.
- *
- * \param Param1 Operation-specific argument; its contract is not specified here.
- * \param Param2 Operation-specific argument; its contract is not specified here.
- * \returns Status code returned by the operation.
+ * \warning On both inspected win32u architectures, the export resolves to a DeadExport
+ * compatibility stub that invokes RaiseFailFastException(NULL, NULL, 0). Do not invoke
+ * the export or interpret a non-NULL GetProcAddress result as evidence of support.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16101,12 +15967,12 @@ NtDCompositionGetMaterialProperty(
  * including on failure. Keep capacity at most 256 and consume outputs only on
  * success; the optional actual count is not a guarantee of fully returned data.
  *
- * \param FrameId The frame id argument.
- * \param FrameStats Supplies and receives the frame stats.
- * \param TargetIdCount The target id count argument.
- * \param TargetIds Receives the target ids.
- * \param ActualTargetIdCount Receives the actual target id count.
- * \returns Status code returned by the operation.
+ * \param[in] FrameId Identifier of the composition frame.
+ * \param[in,out] FrameStats Supplies and receives the frame stats.
+ * \param[in] TargetIdCount Number of target identifiers.
+ * \param[out] TargetIds Receives the target ids.
+ * \param[out] ActualTargetIdCount Receives the actual target id count.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16122,17 +15988,15 @@ NtDCompositionGetStatistics(
 
 // rev
 /**
- * The NtDCompositionGetTargetStatistics routine queries statistics for a target in a historical
- * composition frame. FrameId
- * points to a pointer-width value and TargetId is a 28-byte input record.
- * TargetStatistics requires 72 bytes; WoW64 captures and copies back its members
- * even on failure, while native writes only on success. Initialize the output
- * storage and do not interpret it after a failed call.
+ * The NtDCompositionGetTargetStatistics routine queries statistics for a target in a historical composition frame. FrameId points to a
+ * pointer-width value and TargetId is a 28-byte input record. TargetStatistics requires 72
+ * bytes; WoW64 captures and copies back its members even on failure, while native writes only
+ * on success. Initialize the output storage and do not interpret it after a failed call.
  *
- * \param FrameId The frame id argument.
- * \param TargetId The target id argument.
- * \param TargetStatistics Supplies and receives the target statistics.
- * \returns Status code returned by the operation.
+ * \param[in] FrameId Identifier of the composition frame.
+ * \param[in] TargetId Identifier of the composition target.
+ * \param[in,out] TargetStatistics Supplies and receives the target statistics.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16324,15 +16188,13 @@ NtDCompositionSetChannelCommitCompletionEvent(
 
 // rev
 /**
- * The NtDCompositionSetChannelConnectionId routine updates one of two 64-bit connection-ID slots on
- * a composition channel. AlternateConnection selects the
- * slot by zero/nonzero value. A nonzero replacement is rejected while the selected slot is already nonzero.
- * ConnectionId is consumed and stored; it is neither reserved nor pointer-sized.
+ * The NtDCompositionSetChannelConnectionId routine updates one of two 64-bit connection-ID slots on a composition channel.
+ * AlternateConnection selects the slot by zero/nonzero value. A nonzero replacement is rejected
+ * while the selected slot is already nonzero. ConnectionId is consumed and stored; it is
+ * neither reserved nor pointer-sized.
  *
- * \param Channel The channel argument.
- * \param AlternateConnection The alternate connection argument.
- * \param ConnectionId The connection id argument.
- * \returns Status code returned by the operation.
+ * \param[in] ConnectionId Identifier of the composition connection.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16382,12 +16244,11 @@ NtDCompositionSetDebugCounter(
 /**
  * The NtDCompositionSuspendAnimations routine provides the operation described below.
  *
- * win32k dispatch (0x1400249ae-0x1400249d5) preserves and
- * forwards two 32-bit arguments. Semantic names and signedness remain unspecified.
+ * The meaning and signedness of both arguments are unverified.
  *
  * \param Param1 Operation-specific argument; its contract is not specified here.
  * \param Param2 Operation-specific argument; its contract is not specified here.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16485,17 +16346,10 @@ NtDCompositionWaitForChannel(
 
 // rev
 /**
- * The NtDCompositionWaitForCompositorClock routine waits on the compositor clock together with up
- * to 32 caller-supplied handles.
- * The x86 wrapper forwards a third 4-byte argument, which is not consumed by the
- * native body. Its historical meaning and units are not established
- * here; do not assume that it enforces a timeout. NULL Handles is accepted only
- * when Count is zero.
+ * The NtDCompositionWaitForCompositorClock routine waits on the compositor clock together with up to 32 caller-supplied handles. The x86
+ * wrapper forwards a third 4-byte argument, which is not consumed by the native body. NULL Handles is accepted only when Count is zero.
  *
- * \param Count The count argument.
- * \param Handles The handles argument.
- * \param WaitParameter The wait parameter argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16734,19 +16588,15 @@ NtQueryCompositionSurfaceFrameRate(
 
 // rev
 /**
- * The NtQueryCompositionSurfaceHDRMetaData routine queries HDR metadata for a buffer of a
- * composition surface. BufferId points to an 8-byte identifier on both
- * architectures; MetadataType receives 4 bytes even on many failure paths. Size is a pointer-sized byte
- * capacity, not ULONG64 on x86. Metadata type 1 copies 28 bytes and type 2 copies 72 bytes;
- * insufficient
- * capacity returns STATUS_BUFFER_TOO_SMALL. A NULL metadata buffer permits a type-only query.
+ * The NtQueryCompositionSurfaceHDRMetaData routine queries HDR metadata for a buffer of a composition surface. BufferId points to an
+ * 8-byte identifier on both architectures; MetadataType receives 4 bytes even on many failure
+ * paths. Size is a pointer-sized byte capacity, not ULONG64 on x86. Metadata type 1 copies 28
+ * bytes and type 2 copies 72 bytes; insufficient capacity returns STATUS_BUFFER_TOO_SMALL. A
+ * NULL metadata buffer permits a type-only query.
  *
- * \param CompositionSurface The composition surface argument.
- * \param BufferId The buffer id argument.
- * \param MetadataType Receives the metadata type.
- * \param Size The size argument.
- * \param HDRMetaData Receives the hdrmeta data.
- * \returns Status code returned by the operation.
+ * \param[out] MetadataType Receives the metadata type.
+ * \param[out] HDRMetaData Receives the hdrmeta data.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17038,17 +16888,13 @@ NtUserGetResizeDCompositionSynchronizationObject(
 
 // rev
 /**
- * The NtUserGetWindowCompositionAttribute routine provides the operation described below.
+ * The NtUserGetWindowCompositionAttribute routine queries a window composition attribute.
  *
- * win32kfull: 0x1401416f8 copies a 24-byte descriptor from argument 2.
- * The descriptor contains the attribute (ULONG at +0), output buffer pointer (+8),
- * and buffer size (SIZE_T at +16) on x64. AttributeData is the descriptor, not the payload.
- * Returns a Boolean success value, not NTSTATUS (0x1401418cc-0x1401418d2).
+ * Returns a Boolean success value, not NTSTATUS.
  *
- * \param WindowHandle Handle to the window.
- * \param AttributeData A pointer to a WINDOWCOMPOSITIONATTRIBUTEDATA descriptor describing the attribute
- * and its output buffer.
- * \returns The BOOL result described above.
+ * \param[in] WindowHandle Handle to the window.
+ * \param[in] AttributeData A pointer to a WINDOWCOMPOSITIONATTRIBUTEDATA descriptor describing
+ * the attribute and its output buffer.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17084,20 +16930,17 @@ SetWindowCompositionAttribute(
  * The NtUserSetWindowCompositionAttribute routine sets Desktop Window Manager (DWM) composition
  * attributes for a window.
  *
- * win32kfull: 0x140214030 (win32u syscall 0x1592) copies a 24-byte descriptor from argument 2.
- * The descriptor contains the attribute (ULONG at +0), input buffer pointer (+8),
- * and buffer size (SIZE_T at +16) on x64. AttributeData is the descriptor, not the payload.
  * The payload buffer is probed for read and the per-attribute minimum number of bytes is copied.
  *
- * The attribute must be in the range 1 to 37 and the buffer size must be at least the minimum for
- * the attribute, otherwise the call fails with STATUS_INVALID_PARAMETER or STATUS_BUFFER_TOO_SMALL.
- * Minimum sizes are 4 bytes except: 16 (5, 8, 19, 31), 20 (12), 8 (22, 28, 37) and 0 (32).
- * Attributes 1, 5, 8, 12, 14, 18, 21 and 34 are not settable (STATUS_INVALID_PARAMETER).
- * Attribute 28 takes { ULONG Part (0-2); ULONG Color } and attribute 37 takes four USHORT margins,
- * each below 0x8000, that are either all zero (clear) or all non-zero.
- * The window must be a top-level window (STATUS_INVALID_HANDLE otherwise), except for attributes 17, 20 and 36
- * which also accept layered child windows. Attributes 17, 23 and 37 return STATUS_ACCESS_DENIED
- * when the caller does not own the window.
+ * The attribute must be in the range 1 to 37 and the buffer size must be at least the minimum
+ * for the attribute, otherwise the call fails with STATUS_INVALID_PARAMETER or
+ * STATUS_BUFFER_TOO_SMALL. Minimum sizes are 4 bytes except: 16 (5, 8, 19, 31), 20 (12), 8 (22,
+ * 28, 37) and 0 (32). Attributes 1, 5, 8, 12, 14, 18, 21 and 34 are not settable
+ * (STATUS_INVALID_PARAMETER). Attribute 28 takes { ULONG Part (0-2); ULONG Color } and
+ * attribute 37 takes four USHORT margins, each below 0x8000, that are either all zero (clear)
+ * or all non-zero. The window must be a top-level window (STATUS_INVALID_HANDLE otherwise),
+ * except for attributes 17, 20 and 36 which also accept layered child windows. Attributes 17,
+ * 23 and 37 return STATUS_ACCESS_DENIED when the caller does not own the window.
  *
  * Returns a Boolean success value, not NTSTATUS. On failure the status is converted with
  * RtlNtStatusToDosError and stored as the last error.
@@ -17201,11 +17044,9 @@ SetWindowCompositionTransition(
  * item even on failure. Multi-item WoW64 marshalling is not validated: do not assume
  * that the native array contract transfers unchanged. No flip state was mutated.
  *
- * \param FlipObject The flip object argument.
- * \param ContentId The content id argument.
- * \param PropertyCount The property count argument.
- * \param PropertyItems Supplies and receives the property items.
- * \returns Status code returned by the operation.
+ * \param[in] PropertyCount Number of property entries.
+ * \param[in,out] PropertyItems Supplies and receives the property items.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17222,17 +17063,12 @@ NtFlipObjectAddContent(
 /**
  * The NtFlipObjectAddPoolBuffer routine provides the operation described below.
  *
- * dxgkrnl: six arguments. Argument 5 is a property count;
- * argument 6 is the property-item pointer (0x140054734-0x140054743).
  * The property-item layout and the remaining opaque pointee types are not declared here.
  *
- * \param FlipObject The flip object argument.
- * \param BufferInfo The buffer info argument.
- * \param Param3 Operation-specific argument; its contract is not specified here.
- * \param Param4 Operation-specific argument; its contract is not specified here.
- * \param PropertyCount The property count argument.
- * \param Properties The properties argument.
- * \returns Status code returned by the operation.
+ * \param[in] Param3 Operation-specific argument; its contract is not specified here.
+ * \param[in] Param4 Operation-specific argument; its contract is not specified here.
+ * \param[in] PropertyCount Number of property entries.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17586,16 +17422,11 @@ NtFlipObjectRemovePoolBuffer(
 /**
  * The NtFlipObjectSetContent routine provides the operation described below.
  *
- * dxgkrnl: five arguments. Argument 4 is a property count;
- * argument 5 is the property-item pointer (0x14001e020-0x14001e02b).
- * Param3 is optional (0x14001dfb4). The property-item layout remains opaque.
+ * Param3 is optional. The property-item layout remains opaque.
  *
- * \param FlipObject The flip object argument.
- * \param ContentInfo The content info argument.
- * \param Param3 Operation-specific argument; its contract is not specified here.
- * \param PropertyCount The property count argument.
- * \param Properties The properties argument.
- * \returns Status code returned by the operation.
+ * \param[in] Param3 Operation-specific argument; its contract is not specified here.
+ * \param[in] PropertyCount Number of property entries.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17682,10 +17513,9 @@ NtMITCoreMsgKOpenConnectionTo(
 
 // rev
 /**
- * The NtMITDeactivateInputProcessing routine deactivates input processing on the input-service
- * thread. This entry has no public parameters (x86 stack
- * cleanup is zero bytes); arguments belonging to internal session-state helpers are not public inputs.
- * \returns The LOGICAL result described above.
+ * The NtMITDeactivateInputProcessing routine deactivates input processing on the input-service thread. This entry has no public
+ * parameters (x86 stack cleanup is zero bytes); arguments belonging to internal session-state
+ * helpers are not public inputs.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17697,10 +17527,9 @@ NtMITDeactivateInputProcessing(
 
 // rev
 /**
- * The NtMITDisableMouseIntercept routine disables mouse interception on the input-service thread.
- * This entry has no public parameters (x86 stack
- * cleanup is zero bytes); arguments belonging to internal session-state helpers are not public inputs.
- * \returns The LOGICAL result described above.
+ * The NtMITDisableMouseIntercept routine disables mouse interception on the input-service thread. This entry has no public
+ * parameters (x86 stack cleanup is zero bytes); arguments belonging to internal session-state
+ * helpers are not public inputs.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18085,10 +17914,9 @@ NtMITSynthesizeTouchInput(
 
 // rev
 /**
- * The NtMITUninitMinuserThread routine releases minuser state associated with the calling thread.
- * This entry has no public parameters (x86 stack
- * cleanup is zero bytes); arguments belonging to internal session-state helpers are not public inputs.
- * \returns The LOGICAL result described above.
+ * The NtMITUninitMinuserThread routine releases minuser state associated with the calling thread. This entry has no public
+ * parameters (x86 stack cleanup is zero bytes); arguments belonging to internal session-state
+ * helpers are not public inputs.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18393,9 +18221,8 @@ NtModerncoreGetWindowContentVisual(
 // rev
 /**
  * The NtModerncoreIdleTimerThread routine runs the moderncore idle-timer thread entry. This entry
- * has no public parameters (x86 stack cleanup is zero
- * bytes); arguments belonging to internal session-state helpers are not public inputs.
- * \returns Status code returned by the operation.
+ * has no public parameters; arguments belonging to internal session-state helpers are not public inputs.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18508,11 +18335,10 @@ NtModerncoreUnregisterNavigationWindowHandle(
 
 // rev
 /**
- * The NtTokenManagerConfirmOutstandingAnalogToken routine confirms outstanding analog composition
- * tokens for the session token manager. This entry has no public
- * parameters (x86 stack cleanup is zero bytes); arguments belonging to internal session-state
- * helpers are not public inputs.
- * \returns Status code returned by the operation.
+ * The NtTokenManagerConfirmOutstandingAnalogToken routine confirms outstanding analog
+ * composition tokens for the session token manager. This entry has no public parameters;
+ * arguments belonging to internal session-state helpers are not public inputs.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18533,9 +18359,6 @@ NtTokenManagerConfirmOutstandingAnalogToken(
  * \param Param5 Pointer to an 8-byte value read from user memory.
  * \param TokenHandle Pointer to a variable that receives the created token handle (written when non-NULL).
  * \returns NTSTATUS Successful or errant status.
- * \remarks
- *          User-memory read/write shapes confirmed from dxgkrnl.sys (8-byte probe read of Param5,
- *          8-byte copy-to-user of TokenHandle). win32u.dll ordinal 772, syscall 0x139D
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18581,12 +18404,8 @@ NtTokenManagerCreateFlipObjectReturnTokenHandle(
  * \param FlipProperties A pointer to flip properties.
  * \param Param7 Seventh parameter.
  * \param Param8 Eighth parameter.
- * \param TokenHandle Pointer to a 16-byte buffer that receives the created token handles
- * (written with an 8-byte copy-to-user when non-NULL).
+ * \param TokenHandle Pointer to a 16-byte buffer for the token handle result.
  * \returns NTSTATUS Successful or errant status.
- * \remarks
- *          User-memory shapes confirmed from dxgkrnl.sys (8-byte probe read of Param2, 16-byte
- *          copy-to-user of TokenHandle, FlipPropertyItem at Param6). win32u.dll ordinal 774, syscall 0x139F
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18715,16 +18534,16 @@ NtDxgkCheckSinglePlaneForMultiPlaneOverlaySupport(
     );
 
 // rev
+struct _D3DKMT_CONNECT_DOORBELL;
+struct _D3DKMT_CREATE_DOORBELL;
+struct _D3DKMT_DESTROY_DOORBELL;
+
 /**
- * The NtDxgkConnectDoorbell routine connects the doorbell of an existing hardware queue. The native
- * worker captures an 8-byte handle/flags
- * prefix; flags in that prefix must be zero. Newer SDK records contain additional fields not
- * consumed by the
- * native entry. This public syscall takes one pointer, not an additional BOOLEAN Flags argument. The extra
- * Boolean in internal PDB helper signatures is not a public ABI slot.
+ * The NtDxgkConnectDoorbell routine connects the doorbell of an existing hardware queue. The native worker captures an
+ * 8-byte handle/flags prefix; flags in that prefix must be zero. Newer SDK records contain
+ * additional fields not consumed by the native entry.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18737,13 +18556,11 @@ NtDxgkConnectDoorbell(
 // rev
 /**
  * The NtDxgkCreateDoorbell routine creates a doorbell for an existing hardware queue and ring
- * allocations. The native record is 72 bytes;
- * WoW64 captures and copies back 44 bytes with widened pointers, including copyback on failure. This public
- * syscall takes one pointer, not an additional BOOLEAN Flags argument. The extra Boolean in internal PDB
- * helper signatures is not a public ABI slot.
+ * allocations. The native record is 72 bytes; WoW64 captures and copies back 44 bytes with
+ * widened pointers, including copyback on failure.
  *
  * \param Data Supplies and receives the data.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18758,12 +18575,8 @@ NtDxgkCreateDoorbell(
  * The NtDxgkCreateNativeFence routine creates a native GPU fence object.
  *
  * \param NativeFenceArguments Pointer to a 0x00D8-byte argument structure that the kernel reads
- * from user memory and writes results back into (at +4 and +72).
+ * from user memory and writes results back into.
  * \returns NTSTATUS Successful or errant status.
- * \remarks
- *          Single in/out argument buffer confirmed from dxgkrnl.sys (NtDxgkCreateNativeFenceInternal:
- *          RtlCopyVolatileMemory read of 0xD8 bytes; write-back at offsets +4 and +72).
- *          win32u.dll ordinal 74, syscall 0x1149
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18805,13 +18618,10 @@ NtDxgkDDisplayEnum2(
 
 // rev
 /**
- * The NtDxgkDestroyDoorbell routine destroys a caller-owned doorbell using a 4-byte doorbell-handle
- * record. The input record is captured, not
- * used as output. This public syscall takes one pointer, not an additional BOOLEAN Flags argument. The extra
- * Boolean in internal PDB helper signatures is not a public ABI slot.
+ * The NtDxgkDestroyDoorbell routine destroys a caller-owned doorbell using a 4-byte doorbell-handle record. The input
+ * record is captured, not used as output.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18839,10 +18649,10 @@ NtDxgkDestroyTrackedWorkload(
 // rev
 /**
  * The NtDxgkDisableProcessDebugBlobCollection routine disables debug-blob collection for the
- * current graphics process. This feature-gated operation changes
- * current-process collection state. There are no public parameters: x86 stack cleanup is zero and WoW64
- * forwards no arguments. Internal profiler/session arguments are not API inputs.
- * \returns Status code returned by the operation.
+ * current graphics process. This feature-gated operation changes current-process collection
+ * state. There are no public parameters. Internal profiler/session arguments are not API
+ * inputs.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18959,31 +18769,34 @@ NtDxgkEnableProcessDebugBlobCollection(
 
 // rev
 // SDK d3dkmthk.h owns these graphics request and enum definitions.
-struct _D3DKMT_CONNECT_DOORBELL;
 struct _D3DKMT_CREATEDCFROMMEMORY;
-struct _D3DKMT_CREATE_DOORBELL;
 struct _D3DKMT_DESTROYDCFROMMEMORY;
-struct _D3DKMT_DESTROY_DOORBELL;
 struct _D3DKMT_GETNATIVEFENCELOGDETAIL;
 struct _D3DKMT_NOTIFY_WORK_SUBMISSION;
 struct _D3DKMT_OPENNATIVEFENCEFROMNTHANDLE;
 struct _D3DKMT_SUBMITPRESENTBLTTOHWQUEUE;
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmicrosoft-enum-forward-reference"
+#endif
 enum _D3DKMT_SCHEDULINGPRIORITYCLASS;
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 struct _D3DKMT_ENUMADAPTERS3;
 
 /**
  * The NtDxgkEnumAdapters3 routine enumerates graphics adapters using the SDK D3DKMT_ENUMADAPTERS3 request.
  * \param Data Filter, adapter-array capacity and output array. Defined in d3dkmthk.h.
  * \returns NTSTATUS. An insufficient adapter-array capacity returns STATUS_INFO_LENGTH_MISMATCH.
- * \remarks The native x64 implementation captures a 24-byte request and returns
- * 20-byte D3DKMT_ADAPTERINFO entries. The SDK x86 request is 16 bytes; use the SDK
- * definition rather than hard-coding the native x64 pointer layout. A NULL pAdapters queries the
- * maximum adapter count in the
- * session and returns STATUS_SUCCESS. Only filter bits 0x1 (IncludeComputeOnly),
+ * \remarks The native x64 implementation captures a 24-byte request and returns 20-byte
+ * D3DKMT_ADAPTERINFO entries. The SDK x86 request is 16 bytes; use the SDK definition rather
+ * than hard-coding the native x64 pointer layout. A NULL pAdapters queries the maximum adapter
+ * count in the session and returns STATUS_SUCCESS. Only filter bits 0x1 (IncludeComputeOnly),
  * 0x2 (IncludeDisplayOnly) and 0x4 (IncludeVirtualGpuOnly) are accepted; the SDK
- * IncludeTestOnly bit (0x8) is rejected with STATUS_INVALID_PARAMETER.
- * On an insufficient-buffer failure the implementation does not copy the
- * request back, so do not rely on NumAdapters being updated on that path.
+ * IncludeTestOnly bit (0x8) is rejected with STATUS_INVALID_PARAMETER. On an
+ * insufficient-buffer failure the implementation does not copy the request back, so do not rely
+ * on NumAdapters being updated on that path.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19002,11 +18815,11 @@ struct _D3DKMT_ENUMPROCESSES;
  * \param Data Private in/out enumeration request; layout remains opaque in this header.
  * \returns STATUS_SUCCESS, STATUS_INFO_LENGTH_MISMATCH for a NULL or insufficient output
  * array, or STATUS_INVALID_PARAMETER for an invalid adapter or count.
- * \remarks The native x64 request is 24 bytes: adapter LUID at offset 0,
- * process-ID array address at offset 8, and a 64-bit in/out element count at offset 16.
- * The input count must not exceed 0x3FFFFFFF. The count is updated on success and
- * STATUS_INFO_LENGTH_MISMATCH; array entries are 4-byte process IDs, not handles.
- * The private request tag is descriptive; its WOW64 marshalling has not been established.
+ * \remarks The native x64 request supplies an adapter LUID, a process-ID array, and a 64-bit
+ * input/output element count. The input count must not exceed 0x3FFFFFFF. The count is updated
+ * on success and STATUS_INFO_LENGTH_MISMATCH; array entries are 4-byte process IDs, not
+ * handles. The private request tag is descriptive; its WOW64 marshalling has not been
+ * established.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19024,12 +18837,9 @@ struct _D3DKMT_GETAVAILABLETRACKEDWORKLOADINDEX;
  * tracked-workload object owned by the current graphics process.
  * \param Data Private in/out tracked-workload request; layout remains opaque in this header.
  * \returns NTSTATUS. An undersized request or invalid workload handle returns STATUS_INVALID_PARAMETER.
- * \remarks The x64 implementation requires the size at offset 0 to be at least
- * 0x218 (536) bytes and captures only 0x218 bytes. The 32-bit workload handle is at
- * offset 4, a 64-bit input value at offset 8, and an inline 64-bit-value array starts
- * at offset 16. The input value and array semantics remain unconfirmed.
- * On success, offset 0x210 receives a ULONG index and offset 0x214 receives a BOOL
- * indicating that active instance pairs were processed before retrying index allocation.
+ * \remarks The x64 request must report a size of at least 536 bytes. It supplies
+ * a workload handle and receives the allocated index and a flag indicating whether
+ * active instance pairs were processed before allocation was retried.
  * The private request tag is descriptive; its WOW64 marshalling has not been established.
  */
 _Kernel_entry_
@@ -19042,14 +18852,12 @@ NtDxgkGetAvailableTrackedWorkloadIndex(
 
 // rev
 /**
- * The NtDxgkGetNativeFenceLogDetail routine queries native-fence log-buffer details for an existing
- * hardware queue. Native and WoW64 records occupy 96
- * bytes; WoW64 captures/copies back the record even when the native operation fails. This public syscall
- * takes one pointer, not an additional BOOLEAN Flags argument. The extra Boolean in internal PDB helper
- * signatures is not a public ABI slot.
+ * The NtDxgkGetNativeFenceLogDetail routine queries native-fence log-buffer details for an
+ * existing hardware queue. Native and WoW64 records occupy 96 bytes; WoW64 captures/copies back
+ * the record even when the native operation fails.
  *
  * \param Data Supplies and receives the data.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19066,12 +18874,11 @@ struct _D3DKMT_GETPROCESSLIST;
  * The NtDxgkGetProcessList routine opens process handles for eligible processes associated with a graphics adapter.
  * \param Data Private in/out process-list request; layout remains opaque in this header.
  * \returns NTSTATUS. A NULL or insufficient output array returns STATUS_INFO_LENGTH_MISMATCH.
- * \remarks The native x64 request is 24 bytes: adapter LUID at offset 0,
- * ACCESS_MASK at offset 8, ULONG in/out element count at offset 12, and output-array
- * address at offset 16. DesiredAccess must equal PROCESS_QUERY_INFORMATION (0x400).
- * Each native x64 output entry is an 8-byte process handle, not a process ID. The caller
- * must close returned handles. The count is updated on success or STATUS_INFO_LENGTH_MISMATCH;
- * individual processes whose handles cannot be opened are skipped.
+ * \remarks The native x64 request supplies an adapter LUID, desired access, an input/output
+ * element count, and an output array. DesiredAccess must equal PROCESS_QUERY_INFORMATION
+ * (0x400). Each native x64 output entry is an 8-byte process handle, not a process ID. The
+ * caller must close returned handles. The count is updated on success or
+ * STATUS_INFO_LENGTH_MISMATCH; individual processes whose handles cannot be opened are skipped.
  * The private request tag is descriptive; its WOW64 marshalling has not been established.
  */
 _Kernel_entry_
@@ -19144,14 +18951,11 @@ NtDxgkMapProcessDebugBlob(
 
 // rev
 /**
- * The NtDxgkNotifyWorkSubmission routine notifies a hardware queue that work was submitted. The
- * native entry reads an 8-byte handle/flags prefix; it
- * does not consume the additional private-data fields present in newer SDK definitions. This public syscall
- * takes one pointer, not an additional BOOLEAN Flags argument. The extra Boolean in internal PDB helper
- * signatures is not a public ABI slot.
+ * The NtDxgkNotifyWorkSubmission routine notifies a hardware queue that work was submitted. The native entry reads an 8-byte
+ * handle/flags prefix; it does not consume the additional private-data fields present in newer
+ * SDK definitions.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19163,14 +18967,12 @@ NtDxgkNotifyWorkSubmission(
 
 // rev
 /**
- * The NtDxgkOpenNativeFenceFromNtHandle routine opens a shared native fence on an existing graphics
- * device. Native and WoW64 records occupy 176 bytes with
- * handle/pointer conversion and WoW64 copyback even on failure. This public syscall takes one
- * pointer, not an
- * additional BOOLEAN Flags argument. The extra Boolean in internal PDB helper signatures is not a public ABI slot.
+ * The NtDxgkOpenNativeFenceFromNtHandle routine opens a shared native fence on an existing
+ * graphics device. Native and WoW64 records occupy 176 bytes with handle/pointer conversion and
+ * WoW64 copyback even on failure.
  *
  * \param Data Supplies and receives the data.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19257,14 +19059,12 @@ NtDxgkSetProperties(
 
 // rev
 /**
- * The NtDxgkSubmitPresentBltToHwQueue routine submits a presentation blit to a hardware queue on
- * implementations supporting this operation. The public
- * ABI has one request pointer, not two scalar slots. The native export is a STATUS_NOT_IMPLEMENTED
- * (0xC0000002) stub. WoW64 still marshals the request and nested inputs before calling it; stub status does
- * not make arbitrary payloads safe. Historical payload semantics are unspecified.
+ * The NtDxgkSubmitPresentBltToHwQueue routine submits a presentation blit to a hardware queue on implementations supporting this
+ * operation. The public ABI has one request pointer, not two scalar slots. The native export is
+ * a STATUS_NOT_IMPLEMENTED (0xC0000002) stub. WoW64 still marshals the request and nested
+ * inputs before calling it; stub status does not make arbitrary payloads safe.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19337,10 +19137,9 @@ NtDxgkUpdateTrackedWorkload(
 // rev
 /**
  * The NtDxgkVailConnect routine connects the current graphics process to the VAIL remoting
- * subsystem. The worker operates on
- * current-process and session state, not a caller buffer. There are no public parameters: x86 stack cleanup
- * is zero and WoW64 forwards no arguments. Internal profiler/session arguments are not API inputs.
- * \returns Status code returned by the operation.
+ * subsystem. The worker operates on current-process and session state, not a caller buffer.
+ * There are no public parameters. Internal profiler/session arguments are not API inputs.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19352,11 +19151,10 @@ NtDxgkVailConnect(
 
 // rev
 /**
- * The NtDxgkVailDisconnect routine disconnects the current graphics process from the VAIL remoting
- * subsystem. The worker operates on existing
- * process/session state. There are no public parameters: x86 stack cleanup is zero and WoW64 forwards no
- * arguments. Internal profiler/session arguments are not API inputs.
- * \returns Status code returned by the operation.
+ * The NtDxgkVailDisconnect routine disconnects the current graphics process from the VAIL
+ * remoting subsystem. The worker operates on existing process/session state. There are no
+ * public parameters. Internal profiler/session arguments are not API inputs.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19368,15 +19166,14 @@ NtDxgkVailDisconnect(
 
 // rev
 /**
- * The NtDxgkVailPromoteCompositionSurface routine promotes a composition surface through the VAIL
- * process/session connection. The ABI has two handle-related
- * arguments, not a third scalar. The second receives a pointer-width handle. Some native failures reach a
- * NULL handle write while early failures return first; WoW64 also copies its temporary handle back on
- * failure. Do not consume output after failure. Promotion and returned-handle lifetime requirements are private.
+ * The NtDxgkVailPromoteCompositionSurface routine promotes a composition surface through the VAIL process/session connection. The ABI
+ * has two handle-related arguments, not a third scalar. The second receives a pointer-width
+ * handle. Some native failures reach a NULL handle write while early failures return first;
+ * WoW64 also copies its temporary handle back on failure. Do not consume output after failure.
+ * Promotion and returned-handle lifetime requirements are private.
  *
- * \param CompositionSurface The composition surface argument.
- * \param PromotedSurface Receives the promoted surface.
- * \returns Status code returned by the operation.
+ * \param[out] PromotedSurface Receives the promoted surface.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19511,11 +19308,9 @@ NtGdiDdDDIChangeVideoMemoryReservation(
 
 // rev
 /**
- * The NtGdiDdDDICheckExclusiveOwnership routine checks whether a display source has an exclusive
- * owner. The syscall has no arguments. Its native wrapper
- * zero-extends the worker Boolean to EAX, so the existing LOGICAL return contract is retained. This is an
- * observation of shared display state, not a request to acquire ownership.
- * \returns The LOGICAL result described above.
+ * The NtGdiDdDDICheckExclusiveOwnership routine checks whether a display source has an exclusive owner.
+ *
+ * \return Nonzero if a display source has an exclusive owner, or zero otherwise.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19734,15 +19529,15 @@ NtGdiDdDDICreateContextVirtual(
 
 // rev
 /**
- * The NtGdiDdDDICreateDCFromMemory routine creates a DC and bitmap backed by caller-owned writable
- * memory. Native request size is 56 bytes; WoW64
- * captures/copies back 36 bytes, even on failure. The native entry checks positive dimensions, captures 256
- * palette entries (1024 bytes) for paletted input, and probes the backing buffer with 4-byte alignment. Keep
- * memory alive until destruction with the matching API. Native early validation failures can leave both
- * output handles unchanged.
+ * The NtGdiDdDDICreateDCFromMemory routine creates a DC and bitmap backed by caller-owned
+ * writable memory. Native request size is 56 bytes; WoW64 captures/copies back 36 bytes, even
+ * on failure. The native entry checks positive dimensions, captures 256 palette entries (1024
+ * bytes) for paletted input, and probes the backing buffer with 4-byte alignment. Keep memory
+ * alive until destruction with the matching API. Native early validation failures can leave
+ * both output handles unchanged.
  *
  * \param Data Supplies and receives the data.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19769,13 +19564,12 @@ NtGdiDdDDICreateDevice(
 
 // rev
 /**
- * The NtGdiDdDDICreateHwContext routine has the following behavior:
- * Hardware-context lifecycle entry. The native export returns STATUS_NOT_IMPLEMENTED (0xC0000002) without
- * processing its request. The WoW64 wrapper must still be considered when supplying input pointers. The
- * constant-return stub does not define historical hardware-context or payload semantics.
+ * The NtGdiDdDDICreateHwContext routine is a hardware-context lifecycle entry. The native export returns STATUS_NOT_IMPLEMENTED
+ * (0xC0000002) without processing its request. The WoW64 wrapper must still be considered when
+ * supplying input pointers.
  *
- * \param Data Supplies and receives the data.
- * \returns Status code returned by the operation.
+ * \param[in,out] Data Supplies and receives the data.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -19991,14 +19785,13 @@ NtGdiDdDDIDestroyContext(
 
 // rev
 /**
- * The NtGdiDdDDIDestroyDCFromMemory routine releases the DC/bitmap pair created over caller-owned
- * memory. The input contains two handles, occupying 16
- * bytes native or 8 bytes on x86. Neither handle may be NULL. It validates that the bitmap owns a secured
- * memory association, deletes the DC then bitmap, and does not clear the input record. Use the matching pair
- * and retain backing memory until the operation completes.
+ * The NtGdiDdDDIDestroyDCFromMemory routine releases the DC/bitmap pair created over caller-owned memory. The input contains two
+ * handles, occupying 16 bytes native or 8 bytes on x86. Neither handle may be NULL. It
+ * validates that the bitmap owns a secured memory association, deletes the DC then bitmap, and
+ * does not clear the input record. Use the matching pair and retain backing memory until the
+ * operation completes.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -20026,13 +19819,11 @@ NtGdiDdDDIDestroyDevice(
 
 // rev
 /**
- * The NtGdiDdDDIDestroyHwContext routine has the following behavior:
- * Hardware-context lifecycle entry. The native export returns STATUS_NOT_IMPLEMENTED (0xC0000002) without
- * processing its request. The WoW64 wrapper must still be considered when supplying input pointers. The
- * constant-return stub does not define historical hardware-context or payload semantics.
+ * The NtGdiDdDDIDestroyHwContext routine is a hardware-context lifecycle entry. The native export returns STATUS_NOT_IMPLEMENTED
+ * (0xC0000002) without processing its request. The WoW64 wrapper must still be considered when
+ * supplying input pointers.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -20390,7 +20181,7 @@ NtGdiDdDDIGetContextSchedulingPriority(
  * The NtGdiDdDDIGetDWMVerticalBlankEvent routine retrieves the vertical blank synchronization event
  * for the Desktop Window Manager (DWM).
  *
- * \param Data A pointer to a D3DKMT_GETVERTICALBLANKEVENT structure that receives the event handle.
+ * \param Data Pointer to a D3DKMT_GETVERTICALBLANKEVENT structure whose phEvent member points to the event handle storage.
  * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
@@ -20527,14 +20318,13 @@ NtGdiDdDDIGetPresentHistory(
 
 // rev
 /**
- * The NtGdiDdDDIGetPresentQueueEvent routine queries the event associated with a compositor
- * presentation queue. The native entry requires the current
- * process to be DWM and writes a handle only after success. WoW64 copies its initially NULL temporary handle
- * back even on failure. Use the returned handle only after successful completion.
+ * The NtGdiDdDDIGetPresentQueueEvent routine queries the event associated with a compositor presentation queue. The native entry
+ * requires the current process to be DWM and writes a handle only after success. WoW64 copies
+ * its initially NULL temporary handle back even on failure. Use the returned handle only after
+ * successful completion.
  *
- * \param PresentQueueId The present queue id argument.
- * \param EventHandle Receives the event handle.
- * \returns Status code returned by the operation.
+ * \param[out] EventHandle Receives the event handle.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -20579,15 +20369,15 @@ NtGdiDdDDIGetProcessSchedulingPriorityBand(
 
 // rev
 /**
- * The NtGdiDdDDIGetProcessSchedulingPriorityClass routine retrieves the graphics
- * scheduling-priority class of a process. This is a two-argument call, not a pointer
- * to a combined request. PriorityClass is a 4-byte SDK D3DKMT_SCHEDULINGPRIORITYCLASS value, written only
- * after successful process resolution; NULL output returns STATUS_INVALID_PARAMETER. The worker requests
- * process access 0x200. This is GPU scheduling, not the ordinary Win32 process CPU-priority class.
+ * The NtGdiDdDDIGetProcessSchedulingPriorityClass routine retrieves the graphics scheduling-priority class of a process. This is a two-argument
+ * call, not a pointer to a combined request. PriorityClass is a 4-byte SDK
+ * D3DKMT_SCHEDULINGPRIORITYCLASS value, written only after successful process resolution; NULL
+ * output returns STATUS_INVALID_PARAMETER. The worker requests process access 0x200. This is
+ * GPU scheduling, not the ordinary Win32 process CPU-priority class.
  *
- * \param ProcessHandle The process handle argument.
- * \param PriorityClass Receives the priority class.
- * \returns Status code returned by the operation.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
+ * \param[out] PriorityClass Receives the priority class.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -21412,13 +21202,12 @@ NtGdiDdDDIQueryClockCalibration(
 
 // rev
 /**
- * The NtGdiDdDDIQueryFSEBlock routine has the following behavior:
- * Legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB) without processing the
- * request. This is not proof of support on another build; WoW64 can still touch caller input. The historical
- * declaration is retained and no display setting was changed.
+ * The NtGdiDdDDIQueryFSEBlock routine is a legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB)
+ * without processing the request. This is not proof of support on another build; WoW64 can
+ * still touch caller input. No display setting was changed.
  *
- * \param Data Supplies and receives the data.
- * \returns Status code returned by the operation.
+ * \param[in,out] Data Supplies and receives the data.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -21779,13 +21568,11 @@ NtGdiDdDDISetDodIndirectSwapchain(
 
 // rev
 /**
- * The NtGdiDdDDISetFSEBlock routine has the following behavior:
- * Legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB) without processing the
- * request. This is not proof of support on another build; WoW64 can still touch caller input. The historical
- * declaration is retained and no display setting was changed.
+ * The NtGdiDdDDISetFSEBlock routine is a legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB)
+ * without processing the request. This is not proof of support on another build; WoW64 can
+ * still touch caller input. No display setting was changed.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -21842,13 +21629,11 @@ NtGdiDdDDISetMemoryBudgetTarget(
 
 // rev
 /**
- * The NtGdiDdDDISetMonitorColorSpaceTransform routine has the following behavior:
- * Legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB) without processing the
- * request. This is not proof of support on another build; WoW64 can still touch caller input. The historical
- * declaration is retained and no display setting was changed.
+ * The NtGdiDdDDISetMonitorColorSpaceTransform routine is a legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB)
+ * without processing the request. This is not proof of support on another build; WoW64 can
+ * still touch caller input. No display setting was changed.
  *
- * \param Data The data argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -21890,14 +21675,12 @@ NtGdiDdDDISetProcessSchedulingPriorityBand(
 
 // rev
 /**
- * The NtGdiDdDDISetProcessSchedulingPriorityClass routine sets a process graphics
- * scheduling-priority class using a process handle and by-value 4-byte SDK
- * D3DKMT_SCHEDULINGPRIORITYCLASS. It is not a one-argument request. Access checks and class validation occur
- * in the worker. Include d3dkmthk.h for SDK enum constants.
+ * The NtGdiDdDDISetProcessSchedulingPriorityClass routine sets a process graphics scheduling-priority class using a process handle and by-value
+ * 4-byte SDK D3DKMT_SCHEDULINGPRIORITYCLASS. It is not a one-argument request. Access checks
+ * and class validation occur in the worker. Include d3dkmthk.h for SDK enum constants.
  *
- * \param ProcessHandle The process handle argument.
- * \param PriorityClass The priority class argument.
- * \returns Status code returned by the operation.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -22015,19 +21798,18 @@ NtGdiDdDDISetYieldPercentage(
 
 // rev
 /**
- * The NtGdiDdDDIShareObjects routine creates an NT sharing handle for graphics objects. This is a
- * five-argument call, not a pointer to a
- * request. Objects contains 4-byte graphics handles on both architectures; native count validation accepts 1
- * through 3 before checking the supported object combinations. ObjectAttributes is required. The native
- * handle output is written on success, while WoW64 copies its NULL temporary back even on failure. Close a
- * successfully returned NT handle with NtClose.
+ * The NtGdiDdDDIShareObjects routine creates an NT sharing handle for graphics objects. This is a five-argument call, not a
+ * pointer to a request. Objects contains 4-byte graphics handles on both architectures; native
+ * count validation accepts 1 through 3 before checking the supported object combinations.
+ * ObjectAttributes is required. The native handle output is written on success, while WoW64
+ * copies its NULL temporary back even on failure. Close a successfully returned NT handle with
+ * NtClose.
  *
- * \param ObjectCount The object count argument.
- * \param Objects The objects argument.
- * \param ObjectAttributes Object attributes for the requested object.
- * \param DesiredAccess Requested access rights.
- * \param SharedHandle Receives the shared handle.
- * \returns Status code returned by the operation.
+ * \param[in] ObjectCount Number of entries in Objects.
+ * \param[in] ObjectAttributes Object attributes for the requested object.
+ * \param[in] DesiredAccess Requested access rights.
+ * \param[out] SharedHandle Receives the shared handle.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -22410,7 +22192,7 @@ NtGdiDdDDIWaitForVerticalBlankEvent2(
 
 /**
  * The LPK_FLAG_TABBED_TEXT_OUT constant has the following definition:
- * Bit-mask forms (LPK_FLAG_*) of the LPK_* language-pack draw-call selectors.
+ * Bit-mask forms (LPK_FLAG_*) of the LPK_* language-pack draw-call Infoclass.
  */
 #define LPK_FLAG_TABBED_TEXT_OUT (1 << LPK_TABBED_TEXT_OUT)
 #define LPK_FLAG_PSM_TEXT_OUT    (1 << LPK_PSM_TEXT_OUT)
@@ -22436,7 +22218,6 @@ AddFontResourceTracking(
 // rev
 /**
  * The AnyLinkedFonts routine determines whether any linked fonts are currently registered.
- * \returns A pointer-sized status or handle.
  */
 NTSYSAPI
 ULONG_PTR
@@ -22447,15 +22228,11 @@ AnyLinkedFonts(
 
 // rev
 /**
- * The BeginGdiRendering routine begins GDI rendering into a DirectX-backed bitmap. The client is a
- * direct NtGdiBeginGdiRendering thunk with
- * three arguments, not a zero-argument query. The worker can reset the associated DC and invoke the
- * display-driver interop callback.
+ * The BeginGdiRendering routine begins GDI rendering into a DirectX-backed bitmap. The client is a direct
+ * NtGdiBeginGdiRendering thunk with three arguments, not a zero-argument query. The worker can
+ * reset the associated DC and invoke the display-driver interop callback.
  *
- * \param Bitmap The bitmap argument.
- * \param Discard The discard argument.
- * \param KernelModeDeviceHandle The kernel mode device handle argument.
- * \returns The BOOL result described above.
+ * \param[in] Bitmap Handle to the bitmap.
  */
 NTSYSAPI
 BOOL
@@ -22500,16 +22277,13 @@ ClearBrushAttributes(
 
 // rev
 /**
- * The CreateBitmapFromDxSurface routine creates a GDI bitmap from a DirectX surface, returning
- * HBITMAP rather than a pointer-width status. The
- * client directly forwards the native arguments. Invalid DC rejection was before surface import.
+ * The CreateBitmapFromDxSurface routine creates a GDI bitmap from a DirectX surface, returning HBITMAP rather than a
+ * pointer-width status. The client directly forwards the native arguments. Invalid DC rejection
+ * was before surface import.
  *
- * \param Dc The dc argument.
- * \param Width The width argument.
- * \param Height The height argument.
- * \param Format The format argument.
- * \param SharedSurface The shared surface argument.
- * \returns The HBITMAP result described above.
+ * \param[in] Dc Handle to the device context.
+ * \param[in] Width Horizontal extent.
+ * \param[in] Height Vertical extent.
  */
 NTSYSAPI
 HBITMAP
@@ -22524,18 +22298,13 @@ CreateBitmapFromDxSurface(
 
 // rev
 /**
- * The CreateBitmapFromDxSurface2 routine creates a GDI bitmap from a DirectX surface, returning
- * HBITMAP rather than a pointer-width status. The
- * client directly forwards the native arguments. Invalid DC rejection was before surface import.
+ * The CreateBitmapFromDxSurface2 routine creates a GDI bitmap from a DirectX surface, returning HBITMAP rather than a
+ * pointer-width status. The client directly forwards the native arguments. Invalid DC rejection
+ * was before surface import.
  *
- * \param Dc The dc argument.
- * \param Width The width argument.
- * \param Height The height argument.
- * \param Format The format argument.
- * \param SubresourceIndex The subresource index argument.
- * \param SharedSurfaceNtHandle The shared surface nt handle argument.
- * \param SharedSurface The shared surface argument.
- * \returns The HBITMAP result described above.
+ * \param[in] Dc Handle to the device context.
+ * \param[in] Width Horizontal extent.
+ * \param[in] Height Vertical extent.
  */
 NTSYSAPI
 HBITMAP
@@ -22594,15 +22363,12 @@ CreateScaledCompatibleBitmap(
 
 // rev
 /**
- * The DDCCIGetCapabilitiesString routine retrieves the monitor capabilities string into a
- * byte-counted buffer; zero capacity is rejected. This GDI32
- * export forwards directly to NtGdiDDCCIGetCapabilitiesString and returns NTSTATUS, not a Win32 Boolean.
- * Output copies occur only on native success.
+ * The DDCCIGetCapabilitiesString routine retrieves the monitor capabilities string into a byte-counted buffer; zero capacity is
+ * rejected. This GDI32 export forwards directly to NtGdiDDCCIGetCapabilitiesString and returns
+ * NTSTATUS, not a Win32 Boolean. Output copies occur only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param String Receives the string.
- * \param StringLength The string length argument.
- * \returns Status code returned by the operation.
+ * \param[out] String Receives the string.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -22615,14 +22381,12 @@ DDCCIGetCapabilitiesString(
 
 // rev
 /**
- * The DDCCIGetCapabilitiesStringLength routine queries the capabilities-string capacity into a
- * 4-byte output. This GDI32 export forwards directly to
- * NtGdiDDCCIGetCapabilitiesStringLength and returns NTSTATUS, not a Win32 Boolean. Output copies occur only
- * on native success.
+ * The DDCCIGetCapabilitiesStringLength routine queries the capabilities-string capacity into a 4-byte output. This GDI32 export
+ * forwards directly to NtGdiDDCCIGetCapabilitiesStringLength and returns NTSTATUS, not a Win32
+ * Boolean. Output copies occur only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param StringLength Receives the string length.
- * \returns Status code returned by the operation.
+ * \param[out] StringLength Receives the string length.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -22634,14 +22398,13 @@ DDCCIGetCapabilitiesStringLength(
 
 // rev
 /**
- * The DDCCIGetTimingReport routine queries a packed 9-byte timing report; include the
- * monitor-configuration SDK header for the
- * MC_TIMING_REPORT definition. This GDI32 export forwards directly to NtGdiDDCCIGetTimingReport and returns
- * NTSTATUS, not a Win32 Boolean. Output copies occur only on native success.
+ * The DDCCIGetTimingReport routine queries a packed 9-byte timing report; include the monitor-configuration SDK header
+ * for the MC_TIMING_REPORT definition. This GDI32 export forwards directly to
+ * NtGdiDDCCIGetTimingReport and returns NTSTATUS, not a Win32 Boolean. Output copies occur only
+ * on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param TimingReport Receives the timing report.
- * \returns Status code returned by the operation.
+ * \param[out] TimingReport Receives the timing report.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -22653,17 +22416,16 @@ DDCCIGetTimingReport(
 
 // rev
 /**
- * The DDCCIGetVCPFeature routine queries a monitor VCP feature. Outputs are 4-byte values; the
- * current value is required, while code type
- * and maximum value are optional. This GDI32 export forwards directly to NtGdiDDCCIGetVCPFeature and returns
- * NTSTATUS, not a Win32 Boolean. Output copies occur only on native success.
+ * The DDCCIGetVCPFeature routine queries a monitor VCP feature. Outputs are 4-byte values; the current value is
+ * required, while code type and maximum value are optional. This GDI32 export forwards directly
+ * to NtGdiDDCCIGetVCPFeature and returns NTSTATUS, not a Win32 Boolean. Output copies occur
+ * only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param VCPCode The vcpcode argument.
- * \param VCPCodeType Receives the vcpcode type.
- * \param CurrentValue Receives the current value.
- * \param MaximumValue Receives the maximum value.
- * \returns Status code returned by the operation.
+ * \param[in] VCPCode VESA Virtual Control Panel feature code.
+ * \param[out] VCPCodeType Receives the vcpcode type.
+ * \param[out] CurrentValue Receives the current value.
+ * \param[out] MaximumValue Receives the maximum value.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -22678,13 +22440,11 @@ DDCCIGetVCPFeature(
 
 // rev
 /**
- * The DDCCISaveCurrentSettings routine persists a physical monitor current settings; this can
- * change device state. This GDI32 export forwards
- * directly to NtGdiDDCCISaveCurrentSettings and returns NTSTATUS, not a Win32 Boolean. Output copies occur
- * only on native success.
+ * The DDCCISaveCurrentSettings routine persists a physical monitor current settings; this can change device state. This GDI32
+ * export forwards directly to NtGdiDDCCISaveCurrentSettings and returns NTSTATUS, not a Win32
+ * Boolean. Output copies occur only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -22695,14 +22455,12 @@ DDCCISaveCurrentSettings(
 
 // rev
 /**
- * The DDCCISetVCPFeature routine changes a monitor VCP feature using two 4-byte scalar values. This
- * GDI32 export forwards directly to
- * NtGdiDDCCISetVCPFeature and returns NTSTATUS, not a Win32 Boolean. Output copies occur only on native success.
+ * The DDCCISetVCPFeature routine changes a monitor VCP feature using two 4-byte scalar values. This GDI32 export
+ * forwards directly to NtGdiDDCCISetVCPFeature and returns NTSTATUS, not a Win32 Boolean.
+ * Output copies occur only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param VCPCode The vcpcode argument.
- * \param Value The value argument.
- * \returns Status code returned by the operation.
+ * \param[in] VCPCode VESA Virtual Control Panel feature code.
+ * \returns NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
@@ -22716,7 +22474,6 @@ DDCCISetVCPFeature(
 // rev
 /**
  * The DwmCreatedBitmapRemotingOutput routine creates a remoting bitmap output context for DWM.
- * \returns A pointer-sized status or handle.
  */
 NTSYSAPI
 ULONG_PTR
@@ -22727,12 +22484,11 @@ DwmCreatedBitmapRemotingOutput(
 
 // rev
 /**
- * The EnableEUDC routine enables or disables session EUDC font linking. The argument is a 4-byte
- * Boolean forwarded to
- * NtGdiEnableEudc, not an absent parameter. The worker adds or deletes font-link entries.
+ * The EnableEUDC routine enables or disables session EUDC font linking. The argument is a 4-byte Boolean
+ * forwarded to NtGdiEnableEudc, not an absent parameter. The worker adds or deletes font-link
+ * entries.
  *
- * \param Enable The enable argument.
- * \returns The BOOL result described above.
+ * \param[in] Enable Nonzero to enable the feature or zero to disable it.
  */
 NTSYSAPI
 BOOL
@@ -22743,15 +22499,12 @@ EnableEUDC(
 
 // rev
 /**
- * The EndGdiRendering routine ends GDI rendering into a DirectX-backed bitmap. The optional
- * DeviceRemoved output receives 4 bytes even
- * when the worker fails; it is initialized to zero before the worker runs. The device argument can affect GPU wait ordering.
+ * The EndGdiRendering routine ends GDI rendering into a DirectX-backed bitmap. The optional DeviceRemoved output
+ * receives 4 bytes even when the worker fails; it is initialized to zero before the worker
+ * runs. The device argument can affect GPU wait ordering.
  *
- * \param Bitmap The bitmap argument.
- * \param Discard The discard argument.
- * \param DeviceRemoved Receives the device removed.
- * \param KernelModeDeviceHandle The kernel mode device handle argument.
- * \returns The BOOL result described above.
+ * \param[in] Bitmap Handle to the bitmap.
+ * \param[out] DeviceRemoved Receives the device removed.
  */
 NTSYSAPI
 BOOL
@@ -22770,8 +22523,7 @@ EndGdiRendering(
  * can also indicate unavailable session font-link state or an invalid DC;
  * it is not a complete font-configuration diagnostic.
  *
- * \param Dc The dc argument.
- * \returns The BOOL result described above.
+ * \param[in] Dc Handle to the device context.
  */
 NTSYSAPI
 BOOL
@@ -22820,9 +22572,8 @@ GdiAddFontResourceW(
 /**
  * The GdiAddGlsBounds routine adds OpenGL (GLS) bounding rectangle records to an EMF spool stream.
  *
- * \param Hdc A handle to the device context.
- * \param Bounds A pointer to a RECT structure defining the bounding box.
- * \returns A pointer-sized status or handle.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] Bounds A pointer to a RECT structure defining the bounding box.
  */
 NTSYSAPI
 ULONG_PTR
@@ -22855,7 +22606,6 @@ GdiAddGlsRecord(
 // rev
 /**
  * The GdiAddInitialFonts routine loads initial system fonts into the GDI font table.
- * \returns A pointer-sized status or handle.
  */
 NTSYSAPI
 ULONG_PTR
@@ -22882,13 +22632,6 @@ GdiArtificialDecrementDriver(
 
 // rev
 /**
- * The GdiBatchLimit variable is a gdi32.dll DATA export, not a function.
- * 32-bit batch limit, compared with EAX at gdi32!0x18000135e.
- */
-NTSYSAPI extern ULONG GdiBatchLimit;
-
-// rev
-/**
  * The GdiCleanCacheDC routine cleans cached device contexts.
  *
  * \param Hdc Handle to the device context.
@@ -22903,16 +22646,11 @@ GdiCleanCacheDC(
 
 // rev
 /**
- * The GdiConsoleTextOut routine has the following behavior:
- * Legacy console text-output client. The implementation returns zero and sets ERROR_CALL_NOT_IMPLEMENTED
- * (120), without rendering or reading these four arguments. The declaration retains the x86 16-byte argument
- * footprint and symbol-defined parameter types; historical rendering semantics are unspecified.
+ * The GdiConsoleTextOut routine is a legacy console text-output client. The implementation returns zero and sets
+ * ERROR_CALL_NOT_IMPLEMENTED (120), without rendering or reading these four arguments. The
+ * declaration retains the x86 16-byte argument footprint and symbol-defined parameter types.
  *
- * \param Dc The dc argument.
- * \param Text The text argument.
- * \param TextCount The text count argument.
- * \param Bounds The bounds argument.
- * \returns The BOOL result described above.
+ * \param[in] Dc Handle to the device context.
  */
 NTSYSAPI
 BOOL
@@ -23073,9 +22811,6 @@ GdiConvertRegion(
 // rev
 /**
  * The GdiConvertToDevmodeW routine provides the operation described below.
- *
- * \param DeviceMode The device mode argument.
- * \returns The PDEVMODEW result described above.
  */
 NTSYSAPI
 PDEVMODEW
@@ -23115,7 +22850,6 @@ GdiCreateLocalMetaFilePict(
 // rev
 /**
  * The GdiCurrentProcessSplWow64 routine checks whether the current process is running under WOW64 spooler interop.
- * \returns A pointer-sized status or handle.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23126,14 +22860,11 @@ GdiCurrentProcessSplWow64(
 
 // rev
 /**
- * The GdiDeleteLocalDC routine has the following behavior:
- * Legacy local-DC bookkeeping export. It returns one
- * without releasing or deleting a DC. Its public x86 footprint is one argument.
- * Do not substitute this stub for DeleteDC or assume ownership transfer from
- * its successful return; historical behavior remains unverified.
+ * The GdiDeleteLocalDC routine is a legacy local-DC bookkeeping export. It returns one without releasing or deleting a DC.
+ * Its public x86 footprint is one argument. Do not substitute this stub for DeleteDC or assume
+ * ownership transfer from its successful return.
  *
- * \param Dc The dc argument.
- * \returns The BOOL result described above.
+ * \param[in] Dc Handle to the device context.
  */
 NTSYSAPI
 BOOL
@@ -23146,8 +22877,7 @@ GdiDeleteLocalDC(
 /**
  * The GdiDeleteSpoolFileHandle routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \returns The BOOL result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
  */
 NTSYSAPI
 BOOL
@@ -23163,11 +22893,9 @@ GdiDeleteSpoolFileHandle(
  * can use NULL Descriptor. Native copying is capped at the 40-byte descriptor;
  * the return is a format count, not bytes written. Device support can differ.
  *
- * \param Dc The dc argument.
- * \param PixelFormat The pixel format argument.
- * \param BufferSize The buffer size argument.
- * \param Descriptor Receives the descriptor.
- * \returns The LONG result described above.
+ * \param[in] Dc Handle to the device context.
+ * \param[in] BufferSize Capacity of the associated buffer.
+ * \param[out] Descriptor Receives the descriptor.
  */
 NTSYSAPI
 LONG
@@ -23182,7 +22910,6 @@ GdiDescribePixelFormat(
 // rev
 /**
  * The GdiDisableUMPDSandboxing routine disables User-Mode Printer Driver (UMPD) sandboxing.
- * \returns A pointer-sized status or handle.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23229,8 +22956,7 @@ GdiDrawStream(
 /**
  * The GdiEndDocEMF routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \returns The BOOL result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
  */
 NTSYSAPI
 BOOL
@@ -23243,9 +22969,7 @@ GdiEndDocEMF(
 /**
  * The GdiEndPageEMF routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \param Optimization The optimization argument.
- * \returns The BOOL result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
  */
 NTSYSAPI
 BOOL
@@ -23542,8 +23266,7 @@ GdiEntry9(
 /**
  * The GdiFixUpHandle routine fixes up a client-side GDI handle index.
  *
- * \param Handle A handle or index to fix up.
- * \returns A pointer-sized status, handle, or value.
+ * \param[in] Handle A handle or index to fix up.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23554,21 +23277,17 @@ GdiFixUpHandle(
 
 // rev
 /**
- * The GdiFullscreenControl routine has the following behavior:
- * Legacy fullscreen entry forwarded to NtGdiFullscreenControl. Its x86
- * footprint is five slots; the native target returns constant
- * STATUS_UNSUCCESSFUL (0xC0000001). Historical parameter types are unknown
- * and remain explicitly opaque. No fullscreen transition was requested.
- * WoW64 instead raises STATUS_NOT_IMPLEMENTED (0xC0000002) in its unsupported
- * thunk; the observed x86 call boundary returns that status and last-error 1.
- * Do not assume the x64 constant result applies to WoW64.
+ * The GdiFullscreenControl routine is a legacy fullscreen entry forwarded to NtGdiFullscreenControl. Its x86 footprint is five
+ * slots; the native target returns constant STATUS_UNSUCCESSFUL (0xC0000001). No fullscreen transition was
+ * requested. WoW64 instead raises STATUS_NOT_IMPLEMENTED (0xC0000002) in its unsupported thunk;
+ * the observed x86 call boundary returns that status and last-error 1. Do not assume the x64
+ * constant result applies to WoW64.
  *
- * \param OpaqueParameter1 The opaque parameter1 argument.
- * \param OpaqueParameter2 The opaque parameter2 argument.
- * \param OpaqueParameter3 The opaque parameter3 argument.
- * \param OpaqueParameter4 The opaque parameter4 argument.
- * \param OpaqueParameter5 The opaque parameter5 argument.
- * \returns Status code returned by the operation.
+ * \param[in] OpaqueParameter1 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter2 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter3 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter4 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter5 Opaque argument whose meaning is unverified.
  */
 NTSYSAPI
 NTSTATUS
@@ -23589,8 +23308,7 @@ GdiFullscreenControl(
  * Uncompressed scanlines are ULONG-aligned; other formats can return the
  * header biSizeImage. The helper does not validate an arbitrary buffer length.
  *
- * \param BitmapInfo The bitmap info argument.
- * \returns The ULONG result described above.
+ * \param[in] BitmapInfo Structure describing the bitmap format.
  */
 NTSYSAPI
 ULONG
@@ -23603,10 +23321,9 @@ GdiGetBitmapBitsSize(
 /**
  * The GdiGetCharDimensions routine provides the operation described below.
  *
- * \param Hdc The hdc argument.
- * \param TextMetric Receives the text metric.
- * \param Height Receives the height.
- * \returns The LONG result described above.
+ * \param[in] Hdc Handle to the device context.
+ * \param[out] TextMetric Receives the text metric.
+ * \param[out] Height Receives the height.
  */
 NTSYSAPI
 LONG
@@ -23621,8 +23338,7 @@ GdiGetCharDimensions(
 /**
  * The GdiGetDC routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \returns The HDC result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
  */
 NTSYSAPI
 HDC
@@ -23635,11 +23351,10 @@ GdiGetDC(
 /**
  * The GdiGetDevmodeForPage routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \param PageNumber The page number argument.
- * \param CurrentDeviceMode Receives the current device mode.
- * \param LastDeviceMode Receives the last device mode.
- * \returns The BOOL result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
+ * \param[in] PageNumber Number identifying the page in the print job.
+ * \param[out] CurrentDeviceMode Receives the current device mode.
+ * \param[out] LastDeviceMode Receives the last device mode.
  */
 NTSYSAPI
 BOOL
@@ -23713,8 +23428,7 @@ GdiGetLocalFont(
 /**
  * The GdiGetPageCount routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \returns The ULONG result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
  */
 NTSYSAPI
 ULONG
@@ -23727,10 +23441,9 @@ GdiGetPageCount(
 /**
  * The GdiGetPageHandle routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \param PageNumber The page number argument.
- * \param PageType Receives the page type.
- * \returns The HANDLE result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
+ * \param[in] PageNumber Number identifying the page in the print job.
+ * \param[out] PageType Receives the page type.
  */
 NTSYSAPI
 HANDLE
@@ -23746,11 +23459,6 @@ GdiGetPageHandle(
  * The GdiGetSpoolFileHandle routine provides the operation described below.
  *
  * DeviceName is passed to CreateDCW; SpoolerName is passed to OpenPrinterW.
- *
- * \param DeviceName The device name argument.
- * \param DeviceMode The device mode argument.
- * \param SpoolerName The spooler name argument.
- * \returns The HANDLE result described above.
  */
 NTSYSAPI
 HANDLE
@@ -23765,13 +23473,12 @@ GdiGetSpoolFileHandle(
 /**
  * The GdiGetVariationStoreDelta routine retrieves variation store deltas for OpenType variable fonts.
  *
- * \param Param1 First parameter.
- * \param AxisCount Count of design variation axes.
- * \param Param3 Third parameter.
- * \param Param4 Fourth parameter.
- * \param Param5 Fifth parameter.
- * \param Param6 Sixth parameter.
- * \returns A status code, size, or result value.
+ * \param[in] Param1 First parameter.
+ * \param[in] AxisCount Count of design variation axes.
+ * \param[in] Param3 Third parameter.
+ * \param[in] Param4 Fourth parameter.
+ * \param[in] Param5 Fifth parameter.
+ * \param[in] Param6 Sixth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -23802,7 +23509,6 @@ GdiHandleBeingTracked(
 // rev
 /**
  * The GdiInitSpool routine initializes the GDI print spooler interface.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23814,9 +23520,6 @@ GdiInitSpool(
 // rev
 /**
  * The GdiInitializeLanguagePack routine initializes language pack support in GDI.
- *
- * \param Parameter The parameter argument.
- * \returns The LONG_PTR result described above.
  */
 NTSYSAPI
 LONG_PTR
@@ -23843,8 +23546,7 @@ GdiIsMetaFileDC(
 /**
  * The GdiIsMetaPrintDC routine determines whether a device context is a metafile print DC.
  *
- * \param Hdc Device context handle or identifier.
- * \returns A pointer-sized status, handle, or value.
+ * \param[in] Hdc Device context handle or identifier.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23857,8 +23559,7 @@ GdiIsMetaPrintDC(
 /**
  * The GdiIsPlayMetafileDC routine determines whether a device context is currently playing a metafile.
  *
- * \param Hdc Device context handle or identifier.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc Device context handle or identifier.
  */
 NTSYSAPI
 LONG_PTR
@@ -23871,8 +23572,7 @@ GdiIsPlayMetafileDC(
 /**
  * The GdiIsScreenDC routine determines whether a device context represents a screen display.
  *
- * \param Hdc A handle to the device context.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
  */
 NTSYSAPI
 LONG_PTR
@@ -23884,7 +23584,6 @@ GdiIsScreenDC(
 // rev
 /**
  * The GdiIsUMPDSandboxingEnabled routine determines whether User-Mode Printer Driver sandboxing is enabled.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23896,7 +23595,6 @@ GdiIsUMPDSandboxingEnabled(
 // rev
 /**
  * The GdiLoadType1Fonts routine loads Type 1 PostScript fonts into the GDI font table.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -23907,19 +23605,15 @@ GdiLoadType1Fonts(
 
 // rev
 /**
- * The GdiPlayDCScript routine has the following behavior:
- * Legacy graphics playback export, folded to a constant-zero implementation.
- * The x86 ABI has 6 argument slots, not VOID.
- * Opaque placeholders express only the observed footprint, not established
- * historical payloads. No script, journal, printer, or metafile was played.
+ * The GdiPlayDCScript routine is a legacy graphics playback export, folded to a constant-zero implementation. The x86 ABI
+ * has 6 argument slots, not VOID. No script, journal, printer, or metafile was played.
  *
- * \param OpaqueParameter1 The opaque parameter1 argument.
- * \param OpaqueParameter2 The opaque parameter2 argument.
- * \param OpaqueParameter3 The opaque parameter3 argument.
- * \param OpaqueParameter4 The opaque parameter4 argument.
- * \param OpaqueParameter5 The opaque parameter5 argument.
- * \param OpaqueParameter6 The opaque parameter6 argument.
- * \returns The ULONG result described above.
+ * \param[in] OpaqueParameter1 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter2 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter3 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter4 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter5 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter6 Opaque argument whose meaning is unverified.
  */
 NTSYSAPI
 ULONG
@@ -23938,14 +23632,12 @@ GdiPlayDCScript(
  * The GdiPlayEMF routine plays a spooled EMF job through the print-processor helpers. The public
  * x86 entry consumes 20 stack bytes:
  * five arguments, although the body uses only PrinterName, DevMode and DocName. The final two slots are
- * ignored and their historical meanings remain unverified. The return is a 32-bit Boolean.
+ * ignored. The return is a 32-bit Boolean.
  *
- * \param PrinterName The printer name argument.
- * \param DevMode The dev mode argument.
- * \param DocName The doc name argument.
- * \param UnusedParameter4 The unused parameter4 argument.
- * \param UnusedParameter5 The unused parameter5 argument.
- * \returns The BOOL result described above.
+ * \param[in] PrinterName Name of the target printer.
+ * \param[in] DocName Name of the document to print.
+ * \param[in] UnusedParameter4 Reserved argument ignored by the inspected implementation.
+ * \param[in] UnusedParameter5 Reserved argument ignored by the inspected implementation.
  */
 NTSYSAPI
 BOOL
@@ -23960,18 +23652,14 @@ GdiPlayEMF(
 
 // rev
 /**
- * The GdiPlayJournal routine has the following behavior:
- * Legacy graphics playback export, folded to a constant-zero implementation.
- * The x86 ABI has 5 argument slots, not VOID.
- * Opaque placeholders express only the observed footprint, not established
- * historical payloads. No script, journal, printer, or metafile was played.
+ * The GdiPlayJournal routine is a legacy graphics playback export, folded to a constant-zero implementation. The x86 ABI
+ * has 5 argument slots, not VOID. No script, journal, printer, or metafile was played.
  *
- * \param OpaqueParameter1 The opaque parameter1 argument.
- * \param OpaqueParameter2 The opaque parameter2 argument.
- * \param OpaqueParameter3 The opaque parameter3 argument.
- * \param OpaqueParameter4 The opaque parameter4 argument.
- * \param OpaqueParameter5 The opaque parameter5 argument.
- * \returns The ULONG result described above.
+ * \param[in] OpaqueParameter1 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter2 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter3 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter4 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter5 Opaque argument whose meaning is unverified.
  */
 NTSYSAPI
 ULONG
@@ -24026,20 +23714,16 @@ GdiPlayPrivatePageEMF(
 
 // rev
 /**
- * The GdiPlayScript routine has the following behavior:
- * Legacy graphics playback export, folded to a constant-zero implementation.
- * The x86 ABI has 7 argument slots, not VOID.
- * Opaque placeholders express only the observed footprint, not established
- * historical payloads. No script, journal, printer, or metafile was played.
+ * The GdiPlayScript routine is a legacy graphics playback export, folded to a constant-zero implementation. The x86 ABI
+ * has 7 argument slots, not VOID. No script, journal, printer, or metafile was played.
  *
- * \param OpaqueParameter1 The opaque parameter1 argument.
- * \param OpaqueParameter2 The opaque parameter2 argument.
- * \param OpaqueParameter3 The opaque parameter3 argument.
- * \param OpaqueParameter4 The opaque parameter4 argument.
- * \param OpaqueParameter5 The opaque parameter5 argument.
- * \param OpaqueParameter6 The opaque parameter6 argument.
- * \param OpaqueParameter7 The opaque parameter7 argument.
- * \returns The ULONG result described above.
+ * \param[in] OpaqueParameter1 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter2 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter3 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter4 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter5 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter6 Opaque argument whose meaning is unverified.
+ * \param[in] OpaqueParameter7 Opaque argument whose meaning is unverified.
  */
 NTSYSAPI
 ULONG
@@ -24058,11 +23742,10 @@ GdiPlayScript(
 /**
  * The GdiPrinterThunk routine executes an internal printer driver thunk.
  *
- * \param Buffer A pointer to the I/O buffer.
- * \param BufferSize The size of the buffer in bytes.
- * \param Param3 A pointer receiving returned parameter data.
- * \param Param4 Fourth parameter.
- * \returns A status code, size, or result value.
+ * \param[in,out] Buffer A pointer to the I/O buffer.
+ * \param[in] BufferSize The size of the buffer in bytes.
+ * \param[in,out] Param3 A pointer receiving returned parameter data.
+ * \param[in] Param4 Fourth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -24077,7 +23760,6 @@ GdiPrinterThunk(
 // rev
 /**
  * The GdiProcessSetup routine sets up GDI subsystem state for a newly initialized process.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24088,16 +23770,14 @@ GdiProcessSetup(
 
 // rev
 /**
- * The GdiQueryFonts routine queries the session font-ID list through NtGdiQueryFonts. FontCount
- * counts 8-byte UNIVERSAL_FONT_ID
- * elements, not bytes; TimeStamp is an 8-byte output. The native allocation limit is 0x4E2000 elements. NULL
- * Fonts with count zero is the sizing path; use NULL rather than a non-NULL zero-capacity buffer. Returns a
- * count or -1 on failure.
+ * The GdiQueryFonts routine queries the session font-ID list through NtGdiQueryFonts. FontCount counts 8-byte
+ * UNIVERSAL_FONT_ID elements, not bytes; TimeStamp is an 8-byte output. The native allocation
+ * limit is 0x4E2000 elements. NULL Fonts with count zero is the sizing path; use NULL rather
+ * than a non-NULL zero-capacity buffer. Returns a count or -1 on failure.
  *
- * \param Fonts Receives the fonts.
- * \param FontCount The font count argument.
- * \param TimeStamp Receives the time stamp.
- * \returns The LONG result described above.
+ * \param[out] Fonts Receives the fonts.
+ * \param[in] FontCount Number of font entries.
+ * \param[out] TimeStamp Receives the time stamp.
  */
 NTSYSAPI
 LONG
@@ -24111,7 +23791,6 @@ GdiQueryFonts(
 // rev
 /**
  * The GdiQueryTable routine queries the global GDI handle table address.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24152,14 +23831,11 @@ GdiReleaseDC(
 
 // rev
 /**
- * The GdiReleaseLocalDC routine has the following behavior:
- * Legacy local-DC bookkeeping export. It returns one
- * without releasing or deleting a DC. Its public x86 footprint is one argument.
- * Do not substitute this stub for DeleteDC or assume ownership transfer from
- * its successful return; historical behavior remains unverified.
+ * The GdiReleaseLocalDC routine is a legacy local-DC bookkeeping export. It returns one without releasing or deleting a DC.
+ * Its public x86 footprint is one argument. Do not substitute this stub for DeleteDC or assume
+ * ownership transfer from its successful return.
  *
- * \param Dc The dc argument.
- * \returns The BOOL result described above.
+ * \param[in] Dc Handle to the device context.
  */
 NTSYSAPI
 BOOL
@@ -24179,14 +23855,11 @@ GdiResetDCEMF(
 
 // rev
 /**
- * The GdiSetAttrs routine has the following behavior:
- * Legacy attribute entry that returns one without consuming its single ABI
- * argument. The argument is intentionally opaque: its historical
- * type and semantics are not established by a constant implementation.
- * The one-slot x86 footprint does not establish a functioning attribute setter.
+ * The GdiSetAttrs routine is a legacy attribute entry that returns one without consuming its single ABI argument. The
+ * argument is opaque. The one-slot x86 footprint does not establish a functioning
+ * attribute setter.
  *
- * \param OpaqueParameter The opaque parameter argument.
- * \returns The ULONG result described above.
+ * \param[in] OpaqueParameter Opaque argument whose meaning is unverified.
  */
 NTSYSAPI
 ULONG
@@ -24208,9 +23881,7 @@ GdiSetLastError(
  * The GdiSetPixelFormat routine sets a DC pixel format through NtGdiSetPixelFormat using two arguments.
  * The format index is a signed 4-byte value and the result is a 32-bit Boolean.
  *
- * \param Dc The dc argument.
- * \param PixelFormat The pixel format argument.
- * \returns The BOOL result described above.
+ * \param[in] Dc Handle to the device context.
  */
 NTSYSAPI
 BOOL
@@ -24222,15 +23893,11 @@ GdiSetPixelFormat(
 
 // rev
 /**
- * The GdiSetServerAttr routine has the following behavior:
- * Legacy server-attribute client with two pointer-width ABI slots. The
- * body is a bare return and does not establish a result value.
- * It performs no server mutation here; historical attribute payloads are
- * unspecified. No return value is defined.
+ * The GdiSetServerAttr routine is a legacy server-attribute entry. The body is a bare return and does not establish a
+ * result value. It performs no server mutation here. No return value is defined.
  *
- * \param Dc The dc argument.
- * \param Attributes The attributes argument.
- * \returns No value.
+ * \param[in] Dc Handle to the device context.
+ * \return No value.
  */
 NTSYSAPI
 VOID
@@ -24253,8 +23920,7 @@ GdiStartDocEMF(
 /**
  * The GdiStartPageEMF routine provides the operation described below.
  *
- * \param SpoolFileHandle The spool file handle argument.
- * \returns The BOOL result described above.
+ * \param[in] SpoolFileHandle Handle identifying the object used by this operation.
  */
 NTSYSAPI
 BOOL
@@ -24266,7 +23932,6 @@ GdiStartPageEMF(
 // rev
 /**
  * The GdiSupportsFontChangeEvent routine determines whether font change events are supported.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24280,8 +23945,7 @@ GdiSupportsFontChangeEvent(
  * The GdiSwapBuffers routine presents a DC drawing buffer through NtGdiSwapBuffers. The client takes
  * one DC argument and returns a 32-bit Boolean.
  *
- * \param Dc The dc argument.
- * \returns The BOOL result described above.
+ * \param[in] Dc Handle to the device context.
  */
 NTSYSAPI
 BOOL
@@ -24320,13 +23984,10 @@ GdiTrackHDelete(
 
 // rev
 /**
- * The GdiValidateHandle routine checks the GDI client handle table for generation and owner compatibility.
- * The result is a 32-bit Boolean, not a pointer-sized status. NULL is accepted
- * as valid by the implementation; the helper is therefore not a
- * general non-NULL resource-validity or post-deletion oracle.
- *
- * \param Handle The handle argument.
- * \returns The BOOL result described above.
+ * The GdiValidateHandle routine checks the GDI client handle table for generation and owner compatibility. The result
+ * is a 32-bit Boolean, not a pointer-sized status. NULL is accepted as valid by the
+ * implementation; the helper is therefore not a general non-NULL resource-validity or
+ * post-deletion oracle.
  */
 NTSYSAPI
 BOOL
@@ -24338,7 +23999,6 @@ GdiValidateHandle(
 // rev
 /**
  * The GdiWaitForTextReady routine waits for pending text rendering operations to complete.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24363,12 +24023,9 @@ GdipIsAssertEnabled(
 
 // rev
 /**
- * The GditGetCallerTLStorage routine has the following behavior:
- * Internal current-thread GDI caller-tracking helper. Storage is owned by GDI TLS, not by the caller. Balance
- * push and pop calls on the same thread. Storage-query pointers do not transfer ownership. Do not
- * rely on the
- * return register as a stable public contract.
- * \returns The ULONG_PTR result described above.
+ * The GditGetCallerTLStorage routine is an internal current-thread GDI caller-tracking helper. Storage is owned by GDI TLS, not
+ * by the caller. Balance push and pop calls on the same thread. Storage-query pointers do not
+ * transfer ownership. Do not rely on the return register as a stable public contract.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24379,12 +24036,9 @@ GditGetCallerTLStorage(
 
 // rev
 /**
- * The GditPopCallerInfo routine has the following behavior:
- * Internal current-thread GDI caller-tracking helper. Storage is owned by GDI TLS, not by the caller. Balance
- * push and pop calls on the same thread. Storage-query pointers do not transfer ownership. Do not
- * rely on the
- * return register as a stable public contract.
- * \returns The ULONG_PTR result described above.
+ * The GditPopCallerInfo routine is an internal current-thread GDI caller-tracking helper. Storage is owned by GDI TLS, not
+ * by the caller. Balance push and pop calls on the same thread. Storage-query pointers do not
+ * transfer ownership. Do not rely on the return register as a stable public contract.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24400,9 +24054,6 @@ GditPopCallerInfo(
  * inactive the implementation increments a nesting count instead. Pair only
  * successful pushes with GditPopCallerInfo; do not treat this internal helper
  * as a stable cross-thread or general-purpose storage API.
- *
- * \param CallerInfo The caller info argument.
- * \returns The BOOL result described above.
  */
 NTSYSAPI
 BOOL
@@ -24427,13 +24078,12 @@ GetBitmapAttributes(
 
 // rev
 /**
- * The GetBitmapDpiScaleValue routine retrieves the integer DPI scale associated with a bitmap. The client takes
- * one bitmap argument and returns a 4-byte value. The worker returns
- * one for an invalid bitmap or absent/conversion-failed scaling state, so one
- * is not evidence that the supplied handle is valid.
+ * The GetBitmapDpiScaleValue routine retrieves the integer DPI scale associated with a bitmap. The client takes one bitmap
+ * argument and returns a 4-byte value. The worker returns one for an invalid bitmap or
+ * absent/conversion-failed scaling state, so one is not evidence that the supplied handle is
+ * valid.
  *
- * \param Bitmap The bitmap argument.
- * \returns The LONG result described above.
+ * \param[in] Bitmap Handle to the bitmap.
  */
 NTSYSAPI
 LONG
@@ -24446,8 +24096,7 @@ GetBitmapDpiScaleValue(
 /**
  * The GetBrushAttributes routine retrieves attributes for a brush handle.
  *
- * \param BrushHandle The brush handle value or index.
- * \returns A pointer-sized status, handle, or value.
+ * \param[in] BrushHandle The brush handle value or index.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24473,7 +24122,6 @@ GetDCDpiScaleValue(
 // rev
 /**
  * The GetEUDCTimeStamp routine retrieves the global EUDC font timestamp.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24516,13 +24164,10 @@ GetFontAssocStatus(
  *
  * \param FontHandle The font handle.
  * \param Param2 Second parameter.
- * \param Buffer A pointer receiving font file data.
+ * \param[out] Buffer A pointer receiving font file data.
  *
- * \param FontInstanceId The font instance id argument.
- * \param FileIndex The file index argument.
- * \param FileOffset The file offset argument.
- * \param BufferSize The buffer size argument.
- * \returns A handle, size, or result status.
+ * \param[in] BufferSize Capacity of the associated buffer.
+ * \return A handle, size, or result status.
  */
 NTSYSAPI
 BOOL
@@ -24597,12 +24242,11 @@ GetFontResourceInfoW(
 /**
  * The GetProcessSessionFonts routine retrieves session-specific fonts loaded for a process.
  *
- * \param ProcessHandle The process handle argument.
- * \param FontHandleBuffer Receives the font handle buffer.
- * \param FontCount Supplies and receives the font count.
- * \param MetadataBuffer Receives the metadata buffer.
- * \param MetadataElementCount Supplies and receives the metadata element count.
- * \returns The BOOL result described above.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
+ * \param[out] FontHandleBuffer Receives the font handle buffer.
+ * \param[in,out] FontCount Supplies and receives the font count.
+ * \param[out] MetadataBuffer Receives the metadata buffer.
+ * \param[in,out] MetadataElementCount Supplies and receives the metadata element count.
  */
 NTSYSAPI
 BOOL
@@ -24619,12 +24263,11 @@ GetProcessSessionFonts(
 /**
  * The GetStringBitmapA routine retrieves glyph bitmap data for an ANSI string.
  *
- * \param Hdc A handle to the device context.
- * \param String A pointer to the ANSI string.
- * \param StringLength Length of the string in characters.
- * \param BufferSize Size of the output buffer in bytes.
- * \param Buffer A pointer receiving glyph bitmap data.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] String A pointer to the ANSI string.
+ * \param[in] StringLength Length of the string in characters.
+ * \param[in] BufferSize Size of the output buffer in bytes.
+ * \param[out] Buffer A pointer receiving glyph bitmap data.
  */
 NTSYSAPI
 LONG_PTR
@@ -24639,18 +24282,16 @@ GetStringBitmapA(
 
 // rev
 /**
- * The GetStringBitmapW routine queries a character bitmap through NtGdiGetStringBitmapW. The ABI
- * has five arguments; CharacterCount counts
- * WCHARs and BufferSize counts bytes. On this build CharacterCount must be exactly one; other counts return
- * zero before reading String. The temporary-buffer limit is 0x2710000 bytes. A nonzero return can report a
- * size exceeding capacity, in which case output is not copied.
+ * The GetStringBitmapW routine queries a character bitmap through NtGdiGetStringBitmapW. The ABI has five arguments;
+ * CharacterCount counts WCHARs and BufferSize counts bytes. On this build CharacterCount must
+ * be exactly one; other counts return zero before reading String. The temporary-buffer limit is
+ * 0x2710000 bytes. A nonzero return can report a size exceeding capacity, in which case output
+ * is not copied.
  *
- * \param Dc The dc argument.
- * \param String The string argument.
- * \param CharacterCount The character count argument.
- * \param BufferSize The buffer size argument.
- * \param BitmapBuffer Receives the bitmap buffer.
- * \returns The ULONG result described above.
+ * \param[in] Dc Handle to the device context.
+ * \param[in] CharacterCount Number of characters in the associated string.
+ * \param[in] BufferSize Capacity of the associated buffer.
+ * \param[out] BitmapBuffer Receives the bitmap buffer.
  */
 NTSYSAPI
 ULONG
@@ -24667,8 +24308,7 @@ GetStringBitmapW(
 /**
  * The InternalDeleteDC routine internally deletes a GDI device context.
  *
- * \param Hdc A handle to the device context to delete.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context to delete.
  */
 NTSYSAPI
 LONG_PTR
@@ -24679,11 +24319,9 @@ InternalDeleteDC(
 
 // rev
 /**
- * The LoadLocalFonts routine has the following behavior:
- * Font-loading export located in USER32, not GDI32. LoadLocalFonts forwards NtUserLW_LoadFonts(0);
- * LoadRemoteFonts calls NtUserLW_LoadFonts(1) and then enables EUDC. These operations can mutate session font
- * state. Historical return semantics are unspecified.
- * \returns The LOGICAL result described above.
+ * The LoadLocalFonts routine is a font-loading export located in USER32, not GDI32. LoadLocalFonts forwards
+ * NtUserLW_LoadFonts(0); LoadRemoteFonts calls NtUserLW_LoadFonts(1) and then enables EUDC.
+ * These operations can mutate session font state.
  */
 NTSYSAPI
 LOGICAL
@@ -24694,11 +24332,10 @@ LoadLocalFonts(
 
 // rev
 /**
- * The LoadRemoteFonts routine has the following behavior:
- * Font-loading export located in USER32, not GDI32. LoadLocalFonts forwards NtUserLW_LoadFonts(0);
- * LoadRemoteFonts calls NtUserLW_LoadFonts(1) and then enables EUDC. These operations can mutate session font
- * state. Historical return semantics are unspecified.
- * \returns No value.
+ * The LoadRemoteFonts routine is a font-loading export located in USER32, not GDI32. LoadLocalFonts forwards
+ * NtUserLW_LoadFonts(0); LoadRemoteFonts calls NtUserLW_LoadFonts(1) and then enables EUDC.
+ * These operations can mutate session font state.
+ * \return No value.
  */
 NTSYSAPI
 VOID
@@ -24711,17 +24348,16 @@ LoadRemoteFonts(
 /**
  * The LpkDrawTextEx routine renders formatted text using language pack processing.
  *
- * \param Hdc A handle to the device context.
- * \param Param2 Second parameter.
- * \param Y The vertical starting coordinate.
- * \param Param4 Fourth parameter.
- * \param StringLength Length of the string.
- * \param Param6 Sixth parameter.
- * \param Param7 Seventh parameter.
- * \param Param8 Eighth parameter.
- * \param Param9 Ninth parameter.
- * \param Param10 Tenth parameter.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] Param2 Second parameter.
+ * \param[in] Y The vertical starting coordinate.
+ * \param[in] Param4 Fourth parameter.
+ * \param[in] StringLength Length of the string.
+ * \param[in] Param6 Sixth parameter.
+ * \param[in] Param7 Seventh parameter.
+ * \param[in] Param8 Eighth parameter.
+ * \param[in] Param9 Ninth parameter.
+ * \param[in] Param10 Tenth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -24741,13 +24377,10 @@ LpkDrawTextEx(
 
 // rev
 /**
- * The ModerncoreDeleteDC routine has the following behavior:
- * Legacy moderncore client, folded to a constant-zero implementation.
- * The x86 ABI has one argument slot. Its historical parameter/return semantics
- * are not established; it is not a substitute for deleting an owned DC.
+ * The ModerncoreDeleteDC routine is a legacy moderncore client, folded to a constant-zero implementation.
+ * The x86 ABI has one argument slot. It is not a substitute for deleting an owned DC.
  *
- * \param OpaqueParameter The opaque parameter argument.
- * \returns The ULONG result described above.
+ * \param[in] OpaqueParameter Opaque argument whose meaning is unverified.
  */
 NTSYSAPI
 ULONG
@@ -24759,7 +24392,6 @@ ModerncoreDeleteDC(
 // rev
 /**
  * The ModerncoreGdiInit routine initializes GDI moderncore support.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -24871,13 +24503,12 @@ NtGdiDDCCIGetCapabilitiesStringLength(
 
 // rev
 /**
- * The NtGdiDDCCIGetTimingReport routine queries a packed 9-byte timing report; include the
- * monitor-configuration SDK header for the
- * MC_TIMING_REPORT definition. This native entry returns NTSTATUS. Output copies occur only on native success.
+ * The NtGdiDDCCIGetTimingReport routine queries a packed 9-byte timing report; include the monitor-configuration SDK header
+ * for the MC_TIMING_REPORT definition. This native entry returns NTSTATUS. Output copies occur
+ * only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param TimingReport Receives the timing report.
- * \returns Status code returned by the operation.
+ * \param[out] TimingReport Receives the timing report.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -24890,16 +24521,15 @@ NtGdiDDCCIGetTimingReport(
 
 // rev
 /**
- * The NtGdiDDCCIGetVCPFeature routine queries a monitor VCP feature. Outputs are 4-byte values; the
- * current value is required, while code type
- * and maximum value are optional. This native entry returns NTSTATUS. Output copies occur only on native success.
+ * The NtGdiDDCCIGetVCPFeature routine queries a monitor VCP feature. Outputs are 4-byte values; the current value is
+ * required, while code type and maximum value are optional. This native entry returns NTSTATUS.
+ * Output copies occur only on native success.
  *
- * \param PhysicalMonitor The physical monitor argument.
- * \param VCPCode The vcpcode argument.
- * \param VCPCodeType Receives the vcpcode type.
- * \param CurrentValue Receives the current value.
- * \param MaximumValue Receives the maximum value.
- * \returns Status code returned by the operation.
+ * \param[in] VCPCode VESA Virtual Control Panel feature code.
+ * \param[out] VCPCodeType Receives the vcpcode type.
+ * \param[out] CurrentValue Receives the current value.
+ * \param[out] MaximumValue Receives the maximum value.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -24973,7 +24603,6 @@ NtGdiDestroyOPMProtectedOutput(
  * \param Param3 Operation parameter.
  * \param Param4 Operation parameter.
  * \param Param5 Operation parameter.
- * \returns NTSTATUS Successful or errant status.
  */
 // Note: this export folds onto a shared/stub address in the binary, so neither the
 // argument count nor the types below are established.
@@ -25189,13 +24818,12 @@ NtGdiGetSuggestedOPMProtectedOutputArraySize(
 
 // rev
 /**
- * The NtGdiInitSpool routine has the following behavior:
- * Legacy spool initialization entry. There are no public arguments (x86 cleanup is zero bytes). The native
- * implementation returns zero and sets ERROR_NOT_SUPPORTED (50). It does not initialize a working spooler
- * interface here; historical behavior is unspecified. The observed x86/WoW64 boundary returns zero while
- * preserving the caller last-error value, unlike the native last-error 50. Check each architecture
- * independently; zero remains an unsupported result in both cases.
- * \returns The LOGICAL result described above.
+ * The NtGdiInitSpool routine is a legacy spool initialization entry. There are no public arguments. The native
+ * implementation returns zero and sets ERROR_NOT_SUPPORTED (50). It does not initialize a
+ * working spooler interface here. The observed x86/WoW64
+ * boundary returns zero while preserving the caller last-error value, unlike the native
+ * last-error 50. Check each architecture independently; zero remains an unsupported result in
+ * both cases.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -25313,8 +24941,8 @@ NtUserGetDC(
     );
 
 /**
- * The NtUserGetDCEx routine retrieves a handle to a device context (DC) for the client area of a specified
- * window or for the entire screen.
+ * The NtUserGetDCEx routine retrieves a handle to a device context (DC) for the client area of
+ * a specified window or for the entire screen.
  *
  * \param WindowHandle A handle to the window whose DC is to be retrieved.
  * \param hrgnClip A clipping region that may be combined with the visible region of the DC.
@@ -25339,9 +24967,8 @@ NtUserGetDCEx(
  * SIZE (two signed LONGs). Indices 0 through 92 pass the entry bound; zero dimensions produce a
  * false result even though the SIZE was written. Indices 93 and above fail without a valid output.
  *
- * \param OemBitmapIndex The oem bitmap index argument.
- * \param Size Receives the size.
- * \returns The LOGICAL result described above.
+ * \param[in] OemBitmapIndex Index into the OEM bitmap table.
+ * \param[out] Size Receives the size.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -25469,7 +25096,6 @@ NtUserWindowFromDC(
 // rev
 /**
  * The QueryFontAssocStatus routine queries the font association status flags.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -25530,9 +25156,8 @@ SelectFontLocal(
 /**
  * The SetBitmapAttributes routine sets attributes on a bitmap object.
  *
- * \param BitmapHandle A handle to the bitmap.
- * \param Flags Bitmap attribute flags.
- * \returns A status code, size, or result value.
+ * \param[in] BitmapHandle A handle to the bitmap.
+ * \param[in] Flags Bitmap attribute flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -25546,9 +25171,8 @@ SetBitmapAttributes(
 /**
  * The SetBrushAttributes routine sets attributes on a brush object.
  *
- * \param BrushHandle A handle to the brush.
- * \param Flags Brush attribute flags.
- * \returns A status code, size, or result value.
+ * \param[in] BrushHandle A handle to the brush.
+ * \param[in] Flags Brush attribute flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -25560,13 +25184,9 @@ SetBrushAttributes(
 
 // rev
 /**
- * The SetFontEnumeration routine has the following behavior:
- * Legacy font-enumeration control thunk with one 4-byte input slot. The native implementation ignores Type,
- * sets ERROR_NOT_SUPPORTED (50), and returns the current session enumeration value. This compatibility entry
- * does not implement a setter.
- *
- * \param Type The type argument.
- * \returns The ULONG result described above.
+ * The SetFontEnumeration routine is a legacy font-enumeration control thunk with one 4-byte input slot. The native
+ * implementation ignores Type, sets ERROR_NOT_SUPPORTED (50), and returns the current session
+ * enumeration value. This compatibility entry does not implement a setter.
  */
 NTSYSAPI
 ULONG
@@ -25579,8 +25199,7 @@ SetFontEnumeration(
 /**
  * The UnloadNetworkFonts routine unloads network-installed fonts.
  *
- * \param Flags Font unloading flags.
- * \returns A status code, size, or result value.
+ * \param[in] Flags Font unloading flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -25591,9 +25210,9 @@ UnloadNetworkFonts(
 
 // rev
 /**
- * The bCreateDCW routine creates a client DC through hdcCreateDCW after recognizing DISPLAY device names and
- * capturing counted device/output strings. Six arguments; the final two 32-bit values are forwarded.
- * CreationFlags is descriptive, not a reconstructed flag enumeration.
+ * The bCreateDCW routine creates a client DC through hdcCreateDCW after recognizing DISPLAY
+ * device names and capturing counted device/output strings. Six arguments; the final two 32-bit
+ * values are forwarded. CreationFlags is descriptive, not a reconstructed flag enumeration.
  *
  * \param Driver Driver name.
  * \param Device Device name.
@@ -25630,9 +25249,9 @@ bDeleteLDC(
 
 // rev
 /**
- * The bInitSystemAndFontsDirectoriesW routine initializes path pointers when *SystemDirectory is NULL. Both
- * strings occupy one LocalAlloc block; FontsDirectory is an interior pointer. Free only SystemDirectory with
- * LocalFree. A non- NULL existing base causes no-op success.
+ * The bInitSystemAndFontsDirectoriesW routine initializes path pointers when *SystemDirectory
+ * is NULL. Both strings occupy one LocalAlloc block; FontsDirectory is an interior pointer.
+ * Free only SystemDirectory with LocalFree. A non- NULL existing base causes no-op success.
  *
  * \param SystemDirectory Receives the system directory string.
  * \param FontsDirectory Receives the fonts directory string.
@@ -25645,84 +25264,35 @@ bInitSystemAndFontsDirectoriesW(
     _Inout_ PWSTR *FontsDirectory
     );
 
-// rev
-/**
- * The gMaxGdiHandleCount variable is a gdi32.dll DATA export, not a function.
- * 32-bit handle limit, compared with EAX at gdi32!0x180001118.
- */
-NTSYSAPI extern ULONG gMaxGdiHandleCount;
-
-// rev
-/**
- * The pGdiDevCaps variable is a gdi32.dll DATA export, not a function.
- * Pointer to device capability data (gdi32!0x1800019d8); pointee layout opaque.
- */
-NTSYSAPI extern PVOID pGdiDevCaps;
-
-// rev
-/**
- * The pGdiSharedHandleTable variable is a gdi32.dll DATA export, not a function.
- * Pointer to the shared handle table (gdi32!0x180001010); pointee layout opaque.
- */
-NTSYSAPI extern PVOID pGdiSharedHandleTable;
-
-// rev
-/**
- * The pGdiSharedMemory variable is a gdi32.dll DATA export, not a function.
- * Pointer to GDI shared memory (gdi32!0x1800045f0); pointee layout opaque.
- */
-NTSYSAPI extern PVOID pGdiSharedMemory;
-
 //
 // System Parameters, Session & Process User State
 //
 
 /**
- * The PROCESS_UICONTEXT enumeration has the following values:
- * Public user32 enum: user32!GetProcessUIContextInformation ->
- * win32k syscall NtUserGetProcessUIContextInformation (string @ win32kbase 0x140262030;
- * referenced from the retail service-name tables). Fills PROCESS_UICONTEXT_INFORMATION
- * { PROCESS_UICONTEXT ProcessUIContext; ULONG dwFlags; }.
+ * Identifies a process UI context returned in PROCESS_UICONTEXT_INFORMATION.
  *
- * The UI-context / immersive-type discriminator is stored in the process flags QWORD at
- * tagPROCESSINFO+0x330, bits 4-5 (mask 0x30). Setter: SetProcessType @ win32kbase
- * 0x1401A11F0 writes (immersiveType << 4) into ppi+0x330 (RMW mask 0xCF). Readers cross-
- * confirm the numeric ordering:
- *   (ppi+0x330 & 0x30) == 0x00 -> DESKTOP           [PARTIAL - implied 0, no dedicated reader]
- *   (ppi+0x330 & 0x30) == 0x10 -> IMMERSIVE (app)   [CONFIRMED - IsImmersiveAppRestricted
- *   @0x1400D8720 tests ==0x10]
- *   (ppi+0x330 & 0x30) == 0x20 -> IMMERSIVE_BROKER  [CONFIRMED - IsImmersiveBroker
- *   @0x1400C0B00 tests ==0x20]
- *   IMMERSIVE_BROWSER = 3       -> UICONTEXT-only 4th value; not encoded in these 2 type
- *                                  bits (SetProcessType's _PROCESS_IMMERSIVE_TYPE callout
- *                                  asserts type>=3 invalid, handling only 0/1/2). [UNVERIFIED -
- *                                  value trivially sequential]
- * NOTE: tagPROCESSINFO is a PDB forward-decl (no named bitfields) so bit-NAMES are not
- * symbol-confirmed; the numeric enum values are behaviorally supported as above.
+ * \remarks Desktop, immersive app, and immersive broker are the observed contexts.
+ * The conditions for returning the immersive browser value are unverified.
  */
 typedef enum _PROCESS_UICONTEXT
 {
-    PROCESS_UICONTEXT_DESKTOP,           // 0 [PARTIAL]   - (ppi+0x330 & 0x30)==0x00
-    PROCESS_UICONTEXT_IMMERSIVE,         // 1 [CONFIRMED] - ==0x10 (IsImmersiveAppRestricted @0x1400D8720)
-    PROCESS_UICONTEXT_IMMERSIVE_BROKER,  // 2 [CONFIRMED] - ==0x20 (IsImmersiveBroker @0x1400C0B00)
-    PROCESS_UICONTEXT_IMMERSIVE_BROWSER  // 3 [UNVERIFIED] - public 4th value, not seen written to type bits
+    PROCESS_UICONTEXT_DESKTOP,           // Desktop context.
+    PROCESS_UICONTEXT_IMMERSIVE,         // Immersive app context.
+    PROCESS_UICONTEXT_IMMERSIVE_BROKER,  // Immersive broker context.
+    PROCESS_UICONTEXT_IMMERSIVE_BROWSER  // Immersive browser context. Usage is unverified.
 } PROCESS_UICONTEXT;
 
 /**
- * The PROCESS_UI_FLAGS enumeration has the following values:
- * The dwFlags field of PROCESS_UICONTEXT_INFORMATION.
- *   PROCESS_UIF_AUTHORING_MODE (0x1): SetProcessType @0x1401A11F0 checks the
- *     WIN://DESIGN_MODE security attribute (SeSecurityAttributePresent) and records the
- *     result as bit 0x2000 in ppi+0x330. "Design mode" == authoring mode -> semantic CONFIRMED.
- *   PROCESS_UIF_RESTRICTIONS_DISABLED (0x2): no dedicated stored flag bit observed; immersive
- *     UI restriction is gated at runtime via ExemptedFromImmersiveRestrictions @win32kfull
- *     0x54051D3AC / IAMThreadAccessGranted rather than a persisted flag. [PARTIAL]
+ * Flags returned in PROCESS_UICONTEXT_INFORMATION.
+ *
+ * \remarks Authoring mode corresponds to design mode. The conditions for
+ * returning PROCESS_UIF_RESTRICTIONS_DISABLED are unverified.
  */
 typedef enum _PROCESS_UI_FLAGS
 {
     PROCESS_UIF_NONE,                    // 0
-    PROCESS_UIF_AUTHORING_MODE,          // 1 [CONFIRMED] - WIN://DESIGN_MODE attr -> ppi+0x330 bit 0x2000
-    PROCESS_UIF_RESTRICTIONS_DISABLED    // 2 [PARTIAL]   - runtime-gated, no persisted flag bit found
+    PROCESS_UIF_AUTHORING_MODE,          // Design mode (WIN://DESIGN_MODE security attribute).
+    PROCESS_UIF_RESTRICTIONS_DISABLED    // Restrictions disabled. Reporting conditions are unverified.
 } PROCESS_UI_FLAGS;
 DEFINE_ENUM_FLAG_OPERATORS(PROCESS_UI_FLAGS);
 
@@ -25852,8 +25422,10 @@ typedef struct _USERTHREAD_RESTORE_DESKTOP_INFO
  */
 typedef enum _USERTHREADINFOCLASS
 {
-    // Thread information queries and updates use xxxQueryInformationThread and xxxSetInformationThread.
-    // Query handles classes {0,1,2,4,11}; Set handles {1,5,6,7,8,9,10,12,13,14,15,16,17}. Unhandled classes -> STATUS_INVALID_INFO_CLASS (0xC0000003).
+    // Thread information queries and updates use xxxQueryInformationThread and
+    // xxxSetInformationThread. Query handles classes {0,1,2,4,11}; Set handles
+    // {1,5,6,7,8,9,10,12,13,14,15,16,17}. Unhandled classes -> STATUS_INVALID_INFO_CLASS
+    // (0xC0000003).
     UserThreadCsrssDesktopInfo = 0,                         // q: USERTHREAD_CSRSS_DESKTOP_INFO
     UserThreadFlags = 1,                                    // q: ULONG; s: ULONGLONG (len 8; only flag bit 0x20000 is settable)
     UserThreadTaskName = 2,                                 // q: PWSTR (UTF-16); s: not implemented -> STATUS_INVALID_INFO_CLASS
@@ -25962,7 +25534,7 @@ typedef struct _REASONDATA
 } REASONDATA, *PREASONDATA;
 
 /**
- * BuildReasonArray
+ * The BuildReasonArray routine builds a reason array.
  *
  * Builds and sorts shutdown-reason records for the shutdown UI. ReasonData is a pointer-
  * array/count/capacity record, not one output pointer. Filter1/Filter2 are forwarded to policy
@@ -25981,7 +25553,7 @@ BuildReasonArray(
 // rev
 /**
  * The CheckBannedOneCoreTransformApi routine is a compatibility hook that returns immediately without a
- * Boolean result. x86 consumes one 4-byte unused argument.
+ * Boolean result.
  *
  * \param Unused Historical argument ignored by this routine.
  */
@@ -26053,9 +25625,9 @@ ClientThreadSetup(
 
 // rev
 /**
- * The ConfigureOPMProtectedOutput routine is a direct client thunk to NtGdiConfigureOPMProtectedOutput.
- * Argument order and result are forwarded unchanged. Kernel-side behavior is not independently implemented
- * by this client wrapper.
+ * The ConfigureOPMProtectedOutput routine is a direct client thunk to
+ * NtGdiConfigureOPMProtectedOutput. Argument order and result are forwarded unchanged.
+ * Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  * \param Parameters Parameters forwarded to the native routine.
@@ -26074,9 +25646,9 @@ ConfigureOPMProtectedOutput(
 
 // rev
 /**
- * The CreateDPIScaledDIBSection routine creates a DIB with internal flag 0x10 and tracks the returned
- * handle. The first six arguments follow CreateDIBSection; the seventh ABI slot is unused in the inspected
- * bodies (x86 ret 28). Bits receives a pointer, not a scalar width.
+ * The CreateDPIScaledDIBSection routine creates a DIB with internal flag 0x10 and tracks the
+ * returned handle. The first six arguments follow CreateDIBSection; the seventh ABI slot is
+ * unused in the inspected bodies. Bits receives a pointer, not a scalar width.
  *
  * \param Hdc Device context handle.
  * \param BitmapInfo Bitmap information.
@@ -26101,8 +25673,9 @@ CreateDPIScaledDIBSection(
 
 // rev
 /**
- * The CreateOPMProtectedOutput routine is a direct client thunk to NtGdiCreateOPMProtectedOutput. Argument
- * order and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The CreateOPMProtectedOutput routine is a direct client thunk to
+ * NtGdiCreateOPMProtectedOutput. Argument order and result are forwarded unchanged. Kernel-side
+ * behavior is not independently implemented by this client wrapper.
  *
  * \param Parameters Parameters forwarded to the native routine.
  * \param ProtectedOutput Protected output handle.
@@ -26117,8 +25690,9 @@ CreateOPMProtectedOutput(
 
 // rev
 /**
- * The CreateOPMProtectedOutputs routine is a direct client thunk to NtGdiCreateOPMProtectedOutputs. Argument
- * order and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The CreateOPMProtectedOutputs routine is a direct client thunk to
+ * NtGdiCreateOPMProtectedOutputs. Argument order and result are forwarded unchanged.
+ * Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param Param1 First native argument.
  * \param Param2 Second native argument.
@@ -26139,9 +25713,9 @@ CreateOPMProtectedOutputs(
 
 // rev
 /**
- * The CreateSessionMappedDIBSection routine creates a session-mapped DIB from an existing non-NULL section.
- * The wrapper supplies NULL for the ordinary Bits output and selects the session-mapped helper path. The
- * return value is a bitmap handle, not a pixel pointer.
+ * The CreateSessionMappedDIBSection routine creates a session-mapped DIB from an existing
+ * non-NULL section. The wrapper supplies NULL for the ordinary Bits output and selects the
+ * session-mapped helper path. The return value is a bitmap handle, not a pixel pointer.
  *
  * \param Hdc Device context handle.
  * \param BitmapInfo Bitmap information.
@@ -26162,8 +25736,9 @@ CreateSessionMappedDIBSection(
 
 // rev
 /**
- * The CreateSystemThreads routine calls NtUserCreateSystemThreads and then returns zero regardless of native
- * result. One historical client argument is ignored; this is not a success-reporting wrapper.
+ * The CreateSystemThreads routine calls NtUserCreateSystemThreads and then returns zero
+ * regardless of native result. One historical client argument is ignored; this is not a
+ * success-reporting wrapper.
  *
  * \param Unused Historical argument ignored by this routine.
  */
@@ -26188,8 +25763,9 @@ CtxInitUser32(
 
 // rev
 /**
- * The DdCreateFullscreenSprite routine is a direct client thunk to NtGdiDdCreateFullscreenSprite. Argument
- * order and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The DdCreateFullscreenSprite routine is a direct client thunk to
+ * NtGdiDdCreateFullscreenSprite. Argument order and result are forwarded unchanged. Kernel-side
+ * behavior is not independently implemented by this client wrapper.
  *
  * \param hdc Device context handle.
  * \param crKey Sprite color key.
@@ -26208,8 +25784,9 @@ DdCreateFullscreenSprite(
 
 // rev
 /**
- * The DdDestroyFullscreenSprite routine is a direct client thunk to NtGdiDdDestroyFullscreenSprite. Argument
- * order and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The DdDestroyFullscreenSprite routine is a direct client thunk to
+ * NtGdiDdDestroyFullscreenSprite. Argument order and result are forwarded unchanged.
+ * Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param hdc Device context handle.
  * \param hSprite Sprite handle.
@@ -26241,7 +25818,7 @@ DdNotifyFullscreenSpriteUpdate(
 
 // rev
 /**
- * DdQueryVisRgnUniqueness
+ * The DdQueryVisRgnUniqueness routine queries the DirectDraw visible-region uniqueness value.
  *
  * Direct client thunk to NtGdiDdQueryVisRgnUniqueness. Argument order and result are forwarded
  * unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
@@ -26255,8 +25832,9 @@ DdQueryVisRgnUniqueness(
 
 // rev
 /**
- * The DestroyOPMProtectedOutput routine is a direct client thunk to NtGdiDestroyOPMProtectedOutput. Argument
- * order and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The DestroyOPMProtectedOutput routine is a direct client thunk to
+ * NtGdiDestroyOPMProtectedOutput. Argument order and result are forwarded unchanged.
+ * Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  */
@@ -26269,8 +25847,9 @@ DestroyOPMProtectedOutput(
 
 // rev
 /**
- * The DestroyReasons routine frees populated reason records and the USER-heap array, then clears Reasons and
- * Count. Capacity is not reset. Empty cleanup has no defined Boolean result; use as a void destructor.
+ * The DestroyReasons routine frees populated reason records and the USER-heap array, then
+ * clears Reasons and Count. Capacity is not reset. Empty cleanup has no defined Boolean result;
+ * use as a void destructor.
  *
  * \param ReasonData Reason-array state to release.
  */
@@ -26290,11 +25869,8 @@ DestroyReasons(
  * \param Param3 Operation-specific argument; its contract is not specified here.
  * \param Param4 Operation-specific argument; its contract is not specified here.
  * \param Param5 Operation-specific argument; its contract is not specified here.
- * \param DeviceMode The device mode argument.
- * \returns A LONG result; operation-specific semantics are unspecified here.
- * \remarks The A entry has six arguments and a decorated PDB symbol
- *          in gdi32full.dll, RVA 0x9fdb0 (ordinal 1012).
- * The implementation returns -1 without consuming inputs.
+ * \return A LONG result; operation-specific semantics are unspecified here.
+ * \remarks The implementation returns -1 without consuming inputs.
  *          Parameter names are placeholders; direction and optionality are
  *          deliberately not asserted without supporting evidence.
  */
@@ -26312,7 +25888,7 @@ DeviceCapabilitiesExA(
 
 // rev
 /**
- * DoSoundConnect
+ * The DoSoundConnect routine connects to the sound subsystem.
  *
  * Direct client thunk to NtUserDoSoundConnect. Argument order and result are forwarded unchanged.
  * Kernel-side behavior is not independently implemented by this client wrapper.
@@ -26326,7 +25902,7 @@ DoSoundConnect(
 
 // rev
 /**
- * DoSoundDisconnect
+ * The DoSoundDisconnect routine disconnects from the sound subsystem.
  *
  * Direct client thunk to NtUserDoSoundDisconnect. Argument order and result are forwarded
  * unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
@@ -26373,7 +25949,7 @@ DwmKernelShutdown(
 
 // rev
 /**
- * DwmKernelStartup
+ * The DwmKernelStartup routine performs DWM kernel startup.
  *
  * Direct client thunk to NtUserDwmKernelStartup. Argument order and result are forwarded
  * unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
@@ -26446,13 +26022,12 @@ EndFormPage(
 
 // rev
 /**
- * The EudcLoadLinkW routine loads an EUDC font link by forwarding counted names, Priority, FontLinkType and
- * load=TRUE to NtGdiEudcLoadUnloadLink. Four arguments are consumed. This changes font-link state and is not a query.
+ * The EudcLoadLinkW routine loads an EUDC font link by forwarding counted names, Priority,
+ * FontLinkType and load=TRUE to NtGdiEudcLoadUnloadLink. Four arguments are consumed. This
+ * changes font-link state and is not a query.
  *
  * \param FaceName EUDC face name.
- * \param FontFileName Font file name.
  * \param Priority Font-link priority.
- * \param FontLinkType Font-link type.
  */
 NTSYSAPI
 BOOL
@@ -26482,8 +26057,9 @@ EudcUnloadLinkW(
 
 // rev
 /**
- * The FreeDDElParam routine releases message-specific storage allocated by PackDDElParam or ReuseDDElParam.
- * Msg must match the packed message kind; this does not release separately referenced payload objects.
+ * The FreeDDElParam routine releases message-specific storage allocated by PackDDElParam or
+ * ReuseDDElParam. Msg must match the packed message kind; this does not release separately
+ * referenced payload objects.
  *
  * \param Msg DDE message identifier.
  * \param LParam Packed DDE message parameter.
@@ -26498,8 +26074,9 @@ FreeDDElParam(
 
 // rev
 /**
- * The GetAppCompatFlags routine reads current USER-thread compatibility flags, initializing thread state if
- * needed. Two historical arguments are ignored but x86 still removes 8 bytes. Result is 32-bit flags.
+ * The GetAppCompatFlags routine reads current USER-thread compatibility flags, initializing
+ * thread state if needed. Two historical arguments are ignored but x86 still removes 8 bytes.
+ * Result is 32-bit flags.
  *
  * \param Unused1 First historical argument ignored by this routine.
  * \param Unused2 Second historical argument ignored by this routine.
@@ -26548,8 +26125,9 @@ GetCOPPCompatibleOPMInformation(
 
 // rev
 /**
- * The GetCertificate routine is a direct client thunk to NtGdiGetCertificate. Argument order and result are
- * forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The GetCertificate routine is a direct client thunk to NtGdiGetCertificate. Argument order
+ * and result are forwarded unchanged. Kernel-side behavior is not independently implemented by
+ * this client wrapper.
  *
  * \param Hdc Device context handle.
  * \param CertificateType Type of certificate requested.
@@ -26568,8 +26146,9 @@ GetCertificate(
 
 // rev
 /**
- * The GetCertificateByHandle routine is a direct client thunk to NtGdiGetCertificateByHandle. Argument order
- * and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The GetCertificateByHandle routine is a direct client thunk to NtGdiGetCertificateByHandle.
+ * Argument order and result are forwarded unchanged. Kernel-side behavior is not independently
+ * implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  * \param CertificateType Type of certificate requested.
@@ -26588,8 +26167,9 @@ GetCertificateByHandle(
 
 // rev
 /**
- * The GetCertificateSize routine is a direct client thunk to NtGdiGetCertificateSize. Argument order and
- * result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The GetCertificateSize routine is a direct client thunk to NtGdiGetCertificateSize. Argument
+ * order and result are forwarded unchanged. Kernel-side behavior is not independently
+ * implemented by this client wrapper.
  *
  * \param Hdc Device context handle.
  * \param CertificateType Type of certificate requested.
@@ -26606,9 +26186,9 @@ GetCertificateSize(
 
 // rev
 /**
- * The GetCertificateSizeByHandle routine is a direct client thunk to NtGdiGetCertificateSizeByHandle.
- * Argument order and result are forwarded unchanged. Kernel-side behavior is not independently implemented
- * by this client wrapper.
+ * The GetCertificateSizeByHandle routine is a direct client thunk to
+ * NtGdiGetCertificateSizeByHandle. Argument order and result are forwarded unchanged.
+ * Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  * \param CertificateType Type of certificate requested.
@@ -26627,14 +26207,11 @@ GetCertificateSizeByHandle(
 /**
  * The GetCharABCWidthsFloatI routine retrieves ABC widths of characters in floating-point format.
  *
- * \param Hdc A handle to the device context.
+ * \param[in] Hdc A handle to the device context.
  * \param Param2 Second parameter.
  *
- * \param First The first argument.
- * \param Count The count argument.
- * \param Indices The indices argument.
- * \param Widths Receives the widths.
- * \returns A handle, size, or result status.
+ * \param[out] Widths Receives the widths.
+ * \return A handle, size, or result status.
  */
 NTSYSAPI
 BOOL
@@ -26649,8 +26226,9 @@ GetCharABCWidthsFloatI(
 
 // rev
 /**
- * The GetCharWidthInfo routine is a direct client thunk to NtGdiGetCharWidthInfo. Argument order and result
- * are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The GetCharWidthInfo routine is a direct client thunk to NtGdiGetCharWidthInfo. Argument
+ * order and result are forwarded unchanged. Kernel-side behavior is not independently
+ * implemented by this client wrapper.
  *
  * \param hdc Device context handle.
  * \param pChWidthInfo Receives character-width information.
@@ -26697,13 +26275,29 @@ GetETM(
     );
 
 // rev
-// Inactive, unverified declaration: GetGlyphOutline.
-//NTSYSAPI
-//ULONG_PTR
-//NTAPI
-//GetGlyphOutline(
-//    VOID
-//    );
+#pragma push_macro("GetGlyphOutline")
+#undef GetGlyphOutline
+
+/**
+ * The GetGlyphOutline routine retrieves glyph metrics and optionally glyph data through the unsuffixed gdi32.dll export.
+ *
+ * \remarks This export uses the GetGlyphOutlineA calling contract. The SDK's
+ * GetGlyphOutline macro selects the public A or W entry point.
+ */
+NTSYSAPI
+DWORD
+NTAPI
+GetGlyphOutline(
+    _In_ HDC Hdc,
+    _In_ UINT Character,
+    _In_ UINT Format,
+    _Out_ LPGLYPHMETRICS GlyphMetrics,
+    _In_ DWORD BufferSize,
+    _Out_writes_bytes_opt_(BufferSize) PVOID Buffer,
+    _In_ const MAT2 *Transform
+    );
+
+#pragma pop_macro("GetGlyphOutline")
 
 // rev
 /**
@@ -26764,8 +26358,9 @@ GetInputLocaleInfo(
 
 // rev
 /**
- * The GetOPMInformation routine is a direct client thunk to NtGdiGetOPMInformation. Argument order and
- * result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The GetOPMInformation routine is a direct client thunk to NtGdiGetOPMInformation. Argument
+ * order and result are forwarded unchanged. Kernel-side behavior is not independently
+ * implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  * \param Parameters Parameters forwarded to the native routine.
@@ -26782,8 +26377,9 @@ GetOPMInformation(
 
 // rev
 /**
- * The GetOPMRandomNumber routine is a direct client thunk to NtGdiGetOPMRandomNumber. Argument order and
- * result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The GetOPMRandomNumber routine is a direct client thunk to NtGdiGetOPMRandomNumber. Argument
+ * order and result are forwarded unchanged. Kernel-side behavior is not independently
+ * implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  * \param RandomNumber Receives the OPM random number.
@@ -26847,8 +26443,8 @@ GetReasonTitleFromReasonCode(
 
 // rev
 /**
- * The GetRelAbs routine reads DC relative/absolute setting using native DC ULONG selector 1. The second ABI
- * slot is unused, but x86 removes 8 bytes. Returns zero on query failure.
+ * The GetRelAbs routine reads DC relative/absolute setting using native DC ULONG selector 1.
+ * The second ABI slot is unused, but x86 removes 8 bytes. Returns zero on query failure.
  *
  * \param Hdc Device context handle.
  * \param Unused Historical argument ignored by this routine.
@@ -26882,15 +26478,13 @@ GetSuggestedOPMProtectedOutputArraySize(
 /**
  * The GetTextExtentExPointWPri routine retrieves text extent points for a string using internal metrics.
  *
- * \param Hdc A handle to the device context.
- * \param String A pointer to the Unicode string.
- * \param Count Number of characters in the string.
- * \param Size A pointer receiving the size dimensions.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] String A pointer to the Unicode string.
+ * \param[in] Count Number of characters in the string.
+ * \param[out] Size A pointer receiving the size dimensions.
  *
- * \param MaxExtent The max extent argument.
- * \param Fit Receives the fit.
- * \param Advances Receives the advances.
- * \returns A status code, size, or result value.
+ * \param[out] Fit Receives the fit.
+ * \param[out] Advances Receives the advances.
  */
 NTSYSAPI
 BOOL
@@ -26909,10 +26503,9 @@ GetTextExtentExPointWPri(
 /**
  * The GetTextFaceAliasW routine retrieves the alias typeface name for a font.
  *
- * \param Hdc A handle to the device context.
- * \param Count The character capacity of the FaceName buffer.
- * \param FaceName A buffer receiving the typeface alias name.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] Count The character capacity of the FaceName buffer.
+ * \param[out] FaceName A buffer receiving the typeface alias name.
  */
 NTSYSAPI
 LONG_PTR
@@ -26942,10 +26535,10 @@ GetTransform(
     );
 
 /**
- * The HMValidateHandleNoRip routine is an internal nonexported USER32 validator: x86 uses fastcall with
- * Handle/Type in ECX/EDX and returns a 64-bit client address in EDX:EAX. The result is borrowed, not an
- * allocation or necessarily an x86-dereferenceable pointer. Type is fixed/ignored in inspected NoSecure and
- * Shared bodies; Descriptor is unused in the inspected WithDescriptor body.
+ * The HMValidateHandleNoRip routine validates a handle through an internal USER32 entry point.
+ *
+ * \return A borrowed 64-bit client address. The address may be outside the
+ * range an x86 caller can dereference.
  *
  * \param Handle Handle to validate.
  * \param Type Expected handle type.
@@ -26959,13 +26552,13 @@ HMValidateHandleNoRip(
     );
 
 /**
- * The HMValidateHandleNoSecure routine is an internal nonexported USER32 validator: x86 uses fastcall with
- * Handle/Type in ECX/EDX and returns a 64-bit client address in EDX:EAX. The result is borrowed, not an
- * allocation or necessarily an x86-dereferenceable pointer. Type is fixed/ignored in inspected NoSecure and
- * Shared bodies; Descriptor is unused in the inspected WithDescriptor body.
+ * The HMValidateHandleNoSecure routine validates a handle through an internal USER32 entry point.
+ *
+ * \return A borrowed 64-bit client address. The address may be outside the
+ * range an x86 caller can dereference.
  *
  * \param Handle Handle to validate.
- * \param Type Expected handle type.
+ * \param Type Handle type argument. The inspected implementation does not use the caller-supplied value.
  */
 NTSYSAPI
 ULONG64
@@ -26976,14 +26569,14 @@ HMValidateHandleNoSecure(
     );
 
 /**
- * The HMValidateHandleWithDescriptor routine is an internal nonexported USER32 validator: x86 uses fastcall
- * with Handle/Type in ECX/EDX and returns a 64-bit client address in EDX:EAX. The result is borrowed, not an
- * allocation or necessarily an x86-dereferenceable pointer. Type is fixed/ignored in inspected NoSecure and
- * Shared bodies; Descriptor is unused in the inspected WithDescriptor body.
+ * The HMValidateHandleWithDescriptor routine validates a handle through an internal USER32 entry point.
+ *
+ * \return A borrowed 64-bit client address. The address may be outside the
+ * range an x86 caller can dereference.
  *
  * \param Handle Handle to validate.
  * \param Type Expected handle type.
- * \param Descriptor Handle descriptor used for validation.
+ * \param Descriptor Descriptor argument ignored by the inspected implementation.
  */
 NTSYSAPI
 ULONG64
@@ -26995,13 +26588,13 @@ HMValidateHandleWithDescriptor(
     );
 
 /**
- * The HMValidateSharedHandle routine is an internal nonexported USER32 validator: x86 uses fastcall with
- * Handle/Type in ECX/EDX and returns a 64-bit client address in EDX:EAX. The result is borrowed, not an
- * allocation or necessarily an x86-dereferenceable pointer. Type is fixed/ignored in inspected NoSecure and
- * Shared bodies; Descriptor is unused in the inspected WithDescriptor body.
+ * The HMValidateSharedHandle routine validates a handle through an internal USER32 entry point.
+ *
+ * \return A borrowed 64-bit client address. The address may be outside the
+ * range an x86 caller can dereference.
  *
  * \param Handle Handle to validate.
- * \param Type Expected handle type.
+ * \param Type Handle type argument. The inspected implementation does not use the caller-supplied value.
  */
 NTSYSAPI
 ULONG64
@@ -27119,9 +26712,10 @@ InjectMouseInput(
 
 // rev
 /**
- * The InputSpaceRegionFromPoint routine is a direct client thunk to NtInputSpaceRegionFromPoint with five
- * unchanged arguments (x86 ret 20). The first argument is not a by-value POINT. The native declaration
- * remains the contract reference; complete input-space and transform semantics are not established here.
+ * The InputSpaceRegionFromPoint routine is a direct client thunk to NtInputSpaceRegionFromPoint
+ * with five unchanged arguments. The first argument is not a by-value POINT. The native
+ * declaration remains the contract reference; complete input-space and transform semantics are
+ * not established here.
  *
  * \param InputSpaceLuid Input-space identifier.
  * \param Point Point to map.
@@ -27199,9 +26793,8 @@ IsThreadTSFEventAware(
 /**
  * The IsValidEnhMetaRecord routine validates an enhanced metafile record header.
  *
- * \param HandleTable Handle or descriptor of the metafile table.
- * \param Record A pointer to the enhanced metafile record.
- * \returns A status code, size, or result value.
+ * \param[in] HandleTable Handle or descriptor of the metafile table.
+ * \param[in,out] Record A pointer to the enhanced metafile record.
  */
 NTSYSAPI
 LONG_PTR
@@ -27215,11 +26808,10 @@ IsValidEnhMetaRecord(
 /**
  * The IsValidEnhMetaRecordOffExt routine validates an enhanced metafile record offset extension.
  *
- * \param HandleTable Pointer to the handle table.
- * \param This Pointer to the enhanced metafile record context.
- * \param Param3 Third parameter.
- * \param Param4 Fourth parameter.
- * \returns A status code, size, or result value.
+ * \param[in] HandleTable Pointer to the handle table.
+ * \param[in,out] This Pointer to the enhanced metafile record context.
+ * \param[in] Param3 Third parameter.
+ * \param[in] Param4 Fourth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -27251,28 +26843,17 @@ LoadKeyboardLayoutEx(
 
 // rev
 /**
- * The LpkEditControl variable is a gdi32.dll DATA export, not a function.
- * In-place edit-control hook table, not a pointer variable or callable export.
- * gdi32!LpkpInitializeEditControl copies 112 bytes at 0x18000614d-0x18000618f.
- * Its field signatures remain opaque; only the object address is exposed.
- */
-struct _LPK_EDIT_CONTROL_DATA;
-NTSYSAPI extern struct _LPK_EDIT_CONTROL_DATA LpkEditControl;
-
-// rev
-/**
  * The LpkExtTextOut routine draws text with complex script shaping via language pack support.
  *
- * \param Hdc A handle to the device context.
- * \param X The x-coordinate.
- * \param Y The y-coordinate.
- * \param Options Text output options.
- * \param Rect Optional clipping or opaquing rectangle.
- * \param String A pointer to the Unicode text string.
- * \param StringLength The string length in characters.
- * \param Dx Optional pointer to inter-character spacing array.
- * \param Flags Language pack rendering flags.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] X The x-coordinate.
+ * \param[in] Y The y-coordinate.
+ * \param[in] Options Text output options.
+ * \param[in] Rect Optional clipping or opaquing rectangle.
+ * \param[in] String A pointer to the Unicode text string.
+ * \param[in] StringLength The string length in characters.
+ * \param[in] Dx Optional pointer to inter-character spacing array.
+ * \param[in] Flags Language pack rendering flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -27291,9 +26872,9 @@ LpkExtTextOut(
 
 // rev
 /**
- * The LpkGetCharacterPlacement routine shapes text into GCP_RESULTSW arrays and returns packed dimensions.
- * The seventh historical ABI argument is unused in the inspected body; x86 consumes 28 bytes. Nested output
- * arrays are caller-owned.
+ * The LpkGetCharacterPlacement routine shapes text into GCP_RESULTSW arrays and returns packed
+ * dimensions. The seventh historical ABI argument is unused in the inspected body. Nested
+ * output arrays are caller-owned.
  *
  * \param Hdc Device context handle.
  * \param String Text string.
@@ -27319,7 +26900,6 @@ LpkGetCharacterPlacement(
 // rev
 /**
  * The LpkGetEditControl routine retrieves the language pack edit control interface.
- * \returns A pointer-sized status, handle, or value.
  */
 NTSYSAPI
 ULONG_PTR
@@ -27332,16 +26912,15 @@ LpkGetEditControl(
 /**
  * The LpkGetTextExtentExPoint routine computes text extent points for complex script strings.
  *
- * \param Hdc A handle to the device context.
- * \param String A pointer to the Unicode string.
- * \param StringLength The string length.
- * \param MaxExtent The maximum extent in pixels.
- * \param Fit Optional pointer receiving fitted character count.
- * \param Dx Optional pointer receiving character extent array.
- * \param Size A pointer receiving the total dimensions.
- * \param Flags Formatting flags.
- * \param Param9 Ninth parameter.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] String A pointer to the Unicode string.
+ * \param[in] StringLength The string length.
+ * \param[in] MaxExtent The maximum extent in pixels.
+ * \param[out] Fit Optional pointer receiving fitted character count.
+ * \param[out] Dx Optional pointer receiving character extent array.
+ * \param[out] Size A pointer receiving the total dimensions.
+ * \param[in] Flags Formatting flags.
+ * \param[in] Param9 Ninth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -27360,8 +26939,8 @@ LpkGetTextExtentExPoint(
 
 // rev
 /**
- * The LpkInitialize routine initializes language-pack font-cache synchronization and state. One historical
- * ABI argument is unused; do not repeatedly call this as a status query.
+ * The LpkInitialize routine initializes language-pack font-cache synchronization and state. One
+ * historical ABI argument is unused; do not repeatedly call this as a status query.
  *
  * \param Unused1 First historical argument ignored by this routine.
  */
@@ -27376,13 +26955,12 @@ LpkInitialize(
 /**
  * The LpkPSMTextOut routine renders print-style shaped text via language pack support.
  *
- * \param Hdc A handle to the device context.
- * \param X The x-coordinate.
- * \param Y The y-coordinate.
- * \param String A pointer to the Unicode string.
- * \param StringLength The string length.
- * \param Flags Formatting flags.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] X The x-coordinate.
+ * \param[in] Y The y-coordinate.
+ * \param[in] String A pointer to the Unicode string.
+ * \param[in] StringLength The string length.
+ * \param[in] Flags Formatting flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -27400,19 +26978,18 @@ LpkPSMTextOut(
 /**
  * The LpkTabbedTextOut routine renders tabbed text with complex script support.
  *
- * \param Hdc A handle to the device context.
- * \param X The x-coordinate.
- * \param Y The y-coordinate.
- * \param String A pointer to the Unicode string.
- * \param StringLength The string length.
- * \param TabPositionCount Count of tab stops.
- * \param TabStopPositions Array of tab stop positions.
- * \param TabOrigin Origin x-coordinate for tab expansion.
- * \param Param9 Ninth parameter.
- * \param Param10 Tenth parameter.
- * \param Param11 Eleventh parameter.
- * \param Param12 Twelfth parameter.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] X The x-coordinate.
+ * \param[in] Y The y-coordinate.
+ * \param[in] String A pointer to the Unicode string.
+ * \param[in] StringLength The string length.
+ * \param[in] TabPositionCount Count of tab stops.
+ * \param[in] TabStopPositions Array of tab stop positions.
+ * \param[in] TabOrigin Origin x-coordinate for tab expansion.
+ * \param[in] Param9 Ninth parameter.
+ * \param[in] Param10 Tenth parameter.
+ * \param[in] Param11 Eleventh parameter.
+ * \param[in] Param12 Twelfth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -27436,12 +27013,11 @@ LpkTabbedTextOut(
 /**
  * The LpkUseGDIWidthCache routine determines whether to use the GDI character width cache.
  *
- * \param Hdc A handle to the device context.
- * \param Param2 Second parameter.
- * \param Param3 Third parameter.
- * \param Flags Cache configuration flags.
- * \param Param5 Fifth parameter.
- * \returns A pointer-sized status, handle, or value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] Param2 Second parameter.
+ * \param[in] Param3 Third parameter.
+ * \param[in] Flags Cache configuration flags.
+ * \param[in] Param5 Fifth parameter.
  */
 NTSYSAPI
 ULONG_PTR
@@ -27453,14 +27029,6 @@ LpkUseGDIWidthCache(
     _In_ SHORT Flags,
     _In_ LONG Param5
     );
-
-// rev
-/**
- * The LpkpInitializeEditControl routine has the following behavior:
- * LpkpEditControlSize is a gdi32.dll DATA export, not a function.
- * Read-only edit-control slot count (14) at gdi32!0x180012180.
- */
-NTSYSAPI extern const ULONG LpkpEditControlSize;
 
 // rev
 /**
@@ -27480,10 +27048,11 @@ LpkpInitializeEditControl(
 
 // rev
 /**
- * The MBToWCSEx routine converts into caller storage when Allocate is zero, otherwise allocates from the
- * USER heap. Returns a 32-bit destination character count for wide output or byte count for multibyte
- * output. Allocation-mode failure can free storage without clearing the output slot; never claim ownership
- * from a failed call. Source length -1 includes NUL, -2 excludes it. Destination capacity -1 requires allocation.
+ * The MBToWCSEx routine converts into caller storage when Allocate is zero, otherwise allocates
+ * from the USER heap. Returns a 32-bit destination character count for wide output or byte
+ * count for multibyte output. Allocation-mode failure can free storage without clearing the
+ * output slot; never claim ownership from a failed call. Source length -1 includes NUL, -2
+ * excludes it. Destination capacity -1 requires allocation.
  *
  * \param CodePage Code page for conversion.
  * \param MultiByteString Multibyte source or destination text.
@@ -27506,11 +27075,11 @@ MBToWCSEx(
 
 // rev
 /**
- * The MBToWCSExt routine converts into caller storage when Allocate is zero, otherwise allocates from the
- * USER heap. Returns a 32-bit destination character count for wide output or byte count for multibyte
- * output. Allocation-mode failure can free storage without clearing the output slot; never claim ownership
- * from a failed call. Uses the process ANSI code page. Source length -1 includes NUL, -2 excludes it.
- * Destination capacity -1 requires allocation.
+ * The MBToWCSExt routine converts into caller storage when Allocate is zero, otherwise
+ * allocates from the USER heap. Returns a 32-bit destination character count for wide output or
+ * byte count for multibyte output. Allocation-mode failure can free storage without clearing
+ * the output slot; never claim ownership from a failed call. Uses the process ANSI code page.
+ * Source length -1 includes NUL, -2 excludes it. Destination capacity -1 requires allocation.
  *
  * \param MultiByteString Multibyte source or destination text.
  * \param BytesInMultiByteString Length of multibyte text in bytes.
@@ -27626,8 +27195,8 @@ MapVisualRelativePoints(
 
 // rev
 /**
- * The ModerncoreCreateICW routine is a legacy information-context entry that is a constant-NULL stub on the
- * inspected build. Four historical ABI slots remain; their original meanings are not established.
+ * The ModerncoreCreateICW routine is a legacy information-context entry that is a constant-NULL
+ * stub on the inspected build.
  *
  * \param Unused1 First historical argument ignored by this routine.
  * \param Unused2 Second historical argument ignored by this routine.
@@ -27648,14 +27217,13 @@ ModerncoreCreateICW(
 /**
  * The NamedEscape routine sends an escape code to a named printer driver.
  *
- * \param Hdc A handle to the device context.
- * \param DriverName Optional printer driver name.
- * \param Escape Escape function code.
- * \param InputLength Length of input data in bytes.
- * \param InputData Pointer or descriptor to input buffer.
- * \param OutputLength Length of output buffer in bytes.
- * \param OutputData Pointer or descriptor to output buffer.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] DriverName Optional printer driver name.
+ * \param[in] Escape Escape function code.
+ * \param[in] InputLength Length of input data in bytes.
+ * \param[in] InputData Pointer or descriptor to input buffer.
+ * \param[in] OutputLength Length of output buffer in bytes.
+ * \param[in] OutputData Pointer or descriptor to output buffer.
  */
 NTSYSAPI
 LONG_PTR
@@ -27778,9 +27346,9 @@ NtKSTWait(
 // rev
 /**
  * The NtMapVisualRelativePoints routine maps coordinates relative to composition visuals. It is
- * reached by MapVisualRelativePoints with seven unchanged arguments, including an in-place Points
- * array. x86 consumes 28 argument bytes. Full visual ownership and coordinate semantics are not
- * established by this entry review.
+ * reached by MapVisualRelativePoints with seven unchanged arguments, including an in-place
+ * Points array. Full visual ownership and coordinate semantics are not established by this
+ * entry review.
  *
  * \param SourceVisual Source composition visual.
  * \param TargetVisual Target composition visual.
@@ -27917,12 +27485,11 @@ NtUserAutoRotateScreen(
  * 32-bit destination coordinates, not pointer-sized values. Indices 0 through 92 are accepted by
  * the entry; 93 and above fail with ERROR_INVALID_PARAMETER.
  *
- * \param Hdc The hdc argument.
- * \param X The x argument.
- * \param Y The y argument.
- * \param OemBitmapIndex The oem bitmap index argument.
- * \param Rop The rop argument.
- * \returns The LOGICAL result described above.
+ * \param[in] Hdc Handle to the device context.
+ * \param[in] X Horizontal coordinate.
+ * \param[in] Y Vertical coordinate.
+ * \param[in] OemBitmapIndex Index into the OEM bitmap table.
+ * \param[in] Rop Raster-operation code.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -27987,14 +27554,10 @@ NtUserCanCurrentThreadChangeForeground(
 
 // rev
 /**
- * The NtUserCheckProcessSession routine checks a process for the compositor. ProcessId is a 32-bit
- * identifier (sign-extended from ECX internally),
- * not a process handle or pointer-sized integer. The implementation first requires the current
- * process to be
- * DWM.
+ * The NtUserCheckProcessSession routine checks a process for the compositor. ProcessId is a 32-bit identifier. The caller must
+ * be DWM.
  *
- * \param ProcessId Process identifier.
- * \returns The LOGICAL result described above.
+ * \param[in] ProcessId Process identifier.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -28027,8 +27590,6 @@ NtUserCitSetInfo(
 /**
  * The NtUserClearForeground routine invokes the legacy foreground-clearing entry point.
  * \returns The kernel implementation returns zero without changing foreground state.
- * \remarks Takes no arguments, confirmed by the x86 syscall stub. The x64 body
- * is a shared xor eax,eax; ret stub; zero alone does not establish the historical return semantics.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -28065,13 +27626,9 @@ NtUserConfigureActivationObject(
 
 // rev
 /**
- * The NtUserConvertMemHandle routine copies a caller byte buffer into an internal USER memory
- * object used by clipboard plumbing. Length is
- * captured from EDX and is 32-bit, not SIZE_T; Address is read-only. Handle ownership and transfer are private.
- *
- * \param Address The address argument.
- * \param Length The length argument.
- * \returns The HANDLE result described above.
+ * The NtUserConvertMemHandle routine copies a caller byte buffer into an internal USER memory object used by clipboard
+ * plumbing. Length is a 32-bit byte count. Address points to read-only input. Handle ownership
+ * and transfer are private.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -28170,15 +27727,12 @@ NtUserCsDdeUninitialize(
  * a DDE error code: 0 on success; the allocation-failure path returns 16399, not Boolean success.
  * Instance receives a USER handle; InstanceWindow receives the created HWND; MonitorFlags receives
  * session monitor state. The latter names describe the worker parameters. WoW64 reads the initial
- * InstanceWindow value before forwarding, so initialize it. ClientContext is stored at instance
- * offset 56 on x64; do not assume it is a callback.
+ * InstanceWindow value before forwarding, so initialize it. ClientContext is an opaque value.
  *
- * \param Instance Receives the instance.
- * \param InstanceWindow Supplies and receives the instance window.
- * \param MonitorFlags Receives the monitor flags.
- * \param Flags Operation-specific flags.
- * \param ClientContext The client context argument.
- * \returns The ULONG result described above.
+ * \param[out] Instance Receives the instance.
+ * \param[in,out] InstanceWindow Supplies and receives the instance window.
+ * \param[out] MonitorFlags Receives the monitor flags.
+ * \param[in] Flags Operation-specific flags.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29026,14 +28580,13 @@ NtUserGetProcessDefaultLayout(
 
 // rev
 /**
- * The NtUserGetProcessDpiAwarenessContext routine queries the internal 32-bit DPI-awareness context
- * for a process. ProcessHandle is an optional INPUT HANDLE, not an output string. NULL and the
- * current-process pseudo-handle use the current-thread context; real handles require
- * PROCESS_QUERY_LIMITED_INFORMATION (0x1000) and the current session. The returned encoding is not
- * the public pointer-valued DPI_AWARENESS_CONTEXT token.
+ * The NtUserGetProcessDpiAwarenessContext routine queries the internal 32-bit DPI-awareness context for a process. ProcessHandle is an
+ * optional INPUT HANDLE, not an output string. NULL and the current-process pseudo-handle use
+ * the current-thread context; real handles require PROCESS_QUERY_LIMITED_INFORMATION (0x1000)
+ * and the current session. The returned encoding is not the public pointer-valued
+ * DPI_AWARENESS_CONTEXT token.
  *
- * \param ProcessHandle The process handle argument.
- * \returns The ULONG result described above.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29062,18 +28615,15 @@ NtUserGetProcessUIContextInformation(
 
 // rev
 /**
- * The NtUserGetSystemContentRects routine retrieves system content rectangles for layout
- * calculations. Count is required and counts 16-byte RECT
- * elements, not bytes. NULL Rects queries the count without reading its initial value. With a
- * buffer, Count is
- * capacity on entry and the required/returned count on exit; insufficient capacity returns FALSE and
- * ERROR_INSUFFICIENT_BUFFER (122), without copying rectangles. Native x64 probes 4-byte alignment;
- * WoW64 permits
- * byte alignment. The system stores at most 4 rectangles; results can change between calls.
+ * The NtUserGetSystemContentRects routine retrieves system content rectangles for layout calculations. Count is required and
+ * counts 16-byte RECT elements, not bytes. NULL Rects queries the count without reading its
+ * initial value. With a buffer, Count is capacity on entry and the required/returned count on
+ * exit; insufficient capacity returns FALSE and ERROR_INSUFFICIENT_BUFFER (122), without
+ * copying rectangles. Native x64 probes 4-byte alignment; WoW64 permits byte alignment. The
+ * system stores at most 4 rectangles; results can change between calls.
  *
- * \param Count Supplies and receives the count.
- * \param Rects Receives the rects.
- * \returns The BOOL result described above.
+ * \param[in,out] Count Supplies and receives the count.
+ * \param[out] Rects Receives the rects.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29086,15 +28636,13 @@ NtUserGetSystemContentRects(
 
 // rev
 /**
- * The NtUserGetSystemDpiForProcess routine queries stored system DPI for a GUI process. NULL and
- * NtCurrentProcess select the current process. A real
- * handle requires PROCESS_QUERY_LIMITED_INFORMATION (0x1000) and the current session. Returns zero
- * on failure;
- * invalid handles or a different session set ERROR_INVALID_PARAMETER (87), while absent GUI process state sets
- * ERROR_INVALID_STATE (5023). This is a 32-bit DPI value, not an awareness-context token.
+ * The NtUserGetSystemDpiForProcess routine queries stored system DPI for a GUI process. NULL and NtCurrentProcess select the
+ * current process. A real handle requires PROCESS_QUERY_LIMITED_INFORMATION (0x1000) and the
+ * current session. Returns zero on failure; invalid handles or a different session set
+ * ERROR_INVALID_PARAMETER (87), while absent GUI process state sets ERROR_INVALID_STATE (5023).
+ * This is a 32-bit DPI value, not an awareness-context token.
  *
- * \param ProcessHandle The process handle argument.
- * \returns The ULONG result described above.
+ * \param[in] ProcessHandle Handle identifying the object used by this operation.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29120,14 +28668,11 @@ NtUserGetThreadState(
 
 // rev
 /**
- * The NtUserGetUniformSpaceMapping routine retrieves a driver uniform-space mapping for a validated
- * shared USER handle. Successful native output is
- * exactly 16 bytes; field meanings remain unverified, so Mapping is deliberately opaque. Failed handle/driver
- * lookup does not produce valid output.
+ * The NtUserGetUniformSpaceMapping routine retrieves a driver uniform-space mapping for a validated shared USER handle.
+ * Successful native output is exactly 16 bytes; field meanings remain unverified, so Mapping is
+ * deliberately opaque. Failed handle/driver lookup does not produce valid output.
  *
- * \param Handle The handle argument.
- * \param Mapping Receives the mapping.
- * \returns The LOGICAL result described above.
+ * \param[out] Mapping Receives the mapping.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29140,15 +28685,13 @@ NtUserGetUniformSpaceMapping(
 
 // rev
 /**
- * The NtUserGetWOWClass routine looks up legacy WOW class data from an instance and a read-only
- * counted class name. Native capture
- * validates even Length, Length <= MaximumLength and WCHAR-aligned text, including address-range
- * space for a
- * trailing WCHAR. The result is a client-adjusted class-data address, not an owned allocation.
+ * The NtUserGetWOWClass routine looks up legacy WOW class data from an instance and a read-only counted class name.
+ * Native capture validates even Length, Length <= MaximumLength and WCHAR-aligned text,
+ * including address-range space for a trailing WCHAR. The result is a client-adjusted
+ * class-data address, not an owned allocation.
  *
- * \param Instance The instance argument.
- * \param ClassName The class name argument.
- * \returns The ULONG_PTR result described above.
+ * \param[in] Instance Module instance handle.
+ * \param[in] ClassName Name of the window class.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29389,10 +28932,10 @@ NtUserInteractiveControlQueryUsage(
 
 // rev
 /**
- * The NtUserInternalToUnicode routine dispatches internal Unicode conversion through the session
- * implementation table. Arguments 1, 2 and 4 are
- * captured/forwarded as 32-bit scalars (ECX, EDX, R9D), not pointers. Other slots retain their opaque existing
- * contracts. Only dispatcher widths are defined; final-handler semantics and return interpretation remain unverified.
+ * The NtUserInternalToUnicode routine dispatches internal Unicode conversion through the
+ * session implementation table. Arguments 1, 2 and 4 are 32-bit scalar values. Other slots
+ * retain their opaque existing contracts. Only dispatcher widths are defined; final-handler
+ * semantics and return interpretation remain unverified.
  *
  * \param Param1 Operation-specific argument; its contract is not specified here.
  * \param Param2 Operation-specific argument; its contract is not specified here.
@@ -29400,7 +28943,7 @@ NtUserInteractiveControlQueryUsage(
  * \param Param4 Operation-specific argument; its contract is not specified here.
  * \param Param5 Operation-specific argument; its contract is not specified here.
  * \param Param6 Operation-specific argument; its contract is not specified here.
- * \returns Status code returned by the operation.
+ * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29539,17 +29082,10 @@ NtUserMapPointsByVisualIdentifier(
 
 // rev
 /**
- * The NtUserMapVirtualKeyEx routine translates a virtual key or scan code according to MapType.
- * Returns the 32-bit mapped value, or zero if no
- * mapping/layout is available; it is not an NTSTATUS. Nonzero UseLayout resolves KeyboardLayout;
- * zero selects
- * the current thread layout. This reads layout metadata rather than live keystrokes.
- *
- * \param Code The code argument.
- * \param MapType The map type argument.
- * \param KeyboardLayout The keyboard layout argument.
- * \param UseLayout The use layout argument.
- * \returns The ULONG result described above.
+ * The NtUserMapVirtualKeyEx routine translates a virtual key or scan code according to MapType. Returns the 32-bit mapped
+ * value, or zero if no mapping/layout is available; it is not an NTSTATUS. Nonzero UseLayout
+ * resolves KeyboardLayout; zero selects the current thread layout. This reads layout metadata
+ * rather than live keystrokes.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -29861,8 +29397,8 @@ NtUserRegisterSessionPort(
  * \param Flags Thread registration flags (RST_*).
  * \returns TRUE on success, FALSE otherwise.
  * \remarks Previously exposed via NtUserCallOneParam(SFI_REGISTERSYSTEMTHREAD).
- * RST_DONTATTACHQUEUE sets the calling thread's queue-merge
- * prohibition. Other bits are ignored, the prohibition is not cleared, and the call returns TRUE.
+ * RST_DONTATTACHQUEUE sets the calling thread's queue-merge prohibition. Other bits are
+ * ignored, the prohibition is not cleared, and the call returns TRUE.
  */
 _Success_(return != 0)
 _Kernel_entry_
@@ -29893,11 +29429,9 @@ NtUserReleaseCapture(
 // rev
 /**
  * The NtUserReleaseDwmHitTestWaiters routine has the following behavior:
- * Compatibility entry associated with compositor hit-test waiters. The x86 export consumes zero argument bytes
- * and WoW64 forwards no arguments. The native body returns constant 1 and releases no
- * waiters. The existing return type is retained pending historical evidence; this stub is not proof that a
- * compositor operation completed.
- * \returns Status code returned by the operation.
+ * Compatibility entry associated with compositor hit-test waiters. The native body returns
+ * constant 1 and releases no waiters. This stub is not proof that a compositor operation completed.
+ * \return The observed stub returns 1.
  */
 // Note: this export folds onto a shared/stub address in the binary, so neither the
 // argument count nor the types below are established.
@@ -30197,14 +29731,10 @@ NtUserRemoveInjectionDevice(
 
 // rev
 /**
- * The NtUserRemoveVisualIdentifier routine removes an input-visual mapping identified by a captured
- * read-only 8-byte LUID. Ordinary success returns 1;
- * ordinary mapping failures return 0 and set last error. The desktop-input-sink special case instead returns
- * STATUS_ACCESS_DENIED (0xC0000022) directly despite the BOOL declaration; do not treat every nonzero result
- * as proof of removal.
- *
- * \param Luid The luid argument.
- * \returns The BOOL result described above.
+ * The NtUserRemoveVisualIdentifier routine removes an input-visual mapping identified by a captured read-only 8-byte LUID.
+ * Ordinary success returns 1; ordinary mapping failures return 0 and set last error. The
+ * desktop-input-sink special case instead returns STATUS_ACCESS_DENIED (0xC0000022) directly
+ * despite the BOOL declaration; do not treat every nonzero result as proof of removal.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -30258,15 +29788,12 @@ NtUserResetDblClk(
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
- * The NtUserScaleSystemMetricForDPIWithoutCache routine returns a 32-bit DPI-scaled value using an
- * internal metric index, not the public SM_* numbering. The worker
- * accepts indexes 0..29 and uses only the low 16 bits of ToDpi; a zero low word or an out-of-range index returns
- * zero and ERROR_INVALID_PARAMETER (87). The native entry returns EAX, not a pointer-sized result. Full index
+ * The NtUserScaleSystemMetricForDPIWithoutCache routine returns a 32-bit DPI-scaled value using an internal metric index, not the public SM_*
+ * numbering. The worker accepts indexes 0..29 and uses only the low 16 bits of ToDpi; a zero
+ * low word or an out-of-range index returns zero and ERROR_INVALID_PARAMETER (87). Full index
  * meanings and scaling algorithms remain unverified.
  *
- * \param Metric The metric argument.
- * \param ToDpi The to dpi argument.
- * \returns The ULONG result described above.
+ * \param[in] ToDpi Target dots per inch.
  */
 _Must_inspect_result_
 _Kernel_entry_
@@ -30412,14 +29939,10 @@ NtUserSetFeatureReportResponse(
 
 // rev
 /**
- * The NtUserSetForegroundRedirectionForActivationObject routine associates an activation-object
- * LUID with a foreground-redirection LUID. Both arguments point to read-only
- * 8-byte LUIDs, captured separately before SetForegroundRedirectionLuid; they are not arbitrary object
- * pointers. Authorization and routing lifetime requirements are private.
- *
- * \param ActivationObject The activation object argument.
- * \param RedirectionInfo The redirection info argument.
- * \returns The LOGICAL result described above.
+ * The NtUserSetForegroundRedirectionForActivationObject routine associates an activation-object LUID with a foreground-redirection LUID. Both
+ * arguments point to read-only 8-byte LUIDs, captured separately before
+ * SetForegroundRedirectionLuid; they are not arbitrary object pointers. Authorization and
+ * routing lifetime requirements are private.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -30780,14 +30303,10 @@ NtUserSetSysColors(
 
 // rev
 /**
- * The NtUserSetSystemContentRects routine replaces system content rectangles used for desktop
- * layout. The entry requires the windowManagementSystem
- * capability, Count in 1..4, and a non-NULL read-only array of 16-byte RECTs. It captures Count * 16 bytes
- * before dispatch. Native alignment is 4 bytes; WoW64 accepts byte alignment.
- *
- * \param Count The count argument.
- * \param Rects The rects argument.
- * \returns The BOOL result described above.
+ * The NtUserSetSystemContentRects routine replaces system content rectangles used for desktop layout. The entry requires the
+ * windowManagementSystem capability, Count in 1..4, and a non-NULL read-only array of 16-byte
+ * RECTs. It captures Count * 16 bytes before dispatch. Native alignment is 4 bytes; WoW64
+ * accepts byte alignment.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -30820,15 +30339,14 @@ NtUserSetTSFEventState(
 
 // rev
 /**
- * The NtUserSetTargetForResourceBrokering routine associates or clears a resource-brokering target
- * thread under restricted process eligibility checks. Flags is
- * read and must be zero; nonzero values fail with ERROR_INVALID_PARAMETER (87). ThreadId zero or the current
- * thread clears a pairing; eligible other threads establish a reciprocal pairing. No nonzero flag semantics are
- * established and no pairing was changed.
+ * The NtUserSetTargetForResourceBrokering routine associates or clears a resource-brokering target thread under restricted process
+ * eligibility checks. Flags is read and must be zero; nonzero values fail with
+ * ERROR_INVALID_PARAMETER (87). ThreadId zero or the current thread clears a pairing; eligible
+ * other threads establish a reciprocal pairing. No nonzero flag semantics are established and
+ * no pairing was changed.
  *
- * \param Flags Operation-specific flags.
- * \param ThreadId Thread identifier.
- * \returns The LOGICAL result described above.
+ * \param[in] Flags Operation-specific flags.
+ * \param[in] ThreadId Thread identifier.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -31037,13 +30555,12 @@ NtUserSignalRedirectionStartComplete(
 /**
  * The NtUserSlicerControl routine has the following behavior:
  * Legacy compositor compatibility entry. This resolves to a constant-zero body and
- * performs no slicing operation. All 4 ABI slots are retained. Historical semantics remain unverified.
+ * performs no slicing operation.
  *
  * \param Param1 Operation-specific argument; its contract is not specified here.
  * \param Param2 Operation-specific argument; its contract is not specified here.
  * \param Param3 Operation-specific argument; its contract is not specified here.
  * \param Param4 Operation-specific argument; its contract is not specified here.
- * \returns Status code returned by the operation.
  */
 // Note: this export folds onto a shared/stub address in the binary, so neither the
 // argument count nor the types below are established.
@@ -31130,19 +30647,15 @@ NtUserSystemParametersInfo(
 
 // rev
 /**
- * The NtUserSystemParametersInfoForDpi routine retrieves DPI-scaled parameter records. The entry
- * accepts actions 41, 31 and 45 with exact UiParam byte
- * sizes 504, 92 and 108 respectively, requires nonzero Dpi and a non-NULL buffer, and reads its initial first
- * ULONG. Action 31 returns LOGFONTW: its first ULONG is lfHeight, not cbSize. The entire local record is
- * copied back even on worker failure. Other actions and wrong sizes fail with ERROR_INVALID_PARAMETER (87).
- * Additional worker behavior is private.
+ * The NtUserSystemParametersInfoForDpi routine retrieves DPI-scaled parameter records. The entry accepts actions 41, 31 and 45 with
+ * exact UiParam byte sizes 504, 92 and 108 respectively, requires nonzero Dpi and a non-NULL
+ * buffer, and reads its initial first ULONG. Action 31 returns LOGFONTW: its first ULONG is
+ * lfHeight, not cbSize. The entire local record is copied back even on worker failure. Other
+ * actions and wrong sizes fail with ERROR_INVALID_PARAMETER (87). Additional worker behavior is
+ * private.
  *
- * \param Action The action argument.
- * \param UiParam The ui param argument.
- * \param PvParam Supplies and receives the pv param.
- * \param Flags Operation-specific flags.
- * \param Dpi The dpi argument.
- * \returns The LOGICAL result described above.
+ * \param[in,out] PvParam Supplies and receives the pv param.
+ * \param[in] Flags Operation-specific flags.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -31172,21 +30685,17 @@ NtUserTestForInteractiveUser(
 
 // rev
 /**
- * The NtUserToUnicodeEx routine translates a virtual-key/scan-code pair using a read-only
- * caller-supplied 256-byte keyboard-state array.
- * BufferSize is a positive WCHAR capacity; native capture probes and copies BufferSize * 2 bytes,
- * not only the
- * returned count. Nonpositive capacity returns zero and ERROR_INVALID_PARAMETER (87). Translation may affect
- * dead-key state according to Flags; it does not require live key-state capture.
+ * The NtUserToUnicodeEx routine translates a virtual-key/scan-code pair using a read-only caller-supplied 256-byte
+ * keyboard-state array. BufferSize is a positive WCHAR capacity; native capture probes and
+ * copies BufferSize * 2 bytes, not only the returned count. Nonpositive capacity returns zero
+ * and ERROR_INVALID_PARAMETER (87). Translation may affect dead-key state according to Flags;
+ * it does not require live key-state capture.
  *
- * \param VirtualKey The virtual key argument.
- * \param ScanCode The scan code argument.
- * \param KeyState The key state argument.
- * \param Buffer Receives the buffer.
- * \param BufferSize The buffer size argument.
- * \param Flags Operation-specific flags.
- * \param KeyboardLayout The keyboard layout argument.
- * \returns The LONG result described above.
+ * \param[in] VirtualKey Virtual-key code.
+ * \param[in] ScanCode Hardware scan code.
+ * \param[out] Buffer Receives the buffer.
+ * \param[in] BufferSize Capacity of the associated buffer.
+ * \param[in] Flags Operation-specific flags.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -31217,13 +30726,12 @@ NtUserTraceLoggingSendMixedModeTelemetry(
     );
 
 /**
- * The NtUserTrackMouseEvent routine queries or configures window mouse tracking. Initialize cbSize
- * to sizeof(TRACKMOUSEEVENT): 24 bytes x64 or
- * 16 bytes WoW64. TME_QUERY copies the record back; ordinary registration consumes input. WoW64 copies
- * converted fields back even on native failure.
+ * The NtUserTrackMouseEvent routine queries or configures window mouse tracking. Initialize cbSize to
+ * sizeof(TRACKMOUSEEVENT): 24 bytes x64 or 16 bytes WoW64. TME_QUERY copies the record back;
+ * ordinary registration consumes input. WoW64 copies converted fields back even on native
+ * failure.
  *
- * \param EventTrack Supplies and receives the event track.
- * \returns The BOOL result described above.
+ * \param[in,out] EventTrack Supplies and receives the event track.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -31264,17 +30772,15 @@ NtUserUnloadKeyboardLayout(
 
 // rev
 /**
- * The NtUserUnregisterClass routine unregisters a class identified by a read-only counted name or
- * atom encoded in Buffer. Native success writes
- * 24 bytes of internal ClassMenuNames bookkeeping. The WoW64 thunk copies 20 bytes back even on
- * failure;
- * initialize sufficient opaque storage and consume it only on success. Pointer ownership and menu-bearing
- * class cleanup require the USER32 protocol; menu storage must follow the class cleanup and ownership rules.
+ * The NtUserUnregisterClass routine unregisters a class identified by a read-only counted name or atom encoded in Buffer.
+ * Native success writes 24 bytes of internal ClassMenuNames bookkeeping. The WoW64 thunk copies
+ * 20 bytes back even on failure; initialize sufficient opaque storage and consume it only on
+ * success. Pointer ownership and menu-bearing class cleanup require the USER32 protocol; menu
+ * storage must follow the class cleanup and ownership rules.
  *
- * \param ClassName The class name argument.
- * \param Instance The instance argument.
- * \param ClassMenuNames Receives the class menu names.
- * \returns The LOGICAL result described above.
+ * \param[in] ClassName Name of the window class.
+ * \param[in] Instance Module instance handle.
+ * \param[out] ClassMenuNames Receives the class menu names.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -31370,15 +30876,10 @@ NtUserUserPowerCalloutWorker(
 
 // rev
 /**
- * The NtUserVkKeyScanEx routine maps a Unicode character to virtual-key/modifier encoding from
- * layout metadata. Nonzero UseLayout resolves
- * KeyboardLayout; zero uses the current thread layout. The signed 16-bit worker result is sign-extended,
- * including -1 when no translation/layout is available. No live input capture is required.
- *
- * \param Character The character argument.
- * \param KeyboardLayout The keyboard layout argument.
- * \param UseLayout The use layout argument.
- * \returns The LONG result described above.
+ * The NtUserVkKeyScanEx routine maps a Unicode character to virtual-key/modifier encoding from layout metadata.
+ * Nonzero UseLayout resolves KeyboardLayout; zero uses the current thread layout. The signed
+ * 16-bit worker result is sign-extended, including -1 when no translation/layout is available.
+ * No live input capture is required.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -31475,8 +30976,9 @@ NtVisualCaptureBits(
 
 // rev
 /**
- * The PackDDElParam routine packs two pointer-sized DDE message values. The message selector is ULONG and
- * payloads are ULONG_PTR. The message determines whether storage is allocated; release through FreeDDElParam.
+ * The PackDDElParam routine packs two pointer-sized DDE message values. The message selector is
+ * ULONG and payloads are ULONG_PTR. The message determines whether storage is allocated;
+ * release through FreeDDElParam.
  *
  * \param Msg DDE message identifier.
  * \param UiLo Low DDE value.
@@ -31495,12 +30997,11 @@ PackDDElParam(
 /**
  * The PolyPatBlt routine executes multiple pattern bit-block transfer operations.
  *
- * \param Hdc A handle to the device context.
- * \param Rop Raster operation code.
- * \param PolyData A pointer to an array of PATRECT structures.
- * \param Count The number of rectangles.
- * \param Mode Pattern blit mode.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] Rop Raster operation code.
+ * \param[in] PolyData A pointer to an array of PATRECT structures.
+ * \param[in] Count The number of rectangles.
+ * \param[in] Mode Pattern blit mode.
  */
 NTSYSAPI
 LONG_PTR
@@ -31517,8 +31018,7 @@ PolyPatBlt(
 /**
  * The PrivateRegisterICSProc routine registers a private input-context-switch callback.
  *
- * \param Callback Pointer to the input-context-switch callback procedure.
- * \returns The BOOL result described above.
+ * \param[in] Callback Pointer to the input-context-switch callback procedure.
  */
 NTSYSAPI
 BOOL
@@ -31637,7 +31137,7 @@ RegisterSystemThread(
 
 // rev
 /**
- * ReleaseDwmHitTestWaiters
+ * The ReleaseDwmHitTestWaiters routine releases DWM hit-test waiters.
  *
  * Direct client thunk to NtUserReleaseDwmHitTestWaiters. Argument order and result are forwarded
  * unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
@@ -31721,8 +31221,9 @@ ReuseDDElParam(
 
 // rev
 /**
- * The ScaleRgn routine is a direct client thunk to NtGdiScaleRgn. Argument order and result are forwarded
- * unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The ScaleRgn routine is a direct client thunk to NtGdiScaleRgn. Argument order and result are
+ * forwarded unchanged. Kernel-side behavior is not independently implemented by this client
+ * wrapper.
  *
  * \param hdc Device context handle.
  * \param hrgn Region handle to scale.
@@ -31793,10 +31294,9 @@ SetForegroundRedirectionForActivationObject(
 /**
  * The SetLayoutWidth routine sets the layout width for a device context.
  *
- * \param Hdc A handle to the device context.
- * \param Width The layout width in pixels.
- * \param Layout Layout flags.
- * \returns A status code, size, or result value.
+ * \param[in] Hdc A handle to the device context.
+ * \param[in] Width The layout width in pixels.
+ * \param[in] Layout Layout flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -31810,8 +31310,8 @@ SetLayoutWidth(
 // rev
 /**
  * The SetOPMSigningKeyAndSequenceNumbers routine direct client thunk to
- * NtGdiSetOPMSigningKeyAndSequenceNumbers. Argument order and result are forwarded unchanged. Kernel-side
- * behavior is not independently implemented by this client wrapper.
+ * NtGdiSetOPMSigningKeyAndSequenceNumbers. Argument order and result are forwarded unchanged.
+ * Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param ProtectedOutput Protected output handle.
  * \param Parameters Parameters forwarded to the native routine.
@@ -31930,8 +31430,9 @@ SetUserObjectCapability(
 
 // rev
 /**
- * The SetVirtualResolution routine is a direct client thunk to NtGdiSetVirtualResolution. Argument order and result are forwarded
- * unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
+ * The SetVirtualResolution routine is a direct client thunk to NtGdiSetVirtualResolution.
+ * Argument order and result are forwarded unchanged. Kernel-side behavior is not independently
+ * implemented by this client wrapper.
  *
  * \param hdc Device context handle.
  * \param cxVirtualDevicePixel Virtual device width in pixels.
@@ -32001,7 +31502,7 @@ ShowStartGlass(
 
 // rev
 /**
- * SignalRedirectionStartComplete
+ * The SignalRedirectionStartComplete routine signals completion of redirection startup.
  *
  * Direct client thunk to NtUserSignalRedirectionStartComplete. Argument order and result are
  * forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
@@ -32136,8 +31637,8 @@ UserLpkPSMTextOut(
 // rev
 /**
  * The UserLpkTabbedTextOut routine measures tab-separated text and optionally draws it.
- * AverageCharacterWidth supplies the default 8-character tab interval; CharacterHeight supplies empty-run
- * height. Returns packed width/height. Twelve ABI slots, with the last unused, not eleven pointer-valued formatting arguments.
+ * AverageCharacterWidth supplies the default 8-character tab interval; CharacterHeight supplies
+ * empty-run height. Returns packed width/height. The last parameter is unused.
  *
  * \param Hdc Device context handle.
  * \param X Horizontal position.
@@ -32149,7 +31650,7 @@ UserLpkPSMTextOut(
  * \param TabOrigin Origin for tab positions.
  * \param Draw Whether to draw the text.
  * \param AverageCharacterWidth Average character width for default tab stops.
- * \param CharacterHeight Character height.
+ * \param CharacterHeight Vertical extent.
  * \param Unused Historical argument ignored by this routine.
  */
 NTSYSAPI
@@ -32187,8 +31688,9 @@ UserRealizePalette(
 
 // rev
 /**
- * The UserRegisterWowHandlers routine is a legacy registration entry that returns STATUS_ACCESS_DENIED
- * without registering handlers on the inspected build. Two historical ABI slots are unused.
+ * The UserRegisterWowHandlers routine is a legacy registration entry that returns
+ * STATUS_ACCESS_DENIED without registering handlers on the inspected build. The historical
+ * arguments are unused on this build.
  *
  * \param Unused1 First historical argument ignored by this routine.
  * \param Unused2 Second historical argument ignored by this routine.
@@ -32218,27 +31720,29 @@ UspAllocCache(
     _Out_ PVOID *Buffer
     );
 
-    
 // rev
 /**
  * The UspAllocTemp routine allocates temporary buffer memory for Uniscribe.
  *
- * \param Size The buffer size to allocate.
- * \param Buffer A pointer receiving the allocated temporary buffer.
- * \returns A status code, size, or result value.
- *
- * NTAPI
- * UspAllocTemp(
- *     _In_ LONG Size,
- *     _Out_ PVOID* Buffer
- *     );
- *
- * // rev
- * /**
- * UspFreeMem
+ * \param Size Number of bytes to allocate.
+ * \param Buffer Receives the allocated temporary buffer.
+ * \returns S_OK on success, or a failure HRESULT.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+UspAllocTemp(
+    _In_ LONG Size,
+    _Out_ PVOID *Buffer
+    );
+
+// rev
+/**
+ * The UspFreeMem routine frees memory used by Uniscribe.
  *
  * Releases a language-pack allocation by value, not by address of the pointer. NULL returns
- * E_INVALIDARG (0x80070057). Returns HRESULT and does not clear the caller variable; free only allocator-owned storage.
+ * E_INVALIDARG (0x80070057). Returns HRESULT and does not clear the caller variable; free only
+ * allocator-owned storage.
  */
 NTSYSAPI
 HRESULT
@@ -32253,9 +31757,8 @@ UspFreeMem(
 /**
  * The VRipOutput routine writes diagnostic error information to the debug logging destination.
  *
- * \param OutputLevel Verbosity or severity level of the diagnostic output.
- * \param Format Null-terminated format string.
- * \returns VOID
+ * \param[in] OutputLevel Verbosity or severity level of the diagnostic output.
+ * \param[in] Format Null-terminated format string.
  * \remarks Internal debug routine.
  */
 NTSYSAPI
@@ -32274,9 +31777,8 @@ VRipOutput(
 /**
  * The VTagOutput routine writes tagged diagnostic information to the debug logging destination.
  *
- * \param TagLevel Diagnostic tag category or severity level.
- * \param Format Null-terminated format string.
- * \returns VOID
+ * \param[in] TagLevel Diagnostic tag category or severity level.
+ * \param[in] Format Null-terminated format string.
  * \remarks Internal debug routine.
  */
 NTSYSAPI
@@ -32291,10 +31793,11 @@ VTagOutput(
 
 // rev
 /**
- * The WCSToMBEx routine converts into caller storage when Allocate is zero, otherwise allocates from the
- * USER heap. Returns a 32-bit destination character count for wide output or byte count for multibyte
- * output. Allocation-mode failure can free storage without clearing the output slot; never claim ownership
- * from a failed call. Source length -1 includes NUL; values below -1 fail. MbSize is signed and -1 requires allocation.
+ * The WCSToMBEx routine converts into caller storage when Allocate is zero, otherwise allocates
+ * from the USER heap. Returns a 32-bit destination character count for wide output or byte
+ * count for multibyte output. Allocation-mode failure can free storage without clearing the
+ * output slot; never claim ownership from a failed call. Source length -1 includes NUL; values
+ * below -1 fail. MbSize is signed and -1 requires allocation.
  *
  * \param CodePage Code page for conversion.
  * \param UnicodeString Unicode source or destination text.
@@ -32350,11 +31853,10 @@ _UserTestTokenForInteractive(
 /**
  * The bMakePathNameW routine constructs a fully qualified Unicode path name.
  *
- * \param LpBuffer Pointer to buffer receiving path name.
- * \param LpFileName Input file name string.
- * \param LpFilePart Pointer receiving address of file part within buffer.
- * \param Flags Optional pointer receiving flags.
- * \returns A status code, size, or result value.
+ * \param[in] LpBuffer Address of the output path buffer, passed as a ULONG_PTR.
+ * \param[in] LpFileName Input file name string.
+ * \param[in,out] LpFilePart Pointer receiving address of file part within buffer.
+ * \param[out] Flags Optional pointer receiving flags.
  */
 NTSYSAPI
 LONG_PTR
@@ -32370,14 +31872,13 @@ bMakePathNameW(
 /**
  * The cGetTTFFromFOT routine extracts a TrueType font (TTF) file name from a font resource (FOT).
  *
- * \param SourceString Source FOT file path.
- * \param Param2 Second parameter.
- * \param Param3 Buffer receiving TTF file path.
- * \param Param4 Size of output buffer in bytes.
- * \param Param5 Fifth parameter.
- * \param Param6 Sixth parameter.
- * \param Param7 Seventh parameter.
- * \returns A status code, size, or result value.
+ * \param[in,out] SourceString Source FOT file path.
+ * \param[in] Param2 Second parameter.
+ * \param[in,out] Param3 Buffer receiving TTF file path.
+ * \param[in,out] Param4 Size of output buffer in bytes.
+ * \param[in] Param5 Fifth parameter.
+ * \param[in] Param6 Sixth parameter.
+ * \param[in] Param7 Seventh parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -32394,22 +31895,13 @@ cGetTTFFromFOT(
 
 // rev
 /**
- * The fpClosePrinter variable is a gdi32.dll DATA export, not a function.
- * Encoded ClosePrinter pointer, not a directly callable function.
- * gdi32full!GdiGetSpoolFileHandle decodes it with RtlDecodePointer before use.
- */
-NTSYSAPI extern PVOID fpClosePrinter;
-
-// rev
-/**
  * The ftsWordBreak routine performs word break processing on text strings.
  *
- * \param Param1 First parameter.
- * \param Param2 Second parameter.
- * \param Param3 Third parameter.
- * \param Param4 Fourth parameter.
- * \param Param5 Fifth parameter.
- * \returns A status code, size, or result value.
+ * \param[in] Param1 First parameter.
+ * \param[in] Param2 Second parameter.
+ * \param[in,out] Param3 Third parameter.
+ * \param[in] Param4 Fourth parameter.
+ * \param[in] Param5 Fifth parameter.
  */
 NTSYSAPI
 LONG_PTR
@@ -32424,28 +31916,7 @@ ftsWordBreak(
 
 // rev
 /**
- * The gCookie variable is a gdi32.dll DATA export, not a function.
- * Pointer-sized cookie loaded into RDX at gdi32!0x1800013f6.
- */
-NTSYSAPI extern ULONG_PTR gCookie;
-
-// rev
-/**
- * The gW32PID variable is a gdi32.dll DATA export, not a function.
- * 32-bit GDI process identifier, compared with EAX at gdi32!0x180001170.
- */
-NTSYSAPI extern ULONG gW32PID;
-
-// rev
-/**
- * The g_systemCallFilterId variable is a gdi32.dll DATA export, not a function.
- * 32-bit system-call filter identifier, stored from EAX at gdi32!0x180005f32.
- */
-NTSYSAPI extern ULONG g_systemCallFilterId;
-
-// rev
-/**
- * gdiPlaySpoolStream
+ * The gdiPlaySpoolStream routine plays a GDI spool stream.
  *
  * Unsupported six-argument entry: sets ERROR_CALL_NOT_IMPLEMENTED and returns the sixth HDC
  * unchanged. The first five historical slots are unused; no spool stream is played.
@@ -32464,20 +31935,11 @@ gdiPlaySpoolStream(
 
 // rev
 /**
- * The ghICM variable is a gdi32.dll DATA export, not a function.
- * Pointer-sized ICM state/handle storage; semantic pointee type remains opaque.
- */
-NTSYSAPI 
-extern 
-PVOID ghICM;
-
-// rev
-/**
  * The hGetPEBHandle routine retrieves a GDI client handle from the Process Environment Block (PEB).
  *
- * \param CacheType GDI PEB cache type selector.
- * \param Value Cached handle value or key.
- * \returns ULONG_PTR Cached handle value, or 0 on failure.
+ * \param[in] CacheType Selects the GDI handle cache.
+ * \param[in] Value Cached handle value or lookup key.
+ * \return The cached GDI client handle, or zero on failure.
  */
 NTSYSAPI
 ULONG_PTR
@@ -32486,9 +31948,11 @@ hGetPEBHandle(
     _In_ LONG CacheType,
     _In_ ULONG Value
     );
+
 /**
  * The pldcGet routine retrieves a pointer to the local device context (LDC).
- * \returns A pointer-sized status, handle, or value.
+ *
+ * \return The LDC pointer represented as a ULONG_PTR.
  */
 NTSYSAPI
 ULONG_PTR
@@ -32496,13 +31960,15 @@ NTAPI
 pldcGet(
     VOID
     );
+
 /**
- * The vSetPldc routine associates a local-DC record with validated client attributes. If LocalDc is
- * non-NULL, also writes Hdc into its first pointer-sized field even when lookup fails. No defined success
- * return. LocalDc is a record, not a pointer-to-pointer.
+ * The vSetPldc routine associates a local device-context record with validated GDI client attributes.
  *
- * \param Hdc Device context handle.
- * \param LocalDc Local device-context record to associate.
+ * \param[in] Hdc Handle to the device context.
+ * \param[in,out] LocalDc Optional pointer to the local device-context record.
+ *
+ * \remarks If LocalDc is non-NULL, the routine writes Hdc into the record's first
+ * pointer-sized field even if the client attribute lookup fails.
  */
 NTSYSAPI
 VOID
