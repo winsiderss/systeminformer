@@ -302,9 +302,9 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380005[] =
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
 };
 
-// The APU header shared by Renoir and Cezanne: (limit, value) pairs from 0 to 23, rail powers 34 and 36.
+// The APU (limit, value) pairs from 0 to 23.
 // PPT APU reads zero without a split budget and takes the limit range; the graphics temperature is in the tails.
-#define PHP_SMU_APU_HEADER \
+#define PHP_SMU_APU_LIMITS \
     PHP_SMU_FIELD(0, SmuPowerLimit, PowerLimit, Stapm, L"STAPM limit"), \
     PHP_SMU_FIELD(1, SmuPower, Power, Stapm, L"STAPM"), \
     PHP_SMU_FIELD(2, SmuPowerLimit, PowerLimit, PptFast, L"PPT fast limit"), \
@@ -325,7 +325,11 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380005[] =
     PHP_SMU_FIELD(20, SmuTemperatureLimit, TemperatureLimit, SocThermal, L"SoC thermal limit"), \
     PHP_SMU_FIELD(21, SmuTemperature, Temperature, SocThermal, L"SoC thermal"), \
     PHP_SMU_FIELD(22, SmuTemperatureLimit, TemperatureLimit, Skin, L"Skin limit"), \
-    PHP_SMU_FIELD(23, SmuTemperature, Temperature, Skin, L"Skin"), \
+    PHP_SMU_FIELD(23, SmuTemperature, Temperature, Skin, L"Skin")
+
+// The APU header shared by Renoir and Cezanne: the pairs, and rail powers 34 and 36.
+#define PHP_SMU_APU_HEADER \
+    PHP_SMU_APU_LIMITS, \
     PHP_SMU_FIELD(34, SmuPower, Power, CoreRail, L"Core rail"), \
     PHP_SMU_FIELD(36, SmuPower, Power, MemRail, L"Memory rail"), \
     PHP_SMU_FIELD(38, SmuPower, Power, Socket, L"Socket")
@@ -350,7 +354,6 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields1e0004[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370000[] =
 {
     PHP_SMU_APU_HEADER,
-    PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(100, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(301, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
@@ -360,7 +363,6 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370000[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370001[] =
 {
     PHP_SMU_APU_HEADER,
-    PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(100, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(361, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
@@ -371,7 +373,6 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370001[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370002[] =
 {
     PHP_SMU_APU_HEADER,
-    PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(102, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(363, SmuClock, FabricClock, Fclk, L"Fabric (FCLK)"),
@@ -382,7 +383,6 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370002[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370003[] =
 {
     PHP_SMU_APU_HEADER,
-    PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(102, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(104, SmuPower, Power, SocRail, L"SoC rail"),
@@ -400,7 +400,6 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370003[] =
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields370005[] =
 {
     PHP_SMU_APU_HEADER,
-    PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(102, SmuVoltage, RailVoltage, SocRail, L"SoC rail"),
     PHP_SMU_FIELD(104, SmuPower, Power, SocRail, L"SoC rail"),
@@ -463,7 +462,6 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400005[] =
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(35, SmuPower, Power, SocRail, L"SoC rail"),
-    PHP_SMU_FIELD(36, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(37, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(99, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(100, SmuCurrent, Current, CoreRail, L"Core rail"),
@@ -483,7 +481,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields400005[] =
 // Rembrandt 0x450004
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450004[] =
 {
-    PHP_SMU_APU_HEADER,
+    PHP_SMU_APU_LIMITS,
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
@@ -502,7 +500,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450004[] =
 // Rembrandt 0x450005
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450005[] =
 {
-    PHP_SMU_APU_HEADER,
+    PHP_SMU_APU_LIMITS,
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
@@ -521,7 +519,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450005[] =
 // Phoenix 0x4c0003 to 0x4c0006
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0003[] =
 {
-    PHP_SMU_APU_HEADER,
+    PHP_SMU_APU_LIMITS,
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
@@ -540,7 +538,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0003[] =
 // Phoenix 0x4c0007
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0007[] =
 {
-    PHP_SMU_APU_HEADER,
+    PHP_SMU_APU_LIMITS,
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
@@ -559,7 +557,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0007[] =
 // Phoenix 0x4c0008
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0008[] =
 {
-    PHP_SMU_APU_HEADER,
+    PHP_SMU_APU_LIMITS,
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
@@ -578,7 +576,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0008[] =
 // Phoenix 0x4c0009
 static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0009[] =
 {
-    PHP_SMU_APU_HEADER,
+    PHP_SMU_APU_LIMITS,
     PHP_SMU_FIELD(14, SmuCurrentLimit, CurrentLimit, EdcSoc, L"EDC SoC limit"),
     PHP_SMU_FIELD(15, SmuCurrent, Current, EdcSoc, L"EDC SoC"),
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
