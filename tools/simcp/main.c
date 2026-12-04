@@ -222,53 +222,6 @@ VOID SimcpEmitResult(
     PhDereferenceObject(line);
 }
 
-VOID SimcpEmitColdResult(
-    _In_ PPH_BYTES IdJson,
-    _In_ PCSTR ResultJson,
-    _In_ BOOLEAN Modern,
-    _In_ BOOLEAN Cacheable
-    )
-{
-    static CONST CHAR head[] = "{\"jsonrpc\":\"2.0\",\"id\":";
-    static CONST CHAR middle[] = ",\"result\":";
-    static CONST CHAR completeTail[] = ",\"resultType\":\"complete\"}}";
-    static CONST CHAR cacheableTail[] = ",\"ttlMs\":0,\"cacheScope\":\"private\",\"resultType\":\"complete\"}}";
-    SIZE_T resultLength;
-    PCSTR suffix;
-    SIZE_T suffixLength;
-    PH_BYTES_BUILDER builder;
-    PPH_BYTES line;
-
-    resultLength = strlen(ResultJson);
-
-    if (!Modern || resultLength < 2 || ResultJson[resultLength - 1] != '}')
-    {
-        SimcpEmitResult(IdJson, ResultJson);
-        return;
-    }
-
-    suffix = Cacheable ? cacheableTail : completeTail;
-    suffixLength = Cacheable ? (sizeof(cacheableTail) - 1) : (sizeof(completeTail) - 1);
-
-    if (resultLength == 2)
-    {
-        suffix++;
-        suffixLength--;
-    }
-
-    PhInitializeBytesBuilder(&builder, resultLength + IdJson->Length + 128);
-    PhAppendBytesBuilderEx(&builder, (PVOID)head, sizeof(head) - 1, 0, NULL);
-    PhAppendBytesBuilderEx(&builder, IdJson->Buffer, IdJson->Length, 0, NULL);
-    PhAppendBytesBuilderEx(&builder, (PVOID)middle, sizeof(middle) - 1, 0, NULL);
-    PhAppendBytesBuilderEx(&builder, (PVOID)ResultJson, resultLength - 1, 0, NULL);
-    PhAppendBytesBuilderEx(&builder, (PVOID)suffix, suffixLength, 0, NULL);
-    line = PhFinalBytesBuilderBytes(&builder);
-
-    SimcpWriteLine(line->Buffer, (ULONG)line->Length);
-
-    PhDereferenceObject(line);
-}
-
 VOID SimcpEmitListChanged(
     VOID
     )
@@ -287,6 +240,14 @@ VOID SimcpEmitListChanged(
     "\"prompts\":{\"listChanged\":true}}"
 #define SIMCP_COLD_INSTRUCTIONS \
     "\"instructions\":\"" SIMCP_SERVER_INSTRUCTIONS "\""
+#define SIMCP_COLD_COMPLETE \
+    "\"resultType\":\"complete\""
+#define SIMCP_COLD_CACHEABLE \
+    "\"ttlMs\":0,\"cacheScope\":\"private\"," SIMCP_COLD_COMPLETE
+#define SIMCP_COLD_STATUS_RESULT \
+    "\"content\":[{\"type\":\"text\",\"text\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"}]," \
+    "\"structuredContent\":{\"running\":false,\"message\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"}," \
+    "\"isError\":false"
 static PCSTR SimcpLegacyProtocolVersions[] =
 {
     SIMCP_LEGACY_PROTOCOL_VERSIONS
@@ -326,21 +287,34 @@ PCSTR SimcpColdNegotiateVersion(
     return negotiated;
 }
 
+VOID SimcpEmitColdResult(
+    _In_ PSIMCP_ENVELOPE Envelope,
+    _In_ PCSTR LegacyJson,
+    _In_ PCSTR ModernJson
+    )
+{
+    PCSTR resultJson = Envelope->ModernMeta ? ModernJson : LegacyJson;
+
+    SimcpEmitResult(Envelope->Id, resultJson);
+}
+
 BOOLEAN SimcpAnswerCold(
     _In_ PSIMCP_ENVELOPE Envelope
     )
 {
     static CONST CHAR toolsList[] = "{\"tools\":[" SIMCP_STATUS_TOOL_DEFINITION "]}";
+    static CONST CHAR toolsListModern[] = "{\"tools\":[" SIMCP_STATUS_TOOL_DEFINITION "]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR emptyResources[] = "{\"resources\":[]}";
+    static CONST CHAR emptyResourcesModern[] = "{\"resources\":[]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR emptyTemplates[] = "{\"resourceTemplates\":[]}";
+    static CONST CHAR emptyTemplatesModern[] = "{\"resourceTemplates\":[]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR emptyPrompts[] = "{\"prompts\":[]}";
+    static CONST CHAR emptyPromptsModern[] = "{\"prompts\":[]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR discover[] =
         "{\"supportedVersions\":[\"" SIMCP_MODERN_PROTOCOL_VERSION "\"],"
-        SIMCP_COLD_CAPABILITIES "," SIMCP_COLD_INSTRUCTIONS "}";
-    static CONST CHAR statusResult[] =
-        "{\"content\":[{\"type\":\"text\",\"text\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"}],"
-        "\"structuredContent\":{\"running\":false,\"message\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"},"
-        "\"isError\":false}";
+        SIMCP_COLD_CAPABILITIES "," SIMCP_COLD_INSTRUCTIONS "," SIMCP_COLD_CACHEABLE "}";
+    static CONST CHAR statusResult[] = "{" SIMCP_COLD_STATUS_RESULT "}";
+    static CONST CHAR statusResultModern[] = "{" SIMCP_COLD_STATUS_RESULT "," SIMCP_COLD_COMPLETE "}";
 
     if (Envelope->Kind != SimcpEnvelopeRequest || !Envelope->Id || !Envelope->Method)
         return FALSE;
@@ -372,31 +346,31 @@ BOOLEAN SimcpAnswerCold(
 
     if (PhEqualString2(Envelope->Method, L"server/discover", FALSE))
     {
-        SimcpEmitColdResult(Envelope->Id, discover, TRUE, TRUE);
+        SimcpEmitResult(Envelope->Id, discover);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"tools/list", FALSE))
     {
-        SimcpEmitColdResult(Envelope->Id, toolsList, Envelope->ModernMeta, TRUE);
+        SimcpEmitColdResult(Envelope, toolsList, toolsListModern);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"resources/list", FALSE))
     {
-        SimcpEmitColdResult(Envelope->Id, emptyResources, Envelope->ModernMeta, TRUE);
+        SimcpEmitColdResult(Envelope, emptyResources, emptyResourcesModern);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"resources/templates/list", FALSE))
     {
-        SimcpEmitColdResult(Envelope->Id, emptyTemplates, Envelope->ModernMeta, TRUE);
+        SimcpEmitColdResult(Envelope, emptyTemplates, emptyTemplatesModern);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"prompts/list", FALSE))
     {
-        SimcpEmitColdResult(Envelope->Id, emptyPrompts, Envelope->ModernMeta, TRUE);
+        SimcpEmitColdResult(Envelope, emptyPrompts, emptyPromptsModern);
         return TRUE;
     }
 
@@ -405,7 +379,7 @@ BOOLEAN SimcpAnswerCold(
         if (Envelope->ToolName &&
             PhEqualString2(Envelope->ToolName, SIMCP_WIDEN(SIMCP_STATUS_TOOL_NAME), FALSE))
         {
-            SimcpEmitColdResult(Envelope->Id, statusResult, Envelope->ModernMeta, FALSE);
+            SimcpEmitColdResult(Envelope, statusResult, statusResultModern);
         }
         else
         {
