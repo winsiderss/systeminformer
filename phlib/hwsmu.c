@@ -487,6 +487,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450004[] =
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
     PHP_SMU_FIELD(39, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(40, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(41, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(42, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(43, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
@@ -506,6 +507,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields450005[] =
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
     PHP_SMU_FIELD(39, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(40, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(41, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(42, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(43, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
@@ -525,6 +527,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0003[] =
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
     PHP_SMU_FIELD(39, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(40, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(41, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(42, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(43, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
@@ -544,6 +547,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0007[] =
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
     PHP_SMU_FIELD(39, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(40, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(41, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(42, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(43, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(110, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
@@ -563,6 +567,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0008[] =
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
     PHP_SMU_FIELD(35, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(36, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(37, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(38, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(39, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(106, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
@@ -582,6 +587,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields4c0009[] =
     PHP_SMU_FIELD(19, SmuTemperature, Temperature, Gfx, L"iGPU"),
     PHP_SMU_FIELD(35, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(36, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(37, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(38, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(39, SmuPower, Power, RestOfChip, L"Rest of chip"),
     PHP_SMU_FIELD(106, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
@@ -608,6 +614,7 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5d0008[] =
     PHP_SMU_FIELD(37, SmuCurrent, Current, Edc, L"EDC"),
     PHP_SMU_FIELD(41, SmuPower, Power, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(42, SmuPower, Power, SocRail, L"SoC rail"),
+    PHP_SMU_FIELD(43, SmuPower, Power, SrRail, L"SR rail"),
     PHP_SMU_FIELD(49, SmuPower, Power, Vddio, L"VDDIO"),
     PHP_SMU_FIELD(175, SmuVoltage, RailVoltage, CoreRail, L"Core rail"),
     PHP_SMU_FIELD(176, SmuCurrent, Current, CoreRail, L"Core rail"),
@@ -911,7 +918,7 @@ C_ASSERT(PhHwNamedSensorMaximum <= UCHAR_MAX);
 C_ASSERT(PH_HW_SMU_MAX_CORE_SLOTS <= sizeof(ULONG) * 8);
 C_ASSERT(PH_HW_SMU_MAX_READINGS >= PH_HW_SMU_MAX_CORE_SLOTS * 6 + 64);
 C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 2 <= 64 && RTL_NUMBER_OF(PhpHwSmuFields400005) <= 64);
-C_ASSERT(PhHwSmuIdTctl < PhHwSmuIdCoreRail && PhHwSmuIdRestOfChip < PhHwSmuIdSoc);
+C_ASSERT(PhHwSmuIdTctl < PhHwSmuIdCoreRail && PhHwSmuIdRailSum < PhHwSmuIdSoc);
 C_ASSERT(PhHwSmuIdHotspot < PhHwSmuIdVddp && PhHwSmuIdVsoc < PhHwSmuIdFclk);
 
 static PCPHP_HW_SMU_LAYOUT PhpHwSmuFindLayout(
@@ -1040,6 +1047,69 @@ static BOOLEAN PhpHwSmuCoreSlotPopulated(
     return FALSE;
 }
 
+static ULONG PhpHwSmuSummedRail(
+    _In_ ULONG Id
+    )
+{
+    switch (Id)
+    {
+    case PhHwSmuIdCoreRail:
+        return 0x1;
+    case PhHwSmuIdSocRail:
+        return 0x2;
+    case PhHwSmuIdMiscRail:
+        return 0x4;
+    case PhHwSmuIdSrRail:
+        return 0x8;
+    }
+
+    return 0;
+}
+
+// Every rail power the layout lists must read non-zero and plausible.
+static VOID PhpHwSmuAddRailSum(
+    _In_ PCPHP_HW_SMU_LAYOUT Layout,
+    _Inout_ PPH_HW_SMU_DECODE Decode,
+    _In_ ULONG First
+    )
+{
+    ULONG listed = 0;
+    ULONG read = 0;
+    FLOAT sum = 0.0f;
+    PCWSTR name;
+
+    for (ULONG i = 0; i < Layout->FieldCount; i++)
+    {
+        if (Layout->Fields[i].Kind == PhHwNamedSensorSmuPower)
+            listed |= PhpHwSmuSummedRail(Layout->Fields[i].Id);
+    }
+
+    for (ULONG i = First; i < Decode->Count; i++)
+    {
+        ULONG rail;
+
+        if (Decode->Readings[i].Kind != PhHwNamedSensorSmuPower || Decode->Readings[i].Value == 0.0f)
+            continue;
+        if (!(rail = PhpHwSmuSummedRail(Decode->Readings[i].Id)) || (read & rail))
+            continue;
+
+        read |= rail;
+        sum += Decode->Readings[i].Value;
+    }
+
+    if ((listed & 0x3) != 0x3 || read != listed)
+        return;
+
+    if (listed & 0x4)
+        name = L"Core, SoC and misc rails";
+    else if (listed & 0x8)
+        name = L"Core, SoC and SR rails";
+    else
+        name = L"Core and SoC rails";
+
+    PhpHwSmuAddReading(Decode, PhHwNamedSensorSmuPower, PhpHwSmuRangePower, PhHwSmuIdRailSum, name, PH_HW_SMU_NO_INDEX, NULL, sum);
+}
+
 // Slots are physical; a locked slot is named by its rank (OS core order) and published even when zero.
 static VOID PhpHwSmuDecodeCores(
     _In_ PCPHP_HW_SMU_LAYOUT Layout,
@@ -1135,6 +1205,7 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
     )
 {
     PCPHP_HW_SMU_LAYOUT layout;
+    ULONG first = Decode->Count;
     FLOAT value;
 
     if (CoreSlots->Layout && CoreSlots->LayoutVersion == Version)
@@ -1168,6 +1239,8 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
             1.0f
             );
     }
+
+    PhpHwSmuAddRailSum(layout, Decode, first);
 
     if (PhpHwSmuReadFloat(Table, Length, layout->Mclk, &value) && PhpHwSmuPlausible(PhpHwSmuRangeFabricClock, value))
     {
