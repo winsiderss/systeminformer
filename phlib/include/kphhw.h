@@ -802,6 +802,15 @@ KphHwPmbusIdentify(
     _Out_ PKPH_HW_PMBUS_IDENTITY Identity
     );
 
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwSuperIoBusPmbusIdentify(
+    _In_ ULONG Slot,
+    _In_ UCHAR Address,
+    _Out_ PKPH_HW_PMBUS_IDENTITY Identity
+    );
+
 #define KPH_HW_PROM21_DIES 8
 
 PHLIBAPI
