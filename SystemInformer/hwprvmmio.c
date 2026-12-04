@@ -37,6 +37,7 @@
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
+#define PHP_HW_MMIO_CAMERA_TEMP_ID 0x43550000 // named sensor id of the camera unit temperature
 #define PHP_HW_MMIO_MEMORY_TEMP_ID 0x4D540000 // named sensor ids of the memory temperatures: + index
 #define PHP_HW_MMIO_RANK_TEMPS 3 // channel rank maxima, then two DIMMs of two channels
 #define PHP_HW_MMIO_MEMORY_TEMPS (PHP_HW_MMIO_RANK_TEMPS + 4)
@@ -76,6 +77,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioDimmTemperature0,
     PhpHwMmioDimmTemperature1,
     PhpHwMmioEdramTemperature,
+    PhpHwMmioSocTemperature, // Atom: in place of the 5978h block and 5C00h
     PhpHwMmioPchTemp, // the PCH thermal function's TEMP
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
@@ -123,6 +125,7 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_MCHBAR_DIMM_TEMPERATURE, 4, 0 },
     { PH_INTEL_MCHBAR_DIMM_TEMPERATURE + 4, 4, 0 },
     { PH_INTEL_MCHBAR_EDRAM_TEMPERATURE, 4, 0 },
+    { PH_INTEL_MCHBAR_SOC_TEMPERATURE, 4, 0 },
     { PH_INTEL_PCH_THERMAL_TEMP, 2, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
@@ -210,6 +213,7 @@ static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
 static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
 static ULONG PhpHwMmioEdramIndex = ULONG_MAX; // the named EDRAM temperature
+static ULONG PhpHwMmioCameraIndex = ULONG_MAX; // the named camera unit temperature
 // the named memory temperatures
 static ULONG PhpHwMmioMemoryIndex[PHP_HW_MMIO_MEMORY_TEMPS] = { ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX };
 static ULONG PhpHwMmioSmbiosDataRate = 0; // the SMBIOS configured speed, MT/s; 0 when unknown
@@ -1361,6 +1365,23 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     if (PhpHwMmioValue(PhpHwMmioEdramTemperature, &value) && !PhIntelMmioTemperatureToCelsius(value, &celsius))
         PhpHwMmioDisable(PhpHwMmioEdramTemperature);
 
+    if (PhpHwMmioValue(PhpHwMmioSocTemperature, &value))
+    {
+        BOOLEAN agent = PhIntelMmioTemperatureToCelsius(value >> 24, &celsius);
+        BOOLEAN camera = PhIntelMmioTemperatureToCelsius(value >> 16, &celsius);
+
+        if (agent && !PhpHwMmioActive(PhpHwMmioSaTemperature))
+            PhpHwMmioSaIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_SA_TEMP_ID, L"System agent (MMIO)");
+        if (camera)
+            PhpHwMmioCameraIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_CAMERA_TEMP_ID, L"Camera unit");
+
+        if (!agent && !camera && !PhIntelMmioTemperatureToCelsius(value, &celsius) &&
+            !PhIntelMmioTemperatureToCelsius(value >> 8, &celsius))
+        {
+            PhpHwMmioDisable(PhpHwMmioSocTemperature);
+        }
+    }
+
     if (PhpHwMmioActive(PhpHwMmioSaTemperature))
         PhpHwMmioSaIndex = PhpHwAddNamedSensor(PhHwNamedSensorPmtTemperature, 0, PHP_HW_MMIO_SA_TEMP_ID, L"System agent (MMIO)");
     if (PhpHwMmioActive(PhpHwMmioEdramTemperature))
@@ -1516,9 +1537,9 @@ NTSTATUS NTAPI PhpHwMmioPass(
 
         if (PhpHwMmioActive(PhpHwMmioPackageTemperature) && PhpHwMmioPackageIndex == ULONG_MAX)
             PhpHwMmioOwned |= PH_HW_CAP_PACKAGE_TEMP;
-        if (PhpHwMmioActive(PhpHwMmioPp0Temperature))
+        if (PhpHwMmioActive(PhpHwMmioPp0Temperature) || PhpHwMmioActive(PhpHwMmioSocTemperature))
             PhpHwMmioOwned |= PH_HW_CAP_CORES_TEMP;
-        if (PhpHwMmioActive(PhpHwMmioPp1Temperature))
+        if (PhpHwMmioActive(PhpHwMmioPp1Temperature) || PhpHwMmioActive(PhpHwMmioSocTemperature))
             PhpHwMmioOwned |= PH_HW_CAP_GRAPHICS_TEMP;
         if (PhpHwMmioActive(PhpHwMmioMcBiosData) || PhpHwMmioActive(PhpHwMmioSaPerfStatus) || PhpHwMmioActive(PhpHwMmioMemssBiosData))
             PhpHwMmioOwned |= PH_HW_CAP_MEMORY_CLOCK;
@@ -1602,6 +1623,15 @@ NTSTATUS NTAPI PhpHwMmioPass(
         PhpHwSetNamedSensor(PhpHwMmioMemoryIndex[i], memoryValid, memoryCelsius);
     }
 
+    if (PhpHwMmioCameraIndex != ULONG_MAX)
+    {
+        FLOAT cameraCelsius = 0.0f;
+        BOOLEAN cameraValid;
+
+        cameraValid = PhpHwMmioValue(PhpHwMmioSocTemperature, &value) && PhIntelMmioTemperatureToCelsius(value >> 16, &cameraCelsius);
+        PhpHwSetNamedSensor(PhpHwMmioCameraIndex, cameraValid, cameraCelsius);
+    }
+
     if (PhpHwMmioEdramIndex != ULONG_MAX)
     {
         FLOAT edramCelsius = 0.0f;
@@ -1617,6 +1647,8 @@ NTSTATUS NTAPI PhpHwMmioPass(
         BOOLEAN saValid;
 
         saValid = PhpHwMmioValue(PhpHwMmioSaTemperature, &value) && PhIntelMmioTemperatureToCelsius(value, &saCelsius);
+        if (!saValid && PhpHwMmioValue(PhpHwMmioSocTemperature, &value))
+            saValid = PhIntelMmioTemperatureToCelsius(value >> 24, &saCelsius);
         PhpHwSetNamedSensor(PhpHwMmioSaIndex, saValid, saCelsius);
     }
 
@@ -1644,6 +1676,21 @@ NTSTATUS NTAPI PhpHwMmioPass(
     {
         sensor->GraphicsTemperature = celsius;
         valid |= PH_HW_CAP_GRAPHICS_TEMP;
+    }
+
+    if (PhpHwMmioValue(PhpHwMmioSocTemperature, &value))
+    {
+        if (!(valid & PH_HW_CAP_CORES_TEMP) && PhIntelMmioTemperatureToCelsius(value, &celsius))
+        {
+            sensor->CoresTemperature = celsius;
+            valid |= PH_HW_CAP_CORES_TEMP;
+        }
+
+        if (!(valid & PH_HW_CAP_GRAPHICS_TEMP) && PhIntelMmioTemperatureToCelsius(value >> 8, &celsius))
+        {
+            sensor->GraphicsTemperature = celsius;
+            valid |= PH_HW_CAP_GRAPHICS_TEMP;
+        }
     }
 
     // The chipset temperature's first source; without it, platform's PWRM.
@@ -1743,6 +1790,7 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioEdramIndex = ULONG_MAX;
+    PhpHwMmioCameraIndex = ULONG_MAX;
     for (ULONG i = 0; i < PHP_HW_MMIO_MEMORY_TEMPS; i++)
         PhpHwMmioMemoryIndex[i] = ULONG_MAX;
     PhpHwMmioSmbiosDataRate = 0;
