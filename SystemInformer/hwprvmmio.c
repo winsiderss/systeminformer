@@ -34,6 +34,7 @@
 #define PHP_HW_MMIO_MC_COUNTER_MASK 0xFFFFFFFFFFFFULL
 #define PHP_HW_MMIO_RAPL_LIMITED_ID 1 // named residency sensor id of PACKAGE_RAPL_PERF_STATUS; LPIT S0ix is 0
 #define PHP_HW_MMIO_GT_CLOCK_ID 0x47540000 // named sensor id of the MCHBAR graphics clock
+#define PHP_HW_MMIO_GT_VOLTAGE_ID 0x47560000 // named sensor id of the 7070h graphics voltage
 #define PHP_HW_MMIO_PACKAGE_TEMP_ID 0x4D500000 // named sensor id of the package temperature beside the MSR's
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
@@ -210,6 +211,7 @@ static FLOAT PhpHwMmioUnitWatts = 0.0f; // watts a power limit increment
 static ULONG PhpHwMmioLimitIndex[2] = { ULONG_MAX, ULONG_MAX }; // the named PL1 and PL2 sensors
 static ULONG PhpHwMmioRaplLimitedIndex = ULONG_MAX; // the named residency sensor
 static ULONG PhpHwMmioGtIndex = ULONG_MAX; // the named graphics clock
+static ULONG PhpHwMmioGtVoltageIndex = ULONG_MAX; // the named 7070h graphics voltage
 static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
 static ULONG PhpHwMmioEdramIndex = ULONG_MAX; // the named EDRAM temperature
@@ -1468,6 +1470,10 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     if (PhpHwMmioActive(PhpHwMmioGtPerfStatusRegister()))
         PhpHwMmioGtIndex = PhpHwAddNamedSensor(PhHwNamedSensorUncoreClock, 0, PHP_HW_MMIO_GT_CLOCK_ID, L"Graphics");
 
+    // Only the 7070h layout carries the voltage, in bits 7:0 in 1/128 V.
+    if (PhpHwMmioValue(PhpHwMmioGtPerfStatusLp, &value) && (value & 0xFF))
+        PhpHwMmioGtVoltageIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, 0, PHP_HW_MMIO_GT_VOLTAGE_ID, L"Graphics");
+
     // Firmware enables the PCH sensor (TSEL.ETS); it is never enabled here.
     if (
         (PhpHwMmioValue(PhpHwMmioPchTsel, &value) && !(value & 0x1)) ||
@@ -1588,6 +1594,20 @@ NTSTATUS NTAPI PhpHwMmioPass(
             sensor->MemoryWriteBandwidth = writeBandwidth;
             valid |= PH_HW_CAP_MEMORY_BANDWIDTH;
         }
+    }
+
+    if (PhpHwMmioGtVoltageIndex != ULONG_MAX)
+    {
+        FLOAT gtVoltage = 0.0f;
+        BOOLEAN gtVoltageValid = FALSE;
+
+        if (PhpHwMmioValue(PhpHwMmioGtPerfStatusLp, &value) && (value & 0xFF))
+        {
+            gtVoltage = (FLOAT)(value & 0xFF) / 128.0f;
+            gtVoltageValid = TRUE;
+        }
+
+        PhpHwSetNamedSensor(PhpHwMmioGtVoltageIndex, gtVoltageValid, gtVoltage);
     }
 
     if (PhpHwMmioGtIndex != ULONG_MAX)
@@ -1787,6 +1807,7 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioLimitIndex[1] = ULONG_MAX;
     PhpHwMmioRaplLimitedIndex = ULONG_MAX;
     PhpHwMmioGtIndex = ULONG_MAX;
+    PhpHwMmioGtVoltageIndex = ULONG_MAX;
     PhpHwMmioPackageIndex = ULONG_MAX;
     PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioEdramIndex = ULONG_MAX;
