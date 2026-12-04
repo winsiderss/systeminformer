@@ -71,6 +71,7 @@ typedef struct _MB_CONTEXT
     HD_WAKE Wake;
     PPH_STRING Manufacturer;
     PPH_STRING Product;
+    PSYSTEM_FIRMWARE_TABLE_INFORMATION SenseTable; // ACPI "TAMG", or NULL
     MB_SLOT Slots[MB_SLOTS];
 } MB_CONTEXT, *PMB_CONTEXT;
 
@@ -217,6 +218,45 @@ static VOID MotherboardResetSlot(
     memset(&Slot->Identity, 0, sizeof(KPH_HW_SUPERIO_CHIP));
 }
 
+/**
+ * Reads the ACPI table that may name the CPU voltage and current inputs.
+ *
+ * \param Context The context; SenseTable is left NULL when the table is absent.
+ */
+static VOID MotherboardQuerySenseTable(
+    _Inout_ PMB_CONTEXT Context
+    )
+{
+    NTSTATUS status;
+    PSYSTEM_FIRMWARE_TABLE_INFORMATION info;
+    ULONG length = sizeof(SYSTEM_FIRMWARE_TABLE_INFORMATION) + 0x100;
+
+    info = PhAllocateZero(length);
+    info->ProviderSignature = 'ACPI';
+    info->TableID = 'GMAT';
+    info->Action = SystemFirmwareTableGet;
+    info->TableBufferLength = length - sizeof(SYSTEM_FIRMWARE_TABLE_INFORMATION);
+
+    status = NtQuerySystemInformation(SystemFirmwareTableInformation, info, length, &length);
+
+    if (status == STATUS_BUFFER_TOO_SMALL)
+    {
+        PhFree(info);
+        info = PhAllocateZero(length);
+        info->ProviderSignature = 'ACPI';
+        info->TableID = 'GMAT';
+        info->Action = SystemFirmwareTableGet;
+        info->TableBufferLength = length - sizeof(SYSTEM_FIRMWARE_TABLE_INFORMATION);
+
+        status = NtQuerySystemInformation(SystemFirmwareTableInformation, info, length, &length);
+    }
+
+    if (NT_SUCCESS(status))
+        Context->SenseTable = info;
+    else
+        PhFree(info);
+}
+
 static VOID MotherboardIdentify(
     _In_ PMB_CONTEXT Context,
     _Inout_ PMB_SLOT Slot,
@@ -252,6 +292,15 @@ static VOID MotherboardIdentify(
     {
         MotherboardStopSlot(Context, Slot, STATUS_NOT_SUPPORTED);
         return;
+    }
+
+    if (Context->SenseTable)
+    {
+        SuperIoSetSenseTable(
+            &Slot->Chip,
+            Context->SenseTable->TableBuffer,
+            Context->SenseTable->TableBufferLength
+            );
     }
 
     Slot->RegisterCount = SuperIoGetRegisters(&Slot->Chip, registers, RTL_NUMBER_OF(registers));
@@ -532,6 +581,7 @@ static VOID NTAPI MotherboardSensorSourceCallback(
     {
         context->SmbiosRead = TRUE;
         PhEnumSMBIOS(MotherboardSmbiosCallback, context);
+        MotherboardQuerySenseTable(context);
     }
 
     // Each opening of the gate starts a new session.
@@ -700,6 +750,8 @@ static VOID MotherboardStop(
 
     PhClearReference(&context->Manufacturer);
     PhClearReference(&context->Product);
+    if (context->SenseTable)
+        PhFree(context->SenseTable);
     PhFree(context);
     MotherboardContext = NULL;
 }
