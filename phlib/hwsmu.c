@@ -1273,6 +1273,21 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
 
     PhpHwSmuAddRailSum(layout, Decode, first);
 
+    // Two die sensors on these families; the hotter one is the die value.
+    if ((Version >> 16) == 0x5C || (Version >> 16) == 0x73)
+    {
+        FLOAT die[2];
+
+        for (ULONG i = 0; i < RTL_NUMBER_OF(die); i++)
+        {
+            if (!PhpHwSmuReadFloat(Table, Length, 7 + i * 2, &die[i]) || !PhpHwSmuPlausible(PhpHwSmuRangeTemperature, die[i]))
+                die[i] = 0.0f;
+        }
+
+        value = max(die[0], die[1]);
+        PhpHwSmuAddReading(Decode, PhHwNamedSensorSmuTemperature, PhpHwSmuRangeTemperature, PhHwSmuIdDie, L"Die (average)", PH_HW_SMU_NO_INDEX, NULL, value);
+    }
+
     if (PhpHwSmuReadFloat(Table, Length, layout->Mclk, &value) && PhpHwSmuPlausible(PhpHwSmuRangeFabricClock, value))
     {
         if (layout->MclkIsDdr)
