@@ -57,6 +57,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorAcpiCurrent, // PH_HW_CAP_ACPI_TEMP, amperes, System component
     PhHwNamedSensorDuration, // PH_HW_CAP_ACPI_POWER, hours, System component
     PhHwNamedSensorEnergy, // PH_HW_CAP_ACPI_POWER, watt-hours, System component
+    PhHwNamedSensorPerformanceLevel, // PH_HW_CAP_PLATFORM_LIMITS, a level number, CPU component
     PhHwNamedSensorMaximum
 } PH_HW_NAMED_SENSOR_KIND;
 
