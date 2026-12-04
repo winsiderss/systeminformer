@@ -487,10 +487,10 @@ static ULONG PhpHwVsecEntryOrdinal(
     {
         PPHP_HW_VSEC_REGION region = i < PhpHwVsecRegionCount ? &PhpHwVsecRegions[i] : Region;
 
-        // Uncore control entries do not count, so TPMI power ids do not depend on them.
+        // Uncore control and power limit entries do not count, so TPMI power ids do not depend on them.
         for (ULONG j = 0; j < region->EntryCount; j++)
         {
-            if (region->Entries[j].Kind != PhpHwVsecUncoreControl)
+            if (region->Entries[j].Kind != PhpHwVsecUncoreControl && region->Entries[j].Kind != PhpHwVsecPowerLimit)
                 ordinal++;
         }
     }
