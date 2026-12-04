@@ -331,21 +331,22 @@ NTSTATUS KphHwCpuIdentify(
 }
 
 /**
- * Reads model-specific registers, each on the processor its item names.
+ * Calls a register routine of the processor script.
  *
+ * \param Routine The routine.
  * \param Items The registers to read.
  * \param Count The number of items.
  * \param Values Receives a status and a value per item, in the order of the
  * items.
  * \return Successful or errant status.
  */
-NTSTATUS KphHwCpuRead(
+static NTSTATUS KphpHwCpuCall(
+    _In_ PCANSI_STRING Routine,
     _In_reads_(Count) PCKPH_HW_CPU_ITEM Items,
     _In_ ULONG Count,
     _Out_writes_(Count) PKPH_HW_VALUE64 Values
     )
 {
-    static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
     NTSTATUS status;
     ULONG inputLength;
     ULONG outputLength;
@@ -361,7 +362,7 @@ NTSTATUS KphHwCpuRead(
 
     status = KphpHwScriptCall(
         &KphpHwCpuScript,
-        &routine,
+        Routine,
         (PVOID)Items,
         inputLength,
         values,
@@ -378,6 +379,49 @@ NTSTATUS KphHwCpuRead(
     PhFree(values);
 
     return status;
+}
+
+/**
+ * Reads model-specific registers, each on the processor its item names.
+ *
+ * \param Items The registers to read.
+ * \param Count The number of items.
+ * \param Values Receives a status and a value per item, in the order of the
+ * items.
+ * \return Successful or errant status.
+ */
+NTSTATUS KphHwCpuRead(
+    _In_reads_(Count) PCKPH_HW_CPU_ITEM Items,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_VALUE64 Values
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
+
+    return KphpHwCpuCall(&routine, Items, Count, Values);
+}
+
+/**
+ * Reads model-specific registers as KphHwCpuRead does, then clears the log
+ * bits the script saw set in the registers that have them.
+ *
+ * \details Only the amd64 processor script has the routine.
+ *
+ * \param Items The registers to read.
+ * \param Count The number of items.
+ * \param Values Receives a status and a value per item, in the order of the
+ * items: the values as read, before the clear.
+ * \return Successful or errant status.
+ */
+NTSTATUS KphHwCpuSample(
+    _In_reads_(Count) PCKPH_HW_CPU_ITEM Items,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_VALUE64 Values
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("sample");
+
+    return KphpHwCpuCall(&routine, Items, Count, Values);
 }
 
 typedef enum _KPH_HW_BUS
