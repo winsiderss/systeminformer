@@ -131,6 +131,7 @@ typedef struct _KPH_HW_SMBUS_HOST
     ULONG Revision;
     ULONG Kind;
     ULONG Base;
+    ULONG Groups;
 } KPH_HW_SMBUS_HOST, *PKPH_HW_SMBUS_HOST;
 
 typedef struct _KPH_HW_SMBUS_ITEM
@@ -149,6 +150,8 @@ typedef const KPH_HW_SMBUS_ITEM* PCKPH_HW_SMBUS_ITEM;
 #define KPH_HW_SMBUS_PAGED_WORD 3
 #define KPH_HW_SMBUS_PAGED_BYTE 4
 #define KPH_HW_SMBUS_HUB_PAGE 5
+
+#define KPH_HW_SMBUS_PORT_GROUP(Port, Group) ((Port) | ((Group) << 8))
 
 #define KPH_HW_PMBUS_BLOCK 32
 
@@ -466,7 +469,7 @@ C_ASSERT(sizeof(KPH_HW_HSMP_IDENTITY) == 8);
 C_ASSERT(sizeof(KPH_HW_HSMP_COMMAND) == 36);
 C_ASSERT(sizeof(KPH_HW_HSMP_RESULT) == 40);
 C_ASSERT(sizeof(KPH_HW_ACPI_DEVICE) == 144);
-C_ASSERT(sizeof(KPH_HW_SMBUS_HOST) == 16);
+C_ASSERT(sizeof(KPH_HW_SMBUS_HOST) == 20);
 C_ASSERT(sizeof(KPH_HW_SMBUS_ITEM) == 4);
 C_ASSERT(sizeof(KPH_HW_PMBUS_IDENTITY) == 100);
 C_ASSERT(sizeof(KPH_HW_PCI_MMIO) == 8);
