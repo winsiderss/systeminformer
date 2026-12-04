@@ -132,6 +132,7 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_INTEL_MCHBAR_CHANNEL_TEMPERATURE 0x58A4 // channel n's rank maximum in byte n
 #define PH_INTEL_MCHBAR_DIMM_TEMPERATURE 0x58B0 // channel n at +4n, DIMM n in byte n
 #define PH_INTEL_MCHBAR_EDRAM_TEMPERATURE 0x594C
+#define PH_INTEL_MCHBAR_SOC_TEMPERATURE 0x70F4 // cores [7:0], graphics [15:8], camera unit [23:16], system agent [31:24]
 #define PH_INTEL_MCHBAR_TEMPERATURE_TARGET 0x599C
 #define PH_INTEL_MCHBAR_RP_STATE_CAP 0x5998 // RP0 [7:0], RP1 [15:8], RPn [23:16], 50 MHz units
 #define PH_INTEL_MCHBAR_PKG_POWER_LIMIT 0x59A0 // PL1; PL2 in the dword at +4
