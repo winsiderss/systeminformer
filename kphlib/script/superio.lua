@@ -189,6 +189,34 @@ local ITE_EC_ACCESS = {
   [0x8665] = 0x04,
 }
 
+local ASROCK_BOARDS = {
+  maker = 'ASROCK',
+  products = {
+    'Z270M PRO4',
+    'H270M PRO4',
+    'B250M PRO4',
+    'H270M PERFORMANCE',
+    'Z370M PRO4',
+  },
+}
+
+-- The monitor device switched on where firmware leaves it off.
+local MONITOR_ENABLE = {
+  ldn = 0x0b,
+  reg = 0x30,
+  mask = 0x01,
+  set = true,
+  boards = ASROCK_BOARDS,
+}
+
+-- The monitor's I/O space unlocked.
+local IO_UNLOCK = {
+  reg = 0x28,
+  mask = 0x10,
+  set = false,
+  ids = { 0xc8, 0xc9, 0xca, 0xd1, 0xd3, 0xd4, 0xd8 },
+}
+
 local function w83627thf_monitor()
   return {
     ids = {
@@ -232,6 +260,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -292,6 +321,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -350,6 +380,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -407,6 +438,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -464,6 +496,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -573,6 +606,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -648,6 +682,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -725,6 +760,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0xff,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -911,6 +947,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -993,6 +1030,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = function()
       return {
         ids = {
@@ -1040,6 +1078,7 @@ local NUVOTON_ROWS = {
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
     sets = { { 0x005d, 0x01 } },
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = w83627thf_monitor,
   },
   {
@@ -1064,6 +1103,7 @@ local NUVOTON_ROWS = {
     ldn = 0x0b,
     exit = EXIT_KEY_AA,
     bank_mask = 0x87,
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     monitor = w83627thf_monitor,
   },
 }
@@ -1123,6 +1163,7 @@ local NCT668X_ROWS = {
     exit = EXIT_KEY_AA,
     active = true,
     bank_mask = 0x00,
+    config_sets = { MONITOR_ENABLE, IO_UNLOCK },
     customers = {
       0x0805,
       0x0a0e,
