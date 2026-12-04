@@ -612,6 +612,42 @@ static VOID KphpHwReleaseEc(
 }
 
 /**
+ * Acquires the buses a Super I/O chip's SMBus host is reached through: the
+ * SMBus, then the ISA bus.
+ *
+ * \return Successful or errant status; STATUS_RETRY when another tool holds a
+ * bus.
+ */
+static NTSTATUS KphpHwAcquireSuperIoBus(
+    VOID
+    )
+{
+    NTSTATUS status;
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusSmbus, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIsa, KPH_HW_BUS_TIMEOUT)))
+    {
+        KphpHwReleaseBus(KphHwBusSmbus);
+        return status;
+    }
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Releases the buses acquired with KphpHwAcquireSuperIoBus.
+ */
+static VOID KphpHwReleaseSuperIoBus(
+    VOID
+    )
+{
+    KphpHwReleaseBus(KphHwBusIsa);
+    KphpHwReleaseBus(KphHwBusSmbus);
+}
+
+/**
  * Identifies the Super I/O chip at a configuration port.
  *
  * \param Slot The configuration port: 0 for 2Eh, 1 for 4Eh.
@@ -711,6 +747,125 @@ NTSTATUS KphHwSuperIoRead(
             );
 
         KphpHwReleaseBus(KphHwBusIsa);
+
+        if (NT_SUCCESS(status) && returnLength != outputLength)
+            status = STATUS_INFO_LENGTH_MISMATCH;
+
+        if (NT_SUCCESS(status))
+            RtlCopyMemory(Values, values, outputLength);
+    }
+
+    PhFree(values);
+    PhFree(input);
+
+    return status;
+}
+
+/**
+ * Identifies the SMBus host of the Super I/O chip at a configuration port
+ * and the devices the board lists on it.
+ *
+ * \param Slot The configuration port: 0 for 2Eh, 1 for 4Eh.
+ * \param Bus Receives the host's kind, the chip, the host's base and the
+ * device addresses.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds a
+ * bus.
+ */
+NTSTATUS KphHwSuperIoBusIdentify(
+    _In_ ULONG Slot,
+    _Out_ PKPH_HW_SUPERIO_BUS Bus
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("bus_identify");
+    NTSTATUS status;
+    KPH_HW_SUPERIO_BUS bus;
+    ULONG returnLength;
+
+    memset(Bus, 0, sizeof(KPH_HW_SUPERIO_BUS));
+
+    if (!NT_SUCCESS(status = KphpHwAcquireSuperIoBus()))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwSuperIoScript,
+        &routine,
+        &Slot,
+        sizeof(Slot),
+        &bus,
+        sizeof(bus),
+        &returnLength
+        );
+
+    KphpHwReleaseSuperIoBus();
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (returnLength != sizeof(bus))
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    *Bus = bus;
+
+    return status;
+}
+
+/**
+ * Reads bytes and words from devices on the SMBus host of the Super I/O chip
+ * at a configuration port.
+ *
+ * \param Slot The configuration port: 0 for 2Eh, 1 for 4Eh.
+ * \param Items The reads: address, command, protocol (KPH_HW_SMBUS_BYTE, WORD,
+ * PAGED_WORD or PAGED_BYTE) and the page of a paged read, else 0.
+ * \param Count The number of reads.
+ * \param Values Receives a status and a value per read, in the order of the
+ * reads.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds a
+ * bus.
+ */
+NTSTATUS KphHwSuperIoBusRead(
+    _In_ ULONG Slot,
+    _In_reads_(Count) PCKPH_HW_SMBUS_ITEM Items,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_VALUE32 Values
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("bus_read");
+    NTSTATUS status;
+    ULONG itemsLength;
+    ULONG inputLength;
+    ULONG outputLength;
+    ULONG returnLength;
+    PULONG input;
+    PKPH_HW_VALUE32 values;
+
+    if (!NT_SUCCESS(status = RtlULongMult(Count, sizeof(KPH_HW_SMBUS_ITEM), &itemsLength)))
+        return status;
+    if (!NT_SUCCESS(status = RtlULongAdd(itemsLength, sizeof(ULONG), &inputLength)))
+        return status;
+    if (!NT_SUCCESS(status = RtlULongMult(Count, sizeof(KPH_HW_VALUE32), &outputLength)))
+        return status;
+
+    memset(Values, 0, outputLength);
+
+    input = PhAllocate(inputLength);
+    input[0] = Slot;
+    RtlCopyMemory(&input[1], Items, itemsLength);
+
+    values = KphpHwAllocate(outputLength);
+
+    if (NT_SUCCESS(status = KphpHwAcquireSuperIoBus()))
+    {
+        status = KphpHwScriptCall(
+            &KphpHwSuperIoScript,
+            &routine,
+            input,
+            inputLength,
+            values,
+            outputLength,
+            &returnLength
+            );
+
+        KphpHwReleaseSuperIoBus();
 
         if (NT_SUCCESS(status) && returnLength != outputLength)
             status = STATUS_INFO_LENGTH_MISMATCH;
