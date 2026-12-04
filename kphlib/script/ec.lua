@@ -32,12 +32,13 @@ local EVAL_MS = 100
 local STALE_MIN = 10000000
 
 -- Sensor kinds: temperature in degrees C (signed), voltage in mV, current in A,
--- fan or flow in RPM, duration in counts of two seconds.
+-- fan in RPM, flow in counts of 0.024 l/min, duration in counts of two seconds.
 local TEMPERATURE = 1
 local VOLTAGE = 2
 local CURRENT = 3
 local FAN = 4
 local POWER = 5
+local FLOW = 6
 local DURATION = 7
 -- Sums: a voltage in counts of 0.02 V, a current in counts of 2 A.
 local VOLTAGE_SUM = 8
@@ -118,7 +119,7 @@ local FAMILIES = {
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     fan_vrm_hs = { FAN, 2, 0, 0xb2, 'VRM Heatsink Fan' },
     fan_chipset = { FAN, 2, 0, 0xb4, 'Chipset Fan' },
-    fan_water_flow = { FAN, 2, 0, 0xbc, 'Water Flow' },
+    flow_water = { FLOW, 2, 0, 0xbc, 'Water Flow' },
     curr_cpu = { CURRENT, 1, 0, 0xf4, 'CPU' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
@@ -215,6 +216,7 @@ local FAMILIES = {
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     fan_vrm_hs = { FAN, 2, 0, 0xb2, 'VRM Heatsink Fan' },
     fan_water_flow = { FAN, 2, 0, 0xbc, 'Water Flow' },
+    flow_water = { FLOW, 2, 0, 0xbc, 'Water Flow' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     in_cpu_standby = { VOLTAGE, 2, 3, 0x0a, 'CPU Standby', COUNTS_3128 },
@@ -271,7 +273,7 @@ local FAMILIES = {
     temp_t_sensor = { TEMPERATURE, 1, 1, 0x09, 'T Sensor' },
     temp_vrm = { TEMPERATURE, 1, 0, 0x33, 'VRM' },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
-    fan_water_flow = { FAN, 2, 0, 0xbc, 'Water Flow' },
+    flow_water = { FLOW, 2, 0, 0xbc, 'Water Flow' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     temp_t_sensor_2 = { TEMPERATURE, 1, 1, 0x05, 'T Sensor 2' },
@@ -308,7 +310,7 @@ local BOARDS = {
       'temp_vrm',
       'in_cpu_core',
       'fan_cpu_opt',
-      'fan_water_flow',
+      'flow_water',
       'curr_cpu',
       'temp_water_in',
       'temp_water_out',
@@ -332,7 +334,7 @@ local BOARDS = {
       'in_cpu_core',
       'fan_cpu_opt',
       'fan_chipset',
-      'fan_water_flow',
+      'flow_water',
       'curr_cpu',
       'temp_water_in',
       'temp_water_out',
@@ -528,7 +530,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
-      'fan_water_flow',
+      'flow_water',
       'temp_water_in',
       'temp_water_out',
       'in_cpu_standby',
@@ -575,7 +577,7 @@ local BOARDS = {
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
-      'fan_water_flow',
+      'flow_water',
       'temp_water_in',
       'temp_water_out',
       'in_ivr_tx_vddq',
@@ -602,7 +604,7 @@ local BOARDS = {
       'temp_t_sensor',
       'temp_vrm',
       'fan_cpu_opt',
-      'fan_water_flow',
+      'flow_water',
       'temp_water_in',
       'temp_water_out',
       'in_ivr_tx_vddq',
@@ -1269,7 +1271,7 @@ local BOARDS = {
       'fan_cpu_opt',
       'fan_vrm_hs',
       'fan_chipset',
-      'fan_water_flow',
+      'flow_water',
       'curr_cpu',
       'temp_water_in',
       'temp_water_out',
