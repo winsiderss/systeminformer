@@ -153,6 +153,9 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 // Intel PCH thermal BAR0 offsets
 #define PH_INTEL_PCH_THERMAL_TEMP 0x00
 #define PH_INTEL_PCH_THERMAL_TSEL 0x08
+#define PH_INTEL_PCH_THERMAL_TSTR 0x03
+#define PH_INTEL_PCH_THERMAL_DTV 0xB0
+#define PH_INTEL_PCH_THERMAL_ITV 0xD8
 
 // Intel TPMI features
 #define PH_INTEL_TPMI_ID_RAPL 0x00
@@ -648,6 +651,24 @@ BOOLEAN
 NTAPI
 PhIntelPchTemperatureToCelsius(
     _In_ USHORT Temp,
+    _Out_ PFLOAT Celsius
+    );
+
+_Success_(return)
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhIntelPchReportedTemperatureToCelsius(
+    _In_ UCHAR Value,
+    _Out_ PFLOAT Celsius
+    );
+
+_Success_(return)
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhIntelPchThermometerToCelsius(
+    _In_ UCHAR Thermometer,
     _Out_ PFLOAT Celsius
     );
 

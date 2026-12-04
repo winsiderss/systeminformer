@@ -43,6 +43,9 @@
 #define PHP_HW_MMIO_SA_TEMP_ID 0x53410000 // named sensor id of the system agent temperature
 #define PHP_HW_MMIO_EDRAM_TEMP_ID 0x45440000 // named sensor id of the EDRAM temperature
 #define PHP_HW_MMIO_CAMERA_TEMP_ID 0x43550000 // named sensor id of the camera unit temperature
+#define PHP_HW_MMIO_PCH_ID_BASE 0x50430000 // named sensor ids of the older PCH's memory temperatures: + index
+#define PHP_HW_MMIO_PCH_TEMPS 4 // the memory controller, then DIMMs 0 to 2
+#define PHP_HW_MMIO_PCH_THERMOMETER_GATED 0x3B32 // its thermometer byte gates the reported byte
 #define PHP_HW_MMIO_MEMORY_TEMP_ID 0x4D540000 // named sensor ids of the memory temperatures: + index
 #define PHP_HW_MMIO_RANK_TEMPS 3 // channel rank maxima, then two DIMMs of two channels
 #define PHP_HW_MMIO_MEMORY_TEMPS (PHP_HW_MMIO_RANK_TEMPS + 4)
@@ -86,6 +89,9 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioSaPerfStatusHigh, // SA_PERF_STATUS bits 63:32
     PhpHwMmioD2dNguRatio,
     PhpHwMmioPchTemp, // the PCH thermal function's TEMP
+    PhpHwMmioPchThermometer, // the older PCH thermal function's thermometer read byte
+    PhpHwMmioPchDimms, // the older PCH thermal function's DIMM temperatures
+    PhpHwMmioPchReported, // the older PCH thermal function's PCH and memory controller temperatures
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
     PhpHwMmioRpStateCap,
@@ -136,6 +142,9 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_MCHBAR_SA_PERF_STATUS + 4, 4, 0 },
     { PH_INTEL_MCHBAR_D2D_NGU_RATIO, 4, 0 },
     { PH_INTEL_PCH_THERMAL_TEMP, 2, 0 },
+    { PH_INTEL_PCH_THERMAL_TSTR, 1, 0 },
+    { PH_INTEL_PCH_THERMAL_DTV, 4, 0 },
+    { PH_INTEL_PCH_THERMAL_ITV, 4, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
     { PH_INTEL_MCHBAR_RP_STATE_CAP, 4, 0 },
@@ -254,6 +263,8 @@ static ULONG PhpHwMmioPackageIndex = ULONG_MAX; // the named package temperature
 static ULONG PhpHwMmioSaIndex = ULONG_MAX; // the named system agent temperature
 static ULONG PhpHwMmioEdramIndex = ULONG_MAX; // the named EDRAM temperature
 static ULONG PhpHwMmioCameraIndex = ULONG_MAX; // the named camera unit temperature
+// the older PCH's named memory controller and DIMM temperatures
+static ULONG PhpHwMmioPchIndex[PHP_HW_MMIO_PCH_TEMPS] = { ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX };
 // the named memory temperatures
 static ULONG PhpHwMmioMemoryIndex[PHP_HW_MMIO_MEMORY_TEMPS] = { ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX, ULONG_MAX };
 static ULONG PhpHwMmioSmbiosDataRate = 0; // the SMBIOS configured speed, MT/s; 0 when unknown
@@ -1614,6 +1625,7 @@ NTSTATUS NTAPI PhpHwMmioPass(
     ULONG value;
     FLOAT celsius;
     FLOAT percent = 0.0f;
+    BOOLEAN pchSensors = FALSE;
 
     for (ULONG i = 0; i < PhpHwMmioWindowCount; i++)
     {
@@ -1877,11 +1889,78 @@ NTSTATUS NTAPI PhpHwMmioPass(
             PhpHwChipsetTemperatureValid = FALSE;
         }
     }
+    else if (PhpHwMmioActive(PhpHwMmioPchReported))
+    {
+        BOOLEAN pchValid = FALSE;
+
+        PhpHwMmioChipset = TRUE;
+
+        for (ULONG i = 0; i < PhpHwMmioWindowCount; i++)
+        {
+            PPHP_HW_MMIO_WINDOW window = &PhpHwMmioWindows[i];
+            BOOLEAN read;
+            UCHAR reported;
+            UCHAR thermometer;
+
+            if (!(window->Valid & (1ULL << PhpHwMmioPchReported)))
+                continue;
+
+            read = !!(window->Valid & (1ULL << PhpHwMmioPchThermometer));
+            reported = (UCHAR)window->Value[PhpHwMmioPchReported];
+            thermometer = (UCHAR)window->Value[PhpHwMmioPchThermometer];
+
+            if (window->Device == PHP_HW_MMIO_PCH_THERMOMETER_GATED)
+                pchValid = read && !(thermometer & 0x80) && PhIntelPchReportedTemperatureToCelsius(reported, &celsius);
+            else if (reported == 0x00 || reported == 0xFF)
+                pchValid = read && PhIntelPchThermometerToCelsius(thermometer, &celsius);
+            else
+                pchValid = PhIntelPchReportedTemperatureToCelsius(reported, &celsius);
+
+            break;
+        }
+
+        if (pchValid)
+            PhpHwChipsetTemperature = celsius;
+
+        PhpHwChipsetTemperatureValid = pchValid;
+    }
     else if (PhpHwMmioChipset)
     {
         // The register left the plan: what it last gave is not current.
         PhpHwChipsetTemperatureValid = FALSE;
         PhpHwMmioChipset = FALSE;
+    }
+
+    // The memory controller is byte 1 of the reported register; DIMMs 0 to 2 are bytes 0 to 2 of their register.
+    for (ULONG i = 0; i < PHP_HW_MMIO_PCH_TEMPS; i++)
+    {
+        PHP_HW_MMIO_REG reg = i == 0 ? PhpHwMmioPchReported : PhpHwMmioPchDimms;
+        ULONG shift = i == 0 ? 8 : (i - 1) * 8;
+        FLOAT pchCelsius = 0.0f;
+        BOOLEAN pchValid;
+
+        pchValid = PhpHwMmioValue(reg, &value) && PhIntelPchReportedTemperatureToCelsius((UCHAR)(value >> shift), &pchCelsius);
+
+        if (pchValid && PhpHwMmioPchIndex[i] == ULONG_MAX)
+        {
+            PPH_STRING name;
+
+            if (i == 0)
+                name = PhCreateString(L"Chipset memory controller");
+            else
+                name = PhFormatString(L"Chipset DIMM %lu", i - 1);
+
+            PhpHwMmioPchIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorAcpiTemperature, 0, PHP_HW_MMIO_PCH_ID_BASE + i, name->Buffer);
+            PhDereferenceObject(name);
+        }
+
+        if (PhpHwMmioPchIndex[i] == ULONG_MAX)
+            continue;
+
+        PhpHwSetNamedSensor(PhpHwMmioPchIndex[i], pchValid, pchCelsius);
+
+        if (PhpHwMmioActive(reg))
+            pchSensors = TRUE;
     }
 
     for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioLimitIndex); i++)
@@ -1903,7 +1982,8 @@ NTSTATUS NTAPI PhpHwMmioPass(
     }
 
     PhpHwFamilies[PhpHwFamilyMmio].Capabilities =
-        (PhpHwMmioActive(PhpHwMmioPchTemp) ? PH_HW_CAP_CHIPSET_TEMP : 0) |
+        ((PhpHwMmioActive(PhpHwMmioPchTemp) || PhpHwMmioActive(PhpHwMmioPchReported)) ? PH_HW_CAP_CHIPSET_TEMP : 0) |
+        (pchSensors ? PH_HW_CAP_ACPI_TEMP : 0) |
         ((PhpHwMmioRaplLimitedIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioRaplPerfStatus)) ? PH_HW_CAP_RESIDENCY : 0) |
         ((PhpHwMmioGtIndex != ULONG_MAX && PhpHwMmioActive(PhpHwMmioGtPerfStatusRegister())) ? PH_HW_CAP_UNCORE_CLOCK : 0) |
         (PhpHwMmioActive(PhpHwMmioD2dNguRatio) ? PH_HW_CAP_UNCORE_CLOCK : 0) |
@@ -1923,7 +2003,7 @@ BOOLEAN PhpHwMmioChipsetPlanned(
     VOID
     )
 {
-    return PhpHwMmioWindows && PhpHwMmioActive(PhpHwMmioPchTemp);
+    return PhpHwMmioWindows && (PhpHwMmioActive(PhpHwMmioPchTemp) || PhpHwMmioActive(PhpHwMmioPchReported));
 }
 
 /**
@@ -1967,6 +2047,8 @@ VOID NTAPI PhpHwMmioEnd(
     PhpHwMmioSaIndex = ULONG_MAX;
     PhpHwMmioEdramIndex = ULONG_MAX;
     PhpHwMmioCameraIndex = ULONG_MAX;
+    for (ULONG i = 0; i < PHP_HW_MMIO_PCH_TEMPS; i++)
+        PhpHwMmioPchIndex[i] = ULONG_MAX;
     for (ULONG i = 0; i < PHP_HW_MMIO_MEMORY_TEMPS; i++)
         PhpHwMmioMemoryIndex[i] = ULONG_MAX;
     PhpHwMmioSmbiosDataRate = 0;
