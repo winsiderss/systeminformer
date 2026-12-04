@@ -30,7 +30,8 @@
 #define PHP_HW_CPU_LIMIT_PL4 0 // named limit sensors of a package; the index is the sensor's id
 #define PHP_HW_CPU_LIMIT_PLATFORM_PL1 1
 #define PHP_HW_CPU_LIMIT_PLATFORM_PL2 2
-#define PHP_HW_CPU_LIMIT_SENSORS 3
+#define PHP_HW_CPU_LIMIT_PL4_ACTIVE 3
+#define PHP_HW_CPU_LIMIT_SENSORS 4
 #define PHP_HW_CPU_ARM_AMU_BUILD 26100 // from this build Windows reads AMCNTENSET0_EL0 at boot: the AMU does not trap
 #define PHP_HW_CPU_ARM_AMU_COUNTERS 0x3 // AMCNTENSET0_EL0: CPU_CYCLES and CNT_CYCLES enabled
 #define PHP_HW_CPU_ARM_AMU_ACTIVITY 0xC // AMCNTENSET0_EL0: INST_RETIRED and STALL_BACKEND_MEM enabled
@@ -570,14 +571,14 @@ static VOID PhpHwCpuDecodeMsrPowerLimit(
 }
 
 /**
- * Lists the named sensors of each package: PL4 and the platform PL1 and PL2 that the probe read shows set or
- * enabled, and the MSR uncore clock.
+ * Lists the named sensors of each package: PL4, the PL4 in force and the platform PL1 and PL2 that the probe read
+ * shows set or enabled, and the MSR uncore clock.
  */
 static VOID PhpHwCpuProbeNamed(
     VOID
     )
 {
-    static CONST PCWSTR names[PHP_HW_CPU_LIMIT_SENSORS] = { L"PL4", L"Platform PL1", L"Platform PL2" };
+    static CONST PCWSTR names[PHP_HW_CPU_LIMIT_SENSORS] = { L"PL4", L"Platform PL1", L"Platform PL2", L"PL4 (In Force)" };
 
     for (ULONG i = 0; i < PhpHwPackageCount; i++)
     {
@@ -594,6 +595,9 @@ static VOID PhpHwCpuProbeNamed(
                 listed[PHP_HW_CPU_LIMIT_PLATFORM_PL1] = !!(sample->Value[PhpHwRegPlatformPowerLimit] & 0x8000);
                 listed[PHP_HW_CPU_LIMIT_PLATFORM_PL2] = !!(sample->Value[PhpHwRegPlatformPowerLimit] & (1ULL << 47));
             }
+
+            if (i == 0 && (PhpHwCpuPcuValid & (1UL << KphHwPcuPowerLimit4)))
+                listed[PHP_HW_CPU_LIMIT_PL4_ACTIVE] = !!(PhpHwCpuPcu[KphHwPcuPowerLimit4].Data & 0x8000);
 
             for (ULONG j = 0; j < PHP_HW_CPU_LIMIT_SENSORS; j++)
             {
@@ -2072,6 +2076,14 @@ static VOID PhpHwCpuPublish(
 
             PhpHwSetNamedSensor(index, limitValid, limit);
             capabilities |= PhpHwCpuRegisterActive(PhpHwRegVrCurrentConfig) ? PH_HW_CAP_PLATFORM_LIMITS : 0;
+        }
+
+        if ((index = PhpHwCpuLimitIndex[i * PHP_HW_CPU_LIMIT_SENSORS + PHP_HW_CPU_LIMIT_PL4_ACTIVE]) != ULONG_MAX)
+        {
+            ULONG reply = PhpHwCpuPcu[KphHwPcuPowerLimit4].Data;
+            BOOLEAN limitValid = (PhpHwCpuPcuValid & (1UL << KphHwPcuPowerLimit4)) && (reply & 0x8000);
+
+            PhpHwSetNamedSensor(index, limitValid, (FLOAT)(reply & 0x7FFF) * 0.125f);
         }
 
         if (sample->Valid & (1ULL << PhpHwRegPlatformPowerLimit))
