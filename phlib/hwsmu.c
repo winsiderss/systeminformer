@@ -81,6 +81,8 @@ typedef struct _PHP_HW_SMU_LAYOUT
     USHORT CoreCurrent; // amperes
     USHORT Fit; // FIT limit, with the FIT value at the next index
     USHORT ProchotResidency; // percent
+    USHORT Mp5Load; // percent
+    USHORT SmuLoad; // percent
 } PHP_HW_SMU_LAYOUT, *PPHP_HW_SMU_LAYOUT;
 typedef CONST PHP_HW_SMU_LAYOUT *PCPHP_HW_SMU_LAYOUT;
 
@@ -129,6 +131,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240903[] =
     PHP_SMU_FIELD(126, SmuVoltage, RailVoltage, Vddg, L"VDDG"),
     PHP_SMU_FIELD(130, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(135, SmuResidency, Percent, PackageC6, L"Package C6"),
+    PHP_SMU_FIELD(145, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(146, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Matisse 0x240803 (16 cores)
@@ -174,6 +178,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240803[] =
     PHP_SMU_FIELD(126, SmuVoltage, RailVoltage, Vddg, L"VDDG"),
     PHP_SMU_FIELD(130, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(135, SmuResidency, Percent, PackageC6, L"Package C6"),
+    PHP_SMU_FIELD(145, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(146, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Vermeer 0x380804 (16 cores): core arrays, package C6 and L3 not decoded
@@ -219,6 +225,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380804[] =
     PHP_SMU_FIELD(137, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(138, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
+    PHP_SMU_FIELD(166, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(167, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Vermeer 0x380805 (16 cores)
@@ -265,6 +273,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380805[] =
     PHP_SMU_FIELD(138, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
     PHP_SMU_FIELD(155, SmuResidency, Percent, PackageC6, L"Package C6"),
+    PHP_SMU_FIELD(169, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(170, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Vermeer 0x380904 (<= 8 cores)
@@ -311,6 +321,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380904[] =
     PHP_SMU_FIELD(138, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
     PHP_SMU_FIELD(152, SmuResidency, Percent, PackageC6, L"Package C6"),
+    PHP_SMU_FIELD(166, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(167, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Vermeer 0x380905 (<= 8 cores)
@@ -357,6 +369,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380905[] =
     PHP_SMU_FIELD(138, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
     PHP_SMU_FIELD(155, SmuResidency, Percent, PackageC6, L"Package C6"),
+    PHP_SMU_FIELD(169, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(170, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Matisse 0x240802 and 0x240902: fabric clocks and SoC rails only
@@ -389,6 +403,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields240802[] =
     PHP_SMU_FIELD(124, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(125, SmuVoltage, RailVoltage, Vddg, L"VDDG"),
     PHP_SMU_FIELD(129, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(144, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(145, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Milan/Chagall 0x2d0008: fabric clocks and SoC rails only
@@ -421,6 +437,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0008[] =
     PHP_SMU_FIELD(140, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(141, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(147, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(170, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(171, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Vermeer 0x2d0803 and 0x2d0903: fabric clocks and SoC rails only
@@ -453,6 +471,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields2d0803[] =
     PHP_SMU_FIELD(136, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(137, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(142, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(163, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(164, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Milan/Chagall 0x380005, 0x380505, 0x380605 and 0x380705: fabric clocks and SoC rails only
@@ -486,6 +506,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields380005[] =
     PHP_SMU_FIELD(137, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(138, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(139, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
+    PHP_SMU_FIELD(169, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(170, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // The APU (limit, value) pairs from 0 to 23.
@@ -1124,6 +1146,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540004[] =
     PHP_SMU_FIELD(211, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(268, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(274, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(284, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(285, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Raphael 0x540104 (1 CCD): SVI3 rails as 0x540004; per-core voltage, temperature and clock, no power lane
@@ -1162,6 +1186,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540104[] =
     PHP_SMU_FIELD(268, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(274, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(275, SmuVoltage, RailVoltage, CoreRailPeak, L"Core rail peak"),
+    PHP_SMU_FIELD(284, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(285, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Storm Peak SVI3 block (VID, V, I, -, VRM temperature for VDD, VDD1, SoC, MISC) and clocks; the header and cores are unknown.
@@ -1204,6 +1230,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0002[] =
     PHP_SMU_FIELD(145, SmuBandwidth, Bandwidth, DfIo, L"DF IO"),
     PHP_SMU_FIELD(182, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(324, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(337, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(338, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Storm Peak 0x5C0003, 0x5C0103, 0x5C0203, 0x5C0303 and 0x5C0403
@@ -1229,6 +1257,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields5c0203[] =
     PHP_SMU_FIELD(147, SmuBandwidth, Bandwidth, DfIo, L"DF IO"),
     PHP_SMU_FIELD(184, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(326, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(340, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(341, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Shimada Peak 0x730204-0x731004: SVI3 VDD and SoC/MISC rails, clocks and CLDO
@@ -1261,6 +1291,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields730204[] =
     PHP_SMU_FIELD(208, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(371, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(376, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(391, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(392, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
     PHP_SMU_FIELD(453, SmuVoltage, RailVoltage, VddgIod, L"VDDG IOD"),
     PHP_SMU_FIELD(455, SmuVoltage, RailVoltage, VddgCcd, L"VDDG CCD"),
 };
@@ -1295,6 +1327,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540000[] =
     PHP_SMU_FIELD(77, SmuBandwidth, Bandwidth, DramWrite, L"DRAM write"),
     PHP_SMU_FIELD(192, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(247, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(256, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(257, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Raphael 0x540002 and 0x540102
@@ -1320,6 +1354,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540002[] =
     PHP_SMU_FIELD(90, SmuBandwidth, Bandwidth, DramWrite, L"DRAM write"),
     PHP_SMU_FIELD(205, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(260, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(270, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(271, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Raphael 0x540003 and 0x540103
@@ -1345,6 +1381,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540003[] =
     PHP_SMU_FIELD(90, SmuBandwidth, Bandwidth, DramWrite, L"DRAM write"),
     PHP_SMU_FIELD(205, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(268, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(278, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(279, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Raphael 0x540005 and 0x540105
@@ -1370,6 +1408,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540005[] =
     PHP_SMU_FIELD(96, SmuBandwidth, Bandwidth, DramWrite, L"DRAM write"),
     PHP_SMU_FIELD(211, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(274, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(284, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(285, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Raphael 0x540108
@@ -1395,6 +1435,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540108[] =
     PHP_SMU_FIELD(97, SmuBandwidth, Bandwidth, DramWrite, L"DRAM write"),
     PHP_SMU_FIELD(212, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(275, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(286, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(287, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Raphael 0x540208: fabric clocks and SoC rails only
@@ -1423,6 +1465,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields540208[] =
     PHP_SMU_FIELD(212, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
     PHP_SMU_FIELD(269, SmuVoltage, RailVoltage, Vddp, L"VDDP"),
     PHP_SMU_FIELD(275, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
+    PHP_SMU_FIELD(286, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(287, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 // Granite Ridge and Fire Range 0x620105, 0x620205, 0x621102 and 0x621202: (limit, value) pairs from 0 to 11;
@@ -1486,6 +1530,8 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields620205[] =
     PHP_SMU_FIELD(270, SmuTemperature, Temperature, Hotspot, L"Hotspot"),
     PHP_SMU_FIELD(274, SmuClockLimit, FabricClock, FrequencyLimitGlobal, L"Frequency limit (global)"),
     PHP_SMU_FIELD(278, SmuTemperature, Temperature, Iod, L"IOD hotspot"),
+    PHP_SMU_FIELD(298, SmuResidency, Percent, DpmLoad, L"DPM task load"),
+    PHP_SMU_FIELD(299, SmuResidency, Percent, Mp1Load, L"MP1 firmware load"),
 };
 
 #define PHP_SMU_FIELDS(Fields) (Fields), RTL_NUMBER_OF(Fields)
@@ -1496,91 +1542,92 @@ static CONST PHP_HW_SMU_FIELD PhpHwSmuFields620205[] =
 // Version, fields, MCLK, DDR, L3 count and base, core slots, power, voltage, temperature, clock, effective clock, C0, CC6, current.
 static CONST PHP_HW_SMU_LAYOUT PhpHwSmuLayouts[] =
 {
-    { 0x1e0004, PHP_SMU_FIELDS(PhpHwSmuFields1e0004), 178, FALSE, PHP_SMU_NO_L3, 4, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 108, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 34, PHP_HW_SMU_NONE },
-    { 0x240003, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 16, 1395, PHP_SMU_NO_CORES, 6, 134 },
-    { 0x240503, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 8, 771, PHP_SMU_NO_CORES, 6, 134 },
-    { 0x240603, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 6, 615, PHP_SMU_NO_CORES, 6, 134 },
-    { 0x240703, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 4, 459, 16, 147, 163, 179, 227, 243, 259, 291, PHP_HW_SMU_NONE, 6, 134 },
-    { 0x240802, PHP_SMU_FIELDS(PhpHwSmuFields240802), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 133 },
-    { 0x240803, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 4, 459, 16, 147, 163, 179, 227, 243, 259, 291, PHP_HW_SMU_NONE, 6, 134 },
-    { 0x240902, PHP_SMU_FIELDS(PhpHwSmuFields240802), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 133 },
-    { 0x240903, PHP_SMU_FIELDS(PhpHwSmuFields240903), 51, TRUE, 2, 303, 8, 147, 155, 163, 187, 195, 203, 219, PHP_HW_SMU_NONE, 6, 134 },
-    { 0x2d0008, PHP_SMU_FIELDS(PhpHwSmuFields2d0008), 55, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 155 },
-    { 0x2d0803, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 148 },
-    { 0x2d0903, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 148 },
-    { 0x370000, PHP_SMU_FIELDS(PhpHwSmuFields370000), 303, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 26, 470 },
-    { 0x370001, PHP_SMU_FIELDS(PhpHwSmuFields370001), 363, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 26, 530 },
-    { 0x370002, PHP_SMU_FIELDS(PhpHwSmuFields370002), 365, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 26, 532 },
-    { 0x370003, PHP_SMU_FIELDS(PhpHwSmuFields370003), 373, FALSE, PHP_SMU_NO_L3, 8, 192, 200, 208, 232, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 26, 540 },
-    { 0x370004, PHP_SMU_FIELDS(PhpHwSmuFields370003), 373, FALSE, PHP_SMU_NO_L3, 8, 192, 200, 208, 232, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE },
-    { 0x370005, PHP_SMU_FIELDS(PhpHwSmuFields370005), 380, FALSE, PHP_SMU_NO_L3, 8, 199, 207, 215, 239, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 26, 547 },
-    { 0x380005, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154 },
-    { 0x380505, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154 },
-    { 0x380605, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154 },
-    { 0x380705, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154 },
-    { 0x380804, PHP_SMU_FIELDS(PhpHwSmuFields380804), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 151 },
-    { 0x380805, PHP_SMU_FIELDS(PhpHwSmuFields380805), 51, TRUE, 2, 544, 16, 172, 188, 204, 252, 268, 284, 316, PHP_HW_SMU_NONE, 6, 154 },
-    { 0x380904, PHP_SMU_FIELDS(PhpHwSmuFields380904), 51, TRUE, PHP_SMU_NO_L3, 8, 169, 177, 185, 209, 217, 225, 241, PHP_HW_SMU_NONE, 6, 151 },
-    { 0x380905, PHP_SMU_FIELDS(PhpHwSmuFields380905), 51, TRUE, PHP_SMU_NO_L3, 8, 172, 180, 188, 212, 220, 228, 244, PHP_HW_SMU_NONE, 6, 154 },
-    { 0x400001, PHP_SMU_FIELDS(PhpHwSmuFields400001), 395, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, PHP_HW_SMU_NONE, 562 },
-    { 0x400002, PHP_SMU_FIELDS(PhpHwSmuFields400002), 401, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, PHP_HW_SMU_NONE, 568 },
-    { 0x400003, PHP_SMU_FIELDS(PhpHwSmuFields400003), 410, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, PHP_HW_SMU_NONE, 577 },
-    { 0x400004, PHP_SMU_FIELDS(PhpHwSmuFields400005), 411, FALSE, PHP_SMU_NO_L3, 8, 200, 208, 216, 240, 248, 256, 272, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 578 },
-    { 0x400005, PHP_SMU_FIELDS(PhpHwSmuFields400005), 411, FALSE, PHP_SMU_NO_L3, 8, 200, 208, 216, 240, 248, 256, 272, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 578 },
-    { 0x450004, PHP_SMU_FIELDS(PhpHwSmuFields450004), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 216, 224, 232, 256, 264, 272, 288, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 665 },
-    { 0x450005, PHP_SMU_FIELDS(PhpHwSmuFields450005), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 219, 227, 235, 259, 267, 275, 291, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 668 },
-    { 0x4c0003, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 510, 518, 526, 550, 558, 566, 582, PHP_HW_SMU_NONE, 26, 494 },
-    { 0x4c0004, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 511, 519, 527, 551, 559, 567, 583, PHP_HW_SMU_NONE, 26, 495 },
-    { 0x4c0005, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 511, 519, 527, 551, 559, 567, 583, PHP_HW_SMU_NONE, 26, 495 },
-    { 0x4c0006, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 512, 520, 528, 552, 560, 568, 584, PHP_HW_SMU_NONE, 26, 496 },
-    { 0x4c0007, PHP_SMU_FIELDS(PhpHwSmuFields4c0007), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 513, 521, 529, 553, 561, 569, 585, PHP_HW_SMU_NONE, 26, 497 },
-    { 0x4c0008, PHP_SMU_FIELDS(PhpHwSmuFields4c0008), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 509, 517, 525, 549, 557, 565, 581, PHP_HW_SMU_NONE, 26, 493 },
-    { 0x4c0009, PHP_SMU_FIELDS(PhpHwSmuFields4c0009), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 513, 521, 529, 553, 561, 569, 585, PHP_HW_SMU_NONE, 26, 497 },
-    { 0x540000, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254 },
-    { 0x540001, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254 },
-    { 0x540002, PHP_SMU_FIELDS(PhpHwSmuFields540002), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 267 },
-    { 0x540003, PHP_SMU_FIELDS(PhpHwSmuFields540003), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 275 },
-    { 0x540004, PHP_SMU_FIELDS(PhpHwSmuFields540004), 78, TRUE, 2, 539, PHP_SMU_NO_CORES, 16, 281 },
-    { 0x540005, PHP_SMU_FIELDS(PhpHwSmuFields540005), 78, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 281 },
-    { 0x540100, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254 },
-    { 0x540101, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254 },
-    { 0x540102, PHP_SMU_FIELDS(PhpHwSmuFields540002), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 267 },
-    { 0x540103, PHP_SMU_FIELDS(PhpHwSmuFields540003), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 275 },
-    { 0x540104, PHP_SMU_FIELDS(PhpHwSmuFields540104), 78, TRUE, PHP_SMU_NO_L3, 8, PHP_HW_SMU_NONE, 301, 309, 317, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 16, 281 },
-    { 0x540105, PHP_SMU_FIELDS(PhpHwSmuFields540005), 78, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 281 },
-    { 0x540108, PHP_SMU_FIELDS(PhpHwSmuFields540108), 79, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 283 },
-    { 0x540208, PHP_SMU_FIELDS(PhpHwSmuFields540208), 79, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 283 },
-    { 0x5c0002, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333 },
-    { 0x5c0003, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336 },
-    { 0x5c0102, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333 },
-    { 0x5c0103, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336 },
-    { 0x5c0202, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333 },
-    { 0x5c0203, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336 },
-    { 0x5c0302, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333 },
-    { 0x5c0303, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336 },
-    { 0x5c0402, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333 },
-    { 0x5c0403, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336 },
-    { 0x5d0008, PHP_SMU_FIELDS(PhpHwSmuFields5d0008), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 12, 630, 642, 654, 666, 678, 690, 714, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 618 },
-    { 0x620105, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, PHP_SMU_NO_L3, 8, 301, 309, 317, 325, 333, 341, 357, PHP_HW_SMU_NONE, 16, 283 },
-    { 0x620205, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, 2, 595, 16, 301, 317, 333, 349, 365, 381, 413, PHP_HW_SMU_NONE, 16, 283 },
-    { 0x621102, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, PHP_SMU_NO_L3, 8, 301, 309, 317, 325, 333, 341, 357, PHP_HW_SMU_NONE, 16, 283 },
-    { 0x621202, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, 2, 595, 16, 301, 317, 333, 349, 365, 381, 413, PHP_HW_SMU_NONE, 16, 283 },
-    { 0x730204, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x730404, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x730604, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x730804, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x730a04, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x730c04, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x730e04, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
-    { 0x731004, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386 },
+    { 0x1e0004, PHP_SMU_FIELDS(PhpHwSmuFields1e0004), 178, FALSE, PHP_SMU_NO_L3, 4, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 108, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 34, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 383 },
+    { 0x240003, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 16, 1395, PHP_SMU_NO_CORES, 6, 134, 1571, PHP_HW_SMU_NONE },
+    { 0x240503, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 8, 771, PHP_SMU_NO_CORES, 6, 134, 859, PHP_HW_SMU_NONE },
+    { 0x240603, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 6, 615, PHP_SMU_NO_CORES, 6, 134, 681, PHP_HW_SMU_NONE },
+    { 0x240703, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 4, 459, 16, 147, 163, 179, 227, 243, 259, 291, PHP_HW_SMU_NONE, 6, 134, 503, PHP_HW_SMU_NONE },
+    { 0x240802, PHP_SMU_FIELDS(PhpHwSmuFields240802), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 133, 502, PHP_HW_SMU_NONE },
+    { 0x240803, PHP_SMU_FIELDS(PhpHwSmuFields240803), 51, TRUE, 4, 459, 16, 147, 163, 179, 227, 243, 259, 291, PHP_HW_SMU_NONE, 6, 134, 503, PHP_HW_SMU_NONE },
+    { 0x240902, PHP_SMU_FIELDS(PhpHwSmuFields240802), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 133, 324, PHP_HW_SMU_NONE },
+    { 0x240903, PHP_SMU_FIELDS(PhpHwSmuFields240903), 51, TRUE, 2, 303, 8, 147, 155, 163, 187, 195, 203, 219, PHP_HW_SMU_NONE, 6, 134, 325, PHP_HW_SMU_NONE },
+    { 0x2d0008, PHP_SMU_FIELDS(PhpHwSmuFields2d0008), 55, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 155, 1700, PHP_HW_SMU_NONE },
+    { 0x2d0803, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 148, 547, PHP_HW_SMU_NONE },
+    { 0x2d0903, PHP_SMU_FIELDS(PhpHwSmuFields2d0803), 50, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 148, 356, PHP_HW_SMU_NONE },
+    { 0x370000, PHP_SMU_FIELDS(PhpHwSmuFields370000), 303, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 26, 470, PHP_HW_SMU_NONE, 483 },
+    { 0x370001, PHP_SMU_FIELDS(PhpHwSmuFields370001), 363, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 26, 530, PHP_HW_SMU_NONE, 543 },
+    { 0x370002, PHP_SMU_FIELDS(PhpHwSmuFields370002), 365, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 26, 532, PHP_HW_SMU_NONE, 545 },
+    { 0x370003, PHP_SMU_FIELDS(PhpHwSmuFields370003), 373, FALSE, PHP_SMU_NO_L3, 8, 192, 200, 208, 232, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 26, 540, PHP_HW_SMU_NONE, 553 },
+    { 0x370004, PHP_SMU_FIELDS(PhpHwSmuFields370003), 373, FALSE, PHP_SMU_NO_L3, 8, 192, 200, 208, 232, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE },
+    { 0x370005, PHP_SMU_FIELDS(PhpHwSmuFields370005), 380, FALSE, PHP_SMU_NO_L3, 8, 199, 207, 215, 239, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 26, 547, PHP_HW_SMU_NONE, 560 },
+    { 0x380005, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154, 1764, PHP_HW_SMU_NONE },
+    { 0x380505, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154, 968, PHP_HW_SMU_NONE },
+    { 0x380605, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154, 769, PHP_HW_SMU_NONE },
+    { 0x380705, PHP_SMU_FIELDS(PhpHwSmuFields380005), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 154, 570, PHP_HW_SMU_NONE },
+    { 0x380804, PHP_SMU_FIELDS(PhpHwSmuFields380804), 51, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 151, 551, PHP_HW_SMU_NONE },
+    { 0x380805, PHP_SMU_FIELDS(PhpHwSmuFields380805), 51, TRUE, 2, 544, 16, 172, 188, 204, 252, 268, 284, 316, PHP_HW_SMU_NONE, 6, 154, 570, PHP_HW_SMU_NONE },
+    { 0x380904, PHP_SMU_FIELDS(PhpHwSmuFields380904), 51, TRUE, PHP_SMU_NO_L3, 8, 169, 177, 185, 209, 217, 225, 241, PHP_HW_SMU_NONE, 6, 151, 360, PHP_HW_SMU_NONE },
+    { 0x380905, PHP_SMU_FIELDS(PhpHwSmuFields380905), 51, TRUE, PHP_SMU_NO_L3, 8, 172, 180, 188, 212, 220, 228, 244, PHP_HW_SMU_NONE, 6, 154, 371, PHP_HW_SMU_NONE },
+    { 0x400001, PHP_SMU_FIELDS(PhpHwSmuFields400001), 395, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, PHP_HW_SMU_NONE, 562, PHP_HW_SMU_NONE, 575 },
+    { 0x400002, PHP_SMU_FIELDS(PhpHwSmuFields400002), 401, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, PHP_HW_SMU_NONE, 568, PHP_HW_SMU_NONE, 581 },
+    { 0x400003, PHP_SMU_FIELDS(PhpHwSmuFields400003), 410, FALSE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, PHP_HW_SMU_NONE, 577, PHP_HW_SMU_NONE, 590 },
+    { 0x400004, PHP_SMU_FIELDS(PhpHwSmuFields400005), 411, FALSE, PHP_SMU_NO_L3, 8, 200, 208, 216, 240, 248, 256, 272, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 578, PHP_HW_SMU_NONE, 591 },
+    { 0x400005, PHP_SMU_FIELDS(PhpHwSmuFields400005), 411, FALSE, PHP_SMU_NO_L3, 8, 200, 208, 216, 240, 248, 256, 272, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 578, PHP_HW_SMU_NONE, 591 },
+    { 0x450004, PHP_SMU_FIELDS(PhpHwSmuFields450004), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 216, 224, 232, 256, 264, 272, 288, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 665, PHP_HW_SMU_NONE, 679 },
+    { 0x450005, PHP_SMU_FIELDS(PhpHwSmuFields450005), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 219, 227, 235, 259, 267, 275, 291, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 668, PHP_HW_SMU_NONE, 682 },
+    { 0x4c0003, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 510, 518, 526, 550, 558, 566, 582, PHP_HW_SMU_NONE, 26, 494, PHP_HW_SMU_NONE, 508 },
+    { 0x4c0004, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 511, 519, 527, 551, 559, 567, 583, PHP_HW_SMU_NONE, 26, 495, PHP_HW_SMU_NONE, 509 },
+    { 0x4c0005, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 511, 519, 527, 551, 559, 567, 583, PHP_HW_SMU_NONE, 26, 495, PHP_HW_SMU_NONE, 509 },
+    { 0x4c0006, PHP_SMU_FIELDS(PhpHwSmuFields4c0003), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 512, 520, 528, 552, 560, 568, 584, PHP_HW_SMU_NONE, 26, 496, PHP_HW_SMU_NONE, 510 },
+    { 0x4c0007, PHP_SMU_FIELDS(PhpHwSmuFields4c0007), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 513, 521, 529, 553, 561, 569, 585, PHP_HW_SMU_NONE, 26, 497, PHP_HW_SMU_NONE, 511 },
+    { 0x4c0008, PHP_SMU_FIELDS(PhpHwSmuFields4c0008), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 509, 517, 525, 549, 557, 565, 581, PHP_HW_SMU_NONE, 26, 493, PHP_HW_SMU_NONE, 507 },
+    { 0x4c0009, PHP_SMU_FIELDS(PhpHwSmuFields4c0009), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 8, 513, 521, 529, 553, 561, 569, 585, PHP_HW_SMU_NONE, 26, 497, PHP_HW_SMU_NONE, 511 },
+    { 0x540000, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254, 520, PHP_HW_SMU_NONE },
+    { 0x540001, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254, 521, PHP_HW_SMU_NONE },
+    { 0x540002, PHP_SMU_FIELDS(PhpHwSmuFields540002), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 267, 541, PHP_HW_SMU_NONE },
+    { 0x540003, PHP_SMU_FIELDS(PhpHwSmuFields540003), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 275, 549, PHP_HW_SMU_NONE },
+    { 0x540004, PHP_SMU_FIELDS(PhpHwSmuFields540004), 78, TRUE, 2, 539, PHP_SMU_NO_CORES, 16, 281, 557, PHP_HW_SMU_NONE },
+    { 0x540005, PHP_SMU_FIELDS(PhpHwSmuFields540005), 78, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 281, 560, PHP_HW_SMU_NONE },
+    { 0x540100, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254, 389, PHP_HW_SMU_NONE },
+    { 0x540101, PHP_SMU_FIELDS(PhpHwSmuFields540000), 59, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 6, 254, 390, PHP_HW_SMU_NONE },
+    { 0x540102, PHP_SMU_FIELDS(PhpHwSmuFields540002), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 267, 410, PHP_HW_SMU_NONE },
+    { 0x540103, PHP_SMU_FIELDS(PhpHwSmuFields540003), 72, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 275, 418, PHP_HW_SMU_NONE },
+    { 0x540104, PHP_SMU_FIELDS(PhpHwSmuFields540104), 78, TRUE, PHP_SMU_NO_L3, 8, PHP_HW_SMU_NONE, 301, 309, 317, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 16, 281, 425, PHP_HW_SMU_NONE },
+    { 0x540105, PHP_SMU_FIELDS(PhpHwSmuFields540005), 78, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 281, 428, PHP_HW_SMU_NONE },
+    { 0x540108, PHP_SMU_FIELDS(PhpHwSmuFields540108), 79, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 283, 430, PHP_HW_SMU_NONE },
+    { 0x540208, PHP_SMU_FIELDS(PhpHwSmuFields540208), 79, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 16, 283, 562, PHP_HW_SMU_NONE },
+    { 0x5c0002, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333, 1923, PHP_HW_SMU_NONE },
+    { 0x5c0003, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336, 1926, PHP_HW_SMU_NONE },
+    { 0x5c0102, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333, 1659, PHP_HW_SMU_NONE },
+    { 0x5c0103, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336, 1662, PHP_HW_SMU_NONE },
+    { 0x5c0202, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333, 1395, PHP_HW_SMU_NONE },
+    { 0x5c0203, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336, 1398, PHP_HW_SMU_NONE },
+    { 0x5c0302, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333, 867, PHP_HW_SMU_NONE },
+    { 0x5c0303, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336, 870, PHP_HW_SMU_NONE },
+    { 0x5c0402, PHP_SMU_FIELDS(PhpHwSmuFields5c0002), 111, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 333, 603, PHP_HW_SMU_NONE },
+    { 0x5c0403, PHP_SMU_FIELDS(PhpHwSmuFields5c0203), 113, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 336, 606, PHP_HW_SMU_NONE },
+    { 0x5d0008, PHP_SMU_FIELDS(PhpHwSmuFields5d0008), PHP_HW_SMU_NONE, FALSE, PHP_SMU_NO_L3, 12, 630, 642, 654, 666, 678, 690, 714, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE, 618, PHP_HW_SMU_NONE, PHP_HW_SMU_NONE },
+    { 0x620105, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, PHP_SMU_NO_L3, 8, 301, 309, 317, 325, 333, 341, 357, PHP_HW_SMU_NONE, 16, 283, 456, PHP_HW_SMU_NONE },
+    { 0x620205, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, 2, 595, 16, 301, 317, 333, 349, 365, 381, 413, PHP_HW_SMU_NONE, 16, 283, 611, PHP_HW_SMU_NONE },
+    { 0x621102, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, PHP_SMU_NO_L3, 8, 301, 309, 317, 325, 333, 341, 357, PHP_HW_SMU_NONE, 16, 283, 456, PHP_HW_SMU_NONE },
+    { 0x621202, PHP_SMU_FIELDS(PhpHwSmuFields620205), 79, TRUE, 2, 595, 16, 301, 317, 333, 349, 365, 381, 413, PHP_HW_SMU_NONE, 16, 283, 611, PHP_HW_SMU_NONE },
+    { 0x730204, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 707, PHP_HW_SMU_NONE },
+    { 0x730404, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 1017, PHP_HW_SMU_NONE },
+    { 0x730604, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 1327, PHP_HW_SMU_NONE },
+    { 0x730804, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 1637, PHP_HW_SMU_NONE },
+    { 0x730a04, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 1947, PHP_HW_SMU_NONE },
+    { 0x730c04, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 2257, PHP_HW_SMU_NONE },
+    { 0x730e04, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 2567, PHP_HW_SMU_NONE },
+    { 0x731004, PHP_SMU_FIELDS(PhpHwSmuFields730204), 139, TRUE, PHP_SMU_NO_L3, PHP_SMU_NO_CORES, 10, 386, 2877, PHP_HW_SMU_NONE },
 };
 
 C_ASSERT(PhHwNamedSensorMaximum <= UCHAR_MAX);
 C_ASSERT(PH_HW_SMU_MAX_CORE_SLOTS <= sizeof(ULONG) * 8);
 C_ASSERT(PH_HW_SMU_MAX_READINGS >= PH_HW_SMU_MAX_CORE_SLOTS * 6 + 64);
-C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 4 <= 64 && RTL_NUMBER_OF(PhpHwSmuFields400005) + 4 <= 64);
+C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 5 <= 64 && RTL_NUMBER_OF(PhpHwSmuFields400005) + 5 <= 64);
 C_ASSERT(PhHwSmuIdTctl < PhHwSmuIdCoreRail && PhHwSmuIdRailSum < PhHwSmuIdSoc);
 C_ASSERT(PhHwSmuIdDie < PhHwSmuIdVddp && PhHwSmuIdVoltageLimitLuvl < PhHwSmuIdFclk);
+C_ASSERT(PhHwSmuIdDramWrite < PhHwSmuIdCoreRailVrm && PhHwSmuIdSmuLoad < PhHwSmuIdL3);
 C_ASSERT(PhHwSmuIdCoreRail1Vrm < PhHwSmuIdFrequencyLimitGlobal && PhHwSmuIdFrequencyLimitCstateBoost < PhHwSmuIdL3);
 
 static PCPHP_HW_SMU_LAYOUT PhpHwSmuFindLayout(
@@ -1941,6 +1988,10 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
 
     if (layout->ProchotResidency != PHP_HW_SMU_NONE)
         PhpHwSmuAddField(Decode, Table, Length, layout->ProchotResidency, PhHwNamedSensorSmuResidency, PhpHwSmuRangePercent, PhHwSmuIdProchot, L"PROCHOT", PH_HW_SMU_NO_INDEX, NULL, 1.0f);
+    if (layout->Mp5Load != PHP_HW_SMU_NONE)
+        PhpHwSmuAddField(Decode, Table, Length, layout->Mp5Load, PhHwNamedSensorSmuResidency, PhpHwSmuRangePercent, PhHwSmuIdMp5Load, L"MP5 firmware load", PH_HW_SMU_NO_INDEX, NULL, 1.0f);
+    if (layout->SmuLoad != PHP_HW_SMU_NONE)
+        PhpHwSmuAddField(Decode, Table, Length, layout->SmuLoad, PhHwNamedSensorSmuResidency, PhpHwSmuRangePercent, PhHwSmuIdSmuLoad, L"SMU firmware load", PH_HW_SMU_NO_INDEX, NULL, 1.0f);
 
     if (PhpHwSmuReadFloat(Table, Length, layout->Mclk, &value) && PhpHwSmuPlausible(PhpHwSmuRangeFabricClock, value))
     {

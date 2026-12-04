@@ -178,6 +178,10 @@ typedef enum _PH_HW_SMU_ID
     PhHwSmuIdFrequencyLimitVid,
     PhHwSmuIdFrequencyLimitCca,
     PhHwSmuIdFrequencyLimitCstateBoost,
+    PhHwSmuIdDpmLoad = 0x80,
+    PhHwSmuIdMp1Load,
+    PhHwSmuIdMp5Load,
+    PhHwSmuIdSmuLoad,
     PhHwSmuIdL3 = 0x100, // + CCX
     PhHwSmuIdCore = 0x200, // + core
     PhHwSmuIdDimm = 0x400 // + DIMM address
