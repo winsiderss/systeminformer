@@ -76,13 +76,18 @@ static CONST HD_NAME HidDevicesNames[] =
 
 static CONST PCWSTR HidDevicesKindNames[] =
 {
-    NULL, L"Temperature", L"Fan", NULL, L"Voltage", L"Current", L"Power"
+    NULL, L"Temperature", L"Fan", L"Flow", L"Voltage", L"Current", L"Power"
 };
 
 static CONST ULONG HidDevicesKindTypes[] =
 {
-    0, PhHwSensorTypeTemperature, PhHwSensorTypeFan, 0, PhHwSensorTypeVoltage, PhHwSensorTypeCurrent,
+    0, PhHwSensorTypeTemperature, PhHwSensorTypeFan, PhHwSensorTypeFlow, PhHwSensorTypeVoltage, PhHwSensorTypeCurrent,
     PhHwSensorTypePower
+};
+
+static CONST FLOAT HidDevicesKindScales[] =
+{
+    0.0f, 0.001f, 1.0f, 0.1f, 0.001f, 0.001f, 0.001f
 };
 
 /**
@@ -249,7 +254,7 @@ static VOID NTAPI HidDevicesSourceCallback(
             if (value->Kind >= RTL_NUMBER_OF(HidDevicesKindNames) || !HidDevicesKindNames[value->Kind])
                 continue;
 
-            scale = (value->Kind == KPH_HW_HID_FAN) ? 1.0f : 0.001f;
+            scale = HidDevicesKindScales[value->Kind];
             _snwprintf_s(sensorName, RTL_NUMBER_OF(sensorName), _TRUNCATE, L"%s %u", HidDevicesKindNames[value->Kind],
                 value->Index + 1);
 
