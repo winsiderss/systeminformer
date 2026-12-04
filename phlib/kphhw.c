@@ -455,9 +455,8 @@ static CONST PH_STRINGREF KphpHwBusNames[KphHwBusMaximum] =
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\CorsairLinkReadWriteGuardMutex"),
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_Intel_OS_Mailbox"),
 };
-static PH_INITONCE KphpHwBusInitOnce[KphHwBusMaximum] = { PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT, PH_INITONCE_INIT };
+// Published once and never closed; read elsewhere only after an acquire of its bus succeeded.
 static HANDLE KphpHwBusHandles[KphHwBusMaximum] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
-static NTSTATUS KphpHwBusStatus[KphHwBusMaximum] = { STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS, STATUS_SUCCESS };
 
 /**
  * Creates or opens a mutant hardware monitors share to serialize a bus.
@@ -528,8 +527,8 @@ static NTSTATUS KphpHwCreateBusMutant(
 /**
  * Acquires the mutant hardware monitors share to serialize a bus.
  *
- * \details The mutant is created or opened the first time the bus is
- * acquired. An abandoned mutant counts as acquired.
+ * \details The mutant is created or opened by the first acquire that succeeds
+ * in doing so; a failure is not kept. An abandoned mutant counts as acquired.
  *
  * \param Bus The bus.
  * \param Milliseconds The longest time to wait.
@@ -542,18 +541,27 @@ static NTSTATUS KphpHwAcquireBus(
     )
 {
     LARGE_INTEGER timeout;
+    HANDLE mutantHandle;
+    HANDLE publishedHandle;
     NTSTATUS status;
 
-    if (PhBeginInitOnce(&KphpHwBusInitOnce[Bus]))
+    mutantHandle = ReadPointerAcquire(&KphpHwBusHandles[Bus]);
+
+    if (!mutantHandle)
     {
-        KphpHwBusStatus[Bus] = KphpHwCreateBusMutant(&KphpHwBusHandles[Bus], &KphpHwBusNames[Bus]);
-        PhEndInitOnce(&KphpHwBusInitOnce[Bus]);
+        if (!NT_SUCCESS(status = KphpHwCreateBusMutant(&mutantHandle, &KphpHwBusNames[Bus])))
+            return status;
+
+        publishedHandle = InterlockedCompareExchangePointer(&KphpHwBusHandles[Bus], mutantHandle, NULL);
+
+        if (publishedHandle)
+        {
+            NtClose(mutantHandle);
+            mutantHandle = publishedHandle;
+        }
     }
 
-    if (!NT_SUCCESS(KphpHwBusStatus[Bus]))
-        return KphpHwBusStatus[Bus];
-
-    status = NtWaitForSingleObject(KphpHwBusHandles[Bus], FALSE, PhTimeoutFromMilliseconds(&timeout, Milliseconds));
+    status = NtWaitForSingleObject(mutantHandle, FALSE, PhTimeoutFromMilliseconds(&timeout, Milliseconds));
 
     if (status == STATUS_WAIT_0 || status == STATUS_ABANDONED_WAIT_0)
         return STATUS_SUCCESS;
