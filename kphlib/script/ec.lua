@@ -864,6 +864,7 @@ local BOARDS = {
       'temp_mb',
       'temp_t_sensor',
       'temp_vrm',
+      'fan_vrm_hs_select',
     },
   },
   {
@@ -1021,6 +1022,7 @@ local BOARDS = {
       'temp_cpu_package',
       'temp_mb',
       'temp_vrm',
+      'fan_vrm_hs_select',
     },
   },
   {
