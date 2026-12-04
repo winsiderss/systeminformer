@@ -1774,6 +1774,36 @@ HRESULT PhDrawThemeBackgroundHook(
         }
     }
 
+    if (hasThemeClass && PhThemeWindowUseDarkBackground() &&
+        (PartId == TVP_TREEITEM || PartId == LVP_LISTITEM) &&
+        (PhpThemeClassEquals(className, VSCLASS_TREEVIEW) || PhpThemeClassEquals(className, VSCLASS_LISTVIEW)))
+    {
+        COLORREF fillColor;
+
+        // The dark item highlights are much brighter than the window palette. TVP_TREEITEM and
+        // LVP_LISTITEM share their state ids.
+        switch (StateId)
+        {
+        case TREIS_HOT:
+            fillColor = PhMakeColorBrighter(PhThemeWindowBackground2Color, 8);
+            break;
+        case TREIS_SELECTED:
+            fillColor = PhThemeWindowHighlightColor;
+            break;
+        case TREIS_SELECTEDNOTFOCUS:
+            fillColor = PhMakeColorBrighter(PhThemeWindowBackground2Color, 16);
+            break;
+        case TREIS_HOTSELECTED:
+            fillColor = PhMakeColorBrighter(PhThemeWindowHighlightColor, 8);
+            break;
+        default:
+            return DefaultDrawThemeBackground(Theme, Hdc, PartId, StateId, Rect, ClipRect);
+        }
+
+        PhpThemeFillItemRect(Hdc, Rect, ClipRect, fillColor);
+        return S_OK;
+    }
+
     if (hasThemeClass && PhEqualStringZ(className, VSCLASS_PROGRESS, TRUE)
         /*|| WindowsVersion < WINDOWS_11 && WindowFromDC(Hdc) == NULL*/)
     {
