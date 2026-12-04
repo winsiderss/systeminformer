@@ -14,8 +14,8 @@
 //
 // Drive temperatures as a hardware sensor source: each NVMe disk's composite temperature and its temperature sensors 1
 // to 8 from the SMART / health information log page, every DT_INTERVAL_MS; each ATA disk's SMART temperature
-// (attribute 194, else 190), every DT_ATA_INTERVAL_MS. A SMART command wakes a sleeping hard disk, so a rotational
-// disk is read only while Windows has it in D0.
+// (attribute 194, else 190) and, beside 194, its airflow temperature (190), every DT_ATA_INTERVAL_MS. A SMART
+// command wakes a sleeping hard disk, so a rotational disk is read only while Windows has it in D0.
 //
 
 #define DT_INTERVAL_MS 5000
@@ -68,17 +68,20 @@ static ULONG64 DiskTemperatureQueryTime(
 }
 
 /**
- * Reads an ATA disk's SMART temperature: attribute 194, else 190, the current degrees in the low raw byte.
+ * Reads an ATA disk's SMART temperature: attribute 194, else 190, the current degrees in the low raw byte. Airflow
+ * receives 190 when 194 gave the temperature, else 0.
  */
 static NTSTATUS DiskTemperatureQuerySmart(
     _In_ HANDLE Handle,
-    _Out_ PFLOAT Celsius
+    _Out_ PFLOAT Celsius,
+    _Out_opt_ PFLOAT Airflow
     )
 {
     NTSTATUS status;
     PPH_LIST attributes;
     ULONG found = 0;
     ULONG value = 0;
+    ULONG airflow = 0;
 
     if (!NT_SUCCESS(status = DiskDriveQueryImminentFailure(Handle, &attributes)))
         return status;
@@ -94,6 +97,9 @@ static NTSTATUS DiskTemperatureQuerySmart(
             value = celsius;
         }
 
+        if (attribute->AttributeId == 190 && celsius > 0 && celsius < 128)
+            airflow = celsius;
+
         PhFree(attribute);
     }
 
@@ -103,6 +109,10 @@ static NTSTATUS DiskTemperatureQuerySmart(
         return STATUS_NOT_FOUND;
 
     *Celsius = (FLOAT)value;
+
+    if (Airflow)
+        *Airflow = found == 194 ? (FLOAT)airflow : 0.0f;
+
     return STATUS_SUCCESS;
 }
 
@@ -272,7 +282,7 @@ static VOID DiskTemperatureEnumerate(
             if (deviceObjects[i].cPropertyCount && deviceObjects[i].pProperties[0].Buffer)
                 CM_Locate_DevNodeW(&devInst, (PWSTR)deviceObjects[i].pProperties[0].Buffer, CM_LOCATE_DEVNODE_NORMAL);
 
-            if ((rotational && !DiskTemperatureIsAwake(devInst)) || !NT_SUCCESS(DiskTemperatureQuerySmart(handle, &celsius)))
+            if ((rotational && !DiskTemperatureIsAwake(devInst)) || !NT_SUCCESS(DiskTemperatureQuerySmart(handle, &celsius, NULL)))
             {
                 NtClose(handle);
                 continue;
@@ -373,8 +383,9 @@ static VOID DiskTemperaturePoll(
     if (Disk->Ata)
     {
         memset(Disk->Valid, 0, sizeof(Disk->Valid));
-        Disk->LastStatus = DiskTemperatureQuerySmart(handle, &Disk->Celsius[0]);
+        Disk->LastStatus = DiskTemperatureQuerySmart(handle, &Disk->Celsius[0], &Disk->Celsius[1]);
         Disk->Valid[0] = NT_SUCCESS(Disk->LastStatus);
+        Disk->Valid[1] = Disk->Valid[0] && Disk->Celsius[1] != 0.0f;
         NtClose(handle);
         return;
     }
@@ -457,7 +468,10 @@ static VOID NTAPI DiskTemperatureSourceCallback(
             report.ComponentId = i;
             report.Type = PhHwSensorTypeTemperature;
             report.ComponentName = disk->Name->Buffer;
-            report.SensorName = disk->Ata ? L"Temperature" : DiskTemperatureSensorNames[s];
+            if (disk->Ata)
+                report.SensorName = s ? L"Airflow temperature" : L"Temperature";
+            else
+                report.SensorName = DiskTemperatureSensorNames[s];
             report.SensorId = s;
             report.Value = disk->Celsius[s];
             report.ComponentClass = &DiskTemperatureClass;
