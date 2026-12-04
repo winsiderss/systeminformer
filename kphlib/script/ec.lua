@@ -103,6 +103,9 @@ local FAMILIES = {
     temp_sensor_extra_2 = { TEMPERATURE, 1, 1, 0x0b, 'Extra #2' },
     temp_sensor_extra_3 = { TEMPERATURE, 1, 1, 0x0c, 'Extra #3' },
     in_1v_standby = { VOLTAGE, 2, 3, 0x08, '1.00V Standby', COUNTS_3128 },
+    temp_ext_1 = { TEMPERATURE, 1, 0, 0x60, 'EXT Sensor 1' },
+    temp_ext_2 = { TEMPERATURE, 1, 0, 0x61, 'EXT Sensor 2' },
+    temp_ext_3 = { TEMPERATURE, 1, 0, 0x62, 'EXT Sensor 3' },
   },
   amd_600 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -165,6 +168,9 @@ local FAMILIES = {
     in_cpu_vccst = { VOLTAGE, 2, 0, 0x92, 'CPU VCCST', TEN_BIT },
     in_cpu_pll = { VOLTAGE, 2, 0, 0x94, 'CPU PLL', TEN_BIT },
     in_vccmp = { VOLTAGE, 2, 0, 0x98, 'VCCMP', TEN_BIT },
+    temp_ext_1 = { TEMPERATURE, 1, 0, 0x60, 'EXT Sensor 1' },
+    temp_ext_2 = { TEMPERATURE, 1, 0, 0x61, 'EXT Sensor 2' },
+    temp_ext_3 = { TEMPERATURE, 1, 0, 0x62, 'EXT Sensor 3' },
   },
   intel_300 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -186,6 +192,9 @@ local FAMILIES = {
     in_cpu_dio = { VOLTAGE, 2, 0, 0x92, 'CPU Digital IO', TEN_BIT_317 },
     in_cpu_cache = { VOLTAGE, 2, 0, 0x9c, 'CPU Cache', TEN_BIT_317 },
     in_cpu_aio = { VOLTAGE, 2, 0, 0x98, 'CPU Analog IO', TEN_BIT_317 },
+    temp_ext_1 = { TEMPERATURE, 1, 0, 0x60, 'EXT Sensor 1' },
+    temp_ext_2 = { TEMPERATURE, 1, 0, 0x61, 'EXT Sensor 2' },
+    temp_ext_3 = { TEMPERATURE, 1, 0, 0x62, 'EXT Sensor 3' },
   },
   intel_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -414,6 +423,9 @@ local BOARDS = {
       'in_cpu_vccst',
       'in_cpu_pll',
       'in_vccmp',
+      'temp_ext_1',
+      'temp_ext_2',
+      'temp_ext_3',
     },
   },
   {
@@ -433,6 +445,9 @@ local BOARDS = {
       'temp_water_in',
       'temp_water_out',
       'in_cpu_standby',
+      'temp_ext_1',
+      'temp_ext_2',
+      'temp_ext_3',
     },
   },
   {
@@ -548,6 +563,9 @@ local BOARDS = {
       'in_cpu_vccst',
       'in_cpu_pll',
       'in_vccmp',
+      'temp_ext_1',
+      'temp_ext_2',
+      'temp_ext_3',
     },
   },
   {
@@ -954,6 +972,9 @@ local BOARDS = {
       'temp_vrm',
       'fan_cpu_opt',
       'in_cpu_standby',
+      'temp_ext_1',
+      'temp_ext_2',
+      'temp_ext_3',
     },
   },
   {
@@ -1089,6 +1110,9 @@ local BOARDS = {
       'temp_sensor_extra_2',
       'temp_sensor_extra_3',
       'in_1v_standby',
+      'temp_ext_1',
+      'temp_ext_2',
+      'temp_ext_3',
     },
   },
 }
