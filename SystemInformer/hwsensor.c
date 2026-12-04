@@ -38,6 +38,7 @@ static CONST PHP_HW_GROUP_INFO PhpHwGroupInfo[PhHwGroupMaximum] =
     { L"Activity", TRUE },
     { L"Noise", FALSE },
     { L"States", FALSE },
+    { L"Durations", FALSE },
 };
 
 // Ordered as displayed within a group.
@@ -104,6 +105,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorRaplPower, // named
     PhpHwSensorZoneTrip, // named
     PhpHwSensorAcpiCurrent, // named
+    PhpHwSensorDuration, // named
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -182,6 +184,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentCpu, PhHwGroupPowers, 0, PhHwUnitPower, NULL, FALSE, TRUE },
     { PhHwComponentWindows, PhHwGroupLimits, 0, PhHwUnitTemperature, NULL, FALSE, FALSE },
     { PhHwComponentSystem, PhHwGroupCurrents, PH_HW_CAP_ACPI_TEMP, PhHwUnitCurrent, NULL, FALSE, TRUE },
+    { PhHwComponentSystem, PhHwGroupDurations, PH_HW_CAP_ACPI_POWER, PhHwUnitDuration, NULL, FALSE, FALSE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -201,6 +204,7 @@ static CONST struct
     { PhHwGroupBandwidth, PhHwUnitBandwidth },
     { PhHwGroupNoise, PhHwUnitSoundLevel },
     { PhHwGroupStates, PhHwUnitState },
+    { PhHwGroupDurations, PhHwUnitDuration },
 };
 
 // The display kind of each PH_HW_NAMED_SENSOR_KIND.
@@ -245,6 +249,7 @@ static CONST PHP_HW_SENSOR_KIND PhpHwNamedSensorKinds[] =
     PhpHwSensorRaplPower,
     PhpHwSensorZoneTrip,
     PhpHwSensorAcpiCurrent,
+    PhpHwSensorDuration,
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwNamedSensorKinds) == PhHwNamedSensorMaximum);
 
@@ -805,6 +810,10 @@ PPH_STRING PhHwFormatSensorValue(
 
             return PhCreateString(text);
         }
+    case PhHwUnitDuration:
+        PhInitFormatF(&format[0], Value, 1);
+        PhInitFormatS(&format[1], L" h");
+        break;
     default:
         return NULL;
     }
