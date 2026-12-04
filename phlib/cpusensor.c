@@ -1120,6 +1120,16 @@ BOOLEAN NTAPI PhAmdTccdAddressRange(
         offset = 0x308;
         count = 8;
     }
+    else if (PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x70, 0x7F))
+    {
+        offset = 0x78;
+        count = 2;
+    }
+    else if (PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x80, 0x8F))
+    {
+        offset = 0x84;
+        count = 8;
+    }
     else
     {
         return FALSE;
