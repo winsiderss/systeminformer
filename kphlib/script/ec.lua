@@ -141,6 +141,8 @@ local FAMILIES = {
     sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
     sum_cpu_current = { CURRENT_SUM, 4, 0, 0xed, 'Accumulated CPU Current' },
     temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
+    in_vcore_latch_min = { VOLTAGE, 2, 1, 0x67, 'VCore Latch Min', STEP_6250 },
+    in_vcore_latch_max = { VOLTAGE, 2, 1, 0x65, 'VCore Latch Max', STEP_6250 },
   },
   amd_800 = {
     temp_cpu = { TEMPERATURE, 1, 0, 0x30, 'CPU' },
@@ -266,6 +268,8 @@ local FAMILIES = {
     temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
     temp_dimm2_1 = { TEMPERATURE, 1, 1, 0x03, 'DIMM.2 Sensor 1' },
     temp_dimm2_2 = { TEMPERATURE, 1, 1, 0x05, 'DIMM.2 Sensor 2' },
+    in_vcore_latch_min = { VOLTAGE, 2, 1, 0x67, 'VCore Latch Min', STEP_6250 },
+    in_vcore_latch_max = { VOLTAGE, 2, 1, 0x65, 'VCore Latch Max', STEP_6250 },
   },
 }
 
@@ -347,6 +351,7 @@ local BOARDS = {
     },
     family = 'amd_600',
     rails = 'three',
+    enable = { { 1, 0x64, 0x01, undo = true, first = 0x65, last = 0x68 } },
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -357,6 +362,8 @@ local BOARDS = {
       'temp_water_out',
       'temp_water_block_in',
       'fan_cpu_opt',
+      'in_vcore_latch_min',
+      'in_vcore_latch_max',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
@@ -537,7 +544,11 @@ local BOARDS = {
     },
     family = 'intel_700',
     rails = 'three',
-    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 } },
+    enable = {
+      { 0, 0x40, 0x7c },
+      { 0, 0x68, 0x07 },
+      { 1, 0x64, 0x01, undo = true, first = 0x65, last = 0x68 },
+    },
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -550,6 +561,8 @@ local BOARDS = {
       'temp_dimm2_1',
       'temp_dimm2_2',
       'fan_cpu_opt',
+      'in_vcore_latch_min',
+      'in_vcore_latch_max',
       'time_cpu',
       'sum_cpu_voltage',
       'sum_cpu_current',
