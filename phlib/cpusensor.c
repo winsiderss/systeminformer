@@ -511,6 +511,29 @@ ULONG NTAPI PhIntelLimitReasonsMsr(
 }
 
 /**
+ * Determines whether the limit reasons of a processor are read from the log
+ * half of its limit reasons MSR, bits 31:16.
+ *
+ * \param Identity The processor identity.
+ * \return TRUE on Intel processors other than the Skylake, Ice Lake, Sapphire
+ * Rapids and Emerald Rapids servers, whose status half is read; FALSE
+ * otherwise.
+ */
+BOOLEAN NTAPI PhIntelLimitReasonsLogged(
+    _In_ PCPH_CPU_IDENTITY Identity
+    )
+{
+    static const UCHAR modelsStatus[] = { 0x55, 0x6A, 0x6C, 0x8F, 0xCF };
+
+    if (!PhCpuIdentityIsIntel(Identity))
+        return FALSE;
+    if (PhpCpuIdentityIsModel(Identity, 0x06, modelsStatus, RTL_NUMBER_OF(modelsStatus)))
+        return FALSE;
+
+    return TRUE;
+}
+
+/**
  * Retrieves the MSR whose BCLK strap scales the RAPL power readings.
  *
  * \param Identity The processor identity.

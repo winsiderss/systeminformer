@@ -306,6 +306,13 @@ PhIntelLimitReasonsMsr(
     );
 
 PHLIBAPI
+BOOLEAN
+NTAPI
+PhIntelLimitReasonsLogged(
+    _In_ PCPH_CPU_IDENTITY Identity
+    );
+
+PHLIBAPI
 ULONG
 NTAPI
 PhIntelBclkStrapMsr(
