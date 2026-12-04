@@ -30,6 +30,7 @@ local KIND_FLOW = 3 -- dL/h
 local KIND_VOLTAGE = 4 -- mV
 local KIND_CURRENT = 5 -- mA
 local KIND_POWER = 6 -- mW
+local KIND_PRESSURE = 7 -- mbar
 
 local function be16(report, offset)
   return (string.unpack('>I2', report, offset + 1))
@@ -65,6 +66,20 @@ local function decilitres(values, report, offsets)
   end
 end
 
+-- Other big-endian words as { kind, offset }, indexed per kind, 7FFFh not
+-- connected.
+local function words(values, report, others)
+  local index = {}
+  for _, other in ipairs(others) do
+    local kind, offset = other[1], other[2]
+    local raw = be16(report, offset)
+    if raw ~= 0x7fff then
+      values[#values + 1] = { kind, index[kind] or 0, raw }
+    end
+    index[kind] = (index[kind] or 0) + 1
+  end
+end
+
 local function speeds(values, kind, report, offsets, at)
   for i, offset in ipairs(offsets) do
     values[#values + 1] = { kind, i - 1, be16(report, offset + at) }
@@ -89,7 +104,19 @@ local ROWS = {
 }
 
 -- An Aquacomputer row: fan blocks (speed at block + at); other decodes the rest.
-local function aquacomputer(product, minimum, first, count, fans, at, flows, volts, watts, other)
+local function aquacomputer(
+  product,
+  minimum,
+  first,
+  count,
+  fans,
+  at,
+  flows,
+  volts,
+  watts,
+  other,
+  others
+)
   ROWS[0x0c700000 | product] = {
     report = 0x01,
     minimum = minimum,
@@ -97,6 +124,9 @@ local function aquacomputer(product, minimum, first, count, fans, at, flows, vol
       centidegrees(values, report, first, count)
       speeds(values, KIND_FAN, report, fans, at)
       decilitres(values, report, flows)
+      if others then
+        words(values, report, others)
+      end
       centi(values, KIND_VOLTAGE, report, volts)
       centi(values, KIND_POWER, report, watts)
       if other then
@@ -164,7 +194,8 @@ aquacomputer(
   { 0x37, 0x39, 0x3b },
   { 0x43, 0x3d },
   {},
-  products
+  products,
+  { { KIND_PRESSURE, 0x57 } }
 )
 
 local function hex4(text, at)
