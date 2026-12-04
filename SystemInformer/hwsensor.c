@@ -110,6 +110,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorEnergy, // named
     PhpHwSensorPchTemperature,
     PhpHwSensorPerformanceLevel, // named
+    PhpHwSensorDimmPmicFlag, // named
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -192,6 +193,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentSystem, PhHwGroupEnergy, PH_HW_CAP_ACPI_POWER, PhHwUnitEnergy, NULL, FALSE, FALSE },
     { PhHwComponentChipset, PhHwGroupTemperatures, PH_HW_CAP_CHIPSET_TEMP, PhHwUnitTemperature, L"PCH ", TRUE, TRUE },
     { PhHwComponentCpu, PhHwGroupLimits, PH_HW_CAP_PLATFORM_LIMITS, PhHwUnitGear, NULL, FALSE, FALSE },
+    { PhHwComponentMemory, PhHwGroupStates, PH_HW_CAP_DIMM_PMIC, PhHwUnitState, NULL, FALSE, FALSE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -260,6 +262,7 @@ static CONST PHP_HW_SENSOR_KIND PhpHwNamedSensorKinds[] =
     PhpHwSensorDuration,
     PhpHwSensorEnergy,
     PhpHwSensorPerformanceLevel,
+    PhpHwSensorDimmPmicFlag,
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwNamedSensorKinds) == PhHwNamedSensorMaximum);
 
