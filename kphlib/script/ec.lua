@@ -54,7 +54,6 @@ local COUNTS_3128 = 0x40
 local RECIPROCAL = 0x40
 local TEN_BIT = 0x80
 local TEN_BIT_317 = 0x81
-local EIGHTHS = 0x03
 
 local BOARD_MANUFACTURER = 'ASUSTeK COMPUTER INC.'
 local MSI_MANUFACTURER = 'Micro-Star International'
@@ -148,12 +147,7 @@ local FAMILIES = {
     temp_mb = { TEMPERATURE, 1, 0, 0x32, 'Motherboard' },
     temp_t_sensor = { TEMPERATURE, 1, 0, 0x36, 'T Sensor' },
     temp_vrm = { TEMPERATURE, 1, 0, 0x33, 'VRM' },
-    temp_vrm_soc = { TEMPERATURE, 1, 4, 0x18, 'VRM SOC' },
     temp_dimm = { TEMPERATURE, 1, 1, 0x07, 'DIMM' },
-    in_vrm_core = { VOLTAGE, 2, 1, 0x5a, 'VRM Vcore', EIGHTHS },
-    in_vrm_soc = { VOLTAGE, 2, 4, 0x1a, 'VRM SOC', LITTLE },
-    power_vrm_core = { POWER, 2, 1, 0x5c, 'VRM Vcore', EIGHTHS },
-    power_vrm_soc = { POWER, 2, 4, 0x1e, 'VRM SOC', LITTLE },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     time_cpu = { DURATION, 4, 0, 0xe5, 'CPU Uptime' },
     sum_cpu_voltage = { VOLTAGE_SUM, 4, 0, 0xe9, 'Accumulated CPU Voltage' },
@@ -403,14 +397,10 @@ local BOARDS = {
       'ROG CROSSHAIR X870E APEX',
     },
     family = 'amd_800',
+    rails = 'three',
     sensors = {
       'temp_vrm',
-      'temp_vrm_soc',
       'temp_dimm',
-      'in_vrm_core',
-      'in_vrm_soc',
-      'power_vrm_core',
-      'power_vrm_soc',
       'fan_cpu_opt',
       'temp_dimm2_1',
       'temp_dimm2_2',
