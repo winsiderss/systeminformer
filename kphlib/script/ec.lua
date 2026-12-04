@@ -246,6 +246,7 @@ local FAMILIES = {
     fan_ext3 = { FAN, 2, 0, FAN_WORD, 'Extension Fan 3', 0, FAN_PLACE, 0x0c },
     temp_water_in_second = { TEMPERATURE, 1, 1, 0x0d, 'Water In', 0, SECOND_PLACE },
     temp_water_out_second = { TEMPERATURE, 1, 1, 0x0b, 'Water Out', 0, SECOND_PLACE },
+    flow_water_second = { FLOW, 2, 0, 0xb4, 'Water Flow', 0, SECOND_PLACE },
   },
   intel_400 = {
     temp_chipset = { TEMPERATURE, 1, 0, 0x3a, 'Chipset' },
@@ -506,7 +507,7 @@ local BOARDS = {
     },
     family = 'intel_300',
     enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 }, { 0, 0xd4, 0x80 }, { 0, 0x89, 0x07 } },
-    second = { 'temp_water_in_second', 'temp_water_out_second' },
+    second = { 'temp_water_in_second', 'temp_water_out_second', 'flow_water_second' },
     sensors = {
       'temp_chipset',
       'temp_cpu',
