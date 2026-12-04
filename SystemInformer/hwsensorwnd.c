@@ -501,9 +501,9 @@ static VOID PhpHwSensorUpdateText(
     else if (Sensor->Sensor.ValueChanged || !Sensor->Sensor.ValueText)
         PhMoveReference(&Sensor->Sensor.ValueText, PhHwFormatSensorValue(Sensor->Sensor.Unit, Sensor->Sensor.Value));
 
-    // Gears (a mode), states (yes or no) and durations (a total) have no range.
+    // Gears (a mode), states (yes or no) and totals have no range.
     if (Sensor->Sensor.RangeValid && Sensor->Sensor.Unit != PhHwUnitGear && Sensor->Sensor.Unit != PhHwUnitState &&
-        Sensor->Sensor.Unit != PhHwUnitDuration)
+        Sensor->Sensor.Unit != PhHwUnitDuration && Sensor->Sensor.Unit != PhHwUnitEnergy)
     {
         if (Sensor->Sensor.RangeChanged || !Sensor->Sensor.MinimumText)
         {
