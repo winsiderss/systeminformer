@@ -733,6 +733,7 @@ static CONST MB_FINTEK_VARIANT F81865f = { 0x07f, 1, 2, 2, FALSE, 0x061, F81865f
 static CONST MB_FINTEK_VARIANT F81866a = { 0x0ff, 0, 3, 3, FALSE, 0x061, F81866aInputLabels, 0x080 };
 
 #define FINTEK_REG_START 0x01
+#define FINTEK_REG_INTRUSION 0x03 // bit 0
 #define FINTEK_REG_IN(n) (0x20 + (n))
 #define FINTEK_REG_TEMP(n) (0x70 + 2 * (n))
 #define FINTEK_REG_TEMP_CONFIG 0x69
@@ -757,6 +758,11 @@ static CONST PCWSTR F71889fDigitalLabels[] = { NULL, NULL, L"T3", L"T2", L"T1", 
 static CONST PCWSTR F71889aDigitalLabels[] = { L"CPU PECI", NULL, L"T3", L"T2", L"T1", L"T1/D1+", NULL };
 static CONST PCWSTR F81768dDigitalLabels[] = { NULL, NULL, L"CPU DTS", L"PCH", NULL, NULL, L"CPU PECI" };
 static CONST PCWSTR F81866aDigitalLabels[] = { NULL, NULL, L"CPU DTS/TSI", L"PCH", L"MCH", L"Max", L"CPU (PECI)" };
+
+static CONST USHORT FintekIntrusionChips[] =
+{
+    0x0601, 0x0541, 0x0723, 0x0909, 0x1005, 0x0901, 0x1001, 0x0814, 0x1007, 0x1106, 0x0704, 0x1010
+};
 
 static CONST struct
 {
@@ -5370,6 +5376,19 @@ static const PCWSTR* SuperIoFintekDigitalLabels(
     return NULL;
 }
 
+static BOOLEAN SuperIoFintekIntrusion(
+    _In_ USHORT ChipId
+    )
+{
+    for (ULONG i = 0; i < RTL_NUMBER_OF(FintekIntrusionChips); i++)
+    {
+        if (FintekIntrusionChips[i] == ChipId)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
 static VOID SuperIoAddFintekRegisters(
     _In_ PCMB_FINTEK_VARIANT Variant,
     _In_ USHORT ChipId,
@@ -5379,6 +5398,9 @@ static VOID SuperIoAddFintekRegisters(
     const PCWSTR* digitalLabels = SuperIoFintekDigitalLabels(ChipId);
 
     SuperIoAddRegister(List, FINTEK_REG_START);
+
+    if (SuperIoFintekIntrusion(ChipId))
+        SuperIoAddRegister(List, FINTEK_REG_INTRUSION);
 
     for (USHORT i = 0; i < RTL_NUMBER_OF(FintekInputLabels); i++)
     {
@@ -6920,6 +6942,18 @@ static VOID SuperIoDecodeFintek(
         {
             SuperIoAddControl(Context, i, min(SuperIoFintekRpm(target) * 100.0f / SuperIoFintekRpm(fullSpeed), 100.0f));
         }
+    }
+
+    if (SuperIoFintekIntrusion(Context->State->Chip->Id) && SuperIoRead8(registers, FINTEK_REG_INTRUSION, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT state = 0.0f;
+
+        if (value8 & 0x01)
+            state = 1.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
+            SuperIoSetName(sensor, L"Chassis intrusion");
     }
 }
 
