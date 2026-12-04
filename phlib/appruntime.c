@@ -218,6 +218,7 @@ HRESULT PhDuplicateWindowsRuntimeString(
     buffer = PhGetWindowsRuntimeStringBuffer(String, &length);
 
     if (!length)
+        return S_OK;
 
     return PhpCreateWindowsRuntimeString(buffer, length, Duplicate);
 }
