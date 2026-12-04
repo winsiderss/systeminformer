@@ -502,6 +502,9 @@ local BOARDS = {
       'temp_ext_2',
       'temp_ext_3',
       'fan_water_pump',
+      'fan_ext1',
+      'fan_ext2',
+      'fan_ext3',
     },
   },
   {
@@ -525,6 +528,9 @@ local BOARDS = {
       'temp_ext_1',
       'temp_ext_2',
       'temp_ext_3',
+      'fan_ext1',
+      'fan_ext2',
+      'fan_ext3',
     },
   },
   {
@@ -666,6 +672,9 @@ local BOARDS = {
       'temp_ext_3',
       'temp_vrm',
       'fan_water_pump',
+      'fan_ext1',
+      'fan_ext2',
+      'fan_ext3',
     },
   },
   {
@@ -1114,6 +1123,9 @@ local BOARDS = {
       'temp_ext_1',
       'temp_ext_2',
       'temp_ext_3',
+      'fan_ext1',
+      'fan_ext2',
+      'fan_ext3',
     },
   },
   {
