@@ -366,6 +366,170 @@ VOID WeSetWindowToDpiForTesting(
         NtUserForceWindowToDpiForTest_I(WindowHandle, WindowDPI);
 }
 
+static CONST ULONG WepSupportedDpiValues[] =
+{
+    96,  // 100%
+    120, // 125%
+    144, // 150%
+    168, // 175%
+    192, // 200%
+    216, // 225%
+    240, // 250%
+    288, // 300%
+    336, // 350%
+    384, // 400%
+    432, // 450%
+    480, // 500%
+};
+
+typedef struct _WEP_WINDOW_DPI_CONTEXT
+{
+    HWND TargetWindowHandle;
+    LONG OriginalDpi;
+    LONG CurrentDpi;
+} WEP_WINDOW_DPI_CONTEXT, *PWEP_WINDOW_DPI_CONTEXT;
+
+VOID WepUpdateWindowDpiText(
+    _In_ HWND WindowHandle,
+    _In_ LONG Dpi
+    )
+{
+    PhSetDialogItemText(WindowHandle, IDC_DPITEXT, PhaFormatString(
+        L"DPI: %ld (%lu%%)",
+        Dpi,
+        (ULONG)MulDiv(Dpi, 100, USER_DEFAULT_SCREEN_DPI)
+        )->Buffer);
+}
+
+INT_PTR CALLBACK WepWindowDpiDlgProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT WindowMessage,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    PWEP_WINDOW_DPI_CONTEXT context;
+
+    if (WindowMessage == WM_INITDIALOG)
+    {
+        context = (PWEP_WINDOW_DPI_CONTEXT)lParam;
+        PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
+    }
+    else
+    {
+        context = PhGetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT);
+    }
+
+    if (!context)
+        return FALSE;
+
+    switch (WindowMessage)
+    {
+    case WM_INITDIALOG:
+        {
+            HWND sliderHandle = GetDlgItem(WindowHandle, IDC_DPISLIDER);
+            ULONG position = 0;
+
+            PhSetApplicationWindowIcon(WindowHandle);
+            PhCenterWindow(WindowHandle, GetParent(WindowHandle));
+
+            // Select the closest supported value to the current window DPI.
+            for (ULONG i = 0; i < RTL_NUMBER_OF(WepSupportedDpiValues); i++)
+            {
+                if ((LONG)WepSupportedDpiValues[i] <= context->OriginalDpi)
+                    position = i;
+            }
+
+            SendMessage(sliderHandle, TBM_SETRANGE, FALSE, MAKELPARAM(0, RTL_NUMBER_OF(WepSupportedDpiValues) - 1));
+            SendMessage(sliderHandle, TBM_SETPAGESIZE, 0, 1);
+            SendMessage(sliderHandle, TBM_SETPOS, TRUE, position);
+
+            WepUpdateWindowDpiText(WindowHandle, context->OriginalDpi);
+
+            PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+
+            PhSetDialogFocus(WindowHandle, sliderHandle);
+        }
+        break;
+    case WM_DESTROY:
+        {
+            PhRemoveWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT);
+        }
+        break;
+    case WM_HSCROLL:
+        {
+            if ((HWND)lParam == GetDlgItem(WindowHandle, IDC_DPISLIDER))
+            {
+                ULONG position = (ULONG)SendMessage((HWND)lParam, TBM_GETPOS, 0, 0);
+
+                if (position < RTL_NUMBER_OF(WepSupportedDpiValues))
+                {
+                    LONG dpi = (LONG)WepSupportedDpiValues[position];
+
+                    if (dpi != context->CurrentDpi)
+                    {
+                        context->CurrentDpi = dpi;
+                        WeSetWindowToDpiForTesting(context->TargetWindowHandle, dpi);
+                        WepUpdateWindowDpiText(WindowHandle, dpi);
+                    }
+                }
+            }
+        }
+        break;
+    case WM_COMMAND:
+        {
+            switch (GET_WM_COMMAND_ID(wParam, lParam))
+            {
+            case IDCANCEL:
+                {
+                    // Restore the original DPI.
+                    if (context->CurrentDpi != context->OriginalDpi)
+                        WeSetWindowToDpiForTesting(context->TargetWindowHandle, context->OriginalDpi);
+
+                    EndDialog(WindowHandle, IDCANCEL);
+                }
+                break;
+            case IDOK:
+                EndDialog(WindowHandle, IDOK);
+                break;
+            }
+        }
+        break;
+    case WM_CTLCOLORBTN:
+    case WM_CTLCOLORDLG:
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORLISTBOX:
+        return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+    }
+
+    return FALSE;
+}
+
+/**
+ * Shows a dialog with a slider of supported DPI values. Moving the slider
+ * immediately applies the DPI to the target window; Cancel restores it.
+ */
+VOID WeShowWindowDpiDialog(
+    _In_ HWND ParentWindowHandle,
+    _In_ HWND TargetWindowHandle
+    )
+{
+    WEP_WINDOW_DPI_CONTEXT context;
+
+    memset(&context, 0, sizeof(WEP_WINDOW_DPI_CONTEXT));
+    context.TargetWindowHandle = TargetWindowHandle;
+    context.OriginalDpi = PhGetWindowDpi(TargetWindowHandle);
+    context.CurrentDpi = context.OriginalDpi;
+
+    PhDialogBox(
+        PluginInstance->DllBase,
+        MAKEINTRESOURCE(IDD_WNDDPI),
+        ParentWindowHandle,
+        WepWindowDpiDlgProc,
+        &context
+        );
+}
+
 NTSTATUS WeDestroyRemoteWindow(
     _In_ HWND TargetWindow,
     _In_ HANDLE ProcessId

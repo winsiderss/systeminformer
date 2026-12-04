@@ -13,6 +13,7 @@
 #define IDD_WNDPROPSTORAGE              106
 #define IDD_WNDPREVIEW                  107
 #define IDD_WNDPROPEDIT                 112
+#define IDD_WNDDPI                      114
 #define IDC_LIST                        1001
 #define IDC_REFRESH                     1002
 #define IDC_FINDWINDOW                  1003
@@ -26,6 +27,8 @@
 #define IDC_WINDOWINFO                  1036
 #define IDC_NAME                        1044
 #define IDC_VALUE                       1230
+#define IDC_DPISLIDER                   1038
+#define IDC_DPITEXT                     1039
 #define ID_WINDOW_GOTOPROCESS           40000
 #define ID_WINDOW_GOTOTHREAD            40001
 #define ID_WINDOW_COPY                  40002

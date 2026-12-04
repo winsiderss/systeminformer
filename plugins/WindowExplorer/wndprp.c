@@ -1157,6 +1157,7 @@ NTSTATUS WepResolveSymbolFunction(
     )
 {
     PSYMBOL_RESOLVE_CONTEXT context = Parameter;
+    PWINDOW_PROPERTIES_CONTEXT parent;
 
     if (PhBeginInitOnce(&context->Context->SymbolProviderInitOnce))
     {
@@ -1182,13 +1183,26 @@ NTSTATUS WepResolveSymbolFunction(
         return STATUS_SUCCESS;
     }
 
-    PhAcquireQueuedLockExclusive(&context->Context->ResolveListLock);
-    InsertHeadListNoFence(&context->Context->ResolveListHead, &context->ListEntry);
-    PhReleaseQueuedLockExclusive(&context->Context->ResolveListLock);
+    // N.B. The UI thread frees the resolve item when it handles WEM_RESOLVE_DONE, so nothing
+    // may be read from it after the post. Keep the parent in a local.
+    parent = context->Context;
 
-    PostMessage(context->NotifyWindow, WEM_RESOLVE_DONE, 0, (LPARAM)context);
+    PhAcquireQueuedLockExclusive(&parent->ResolveListLock);
+    InsertHeadListNoFence(&parent->ResolveListHead, &context->ListEntry);
+    PhReleaseQueuedLockExclusive(&parent->ResolveListLock);
 
-    PhDereferenceObject(context->Context);
+    if (!PostMessage(context->NotifyWindow, WEM_RESOLVE_DONE, 0, (LPARAM)context))
+    {
+        // The window is gone and the message will never be handled; the item is still ours.
+        PhAcquireQueuedLockExclusive(&parent->ResolveListLock);
+        RemoveEntryListNoFence(&context->ListEntry);
+        PhReleaseQueuedLockExclusive(&parent->ResolveListLock);
+
+        PhClearReference(&context->Symbol);
+        PhFree(context);
+    }
+
+    PhDereferenceObject(parent);
     return STATUS_SUCCESS;
 }
 

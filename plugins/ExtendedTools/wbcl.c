@@ -2433,6 +2433,9 @@ INT_PTR CALLBACK EtWbclDlgProc(
             PhAddListViewColumn(context->ListViewHandle, 8, 8, 8, LVCFMT_LEFT, 110, L"PCR state");
     PhSetExtendedListView(context->ListViewHandle);
 
+            context->WindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle));
+            SetWindowFont(context->ListViewHandle, context->WindowFont, FALSE);
+
             ExtendedListView_SetCompareFunction(context->ListViewHandle, 0, EtWbclIndexCompareFunction);
             ExtendedListView_SetCompareFunction(context->ListViewHandle, 1, EtWbclPcrCompareFunction);
             ExtendedListView_SetCompareFunction(context->ListViewHandle, 5, EtWbclSizeCompareFunction);
@@ -2467,6 +2470,8 @@ INT_PTR CALLBACK EtWbclDlgProc(
                 PhDereferenceObject(context->Entries);
 
             PhDeleteLayoutManager(&context->LayoutManager);
+            if (context->WindowFont)
+                DeleteFont(context->WindowFont);
             PhRemoveWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT);
             PhFree(context);
         }
@@ -2478,6 +2483,11 @@ INT_PTR CALLBACK EtWbclDlgProc(
         break;
     case WM_DPICHANGED:
         {
+            HFONT windowFont;
+
+            if (windowFont = PhCreateTreeWindowFont(LOWORD(wParam)))
+                PhSwapReferenceFont(&context->WindowFont, context->ListViewHandle, windowFont, TRUE);
+
             PhLayoutManagerUpdate(&context->LayoutManager, LOWORD(wParam));
             PhLayoutManagerLayout(&context->LayoutManager);
         }
