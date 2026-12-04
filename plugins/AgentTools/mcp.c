@@ -354,6 +354,25 @@ VOID AtpSendResult(
     PhDereferenceObject(resultJson);
 }
 
+VOID AtpSendCacheableResult(
+    _In_ PAT_CONNECTION Connection,
+    _In_ PPH_BYTES IdJson,
+    _In_ PVOID Result,
+    _In_ BOOLEAN Modern
+    )
+{
+    if (Modern)
+    {
+        if (!PhGetJsonObject(Result, "ttlMs"))
+            PhAddJsonObjectInt64(Result, "ttlMs", 0);
+
+        if (!PhGetJsonObject(Result, "cacheScope"))
+            PhAddJsonObject(Result, "cacheScope", "private");
+    }
+
+    AtpSendResult(Connection, IdJson, Result, Modern);
+}
+
 VOID AtpSendRequest(
     _In_ PAT_CONNECTION Connection,
     _In_ ULONG Id,
@@ -574,7 +593,7 @@ VOID AtpHandleDiscover(
     PhAddJsonObjectInt64(meta, AT_META_SCHEMA_VERSION, AT_SCHEMA_VERSION);
     PhAddJsonObjectValue(result, "_meta", meta);
 
-    AtpSendResult(Connection, IdJson, result, TRUE);
+    AtpSendCacheableResult(Connection, IdJson, result, TRUE);
 }
 
 VOID AtpHandleToolsList(
@@ -591,7 +610,7 @@ VOID AtpHandleToolsList(
     AtEnumTools(tools);
     PhAddJsonObjectValue(result, "tools", tools);
 
-    AtpSendResult(Connection, IdJson, result, Modern);
+    AtpSendCacheableResult(Connection, IdJson, result, Modern);
 }
 
 VOID AtpHandlePromptsList(
@@ -608,7 +627,7 @@ VOID AtpHandlePromptsList(
     AtEnumPrompts(prompts);
     PhAddJsonObjectValue(result, "prompts", prompts);
 
-    AtpSendResult(Connection, IdJson, result, Modern);
+    AtpSendCacheableResult(Connection, IdJson, result, Modern);
 }
 
 PPH_BYTES AtpFormatPrompt(
@@ -725,7 +744,7 @@ VOID AtpHandleResourcesList(
     AtEnumResources(resources);
     PhAddJsonObjectValue(result, "resources", resources);
 
-    AtpSendResult(Connection, IdJson, result, Modern);
+    AtpSendCacheableResult(Connection, IdJson, result, Modern);
 }
 
 PVOID AtpCreateTextContent(
@@ -1049,7 +1068,7 @@ VOID AtpHandleResourcesRead(
                 root = PhCreateJsonObject();
                 PhAddJsonObjectValue(root, "contents", contents);
 
-                AtpSendResult(Connection, IdJson, root, Meta->Modern);
+                AtpSendCacheableResult(Connection, IdJson, root, Meta->Modern);
                 PhDereferenceObject(text);
             }
             else
@@ -1276,7 +1295,7 @@ AT_INCOMING_RESULT AtpProcessIncoming(
             PVOID templates = PhCreateJsonObject();
 
             PhAddJsonObjectValue(templates, "resourceTemplates", PhCreateJsonArray());
-            AtpSendResult(Connection, idJson, templates, meta.Modern);
+            AtpSendCacheableResult(Connection, idJson, templates, meta.Modern);
         }
         else if (AtpEqualStringUtf8(method, "server/discover"))
         {
