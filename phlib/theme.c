@@ -356,7 +356,7 @@ COLORREF PhThemeWindowScrollbarColor = RGB(23, 23, 23);
 COLORREF PhThemeWindowFilteredBorderColor = RGB(255, 0, 0);
 COLORREF PhThemeWindowProtectedBorderColor = RGB(255, 128, 0);
 COLORREF PhThemeWindowFocusBorderColor = RGB(0, 120, 215);
-COLORREF PhThemeWindowGroupBoxFrameColor = RGB(95, 95, 95);
+COLORREF PhThemeWindowGroupBoxFrameColor = RGB(45, 45, 45);
 COLORREF PhThemeWindowWindowFrameColor = RGB(95, 95, 95);
 COLORREF PhThemeWindowEditHotBorderColor = RGB(52, 52, 52);
 COLORREF PhThemeWindowEditNormalBorderColor = RGB(45, 45, 45);
@@ -420,7 +420,7 @@ static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeDarkPalette =
     RGB(255, 0, 0),     // FilteredBorderColor
     RGB(255, 128, 0),   // ProtectedBorderColor
     RGB(0, 120, 215),   // FocusBorderColor
-    RGB(95, 95, 95),    // GroupBoxFrameColor
+    RGB(45, 45, 45),    // GroupBoxFrameColor
     RGB(95, 95, 95),    // WindowFrameColor
     RGB(52, 52, 52),    // EditHotBorderColor
     RGB(45, 45, 45),    // EditNormalBorderColor
@@ -1037,14 +1037,49 @@ static LRESULT PhpThemeWindowHandleCustomDraw(
     return CDRF_DODEFAULT;
 }
 
-static VOID CALLBACK PhpThemePaintGroupBoxCallback(
+/**
+ * Excludes the visible sibling windows that overlap a window from its paint DC, as
+ * WS_CLIPSIBLINGS would, but only within an interior rectangle. Siblings that enclose the
+ * window, such as an outer group box, are not excluded.
+ *
+ * \param WindowHandle A handle to the window being painted.
+ * \param Hdc The window's client-area device context.
+ * \param InteriorRect The client-area rectangle sibling clipping is limited to. A group box
+ * passes the area inside its frame so a control that overlaps the frame does not cut it.
+ */
+static VOID PhpThemeExcludeSiblingWindows(
     _In_ HWND WindowHandle,
-    _In_ HDC PaintDc,
-    _In_ PRECT ClientRect,
-    _In_opt_ PVOID Context
+    _In_ HDC Hdc,
+    _In_ PRECT InteriorRect
     )
 {
-    ThemeWindowRenderClippedGroupBoxControl(WindowHandle, PaintDc, ClientRect);
+    RECT windowRect;
+    HWND siblingHandle;
+
+    if (!PhGetWindowRect(WindowHandle, &windowRect))
+        return;
+
+    for (siblingHandle = GetWindow(WindowHandle, GW_HWNDFIRST); siblingHandle; siblingHandle = GetWindow(siblingHandle, GW_HWNDNEXT))
+    {
+        RECT siblingRect;
+        RECT intersectRect;
+
+        if (siblingHandle == WindowHandle || !IsWindowVisible(siblingHandle))
+            continue;
+        if (!PhGetWindowRect(siblingHandle, &siblingRect))
+            continue;
+        if (!IntersectRect(&intersectRect, &windowRect, &siblingRect))
+            continue;
+        if (EqualRect(&intersectRect, &windowRect))
+            continue;
+
+        MapWindowRect(HWND_DESKTOP, WindowHandle, &siblingRect);
+
+        if (!IntersectRect(&siblingRect, &siblingRect, InteriorRect))
+            continue;
+
+        ExcludeClipRect(Hdc, siblingRect.left, siblingRect.top, siblingRect.right, siblingRect.bottom);
+    }
 }
 
 static VOID CALLBACK PhpThemePaintProgressBarCallback(
@@ -4484,7 +4519,7 @@ VOID ThemeWindowRenderClippedGroupBoxControl(
 
         frameRect.top += textSize.cy / 2;
 
-        framePen = CreatePen(PS_SOLID, 1, PhThemeWindowBackground2Color);
+        framePen = CreatePen(PS_SOLID, 1, PhThemeWindowGroupBoxFrameColor);
         oldPen = framePen ? SelectPen(BufferDc, framePen) : NULL;
         oldBrush = SelectBrush(BufferDc, PhStockNullBrush);
 
@@ -4558,11 +4593,53 @@ LRESULT CALLBACK PhpThemeWindowGroupBoxSubclassProc(
             return 0;
         break;
     case WM_PAINT:
-        PhpThemePaintBufferedWindow(
-            WindowHandle,
-            FlagOn(PhGetWindowStyle(WindowHandle), WS_CLIPSIBLINGS) ? PhpThemePaintGroupBoxCallback : NULL,
-            NULL
-            );
+        {
+            PAINTSTRUCT paintStruct;
+            RECT clientRect;
+            HDC hdc;
+            HDC bufferDc;
+            PH_BUFFERED_PAINT paintBuffer;
+
+            if (!(hdc = BeginPaint(WindowHandle, &paintStruct)))
+                return 0;
+
+            if (PhGetClientRect(WindowHandle, &clientRect))
+            {
+                RECT interiorRect;
+                TEXTMETRIC textMetric;
+                HFONT oldFont;
+
+                // The frame's top edge runs through the middle of the caption.
+                oldFont = SelectFont(hdc, GetWindowFont(WindowHandle));
+
+                if (!GetTextMetrics(hdc, &textMetric))
+                    textMetric.tmHeight = 0;
+
+                SelectFont(hdc, oldFont);
+
+                interiorRect = clientRect;
+                interiorRect.left += 1;
+                interiorRect.top += textMetric.tmHeight / 2 + 1;
+                interiorRect.right -= 1;
+                interiorRect.bottom -= 1;
+
+                // Dialog group boxes usually lack WS_CLIPSIBLINGS and sit above the controls
+                // they contain, so clip those out by hand before painting the whole box.
+                PhpThemeExcludeSiblingWindows(WindowHandle, hdc, &interiorRect);
+
+                if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, NULL, &paintBuffer, &bufferDc))
+                {
+                    ThemeWindowRenderClippedGroupBoxControl(WindowHandle, bufferDc, &clientRect);
+                    PhEndBufferedPaint(&paintBuffer, TRUE);
+                }
+                else
+                {
+                    ThemeWindowRenderClippedGroupBoxControl(WindowHandle, hdc, &clientRect);
+                }
+            }
+
+            EndPaint(WindowHandle, &paintStruct);
+        }
         return 0;
     }
 
@@ -5404,7 +5481,7 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
                 }
                 else
                 {
-                    PhpThemeFrameRect(hdc, &windowRect, PhThemeWindowBackground2Color);
+                    PhpThemeFrameRect(hdc, &windowRect, PhThemeWindowEditNormalBorderColor);
                 }
 
                 ReleaseDC(WindowHandle, hdc);
@@ -5449,11 +5526,11 @@ VOID ThemeWindowRenderComboBox(
 
     if (PhPtInRect(clientRect, &Context->CursorPos))
     {
-        SetDCBrushColor(bufferDc, PhThemeWindowHighlight2Color);
+        SetDCBrushColor(bufferDc, PhThemeWindowBorderColor);
     }
     else
     {
-        SetDCBrushColor(bufferDc, PhThemeWindowWindowFrameColor);
+        SetDCBrushColor(bufferDc, PhThemeWindowEditNormalBorderColor);
     }
 
     SetTextColor(bufferDc, PhThemeWindowTextColor);
