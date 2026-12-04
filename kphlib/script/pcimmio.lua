@@ -1489,7 +1489,6 @@ local ROWS = {
     d0 = false,
     reads = function()
       return {
-        { 0x591c, 0x4, 4 },
         { 0x12904, 0x4, 4 },
         { 0xd800, 0x4, 4 },
         { 0xd80c, 0x8, 4 },
