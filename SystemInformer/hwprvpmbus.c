@@ -280,7 +280,7 @@ BOOLEAN PhpHwPmbusGeneric(
 #define PHP_HW_VRM_MAX 8 // controllers
 #define PHP_HW_VRM_PAGES 2
 #define PHP_HW_VRM_READINGS 9
-#define PHP_HW_VRM_NAMED_READINGS 3 // what a named family is asked
+#define PHP_HW_VRM_NAMED_READINGS 3 // a named family's readings shown as they decode; the rest are checked
 #define PHP_HW_VRM_ABSENT_PASSES 3 // misses before a reading is not asked
 #define PHP_HW_VRM_DENIED_PASSES 3 // refused passes in a row that end it
 #define PHP_HW_VRM_MODE_INTERVAL 30 // passes between reads of a page's VOUT_MODE once it is known
@@ -296,9 +296,9 @@ typedef struct _PHP_HW_VRM
     UCHAR Rails; // generic: 0 not decided, 1 or 2
     UCHAR Denied; // generic: passes in a row the script refused
     ULONG Named[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS];
-    UCHAR Misses[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // generic
-    BOOLEAN Absent[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // generic, 20h at 0
-    BOOLEAN Seen[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // generic
+    UCHAR Misses[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // checked readings
+    BOOLEAN Absent[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // checked readings; generic, 20h at 0
+    BOOLEAN Seen[PHP_HW_VRM_PAGES][PHP_HW_VRM_READINGS]; // checked readings
     BOOLEAN ModeKnown[PHP_HW_VRM_PAGES];
     UCHAR Mode[PHP_HW_VRM_PAGES]; // VOUT_MODE
     UCHAR Strikes; // reads in a row in which it was asked and nothing of it answered
@@ -362,9 +362,8 @@ static BOOLEAN PhpHwVrmProbeIdentified = FALSE; // the probe's host was identifi
 static ULONG PhpHwVrmRefusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
- * Lists a controller's sensors: a named family's output voltage, temperature
- * and output power on each page; a generic one's nine readings on each of its
- * rails, the rail not numbered when it has one.
+ * Lists a controller's sensors: its nine readings on each page, or on each of
+ * a generic one's rails, the rail not numbered when it has one.
  */
 static VOID PhpHwVrmList(
     _In_ ULONG Index
@@ -372,13 +371,10 @@ static VOID PhpHwVrmList(
 {
     PPHP_HW_VRM vrm = &PhpHwVrms[Index];
     ULONG pages = PHP_HW_VRM_PAGES;
-    ULONG readings = PHP_HW_VRM_NAMED_READINGS;
+    ULONG readings = PHP_HW_VRM_READINGS;
 
     if (vrm->Family == PhpHwPmbusFamilyGeneric)
-    {
         pages = vrm->Rails;
-        readings = PHP_HW_VRM_READINGS;
-    }
 
     for (ULONG page = 0; page < pages; page++)
     {
@@ -903,15 +899,10 @@ NTSTATUS NTAPI PhpHwVrmPass(
 
         asked[i] = !vrm->Ended;
         pages[i] = PHP_HW_VRM_PAGES;
-        readings[i] = PHP_HW_VRM_NAMED_READINGS;
+        readings[i] = PHP_HW_VRM_READINGS;
 
-        if (vrm->Family == PhpHwPmbusFamilyGeneric)
-        {
-            readings[i] = PHP_HW_VRM_READINGS;
-
-            if (vrm->Rails)
-                pages[i] = vrm->Rails;
-        }
+        if (vrm->Family == PhpHwPmbusFamilyGeneric && vrm->Rails)
+            pages[i] = vrm->Rails;
 
         for (ULONG page = 0; asked[i] && page < pages[i]; page++)
         {
@@ -998,7 +989,7 @@ NTSTATUS NTAPI PhpHwVrmPass(
                 valid = read && NT_SUCCESS(status) && (q != 0 || vrm->ModeKnown[page]) &&
                     PhpHwPmbusDecode(vrm->Family, PhpHwVrmReadings[q].Quantity, vrm->Mode[page], raw, &value);
 
-                if (generic)
+                if (generic || q >= PHP_HW_VRM_NAMED_READINGS)
                 {
                     valid = valid && PhpHwVrmGenericValue(PhpHwVrmReadings[q].Quantity, raw, value, vrm->Seen[page][q]);
 
