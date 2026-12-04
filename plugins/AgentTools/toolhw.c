@@ -43,6 +43,7 @@ static CONST PCSTR AtpHwGroups[] =
     "durations",
     "energy",
     "flows",
+    "pressures",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwGroups) == PhHwGroupMaximum);
 
@@ -66,6 +67,7 @@ static CONST PCSTR AtpHwUnits[] =
     "hours",
     "watt_hours",
     "litres_per_hour",
+    "bar",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwUnits) == PhHwUnitMaximum);
 
@@ -392,7 +394,7 @@ VOID AtpGetHardwareSensors(
         "group",
         AtpHwGroups,
         RTL_NUMBER_OF(AtpHwGroups),
-        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity, noise, states, durations, energy or flows",
+        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity, noise, states, durations, energy, flows or pressures",
         &groupFilter,
         Result
         ))
@@ -756,7 +758,7 @@ VOID AtpGetHardwareSensorHistory(
         "group",
         AtpHwGroups,
         RTL_NUMBER_OF(AtpHwGroups),
-        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity, noise, states, durations, energy or flows",
+        L"temperatures, powers, limits, clocks, bandwidth, active_clocks, multipliers, voltages, currents, residency, fans, controls, throttling, activity, noise, states, durations, energy, flows or pressures",
         &groupFilter,
         Result
         ))
