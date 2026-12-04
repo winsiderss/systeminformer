@@ -817,6 +817,7 @@ KphHwUsbDiskRead(
 #define KPH_HW_HID_VOLTAGE 4
 #define KPH_HW_HID_CURRENT 5
 #define KPH_HW_HID_POWER 6
+#define KPH_HW_HID_PRESSURE 7
 
 typedef struct _KPH_HW_HID_VALUE
 {
