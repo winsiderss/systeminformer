@@ -2573,10 +2573,13 @@ NTSTATUS NTAPI PhSymCryptAesCcmDecrypt(
 }
 
 #define PH_SYMCRYPT_GCM_STATE_MAGIC 'gSyP'
+#define PH_SYMCRYPT_GCM_MIN_TAG_SIZE 12
+#define PH_SYMCRYPT_GCM_MAX_TAG_SIZE 16
 
 typedef struct _PH_SYMCRYPT_GCM_STATE
 {
     ULONG Magic;
+    BOOLEAN Finalized;
     SYMCRYPT_GCM_EXPANDED_KEY ExpandedKey;
     SYMCRYPT_GCM_STATE State;
 } PH_SYMCRYPT_GCM_STATE, *PPH_SYMCRYPT_GCM_STATE;
@@ -2640,6 +2643,23 @@ static PPH_SYMCRYPT_GCM_STATE PhpSymCryptGetGcmState(
     return state;
 }
 
+static PPH_SYMCRYPT_GCM_STATE PhpSymCryptValidateGcmFinal(
+    _In_ PH_SYMCRYPT_AUTH_STATE_HANDLE StateHandle,
+    _In_opt_ PCVOID Tag,
+    _In_ SIZE_T TagLength
+    )
+{
+    PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
+
+    if (!state || state->Finalized || !Tag)
+        return NULL;
+
+    if (TagLength < PH_SYMCRYPT_GCM_MIN_TAG_SIZE || TagLength > PH_SYMCRYPT_GCM_MAX_TAG_SIZE)
+        return NULL;
+
+    return state;
+}
+
 /**
  * Processes associated data for GCM.
  *
@@ -2656,7 +2676,7 @@ NTSTATUS NTAPI PhSymCryptGcmAuthPart(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmAuthPart(&state->State, (PCBYTE)AuthData, AuthDataLength);
@@ -2681,7 +2701,7 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptPart(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmEncryptPart(&state->State, (PCBYTE)Plaintext, (PBYTE)Ciphertext, DataLength);
@@ -2706,7 +2726,7 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptPart(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmDecryptPart(&state->State, (PCBYTE)Ciphertext, (PBYTE)Plaintext, DataLength);
@@ -2718,7 +2738,7 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptPart(
  *
  * \param[in,out] Context GCM context.
  * \param[out] Tag Authentication tag.
- * \param[in] TagLength Tag size.
+ * \param[in] TagLength Tag length (12-16 bytes).
  * \return STATUS_SUCCESS on success.
  */
 NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
@@ -2727,12 +2747,13 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
     _In_ SIZE_T TagLength
     )
 {
-    PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
+    PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptValidateGcmFinal(StateHandle, Tag, TagLength);
 
     if (!state)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmEncryptFinal(&state->State, (PBYTE)Tag, TagLength);
+    state->Finalized = TRUE;
     return STATUS_SUCCESS;
 }
 
@@ -2741,7 +2762,7 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
  *
  * \param[in,out] Context GCM context.
  * \param[in] Tag Authentication tag.
- * \param[in] TagLength Tag size.
+ * \param[in] TagLength Tag length (12-16 bytes).
  * \return STATUS_SUCCESS on success.
  */
 NTSTATUS NTAPI PhSymCryptGcmDecryptFinal(
@@ -2750,12 +2771,15 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptFinal(
     _In_ SIZE_T TagLength
     )
 {
-    PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
+    PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptValidateGcmFinal(StateHandle, Tag, TagLength);
+    SYMCRYPT_ERROR error;
 
     if (!state)
         return STATUS_INVALID_PARAMETER;
 
-    return PhSymCryptErrorToStatus(SymCryptGcmDecryptFinal(&state->State, (PCBYTE)Tag, TagLength));
+    error = SymCryptGcmDecryptFinal(&state->State, (PCBYTE)Tag, TagLength);
+    state->Finalized = TRUE;
+    return PhSymCryptErrorToStatus(error);
 }
 
 /**

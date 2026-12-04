@@ -173,6 +173,7 @@
         <ClCompile Include="main.c" />
         <ClCompile Include="t_avltree.c" />
         <ClCompile Include="t_basesup.c" />
+        <ClCompile Include="t_crypt.c" />
         <ClCompile Include="t_format.c" />
         <ClCompile Include="t_util.c" />
     </ItemGroup>

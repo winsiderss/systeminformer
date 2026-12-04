@@ -22,6 +22,7 @@ int __cdecl wmain(int argc, wchar_t *argv[])
     Test_avltree();
     Test_format();
     Test_util();
+    Test_crypt();
 
     return 0;
 }
