@@ -2825,14 +2825,6 @@ VOID PhpResizeHashtable(
 
     for (i = 0; i < Hashtable->NextEntry; i++)
     {
-        if (i + 4 < Hashtable->NextEntry)
-        {
-            PPH_HASHTABLE_ENTRY lookahead = PTR_ADD_OFFSET(entry, 4 * entryStride);
-
-            if (lookahead->HashCode != ULONG_MAX)
-                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, &Hashtable->Buckets[PhpIndexFromHash(Hashtable, lookahead->HashCode)]);
-        }
-
         if (entry->HashCode != ULONG_MAX)
         {
             ULONG index = PhpIndexFromHash(Hashtable, entry->HashCode);
