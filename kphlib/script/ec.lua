@@ -70,6 +70,8 @@ local FAMILIES = {
     temp_t_sensor = { TEMPERATURE, 1, 0, 0x3d, 'T Sensor' },
     temp_vrm = { TEMPERATURE, 1, 0, 0x3e, 'VRM' },
     in_cpu_core = { VOLTAGE, 2, 0, 0xa2, 'CPU Core' },
+    in_cpu_soc = { VOLTAGE, 2, 0, 0xa4, 'CPU SOC' },
+    in_1v05_standby = { VOLTAGE, 2, 0, 0x90, '1.05V Standby', COUNTS_3128 },
     fan_cpu_opt = { FAN, 2, 0, 0xbc, 'CPU Optional Fan' },
     fan_vrm_hs = { FAN, 2, 0, 0xb2, 'VRM Heatsink Fan' },
     fan_water_flow = { FAN, 2, 0, 0xb4, 'Water Flow' },
@@ -760,6 +762,8 @@ local BOARDS = {
       'temp_vrm',
       'in_cpu_core',
       'curr_cpu',
+      'in_cpu_soc',
+      'in_1v05_standby',
     },
   },
   {
