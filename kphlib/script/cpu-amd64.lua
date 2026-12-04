@@ -2687,6 +2687,7 @@ local function query(processors, gates)
       end
     else
       items[#items + 1] = string.pack('<I2I2I4I4', p.group, p.number, 0x7, 0)
+      items[#items + 1] = string.pack('<I2I2I4I4', p.group, p.number, 0x6, 0)
     end
   end
 
@@ -2738,9 +2739,14 @@ local function query(processors, gates)
       p.bytes = string.sub(results, start, start + 27) .. string.sub(results, start + 40, at - 1)
     else
       local structured = take()
+      local thermal = take()
       p.hybrid = 0
       if p.basic >= 0x7 then
         p.hybrid = (structured[4] >> 15) & 1
+      end
+      p.thermal = 0
+      if p.basic >= 0x6 then
+        p.thermal = thermal[1]
       end
     end
   end
@@ -2818,13 +2824,14 @@ function identify(input)
 
   return nt.STATUS_SUCCESS,
     string.pack(
-      '<c12I4I4I4I4I4',
+      '<c12I4I4I4I4I4I4',
       processor.vendor,
       processor.family,
       processor.model,
       processor.stepping,
       processor.signature,
-      processor.hybrid
+      processor.hybrid,
+      processor.thermal
     )
 end
 
