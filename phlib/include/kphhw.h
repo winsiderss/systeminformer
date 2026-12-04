@@ -226,6 +226,7 @@ typedef enum _KPH_HW_EC_KIND
 
 #define KPH_HW_EC_LITTLE_ENDIAN 0x10
 #define KPH_HW_EC_UNSIGNED 0x20 // a temperature; none at 125 and above
+#define KPH_HW_EC_COUNTS_3128 0x40 // a voltage in counts of 3.128 mV; none at 8000h
 #define KPH_HW_EC_SHIFT_MASK 0x0F
 
 #define KPH_HW_EC_PLACE_PLAIN 0
