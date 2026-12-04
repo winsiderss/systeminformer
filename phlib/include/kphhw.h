@@ -24,6 +24,7 @@ typedef struct _KPH_HW_CPU_IDENTITY
     ULONG Stepping;
     ULONG Signature;
     ULONG Hybrid;
+    ULONG ThermalPower; // CPUID 6 EAX; 0 without leaf 6
 } KPH_HW_CPU_IDENTITY, *PKPH_HW_CPU_IDENTITY;
 
 typedef struct _KPH_HW_CPU_ITEM
@@ -451,7 +452,7 @@ typedef struct _KPH_HW_SPBM_SAMPLE
 #define KPH_HW_ACPI_ROW_17761776 8
 #define KPH_HW_ACPI_ROW_QCOM0C58 9
 
-C_ASSERT(sizeof(KPH_HW_CPU_IDENTITY) == 32);
+C_ASSERT(sizeof(KPH_HW_CPU_IDENTITY) == 36);
 C_ASSERT(sizeof(KPH_HW_CPU_ITEM) == 8);
 C_ASSERT(sizeof(KPH_HW_VALUE64) == 16);
 C_ASSERT(sizeof(KPH_HW_SUPERIO_CHIP) == 12);
