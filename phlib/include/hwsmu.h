@@ -58,7 +58,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorDuration, // PH_HW_CAP_ACPI_POWER, hours, System component
     PhHwNamedSensorEnergy, // PH_HW_CAP_ACPI_POWER, watt-hours, System component
     PhHwNamedSensorPerformanceLevel, // PH_HW_CAP_PLATFORM_LIMITS, a level number, CPU component
-    PhHwNamedSensorDimmPmicFlag, // PH_HW_CAP_DIMM_PMIC, 0 no or 1 yes, Memory component; Id is slot * 3 + flag (0 high temperature)
+    PhHwNamedSensorDimmPmicFlag, // PH_HW_CAP_DIMM_PMIC, 0 no or 1 yes, Memory component; Id is slot * 3 + flag (0 high temperature, 1 under voltage, 2 over voltage)
     PhHwNamedSensorMaximum
 } PH_HW_NAMED_SENSOR_KIND;
 

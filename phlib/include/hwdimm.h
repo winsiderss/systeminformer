@@ -19,7 +19,9 @@ EXTERN_C_START
 #define PH_HW_PMIC_SENSOR_POWER (PH_HW_PMIC_SENSOR_CURRENT + PH_HW_PMIC_RAILS) // + rail; + PH_HW_PMIC_RAILS is the module total
 #define PH_HW_PMIC_SENSOR_TEMPERATURE (PH_HW_PMIC_SENSOR_POWER + PH_HW_PMIC_RAILS + 1)
 #define PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE (PH_HW_PMIC_SENSOR_TEMPERATURE + 1) // 09h [7]
-#define PH_HW_PMIC_SENSORS (PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE + 1)
+#define PH_HW_PMIC_SENSOR_UNDER_VOLTAGE (PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE + 1) // 06h [7:4], at the last power-down
+#define PH_HW_PMIC_SENSOR_OVER_VOLTAGE (PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE + 2) // 06h [3:0], at the last power-down
+#define PH_HW_PMIC_SENSORS (PH_HW_PMIC_SENSOR_OVER_VOLTAGE + 1)
 #define PH_HW_PMIC_REPORT_REGISTERS 36
 
 // PMIC5100 registers read for the report, in this order; 10h-19h are write-1-to-clear, 37h-39h the vendor password.
@@ -72,6 +74,7 @@ PhHwDecodePmicTelemetry(
     _In_ UCHAR TelemetryMode,
     _In_ UCHAR Temperature,
     _In_ UCHAR Status,
+    _In_ UCHAR PowerDown,
     _Out_writes_(PH_HW_PMIC_SENSORS) PBOOLEAN Valid,
     _Out_writes_(PH_HW_PMIC_SENSORS) PFLOAT Values
     );

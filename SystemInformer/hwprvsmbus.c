@@ -1047,6 +1047,7 @@ static VOID PhpHwListPmicSensor(
     )
 {
     static CONST PCWSTR rails[PH_HW_PMIC_RAILS] = { L"VDD", L"VDDQ", L"VPP" };
+    static CONST PCWSTR flags[] = { L"high temperature", L"under voltage", L"over voltage" };
     ULONG i = (ULONG)(Dimm - PhpHwDimms);
     PH_HW_NAMED_SENSOR_KIND kind;
     ULONG id;
@@ -1079,8 +1080,8 @@ static VOID PhpHwListPmicSensor(
     else
     {
         kind = PhHwNamedSensorDimmPmicFlag;
-        id = i * 3;
-        name = PhFormatString(L"%s PMIC high temperature", Dimm->Slot);
+        id = i * RTL_NUMBER_OF(flags) + Sensor - PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE;
+        name = PhFormatString(L"%s PMIC %s", Dimm->Slot, flags[Sensor - PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE]);
     }
 
     Dimm->PmicIndex[Sensor] = PhpHwAddNamedSensor(kind, 0, id, name->Buffer);
@@ -1507,6 +1508,7 @@ static NTSTATUS PhpHwSmbusRead(
         NTSTATUS pmicStatus = STATUS_SUCCESS;
         BOOLEAN valid[PH_HW_PMIC_SENSORS];
         FLOAT values[PH_HW_PMIC_SENSORS];
+        UCHAR powerDown;
 
         C_ASSERT(RTL_NUMBER_OF(severity) == PhpHwSmbusRefused + 1);
 
@@ -1575,6 +1577,9 @@ static NTSTATUS PhpHwSmbusRead(
             continue;
         }
 
+        // The power-down log holds for the session: the probe's read serves.
+        powerDown = PhpHwPmicRegister(PhpHwPmicReportRegisters[pmicSlots[i]], 0x06);
+
         PhHwDecodePmicTelemetry(
             (UCHAR)value[0].Value,
             (UCHAR)value[1].Value,
@@ -1583,6 +1588,7 @@ static NTSTATUS PhpHwSmbusRead(
             (UCHAR)value[4].Value,
             (UCHAR)value[5].Value,
             (UCHAR)value[6].Value,
+            powerDown,
             valid,
             values
             );
