@@ -161,6 +161,9 @@ EXTERN_C BOOLEAN EtEnableAvxSupport;
 #define SETTING_NAME_WBCL_WINDOW_POSITION (PLUGIN_NAME L".WbclWindowPosition")
 #define SETTING_NAME_WBCL_WINDOW_SIZE (PLUGIN_NAME L".WbclWindowSize")
 #define SETTING_NAME_WBCL_LISTVIEW_COLUMNS (PLUGIN_NAME L".WbclListViewColumns")
+#define SETTING_NAME_PROCTRACE_WINDOW_POSITION (PLUGIN_NAME L".ProcessTraceWindowPosition")
+#define SETTING_NAME_PROCTRACE_WINDOW_SIZE (PLUGIN_NAME L".ProcessTraceWindowSize")
+#define SETTING_NAME_PROCTRACE_COLUMNS (PLUGIN_NAME L".ProcessTraceListColumns")
 #define SETTING_NAME_FIRMWARE_CERT_WINDOW_POSITION (PLUGIN_NAME L".FirmwareCertWindowPosition")
 #define SETTING_NAME_FIRMWARE_CERT_WINDOW_SIZE (PLUGIN_NAME L".FirmwareCertWindowSize")
 #define SETTING_NAME_FIRMWARE_CERT_LISTVIEW_COLUMNS (PLUGIN_NAME L".FirmwareCertListViewColumns")
@@ -2010,6 +2013,18 @@ VOID EtShowTpmDialog(
 // wbcl
 
 VOID EtShowWbclDialog(
+    _In_ HWND ParentWindowHandle
+    );
+
+// process trace
+
+VOID EtShowProcessTraceDialog(
+    _In_ HWND ParentWindowHandle
+    );
+
+// startup apps
+
+VOID EtShowStartupAppsDialog(
     _In_ HWND ParentWindowHandle
     );
 
