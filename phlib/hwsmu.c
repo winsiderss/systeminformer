@@ -34,7 +34,8 @@ typedef enum _PHP_HW_SMU_RANGE
     PhpHwSmuRangeMaximum
 } PHP_HW_SMU_RANGE;
 
-// Plausible values, inclusive; anything else is dropped.
+// Plausible mailbox values, inclusive; anything else is dropped. Table values
+// use only whether a range takes zero (PhpHwSmuTableValue).
 static CONST struct { FLOAT Minimum; FLOAT Maximum; } PhpHwSmuRanges[PhpHwSmuRangeMaximum] =
 {
     { 1.0f, 150.0f }, // degrees Celsius; a zero is an unpopulated CCD or core
@@ -1839,10 +1840,18 @@ static BOOLEAN PhpHwSmuPlausible(
     return Value >= PhpHwSmuRanges[Range].Minimum && Value <= PhpHwSmuRanges[Range].Maximum;
 }
 
-static VOID PhpHwSmuAddReading(
+// A table value is a reading when above zero, or zero where its range takes zero.
+static BOOLEAN PhpHwSmuTableValue(
+    _In_ PHP_HW_SMU_RANGE Range,
+    _In_ FLOAT Value
+    )
+{
+    return Value > 0.0f || (Value == 0.0f && PhpHwSmuRanges[Range].Minimum == 0.0f);
+}
+
+static VOID PhpHwSmuAppendReading(
     _Inout_ PPH_HW_SMU_DECODE Decode,
     _In_ PH_HW_NAMED_SENSOR_KIND Kind,
-    _In_ PHP_HW_SMU_RANGE Range,
     _In_ ULONG Id,
     _In_ PCWSTR Name,
     _In_ ULONG Index,
@@ -1852,7 +1861,7 @@ static VOID PhpHwSmuAddReading(
 {
     PPH_HW_SMU_READING reading;
 
-    if (!(Value >= -FLT_MAX && Value <= FLT_MAX) || !PhpHwSmuPlausible(Range, Value))
+    if (!(Value >= -FLT_MAX && Value <= FLT_MAX))
         return;
     if (Decode->Count >= PH_HW_SMU_MAX_READINGS)
         return;
@@ -1864,6 +1873,36 @@ static VOID PhpHwSmuAddReading(
     reading->Index = Index;
     reading->Suffix = Suffix;
     reading->Value = Value;
+}
+
+static VOID PhpHwSmuAddReading(
+    _Inout_ PPH_HW_SMU_DECODE Decode,
+    _In_ PH_HW_NAMED_SENSOR_KIND Kind,
+    _In_ PHP_HW_SMU_RANGE Range,
+    _In_ ULONG Id,
+    _In_ PCWSTR Name,
+    _In_ ULONG Index,
+    _In_opt_ PCWSTR Suffix,
+    _In_ FLOAT Value
+    )
+{
+    if (PhpHwSmuPlausible(Range, Value))
+        PhpHwSmuAppendReading(Decode, Kind, Id, Name, Index, Suffix, Value);
+}
+
+static VOID PhpHwSmuAddTableReading(
+    _Inout_ PPH_HW_SMU_DECODE Decode,
+    _In_ PH_HW_NAMED_SENSOR_KIND Kind,
+    _In_ PHP_HW_SMU_RANGE Range,
+    _In_ ULONG Id,
+    _In_ PCWSTR Name,
+    _In_ ULONG Index,
+    _In_opt_ PCWSTR Suffix,
+    _In_ FLOAT Value
+    )
+{
+    if (PhpHwSmuTableValue(Range, Value))
+        PhpHwSmuAppendReading(Decode, Kind, Id, Name, Index, Suffix, Value);
 }
 
 static VOID PhpHwSmuAddField(
@@ -1883,7 +1922,7 @@ static VOID PhpHwSmuAddField(
     FLOAT value;
 
     if (PhpHwSmuReadFloat(Table, Length, Index, &value))
-        PhpHwSmuAddReading(Decode, Kind, Range, Id, Name, NameIndex, Suffix, value * Scale);
+        PhpHwSmuAddTableReading(Decode, Kind, Range, Id, Name, NameIndex, Suffix, value * Scale);
 }
 
 // A fused-off core slot reads zero in every activity field.
@@ -1974,7 +2013,7 @@ static VOID PhpHwSmuAddRailSum(
     else
         name = L"Core and SoC rails";
 
-    PhpHwSmuAddReading(Decode, PhHwNamedSensorSmuPower, PhpHwSmuRangePower, PhHwSmuIdRailSum, name, PH_HW_SMU_NO_INDEX, NULL, sum);
+    PhpHwSmuAddTableReading(Decode, PhHwNamedSensorSmuPower, PhpHwSmuRangePower, PhHwSmuIdRailSum, name, PH_HW_SMU_NO_INDEX, NULL, sum);
 }
 
 // Slots are physical; a locked slot is named by its rank (OS core order) and published even when zero.
@@ -2121,12 +2160,12 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
 
         for (ULONG i = 0; i < RTL_NUMBER_OF(die); i++)
         {
-            if (!PhpHwSmuReadFloat(Table, Length, 7 + i * 2, &die[i]) || !PhpHwSmuPlausible(PhpHwSmuRangeTemperature, die[i]))
+            if (!PhpHwSmuReadFloat(Table, Length, 7 + i * 2, &die[i]) || !PhpHwSmuTableValue(PhpHwSmuRangeTemperature, die[i]))
                 die[i] = 0.0f;
         }
 
         value = max(die[0], die[1]);
-        PhpHwSmuAddReading(Decode, PhHwNamedSensorSmuTemperature, PhpHwSmuRangeTemperature, PhHwSmuIdDie, L"Die (average)", PH_HW_SMU_NO_INDEX, NULL, value);
+        PhpHwSmuAddTableReading(Decode, PhHwNamedSensorSmuTemperature, PhpHwSmuRangeTemperature, PhHwSmuIdDie, L"Die (average)", PH_HW_SMU_NO_INDEX, NULL, value);
     }
 
     if (layout->Fit != PHP_HW_SMU_NONE)
@@ -2140,7 +2179,7 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
             fit != 0.0f)
         {
             value = fit * 100.0f / limit;
-            PhpHwSmuAddReading(Decode, PhHwNamedSensorSmuResidency, PhpHwSmuRangePercent, PhHwSmuIdFitLimit, L"FIT limit", PH_HW_SMU_NO_INDEX, NULL, value);
+            PhpHwSmuAddTableReading(Decode, PhHwNamedSensorSmuResidency, PhpHwSmuRangePercent, PhHwSmuIdFitLimit, L"FIT limit", PH_HW_SMU_NO_INDEX, NULL, value);
         }
     }
 
@@ -2151,7 +2190,7 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
     if (layout->SmuLoad != PHP_HW_SMU_NONE)
         PhpHwSmuAddField(Decode, Table, Length, layout->SmuLoad, PhHwNamedSensorSmuResidency, PhpHwSmuRangePercent, PhHwSmuIdSmuLoad, L"SMU firmware load", PH_HW_SMU_NO_INDEX, NULL, 1.0f);
 
-    if (PhpHwSmuReadFloat(Table, Length, layout->Mclk, &value) && PhpHwSmuPlausible(PhpHwSmuRangeFabricClock, value))
+    if (PhpHwSmuReadFloat(Table, Length, layout->Mclk, &value) && PhpHwSmuTableValue(PhpHwSmuRangeFabricClock, value))
     {
         if (layout->MclkIsDdr)
         {
@@ -2160,7 +2199,7 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
         }
         else
         {
-            PhpHwSmuAddReading(Decode, PhHwNamedSensorSmuMemoryClock, PhpHwSmuRangeFabricClock, PhHwSmuIdMclk, L"MCLK", PH_HW_SMU_NO_INDEX, NULL, value);
+            PhpHwSmuAddTableReading(Decode, PhHwNamedSensorSmuMemoryClock, PhpHwSmuRangeFabricClock, PhHwSmuIdMclk, L"MCLK", PH_HW_SMU_NO_INDEX, NULL, value);
         }
     }
 
