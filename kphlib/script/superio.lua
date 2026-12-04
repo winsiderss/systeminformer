@@ -275,9 +275,6 @@ local ITE_ROWS = {
       0x8665,
       0x8686,
       0x8688,
-      0x8689,
-      0x8696,
-      0x8698,
       0x8606,
       0x8607,
       0x8736,
@@ -288,6 +285,23 @@ local ITE_ROWS = {
     exit = EXIT_CONFIG_02,
     bank_mask = 0,
     monitor = ite_monitor,
+  },
+  {
+    chips = {
+      0x8689,
+      0x8696,
+      0x8698,
+    },
+    ldn = 0x04,
+    exit = EXIT_CONFIG_02,
+    bank_mask = 0,
+    -- BAh, and 7Ah of bank 2 (the bank in the high byte).
+    monitor = function()
+      local monitor = ite_monitor()
+      monitor.reads[#monitor.reads + 1] = { 0xba, 0x1 }
+      monitor.reads[#monitor.reads + 1] = { 0x027a, 0x1 }
+      return monitor
+    end,
   },
   {
     chips = { 0x8790 },
@@ -2878,7 +2892,7 @@ function read(input)
       end
       s.bank_moved = false
       local value = rm(s, 0x06)
-      if not value or (value & 0xe0) ~= 0 then
+      if not value or ((value & 0xe0) ~= 0 and (value & 0xe0) ~= s.bank_selected) then
         ksi.trace('bank 0x%02x not restored: 0x06 is %s', s.bank_found, tostring(value))
         kept[s.port] = nil
         return
@@ -2927,7 +2941,51 @@ function read(input)
       if s.family.paged then
         item, value = rp(s, reg)
       elseif not stopped then
-        value = rm(s, reg)
+        if reg > 0xff and s.family.family == FAMILY_ITE and ITE_BANKED[s.chip] then
+          -- Bank 0 again after the read; the close handler puts back a bank left.
+          value = nil
+          local found = rm(s, 0x06)
+          if found and (found & 0xe0) ~= 0 then
+            ksi.trace('bank 0x%02x selected before register 0x%04x', found, reg)
+            kept[s.port] = nil
+            return nt.STATUS_RETRY
+          end
+          if found then
+            s.bank_moved = true
+            s.bank_selected = (reg >> 8) << 5
+            ksi.hw.port_write(s.base + 5, 1, 0x06)
+            ksi.hw.port_write(s.base + 6, 1, (found & 0x1f) | s.bank_selected)
+            local now = rm(s, 0x06)
+            if not now or (now & 0xe0) ~= s.bank_selected then
+              ksi.trace('bank 0x%02x not selected: 0x06 is %s', s.bank_selected, tostring(now))
+              kept[s.port] = nil
+              return nt.STATUS_RETRY
+            end
+            value = rm(s, reg)
+            now = rm(s, 0x06)
+            if not now then
+              kept[s.port] = nil
+              return nt.STATUS_RETRY
+            end
+            if (now & 0xe0) ~= s.bank_selected then
+              ksi.trace('bank 0x%02x selected under register 0x%04x', now, reg)
+              s.bank_selected = nil
+              kept[s.port] = nil
+              return nt.STATUS_RETRY
+            end
+            ksi.hw.port_write(s.base + 5, 1, 0x06)
+            ksi.hw.port_write(s.base + 6, 1, now & 0x1f)
+            now = rm(s, 0x06)
+            if not now or (now & 0xe0) ~= 0 then
+              ksi.trace('bank 0 not selected again: 0x06 is %s', tostring(now))
+              kept[s.port] = nil
+              return nt.STATUS_RETRY
+            end
+            s.bank_selected = nil
+          end
+        else
+          value = rm(s, reg)
+        end
         stopped = (value == nil)
         item = stopped and nt.STATUS_RETRY or nt.STATUS_SUCCESS
         value = value or 0
