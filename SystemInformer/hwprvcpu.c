@@ -204,6 +204,7 @@ static PBOOLEAN PhpHwCpuPlatformEnergySeen = NULL;
 static PULONG PhpHwCpuUncoreIndex = NULL; // per package, the uncore clock's named sensor; ULONG_MAX when not listed
 static PULONG PhpHwCpuUncoreVoltageIndex = NULL; // per package, the uncore voltage's named sensor; ULONG_MAX when not listed
 static PULONG PhpHwCpuUncoreLimitIndex = NULL; // per package, the uncore clock limit's named sensor; ULONG_MAX when not listed
+static PULONG PhpHwCpuRestIndex = NULL; // per package, the rest of chip power's named sensor; ULONG_MAX when not listed
 static PULONG PhpHwCpuLimitIndex = NULL; // per package, PHP_HW_CPU_LIMIT_SENSORS named sensors; ULONG_MAX when not listed
 static ULONG64 PhpHwCpuPolicy[12] = { 0 }; // Intel, processor 0 at the probe: PhpHwRegPmEnable to PhpHwRegTurboActivationRatio
 static ULONG PhpHwCpuTccOffset = ULONG_MAX; // Intel MSR_TEMPERATURE_TARGET 29:24; ULONG_MAX when unread
@@ -1154,6 +1155,7 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     PhpHwCpuUncoreIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuUncoreVoltageIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuUncoreLimitIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
+    PhpHwCpuRestIndex = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuLimitIndex = PhAllocate(sizeof(ULONG) * PHP_HW_CPU_LIMIT_SENSORS * max(PhpHwPackageCount, 1));
     PhpHwCpuPp1Index = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuPp1Index, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
@@ -1162,6 +1164,7 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     memset(PhpHwCpuUncoreIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuUncoreVoltageIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuUncoreLimitIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
+    memset(PhpHwCpuRestIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuLimitIndex, 0xFF, sizeof(ULONG) * PHP_HW_CPU_LIMIT_SENSORS * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuCoreFirst, 0xFF, sizeof(ULONG) * PhpHwCpuCoreCount);
     memset(PhpHwCpuPackageFirst, 0, sizeof(ULONG) * max(PhpHwPackageCount, 1));
@@ -2079,6 +2082,21 @@ static VOID PhpHwCpuPublish(
             valid |= PH_HW_CAP_RAPL_CORE;
         }
 
+        // Silvermont and Airmont: the package beyond its cores, once positive.
+        if (PhIntelVidStepMsr(&PhpHwCpuIdentity))
+        {
+            BOOLEAN restValid = (valid & PH_HW_CAP_RAPL_PACKAGE) && (valid & PH_HW_CAP_RAPL_CORE) && sensor->PackagePower > sensor->CorePower;
+            FLOAT restWatts = 0.0f;
+
+            if (restValid)
+                restWatts = sensor->PackagePower - sensor->CorePower;
+
+            if (restValid && PhpHwCpuRestIndex[i] == ULONG_MAX)
+                PhpHwCpuRestIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorRaplPower, i, 2, L"Rest of chip");
+
+            PhpHwSetNamedSensor(PhpHwCpuRestIndex[i], restValid, restWatts);
+        }
+
         if (PhpHwCpuSampleWatts(sample, PhpHwRegDramEnergy, PhpHwCpuDramEnergyUnit, seconds, &watts))
         {
             PhpHwCpuDramEnergySeen[i] |= watts > 0.0f;
@@ -2259,6 +2277,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuFree(&PhpHwCpuUncoreIndex);
     PhpHwCpuFree(&PhpHwCpuUncoreVoltageIndex);
     PhpHwCpuFree(&PhpHwCpuUncoreLimitIndex);
+    PhpHwCpuFree(&PhpHwCpuRestIndex);
     PhpHwCpuFree(&PhpHwCpuLimitIndex);
     PhpHwCpuFree(&PhpHwCpuResidencyIndex);
     PhpHwCpuFree(&PhpHwCpuPp1Index);
