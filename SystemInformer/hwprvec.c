@@ -412,7 +412,7 @@ static NTSTATUS PhpHwBoardEcList(
         PH_HW_NAMED_SENSOR_KIND kind;
         PPH_STRING name;
 
-        if (sensor->Kind == KphHwEcTemperature && sensor->Size == 1)
+        if (sensor->Kind == KphHwEcTemperature && (sensor->Size == 1 || sensor->Size == 2))
             kind = PhHwNamedSensorAcpiTemperature;
         else if (sensor->Kind == KphHwEcVoltage && sensor->Size == 2)
             kind = PhHwNamedSensorAcpiVoltage;
@@ -420,7 +420,7 @@ static NTSTATUS PhpHwBoardEcList(
             kind = PhHwNamedSensorFanSpeed;
         else if (sensor->Kind == KphHwEcPower && sensor->Size == 2)
             kind = PhHwNamedSensorAcpiPower;
-        else if (sensor->Kind == KphHwEcCurrent && sensor->Size == 1)
+        else if (sensor->Kind == KphHwEcCurrent && (sensor->Size == 1 || sensor->Size == 2))
             kind = PhHwNamedSensorAcpiCurrent;
         else
             continue;
@@ -501,7 +501,7 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * form marks unsigned has no reading at 125 and above, a voltage in counts of 3.128 mV none at 8000h, a ten-bit
  * voltage the word's high ten bits over 320, or over 317.0577 with none when the first byte is FFh, and a
  * reciprocal fan 478000 over the word, none from 1 to 28h. Contention is no value; three failed reads in a row give
- * the EC up. A four-byte counter is read once in
+ * the EC up. A two-byte temperature is an unsigned word. A four-byte counter is read once in
  * PHP_HW_BOARDEC_COUNTER_INTERVAL passes; the uptime counts two seconds, and with the voltage and current sums gives
  * the energy in Wh as voltage sum x current sum / (uptime x 180000).
  *
@@ -608,6 +608,11 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         if (sensor->Kind == KphHwEcTemperature && (sensor->Form & KPH_HW_EC_UNSIGNED))
         {
             valid = valid && raw < 125;
+            value = (FLOAT)raw;
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
+        }
+        else if (sensor->Kind == KphHwEcTemperature && sensor->Size == 2)
+        {
             value = (FLOAT)raw;
             capabilities |= PH_HW_CAP_ACPI_TEMP;
         }
