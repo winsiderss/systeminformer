@@ -157,7 +157,7 @@ BOOLEAN NTAPI PhHwPmicHighVoltage(
 
 /**
  * Decodes the PMIC telemetry: SWA/SWB/SWC current, or power when 1Bh[6], or the module total in 0Ch when also
- * 1Ah[1]; the die temperature is a bucket, published only from 85 C.
+ * 1Ah[1]; the die temperature is a bucket, published only from 85 C; the high temperature status is 09h[7].
  */
 VOID NTAPI PhHwDecodePmicTelemetry(
     _In_ UCHAR Swa,
@@ -166,6 +166,7 @@ VOID NTAPI PhHwDecodePmicTelemetry(
     _In_ UCHAR PowerMode,
     _In_ UCHAR TelemetryMode,
     _In_ UCHAR Temperature,
+    _In_ UCHAR Status,
     _Out_writes_(PH_HW_PMIC_SENSORS) PBOOLEAN Valid,
     _Out_writes_(PH_HW_PMIC_SENSORS) PFLOAT Values
     )
@@ -209,4 +210,7 @@ VOID NTAPI PhHwDecodePmicTelemetry(
         Valid[PH_HW_PMIC_SENSOR_TEMPERATURE] = TRUE;
         Values[PH_HW_PMIC_SENSOR_TEMPERATURE] = buckets[bucket];
     }
+
+    Valid[PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE] = TRUE;
+    Values[PH_HW_PMIC_SENSOR_HIGH_TEMPERATURE] = (FLOAT)(Status >> 7);
 }
