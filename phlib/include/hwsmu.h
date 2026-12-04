@@ -125,6 +125,8 @@ typedef enum _PH_HW_SMU_ID
     PhHwSmuIdVddio,
     PhHwSmuIdVdd18,
     PhHwSmuIdRestOfChip,
+    PhHwSmuIdSrRail,
+    PhHwSmuIdRailSum,
     PhHwSmuIdSoc = 0x20,
     PhHwSmuIdIod,
     PhHwSmuIdGfx,
