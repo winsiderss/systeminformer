@@ -16,7 +16,15 @@
 local nt = require('nt')
 
 local DRIVERS = { '\\Driver\\USBHUB3', '\\Driver\\usbhub' }
-local DONGLES = { [0x1b1c1c00] = true }
+local DONGLES = {
+  [0x1b1c1c00] = true,
+  [0x1b1c1c01] = true,
+  [0x1b1c1c02] = true,
+  [0x1b1c1c0e] = true,
+  [0x1b1c1c0f] = true,
+  [0x1b1c1c10] = true,
+  [0x1b1c1c11] = true,
+}
 local DEVICES_MAX = 4
 local VALUES_MAX = 32
 local NAME_MAX = 512
@@ -36,7 +44,7 @@ local KIND_CURRENT = 5
 local KIND_POWER = 6
 
 local PAGE = 0x00
-local OUTPUTS = 3
+local OUTPUTS = 5
 
 -- The symbol of each nibble; a frame header is its command's symbol shifted
 -- left once, low two bits clear.
@@ -244,7 +252,8 @@ local function supply(opened, values)
     ksi.trace('not a listed supply')
     return nt.STATUS_NOT_SUPPORTED
   end
-  status = value(KIND_TEMPERATURE, 0, 0x8e, 1000)
+  status = value(KIND_TEMPERATURE, 0, 0x8d, 1000)
+    or value(KIND_TEMPERATURE, 1, 0x8e, 1000)
     or value(KIND_FAN, 0, 0x90, 1)
     or value(KIND_VOLTAGE, 0, 0x88, 1000)
     or value(KIND_CURRENT, 0, 0x89, 1000)
