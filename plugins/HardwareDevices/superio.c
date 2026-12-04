@@ -695,6 +695,7 @@ static CONST PCWSTR IteInputLabels[] =
 };
 static CONST PCWSTR IteTemperatureInputLabels[] = { L"VIN7", L"VIN8", L"VIN9" };
 
+#define ITE_REG_INTRUSION 0x01
 #define ITE_REG_BANK 0x06
 #define ITE_REG_FAN_DIVISOR 0x0b
 #define ITE_REG_FAN_16BIT 0x0c
@@ -5250,6 +5251,8 @@ static VOID SuperIoAddIteRegisters(
         else
             SuperIoAddRegister(List, ItePwmControlRegisters[i]);
     }
+
+    SuperIoAddRegister(List, ITE_REG_INTRUSION);
 }
 
 static VOID SuperIoAddFintekRegisters(
@@ -6546,6 +6549,18 @@ static VOID SuperIoDecodeIte(
             if (SuperIoRead8(registers, ItePwmControlRegisters[i], &value8) && !(value8 & 0x80))
                 SuperIoAddControl(Context, i, (value8 & 0x7f) * 100.0f / 127.0f);
         }
+    }
+
+    if (SuperIoRead8(registers, ITE_REG_INTRUSION, &value8))
+    {
+        PMB_SENSOR sensor;
+        FLOAT state = 0.0f;
+
+        if (value8 & 0x10)
+            state = 1.0f;
+
+        if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
+            SuperIoSetName(sensor, L"Chassis intrusion");
     }
 }
 
