@@ -498,7 +498,8 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * Publishes the board EC's sensors from one read of their bytes: a temperature is a signed byte of degrees C (-62,
  * -60 and -40 mark an unconnected probe), a voltage mV, a power W, a current A and a fan RPM, big-endian
  * unless the sensor's form says little-endian, a voltage or power scaled by the form's 2^-n, a temperature the
- * form marks unsigned has no reading at 125 and above, a voltage in counts of 3.128 mV none at 8000h. Contention is
+ * form marks unsigned has no reading at 125 and above, a voltage in counts of 3.128 mV none at 8000h, a ten-bit
+ * voltage the word's high ten bits over 320, or over 317.0577 with none when the first byte is FFh. Contention is
  * no value; three failed reads in a row give the EC up. A four-byte counter is read once in
  * PHP_HW_BOARDEC_COUNTER_INTERVAL passes; the uptime counts two seconds, and with the voltage and current sums gives
  * the energy in Wh as voltage sum x current sum / (uptime x 180000).
@@ -621,6 +622,20 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         {
             valid = valid && raw != 0x8000;
             value = (FLOAT)raw * 0.003128f;
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
+        }
+        else if (sensor->Kind == KphHwEcVoltage && (sensor->Form & KPH_HW_EC_TEN_BIT))
+        {
+            if (sensor->Form & KPH_HW_EC_TEN_BIT_317)
+            {
+                valid = valid && (raw >> 8) != 0xFF;
+                value = (FLOAT)(raw >> 6) / 317.0577f;
+            }
+            else
+            {
+                value = (FLOAT)(raw >> 6) / 320.0f;
+            }
+
             capabilities |= PH_HW_CAP_ACPI_TEMP;
         }
         else if (sensor->Kind == KphHwEcVoltage)
