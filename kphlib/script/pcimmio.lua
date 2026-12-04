@@ -2013,6 +2013,57 @@ local function all_ones(width)
   return (1 << (width * 8)) - 1
 end
 
+-- Checks that a window of Size bytes at Base lies in the address space.
+local function check_window(base, size)
+  local windowEnd = base + size
+  if math.ult(windowEnd, base) or math.ult(HUGE_PAGE_END, windowEnd) then
+    ksi.trace('window 0x%x size 0x%x ends beyond the address ' .. 'space', base, size)
+    return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+  end
+  local bits, bitsFailed = address_bits()
+  if not bits then
+    return bitsFailed
+  end
+  local st = nt.check_range(base & -PAGE, (windowEnd + PAGE - 1) & -PAGE, bits)
+  if not nt.NT_SUCCESS(st) then
+    return st
+  end
+  return nt.STATUS_SUCCESS
+end
+
+-- Sets the bits a row's sets field names in a dword of its window when any of
+-- them is clear. A failure ends the step for this row only.
+local function set_bits(s, row)
+  local base, failed = derive(s, row, true)
+  if not base then
+    ksi.trace('window %d of %04x:%04x not found: 0x%x', row.window, s.vendor, s.id, failed)
+    return
+  end
+  local st = check_window(base, row.size)
+  if not nt.NT_SUCCESS(st) then
+    ksi.trace('window 0x%x refused: 0x%x', base, st)
+    return
+  end
+  local lock <close>, refused = ksi.lock('pci')
+  if not lock then
+    ksi.trace('pci lock not taken: 0x%x', refused)
+    return
+  end
+  local m <close>, mapFailed = ksi.hw.map(base + row.sets.offset, 4, true)
+  if not m then
+    ksi.trace('window 0x%x not mapped: 0x%x', base, mapFailed)
+    return
+  end
+  local value = ksi.hw.map_read(m, 0, 4)
+  if value == 0xffffffff then
+    ksi.trace('offset 0x%x of window 0x%x read all-ones', row.sets.offset, base)
+    return
+  end
+  if value & row.sets.mask ~= row.sets.mask then
+    ksi.hw.map_write(m, 0, 4, value | row.sets.mask)
+  end
+end
+
 -- Returns the PCI IDs at a locator and the windows the rows give it.
 function identify(input)
   if #input ~= 4 then
@@ -2022,6 +2073,11 @@ function identify(input)
   local s, refused = session(string.unpack('<I4', input))
   if not s then
     return refused
+  end
+  for _, row in ipairs(s.rows) do
+    if row.sets then
+      set_bits(s, row)
+    end
   end
   if not s.kept then
     s.device:release()
@@ -2124,16 +2180,7 @@ function read(input)
     if w then
       m, first = w.map, w.first
     else
-      local windowEnd = base + row.size
-      if math.ult(windowEnd, base) or math.ult(HUGE_PAGE_END, windowEnd) then
-        ksi.trace('window 0x%x size 0x%x ends beyond the address ' .. 'space', base, row.size)
-        return nt.STATUS_DEVICE_CONFIGURATION_ERROR
-      end
-      local bits, bitsFailed = address_bits()
-      if not bits then
-        return bitsFailed
-      end
-      local st = nt.check_range(base & -PAGE, (windowEnd + PAGE - 1) & -PAGE, bits)
+      local st = check_window(base, row.size)
       if not nt.NT_SUCCESS(st) then
         return st
       end
