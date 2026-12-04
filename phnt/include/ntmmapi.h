@@ -113,7 +113,7 @@ typedef struct _IO_STATUS_BLOCK* PIO_STATUS_BLOCK;
 #define MEM_EXTENDED_PARAMETER_EC_CODE              0x00000040 // Allocates memory for Enclave/EC (Arm64EC) code.
 #define MEM_EXTENDED_PARAMETER_SECURE_PAGES         0x00000080 // Allocates memory with secure page protection.
 #define MEM_EXTENDED_PARAMETER_TAGGED               0x00000100 // Tags the allocation with a memory tag.
-#define MEM_EXTENDED_PARAMETER_TYPE_BITS            0x00000008 // Number of bits in the MEM_EXTENDED_PARAMETER Type field.
+//#define MEM_EXTENDED_PARAMETER_TYPE_BITS          8          // Number of bits in the MEM_EXTENDED_PARAMETER Type field.
 
 //#define MEM_DEDICATED_ATTRIBUTE_NOT_SPECIFIED MAXULONG64      // Sentinel for the dedicated-memory attribute, meaning no dedicated attribute is specified.
 #define MEM_EXTENDED_PARAMETER_NUMA_NODE_MANDATORY  MINLONG64 // Flag ORed into the NUMA node value to make the node preference mandatory.
