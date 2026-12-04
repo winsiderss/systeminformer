@@ -2131,3 +2131,135 @@ Cleanup:
 }
 
 #pragma endregion
+
+#pragma region Shell package settings
+
+/**
+ * Opens Advanced options in Settings for the application associated with a packaged process.
+ *
+ * \param ProcessId The ID of the packaged process.
+ * \return An HRESULT indicating whether Windows accepted the activation request.
+ */
+HRESULT PhShellOpenPackageAppSettings(
+    _In_ HANDLE ProcessId
+    )
+{
+    static CONST PH_STRINGREF settingsKeyName = PH_STRINGREF_INIT(L"Software\\Microsoft\\SystemSettings");
+    // Start's App settings verb passes these arguments to the Settings launch contract.
+    static CONST PH_STRINGREF appSizesPage = PH_STRINGREF_INIT(L"page=SettingsPageAppsSizes");
+    static CONST PH_STRINGREF installedAppsPage = PH_STRINGREF_INIT(L"page=SettingsPageInstalledApps");
+    static CONST PH_STRINGREF settingsArguments = PH_STRINGREF_INIT(
+        L"&target=SystemSettings_StorageSense_HiddenAppAdvancedPageLink&invoke=true&parameter="
+        );
+    PCPH_STRINGREF settingsPage;
+    HRESULT result;
+    NTSTATUS status;
+    HANDLE keyHandle;
+    PPH_STRING applicationUserModelId;
+    PPH_STRING settingsApplicationUserModelId;
+    PPH_STRING arguments;
+
+    if (WindowsVersion < WINDOWS_10_RS4)
+        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+
+    // Windows 11 21H2 still uses the Apps & features page.
+    settingsPage = WindowsVersion < WINDOWS_11_22H2 ? &appSizesPage : &installedAppsPage;
+    result = PhAppResolverGetAppIdForProcess(ProcessId, &applicationUserModelId);
+
+    if (HR_FAILED(result))
+        return result;
+
+    status = PhOpenKey(&keyHandle, KEY_QUERY_VALUE, PH_KEY_LOCAL_MACHINE, &settingsKeyName, 0);
+
+    if (NT_SUCCESS(status))
+    {
+        settingsApplicationUserModelId = PhQueryRegistryStringZ(keyHandle, L"SystemSettingsAUMID");
+        NtClose(keyHandle);
+
+        if (!PhIsNullOrEmptyString(settingsApplicationUserModelId))
+        {
+            arguments = PhConcatStringRef3(settingsPage, &settingsArguments, &applicationUserModelId->sr);
+            result = PhAppResolverActivateAppId(settingsApplicationUserModelId, arguments->Buffer, NULL);
+            PhDereferenceObject(arguments);
+        }
+        else
+        {
+            result = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+        }
+
+        PhClearReference(&settingsApplicationUserModelId);
+    }
+    else
+    {
+        result = HRESULT_FROM_NT(status);
+    }
+
+    PhDereferenceObject(applicationUserModelId);
+    return result;
+}
+
+#pragma endregion
+
+#pragma region Dispatcher Queue
+
+#include <guisup.h>
+
+/**
+ * Creates a DispatcherQueueController using CoreMessaging.dll.
+ *
+ * \param Options Dispatcher queue creation options.
+ * \param Controller Variable receiving the created controller (must be released by caller).
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhCreateDispatcherQueueController(
+    _In_ PPH_DISPATCHER_QUEUE_OPTIONS Options,
+    _COM_Outptr_ PVOID *Controller
+    )
+{
+    typedef _Function_class_(FN_CreateDispatcherQueueController)
+    HRESULT WINAPI FN_CreateDispatcherQueueController(
+        _In_ PH_DISPATCHER_QUEUE_OPTIONS Options,
+        _COM_Outptr_ PVOID *Controller
+        );
+    typedef FN_CreateDispatcherQueueController* PFN_CreateDispatcherQueueController;
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    static PFN_CreateDispatcherQueueController createController = NULL;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PVOID module;
+
+        if (module = PhLoadLibrary(L"CoreMessaging.dll"))
+        {
+            createController = (PFN_CreateDispatcherQueueController)PhGetProcedureAddress(module, "CreateDispatcherQueueController", 0);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    if (!createController)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    return createController(*Options, Controller);
+}
+
+/**
+ * Creates a DispatcherQueue on the current thread for modern Windows composition/WinRT support.
+ *
+ * \param Controller Variable receiving the created controller.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhCreateDispatcherQueueForCurrentThread(
+    _COM_Outptr_ PVOID *Controller
+    )
+{
+    PH_DISPATCHER_QUEUE_OPTIONS options;
+
+    options.Size = sizeof(PH_DISPATCHER_QUEUE_OPTIONS);
+    options.ThreadType = PH_DISPATCHER_QUEUE_THREAD_TYPE_CURRENT;
+    options.ApartmentType = PH_DISPATCHER_QUEUE_APARTMENT_TYPE_NONE;
+
+    return PhCreateDispatcherQueueController(&options, Controller);
+}
+
+#pragma endregion

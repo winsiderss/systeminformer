@@ -72,6 +72,10 @@ interface IInitializeWithWindow
 
 EXTERN_C_START
 
+HRESULT PhShellOpenPackageAppSettings(
+    _In_ HANDLE ProcessId
+    );
+
 HRESULT PhAppResolverGetAppIdForProcess(
     _In_ HANDLE ProcessId,
     _Out_ PPH_STRING *ApplicationUserModelId
