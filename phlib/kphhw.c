@@ -1579,7 +1579,8 @@ NTSTATUS KphHwPmbusIdentify(
  * function.
  * \param Device Receives the vendor and device IDs and a mask of the windows:
  * bit (KPH_HW_WINDOW_MCHBAR - 1) and bit (KPH_HW_WINDOW_BAR0 - 1).
- * \return Successful or errant status.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds
+ * the bus.
  */
 NTSTATUS KphHwPciMmioIdentify(
     _In_ ULONG Locator,
@@ -1593,6 +1594,9 @@ NTSTATUS KphHwPciMmioIdentify(
 
     memset(Device, 0, sizeof(KPH_HW_PCI_MMIO));
 
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusPci, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
     status = KphpHwScriptCall(
         &KphpHwPciMmioScript,
         &routine,
@@ -1602,6 +1606,8 @@ NTSTATUS KphHwPciMmioIdentify(
         sizeof(device),
         &returnLength
         );
+
+    KphpHwReleaseBus(KphHwBusPci);
 
     if (!NT_SUCCESS(status))
         return status;
