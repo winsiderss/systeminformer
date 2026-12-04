@@ -655,6 +655,7 @@ static LONG CustomizeDragTargetIndex(
     LONG index;
     RECT rect;
 
+    if ((index = LBItemFromPt(ListBoxHandle, Point, AutoScroll)) == LB_ERR)
     {
         PhGetWindowRect(ListBoxHandle, &rect);
 
