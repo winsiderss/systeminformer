@@ -1169,6 +1169,7 @@ VOID NTAPI PhpHwProm21Diagnostics(
 }
 
 #define PHP_HW_AQTION_ID_BASE 0x41510000 // named sensor ids of AQtion network controllers: + controller
+#define PHP_HW_AQTION_MAC_ID_BASE 0x41510100 // ... of their MAC temperatures: + controller
 
 static CONST USHORT PhpHwAqtionDevices[] =
 {
@@ -1178,6 +1179,7 @@ static CONST USHORT PhpHwAqtionDevices[] =
 };
 static ULONG PhpHwAqtionLocators[KPH_HW_AQTION_CONTROLLERS];
 static ULONG PhpHwAqtionNamedIndex[KPH_HW_AQTION_CONTROLLERS];
+static ULONG PhpHwAqtionMacIndex[KPH_HW_AQTION_CONTROLLERS]; // ULONG_MAX until the MAC first reads
 static ULONG PhpHwAqtionCount = 0;
 static NTSTATUS PhpHwAqtionStatus = STATUS_NOT_SUPPORTED; // the last read, for the report
 static UCHAR PhpHwAqtionStrikes = 0;
@@ -1212,6 +1214,7 @@ NTSTATUS NTAPI PhpHwAqtionProbe(
         PPH_STRING name = PhFormatString(L"Network controller %lu", i + 1);
 
         PhpHwAqtionNamedIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorAcpiTemperature, 0, PHP_HW_AQTION_ID_BASE + i, name->Buffer);
+        PhpHwAqtionMacIndex[i] = ULONG_MAX;
         PhDereferenceObject(name);
     }
 
@@ -1230,7 +1233,7 @@ NTSTATUS NTAPI PhpHwAqtionPass(
     VOID
     )
 {
-    KPH_HW_VALUE32 values[KPH_HW_AQTION_CONTROLLERS];
+    KPH_HW_VALUE32 values[KPH_HW_AQTION_CONTROLLERS * KPH_HW_AQTION_SENSORS];
     ULONG capabilities = 0;
     BOOLEAN read;
 
@@ -1242,7 +1245,10 @@ NTSTATUS NTAPI PhpHwAqtionPass(
     if (PhpHwAqtionStatus == STATUS_RETRY)
     {
         for (ULONG i = 0; i < PhpHwAqtionCount; i++)
+        {
             PhpHwSetNamedSensor(PhpHwAqtionNamedIndex[i], FALSE, 0.0f);
+            PhpHwSetNamedSensor(PhpHwAqtionMacIndex[i], FALSE, 0.0f);
+        }
 
         return STATUS_RETRY;
     }
@@ -1262,15 +1268,32 @@ NTSTATUS NTAPI PhpHwAqtionPass(
 
     for (ULONG i = 0; i < PhpHwAqtionCount; i++)
     {
-        BOOLEAN valid = read && NT_SUCCESS(values[i].Status);
+        PKPH_HW_VALUE32 phy = &values[i * KPH_HW_AQTION_SENSORS];
+        PKPH_HW_VALUE32 mac = &values[i * KPH_HW_AQTION_SENSORS + 1];
+        BOOLEAN valid = read && NT_SUCCESS(phy->Status);
+        BOOLEAN macValid = read && NT_SUCCESS(mac->Status);
         FLOAT celsius = 0.0f;
+        FLOAT macCelsius = 0.0f;
 
         if (valid)
-            celsius = (FLOAT)(LONG)values[i].Value / 1000.0f;
+            celsius = (FLOAT)(LONG)phy->Value / 1000.0f;
 
         PhpHwSetNamedSensor(PhpHwAqtionNamedIndex[i], valid, celsius);
 
-        if (valid)
+        if (macValid && PhpHwAqtionMacIndex[i] == ULONG_MAX)
+        {
+            PPH_STRING name = PhFormatString(L"Network controller %lu MAC", i + 1);
+
+            PhpHwAqtionMacIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorAcpiTemperature, 0, PHP_HW_AQTION_MAC_ID_BASE + i, name->Buffer);
+            PhDereferenceObject(name);
+        }
+
+        if (macValid)
+            macCelsius = (FLOAT)(LONG)mac->Value / 1000.0f;
+
+        PhpHwSetNamedSensor(PhpHwAqtionMacIndex[i], macValid, macCelsius);
+
+        if (valid || macValid)
             capabilities |= PH_HW_CAP_ACPI_TEMP;
     }
 
