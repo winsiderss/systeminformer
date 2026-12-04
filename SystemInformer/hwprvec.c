@@ -342,12 +342,17 @@ VOID NTAPI PhpHwCrosEcDiagnostics(
 #define PHP_HW_BOARDEC_SENSORS 32
 #define PHP_HW_BOARDEC_ID_BASE 0x42454300 // named sensor ids of the board EC, apart from the Chrome EC's
 #define PHP_HW_BOARDEC_STRIKE_LIMIT 3
+#define PHP_HW_BOARDEC_COUNTER_INTERVAL 30 // passes between reads of the counters
 
 static KPH_HW_EC_SENSOR PhpHwBoardEcSensors[PHP_HW_BOARDEC_SENSORS];
 static ULONG PhpHwBoardEcCount = 0;
 static ULONG PhpHwBoardEcNamedIndex[PHP_HW_BOARDEC_SENSORS]; // ULONG_MAX when not presented
-static KPH_HW_EC_REGISTER PhpHwBoardEcRegisters[PHP_HW_BOARDEC_SENSORS * 2]; // each presented sensor's bytes
-static ULONG PhpHwBoardEcRegisterCount = 0;
+static KPH_HW_EC_REGISTER PhpHwBoardEcRegisters[PHP_HW_BOARDEC_SENSORS * 4]; // each presented sensor's bytes
+static ULONG PhpHwBoardEcRegisterCount = 0; // the counters' bytes follow these
+static ULONG PhpHwBoardEcCounterRegisterCount = 0;
+static ULONG PhpHwBoardEcCounterWait = 0; // passes until the counters are read again
+static ULONG PhpHwBoardEcCounterLast[PHP_HW_BOARDEC_SENSORS]; // the last accepted count
+static BOOLEAN PhpHwBoardEcCounterKnown[PHP_HW_BOARDEC_SENSORS];
 static KPH_HW_EC_IDENTITY PhpHwBoardEcIdentity;
 static NTSTATUS PhpHwBoardEcListStatus = STATUS_NOT_SUPPORTED; // STATUS_NOT_SUPPORTED when not probed
 static NTSTATUS PhpHwBoardEcStatus = STATUS_NOT_SUPPORTED; // the last read, for the report
@@ -370,6 +375,7 @@ static NTSTATUS PhpHwBoardEcList(
         PhpHwBoardEcNamedIndex[i] = ULONG_MAX;
 
     PhpHwBoardEcRegisterCount = 0;
+    PhpHwBoardEcCounterRegisterCount = 0;
     status = KphHwEcSensors(PhpHwBoardEcSensors, RTL_NUMBER_OF(PhpHwBoardEcSensors), &PhpHwBoardEcCount);
 
     if (NT_SUCCESS(status))
@@ -418,6 +424,28 @@ static NTSTATUS PhpHwBoardEcList(
         }
     }
 
+    for (ULONG i = 0; i < PhpHwBoardEcCount; i++)
+    {
+        PKPH_HW_EC_SENSOR sensor = &PhpHwBoardEcSensors[i];
+        PPH_STRING name;
+
+        if (sensor->Kind != KphHwEcDuration || sensor->Size != 4)
+            continue;
+
+        name = PhConvertUtf8ToUtf16(sensor->Label);
+        PhpHwBoardEcNamedIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorDuration, 0, PHP_HW_BOARDEC_ID_BASE + i, name->Buffer);
+        PhDereferenceObject(name);
+
+        for (UCHAR b = 0; b < sensor->Size; b++)
+        {
+            ULONG at = PhpHwBoardEcRegisterCount + PhpHwBoardEcCounterRegisterCount;
+
+            PhpHwBoardEcRegisters[at].Bank = KPH_HW_EC_PLACE(sensor->Bank, sensor->Place, sensor->Selector);
+            PhpHwBoardEcRegisters[at].Register = sensor->Register + b;
+            PhpHwBoardEcCounterRegisterCount++;
+        }
+    }
+
     PhpHwBoardEcListed = TRUE;
 
     return PhpHwBoardEcRegisterCount ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
@@ -443,7 +471,7 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * -60 and -40 mark an unconnected probe), a voltage mV, a power W, a current A and a fan RPM, big-endian
  * unless the sensor's form says little-endian, a voltage or power scaled by the form's 2^-n, a temperature the
  * form marks unsigned has no reading at 125 and above. Contention is no value; three failed reads in a row give the
- * EC up.
+ * EC up. A four-byte counter is read once in PHP_HW_BOARDEC_COUNTER_INTERVAL passes; the uptime counts two seconds.
  *
  * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC gave up, else STATUS_SUCCESS.
  */
@@ -455,6 +483,8 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
     KPH_HW_VALUE32 values[RTL_NUMBER_OF(PhpHwBoardEcRegisters)];
     ULONG capabilities = 0;
     ULONG at = 0;
+    ULONG registerCount;
+    BOOLEAN counterPass = FALSE;
     BOOLEAN read;
     NTSTATUS itemStatus = STATUS_SUCCESS;
 
@@ -481,11 +511,23 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         PhpHwBoardEcStrikes = 0;
     }
 
-    PhpHwBoardEcStatus = KphHwEcRead(0, PhpHwBoardEcRegisters, PhpHwBoardEcRegisterCount, values);
+    registerCount = PhpHwBoardEcRegisterCount;
+
+    if (PhpHwBoardEcCounterWait)
+    {
+        PhpHwBoardEcCounterWait--;
+    }
+    else if (PhpHwBoardEcCounterRegisterCount)
+    {
+        counterPass = TRUE;
+        registerCount += PhpHwBoardEcCounterRegisterCount;
+    }
+
+    PhpHwBoardEcStatus = KphHwEcRead(0, PhpHwBoardEcRegisters, registerCount, values);
     read = NT_SUCCESS(PhpHwBoardEcStatus);
 
     // a read that ran fails with its first failed byte
-    for (ULONG i = 0; read && NT_SUCCESS(itemStatus) && i < PhpHwBoardEcRegisterCount; i++)
+    for (ULONG i = 0; read && NT_SUCCESS(itemStatus) && i < registerCount; i++)
         itemStatus = values[i].Status;
 
     if (read && NT_SUCCESS(itemStatus))
@@ -515,7 +557,7 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         ULONG raw = 0;
         FLOAT value = 0.0f;
 
-        if (PhpHwBoardEcNamedIndex[i] == ULONG_MAX)
+        if (PhpHwBoardEcNamedIndex[i] == ULONG_MAX || sensor->Kind == KphHwEcDuration)
             continue;
 
         for (UCHAR b = 0; b < sensor->Size; b++, at++)
@@ -569,6 +611,57 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         PhpHwSetNamedSensor(PhpHwBoardEcNamedIndex[i], valid, value);
     }
 
+    if (counterPass && read && NT_SUCCESS(itemStatus))
+    {
+        ULONG counts[PHP_HW_BOARDEC_SENSORS] = { 0 };
+        BOOLEAN torn = FALSE;
+
+        for (ULONG i = 0; i < PhpHwBoardEcCount; i++)
+        {
+            if (PhpHwBoardEcNamedIndex[i] == ULONG_MAX || PhpHwBoardEcSensors[i].Kind != KphHwEcDuration)
+                continue;
+
+            for (UCHAR b = 0; b < 4; b++, at++)
+                counts[i] = (counts[i] << 8) | (values[at].Value & 0xFF);
+
+            // A carry while the bytes are read, high first, reads low.
+            if (counts[i] && PhpHwBoardEcCounterKnown[i] && counts[i] < PhpHwBoardEcCounterLast[i])
+                torn = TRUE;
+        }
+
+        for (ULONG i = 0; !torn && i < PhpHwBoardEcCount; i++)
+        {
+            if (PhpHwBoardEcNamedIndex[i] == ULONG_MAX || PhpHwBoardEcSensors[i].Kind != KphHwEcDuration)
+                continue;
+
+            PhpHwBoardEcCounterKnown[i] = !!counts[i];
+
+            if (counts[i])
+            {
+                PhpHwBoardEcCounterLast[i] = counts[i];
+                PhpHwSetNamedSensor(PhpHwBoardEcNamedIndex[i], TRUE, (FLOAT)(counts[i] / 1800.0));
+            }
+            else
+            {
+                PhpHwSetNamedSensor(PhpHwBoardEcNamedIndex[i], FALSE, 0.0f);
+            }
+        }
+
+        if (!torn)
+            PhpHwBoardEcCounterWait = PHP_HW_BOARDEC_COUNTER_INTERVAL - 1;
+    }
+
+    for (ULONG i = 0; i < PhpHwBoardEcCount; i++)
+    {
+        if (PhpHwBoardEcNamedIndex[i] == ULONG_MAX || PhpHwBoardEcSensors[i].Kind != KphHwEcDuration)
+            continue;
+
+        if (PhpHwBoardEcEnded)
+            PhpHwSetNamedSensor(PhpHwBoardEcNamedIndex[i], FALSE, 0.0f);
+        else if (PhpHwBoardEcCounterKnown[i])
+            capabilities |= PH_HW_CAP_ACPI_POWER;
+    }
+
     PhpHwFamilies[PhpHwFamilyBoardEc].Capabilities = PhpHwBoardEcEnded ? 0 : capabilities;
 
     if (PhpHwBoardEcEnded)
@@ -592,6 +685,10 @@ VOID NTAPI PhpHwBoardEcEnd(
     PhpHwBoardEcStatus = STATUS_NOT_SUPPORTED;
     PhpHwBoardEcCount = 0;
     PhpHwBoardEcRegisterCount = 0;
+    PhpHwBoardEcCounterRegisterCount = 0;
+    PhpHwBoardEcCounterWait = 0;
+    memset(PhpHwBoardEcCounterLast, 0, sizeof(PhpHwBoardEcCounterLast));
+    memset(PhpHwBoardEcCounterKnown, 0, sizeof(PhpHwBoardEcCounterKnown));
     PhpHwBoardEcStrikes = 0;
     PhpHwBoardEcEnded = FALSE;
     PhpHwBoardEcListed = FALSE;
