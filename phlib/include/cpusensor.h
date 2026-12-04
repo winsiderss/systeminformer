@@ -471,6 +471,14 @@ PhIntelPchEnergyDivided(
     _In_ PCPH_CPU_IDENTITY Identity
     );
 
+PHLIBAPI
+FLOAT
+NTAPI
+PhIntelClockModulationDuty(
+    _In_ ULONG64 ClockModulation,
+    _In_ ULONG ThermalPower
+    );
+
 _Success_(return)
 PHLIBAPI
 BOOLEAN

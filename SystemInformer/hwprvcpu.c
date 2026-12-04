@@ -88,6 +88,7 @@ typedef enum _PHP_HW_REG
     PhpHwRegPackageC9Residency,
     PhpHwRegPackageC10Residency,
     PhpHwRegPp1Energy, // Intel MSR_PP1_ENERGY_STATUS, the integrated graphics
+    PhpHwRegClockModulation, // Intel IA32_CLOCK_MODULATION (core)
     PhpHwRegRaplUnit, // probe only from here
     PhpHwRegPStateDef0,
     PhpHwRegTemperatureTarget, // Intel MSR_TEMPERATURE_TARGET, the Centaur and Zhaoxin critical temperature
@@ -170,6 +171,7 @@ typedef struct _PHP_HW_CPU_TAG
 static PHP_HW_CPU_CLASS PhpHwCpuClass = PhpHwCpuNone;
 static PH_CPU_IDENTITY PhpHwCpuIdentity;
 static ULONG PhpHwCpuSignature = 0;
+static ULONG PhpHwCpuThermalPower = 0; // CPUID 6 EAX
 static PHP_HW_REGISTER PhpHwCpuRegisters[PhpHwRegMaximum];
 static ULONG PhpHwCpuBatch = PHP_HW_CPU_BATCH;
 static ULONG PhpHwCpuCapacity = 0; // items of the whole plan
@@ -225,6 +227,7 @@ static ULONG64 PhpHwCpuCppc[3] = { 0 }; // AMD, processor 0 at the probe: PhpHwR
 static ULONG PhpHwCpuCppcValid = 0; // 1 << the index into PhpHwCpuCppc
 static PUCHAR PhpHwCpuCppcHighest = NULL; // AMD, per core: CPPC_CAP1 highest performance; 0 when unread
 static PULONG PhpHwCpuResidencyIndex = NULL; // the C-state named sensors, per core then per package; ULONG_MAX when not listed
+static PULONG PhpHwCpuDutyIndex = NULL; // Intel, per core: the clock-modulation named sensor; ULONG_MAX when not listed
 static PBOOLEAN PhpHwCpuFirstOfUnit = NULL; // per processor; NULL without compute units
 static ULONG PhpHwCpuUnitSampleRatio = 0; // CPUID 8000_0007h ECX
 static ULONG64 PhpHwCpuUnitMaxAccumulator = 0; // CU_MAX_PWR_ACCUMULATOR; 0 when unread
@@ -379,6 +382,7 @@ static VOID PhpHwCpuInitializePlan(
         PhpHwCpuSetRegister(PhpHwRegConfigTdpControl, 0x64B, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegTurboActivationRatio, 0x64C, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegPp1Energy, 0x641, PhpHwScopePackage);
+        PhpHwCpuSetRegister(PhpHwRegClockModulation, 0x19A, PhpHwScopeCore);
         PhpHwCpuSetRegister(PhpHwRegBclkStrap, PhIntelBclkStrapMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegVidStep, PhIntelVidStepMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
 
@@ -1193,6 +1197,7 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     PhpHwCpuIdentity.Stepping = (UCHAR)identity.Stepping;
     PhpHwCpuIdentity.Hybrid = !!identity.Hybrid;
     PhpHwCpuSignature = identity.Signature;
+    PhpHwCpuThermalPower = identity.ThermalPower;
 
     if (PhpHwCpuArmMidr)
         PhpHwCpuClass = PhpHwCpuArm64;
@@ -1247,6 +1252,8 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     memset(PhpHwCpuPp1Index, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuResidencyIndex = PhAllocate(sizeof(ULONG) * (PhpHwCpuCoreCount * PHP_HW_CPU_CORE_STATES + PhpHwPackageCount * PHP_HW_CPU_PACKAGE_STATES + 1));
     memset(PhpHwCpuResidencyIndex, 0xFF, sizeof(ULONG) * (PhpHwCpuCoreCount * PHP_HW_CPU_CORE_STATES + PhpHwPackageCount * PHP_HW_CPU_PACKAGE_STATES + 1));
+    PhpHwCpuDutyIndex = PhAllocate(sizeof(ULONG) * PhpHwCpuCoreCount);
+    memset(PhpHwCpuDutyIndex, 0xFF, sizeof(ULONG) * PhpHwCpuCoreCount);
     memset(PhpHwCpuUncoreIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuUncoreVoltageIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuUncoreLimitIndex, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
@@ -1970,6 +1977,30 @@ static VOID PhpHwCpuPublish(
                 PhpHwCpuTickThrottle[package] |= sensor->ThrottleFlags;
                 PhpHwCpuTickValid[package] |= PH_HW_CAP_THROTTLE;
             }
+
+            if (i == PhpHwCpuCoreFirst[sensor->CoreIndex])
+            {
+                PULONG dutyIndex = &PhpHwCpuDutyIndex[sensor->CoreIndex];
+                BOOLEAN dutyValid = !!(core->Valid & (1ULL << PhpHwRegClockModulation));
+                FLOAT duty = 0.0f;
+
+                if (dutyValid)
+                    duty = PhIntelClockModulationDuty(core->Value[PhpHwRegClockModulation], PhpHwCpuThermalPower);
+
+                if (dutyValid && *dutyIndex == ULONG_MAX)
+                {
+                    PH_FORMAT format[3];
+                    WCHAR name[PH_HW_NAMED_SENSOR_NAME_LENGTH];
+
+                    PhInitFormatS(&format[0], L"CPU ");
+                    PhInitFormatU(&format[1], i);
+                    PhInitFormatS(&format[2], L" clock modulation");
+                    PhFormatToBuffer(format, RTL_NUMBER_OF(format), name, sizeof(name), NULL);
+                    *dutyIndex = PhpHwAddNamedSensor(PhHwNamedSensorClockModulation, package, i, name);
+                }
+
+                PhpHwSetNamedSensor(*dutyIndex, dutyValid, duty);
+            }
         }
         else if (PhpHwCpuClass == PhpHwCpuAmdZen || PhpHwCpuClass == PhpHwCpuAmdLegacy)
         {
@@ -2368,6 +2399,7 @@ VOID NTAPI PhpHwCpuEnd(
 {
     PhpHwCpuClass = PhpHwCpuNone;
     PhpHwCpuSignature = 0;
+    PhpHwCpuThermalPower = 0;
     PhpHwCpuClockControl = 0;
     PhpHwCpuItemCount = 0;
     PhpHwCpuCapacity = 0;
@@ -2405,6 +2437,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuFree(&PhpHwCpuRestIndex);
     PhpHwCpuFree(&PhpHwCpuLimitIndex);
     PhpHwCpuFree(&PhpHwCpuResidencyIndex);
+    PhpHwCpuFree(&PhpHwCpuDutyIndex);
     PhpHwCpuFree(&PhpHwCpuPp1Index);
     memset(PhpHwCpuPolicy, 0, sizeof(PhpHwCpuPolicy));
     PhpHwCpuPolicyValid = 0;

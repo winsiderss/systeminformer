@@ -997,6 +997,36 @@ BOOLEAN NTAPI PhIntelPchEnergyDivided(
 }
 
 /**
+ * Decodes the on-demand clock modulation duty cycle.
+ *
+ * \param ClockModulation IA32_CLOCK_MODULATION.
+ * \param ThermalPower CPUID 6 EAX; bit 5 is the extended duty cycle.
+ * \return The duty cycle in percent: 100 when bit 4 is clear; with the
+ * extended duty cycle bits 3:0 x 6.25, or 50 when they are 0; else bits 3:1 x
+ * 12.5.
+ */
+FLOAT NTAPI PhIntelClockModulationDuty(
+    _In_ ULONG64 ClockModulation,
+    _In_ ULONG ThermalPower
+    )
+{
+    FLOAT duty;
+
+    if (!(ClockModulation & 0x10))
+        return 100.0f;
+
+    if (!(ThermalPower & 0x20))
+        return (FLOAT)((ClockModulation >> 1) & 0x7) * 12.5f;
+
+    duty = (FLOAT)(ClockModulation & 0xF) * 6.25f;
+
+    if (duty == 0.0f)
+        return 50.0f;
+
+    return duty;
+}
+
+/**
  * Converts SMN THM_TCON_CUR_TMP to Tctl in degrees Celsius.
  *
  * \param ThmTconCurTmp The register value.
