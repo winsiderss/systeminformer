@@ -681,6 +681,87 @@ static VOID PhpHwVrmProbeAddresses(
             PhpHwVrmCount++;
         }
 
+        if (PhpHwVrmChip.Kind == KPH_HW_SUPERIO_BUS_REQUEST)
+        {
+            for (; PhpHwVrmProbeAddress < PhpHwVrmChip.Count && PhpHwVrmCount < PHP_HW_VRM_MAX; PhpHwVrmProbeAddress++)
+            {
+                UCHAR address = PhpHwVrmChip.Addresses[PhpHwVrmProbeAddress];
+                KPH_HW_PMBUS_IDENTITY identity;
+                PHP_HW_PMBUS_FAMILY family;
+                PPHP_HW_VRM vrm;
+                NTSTATUS status;
+
+                status = KphHwSuperIoBusPmbusIdentify(slot, address, &identity);
+
+                if (status == STATUS_RETRY)
+                {
+                    PhpHwVrmProbing = TRUE;
+                    return;
+                }
+
+                if (status == STATUS_CANCELLED)
+                {
+                    if (++PhpHwVrmProbeTries < PHP_HW_VRM_PROBE_TRIES)
+                    {
+                        PhpHwVrmProbing = TRUE;
+                        return;
+                    }
+
+                    PhpHwVrmProbeTries = 0;
+                    PhpHwVrmUnidentified++;
+                    PhpHwVrmChipFailed = TRUE;
+                    continue;
+                }
+
+                PhpHwVrmProbeTries = 0;
+
+                if (!NT_SUCCESS(status))
+                {
+                    PhpHwVrmChipFailed = TRUE;
+                    continue;
+                }
+
+                family = PhpHwPmbusIdentify(
+                    identity.Revision,
+                    identity.MfrId,
+                    identity.MfrIdLength,
+                    identity.Model,
+                    identity.ModelLength,
+                    identity.DeviceId,
+                    identity.DeviceIdLength
+                    );
+
+                if (family == PhpHwPmbusFamilyNone || family == PhpHwPmbusFamilyMps)
+                {
+                    PhpHwVrmUnidentified++;
+                    continue;
+                }
+
+                vrm = &PhpHwVrms[PhpHwVrmCount];
+                memset(vrm, 0, sizeof(PHP_HW_VRM));
+                vrm->Address = address;
+                vrm->Family = family;
+                vrm->Revision = identity.Revision;
+
+                for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+                {
+                    for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+                        vrm->Named[page][q] = ULONG_MAX;
+                }
+
+                if (family == PhpHwPmbusFamilyGeneric && identity.Revision == 0x12)
+                    vrm->Rails = 1;
+
+                PhpHwVrmChipBus = TRUE;
+                PhpHwVrmChipSlot = slot;
+
+                if (family != PhpHwPmbusFamilyGeneric || vrm->Rails == 1)
+                    PhpHwVrmList(PhpHwVrmCount);
+
+                PhpHwVrmCount++;
+            }
+        }
+
         if (PhpHwVrmCount)
             break;
 
