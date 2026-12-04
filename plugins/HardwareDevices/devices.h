@@ -1628,6 +1628,7 @@ typedef struct _MB_CHIP_STATE
     const struct _MB_CHIP* Chip;
     const struct _MB_BOARD* Board;
     USHORT CustomerId;
+    UCHAR Configuration; // the configuration register identify returned
     ULONG SeenVoltages;
     ULONG SeenFans;
     UCHAR VoltageSamples[32]; // non-zero samples in a row of each input

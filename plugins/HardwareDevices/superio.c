@@ -583,7 +583,7 @@ static CONST USHORT W83627hfTemperatureConfigRegisters[] = { 0x152, 0x252 };
 
 // F71805F and F71872F: inputs at 10h-1Ah, in0, in9 and in10 internally halved; three fans and temperatures.
 static CONST MB_F71805F_VARIANT F71805f = { 0x1ff };
-static CONST MB_F71805F_VARIANT F71872f = { 0x6ef }; // in4 and in8 follow FNSEL1, global configuration space
+static CONST MB_F71805F_VARIANT F71872f = { 0x6ef }; // in4 and in8 added from register 29h
 
 static CONST PCWSTR F71805fInputLabels[] =
 {
@@ -5005,6 +5005,7 @@ BOOLEAN SuperIoIdentifyChip(
         State->Chip = chip;
         State->Board = SuperIoFindBoard(chip, (USHORT)Identity->Chip, Manufacturer, Product);
         State->CustomerId = (USHORT)Identity->Customer;
+        State->Configuration = (UCHAR)Identity->Configuration;
 
         if (State->Board && State->Board->Chip)
             State->Chip = State->Board->Chip;
@@ -5226,14 +5227,35 @@ static VOID SuperIoAddW83627hfRegisters(
         SuperIoAddRegister(List, NCT67_REG_INTRUSION);
 }
 
+// The variant's inputs; on the F71872F, VIN4 and VIN8 by 29h bits 0 and 1.
+static USHORT SuperIoF71805fInputMask(
+    _In_ PCMB_CHIP_STATE State
+    )
+{
+    PCMB_F71805F_VARIANT variant = State->Chip->Variant;
+    USHORT mask = variant->InputMask;
+
+    if (variant == &F71872f)
+    {
+        if (State->Configuration & 0x01)
+            mask |= 1u << 4;
+        if (State->Configuration & 0x02)
+            mask |= 1u << 8;
+    }
+
+    return mask;
+}
+
 static VOID SuperIoAddF71805fRegisters(
-    _In_ PCMB_F71805F_VARIANT Variant,
+    _In_ PCMB_CHIP_STATE State,
     _Inout_ PMB_REGISTER_LIST List
     )
 {
+    USHORT mask = SuperIoF71805fInputMask(State);
+
     for (USHORT i = 0; i < RTL_NUMBER_OF(F71805fInputLabels); i++)
     {
-        if (Variant->InputMask & (1u << i))
+        if (mask & (1u << i))
             SuperIoAddRegister(List, F71805F_REG_IN(i));
     }
 
@@ -5571,7 +5593,7 @@ ULONG SuperIoGetRegisters(
         break;
     case MB_FAMILY_FINTEK:
         if (State->Chip->Decoder == MB_DECODER_F71805F)
-            SuperIoAddF71805fRegisters(State->Chip->Variant, &list);
+            SuperIoAddF71805fRegisters(State, &list);
         else
             SuperIoAddFintekRegisters(State->Chip->Variant, State->Chip->Id, &list);
         break;
@@ -7060,7 +7082,7 @@ static VOID SuperIoDecodeF71805f(
     _Inout_ PMB_DECODE_CONTEXT Context
     )
 {
-    PCMB_F71805F_VARIANT variant = Context->State->Chip->Variant;
+    USHORT mask = SuperIoF71805fInputMask(Context->State);
     PCMB_REGISTERS registers = Context->Registers;
     UCHAR value8;
     USHORT value16;
@@ -7068,7 +7090,7 @@ static VOID SuperIoDecodeF71805f(
     // 8 mV steps; in0, in9 and in10 are halved inside the chip.
     for (USHORT i = 0; i < RTL_NUMBER_OF(F71805fInputLabels); i++)
     {
-        if (!(variant->InputMask & (1u << i)) || !SuperIoRead8(registers, F71805F_REG_IN(i), &value8))
+        if (!(mask & (1u << i)) || !SuperIoRead8(registers, F71805F_REG_IN(i), &value8))
             continue;
 
         if (F71805F_HALVED_INPUTS & (1u << i))
