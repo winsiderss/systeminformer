@@ -115,7 +115,7 @@ local BUS_READS = {
     { 0x99, 0x9a, false, true, false, false, false },
     { 0xad, 0xad, false, true, false, false, false },
     { 0x20, 0x20, false, false, false, false, true },
-    { 0x88, 0x8d, false, false, false, true, false },
+    { 0x88, 0x8f, false, false, false, true, false },
     { 0x96, 0x97, false, false, false, true, false },
   },
   [BUS_REQUEST] = {
@@ -123,7 +123,7 @@ local BUS_READS = {
     { 0x99, 0x9a, false, false, true, false, false },
     { 0xad, 0xad, false, false, true, false, false },
     { 0x20, 0x20, false, false, false, false, true },
-    { 0x88, 0x8d, false, false, false, true, false },
+    { 0x88, 0x8f, false, false, false, true, false },
     { 0x96, 0x97, false, false, false, true, false },
   },
 }
