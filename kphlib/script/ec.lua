@@ -277,6 +277,7 @@ local BOARDS = {
       'ROG CROSSHAIR VIII DARK HERO',
     },
     family = 'amd_500',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -299,6 +300,7 @@ local BOARDS = {
       'ROG CROSSHAIR VIII HERO (WI-FI)',
     },
     family = 'amd_500',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -320,6 +322,7 @@ local BOARDS = {
       'ROG CROSSHAIR VIII IMPACT',
     },
     family = 'amd_500',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -436,6 +439,7 @@ local BOARDS = {
       'MAXIMUS VI HERO',
     },
     family = 'intel_300',
+    enable = { { 0, 0x40, 0x78 } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -464,6 +468,7 @@ local BOARDS = {
       'ROG MAXIMUS X HERO',
     },
     family = 'intel_300',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 }, { 0, 0xd4, 0x80 }, { 0, 0x89, 0x07 } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -486,6 +491,7 @@ local BOARDS = {
       'ROG MAXIMUS XI HERO (WI-FI)',
     },
     family = 'intel_300',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 }, { 0, 0xd4, 0x80 }, { 0, 0x89, 0x07 } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -508,6 +514,7 @@ local BOARDS = {
     },
     family = 'intel_600',
     rails = 'three',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 } },
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -528,6 +535,7 @@ local BOARDS = {
     },
     family = 'intel_700',
     rails = 'three',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 } },
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -551,6 +559,7 @@ local BOARDS = {
     },
     family = 'intel_700',
     rails = 'three',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 } },
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -570,6 +579,7 @@ local BOARDS = {
       'PRIME X470-PRO',
     },
     family = 'amd_400',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -616,6 +626,7 @@ local BOARDS = {
       'PRIME Z270-A',
     },
     family = 'intel_200',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 }, { 0, 0xd4, 0x80 }, { 0, 0x89, 0x07 } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -651,6 +662,7 @@ local BOARDS = {
       'ProArt X570-CREATOR WIFI',
     },
     family = 'amd_500',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -721,6 +733,7 @@ local BOARDS = {
     },
     family = 'amd_trx_50',
     rails = 'five',
+    enable = { { 0, 0x41, 0x7b } },
     sensors = {
       'temp_cpu',
       'temp_cpu_package',
@@ -738,6 +751,7 @@ local BOARDS = {
     },
     family = 'amd_wrx_90',
     rails = 'five',
+    enable = { { 0, 0x41, 0x7b } },
     sensors = {
       'temp_cpu_package',
       'temp_t_sensor',
@@ -756,6 +770,7 @@ local BOARDS = {
       'Pro WS X570-ACE',
     },
     family = 'amd_500',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -860,6 +875,7 @@ local BOARDS = {
       'ROG STRIX X470-F GAMING',
     },
     family = 'amd_400',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -875,6 +891,7 @@ local BOARDS = {
       'ROG STRIX X470-I GAMING',
     },
     family = 'amd_400',
+    enable = { { 0, 0x40, 0x7c } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
@@ -1060,6 +1077,7 @@ local BOARDS = {
       'ROG STRIX Z390-F GAMING',
     },
     family = 'intel_300',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0xd4, 0x80 }, { 0, 0x89, 0x07 } },
     sensors = {
       'temp_chipset',
       'temp_t_sensor',
@@ -1127,6 +1145,7 @@ local BOARDS = {
     },
     family = 'intel_700',
     rails = 'three',
+    enable = { { 0, 0x41, 0x1f } },
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1143,6 +1162,7 @@ local BOARDS = {
     },
     family = 'intel_700',
     rails = 'three',
+    enable = { { 0, 0x41, 0x1f } },
     sensors = {
       'temp_t_sensor',
       'temp_vrm',
@@ -1192,6 +1212,7 @@ local BOARDS = {
       'ROG ZENITH II EXTREME ALPHA',
     },
     family = 'amd_500',
+    enable = { { 0, 0x40, 0x7c }, { 0, 0x68, 0x07 } },
     sensors = {
       'temp_chipset',
       'temp_cpu',
