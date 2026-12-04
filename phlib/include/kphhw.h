@@ -946,13 +946,16 @@ KphHwAsusWmiRead(
 
 #define KPH_HW_DELL_FANS 4
 #define KPH_HW_DELL_TEMPS 10
+#define KPH_HW_DELL_ADAPTER (KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS) // the AC adapter's rating among the values
+#define KPH_HW_DELL_VALUES (KPH_HW_DELL_ADAPTER + 1)
 
 typedef struct _KPH_HW_DELL_IDENTITY
 {
     ULONG Multiplier; // RPM per unit of a fan speed
     UCHAR FanTypes[KPH_HW_DELL_FANS]; // FFh none, FEh present of no known type
     UCHAR TempTypes[KPH_HW_DELL_TEMPS]; // FFh none
-    UCHAR Reserved[2];
+    UCHAR Adapter; // 1 when the AC adapter's rating can be read
+    UCHAR Reserved;
 } KPH_HW_DELL_IDENTITY, *PKPH_HW_DELL_IDENTITY;
 
 C_ASSERT(sizeof(KPH_HW_DELL_IDENTITY) == 20);
@@ -970,7 +973,8 @@ NTAPI
 KphHwDellRead(
     _In_ ULONG FanMask,
     _In_ ULONG TempMask,
-    _Out_writes_(KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS) PLONG Values
+    _In_ BOOLEAN Adapter,
+    _Out_writes_(KPH_HW_DELL_VALUES) PLONG Values
     );
 
 PHLIBAPI

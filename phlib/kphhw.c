@@ -2685,8 +2685,8 @@ NTSTATUS KphHwLenovoWsRead(
  * Identifies the fans and temperature sensors of a Dell machine through its
  * firmware's SMM interface.
  *
- * \param Identity Receives the fan speed multiplier, each fan's type and each
- * sensor's type (FFh for none).
+ * \param Identity Receives the fan speed multiplier, each fan's type, each
+ * sensor's type (FFh for none) and whether the AC adapter's rating can be read.
  * \return Successful or errant status; STATUS_NOT_SUPPORTED on a machine the
  * script does not list; STATUS_IO_TIMEOUT once a command was too slow.
  */
@@ -2728,25 +2728,29 @@ NTSTATUS KphHwDellIdentify(
  *
  * \param FanMask The fans to read, a bit each.
  * \param TempMask The temperature sensors to read, a bit each.
+ * \param Adapter Whether to read the AC adapter's rating.
  * \param Values Receives each fan's speed before the multiplier, then each
- * sensor's degrees C; -1 for one not read or without a reading.
+ * sensor's degrees C, then the adapter's rating in watts; -1 for one not read or
+ * without a reading.
  * \return Successful or errant status; STATUS_IO_TIMEOUT once a command was too
  * slow.
  */
 NTSTATUS KphHwDellRead(
     _In_ ULONG FanMask,
     _In_ ULONG TempMask,
-    _Out_writes_(KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS) PLONG Values
+    _In_ BOOLEAN Adapter,
+    _Out_writes_(KPH_HW_DELL_VALUES) PLONG Values
     )
 {
     static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
     NTSTATUS status;
-    ULONG input[2];
-    LONG values[KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS];
+    ULONG input[3];
+    LONG values[KPH_HW_DELL_VALUES];
     ULONG returnLength;
 
     input[0] = FanMask;
     input[1] = TempMask;
+    input[2] = Adapter;
 
     status = KphpHwScriptCall(
         &KphpHwDellScript,

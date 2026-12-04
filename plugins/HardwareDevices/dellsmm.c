@@ -38,7 +38,7 @@ typedef struct _DS_CONTEXT
     KPH_HW_DELL_IDENTITY Identity;
     ULONG FanMask;
     ULONG TempMask;
-    LONG Values[KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS];
+    LONG Values[KPH_HW_DELL_VALUES];
     WCHAR Names[KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS][32];
 } DS_CONTEXT, *PDS_CONTEXT;
 
@@ -155,7 +155,7 @@ static VOID DellSmmPoll(
     )
 {
     NTSTATUS status;
-    LONG values[KPH_HW_DELL_FANS + KPH_HW_DELL_TEMPS];
+    LONG values[KPH_HW_DELL_VALUES];
 
     if (!Context->Identified)
     {
@@ -206,7 +206,7 @@ static VOID DellSmmPoll(
             return;
     }
 
-    status = KphHwDellRead(Context->FanMask, Context->TempMask, values);
+    status = KphHwDellRead(Context->FanMask, Context->TempMask, !!Context->Identity.Adapter, values);
 
     PhAcquireQueuedLockExclusive(&Context->Lock);
 
@@ -297,6 +297,15 @@ static VOID NTAPI DellSmmSourceCallback(
             report.SensorName = context->Names[i];
             report.SensorId = i;
             report.Value = fan ? (FLOAT)((ULONG)context->Values[i] * context->Identity.Multiplier) : (FLOAT)context->Values[i];
+            Report(ReportContext, &report);
+        }
+
+        if (context->Values[KPH_HW_DELL_ADAPTER] >= 0)
+        {
+            report.Type = PhHwSensorTypePower;
+            report.SensorName = L"AC Adapter";
+            report.SensorId = KPH_HW_DELL_ADAPTER;
+            report.Value = (FLOAT)context->Values[KPH_HW_DELL_ADAPTER];
             Report(ReportContext, &report);
         }
     }
