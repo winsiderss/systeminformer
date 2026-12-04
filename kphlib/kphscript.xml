@@ -15,6 +15,7 @@ This file is part of System Informer.
     <script name="cpu" file="script/cpu-amd64.lua" arch="amd64" desc="processor registers">
         <routine name="identify" level="maximum"/>
         <routine name="read" level="maximum"/>
+        <routine name="sample" level="maximum"/>
     </script>
     <script name="cpu" file="script/cpu-arm64.lua" arch="arm64" desc="processor registers">
         <routine name="identify" level="maximum"/>

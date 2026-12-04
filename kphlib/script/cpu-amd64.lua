@@ -16,6 +16,27 @@
 
 local nt = require('nt')
 
+-- Log bits: written 1 unless seen set (log), and cleared when seen (shown).
+local THERM_STATUS_LOG = {
+  log = 0x2a,
+  shown = 0x22,
+  more = {
+    { gate = { 0x1, 2, 8, 1, 1, 1 }, log = 0x280 },
+    { gate = { 0x6, 0, 4, 1, 1, 1 }, log = 0x800, shown = 0x800 },
+    { gate = { 0x6, 0, 7, 1, 1, 1 }, log = 0xa000 },
+  },
+  ignore = { models = { 0xc5, 0xc6, 0xcc }, gate = { 0x1a, 0, 24, 8, 0x20, 0x20 } },
+}
+
+local PACKAGE_THERM_STATUS_LOG = {
+  log = 0xaaa,
+  shown = 0x822,
+  more = {
+    { gate = { 0x6, 0, 19, 1, 1, 1 }, log = 0x4000000 },
+    { gate = { 0x6, 0, 24, 1, 1, 1 }, log = 0x2000000 },
+  },
+}
+
 local ROWS = {
   {
     vendor = 'GenuineIntel',
@@ -31,7 +52,7 @@ local ROWS = {
     },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -53,14 +74,14 @@ local ROWS = {
     models = { { 0x2a, 0x2a } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -86,14 +107,14 @@ local ROWS = {
     models = { { 0x2d, 0x2d } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -119,14 +140,14 @@ local ROWS = {
     models = { { 0x3a, 0x3a } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -152,14 +173,14 @@ local ROWS = {
     models = { { 0x3e, 0x3e } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -186,7 +207,7 @@ local ROWS = {
     models = { { 0x3c, 0x3c }, { 0x46, 0x46 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -194,7 +215,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -230,7 +251,7 @@ local ROWS = {
     models = { { 0x45, 0x45 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -238,7 +259,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -277,7 +298,7 @@ local ROWS = {
     models = { { 0x3f, 0x3f } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -285,7 +306,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -320,7 +341,7 @@ local ROWS = {
     models = { { 0x3d, 0x3d }, { 0x47, 0x47 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -328,7 +349,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -369,7 +390,7 @@ local ROWS = {
     models = { { 0x4f, 0x4f } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -377,7 +398,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -414,7 +435,7 @@ local ROWS = {
     models = { { 0x56, 0x56 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -422,7 +443,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -465,14 +486,14 @@ local ROWS = {
     },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -526,7 +547,7 @@ local ROWS = {
     models = { { 0x55, 0x55 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -534,7 +555,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -575,7 +596,7 @@ local ROWS = {
     models = { { 0x6a, 0x6a }, { 0x6c, 0x6c } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -583,7 +604,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -625,14 +646,14 @@ local ROWS = {
     models = { { 0x8f, 0x8f }, { 0xcf, 0xcf } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -682,7 +703,7 @@ local ROWS = {
     },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -690,7 +711,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -742,14 +763,14 @@ local ROWS = {
     models = { { 0x8a, 0x8a } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -792,14 +813,14 @@ local ROWS = {
     },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -854,14 +875,14 @@ local ROWS = {
     models = { { 0xbe, 0xbe } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -915,7 +936,7 @@ local ROWS = {
     models = { { 0xad, 0xad }, { 0xae, 0xae } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -923,7 +944,7 @@ local ROWS = {
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
         [0x1ae] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x60d] = true,
         [0x3f9] = true,
         [0x3fd] = true,
@@ -937,14 +958,14 @@ local ROWS = {
     models = { { 0xaf, 0xaf }, { 0xb6, 0xb6 }, { 0xdd, 0xdd } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x3fd] = true,
         [0x660] = true,
       }
@@ -963,7 +984,7 @@ local ROWS = {
     },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xcd] = true,
         [0xce] = true,
@@ -971,7 +992,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -991,14 +1012,14 @@ local ROWS = {
     models = { { 0x57, 0x57 }, { 0x85, 0x85 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x610] = true,
@@ -1026,7 +1047,7 @@ local ROWS = {
     models = { { 0x36, 0x36 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
@@ -1048,14 +1069,14 @@ local ROWS = {
     },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -1083,7 +1104,7 @@ local ROWS = {
     models = { { 0x01, 0x01 }, { 0x03, 0x03 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -1091,7 +1112,7 @@ local ROWS = {
         [0xe7] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x606] = true,
         [0x611] = true,
         [0x639] = true,
@@ -1144,7 +1165,7 @@ local ROWS = {
     models = { { 0x01, 0x01 } },
     msrs = function()
       return {
-        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 } },
+        [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
         [0x1a2] = true,
         [0xce] = true,
         [0x198] = true,
@@ -1153,7 +1174,7 @@ local ROWS = {
         [0xe8] = { gate = { 0x6, 2, 0, 1, 0x1, 0x1 } },
         [0x1ad] = true,
         [0x1ae] = true,
-        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 } },
+        [0x1b1] = { gate = { 0x6, 0, 6, 1, 0x1, 0x1 }, clear = PACKAGE_THERM_STATUS_LOG },
         [0x60d] = true,
         [0x3f9] = true,
         [0x3fd] = true,
@@ -2671,7 +2692,8 @@ local function query(processors, gates)
 
     if gates then
       p.extended = take()[1]
-      p.leaves = {}
+      p.leaves = { [1] = version }
+      p.unclearable = {}
       for _, leaf in ipairs(GATE_LEAVES) do
         p.leaves[leaf] = take()
       end
@@ -2701,6 +2723,32 @@ local function gate_holds(p, gate)
   end
   local value = (registers[register + 1] >> shift) & ((1 << width) - 1)
   return value >= low and value <= high
+end
+
+-- An entry's log masks on a record; an ignored register shows no log bit.
+local function clear_masks(record, clear)
+  local masks = record.clears[clear]
+  if masks then
+    return masks
+  end
+  masks = { log = clear.log, shown = clear.shown or 0, hidden = 0 }
+  for _, more in ipairs(clear.more or {}) do
+    if gate_holds(record, more.gate) then
+      masks.log = masks.log | (more.log or 0)
+      masks.shown = masks.shown | (more.shown or 0)
+    end
+  end
+  local ignore = clear.ignore
+  if ignore and gate_holds(record, ignore.gate) then
+    for _, model in ipairs(ignore.models) do
+      if record.model == model then
+        masks.hidden = masks.shown
+        masks.shown = 0
+      end
+    end
+  end
+  record.clears[clear] = masks
+  return masks
 end
 
 -- Returns the identity of the processor the input names.
@@ -2742,7 +2790,7 @@ function identify(input)
     )
 end
 
-local function read_msr(input)
+local function read_msr(input, clearing)
   if #input % 8 ~= 0 then
     ksi.trace('input of %d bytes', #input)
     return nt.STATUS_INVALID_PARAMETER
@@ -2796,6 +2844,7 @@ local function read_msr(input)
           record.permitted = {}
         end
         record.gates = {}
+        record.clears = {}
         records[p.bytes] = record
       end
       kept[(p.group << 16) | p.number] = record
@@ -2864,14 +2913,45 @@ local function read_msr(input)
       ksi.trace('msr_read failed: 0x%x', failure)
       return failure
     end
+    local queued = {}
+    local owners = {}
     for i, item in ipairs(reads) do
       local s, _, value = string.unpack('<i4I4I8', results, (i - 1) * 16 + 1)
+      local clear = type(item.entry) == 'table' and item.entry.clear
+      if nt.NT_SUCCESS(s) and clear then
+        local p = item.processor
+        local masks = clear_masks(p.record, clear)
+        local seen = value & masks.shown
+        if clearing and seen ~= 0 and not p.record.unclearable[item.index] then
+          local written = (value | masks.log) & ~seen
+          queued[#queued + 1] = string.pack('<I2I2I4I8', p.group, p.number, item.index, written)
+          owners[#owners + 1] = item
+        end
+        value = value & ~masks.hidden
+      end
       if not nt.NT_SUCCESS(s) then
         item.status = s
       elseif type(item.entry) == 'table' and item.entry.mask then
         item.value = value & item.entry.mask
       else
         item.value = value
+      end
+    end
+
+    if #queued > 0 and ksi.hw.msr_write then
+      local written, failure = ksi.hw.msr_write(table.concat(queued))
+      if not written then
+        ksi.trace('msr_write failed: 0x%x', failure)
+      end
+      for i, item in ipairs(owners) do
+        local s = failure
+        if written then
+          s = string.unpack('<i4', written, (i - 1) * 8 + 1)
+        end
+        if not nt.NT_SUCCESS(s) then
+          ksi.trace('MSR 0x%x is not cleared: 0x%x', item.index, s)
+          item.processor.record.unclearable[item.index] = true
+        end
       end
     end
   end
@@ -2887,7 +2967,16 @@ end
 -- Reads a list of registers, each on the processor its item names.
 function read(input)
   if ksi.hw.msr_read then
-    return read_msr(input)
+    return read_msr(input, false)
+  end
+  ksi.trace('no register read function')
+  return nt.STATUS_NOT_SUPPORTED
+end
+
+-- Reads as read does, then clears the log bits it saw set.
+function sample(input)
+  if ksi.hw.msr_read then
+    return read_msr(input, true)
   end
   ksi.trace('no register read function')
   return nt.STATUS_NOT_SUPPORTED
