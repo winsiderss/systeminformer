@@ -506,6 +506,15 @@ KphHwCpuRead(
 PHLIBAPI
 NTSTATUS
 NTAPI
+KphHwCpuSample(
+    _In_reads_(Count) PCKPH_HW_CPU_ITEM Items,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_VALUE64 Values
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 KphHwSuperIoIdentify(
     _In_ ULONG Slot,
     _Out_ PKPH_HW_SUPERIO_CHIP Chip
