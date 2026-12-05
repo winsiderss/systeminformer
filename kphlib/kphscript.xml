@@ -134,4 +134,8 @@ This file is part of System Informer.
     <script name="aqtion" file="script/aqtion.lua" arch="amd64" desc="AQtion network controller temperature">
         <routine name="read" level="maximum"/>
     </script>
+    <script name="ipmi" file="script/ipmi.lua" arch="amd64" desc="IPMI KCS interface">
+        <routine name="identify" level="maximum"/>
+        <routine name="request" level="maximum"/>
+    </script>
 </scripts>
