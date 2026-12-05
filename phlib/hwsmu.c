@@ -1781,7 +1781,8 @@ static CONST PHP_HW_SMU_LAYOUT PhpHwSmuLayouts[] =
 };
 
 C_ASSERT(PhHwNamedSensorMaximum <= UCHAR_MAX);
-C_ASSERT(PH_HW_SMU_MAX_CORE_SLOTS <= sizeof(ULONG) * 8);
+C_ASSERT(PH_HW_SMU_MAX_CORE_SLOTS <= sizeof(ULONG64) * 8 * 2);
+C_ASSERT(PhHwSmuIdCore + PH_HW_SMU_MAX_CORE_SLOTS <= PhHwSmuIdDimm);
 C_ASSERT(PH_HW_SMU_MAX_READINGS >= PH_HW_SMU_MAX_CORE_SLOTS * 6 + 72);
 C_ASSERT(RTL_NUMBER_OF(PhpHwSmuFields620205) + 5 <= 72 && RTL_NUMBER_OF(PhpHwSmuFields400005) + 5 <= 72);
 C_ASSERT(PhHwSmuIdTctl < PhHwSmuIdCoreRail && PhHwSmuIdRailSum < PhHwSmuIdSoc);
@@ -2026,7 +2027,7 @@ static VOID PhpHwSmuDecodeCores(
     _Inout_ PPH_HW_SMU_DECODE Decode
     )
 {
-    ULONG populated = 0;
+    ULONG64 populated[2] = { 0 };
     ULONG populatedCount = 0;
     ULONG core = 0;
 
@@ -2037,7 +2038,7 @@ static VOID PhpHwSmuDecodeCores(
     {
         if (PhpHwSmuCoreSlotPopulated(Layout, Table, Length, slot))
         {
-            populated |= 1UL << slot;
+            populated[slot / 64] |= 1ULL << (slot % 64);
             populatedCount++;
         }
     }
@@ -2047,10 +2048,11 @@ static VOID PhpHwSmuDecodeCores(
         if (!populatedCount || populatedCount != CoreCount)
             return;
 
-        CoreSlots->Mask = populated;
+        CoreSlots->Mask[0] = populated[0];
+        CoreSlots->Mask[1] = populated[1];
         CoreSlots->Locked = TRUE;
     }
-    else if (populated & ~CoreSlots->Mask)
+    else if ((populated[0] & ~CoreSlots->Mask[0]) || (populated[1] & ~CoreSlots->Mask[1]))
     {
         if (++CoreSlots->Outliers >= PH_HW_SMU_OUTLIER_LIMIT)
         {
@@ -2069,7 +2071,7 @@ static VOID PhpHwSmuDecodeCores(
     {
         ULONG id = PhHwSmuIdCore + core;
 
-        if (!(CoreSlots->Mask & (1UL << slot)))
+        if (!(CoreSlots->Mask[slot / 64] & (1ULL << (slot % 64))))
             continue;
 
         if (Layout->CoreTemperature != PHP_HW_SMU_NONE)
