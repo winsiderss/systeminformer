@@ -116,6 +116,7 @@ typedef enum _PHP_HW_SENSOR_KIND
     PhpHwSensorDimmPmicFlag, // named
     PhpHwSensorClockModulation, // named
     PhpHwSensorFlow, // named
+    PhpHwSensorLimitReasons, // named
     PhpHwSensorMaximum // a source sensor
 } PHP_HW_SENSOR_KIND;
 
@@ -201,6 +202,7 @@ static CONST PHP_HW_SENSOR_INFO PhpHwSensorInfo[PhpHwSensorMaximum] =
     { PhHwComponentMemory, PhHwGroupStates, PH_HW_CAP_DIMM_PMIC, PhHwUnitState, NULL, FALSE, FALSE },
     { PhHwComponentCpu, PhHwGroupThrottling, 0, PhHwUnitPercent, NULL, FALSE, TRUE },
     { PhHwComponentSystem, PhHwGroupFlows, PH_HW_CAP_FAN_SPEED, PhHwUnitFlow, NULL, FALSE, TRUE },
+    { PhHwComponentCpu, PhHwGroupThrottling, 0, PhHwUnitThrottle, NULL, FALSE, FALSE },
 };
 
 // Group and unit of each PH_HW_SENSOR_TYPE.
@@ -275,6 +277,7 @@ static CONST PHP_HW_SENSOR_KIND PhpHwNamedSensorKinds[] =
     PhpHwSensorDimmPmicFlag,
     PhpHwSensorClockModulation,
     PhpHwSensorFlow,
+    PhpHwSensorLimitReasons,
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwNamedSensorKinds) == PhHwNamedSensorMaximum);
 
@@ -602,9 +605,13 @@ static VOID PhpHwEnumerateNamed(
     {
         PH_HW_NAMED_SENSOR sensor = sensors[i];
         PPH_STRING name;
+        ULONG throttleFlags = 0;
 
         if (sensor.Kind >= PhHwNamedSensorMaximum)
             continue;
+
+        if (PhpHwSensorInfo[PhpHwNamedSensorKinds[sensor.Kind]].Unit == PhHwUnitThrottle)
+            throttleFlags = (ULONG)sensor.Value;
 
         sensor.Name[RTL_NUMBER_OF(sensor.Name) - 1] = UNICODE_NULL;
         name = (Context->Flags & PHP_HW_ENUM_NO_NAMES) ? NULL : PhCreateString(sensor.Name);
@@ -617,7 +624,7 @@ static VOID PhpHwEnumerateNamed(
             name,
             sensor.Valid,
             sensor.Value,
-            0
+            throttleFlags
             );
 
         PhClearReference(&name);
@@ -897,6 +904,9 @@ PPH_STRING PhHwFormatThrottleFlags(
         { PH_HW_THROTTLE_RESIDENCY, L"Residency" },
         { PH_HW_THROTTLE_GRAPHICS, L"Graphics" },
         { PH_HW_THROTTLE_AUTONOMOUS, L"Autonomous" },
+        { PH_HW_THROTTLE_DRAM_POWER_LIMIT, L"DRAM power limit" },
+        { PH_HW_THROTTLE_INEFFICIENT, L"Inefficient operation" },
+        { PH_HW_THROTTLE_FUSE_LIMIT, L"Fuse limit" },
     };
     PH_FORMAT format[RTL_NUMBER_OF(throttleNames) * 2];
     ULONG count = 0;
