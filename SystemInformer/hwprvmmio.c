@@ -1445,6 +1445,12 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         timings.RefreshCycle = (ULONG)((refresh >> 18) & 0x1FFF);
         stretch = (ULONG)((config >> 3) & 0x3);
         timings.CommandRate = stretch == 3 ? 1 : stretch + 1;
+
+        // SC_GS_CFG's no-divide bit of gear 4 (16, in gear 4: 15) or of gear 2 (30, in gear 2: 31).
+        if (config & (1ULL << 15))
+            doubled = !!(config & (1ULL << 16));
+        else if (config & (1ULL << 31))
+            doubled = !!(config & (1ULL << 30));
         break;
     case PhpHwMmioTimingsMtl:
     case PhpHwMmioTimingsLnl:
@@ -1465,17 +1471,17 @@ static BOOLEAN PhpHwMmioDecodeTimings(
             else
                 doubled = !!(config & (1ULL << 30));
         }
-
-        if (doubled)
-        {
-            timings.RasToCasDelay *= 2;
-            timings.RowPrecharge *= 2;
-            timings.RowActive *= 2;
-            timings.RefreshCycle *= 2;
-        }
         break;
     default:
         return FALSE;
+    }
+
+    if (doubled)
+    {
+        timings.RasToCasDelay *= 2;
+        timings.RowPrecharge *= 2;
+        timings.RowActive *= 2;
+        timings.RefreshCycle *= 2;
     }
 
     // An unpopulated channel can keep plausible reset values; the TGL TC_PRE default decodes to 8-8-28.
