@@ -23,7 +23,7 @@
 #define PHP_HW_CPU_BUS_MHZ 100.0f
 #define PHP_HW_CPU_OC_BUS_KHZ_MIN 4001 // the bus clock in the overclocking mailbox's 05h data, kHz
 #define PHP_HW_CPU_OC_BUS_KHZ_MAX 800000
-#define PHP_HW_CPU_ENERGY_MAX_WATTS 1000.0f // above this an energy counter restarted
+#define PHP_HW_CPU_ENERGY_MAX_WATTS 10000.0f // above this an energy counter restarted
 #define PHP_HW_CPU_MAX_INTERVAL 15.0f // seconds, over the slowest update interval; a longer interval is a gap
 #define PHP_HW_CPU_PACKAGE_CAPS (PH_HW_CAP_RAPL_PACKAGE | PH_HW_CAP_RAPL_CORE | PH_HW_CAP_RAPL_DRAM | PH_HW_CAP_RAPL_PSYS | \
     PH_HW_CAP_POWER_LIMIT1 | PH_HW_CAP_POWER_LIMIT2) // package bits this collector always owns
