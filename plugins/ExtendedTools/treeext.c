@@ -606,31 +606,39 @@ VOID EtProcessTreeNewMessage(
                     if (maxNodeValue >= 0.0001f && maxNodeIndex != ULONG_MAX)
                     {
                         ULONG adapterIndex = EtGetGpuAdapterIndexFromNodeIndex(maxNodeIndex);
-                        PPH_STRING nodeName = EtGetGpuAdapterNodeDescription(adapterIndex, maxNodeIndex);
-                        PETP_GPU_ADAPTER gpuAdapter = EtpGpuAdapterList->Items[adapterIndex];
-                        ULONG localNodeIndex = maxNodeIndex - gpuAdapter->FirstNodeIndex;
-                        PH_FORMAT format[5];
-                        ULONG formatCount = 0;
 
-                        PhInitFormatS(&format[formatCount++], L"GPU ");
-                        PhInitFormatU(&format[formatCount++], adapterIndex);
-
-                        if (nodeName && nodeName->Length)
+                        if (adapterIndex < EtpGpuAdapterList->Count)
                         {
-                            PhInitFormatS(&format[formatCount++], L" - ");
-                            PhInitFormatSR(&format[formatCount++], nodeName->sr);
+                            PPH_STRING nodeName = EtGetGpuAdapterNodeDescription(adapterIndex, maxNodeIndex);
+                            PETP_GPU_ADAPTER gpuAdapter = EtpGpuAdapterList->Items[adapterIndex];
+                            ULONG localNodeIndex = maxNodeIndex - gpuAdapter->FirstNodeIndex;
+                            PH_FORMAT format[5];
+                            ULONG formatCount = 0;
+
+                            PhInitFormatS(&format[formatCount++], L"GPU ");
+                            PhInitFormatU(&format[formatCount++], adapterIndex);
+
+                            if (nodeName && nodeName->Length)
+                            {
+                                PhInitFormatS(&format[formatCount++], L" - ");
+                                PhInitFormatSR(&format[formatCount++], nodeName->sr);
+                            }
+                            else
+                            {
+                                PhInitFormatS(&format[formatCount++], L" - Node ");
+                                PhInitFormatU(&format[formatCount++], localNodeIndex);
+                            }
+
+                            SIZE_T returnLength;
+                            if (PhFormatToBuffer(format, formatCount, block->TextCache[message->SubId], sizeof(block->TextCache[message->SubId]), &returnLength))
+                                block->TextCacheLength[message->SubId] = returnLength - sizeof(UNICODE_NULL);
+                            else
+                                block->TextCacheLength[message->SubId] = 0;
                         }
                         else
                         {
-                            PhInitFormatS(&format[formatCount++], L" - Node ");
-                            PhInitFormatU(&format[formatCount++], localNodeIndex);
-                        }
-
-                        SIZE_T returnLength;
-                        if (PhFormatToBuffer(format, formatCount, block->TextCache[message->SubId], sizeof(block->TextCache[message->SubId]), &returnLength))
-                            block->TextCacheLength[message->SubId] = returnLength - sizeof(UNICODE_NULL);
-                        else
                             block->TextCacheLength[message->SubId] = 0;
+                        }
                     }
                     else
                     {
