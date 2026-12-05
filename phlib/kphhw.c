@@ -53,6 +53,7 @@ static CONST PH_STRINGREF KphpHwUsbDiskFileName = PH_STRINGREF_INIT(L"scripts\\u
 static CONST PH_STRINGREF KphpHwHidFileName = PH_STRINGREF_INIT(L"scripts\\hid.bin");
 static CONST PH_STRINGREF KphpHwAxiFileName = PH_STRINGREF_INIT(L"scripts\\axi.bin");
 static CONST PH_STRINGREF KphpHwAqtionFileName = PH_STRINGREF_INIT(L"scripts\\aqtion.bin");
+static CONST PH_STRINGREF KphpHwIpmiFileName = PH_STRINGREF_INIT(L"scripts\\ipmi.bin");
 
 static KPH_HW_SCRIPT KphpHwCpuScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwCpuFileName };
 static KPH_HW_SCRIPT KphpHwSuperIoScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwSuperIoFileName };
@@ -83,6 +84,7 @@ static KPH_HW_SCRIPT KphpHwUsbDiskScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRI
 static KPH_HW_SCRIPT KphpHwHidScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwHidFileName };
 static KPH_HW_SCRIPT KphpHwAxiScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwAxiFileName };
 static KPH_HW_SCRIPT KphpHwAqtionScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwAqtionFileName };
+static KPH_HW_SCRIPT KphpHwIpmiScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwIpmiFileName };
 
 /**
  * Retrieves the handle of a script, loading the script on first use.
@@ -269,6 +271,7 @@ VOID KphHwSetScriptMode(
         &KphpHwHidScript,
         &KphpHwAxiScript,
         &KphpHwAqtionScript,
+        &KphpHwIpmiScript,
     };
 
     for (ULONG i = 0; i < RTL_NUMBER_OF(scripts); i++)
@@ -439,6 +442,7 @@ typedef enum _KPH_HW_BUS
     KphHwBusJMicronSmart,
     KphHwBusCorsair,
     KphHwBusIntelOsMailbox,
+    KphHwBusIpmi,
     KphHwBusMaximum
 } KPH_HW_BUS;
 
@@ -455,9 +459,10 @@ static CONST PH_STRINGREF KphpHwBusNames[KphHwBusMaximum] =
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_JMicron_SMART"),
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\CorsairLinkReadWriteGuardMutex"),
     PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_Intel_OS_Mailbox"),
+    PH_STRINGREF_INIT(L"\\BaseNamedObjects\\Access_IPMI"),
 };
 // Published once and never closed; read elsewhere only after an acquire of its bus succeeded.
-static HANDLE KphpHwBusHandles[KphHwBusMaximum] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+static HANDLE KphpHwBusHandles[KphHwBusMaximum] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
 /**
  * Creates or opens a mutant hardware monitors share to serialize a bus.
@@ -4112,6 +4117,15 @@ static typeof(&WmiOpenBlock) WmiOpenBlock_I = NULL;
 static typeof(&WmiQueryAllDataW) WmiQueryAllDataW_I = NULL;
 static typeof(&WmiExecuteMethodW) WmiExecuteMethodW_I = NULL;
 static typeof(&WmiCloseBlock) WmiCloseBlock_I = NULL;
+// Vendor IPMI drivers' devices, tried in this order, and their request control.
+static CONST PH_STRINGREF KphpHwIpmiVendorNames[] =
+{
+    PH_STRINGREF_INIT(L"\\??\\Imb"),
+    PH_STRINGREF_INIT(L"\\??\\superbmc"),
+};
+#define KPH_HW_IPMI_VENDOR_CONTROL 0x80102208
+#define KPH_HW_IPMI_VENDOR_TIMEOUT 3000000
+#define KPH_HW_IPMI_VENDOR_ANSWER 64 // the completion code and the data
 
 static BOOLEAN KphpHwIpmiImports(
     VOID
@@ -4135,11 +4149,10 @@ static BOOLEAN KphpHwIpmiImports(
  * Opens the system IPMI driver's request method.
  *
  * \param Ipmi Receives the method's block and instance; zeroed on failure.
- * Close it with KphHwIpmiClose.
  * \return Successful or errant status; STATUS_NOT_SUPPORTED when no driver
  * provides the block or it has no instance.
  */
-NTSTATUS KphHwIpmiOpen(
+static NTSTATUS KphpHwIpmiOpenWindows(
     _Out_ PKPH_HW_IPMI Ipmi
     )
 {
@@ -4226,9 +4239,87 @@ CleanupExit:
 }
 
 /**
- * Closes the system IPMI driver's request method.
+ * Opens a route to the BMC: the system IPMI driver's request method; where no
+ * driver provides it, a vendor IPMI driver's device; where neither is there,
+ * the script on the KCS ports the script identifies.
  *
- * \param Ipmi The method from KphHwIpmiOpen; zeroed.
+ * \param Ipmi Receives the route; zeroed on failure. Close it with
+ * KphHwIpmiClose.
+ * \return Successful or errant status; STATUS_NOT_SUPPORTED when the script
+ * finds no interface it may use; STATUS_RETRY when another tool holds the bus.
+ */
+NTSTATUS KphHwIpmiOpen(
+    _Out_ PKPH_HW_IPMI Ipmi
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("identify");
+    NTSTATUS status;
+    HANDLE deviceHandle;
+    USHORT ports[2];
+    ULONG returnLength;
+
+    status = KphpHwIpmiOpenWindows(Ipmi);
+
+    if (status != STATUS_NOT_SUPPORTED)
+        return status;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(KphpHwIpmiVendorNames); i++)
+    {
+        status = PhCreateFile(
+            &deviceHandle,
+            &KphpHwIpmiVendorNames[i],
+            FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+            FILE_ATTRIBUTE_NORMAL,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FILE_OPEN,
+            FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT
+            );
+
+        if (NT_SUCCESS(status))
+        {
+            Ipmi->Route = KphHwIpmiRouteVendor;
+            Ipmi->Device = deviceHandle;
+            return status;
+        }
+
+        // A device that is there but would not open keeps the script off the
+        // ports under its driver.
+        if (status != STATUS_OBJECT_NAME_NOT_FOUND && status != STATUS_OBJECT_PATH_NOT_FOUND)
+            return status;
+    }
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIpmi, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwIpmiScript,
+        &routine,
+        NULL,
+        0,
+        ports,
+        sizeof(ports),
+        &returnLength
+        );
+
+    KphpHwReleaseBus(KphHwBusIpmi);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (returnLength != sizeof(ports))
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    Ipmi->Route = KphHwIpmiRouteScript;
+    Ipmi->DataPort = ports[0];
+    Ipmi->CommandPort = ports[1];
+
+    return status;
+}
+
+/**
+ * Closes a route from KphHwIpmiOpen.
+ *
+ * \param Ipmi The route; zeroed.
  */
 VOID KphHwIpmiClose(
     _Inout_ PKPH_HW_IPMI Ipmi
@@ -4237,14 +4328,17 @@ VOID KphHwIpmiClose(
     if (Ipmi->Block)
         WmiCloseBlock_I(Ipmi->Block);
 
+    if (Ipmi->Device)
+        NtClose(Ipmi->Device);
+
     PhClearReference(&Ipmi->Instance);
-    Ipmi->Block = NULL;
+    memset(Ipmi, 0, sizeof(KPH_HW_IPMI));
 }
 
 /**
- * Sends a request to the BMC through the system IPMI driver.
+ * Sends a request to the BMC by a route.
  *
- * \param Ipmi The method from KphHwIpmiOpen.
+ * \param Ipmi The route from KphHwIpmiOpen.
  * \param NetFn The network function.
  * \param Lun The logical unit.
  * \param Command The command.
@@ -4255,8 +4349,8 @@ VOID KphHwIpmiClose(
  * Capacity.
  * \param Capacity The bytes of Answer.
  * \param Length Receives the bytes written to Answer.
- * \return Successful or errant status; STATUS_IO_DEVICE_ERROR when the driver
- * got no answer from the BMC.
+ * \return Successful or errant status; STATUS_IO_DEVICE_ERROR when the route
+ * got no answer from the BMC; STATUS_RETRY when another tool holds the bus.
  */
 NTSTATUS KphHwIpmiRequest(
     _In_ PKPH_HW_IPMI Ipmi,
@@ -4271,17 +4365,87 @@ NTSTATUS KphHwIpmiRequest(
     _Out_ PULONG Length
     )
 {
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("request");
+    NTSTATUS status;
     ULONG wmiStatus;
-    UCHAR input[8 + KPH_HW_IPMI_DATA_MAX];
+    UCHAR input[13 + KPH_HW_IPMI_DATA_MAX];
     UCHAR output[8 + KPH_HW_IPMI_ANSWER_MAX];
     ULONG outputLength = sizeof(output);
     ULONG answerLength;
+    ULONG returnLength = 0;
 
     *CompletionCode = 0xFF;
     *Length = 0;
 
     if (DataLength > KPH_HW_IPMI_DATA_MAX)
         return STATUS_INVALID_PARAMETER;
+
+    if (Ipmi->Route != KphHwIpmiRouteWindows)
+    {
+        if (Ipmi->Route == KphHwIpmiRouteVendor)
+        {
+            ULONG flags = 0;
+            ULONG timeout = KPH_HW_IPMI_VENDOR_TIMEOUT;
+
+            memcpy(&input[0], &flags, sizeof(ULONG));
+            memcpy(&input[4], &timeout, sizeof(ULONG));
+            input[8] = 0x20;
+            input[9] = Command;
+            input[10] = NetFn;
+            input[11] = Lun;
+            input[12] = (UCHAR)DataLength;
+
+            if (DataLength)
+                memcpy(&input[13], Data, DataLength);
+
+            status = PhDeviceIoControlFile(
+                Ipmi->Device,
+                KPH_HW_IPMI_VENDOR_CONTROL,
+                input,
+                13 + DataLength,
+                output,
+                KPH_HW_IPMI_VENDOR_ANSWER,
+                &returnLength
+                );
+        }
+        else
+        {
+            input[0] = NetFn;
+            input[1] = Lun;
+            input[2] = Command;
+            input[3] = (UCHAR)DataLength;
+
+            if (DataLength)
+                memcpy(&input[4], Data, DataLength);
+
+            if (NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIpmi, KPH_HW_BUS_TIMEOUT)))
+            {
+                status = KphpHwScriptCall(
+                    &KphpHwIpmiScript,
+                    &routine,
+                    input,
+                    4 + DataLength,
+                    output,
+                    sizeof(output),
+                    &returnLength
+                    );
+
+                KphpHwReleaseBus(KphHwBusIpmi);
+            }
+        }
+
+        if (!NT_SUCCESS(status))
+            return status;
+
+        if (returnLength < 1)
+            return STATUS_INFO_LENGTH_MISMATCH;
+
+        *CompletionCode = output[0];
+        *Length = min(returnLength - 1, Capacity);
+        memcpy(Answer, &output[1], *Length);
+
+        return status;
+    }
 
     input[0] = NetFn;
     input[1] = Lun;
