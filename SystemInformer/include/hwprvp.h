@@ -76,6 +76,7 @@ typedef enum _PHP_HW_FAMILY_ID
     PhpHwFamilyAcpi,
     PhpHwFamilyTsens, // after cpu: its cores' temperatures go on the cpu collector's sensors
     PhpHwFamilySpbm,
+    PhpHwFamilyIpmi,
     PhpHwFamilyMaximum
 } PHP_HW_FAMILY_ID;
 
@@ -522,6 +523,26 @@ VOID NTAPI PhpHwSpbmEnd(
 
 _Function_class_(PHP_HW_FAMILY_DIAGNOSTICS)
 VOID NTAPI PhpHwSpbmDiagnostics(
+    _Inout_ PPH_STRING_BUILDER Builder
+    );
+
+_Function_class_(PHP_HW_FAMILY_PROBE)
+NTSTATUS NTAPI PhpHwIpmiProbe(
+    VOID
+    );
+
+_Function_class_(PHP_HW_FAMILY_PASS)
+NTSTATUS NTAPI PhpHwIpmiPass(
+    VOID
+    );
+
+_Function_class_(PHP_HW_FAMILY_END)
+VOID NTAPI PhpHwIpmiEnd(
+    VOID
+    );
+
+_Function_class_(PHP_HW_FAMILY_DIAGNOSTICS)
+VOID NTAPI PhpHwIpmiDiagnostics(
     _Inout_ PPH_STRING_BUILDER Builder
     );
 
