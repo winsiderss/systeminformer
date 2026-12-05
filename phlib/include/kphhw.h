@@ -1028,6 +1028,18 @@ KphHwPcuSvidRead(
     _Out_writes_(Count) PKPH_HW_PCU_REPLY Replies
     );
 
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwPcuServerSvidRead(
+    _In_ USHORT Group,
+    _In_ USHORT Number,
+    _In_ UCHAR Address,
+    _In_reads_(Count) PCUCHAR Registers,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_PCU_REPLY Replies
+    );
+
 #define KPH_HW_ASUSWMI_SENSORS 64
 #define KPH_HW_ASUSWMI_VOLTAGE 0
 #define KPH_HW_ASUSWMI_TEMPERATURE 1
