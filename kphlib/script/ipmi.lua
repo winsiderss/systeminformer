@@ -68,7 +68,7 @@ local function kcs_record()
       return nil
     end
     local ends = string.find(smbios, '\0\0', at + length, true)
-    if not ends or ends > last then
+    if not ends or ends + 1 > last then
       return nil
     end
     if kind == 38 and length >= 0x10 and string.byte(smbios, at + 4) == KCS then
