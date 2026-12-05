@@ -10,15 +10,17 @@
 
 --
 -- Reads the Intel overclocking mailbox (MSR 150h) on processor 0:0 of the
--- parts below: for each plane of the part's row, the read command (10h,
--- run/busy [63], the plane in [47:40]) after the mailbox is idle, then the
--- reply once it is idle again. Only that command is ever written, with data 0.
+-- parts below: for each plane of the part's row, the capabilities command
+-- (01h) and the read command (10h), each with run/busy [63] and the plane in
+-- [47:40], after the mailbox is idle, then the reply once it is idle again.
+-- Only those two commands are ever written, with data 0.
 --
 
 local nt = require('nt')
 
 local MSR_OC_MAILBOX = 0x150
 local RUN_BUSY = 1 << 63
+local COMMAND_CAPABILITIES = 0x01
 local COMMAND_READ = 0x10
 local POLLS_MAX = 100
 local POLL_US = 10
@@ -203,10 +205,19 @@ local function exchange(command, first, second)
   return nt.STATUS_SUCCESS, 0, value & 0xffffffff, true
 end
 
+-- One exchange for the plane, its record appended to output; true when the
+-- mailbox replied.
+local function record(output, command, plane)
+  local status, code, data, replied = exchange(command, plane, 0)
+  output[#output + 1] = string.pack('<I1I1I1I1i4I4I4', command, plane, 0, 0, status, code, data)
+  return replied
+end
+
 -- Returns a record <I1I1I1I1i4I4I4> (command, plane, point, 0, status,
--- completion code, data) for each exchange, in the order sent: the read
--- command for each plane of the row, lowest first. An exchange that ends
--- without a reply is the last one.
+-- completion code, data) for each exchange, in the order sent: for each plane
+-- of the row, lowest first, the capabilities command, then the read command
+-- whatever the first answered. An exchange that ends without a reply is the
+-- last one.
 function read(input)
   if #input ~= 0 then
     ksi.trace('input of %d bytes', #input)
@@ -230,10 +241,10 @@ function read(input)
   end
   local output = {}
   for _, plane in ipairs(row.planes) do
-    local status, code, data, replied = exchange(COMMAND_READ, plane, 0)
-    output[#output + 1] =
-      string.pack('<I1I1I1I1i4I4I4', COMMAND_READ, plane, 0, 0, status, code, data)
-    if not replied then
+    if not record(output, COMMAND_CAPABILITIES, plane) then
+      break
+    end
+    if not record(output, COMMAND_READ, plane) then
       break
     end
   end
