@@ -129,6 +129,14 @@ typedef enum _PH_HW_MEMORY_TIMING
     PhHwMemoryTimingWrRdDd,
     PhHwMemoryTimingRdWr, // one value for every case
     PhHwMemoryTimingWrRd, // one value for every case but a different logical rank
+    PhHwMemoryTimingWrPre, // write to precharge
+    PhHwMemoryTimingXpDll,
+    PhHwMemoryTimingRdPden,
+    PhHwMemoryTimingWrPden,
+    PhHwMemoryTimingPrPden,
+    PhHwMemoryTimingXsr,
+    PhHwMemoryTimingXsDll,
+    PhHwMemoryTimingRfcPb,
     PhHwMemoryTimingMaximum
 } PH_HW_MEMORY_TIMING;
 
