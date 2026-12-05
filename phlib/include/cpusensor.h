@@ -86,19 +86,19 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_AMD_UMC_BASE_ADDR_CS0 0x000 // bit 0 set when chip select 0 (DIMM 0) is enabled
 #define PH_AMD_UMC_BASE_ADDR_CS2 0x008 // bit 0 set when chip select 2 (DIMM 1) is enabled
 #define PH_AMD_UMC_CONFIGURATION 0x100 // DDR5 layout: [2:0] 1 for DDR5
-#define PH_AMD_UMC_DRAM_CONFIGURATION 0x200 // DDR5 layout: [18] gear down, [17] 2T command rate
+#define PH_AMD_UMC_DRAM_CONFIGURATION 0x200 // DDR5 layout: [18] gear down, [17] 2T command rate; DDR4 layout: [11], [10]
 #define PH_AMD_UMC_DRAM_TIMING1 0x204 // DDR5 layout: [29:24] tRCDWR, [21:16] tRCDRD, [14:8] tRAS, [5:0] tCL
 #define PH_AMD_UMC_DRAM_TIMING2 0x208 // DDR5 layout: [21:16] tRP, [7:0] tRC
 #define PH_AMD_UMC_DRAM_TIMING3 0x20C // DDR5 layout: [28:24] tRTP, [12:8] tRRDL, [4:0] tRRDS
-#define PH_AMD_UMC_DRAM_TIMING4 0x210 // DDR5 layout: [7:0] tFAW
+#define PH_AMD_UMC_DRAM_TIMING4 0x210 // DDR5 layout: [7:0] tFAW; DDR4 layout: [6:0]
 #define PH_AMD_UMC_DRAM_TIMING5 0x214 // DDR5 layout: [22:16] tWTRL, [12:8] tWTRS, [5:0] tCWL
-#define PH_AMD_UMC_DRAM_TIMING6 0x218 // DDR5 layout: [7:0] tWR
-#define PH_AMD_UMC_DRAM_TIMING8 0x220 // DDR5 layout: [29:24] tRDRDSCL, [19:16] tRDRDSC, [11:8] tRDRDSD, [3:0] tRDRDDD
-#define PH_AMD_UMC_DRAM_TIMING9 0x224 // DDR5 layout: [29:24] tWRWRSCL, [19:16] tWRWRSC, [11:8] tWRWRSD, [3:0] tWRWRDD
-#define PH_AMD_UMC_DRAM_TIMING10 0x228 // DDR5 layout: [13:8] tRDWR, [3:0] tWRRD
+#define PH_AMD_UMC_DRAM_TIMING6 0x218 // DDR5 layout: [7:0] tWR; DDR4 layout: [6:0]
+#define PH_AMD_UMC_DRAM_TIMING8 0x220 // DDR5 layout: [29:24] tRDRDSCL, [19:16] tRDRDSC, [11:8] tRDRDSD, [3:0] tRDRDDD; DDR4 layout: [27:24] tRDRDSCL, [23:20] tRDRDDLR
+#define PH_AMD_UMC_DRAM_TIMING9 0x224 // DDR5 layout: [29:24] tWRWRSCL, [19:16] tWRWRSC, [11:8] tWRWRSD, [3:0] tWRWRDD; DDR4 layout: [23:20] tWRWRDLR too
+#define PH_AMD_UMC_DRAM_TIMING10 0x228 // DDR5 layout: [13:8] tRDWR, [3:0] tWRRD; DDR4 layout: [20:16] tWRRDDLR, [12:8] tRDWR
 #define PH_AMD_UMC_DRAM_TIMING12 0x230 // DDR5 layout: [15:0] tREFI
-#define PH_AMD_UMC_DRAM_TIMING21 0x254 // DDR5 layout: [28:24] tCKE, [20:16] tCPDED, [5:0] tXP
-#define PH_AMD_UMC_DRAM_TIMING_RFC 0x260 // DDR5 layout: [31:16] tRFC2, [15:0] tRFC1; four registers, the first in use applies
+#define PH_AMD_UMC_DRAM_TIMING21 0x254 // DDR5 layout: [28:24] tCKE, [20:16] tCPDED, [5:0] tXP; DDR4 layout: [19:16] tCPDED
+#define PH_AMD_UMC_DRAM_TIMING_RFC 0x260 // DDR5 layout: [31:16] tRFC2, [15:0] tRFC1; four registers, the first in use applies; DDR4 layout: [31:22] tRFC4, [21:11] tRFC2, [10:0] tRFC1; two
 #define PH_AMD_UMC_DRAM_TIMING_RFCSB 0x2C0 // DDR5 layout: [10:0] tRFCsb; four registers, by the refresh register's index
 #define PH_AMD_UMC_CAP 0xDF0 // bit 19 set when the channel is disabled
 
