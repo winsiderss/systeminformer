@@ -646,7 +646,7 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
     for (ULONG i = 0; i < PhpHwBoardEcCount; i++)
     {
         PKPH_HW_EC_SENSOR sensor = &PhpHwBoardEcSensors[i];
-        BOOLEAN valid = read;
+        BOOLEAN valid = read && !PhpHwBoardEcEnded;
         ULONG raw = 0;
         FLOAT value = 0.0f;
 
