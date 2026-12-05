@@ -336,6 +336,7 @@ typedef struct _PHP_HW_CPU_SVID
     USHORT Number;
     UCHAR Address;
     ULONG Slot;
+    BOOLEAN CurrentAllowed; // protocol IDs 4 and 7: 2Ah read without bits 7 and 6 both set
 } PHP_HW_CPU_SVID, *PPHP_HW_CPU_SVID;
 
 static CONST UCHAR PhpHwCpuSvidRegisters[3] = { 0x15, 0x16, 0x17 }; // the current, voltage and temperature
@@ -1104,6 +1105,8 @@ static VOID PhpHwCpuSetUpSvid(
         registers[count++] = 0x0D;
         registers[count++] = 0x0E;
     }
+    if (Svid->Protocol == 0x04 || Svid->Protocol == 0x07)
+        registers[count++] = 0x2A;
 
     if (count)
     {
@@ -1128,11 +1131,13 @@ static VOID PhpHwCpuSetUpSvid(
             Svid->IccMax <<= replies[0].Data & 0x3;
         if (fullScale && NT_SUCCESS(replies[count - 2].Status) && NT_SUCCESS(replies[count - 1].Status))
             Svid->FullScale = ((replies[count - 2].Data & 0xFF) << 8) | (replies[count - 1].Data & 0xFF);
+        if (registers[count - 1] == 0x2A)
+            Svid->CurrentAllowed = NT_SUCCESS(replies[count - 1].Status) && (replies[count - 1].Data & 0xC0) != 0xC0;
     }
 
     Svid->Mask = 0;
 
-    if ((Svid->Capability & 0x01) && Svid->Protocol != 0x04 && Svid->Protocol != 0x07 &&
+    if ((Svid->Capability & 0x01) && ((Svid->Protocol != 0x04 && Svid->Protocol != 0x07) || Svid->CurrentAllowed) &&
         (!(Svid->Capability & 0x80) || Svid->IccMax))
         Svid->Mask |= 1UL << 0;
     if ((Svid->Capability & 0x02) && fullScale && Svid->FullScale)
@@ -1310,6 +1315,7 @@ static VOID PhpHwCpuResetSvid(
     Svid->Valid = 0;
     memset(Svid->Strikes, 0, sizeof(Svid->Strikes));
     memset(Svid->Index, 0xFF, sizeof(Svid->Index));
+    Svid->CurrentAllowed = FALSE;
 }
 
 /**
