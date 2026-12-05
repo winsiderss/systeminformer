@@ -2090,6 +2090,35 @@ static VOID PhpHwSmuDecodeCores(
 }
 
 /**
+ * Determines whether a PM table version's layout has a reading of the kind and id given. It answers for the
+ * layout's fixed fields, not for the per-core or per-slot readings.
+ *
+ * \param Version The table version.
+ * \param Kind The reading's named sensor kind.
+ * \param Id The reading's id.
+ * \return FALSE when the version has no layout or its layout has no such field.
+ */
+BOOLEAN NTAPI PhHwSmuTableHasReading(
+    _In_ ULONG Version,
+    _In_ PH_HW_NAMED_SENSOR_KIND Kind,
+    _In_ ULONG Id
+    )
+{
+    PCPHP_HW_SMU_LAYOUT layout;
+
+    if (!(layout = PhpHwSmuFindLayout(Version)))
+        return FALSE;
+
+    for (ULONG i = 0; i < layout->FieldCount; i++)
+    {
+        if (layout->Fields[i].Kind == Kind && layout->Fields[i].Id == Id)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/**
  * Decodes a PM table; out-of-bounds, non-finite and implausible values are dropped.
  *
  * \param Version The table version.
