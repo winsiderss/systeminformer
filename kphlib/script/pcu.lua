@@ -423,27 +423,35 @@ local function server_function(row, group, number)
   return device, true
 end
 
--- Input <I2I2 the group and number of a processor of the package, one byte
--- the regulator's address, then 1 to SVID_REGISTERS_MAX bytes, each a register
--- of SVID_REGISTERS or 2Ah; output as svid's, through the package's power
--- control unit function.
+-- Input <I2I2 the group and number of a processor of the package, then per
+-- regulator one byte its address, one byte a count of 1 to SVID_REGISTERS_MAX
+-- and that many bytes, each a register of SVID_REGISTERS or 2Ah; a regulator
+-- is given once. Output as svid's, one regulator's replies after another's,
+-- through the package's power control unit function.
 function server(input)
-  if #input < 6 or #input > 5 + SVID_REGISTERS_MAX then
-    ksi.trace('input of %d bytes', #input)
-    return nt.STATUS_INVALID_PARAMETER
-  end
-  local group, number, address = string.unpack('<I2I2I1', input)
-  if address > SVID_ADDRESS_MAX then
-    ksi.trace('address %d', address)
-    return nt.STATUS_INVALID_PARAMETER
-  end
-  for i = 6, #input do
-    local register = string.byte(input, i)
-    if not SVID_REGISTERS[register] and register ~= SVID_SERVER_SLEW then
-      ksi.trace('register 0x%x', register)
+  local asked = 0
+  local at = 5
+  repeat
+    local address, count = string.byte(input, at, at + 1)
+    if not count or count < 1 or count > SVID_REGISTERS_MAX or at + 1 + count > #input then
+      ksi.trace('input of %d bytes', #input)
       return nt.STATUS_INVALID_PARAMETER
     end
-  end
+    if address > SVID_ADDRESS_MAX or asked & (1 << address) ~= 0 then
+      ksi.trace('address %d', address)
+      return nt.STATUS_INVALID_PARAMETER
+    end
+    asked = asked | (1 << address)
+    for i = at + 2, at + 1 + count do
+      local register = string.byte(input, i)
+      if not SVID_REGISTERS[register] and register ~= SVID_SERVER_SLEW then
+        ksi.trace('register 0x%x', register)
+        return nt.STATUS_INVALID_PARAMETER
+      end
+    end
+    at = at + 2 + count
+  until at > #input
+  local group, number = string.unpack('<I2I2', input)
   if
     not ksi.hw.cpuid
     or not ksi.hw.msr_read
@@ -462,12 +470,12 @@ function server(input)
   if not row then
     return nt.STATUS_NOT_SUPPORTED
   end
-  local present = false
+  local present = 0
   for _, a in ipairs(row.addresses) do
-    present = present or a == address
+    present = present | (1 << a)
   end
-  if not present then
-    ksi.trace('address %d is not read on this model', address)
+  if asked & ~present ~= 0 then
+    ksi.trace('addresses 0x%x are not read on this model', asked & ~present)
     return nt.STATUS_NOT_SUPPORTED
   end
   local device, isKept = server_function(row, group, number)
@@ -481,17 +489,22 @@ function server(input)
     return lockFailed
   end
   local transport = pci_transport(device)
-  local command = SVID_COMMAND | (address << 8)
   local output = {}
   local stopped = false
-  for i = 6, #input do
-    local status, code, data = nt.STATUS_DEVICE_BUSY, 0, 0
-    if not stopped then
-      local word = SVID_SERVER_GET_REGISTER | (string.byte(input, i) << 16)
-      status, code, data = exchange(transport, command, word)
-      stopped = status == nt.STATUS_DEVICE_BUSY or status == nt.STATUS_IO_TIMEOUT
+  at = 5
+  repeat
+    local address, count = string.byte(input, at, at + 1)
+    local command = SVID_COMMAND | (address << 8)
+    for i = at + 2, at + 1 + count do
+      local status, code, data = nt.STATUS_DEVICE_BUSY, 0, 0
+      if not stopped then
+        local word = SVID_SERVER_GET_REGISTER | (string.byte(input, i) << 16)
+        status, code, data = exchange(transport, command, word)
+        stopped = status == nt.STATUS_DEVICE_BUSY or status == nt.STATUS_IO_TIMEOUT
+      end
+      output[#output + 1] = string.pack('<i4I4I4', status, code, data)
     end
-    output[#output + 1] = string.pack('<i4I4I4', status, code, data)
-  end
+    at = at + 2 + count
+  until at > #input
   return nt.STATUS_SUCCESS, table.concat(output)
 end
