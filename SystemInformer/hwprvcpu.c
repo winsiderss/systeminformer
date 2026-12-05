@@ -21,6 +21,8 @@
 #define PHP_HW_CPU_BATCH 512 // items a call; halved for the session at the script's limits
 #define PHP_HW_CPU_STRIKE_LIMIT 3 // failures of a register before it leaves the plan for the session
 #define PHP_HW_CPU_BUS_MHZ 100.0f
+#define PHP_HW_CPU_OC_BUS_KHZ_MIN 4001 // the bus clock in the overclocking mailbox's 05h data, kHz
+#define PHP_HW_CPU_OC_BUS_KHZ_MAX 800000
 #define PHP_HW_CPU_ENERGY_MAX_WATTS 1000.0f // above this an energy counter restarted
 #define PHP_HW_CPU_MAX_INTERVAL 15.0f // seconds, over the slowest update interval; a longer interval is a gap
 #define PHP_HW_CPU_PACKAGE_CAPS (PH_HW_CAP_RAPL_PACKAGE | PH_HW_CAP_RAPL_CORE | PH_HW_CAP_RAPL_DRAM | PH_HW_CAP_RAPL_PSYS | \
@@ -1210,6 +1212,19 @@ static VOID PhpHwCpuProbeRead(
         PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[PhpHwCpuPackageFirst[0]];
 
         busMhz = PhpHwSampleValid(sample, PhpHwRegFsbFreq) ? PhIntelFsbFreqToMhz(sample->Value[PhpHwRegFsbFreq], &PhpHwCpuIdentity) : 0.0f;
+    }
+    else if (PhpHwCpuClass == PhpHwCpuIntel && PhpHwCpuOcValid && !PhpHwCpuIsIntelNehalem())
+    {
+        for (ULONG j = 0; j < PhpHwCpuOcCount; j++)
+        {
+            PKPH_HW_OC_REPLY reply = &PhpHwCpuOc[j];
+
+            if (reply->Command == 0x05 && NT_SUCCESS(reply->Status) && !reply->Code &&
+                reply->Data >= PHP_HW_CPU_OC_BUS_KHZ_MIN && reply->Data <= PHP_HW_CPU_OC_BUS_KHZ_MAX)
+            {
+                busMhz = (FLOAT)reply->Data / 1000.0f;
+            }
+        }
     }
 
     for (ULONG i = 0; i < PhpHwPackageCount; i++)
@@ -3388,6 +3403,43 @@ static VOID PhpHwCpuAppendOc(
                     (FLOAT)(value & 0x7FF) * 0.25f
                     );
             }
+        }
+    }
+
+    for (ULONG j = 0; j < PhpHwCpuOcCount; j++)
+    {
+        PKPH_HW_OC_REPLY reply = &PhpHwCpuOc[j];
+        PCWSTR state = L"enabled";
+
+        if (!NT_SUCCESS(reply->Status) || reply->Code)
+            continue;
+
+        switch (reply->Command)
+        {
+        case 0x05:
+            if (reply->Data >= PHP_HW_CPU_OC_BUS_KHZ_MIN && reply->Data <= PHP_HW_CPU_OC_BUS_KHZ_MAX)
+                PhAppendFormatStringBuilder(Builder, L"  OC bus clock: %.3f MHz\n", (FLOAT)reply->Data / 1000.0f);
+            break;
+        case 0x18:
+            if (reply->Data & (1UL << 1))
+                state = L"disabled";
+
+            PhAppendFormatStringBuilder(Builder, L"  OC ring down-bin: %s\n", state);
+            break;
+        case 0x1A:
+            PhAppendFormatStringBuilder(
+                Builder,
+                L"  OC AVX2 ratio offset: %lu, AVX-512 ratio offset: %lu\n",
+                (reply->Data >> 5) & 0x1F,
+                (reply->Data >> 10) & 0x1F
+                );
+            break;
+        case 0x12:
+            if (reply->Data & (1UL << 31))
+                state = L"disabled";
+
+            PhAppendFormatStringBuilder(Builder, L"  OC SVID: %s\n", state);
+            break;
         }
     }
 }
