@@ -2716,6 +2716,32 @@ static VOID PhpHwCpuPublish(
 }
 
 /**
+ * Sets the bus clock of every package, scaling each package's base clock and the clock MPERF counts at with it.
+ *
+ * \param BusMhz The bus clock.
+ */
+static VOID PhpHwCpuSetBusClock(
+    _In_ FLOAT BusMhz
+    )
+{
+    for (ULONG i = 0; i < PhpHwPackageCount; i++)
+    {
+        FLOAT scale;
+
+        if (PhpHwPackageSensors[i].BusMhz <= 0.0f)
+            continue;
+
+        scale = BusMhz / PhpHwPackageSensors[i].BusMhz;
+
+        if (i == 0)
+            PhpHwCpuTscMhz *= scale;
+
+        PhpHwPackageSensors[i].BaseMhz *= scale;
+        PhpHwPackageSensors[i].BusMhz = BusMhz;
+    }
+}
+
+/**
  * Reads every active register once and publishes what it decodes.
  *
  * \return STATUS_SUCCESS, STATUS_RETRY, or the status of a call when no call was answered.
@@ -2730,6 +2756,14 @@ NTSTATUS NTAPI PhpHwCpuPass(
 
     if (PhpHwCpuClass == PhpHwCpuNone)
         return STATUS_NOT_SUPPORTED;
+
+    if (PhpHwCpuClass == PhpHwCpuIntel && !PhpHwCpuRegisters[PhpHwRegFsbFreq].Register && !PhpHwCpuIsIntelNehalem())
+    {
+        ULONG busKhz;
+
+        if (PhpHwMmioBusClockKhz(&busKhz) && (FLOAT)busKhz / 1000.0f != PhpHwPackageSensors[0].BusMhz)
+            PhpHwCpuSetBusClock((FLOAT)busKhz / 1000.0f);
+    }
 
     if (PhpHwReportReads && PhpHwCpuOcStatus == STATUS_RETRY)
     {
