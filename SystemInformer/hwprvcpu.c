@@ -116,7 +116,63 @@ typedef enum _PHP_HW_REG
     PhpHwRegCppcRequest, // AMD CPPC_REQ
     PhpHwRegMaximum
 } PHP_HW_REG;
-C_ASSERT(PhpHwRegMaximum <= 64);
+C_ASSERT(PhpHwRegMaximum <= 128);
+
+// One bit for each PHP_HW_REG.
+typedef struct _PHP_HW_REG_MASK
+{
+    ULONG64 Bits[2];
+} PHP_HW_REG_MASK, *PPHP_HW_REG_MASK;
+
+typedef const PHP_HW_REG_MASK* PCPHP_HW_REG_MASK;
+
+static BOOLEAN PhpHwRegMaskTest(
+    _In_ PCPHP_HW_REG_MASK Mask,
+    _In_ PHP_HW_REG Reg
+    )
+{
+    return !!(Mask->Bits[Reg / 64] & (1ULL << (Reg % 64)));
+}
+
+static VOID PhpHwRegMaskSet(
+    _Inout_ PPHP_HW_REG_MASK Mask,
+    _In_ PHP_HW_REG Reg
+    )
+{
+    Mask->Bits[Reg / 64] |= 1ULL << (Reg % 64);
+}
+
+static VOID PhpHwRegMaskClear(
+    _Inout_ PPHP_HW_REG_MASK Mask,
+    _In_ PHP_HW_REG Reg
+    )
+{
+    Mask->Bits[Reg / 64] &= ~(1ULL << (Reg % 64));
+}
+
+static BOOLEAN PhpHwRegMaskAny(
+    _In_ PCPHP_HW_REG_MASK Mask
+    )
+{
+    return Mask->Bits[0] || Mask->Bits[1];
+}
+
+static VOID PhpHwRegMaskClearAll(
+    _Out_ PPHP_HW_REG_MASK Mask
+    )
+{
+    Mask->Bits[0] = 0;
+    Mask->Bits[1] = 0;
+}
+
+static VOID PhpHwRegMaskRemove(
+    _Inout_ PPHP_HW_REG_MASK Mask,
+    _In_ PCPHP_HW_REG_MASK Remove
+    )
+{
+    Mask->Bits[0] &= ~Remove->Bits[0];
+    Mask->Bits[1] &= ~Remove->Bits[1];
+}
 
 #define PHP_HW_CPU_CORE_STATES 4 // PhpHwRegCoreC1Residency to PhpHwRegCoreC7Residency
 #define PHP_HW_CPU_PACKAGE_STATES 7 // PhpHwRegPackageC2Residency to PhpHwRegPackageC10Residency
@@ -155,11 +211,29 @@ typedef struct _PHP_HW_REGISTER
 
 typedef struct _PHP_HW_SAMPLE
 {
-    ULONG64 Valid; // 1 << PHP_HW_REG
-    ULONG64 LastValid;
+    PHP_HW_REG_MASK Valid;
+    PHP_HW_REG_MASK LastValid;
     ULONG64 Value[PhpHwRegMaximum];
     ULONG64 LastValue[PhpHwRegMaximum];
 } PHP_HW_SAMPLE, *PPHP_HW_SAMPLE;
+
+// Whether the register was read at this read.
+static BOOLEAN PhpHwSampleValid(
+    _In_ PPHP_HW_SAMPLE Sample,
+    _In_ PHP_HW_REG Reg
+    )
+{
+    return PhpHwRegMaskTest(&Sample->Valid, Reg);
+}
+
+// Whether the register was read at this read and at the read before.
+static BOOLEAN PhpHwSampleValidBoth(
+    _In_ PPHP_HW_SAMPLE Sample,
+    _In_ PHP_HW_REG Reg
+    )
+{
+    return PhpHwRegMaskTest(&Sample->Valid, Reg) && PhpHwRegMaskTest(&Sample->LastValid, Reg);
+}
 
 typedef struct _PHP_HW_CPU_TAG
 {
@@ -233,9 +307,9 @@ static ULONG PhpHwCpuUnitSampleRatio = 0; // CPUID 8000_0007h ECX
 static ULONG64 PhpHwCpuUnitMaxAccumulator = 0; // CU_MAX_PWR_ACCUMULATOR; 0 when unread
 static PKPH_HW_CPU_IDENTITY PhpHwCpuPackageIdentity = NULL; // x86, per package: what identify gave; zero when it failed
 static PULONG PhpHwCpuArmMidr = NULL; // ARM64, per processor: the MIDR identify gave; 0 when not identified
-static PULONG64 PhpHwCpuArmDisabled = NULL; // ARM64, per processor: 1 << PHP_HW_REG of the registers out of its plan
+static PPHP_HW_REG_MASK PhpHwCpuArmDisabled = NULL; // ARM64, per processor: the registers out of its plan
 static PUCHAR PhpHwCpuArmStalls = NULL; // ARM64, per processor: updates its cycle counter stood still
-static PULONG64 PhpHwCpuArmGaveUp = NULL; // ARM64, per processor: 1 << PHP_HW_REG of the registers a stall gave up
+static PPHP_HW_REG_MASK PhpHwCpuArmGaveUp = NULL; // ARM64, per processor: the registers a stall gave up
 static PPH_HW_BACKOFF PhpHwCpuArmBackoff = NULL; // ARM64, per processor: the cycle counter's back-off
 static PULONG PhpHwCpuArmActivityIndex = NULL; // ARM64, per processor: its IPC and memory stall named sensors; ULONG_MAX when not listed
 static ULONG64 PhpHwCpuArmCounterHz = 0; // CNTFRQ_EL0
@@ -445,7 +519,7 @@ static BOOLEAN PhpHwCpuRegisterUsable(
 {
     if (!PhpHwCpuRegisterActive(Reg))
         return FALSE;
-    if (PhpHwCpuArmDisabled && (PhpHwCpuArmDisabled[Processor] & (1ULL << Reg)))
+    if (PhpHwCpuArmDisabled && PhpHwRegMaskTest(&PhpHwCpuArmDisabled[Processor], Reg))
         return FALSE;
 
     return TRUE;
@@ -459,11 +533,11 @@ static VOID PhpHwCpuArmDisable(
     _In_ ULONG Processor
     )
 {
-    PhpHwCpuArmDisabled[Processor] |= 1ULL << Reg;
+    PhpHwRegMaskSet(&PhpHwCpuArmDisabled[Processor], Reg);
 
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
-        if (!(PhpHwCpuArmDisabled[i] & (1ULL << Reg)))
+        if (!PhpHwRegMaskTest(&PhpHwCpuArmDisabled[i], Reg))
             return;
     }
 
@@ -561,7 +635,7 @@ static VOID PhpHwCpuStoreValues(
             continue;
 
         PhpHwCpuSamples[tag->Processor].Value[tag->Reg] = PhpHwCpuValues[i].Value;
-        PhpHwCpuSamples[tag->Processor].Valid |= 1ULL << tag->Reg;
+        PhpHwRegMaskSet(&PhpHwCpuSamples[tag->Processor].Valid, tag->Reg);
     }
 }
 
@@ -591,10 +665,10 @@ static VOID PhpHwCpuProbeNamed(
 
         if (PhpHwCpuPowerUnit > 0.0f)
         {
-            if (sample->Valid & (1ULL << PhpHwRegVrCurrentConfig))
+            if (PhpHwSampleValid(sample, PhpHwRegVrCurrentConfig))
                 listed[PHP_HW_CPU_LIMIT_PL4] = !!(sample->Value[PhpHwRegVrCurrentConfig] & 0x1FFF);
 
-            if (sample->Valid & (1ULL << PhpHwRegPlatformPowerLimit))
+            if (PhpHwSampleValid(sample, PhpHwRegPlatformPowerLimit))
             {
                 listed[PHP_HW_CPU_LIMIT_PLATFORM_PL1] = !!(sample->Value[PhpHwRegPlatformPowerLimit] & 0x8000);
                 listed[PHP_HW_CPU_LIMIT_PLATFORM_PL2] = !!(sample->Value[PhpHwRegPlatformPowerLimit] & (1ULL << 47));
@@ -613,13 +687,13 @@ static VOID PhpHwCpuProbeNamed(
         if (PhpHwCpuRegisterActive(PhpHwRegUncorePerfStatus))
             PhpHwCpuUncoreIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorUncoreClock, i, PHP_HW_CPU_UNCORE_ID, L"Uncore");
 
-        if ((sample->Valid & (1ULL << PhpHwRegUncorePerfStatus)) &&
+        if (PhpHwSampleValid(sample, PhpHwRegUncorePerfStatus) &&
             PhIntelUncoreVolts(sample->Value[PhpHwRegUncorePerfStatus], &PhpHwCpuIdentity) > 0.0f)
         {
             PhpHwCpuUncoreVoltageIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, i, PHP_HW_CPU_UNCORE_ID, L"Uncore");
         }
 
-        if ((sample->Valid & (1ULL << PhpHwRegUncoreRatioLimit)) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F))
+        if (PhpHwSampleValid(sample, PhpHwRegUncoreRatioLimit) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F))
             PhpHwCpuUncoreLimitIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorSmuClockLimit, i, PHP_HW_CPU_UNCORE_ID, L"Uncore");
     }
 }
@@ -680,7 +754,7 @@ static VOID PhpHwCpuProbeReadArm64(
     // Firmware programs CNTFRQ_EL0 once for the whole system.
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
-        if ((PhpHwCpuSamples[i].Valid & (1ULL << PhpHwRegArmFrequency)) && PhpHwCpuSamples[i].Value[PhpHwRegArmFrequency])
+        if (PhpHwSampleValid(&PhpHwCpuSamples[i], PhpHwRegArmFrequency) && PhpHwCpuSamples[i].Value[PhpHwRegArmFrequency])
         {
             PhpHwCpuArmCounterHz = PhpHwCpuSamples[i].Value[PhpHwRegArmFrequency];
             break;
@@ -693,7 +767,7 @@ static VOID PhpHwCpuProbeReadArm64(
 
         // The driver never writes AMCNTENSET0_EL0.
         if (
-            !(sample->Valid & (1ULL << PhpHwRegArmAmuEnable)) ||
+            !PhpHwSampleValid(sample, PhpHwRegArmAmuEnable) ||
             (sample->Value[PhpHwRegArmAmuEnable] & PHP_HW_CPU_ARM_AMU_COUNTERS) != PHP_HW_CPU_ARM_AMU_COUNTERS ||
             !PhpHwCpuRegisterUsable(PhpHwRegArmCycles, i) || !PhpHwCpuRegisterUsable(PhpHwRegArmConstantCycles, i)
             )
@@ -707,7 +781,7 @@ static VOID PhpHwCpuProbeReadArm64(
         }
 
         if (
-            !(sample->Valid & (1ULL << PhpHwRegArmAmuEnable)) ||
+            !PhpHwSampleValid(sample, PhpHwRegArmAmuEnable) ||
             (sample->Value[PhpHwRegArmAmuEnable] & PHP_HW_CPU_ARM_AMU_ACTIVITY) != PHP_HW_CPU_ARM_AMU_ACTIVITY ||
             !PhpHwCpuRegisterUsable(PhpHwRegArmInstructions, i) || !PhpHwCpuRegisterUsable(PhpHwRegArmMemoryStalls, i)
             )
@@ -716,7 +790,7 @@ static VOID PhpHwCpuProbeReadArm64(
             PhpHwCpuArmDisable(PhpHwRegArmMemoryStalls, i);
         }
 
-        sample->Valid = 0;
+        PhpHwRegMaskClearAll(&sample->Valid);
     }
 
     PhpHwCpuRegisters[PhpHwRegArmFrequency].Disabled = TRUE;
@@ -842,7 +916,7 @@ static VOID PhpHwCpuProbeRead(
     {
         PHP_HW_REG reg = PhpHwRegPmEnable + k;
 
-        if (PhpHwCpuClass == PhpHwCpuIntel && (first->Valid & (1ULL << reg)))
+        if (PhpHwCpuClass == PhpHwCpuIntel && PhpHwSampleValid(first, reg))
         {
             PhpHwCpuPolicy[k] = first->Value[reg];
             PhpHwCpuPolicyValid |= 1UL << k;
@@ -861,7 +935,7 @@ static VOID PhpHwCpuProbeRead(
     {
         PHP_HW_REG reg = PhpHwRegCppcCapability1 + k;
 
-        if (PhpHwCpuClass == PhpHwCpuAmdZen && (first->Valid & (1ULL << reg)))
+        if (PhpHwCpuClass == PhpHwCpuAmdZen && PhpHwSampleValid(first, reg))
         {
             PhpHwCpuCppc[k] = first->Value[reg];
             PhpHwCpuCppcValid |= 1UL << k;
@@ -872,20 +946,20 @@ static VOID PhpHwCpuProbeRead(
     {
         ULONG processor = PhpHwCpuCoreFirst[c];
 
-        if (processor != ULONG_MAX && (PhpHwCpuSamples[processor].Valid & (1ULL << PhpHwRegCppcCapability1)))
+        if (processor != ULONG_MAX && PhpHwSampleValid(&PhpHwCpuSamples[processor], PhpHwRegCppcCapability1))
             PhpHwCpuCppcHighest[c] = (UCHAR)(PhpHwCpuSamples[processor].Value[PhpHwRegCppcCapability1] >> 24);
     }
 
     // The read-only APERF and MPERF aliases may fault or read zero under a hypervisor.
     if (PhpHwCpuClass == PhpHwCpuAmdZen && (
-        !(first->Valid & (1ULL << PhpHwRegAperf)) || first->Value[PhpHwRegAperf] == 0 || !PhpHwCpuRegisterActive(PhpHwRegMperf)
+        !PhpHwSampleValid(first, PhpHwRegAperf) || first->Value[PhpHwRegAperf] == 0 || !PhpHwCpuRegisterActive(PhpHwRegMperf)
         ))
     {
         PhpHwCpuSetRegister(PhpHwRegAperf, PH_INTEL_MSR_APERF, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegMperf, PH_INTEL_MSR_MPERF, PhpHwScopeThread);
     }
 
-    if (raplUnitValid = !!(PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Valid & (1ULL << PhpHwRegRaplUnit)))
+    if (raplUnitValid = PhpHwSampleValid(&PhpHwCpuSamples[PhpHwCpuPackageFirst[0]], PhpHwRegRaplUnit))
     {
         ULONG64 raplUnit = PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Value[PhpHwRegRaplUnit];
 
@@ -899,10 +973,10 @@ static VOID PhpHwCpuProbeRead(
         }
     }
 
-    if (PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Valid & (1ULL << PhpHwRegBclkStrap))
+    if (PhpHwSampleValid(&PhpHwCpuSamples[PhpHwCpuPackageFirst[0]], PhpHwRegBclkStrap))
         PhpHwCpuPowerScale = PhIntelBclkStrapPowerScale(PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Value[PhpHwRegBclkStrap]);
 
-    if (PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Valid & (1ULL << PhpHwRegVidStep))
+    if (PhpHwSampleValid(&PhpHwCpuSamples[PhpHwCpuPackageFirst[0]], PhpHwRegVidStep))
     {
         PhpHwCpuVidStep = PhpHwCpuSamples[PhpHwCpuPackageFirst[0]].Value[PhpHwRegVidStep];
         PhpHwCpuVidStepValid = TRUE;
@@ -915,7 +989,7 @@ static VOID PhpHwCpuProbeRead(
     {
         PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[PhpHwCpuPackageFirst[0]];
 
-        busMhz = (sample->Valid & (1ULL << PhpHwRegFsbFreq)) ? PhIntelFsbFreqToMhz(sample->Value[PhpHwRegFsbFreq], &PhpHwCpuIdentity) : 0.0f;
+        busMhz = PhpHwSampleValid(sample, PhpHwRegFsbFreq) ? PhIntelFsbFreqToMhz(sample->Value[PhpHwRegFsbFreq], &PhpHwCpuIdentity) : 0.0f;
     }
 
     for (ULONG i = 0; i < PhpHwPackageCount; i++)
@@ -927,7 +1001,7 @@ static VOID PhpHwCpuProbeRead(
 
         if (PhpHwCpuClass == PhpHwCpuIntel)
         {
-            if (sample->Valid & (1ULL << PhpHwRegTemperatureTarget))
+            if (PhpHwSampleValid(sample, PhpHwRegTemperatureTarget))
             {
                 tjMax = PhIntelTemperatureTargetTjMax(sample->Value[PhpHwRegTemperatureTarget]);
 
@@ -936,9 +1010,9 @@ static VOID PhpHwCpuProbeRead(
             }
             if (!tjMax && (PhpHwCpuRegisterActive(PhpHwRegThermStatus) || PhpHwCpuRegisterActive(PhpHwRegPackageThermStatus)))
                 tjMax = PhIntelFixedTjMax(&PhpHwCpuIdentity);
-            if (sample->Valid & (1ULL << PhpHwRegPlatformInfo))
+            if (PhpHwSampleValid(sample, PhpHwRegPlatformInfo))
                 baseMhz = (FLOAT)((sample->Value[PhpHwRegPlatformInfo] >> 8) & 0xFF) * busMhz;
-            if (raplUnitValid && (sample->Valid & (1ULL << PhpHwRegPowerLimit)))
+            if (raplUnitValid && PhpHwSampleValid(sample, PhpHwRegPowerLimit))
             {
                 powerLimit = (FLOAT)(sample->Value[PhpHwRegPowerLimit] & 0x7FFF) * PhpHwCpuPowerUnit;
                 PhpHwCpuDecodeMsrPowerLimit(i, sample->Value[PhpHwRegPowerLimit]);
@@ -947,13 +1021,13 @@ static VOID PhpHwCpuProbeRead(
         else if (PhpHwCpuClass == PhpHwCpuAmdZen || PhpHwCpuClass == PhpHwCpuAmdLegacy)
         {
             // MPERF counts at the P0 frequency.
-            if (sample->Valid & (1ULL << PhpHwRegPStateDef0))
+            if (PhpHwSampleValid(sample, PhpHwRegPStateDef0))
                 baseMhz = PhAmdPStateDefToMhz(sample->Value[PhpHwRegPStateDef0], &PhpHwCpuIdentity, PhpHwCpuClockControl);
         }
         else if (PhpHwCpuClass == PhpHwCpuCentaur)
         {
             // Shown only: the temperature register reads degrees itself.
-            if (sample->Valid & (1ULL << PhpHwRegTemperatureTarget))
+            if (PhpHwSampleValid(sample, PhpHwRegTemperatureTarget))
                 tjMax = (ULONG)(sample->Value[PhpHwRegTemperatureTarget] & 0xFF);
         }
 
@@ -969,7 +1043,7 @@ static VOID PhpHwCpuProbeRead(
         PhpHwPackageSensors[i].PowerLimit = powerLimit;
     }
 
-    if (first->Valid & (1ULL << PhpHwRegPerfStatus))
+    if (PhpHwSampleValid(first, PhpHwRegPerfStatus))
     {
         USHORT vid;
 
@@ -983,7 +1057,7 @@ static VOID PhpHwCpuProbeRead(
             PhpHwCpuVoltageSupported = PhAmdPStateVid(value, &PhpHwCpuIdentity, &vid) && PhAmdCpuVidToVolts(vid, &PhpHwCpuIdentity) > 0.0f;
     }
 
-    if (first->Valid & (1ULL << PhpHwRegCorePerfStatus))
+    if (PhpHwSampleValid(first, PhpHwRegCorePerfStatus))
     {
         FLOAT ratio;
         FLOAT volts;
@@ -1021,7 +1095,7 @@ static VOID PhpHwCpuProbeRead(
     }
 
     // Every compute unit wraps at the same maximum.
-    PhpHwCpuUnitMaxAccumulator = (first->Valid & (1ULL << PhpHwRegCuMaxPowerAccumulator)) ? first->Value[PhpHwRegCuMaxPowerAccumulator] : 0;
+    PhpHwCpuUnitMaxAccumulator = PhpHwSampleValid(first, PhpHwRegCuMaxPowerAccumulator) ? first->Value[PhpHwRegCuMaxPowerAccumulator] : 0;
 
     if (!PhpHwCpuUnitMaxAccumulator)
     {
@@ -1051,7 +1125,7 @@ static BOOLEAN PhpHwCpuSampleWatts(
 
     if (Seconds <= 0.0f || EnergyUnit <= 0.0f)
         return FALSE;
-    if (!(Sample->Valid & Sample->LastValid & (1ULL << Reg)))
+    if (!PhpHwSampleValidBoth(Sample, Reg))
         return FALSE;
 
     watts = (FLOAT)(ULONG)(Sample->Value[Reg] - Sample->LastValue[Reg]) * EnergyUnit / Seconds;
@@ -1151,9 +1225,9 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     if (PhpHwQueryMachine() == IMAGE_FILE_MACHINE_ARM64)
     {
         PhpHwCpuArmMidr = PhAllocateZero(sizeof(ULONG) * PhpHwProcessorCount);
-        PhpHwCpuArmDisabled = PhAllocateZero(sizeof(ULONG64) * PhpHwProcessorCount);
+        PhpHwCpuArmDisabled = PhAllocateZero(sizeof(PHP_HW_REG_MASK) * PhpHwProcessorCount);
         PhpHwCpuArmStalls = PhAllocateZero(sizeof(UCHAR) * PhpHwProcessorCount);
-        PhpHwCpuArmGaveUp = PhAllocateZero(sizeof(ULONG64) * PhpHwProcessorCount);
+        PhpHwCpuArmGaveUp = PhAllocateZero(sizeof(PHP_HW_REG_MASK) * PhpHwProcessorCount);
         PhpHwCpuArmBackoff = PhAllocateZero(sizeof(PH_HW_BACKOFF) * PhpHwProcessorCount);
         PhpHwCpuArmActivityIndex = PhAllocate(sizeof(ULONG) * 2 * PhpHwProcessorCount);
         memset(PhpHwCpuArmActivityIndex, 0xFF, sizeof(ULONG) * 2 * PhpHwProcessorCount);
@@ -1501,14 +1575,13 @@ static BOOLEAN PhpHwCpuComputeUnitPower(
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
         PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[i];
-        ULONG64 both = (1ULL << PhpHwRegCuPowerAccumulator) | (1ULL << PhpHwRegPtsc);
         ULONG64 current;
         ULONG64 last;
         ULONG64 delta;
 
         if (!PhpHwCpuFirstOfUnit[i] || PhpHwCpuSensors[i].PackageIndex != Package)
             continue;
-        if ((sample->Valid & sample->LastValid & both) != both)
+        if (!(PhpHwSampleValidBoth(sample, PhpHwRegCuPowerAccumulator) && PhpHwSampleValidBoth(sample, PhpHwRegPtsc)))
             return FALSE;
 
         // The accumulator wraps at CU_MAX_PWR_ACCUMULATOR.
@@ -1548,7 +1621,6 @@ static VOID PhpHwCpuArmActivity(
     )
 {
     PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[Index];
-    ULONG64 mask = (1ULL << PhpHwRegArmInstructions) | (1ULL << PhpHwRegArmMemoryStalls);
     PULONG ipcIndex = &PhpHwCpuArmActivityIndex[Index * 2];
     PULONG stallIndex = &PhpHwCpuArmActivityIndex[Index * 2 + 1];
     ULONG64 instructions;
@@ -1557,7 +1629,7 @@ static VOID PhpHwCpuArmActivity(
     if (
         !Cycles ||
         !PhpHwCpuRegisterUsable(PhpHwRegArmInstructions, Index) ||
-        (sample->Valid & sample->LastValid & mask) != mask
+        !(PhpHwSampleValidBoth(sample, PhpHwRegArmInstructions) && PhpHwSampleValidBoth(sample, PhpHwRegArmMemoryStalls))
         )
     {
         PhpHwSetNamedSensor(*ipcIndex, FALSE, 0.0f);
@@ -1602,7 +1674,7 @@ static ULONG PhpHwCpuDecodeArm64(
     PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[Index];
     BOOLEAN amu = PhpHwCpuRegisterUsable(PhpHwRegArmCycles, Index) && PhpHwCpuRegisterUsable(PhpHwRegArmConstantCycles, Index);
     PHP_HW_REG cyclesReg = amu ? PhpHwRegArmCycles : PhpHwRegArmPmuCycles;
-    ULONG64 mask = (1ULL << PhpHwRegArmCounter) | (1ULL << cyclesReg) | (amu ? (1ULL << PhpHwRegArmConstantCycles) : 0);
+    BOOLEAN constantValid = !amu || PhpHwSampleValidBoth(sample, PhpHwRegArmConstantCycles);
     PH_ARM_CYCLE_SAMPLE last;
     PH_ARM_CYCLE_SAMPLE current;
     PH_ARM_CLOCK_STATUS status;
@@ -1612,7 +1684,7 @@ static ULONG PhpHwCpuDecodeArm64(
 
     if (!PhpHwCpuArmCounterHz || (!amu && !PhpHwCpuRegisterUsable(PhpHwRegArmPmuCycles, Index)))
         return 0;
-    if ((sample->Valid & sample->LastValid & mask) != mask)
+    if (!(PhpHwSampleValidBoth(sample, PhpHwRegArmCounter) && PhpHwSampleValidBoth(sample, cyclesReg) && constantValid))
     {
         PhpHwCpuArmActivity(Index, 0);
         return 0;
@@ -1634,12 +1706,13 @@ static ULONG PhpHwCpuDecodeArm64(
             PhTraceInfo("Hardware sensor register 0x%lx unavailable on processor %lu: the cycle counter stalled", PhpHwCpuRegisters[cyclesReg].Register, Index);
             PhpHwCpuArmStalls[Index] = 0;
             PhpHwCpuArmDisable(cyclesReg, Index);
-            PhpHwCpuArmGaveUp[Index] = 1ULL << cyclesReg;
+            PhpHwRegMaskClearAll(&PhpHwCpuArmGaveUp[Index]);
+            PhpHwRegMaskSet(&PhpHwCpuArmGaveUp[Index], cyclesReg);
 
             if (amu)
             {
                 PhpHwCpuArmDisable(PhpHwRegArmConstantCycles, Index);
-                PhpHwCpuArmGaveUp[Index] |= 1ULL << PhpHwRegArmConstantCycles;
+                PhpHwRegMaskSet(&PhpHwCpuArmGaveUp[Index], PhpHwRegArmConstantCycles);
             }
 
             PhHwBackoffFail(&PhpHwCpuArmBackoff[Index], PHP_HW_BACKOFF_NOW());
@@ -1698,7 +1771,7 @@ static VOID PhpHwCpuPublishResidency(
     if (reg == PhpHwRegPackageC7Residency && PhpHwCpuRegisters[PhpHwRegFsbFreq].Register)
         state = 6;
 
-    if (ticks <= 0.0f || !(Sample->Valid & Sample->LastValid & (1ULL << reg)))
+    if (ticks <= 0.0f || !PhpHwSampleValidBoth(Sample, reg))
     {
         PhpHwSetNamedSensor(PhpHwCpuResidencyIndex[Slot], FALSE, 0.0f);
         return;
@@ -1809,14 +1882,17 @@ static VOID PhpHwCpuPublish(
     {
         PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[i];
 
-        if ((sample->Valid & sample->LastValid & (1ULL << PhpHwRegAperf)) && sample->Value[PhpHwRegAperf] < sample->LastValue[PhpHwRegAperf])
-            sample->LastValid &= ~((1ULL << PhpHwRegAperf) | (1ULL << PhpHwRegMperf));
+        if (PhpHwSampleValidBoth(sample, PhpHwRegAperf) && sample->Value[PhpHwRegAperf] < sample->LastValue[PhpHwRegAperf])
+        {
+            PhpHwRegMaskClear(&sample->LastValid, PhpHwRegAperf);
+            PhpHwRegMaskClear(&sample->LastValid, PhpHwRegMperf);
+        }
     }
 
     if (restarted)
     {
         for (ULONG i = 0; i < PhpHwProcessorCount; i++)
-            PhpHwCpuSamples[i].LastValid = 0;
+            PhpHwRegMaskClearAll(&PhpHwCpuSamples[i].LastValid);
     }
 
     for (ULONG i = 0; i < PhpHwPackageCount; i++)
@@ -1893,7 +1969,7 @@ static VOID PhpHwCpuPublish(
         FLOAT busMhz = PhpHwPackageSensors[sensor->PackageIndex].BusMhz;
         ULONG valid = 0;
 
-        if (seconds > 0.0f && (sample->Valid & sample->LastValid & (1ULL << PhpHwRegAperf)))
+        if (seconds > 0.0f && PhpHwSampleValidBoth(sample, PhpHwRegAperf))
         {
             ULONG64 deltaAperf = sample->Value[PhpHwRegAperf] - sample->LastValue[PhpHwRegAperf];
 
@@ -1901,7 +1977,7 @@ static VOID PhpHwCpuPublish(
             valid |= PH_HW_CAP_EFFECTIVE_CLOCK;
 
             // MPERF counts at the base clock; without one there is no active clock.
-            if (PhpHwCpuTscMhz > 0.0f && (sample->Valid & sample->LastValid & (1ULL << PhpHwRegMperf)))
+            if (PhpHwCpuTscMhz > 0.0f && PhpHwSampleValidBoth(sample, PhpHwRegMperf))
             {
                 ULONG64 deltaMperf = sample->Value[PhpHwRegMperf] - sample->LastValue[PhpHwRegMperf];
 
@@ -1919,7 +1995,7 @@ static VOID PhpHwCpuPublish(
             FLOAT coreRatio;
             FLOAT coreVolts;
 
-            if ((sample->Valid & (1ULL << PhpHwRegCorePerfStatus)) &&
+            if (PhpHwSampleValid(sample, PhpHwRegCorePerfStatus) &&
                 PhIntelCorePerfStatusDecode(sample->Value[PhpHwRegCorePerfStatus], &coreRatio, &coreVolts))
             {
                 if (coreRatio > 0.0f)
@@ -1934,7 +2010,7 @@ static VOID PhpHwCpuPublish(
                     valid |= PH_HW_CAP_VOLTAGE;
                 }
             }
-            else if (sample->Valid & (1ULL << PhpHwRegPerfStatus))
+            else if (PhpHwSampleValid(sample, PhpHwRegPerfStatus))
             {
                 ULONG64 value = sample->Value[PhpHwRegPerfStatus];
                 ULONG ratio = PhIntelPerfStatusRatio(value, &PhpHwCpuIdentity);
@@ -1956,7 +2032,7 @@ static VOID PhpHwCpuPublish(
                 }
             }
 
-            if ((core->Valid & (1ULL << PhpHwRegThermStatus)) && package < PhpHwPackageCount && PhpHwCpuTjMax[package])
+            if (PhpHwSampleValid(core, PhpHwRegThermStatus) && package < PhpHwPackageCount && PhpHwCpuTjMax[package])
             {
                 ULONG64 value = core->Value[PhpHwRegThermStatus];
                 FLOAT celsius;
@@ -1981,7 +2057,7 @@ static VOID PhpHwCpuPublish(
             if (i == PhpHwCpuCoreFirst[sensor->CoreIndex])
             {
                 PULONG dutyIndex = &PhpHwCpuDutyIndex[sensor->CoreIndex];
-                BOOLEAN dutyValid = !!(core->Valid & (1ULL << PhpHwRegClockModulation));
+                BOOLEAN dutyValid = PhpHwSampleValid(core, PhpHwRegClockModulation);
                 FLOAT duty = 0.0f;
 
                 if (dutyValid)
@@ -2011,7 +2087,7 @@ static VOID PhpHwCpuPublish(
                 valid |= PH_HW_CAP_MULTIPLIER;
             }
 
-            if (core->Valid & (1ULL << PhpHwRegPerfStatus))
+            if (PhpHwSampleValid(core, PhpHwRegPerfStatus))
             {
                 ULONG64 value = core->Value[PhpHwRegPerfStatus];
                 FLOAT mhz = PhAmdHwPStateStatusToMhz(value, &PhpHwCpuIdentity, PhpHwCpuClockControl);
@@ -2040,7 +2116,7 @@ static VOID PhpHwCpuPublish(
             FLOAT celsius;
 
             if (
-                (core->Valid & (1ULL << PhpHwRegCentaurTemperature)) && package < PhpHwPackageCount &&
+                PhpHwSampleValid(core, PhpHwRegCentaurTemperature) && package < PhpHwPackageCount &&
                 PhCentaurTemperatureToCelsius(core->Value[PhpHwRegCentaurTemperature], &celsius)
                 )
             {
@@ -2067,7 +2143,7 @@ static VOID PhpHwCpuPublish(
         FLOAT limit;
 
         // The package's own temperature, else on Intel and Centaur the hottest core; the mmio family comes after.
-        if ((sample->Valid & (1ULL << PhpHwRegPackageThermStatus)) && PhpHwCpuTjMax[i])
+        if (PhpHwSampleValid(sample, PhpHwRegPackageThermStatus) && PhpHwCpuTjMax[i])
         {
             ULONG64 value = sample->Value[PhpHwRegPackageThermStatus];
 
@@ -2082,10 +2158,10 @@ static VOID PhpHwCpuPublish(
         }
 
         // A failed read of the power limit keeps the last value.
-        if (PhpHwCpuPowerUnit > 0.0f && (sample->Valid & (1ULL << PhpHwRegPowerLimit)))
+        if (PhpHwCpuPowerUnit > 0.0f && PhpHwSampleValid(sample, PhpHwRegPowerLimit))
             PhpHwCpuDecodeMsrPowerLimit(i, sample->Value[PhpHwRegPowerLimit]);
 
-        if (sample->Valid & (1ULL << PhpHwRegLimitReasons))
+        if (PhpHwSampleValid(sample, PhpHwRegLimitReasons))
         {
             ULONG64 limitReasons = sample->Value[PhpHwRegLimitReasons];
 
@@ -2099,7 +2175,7 @@ static VOID PhpHwCpuPublish(
         // A disabled limit is not valid.
         if ((index = PhpHwCpuLimitIndex[i * PHP_HW_CPU_LIMIT_SENSORS + PHP_HW_CPU_LIMIT_PL4]) != ULONG_MAX)
         {
-            BOOLEAN limitValid = (sample->Valid & (1ULL << PhpHwRegVrCurrentConfig)) && (sample->Value[PhpHwRegVrCurrentConfig] & 0x1FFF);
+            BOOLEAN limitValid = PhpHwSampleValid(sample, PhpHwRegVrCurrentConfig) && (sample->Value[PhpHwRegVrCurrentConfig] & 0x1FFF);
             FLOAT limit = 0.0f;
 
             if (limitValid)
@@ -2117,7 +2193,7 @@ static VOID PhpHwCpuPublish(
             PhpHwSetNamedSensor(index, limitValid, (FLOAT)(reply & 0x7FFF) * 0.125f);
         }
 
-        if (sample->Valid & (1ULL << PhpHwRegPlatformPowerLimit))
+        if (PhpHwSampleValid(sample, PhpHwRegPlatformPowerLimit))
         {
             ULONG64 value = sample->Value[PhpHwRegPlatformPowerLimit];
 
@@ -2143,7 +2219,7 @@ static VOID PhpHwCpuPublish(
         // The uncore ratio is in units of the bus clock.
         if (PhpHwCpuUncoreIndex[i] != ULONG_MAX)
         {
-            BOOLEAN uncoreValid = (sample->Valid & (1ULL << PhpHwRegUncorePerfStatus)) && PhIntelUncoreRatio(sample->Value[PhpHwRegUncorePerfStatus]);
+            BOOLEAN uncoreValid = PhpHwSampleValid(sample, PhpHwRegUncorePerfStatus) && PhIntelUncoreRatio(sample->Value[PhpHwRegUncorePerfStatus]);
             FLOAT busMhz = sensor->BusMhz > 0.0f ? sensor->BusMhz : PHP_HW_CPU_BUS_MHZ;
             FLOAT uncoreMhz = 0.0f;
 
@@ -2156,7 +2232,7 @@ static VOID PhpHwCpuPublish(
 
         if (PhpHwCpuUncoreVoltageIndex[i] != ULONG_MAX)
         {
-            BOOLEAN voltageValid = !!(sample->Valid & (1ULL << PhpHwRegUncorePerfStatus));
+            BOOLEAN voltageValid = PhpHwSampleValid(sample, PhpHwRegUncorePerfStatus);
             FLOAT volts = 0.0f;
 
             if (voltageValid)
@@ -2168,7 +2244,7 @@ static VOID PhpHwCpuPublish(
         // The maximum uncore ratio, in units of the bus clock.
         if (PhpHwCpuUncoreLimitIndex[i] != ULONG_MAX)
         {
-            BOOLEAN limitValid = (sample->Valid & (1ULL << PhpHwRegUncoreRatioLimit)) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F);
+            BOOLEAN limitValid = PhpHwSampleValid(sample, PhpHwRegUncoreRatioLimit) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F);
             FLOAT busMhz = sensor->BusMhz > 0.0f ? sensor->BusMhz : PHP_HW_CPU_BUS_MHZ;
             FLOAT limitMhz = 0.0f;
 
@@ -2314,17 +2390,17 @@ NTSTATUS NTAPI PhpHwCpuPass(
 
     for (ULONG i = 0; PhpHwCpuArmGaveUp && i < PhpHwProcessorCount; i++)
     {
-        if (!PhpHwCpuArmGaveUp[i] || !PhHwBackoffDue(&PhpHwCpuArmBackoff[i], PHP_HW_BACKOFF_NOW()))
+        if (!PhpHwRegMaskAny(&PhpHwCpuArmGaveUp[i]) || !PhHwBackoffDue(&PhpHwCpuArmBackoff[i], PHP_HW_BACKOFF_NOW()))
             continue;
 
         for (ULONG reg = 0; reg < PhpHwRegMaximum; reg++)
         {
-            if (PhpHwCpuArmGaveUp[i] & (1ULL << reg))
+            if (PhpHwRegMaskTest(&PhpHwCpuArmGaveUp[i], reg))
                 PhpHwCpuRegisters[reg].Disabled = FALSE;
         }
 
-        PhpHwCpuArmDisabled[i] &= ~PhpHwCpuArmGaveUp[i];
-        PhpHwCpuArmGaveUp[i] = 0;
+        PhpHwRegMaskRemove(&PhpHwCpuArmDisabled[i], &PhpHwCpuArmGaveUp[i]);
+        PhpHwRegMaskClearAll(&PhpHwCpuArmGaveUp[i]);
 
         // The back-off was the wait; its delay is kept, so a stall that recurs
         // waits twice as long.
@@ -2339,7 +2415,7 @@ NTSTATUS NTAPI PhpHwCpuPass(
 
         sample->LastValid = sample->Valid;
         memcpy(sample->LastValue, sample->Value, sizeof(sample->Value));
-        sample->Valid = 0;
+        PhpHwRegMaskClearAll(&sample->Valid);
 
         for (ULONG reg = 0; reg < PhpHwRegMaximum; reg++)
         {
