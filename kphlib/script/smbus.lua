@@ -1807,10 +1807,14 @@ end
 -- (false); nil and a status when it does not answer. A state keeps the answer:
 -- listed at once, otherwise after PMBUS_MISSES_MAX identifications in a row,
 -- since one block not read looks the same. A state that is not kept gets only
--- true or false.
+-- true or false. A kept false expires on a back-off and is judged again.
 local function pmbus_identified(s, a, xfer)
   local key = s.pmbus_port * 0x100 + a
   local held = s.pmbus[key]
+  if held == false and s.negatives[key] and not nt.backing_off(s.negatives[key]) then
+    held = nil
+    s.pmbus[key] = nil
+  end
   if held ~= nil and type(held) ~= 'number' then
     return held
   end
@@ -1839,6 +1843,7 @@ local function pmbus_identified(s, a, xfer)
   end
   if known then
     s.pmbus[key] = true
+    s.negatives[key] = nil
     return true
   end
   local misses = (held or 0) + 1
@@ -1855,6 +1860,11 @@ local function pmbus_identified(s, a, xfer)
     return nil, gs, gstop
   end
   s.pmbus[key] = answer
+  if answer == false then
+    s.negatives[key] = nt.backoff(s.negatives[key])
+  else
+    s.negatives[key] = nil
+  end
   if answer then
     local pages = 1
     if answer == GENERIC_PAGED then
@@ -2297,11 +2307,14 @@ function read(input)
   s.pmbus_port = port
   s.pmbus = {}
   s.moved = {}
+  s.negatives = {}
   if s.kept then
     s.kept.pmbus = s.kept.pmbus or {}
     s.pmbus = s.kept.pmbus
     s.kept.moved = s.kept.moved or {}
     s.moved = s.kept.moved
+    s.kept.negatives = s.kept.negatives or {}
+    s.negatives = s.kept.negatives
   end
   if s.kind == KIND_INTEL then
     return i801_read(s, entries, port)
