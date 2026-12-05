@@ -355,6 +355,9 @@ static ULONG PhpHwBoardEcCounterWait = 0; // passes until the counters are read 
 static ULONG PhpHwBoardEcCounterLast[PHP_HW_BOARDEC_SENSORS]; // the last accepted count
 static BOOLEAN PhpHwBoardEcCounterKnown[PHP_HW_BOARDEC_SENSORS];
 static ULONG PhpHwBoardEcEnergyIndex = ULONG_MAX; // ULONG_MAX when the row lacks the uptime or a sum
+static ULONG PhpHwBoardEcCoreVoltage = ULONG_MAX; // the first core voltage's sensor, ULONG_MAX when none
+static ULONG PhpHwBoardEcCoreCurrent = ULONG_MAX; // the first core current's sensor, ULONG_MAX when none
+static ULONG PhpHwBoardEcPowerIndex = ULONG_MAX; // ULONG_MAX when the row lacks either
 static KPH_HW_EC_IDENTITY PhpHwBoardEcIdentity;
 static NTSTATUS PhpHwBoardEcListStatus = STATUS_NOT_SUPPORTED; // STATUS_NOT_SUPPORTED when not probed
 static NTSTATUS PhpHwBoardEcStatus = STATUS_NOT_SUPPORTED; // the last read, for the report
@@ -389,6 +392,9 @@ static NTSTATUS PhpHwBoardEcList(
         PhpHwBoardEcNamedIndex[i] = ULONG_MAX;
 
     PhpHwBoardEcEnergyIndex = ULONG_MAX;
+    PhpHwBoardEcCoreVoltage = ULONG_MAX;
+    PhpHwBoardEcCoreCurrent = ULONG_MAX;
+    PhpHwBoardEcPowerIndex = ULONG_MAX;
     PhpHwBoardEcRegisterCount = 0;
     PhpHwBoardEcCounterRegisterCount = 0;
     status = KphHwEcSensors(PhpHwBoardEcSensors, RTL_NUMBER_OF(PhpHwBoardEcSensors), &PhpHwBoardEcCount);
@@ -413,6 +419,21 @@ static NTSTATUS PhpHwBoardEcList(
         PKPH_HW_EC_SENSOR sensor = &PhpHwBoardEcSensors[i];
         PH_HW_NAMED_SENSOR_KIND kind;
         PPH_STRING name;
+
+        if (sensor->Kind == KphHwEcCoreVoltage)
+        {
+            if (PhpHwBoardEcCoreVoltage == ULONG_MAX)
+                PhpHwBoardEcCoreVoltage = i;
+
+            sensor->Kind = KphHwEcVoltage;
+        }
+        else if (sensor->Kind == KphHwEcCoreCurrent)
+        {
+            if (PhpHwBoardEcCoreCurrent == ULONG_MAX)
+                PhpHwBoardEcCoreCurrent = i;
+
+            sensor->Kind = KphHwEcCurrent;
+        }
 
         if (sensor->Kind == KphHwEcTemperature && (sensor->Size == 1 || sensor->Size == 2))
             kind = PhHwNamedSensorAcpiTemperature;
@@ -478,6 +499,13 @@ static NTSTATUS PhpHwBoardEcList(
     if (duration && voltageSum && currentSum)
         PhpHwBoardEcEnergyIndex = PhpHwAddNamedSensor(PhHwNamedSensorEnergy, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS, L"Accumulated CPU Energy");
 
+    if (PhpHwBoardEcCoreVoltage != ULONG_MAX && PhpHwBoardEcCoreCurrent != ULONG_MAX &&
+        PhpHwBoardEcNamedIndex[PhpHwBoardEcCoreVoltage] != ULONG_MAX &&
+        PhpHwBoardEcNamedIndex[PhpHwBoardEcCoreCurrent] != ULONG_MAX)
+    {
+        PhpHwBoardEcPowerIndex = PhpHwAddNamedSensor(PhHwNamedSensorAcpiPower, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS + 5, L"CPU Core Power");
+    }
+
     PhpHwBoardEcListed = TRUE;
 
     return PhpHwBoardEcRegisterCount ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
@@ -508,7 +536,8 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * reciprocal fan 478000 over the word, none from 1 to 28h. Contention is no value; three failed reads in a row give
  * the EC up. A two-byte temperature is an unsigned word. A four-byte counter is read once in
  * PHP_HW_BOARDEC_COUNTER_INTERVAL passes; the uptime counts two seconds, and with the voltage and current sums gives
- * the energy in Wh as voltage sum x current sum / (uptime x 180000).
+ * the energy in Wh as voltage sum x current sum / (uptime x 180000). A core voltage and core current decode as a
+ * voltage and a current, and their product is the core power while the current is not 0.
  *
  * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC gave up, else STATUS_SUCCESS.
  */
@@ -524,6 +553,10 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
     BOOLEAN counterPass = FALSE;
     BOOLEAN read;
     NTSTATUS itemStatus = STATUS_SUCCESS;
+    FLOAT coreVoltage = 0.0f;
+    FLOAT coreCurrent = 0.0f;
+    BOOLEAN coreVoltageValid = FALSE;
+    BOOLEAN coreCurrentValid = FALSE;
 
     if (PhpHwBoardEcEnded)
         return STATUS_NOT_SUPPORTED;
@@ -690,7 +723,31 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
             capabilities |= PH_HW_CAP_FAN_SPEED;
         }
 
+        if (i == PhpHwBoardEcCoreVoltage)
+        {
+            coreVoltage = value;
+            coreVoltageValid = valid;
+        }
+        else if (i == PhpHwBoardEcCoreCurrent)
+        {
+            coreCurrent = value;
+            coreCurrentValid = valid;
+        }
+
         PhpHwSetNamedSensor(PhpHwBoardEcNamedIndex[i], valid, value);
+    }
+
+    if (PhpHwBoardEcPowerIndex != ULONG_MAX)
+    {
+        if (!PhpHwBoardEcEnded && coreVoltageValid && coreCurrentValid && coreCurrent != 0.0f)
+        {
+            PhpHwSetNamedSensor(PhpHwBoardEcPowerIndex, TRUE, coreVoltage * coreCurrent);
+            capabilities |= PH_HW_CAP_ACPI_POWER;
+        }
+        else
+        {
+            PhpHwSetNamedSensor(PhpHwBoardEcPowerIndex, FALSE, 0.0f);
+        }
     }
 
     if (counterPass && read && NT_SUCCESS(itemStatus))
