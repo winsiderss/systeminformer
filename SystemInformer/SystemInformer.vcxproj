@@ -269,6 +269,7 @@
         <ClCompile Include="hwprvpmbus.c" />
         <ClCompile Include="hwprvtsens.c" />
         <ClCompile Include="hwprvspbm.c" />
+        <ClCompile Include="hwprvipmi.c" />
         <ClCompile Include="syssccpuhw.c" />
         <ClCompile Include="hwprvctr.c" />
         <ClCompile Include="hwprvdev.c" />

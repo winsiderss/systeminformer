@@ -100,6 +100,7 @@ PHP_HW_FAMILY PhpHwFamilies[PhpHwFamilyMaximum] =
     { L"acpi", 2 * PHP_HW_SECOND, PhpHwAcpiProbe, PhpHwAcpiPass, PhpHwAcpiEnd, PhpHwAcpiDiagnostics },
     { L"tsens", 0, PhpHwTsensProbe, PhpHwTsensPass, PhpHwTsensEnd, PhpHwTsensDiagnostics },
     { L"spbm", 0, PhpHwSpbmProbe, PhpHwSpbmPass, PhpHwSpbmEnd, PhpHwSpbmDiagnostics },
+    { L"ipmi", PHP_HW_SECOND, PhpHwIpmiProbe, PhpHwIpmiPass, PhpHwIpmiEnd, PhpHwIpmiDiagnostics },
 };
 
 BOOLEAN PhpHwReportReads = FALSE;
