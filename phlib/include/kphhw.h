@@ -240,7 +240,9 @@ typedef enum _KPH_HW_EC_KIND
     KphHwEcFlow = 6,
     KphHwEcDuration = 7,
     KphHwEcVoltageSum = 8,
-    KphHwEcCurrentSum = 9
+    KphHwEcCurrentSum = 9,
+    KphHwEcCoreVoltage = 11,
+    KphHwEcCoreCurrent = 12
 } KPH_HW_EC_KIND;
 
 #define KPH_HW_EC_LITTLE_ENDIAN 0x10
