@@ -1827,12 +1827,10 @@ local function generic(s, a, xfer, revision)
   return GENERIC_PAGED
 end
 
--- Whether the device at an address answers as a listed PMBus controller (true),
--- as a regulator no line names (GENERIC_PAGED or GENERIC) or as neither
--- (false); nil and a status when it does not answer. A state keeps the answer:
--- listed at once, otherwise after PMBUS_MISSES_MAX identifications in a row,
--- since one block not read looks the same. A state that is not kept gets only
--- true or false. A kept false expires on a back-off and is judged again.
+-- Identifies the device at an address: true for a listed PMBus controller,
+-- GENERIC_PAGED or GENERIC for an unlisted regulator, false otherwise; nil
+-- and a status when it does not answer. A kept state holds an unlisted answer
+-- only after PMBUS_MISSES_MAX in a row, and retries a false after back-off.
 local function pmbus_identified(s, a, xfer)
   local key = s.pmbus_port * 0x100 + a
   local held = s.pmbus[key]

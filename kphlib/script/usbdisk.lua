@@ -425,13 +425,11 @@ local function disk(device, opened)
   return record(nt.STATUS_SUCCESS, vendor, product, count, KIND_ATA), id, data
 end
 
--- Reads every disk of the USB storage drivers; no input. Returns a status and
--- per disk: status, bridge vendor and product (2 bytes each), power mode count
--- (1), kind (1, KIND_* or 0; 2 reserved), the unit's instance ID (UTF-16, 400
--- bytes) and data (512 bytes, zero unless STATUS_SUCCESS; KIND_STATISTICS is
--- the device statistics temperature page, KIND_ATA the SMART data);
--- STATUS_DEVICE_POWERED_OFF is a drive in standby. A disk without a unit ID or
--- behind a bridge not listed is left out.
+-- Reads every disk of the USB storage drivers; no input. Per disk: status,
+-- bridge vendor and product (2 bytes each), power mode count (1), kind (1,
+-- KIND_* or 0; 2 reserved), instance ID (UTF-16, 400 bytes) and data (512
+-- bytes, zero unless STATUS_SUCCESS). STATUS_DEVICE_POWERED_OFF is a drive in
+-- standby; a disk with no unit ID or behind an unlisted bridge is left out.
 function read(input)
   if not ksi.hw.devices or not ksi.hw.device_control or not ksi.hw.device_property_data then
     ksi.trace('no device functions')

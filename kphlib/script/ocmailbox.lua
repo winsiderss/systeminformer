@@ -10,16 +10,11 @@
 
 --
 -- Reads the Intel overclocking mailbox (MSR 150h) on processor 0:0 of the
--- parts below: for each plane of the part's row, the capabilities command
--- (01h) and the read command (10h), each with run/busy [63] and the plane in
--- [47:40], after the mailbox is idle, then the reply once it is idle again,
--- and where the row has points, the read command with each point in [55:48];
--- then, where the row has regulator fields, the regulators command (04h) and
--- the current limit command (16h) for each regulator address it gives; then
--- the bus clock (05h), ring down-bin (18h), AVX ratio (1Ah) and SVID (12h)
--- commands the model asks. The routine favored sends the favoured core
--- command (1Ch) on each processor it is given. Only those nine commands are
--- ever written, with data 0.
+-- parts below: per plane of the part's row its capabilities and voltage, then
+-- the regulators, current limits, bus clock, ring down-bin, AVX ratio and
+-- SVID the row or model asks. The routine favored asks the favoured core on
+-- the processors it is given. Only the nine COMMAND_* below are ever written,
+-- each with data 0.
 --
 
 local nt = require('nt')
@@ -265,15 +260,8 @@ local function record(output, command, first, plane)
 end
 
 -- Returns a record <I1I1I1I1i4I4I4> (command, plane, point, 0, status,
--- completion code, data) for each exchange, in the order sent: for each plane
--- of the row, lowest first, the capabilities command, then the read command
--- whatever the first answered, then, where the row has points and the read
--- command succeeded on a plane up to 7, the read command with points 1 to 15
--- under each point, the first completion code ending them unrecorded; then,
--- where the row has regulator fields, the regulators command (plane 0) and,
--- when it succeeded, the current limit command for each field, under the
--- field's plane; then each command the model asks last, under plane 0. An
--- exchange that ends without a reply is the last one.
+-- completion code, data) per exchange, in the order sent. An exchange that
+-- ends without a reply is the last one.
 function read(input)
   if #input ~= 0 then
     ksi.trace('input of %d bytes', #input)
@@ -340,10 +328,9 @@ function read(input)
   return nt.STATUS_SUCCESS, table.concat(output)
 end
 
--- Returns a record <I1I1I1I1i4I4I4> (command 1Ch, plane 0, point 0, 0, status,
--- completion code, data) for each processor of the input, 1 to 32 <I2I2>
--- (group, number), in order: the favoured core command sent on that
--- processor. An exchange that ends without a reply is the last one.
+-- Input 1 to 32 processors <I2I2> (group, number); returns read's record for
+-- the favoured core command sent on each, in order. An exchange that ends
+-- without a reply is the last one.
 function favored(input)
   if #input == 0 or #input > FAVORED_MAX * 4 or #input % 4 ~= 0 then
     ksi.trace('input of %d bytes', #input)
