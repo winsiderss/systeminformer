@@ -1128,6 +1128,20 @@ KphHwVsecRead(
 PHLIBAPI
 NTSTATUS
 NTAPI
+KphHwVsecClear(
+    _In_ ULONG Locator,
+    _In_ ULONG Operation,
+    _In_ ULONG Position,
+    _In_ ULONG Id,
+    _In_ ULONG Offset,
+    _In_ ULONG Width,
+    _In_ ULONG64 Bits,
+    _Out_ PULONG64 Value
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 KphHwPlatformRead(
     _In_ ULONG Window,
     _In_reads_(Count) PCKPH_HW_WINDOW_ITEM Items,
