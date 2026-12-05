@@ -16,6 +16,7 @@
   <ItemGroup>
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntafd.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntbcd.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)include\ntcbs.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntd3dkmt.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntdbg.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)include\ntexapi.h" />
