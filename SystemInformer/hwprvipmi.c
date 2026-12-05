@@ -233,6 +233,10 @@ static NTSTATUS PhpHwIpmiListStep(
 
     status = PhpHwIpmiSend(0, netFn, command, data, sizeof(data), &code, answer, &length);
 
+    // another tool held the bus: the record is asked again
+    if (status == STATUS_RETRY)
+        return status;
+
     if (!PhpHwIpmiPieces)
     {
         if (!NT_SUCCESS(status) || code != 0 || length < 2)
@@ -445,9 +449,9 @@ static NTSTATUS PhpHwIpmiRead(
 }
 
 /**
- * Opens the system IPMI driver's request method.
+ * Opens a route to the BMC.
  *
- * \return The open's status; STATUS_NOT_SUPPORTED without the driver.
+ * \return The open's status; STATUS_NOT_SUPPORTED without a route.
  */
 _Function_class_(PHP_HW_FAMILY_PROBE)
 NTSTATUS NTAPI PhpHwIpmiProbe(
@@ -463,8 +467,9 @@ NTSTATUS NTAPI PhpHwIpmiProbe(
  * Identifies the BMC, lists its records and reads its sensors in turn, sending
  * requests until PHP_HW_IPMI_SLICE has passed since the first or every sensor
  * was read once. A request the route fails ends the pass and is a strike; three
- * in a row give the sensors up. A BMC updating or initializing ends the pass
- * with no strike and is asked again from the next.
+ * in a row give the sensors up. A BMC updating or initializing, or another
+ * tool holding the bus, ends the pass with no strike; the request is asked
+ * again from the next.
  *
  * \return STATUS_NOT_SUPPORTED once the sensors gave up, else STATUS_SUCCESS or
  * the failed request's status.
@@ -500,7 +505,7 @@ NTSTATUS NTAPI PhpHwIpmiPass(
             break;
     }
 
-    if (NT_SUCCESS(status) || status == STATUS_DEVICE_BUSY)
+    if (NT_SUCCESS(status) || status == STATUS_DEVICE_BUSY || status == STATUS_RETRY)
     {
         PhpHwIpmiStrikes = 0;
     }
@@ -539,7 +544,7 @@ NTSTATUS NTAPI PhpHwIpmiPass(
 }
 
 /**
- * Ends the session: the sensors have no value, the table goes and the method is
+ * Ends the session: the sensors have no value, the table goes and the route is
  * closed.
  */
 _Function_class_(PHP_HW_FAMILY_END)
@@ -562,7 +567,7 @@ VOID NTAPI PhpHwIpmiEnd(
         PhpHwIpmiSeen = NULL;
     }
 
-    if (PhpHwIpmi.Block)
+    if (PhpHwIpmi.Block || PhpHwIpmi.Device || PhpHwIpmi.Route == KphHwIpmiRouteScript)
         KphHwIpmiClose(&PhpHwIpmi);
 
     PhpHwIpmiSensorCount = 0;
@@ -591,11 +596,11 @@ VOID NTAPI PhpHwIpmiEnd(
 }
 
 /**
- * Writes the collector's section of the hardware report: the BMC's version, the
- * records' source, the records walked, the sensors kept and the last request's
- * status; where the listing ended early, the record and code; each sensor's
- * last answer and the last whole sweep's time. Before the BMC is identified,
- * the status of the open or the last request.
+ * Writes the collector's section of the hardware report: the route, the BMC's
+ * version, the records' source, the records walked, the sensors kept and the
+ * last request's status; where the listing ended early, the record and code;
+ * each sensor's last answer and the last whole sweep's time. Before the BMC is
+ * identified, the status of the open or the last request.
  *
  * \param Builder The report.
  */
@@ -615,9 +620,27 @@ VOID NTAPI PhpHwIpmiDiagnostics(
     if (PhpHwIpmiDevice)
         source = L"device SDRs";
 
+    if (PhpHwIpmi.Route == KphHwIpmiRouteScript)
+    {
+        PhAppendFormatStringBuilder(
+            Builder,
+            L"  IPMI: ports %04lX %04lX, ",
+            (ULONG)PhpHwIpmi.DataPort,
+            (ULONG)PhpHwIpmi.CommandPort
+            );
+    }
+    else if (PhpHwIpmi.Route == KphHwIpmiRouteVendor)
+    {
+        PhAppendStringBuilder2(Builder, L"  IPMI: vendor driver, ");
+    }
+    else
+    {
+        PhAppendStringBuilder2(Builder, L"  IPMI: Windows driver, ");
+    }
+
     PhAppendFormatStringBuilder(
         Builder,
-        L"  IPMI: version %lu.%lu, %s, %lu records, %lu sensors, status 0x%08lx\n",
+        L"version %lu.%lu, %s, %lu records, %lu sensors, status 0x%08lx\n",
         PhpHwIpmiVersion & 0xF,
         PhpHwIpmiVersion >> 4,
         source,
