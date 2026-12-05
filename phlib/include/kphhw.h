@@ -999,6 +999,17 @@ KphHwPcuMailboxRead(
     _Out_writes_(MaxKphHwPcuCommand) PKPH_HW_PCU_REPLY Replies
     );
 
+#define KPH_HW_PCU_SVID_REGISTERS 10
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwPcuSvidRead(
+    _In_reads_(Count) PCUCHAR Registers,
+    _In_ ULONG Count,
+    _Out_writes_(Count) PKPH_HW_PCU_REPLY Replies
+    );
+
 #define KPH_HW_ASUSWMI_SENSORS 64
 #define KPH_HW_ASUSWMI_VOLTAGE 0
 #define KPH_HW_ASUSWMI_TEMPERATURE 1
