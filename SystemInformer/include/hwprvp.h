@@ -690,7 +690,7 @@ BOOLEAN PhpHwFamiliesNotShipped(
 
 // The named-sensor store: a collector adds its sensors at the probe and sets them in its passes.
 
-#define PHP_HW_MAX_NAMED_SENSORS 384
+#define PHP_HW_MAX_NAMED_SENSORS 512
 
 ULONG PhpHwAddNamedSensor(
     _In_ PH_HW_NAMED_SENSOR_KIND Kind,
