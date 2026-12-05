@@ -14,8 +14,8 @@
 #include <hwdimm.h>
 #include <trace.h>
 
-// Collector smbus: the memory modules' thermal sensors on the first SMBus host that has them, and their DDR5 PMICs,
-// one KphHwSmbusRead every 3 seconds (the family's interval) for each group of modules.
+// Collector smbus: the memory modules' thermal sensors on the first SMBus host that has them, and their DDR5 PMICs
+// and temperature sensors, one KphHwSmbusRead every 3 seconds (the family's interval) for each group of modules.
 
 #define PHP_HW_SMBUS_MAX_HOSTS 8
 #define PHP_HW_SMBUS_STRIKE_LIMIT 2 // consecutive timed-out or not-ready reads that end the SMBus
@@ -32,6 +32,7 @@
 #define PHP_HW_DIMM_MIN_CELSIUS -20.0f
 #define PHP_HW_DIMM_MAX_CELSIUS 120.0f
 #define PHP_HW_PMIC_ADDRESS 0x48
+#define PHP_HW_DIMM_SENSORS 2 // a DDR5 module's temperature sensors TS0 and TS1
 #define PHP_HW_PMIC_RAIL_VPP 2 // rails are VDD, VDDQ, VPP
 #define PHP_HW_PMIC_TELEMETRY 7 // SWA, SWB, SWC, power mode, telemetry mode, temperature, status
 #define PHP_HW_PMIC_PROBE_ITEMS (PH_HW_PMIC_REPORT_REGISTERS + 1) // the report registers, then the ADC select again
@@ -78,6 +79,8 @@ typedef struct _PHP_HW_DIMM
     ULONG Index; // in the named-sensor store
     ULONG VoltageIndex[PH_HW_PMIC_RAILS];
     ULONG PmicIndex[PH_HW_PMIC_SENSORS]; // ULONG_MAX until the sensor's first reading
+    BOOLEAN Sensors[PHP_HW_DIMM_SENSORS]; // the temperature sensor answered the probe
+    ULONG SensorIndex[PHP_HW_DIMM_SENSORS];
     FLOAT Voltages[PH_HW_PMIC_RAILS]; // the set points; 0 for none
     WCHAR Slot[PH_HW_NAMED_SENSOR_NAME_LENGTH]; // the slot's name, for the PMIC sensors
     BOOLEAN PmicTelemetryRead; // PmicTelemetry and PmicTelemetryStatus hold the last read, for the report
@@ -135,6 +138,7 @@ static KPH_HW_SMBUS_HOST PhpHwSmbusIdentity;
 static PHP_HW_DIMM PhpHwDimms[PHP_HW_DIMM_MAX]; // by group index * PHP_HW_DIMM_COUNT + slot
 static PHP_HW_SPD_REPORT PhpHwSpdReports[PHP_HW_DIMM_MAX];
 static UCHAR PhpHwSmbusTimedOutPmic[PHP_HW_DIMM_GROUP_MAX];
+static USHORT PhpHwSmbusTimedOutSensor[PHP_HW_DIMM_GROUP_MAX]; // bit slot * 2 + sensor
 static ULONG PhpHwPmicReportMask = 0; // the modules whose PMIC was read for the report
 static NTSTATUS PhpHwPmicReportStatus[PHP_HW_DIMM_MAX];
 static UCHAR PhpHwPmicReportRegisters[PHP_HW_DIMM_MAX][PH_HW_PMIC_REPORT_REGISTERS];
@@ -479,6 +483,15 @@ static BOOLEAN PhpHwDimmSpd5118Valid(
     return !(Value & 0xE000);
 }
 
+// TS0 at 10h + slot, TS1 at 30h + slot.
+static UCHAR PhpHwDimmSensorAddress(
+    _In_range_(0, PHP_HW_DIMM_COUNT - 1) ULONG Slot,
+    _In_range_(0, PHP_HW_DIMM_SENSORS - 1) ULONG Sensor
+    )
+{
+    return (UCHAR)((Sensor ? 0x30 : 0x10) + Slot);
+}
+
 static UCHAR PhpHwDimmAddress(
     _In_ PHP_HW_DIMM_TYPE Type,
     _In_range_(0, PHP_HW_DIMM_COUNT - 1) ULONG Slot
@@ -688,6 +701,92 @@ static BOOLEAN PhpHwProbePmics(
 }
 
 /**
+ * Finds the temperature sensors beside the SPD5118 hubs, in one call: each
+ * slot's hub page entry, then byte 0 of each sensor, which reads 51h. A sensor
+ * that times out is never asked again this session.
+ *
+ * \return FALSE when another agent held the bus; the probe is made again.
+ */
+static BOOLEAN PhpHwProbeDimmTemperatureSensors(
+    _In_ ULONG Locator,
+    _In_ ULONG Group
+    )
+{
+    PPHP_HW_DIMM dimms = &PhpHwDimms[Group * PHP_HW_DIMM_COUNT];
+    ULONG slots[PHP_HW_DIMM_COUNT * PHP_HW_DIMM_SENSORS];
+    ULONG sensors[PHP_HW_DIMM_COUNT * PHP_HW_DIMM_SENSORS];
+    ULONG positions[PHP_HW_DIMM_COUNT * PHP_HW_DIMM_SENSORS];
+    ULONG pages[PHP_HW_DIMM_COUNT];
+    ULONG pageCount = 0;
+    ULONG count = 0;
+    ULONG items = 0;
+    BOOLEAN contended = FALSE;
+
+    for (ULONG slot = 0; slot < PHP_HW_DIMM_COUNT; slot++)
+    {
+        BOOLEAN paged = FALSE;
+
+        for (ULONG sensor = 0; sensor < PHP_HW_DIMM_SENSORS; sensor++)
+        {
+            UCHAR address = PhpHwDimmSensorAddress(slot, sensor);
+
+            dimms[slot].Sensors[sensor] = FALSE;
+
+            if (dimms[slot].Type != PhpHwDimmSpd5118)
+                continue;
+            if (PhpHwSmbusTimedOutSensor[Group] & (1 << (slot * PHP_HW_DIMM_SENSORS + sensor)))
+                continue;
+            if (PhpHwSmbusAddressRefused(PhpHwSmbusRefusal, address))
+                continue;
+
+            // The hub page entry first, so the gate reads a moved hub's type.
+            if (!paged)
+            {
+                pages[pageCount++] = items;
+                PhpHwSmbusItem(items++, (UCHAR)(PHP_HW_SPD_ADDRESS + slot), 0x0B, PHP_HW_SMBUS_HUB_PAGE);
+                paged = TRUE;
+            }
+
+            positions[count] = items;
+            slots[count] = slot;
+            sensors[count++] = sensor;
+            PhpHwSmbusItem(items++, address, 0x00, PHP_HW_SMBUS_BYTE);
+        }
+    }
+
+    if (!count)
+        return TRUE;
+
+    PhpHwSmbusSend(Locator, Group, items);
+
+    for (ULONG i = 0; i < pageCount; i++)
+    {
+        if (PhpHwSmbusClassify(PhpHwSmbusValues[pages[i]].Status) == PhpHwSmbusBusy)
+            contended = TRUE;
+    }
+
+    for (ULONG i = 0; i < count; i++)
+    {
+        PKPH_HW_VALUE32 value = &PhpHwSmbusValues[positions[i]];
+
+        switch (PhpHwSmbusClassify(value->Status))
+        {
+        case PhpHwSmbusOk:
+            dimms[slots[i]].Sensors[sensors[i]] = (UCHAR)value->Value == 0x51;
+            break;
+        case PhpHwSmbusBusy:
+            contended = TRUE;
+            break;
+        case PhpHwSmbusTimeout:
+            PhpHwSmbusTimedOutSensor[Group] |= (USHORT)(1 << (slots[i] * PHP_HW_DIMM_SENSORS + sensors[i]));
+            break;
+        }
+    }
+
+    return !contended;
+}
+
+/**
  * Finds the modules' thermal sensors on a host and records what was read of each SPD for the report.
  *
  * \param Locator The host.
@@ -718,6 +817,8 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
     {
         dimms[i].Type = PhpHwDimmNone;
         dimms[i].Pmic = FALSE;
+        dimms[i].Sensors[0] = FALSE;
+        dimms[i].Sensors[1] = FALSE;
     }
 
     // An SPD5118 hub reads 51h, 18h from MR0:MR1; a DDR3/DDR4 EEPROM answers with SPD bytes 0 and 1.
@@ -925,6 +1026,12 @@ static PHP_HW_DIMM_PROBE PhpHwProbeDimmSensorsOnHost(
             state.Contended = TRUE;
             return PhpHwDimmProbeOutcome(&state);
         }
+
+        if (found && !PhpHwProbeDimmTemperatureSensors(Locator, Group))
+        {
+            state.Contended = TRUE;
+            return PhpHwDimmProbeOutcome(&state);
+        }
     }
 
     // DDR3/DDR4: a JC-42.4 sensor at 18h + slot; CAP [15:8] and CONFIG [15:11] are reserved zero.
@@ -1041,6 +1148,8 @@ static VOID PhpHwSmbusNameDimms(
             dimm->VoltageIndex[j] = ULONG_MAX;
         for (ULONG j = 0; j < PH_HW_PMIC_SENSORS; j++)
             dimm->PmicIndex[j] = ULONG_MAX;
+        for (ULONG j = 0; j < PHP_HW_DIMM_SENSORS; j++)
+            dimm->SensorIndex[j] = ULONG_MAX;
 
         if (dimm->Type == PhpHwDimmNone)
             continue;
@@ -1057,6 +1166,18 @@ static VOID PhpHwSmbusNameDimms(
         name = PhFormatString(L"%s (0x%02X)", slot->Buffer, PhpHwDimmAddress(dimm->Type, i % PHP_HW_DIMM_COUNT));
         dimm->Index = PhpHwAddNamedSensor(PhHwNamedSensorDimmTemperature, 0, i, name->Buffer);
         PhDereferenceObject(name);
+
+        for (ULONG j = 0; j < PHP_HW_DIMM_SENSORS; j++)
+        {
+            ULONG id = PHP_HW_DIMM_MAX + i * PHP_HW_DIMM_SENSORS + j;
+
+            if (!dimm->Sensors[j])
+                continue;
+
+            name = PhFormatString(L"%s TS%lu (0x%02X)", slot->Buffer, j, PhpHwDimmSensorAddress(i % PHP_HW_DIMM_COUNT, j));
+            dimm->SensorIndex[j] = PhpHwAddNamedSensor(PhHwNamedSensorDimmTemperature, 0, id, name->Buffer);
+            PhDereferenceObject(name);
+        }
 
         for (ULONG rail = 0; dimm->Pmic && rail < PH_HW_PMIC_RAILS; rail++)
         {
@@ -1154,7 +1275,7 @@ static VOID PhpHwSetPmicSensors(
 }
 
 /**
- * Drops a module: its temperature, set points and PMIC telemetry have no value.
+ * Drops a module: its temperatures, set points and PMIC telemetry have no value.
  */
 static VOID PhpHwSmbusDropDimm(
     _In_ PPHP_HW_DIMM Dimm
@@ -1162,6 +1283,9 @@ static VOID PhpHwSmbusDropDimm(
 {
     Dimm->Disabled = TRUE;
     PhpHwSetNamedSensor(Dimm->Index, FALSE, 0.0f);
+
+    for (ULONG j = 0; j < PHP_HW_DIMM_SENSORS; j++)
+        PhpHwSetNamedSensor(Dimm->SensorIndex[j], FALSE, 0.0f);
 
     for (ULONG rail = 0; Dimm->Pmic && rail < PH_HW_PMIC_RAILS; rail++)
         PhpHwSetNamedSensor(Dimm->VoltageIndex[rail], FALSE, 0.0f);
@@ -1310,6 +1434,7 @@ static NTSTATUS PhpHwSmbusProbeHosts(
         memset(PhpHwSmbusTimedOutSpd, 0, sizeof(PhpHwSmbusTimedOutSpd));
         memset(PhpHwSmbusTimedOutTsod, 0, sizeof(PhpHwSmbusTimedOutTsod));
         memset(PhpHwSmbusTimedOutPmic, 0, sizeof(PhpHwSmbusTimedOutPmic));
+        memset(PhpHwSmbusTimedOutSensor, 0, sizeof(PhpHwSmbusTimedOutSensor));
         status = STATUS_SUCCESS;
     }
 
@@ -1363,7 +1488,8 @@ NTSTATUS NTAPI PhpHwSmbusProbe(
 
 /**
  * Reads a group's modules' temperature and PMIC telemetry in one call: an SPD5118 hub's page (MR11) and MR49:MR50,
- * a TSOD's TEMP, a PMIC's SWA, SWB, SWC, power and telemetry modes and temperature.
+ * its temperature sensors' word 31h, a TSOD's TEMP, a PMIC's SWA, SWB, SWC, power and telemetry modes and
+ * temperature.
  *
  * \param Group The group index.
  * \param Pass Receives what the read showed.
@@ -1383,6 +1509,10 @@ static NTSTATUS PhpHwSmbusReadGroup(
     ULONG judgeSlots[PHP_HW_DIMM_COUNT];
     ULONG judgeFirst;
     ULONG judgeCount = 0;
+    ULONG sensorSlots[PHP_HW_DIMM_COUNT * PHP_HW_DIMM_SENSORS];
+    ULONG sensorNumbers[PHP_HW_DIMM_COUNT * PHP_HW_DIMM_SENSORS];
+    ULONG sensorItems[PHP_HW_DIMM_COUNT * PHP_HW_DIMM_SENSORS];
+    ULONG sensorCount = 0;
     BOOLEAN answered = FALSE;
     BOOLEAN busy = FALSE;
     BOOLEAN waiting = FALSE;
@@ -1424,6 +1554,17 @@ static NTSTATUS PhpHwSmbusReadGroup(
         else
         {
             PhpHwSmbusItem(items++, address, 0x05, PHP_HW_SMBUS_WORD);
+        }
+
+        for (ULONG j = 0; j < PHP_HW_DIMM_SENSORS; j++)
+        {
+            if (!dimm->Sensors[j])
+                continue;
+
+            sensorSlots[sensorCount] = i;
+            sensorNumbers[sensorCount] = j;
+            sensorItems[sensorCount++] = items;
+            PhpHwSmbusItem(items++, PhpHwDimmSensorAddress(i % PHP_HW_DIMM_COUNT, j), 0x31, PHP_HW_SMBUS_WORD);
         }
     }
 
@@ -1561,6 +1702,33 @@ static NTSTATUS PhpHwSmbusReadGroup(
         }
 
         PhpHwSetNamedSensor(dimm->Index, valid, celsius);
+    }
+
+    // A sensor counts nothing against its module; a timeout drops it.
+    for (ULONG i = 0; i < sensorCount; i++)
+    {
+        PPHP_HW_DIMM dimm = &PhpHwDimms[sensorSlots[i]];
+        PKPH_HW_VALUE32 value = &PhpHwSmbusValues[sensorItems[i]];
+        ULONG sensor = sensorNumbers[i];
+        BOOLEAN valid = FALSE;
+        FLOAT celsius = 0.0f;
+
+        if (dimm->Disabled)
+            continue;
+
+        switch (PhpHwSmbusClassify(value->Status))
+        {
+        case PhpHwSmbusOk:
+            celsius = PhHwSpd5118ToCelsius((USHORT)value->Value);
+            valid = PhpHwDimmSpd5118Valid((USHORT)value->Value);
+            break;
+        case PhpHwSmbusTimeout:
+            PhTraceInfo("Hardware sensors: DIMM %lu TS%lu unavailable: 0x%lx", sensorSlots[i], sensor, value->Status);
+            dimm->Sensors[sensor] = FALSE;
+            break;
+        }
+
+        PhpHwSetNamedSensor(dimm->SensorIndex[sensor], valid, celsius);
     }
 
     for (ULONG i = 0; i < pmicCount; i++)
@@ -1807,6 +1975,7 @@ VOID NTAPI PhpHwSmbusEndSession(
     memset(PhpHwSmbusTimedOutSpd, 0, sizeof(PhpHwSmbusTimedOutSpd));
     memset(PhpHwSmbusTimedOutTsod, 0, sizeof(PhpHwSmbusTimedOutTsod));
     memset(PhpHwSmbusTimedOutPmic, 0, sizeof(PhpHwSmbusTimedOutPmic));
+    memset(PhpHwSmbusTimedOutSensor, 0, sizeof(PhpHwSmbusTimedOutSensor));
     PhpHwPmicReportMask = 0;
     PhpHwPmicPasses = 0;
     PhpHwSpdReportHost = ULONG_MAX;
@@ -2084,5 +2253,18 @@ VOID NTAPI PhpHwSmbusDiagnostics(
         }
 
         PhAppendCharStringBuilder(Builder, L'\n');
+
+        if (PhpHwDimms[i].Sensors[0] || PhpHwDimms[i].Sensors[1])
+        {
+            PhAppendStringBuilder2(Builder, L"    Temperature sensors:");
+
+            for (ULONG j = 0; j < PHP_HW_DIMM_SENSORS; j++)
+            {
+                if (PhpHwDimms[i].Sensors[j])
+                    PhAppendFormatStringBuilder(Builder, L" TS%lu (0x%02X)", j, PhpHwDimmSensorAddress(i % PHP_HW_DIMM_COUNT, j));
+            }
+
+            PhAppendCharStringBuilder(Builder, L'\n');
+        }
     }
 }
