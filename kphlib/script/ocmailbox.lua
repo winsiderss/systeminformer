@@ -12,8 +12,10 @@
 -- Reads the Intel overclocking mailbox (MSR 150h) on processor 0:0 of the
 -- parts below: for each plane of the part's row, the capabilities command
 -- (01h) and the read command (10h), each with run/busy [63] and the plane in
--- [47:40], after the mailbox is idle, then the reply once it is idle again.
--- Only those two commands are ever written, with data 0.
+-- [47:40], after the mailbox is idle, then the reply once it is idle again;
+-- then, where the row has regulator fields, the regulators command (04h) and
+-- the current limit command (16h) for each regulator address it gives. Only
+-- those four commands are ever written, with data 0.
 --
 
 local nt = require('nt')
@@ -21,18 +23,28 @@ local nt = require('nt')
 local MSR_OC_MAILBOX = 0x150
 local RUN_BUSY = 1 << 63
 local COMMAND_CAPABILITIES = 0x01
+local COMMAND_REGULATORS = 0x04
 local COMMAND_READ = 0x10
+local COMMAND_CURRENT_LIMIT = 0x16
 local POLLS_MAX = 100
 local POLL_US = 10
 
--- The planes asked, by index; the rows below are named by group.
+-- The regulator fields of the 04h reply: the low bit of each 4-bit address
+-- and the plane the regulator serves, in the order asked.
+local LIMITS_1 = { { 0, 4 }, { 5, 0 }, { 10, 2 }, { 15, 3 }, { 20, 1 } }
+local LIMITS_2 = { { 8, 0 }, { 13, 1 } }
+
+-- The planes asked, by index, and the regulator fields where they are asked;
+-- the rows below are named by group.
 local A = { planes = { 0, 1, 2, 3, 4, 5 } }
 local B = { planes = { 0, 1, 2, 3, 4 } }
-local C = { planes = { 0, 1, 2, 3, 4, 5 } }
+local B1 = { planes = B.planes, limits = LIMITS_1 }
+local C = { planes = { 0, 1, 2, 3, 4, 5 }, limits = LIMITS_2 }
 local D = { planes = { 0, 2, 4, 5, 6, 7, 8, 9, 10 } }
-local E = { planes = { 0, 1, 2, 3, 4, 6, 7, 8 } }
+local E = { planes = { 0, 1, 2, 3, 4, 6, 7, 8 }, limits = LIMITS_2 }
 local F = { planes = { 0, 2, 4, 7, 8, 9 } }
 local G = { planes = { 0, 1, 2, 6, 7, 8 } }
+local G2 = { planes = G.planes, limits = LIMITS_2 }
 
 -- By family, then model.
 local MODELS = {
@@ -45,13 +57,13 @@ local MODELS = {
     [0x47] = A,
     [0x4f] = A,
     [0x56] = A,
-    [0x4e] = B,
-    [0x5e] = B,
+    [0x4e] = B1,
+    [0x5e] = B1,
     [0x55] = B,
-    [0x8e] = B,
-    [0x9e] = B,
-    [0xa5] = B,
-    [0xa6] = B,
+    [0x8e] = B1,
+    [0x9e] = B1,
+    [0xa5] = B1,
+    [0xa6] = B1,
     [0x66] = B,
     [0x67] = B,
     [0x6a] = B,
@@ -59,7 +71,7 @@ local MODELS = {
     [0x7d] = B,
     [0x7e] = B,
     [0x9d] = B,
-    [0xa7] = B,
+    [0xa7] = B1,
     [0xa8] = B,
     [0x8c] = B,
     [0x8d] = B,
@@ -88,12 +100,12 @@ local MODELS = {
     [0xae] = F,
   },
   [0x12] = {
-    [0x1] = G,
-    [0x3] = G,
-    [0x6] = G,
-    [0x7] = G,
-    [0x9] = G,
-    [0xa] = G,
+    [0x1] = G2,
+    [0x3] = G2,
+    [0x6] = G2,
+    [0x7] = G2,
+    [0x9] = G2,
+    [0xa] = G2,
   },
   [0x13] = {
     [0x1] = F,
@@ -205,19 +217,21 @@ local function exchange(command, first, second)
   return nt.STATUS_SUCCESS, 0, value & 0xffffffff, true
 end
 
--- One exchange for the plane, its record appended to output; true when the
--- mailbox replied.
-local function record(output, command, plane)
-  local status, code, data, replied = exchange(command, plane, 0)
+-- One exchange with the first parameter, its record appended to output under
+-- the plane; whether the mailbox replied, the status and the data.
+local function record(output, command, first, plane)
+  local status, code, data, replied = exchange(command, first, 0)
   output[#output + 1] = string.pack('<I1I1I1I1i4I4I4', command, plane, 0, 0, status, code, data)
-  return replied
+  return replied, status, data
 end
 
 -- Returns a record <I1I1I1I1i4I4I4> (command, plane, point, 0, status,
 -- completion code, data) for each exchange, in the order sent: for each plane
 -- of the row, lowest first, the capabilities command, then the read command
--- whatever the first answered. An exchange that ends without a reply is the
--- last one.
+-- whatever the first answered; then, where the row has regulator fields, the
+-- regulators command (plane 0) and, when it succeeded, the current limit
+-- command for each field, under the field's plane. An exchange that ends
+-- without a reply is the last one.
 function read(input)
   if #input ~= 0 then
     ksi.trace('input of %d bytes', #input)
@@ -241,11 +255,22 @@ function read(input)
   end
   local output = {}
   for _, plane in ipairs(row.planes) do
-    if not record(output, COMMAND_CAPABILITIES, plane) then
-      break
+    if not record(output, COMMAND_CAPABILITIES, plane, plane) then
+      return nt.STATUS_SUCCESS, table.concat(output)
     end
-    if not record(output, COMMAND_READ, plane) then
-      break
+    if not record(output, COMMAND_READ, plane, plane) then
+      return nt.STATUS_SUCCESS, table.concat(output)
+    end
+  end
+  if row.limits then
+    local _, status, regulators = record(output, COMMAND_REGULATORS, 0, 0)
+    if status == nt.STATUS_SUCCESS then
+      for _, field in ipairs(row.limits) do
+        local address = (regulators >> field[1]) & 0xf
+        if not record(output, COMMAND_CURRENT_LIMIT, address, field[2]) then
+          break
+        end
+      end
     end
   end
   return nt.STATUS_SUCCESS, table.concat(output)
