@@ -68,6 +68,7 @@ typedef struct _MB_NCT67_VARIANT
     PCMB_NCT67_MAP Map;
     PCMB_NCT67_DIRECT Directs;
     UCHAR DirectCount;
+    CONST USHORT* PwmRegisters; // NULL: Nct67PwmRegisters
 } MB_NCT67_VARIANT, *PMB_NCT67_VARIANT;
 typedef const MB_NCT67_VARIANT* PCMB_NCT67_VARIANT;
 
@@ -292,7 +293,10 @@ static CONST USHORT Nct67MonitorRegisters[] = { 0x73, 0x75, 0x77, 0x79, 0x7b, 0x
 static CONST USHORT Nct67MonitorSourceRegisters[] = { 0x100, 0x200, 0x300, 0x800, 0x900, 0xa00, 0xb00 };
 static CONST USHORT Nct67TsiRegisters[] = { 0x409, 0x40b, 0x40d, 0x40f, 0x411, 0x413, 0x415, 0x417 };
 static CONST USHORT Nct67FanRegisters[] = { 0x4c0, 0x4c2, 0x4c4, 0x4c6, 0x4c8, 0x4ca, 0x4ce };
-static CONST USHORT Nct67PwmRegisters[] = { 0x01, 0x03, 0x11, 0x13, 0x15, 0xa09, 0xb09 };
+static CONST USHORT Nct67PwmRegisters[] = { 0x01, 0x03, 0x11, 0x13, 0x15, 0xa09 };
+// The parts with seven outputs have the duty of the sixth and seventh in bank 0 too; A09h and B09h hold what was
+// programmed, which is not the duty while the part regulates the fan.
+static CONST USHORT Nct6796PwmRegisters[] = { 0x01, 0x03, 0x11, 0x13, 0x15, 0x17, 0x29 };
 
 // Temperature of source n + 1, whether or not a register selects it.
 static CONST USHORT Nct67AlternateRegisters[] = { 0x490, 0x491, 0x492, 0x493, 0x494, 0x495, 0x496 };
@@ -401,8 +405,8 @@ static CONST MB_NCT67_VARIANT Nct6791 = { 15, FALSE, 6, 5, 2, 8, Nct6779Temperat
 static CONST MB_NCT67_VARIANT Nct6792 = { 15, FALSE, 6, 6, 2, 8, Nct6779TemperatureLabels, 0x9fffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 static CONST MB_NCT67_VARIANT Nct6793 = { 15, FALSE, 6, 6, 2, 8, Nct67TemperatureLabelsA, 0xbfff037e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 static CONST MB_NCT67_VARIANT Nct6795 = { 15, FALSE, 6, 6, 2, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
-static CONST MB_NCT67_VARIANT Nct6796 = { 16, FALSE, 7, 6, 7, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
-static CONST MB_NCT67_VARIANT Nct6797 = { 16, FALSE, 7, 6, 7, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
+static CONST MB_NCT67_VARIANT Nct6796 = { 16, FALSE, 7, 6, 7, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs), Nct6796PwmRegisters };
+static CONST MB_NCT67_VARIANT Nct6797 = { 16, FALSE, 7, 6, 7, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs), Nct6796PwmRegisters };
 
 // NCT6798D, NCT6796D-S/NCT6799D-R, NCT6701D: PCH, Agent DIMM, BYTE_TEMP and calibrated PECI/TSI sources by register.
 static CONST MB_NCT67_DIRECT Nct6798Directs[] =
@@ -423,9 +427,9 @@ static CONST MB_NCT67_DIRECT Nct6701Directs[] =
     { 0x5b4, 15 }, { 0x5b6, 30 },
 };
 
-static CONST MB_NCT67_VARIANT Nct6798 = { 17, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
-static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
-static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xfffffffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6701Directs, RTL_NUMBER_OF(Nct6701Directs) };
+static CONST MB_NCT67_VARIANT Nct6798 = { 17, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs), Nct6796PwmRegisters };
+static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs), Nct6796PwmRegisters };
+static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xfffffffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6701Directs, RTL_NUMBER_OF(Nct6701Directs), Nct6796PwmRegisters };
 
 // NCT5585D (the second chip of an ASRock board, at ID D42Ah): the NCT6798D map with PECI_0 at 720h; inputs 0-15.
 static CONST MB_NCT67_DIRECT Nct5585dDirects[] =
@@ -433,7 +437,7 @@ static CONST MB_NCT67_DIRECT Nct5585dDirects[] =
     { 0x720, 16 },
 };
 
-static CONST MB_NCT67_VARIANT Nct5585d = { 16, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct5585dDirects, RTL_NUMBER_OF(Nct5585dDirects) };
+static CONST MB_NCT67_VARIANT Nct5585d = { 16, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct5585dDirects, RTL_NUMBER_OF(Nct5585dDirects), Nct6796PwmRegisters };
 
 // NCT6102D/6104D/6106D and NCT6112D/6114D/6116D: in0-in5 at 00h-05h, in6 at
 // 09h, 3VSB at 07h and VBAT at 08h, or the same at 300h-309h; whichever bank
@@ -5114,6 +5118,7 @@ static VOID SuperIoAddNct67Registers(
     )
 {
     PCMB_NCT67_MAP map = Variant->Map;
+    CONST USHORT* pwmRegisters = Variant->PwmRegisters ? Variant->PwmRegisters : Nct67PwmRegisters;
 
     for (ULONG i = 0; i < Variant->InputCount; i++)
         SuperIoAddRegister(List, map->InputRegisters[i]);
@@ -5161,7 +5166,7 @@ static VOID SuperIoAddNct67Registers(
     for (ULONG i = 0; i < Variant->FanCount; i++)
         SuperIoAddWord(List, map->FanRegisters[i]);
     for (ULONG i = 0; i < Variant->PwmCount; i++)
-        SuperIoAddRegister(List, Nct67PwmRegisters[i]);
+        SuperIoAddRegister(List, pwmRegisters[i]);
 
     SuperIoAddRegister(List, NCT67_REG_INTRUSION);
 }
@@ -5942,6 +5947,7 @@ static VOID SuperIoDecodeNct67(
 {
     PCMB_NCT67_VARIANT variant = Context->State->Chip->Variant;
     PCMB_NCT67_MAP map = variant->Map;
+    CONST USHORT* pwmRegisters = variant->PwmRegisters ? variant->PwmRegisters : Nct67PwmRegisters;
     PCMB_REGISTERS registers = Context->Registers;
     PCWSTR const* labels = variant->Labels;
     ULONG scaled = variant->Scale6798 ? NCT6798_SCALED_INPUTS : NCT67_SCALED_INPUTS;
@@ -6148,7 +6154,7 @@ static VOID SuperIoDecodeNct67(
 
     for (ULONG i = 0; i < variant->PwmCount; i++)
     {
-        if (SuperIoRead8(registers, Nct67PwmRegisters[i], &value8))
+        if (SuperIoRead8(registers, pwmRegisters[i], &value8))
             SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
     }
 
