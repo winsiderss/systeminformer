@@ -40,6 +40,8 @@
 #define PHP_HW_SMN_SEARCH_REGISTERS 3 // UMC_CAP, BASE_ADDR_CS0, BASE_ADDR_CS2 of each channel
 #define PHP_HW_SMN_TIMING_REGISTERS 20 // the most timing registers a layout reads
 #define PHP_HW_SMN_PRIMARY_REGISTERS 7 // CONFIGURATION, DRAM_TIMING1, DRAM_TIMING2, the four refresh registers
+#define PHP_HW_SMN_DDR4_TIMING_REGISTERS 13 // the DDR4 layout's timing registers
+#define PHP_HW_SMN_DDR4_PRIMARY_REGISTERS 4 // DRAM_TIMING1, DRAM_TIMING2, the two refresh registers
 #define PHP_HW_SMN_DIODES 32 // the readings of each side of the thermal diode arrays
 #define PHP_HW_SMN_DIODE_MASK PHP_HW_SMN_DIODES // a pass's entry for a side's presence mask
 #define PHP_HW_SMN_DIODE_ID 0x544D0000 // + side * PHP_HW_SMN_DIODES + reading
@@ -78,7 +80,7 @@ typedef struct _PHP_HW_SMN_PACKAGE
     BOOLEAN ChannelSearch; // the memory channel is still to be found
     ULONG CcdUnjudged; // the CCD slots still to be judged, 1 << item
     BOOLEAN MemoryUnjudged; // no configuration of the channel has decoded yet
-    BOOLEAN TimingsPending; // the DDR5 timings are still to be read
+    BOOLEAN TimingsPending; // the timings are still to be read
     BOOLEAN MemoryValid; // MemoryClockMhz and MemoryDataRate hold the last decode
     BOOLEAN TimingsValid;
     ULONG MemoryChannel; // the UMC channel's SMN base
@@ -525,7 +527,7 @@ static VOID PhpHwSmnTakeChannel(
             Package->Items[PHP_HW_SMN_MEMORY].Address = Package->MemoryChannel + PH_AMD_UMC_DRAM_CONFIGURATION;
             Package->MemoryUnjudged = TRUE;
             Package->ChannelSearch = FALSE;
-            Package->TimingsPending = PhAmdUmcIsDdr5Layout(&PhpHwSmnIdentity);
+            Package->TimingsPending = TRUE;
             return;
         }
     }
@@ -534,7 +536,7 @@ static VOID PhpHwSmnTakeChannel(
 }
 
 /**
- * Lists the DDR5 timing registers of the package's channel.
+ * Lists the timing registers of the package's channel, by its layout.
  *
  * \return The number of addresses.
  */
@@ -543,6 +545,24 @@ static ULONG PhpHwSmnTimingAddresses(
     _Out_writes_(PHP_HW_SMN_TIMING_REGISTERS) PULONG Addresses
     )
 {
+    if (!PhAmdUmcIsDdr5Layout(&PhpHwSmnIdentity))
+    {
+        Addresses[0] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING1;
+        Addresses[1] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING2;
+        Addresses[2] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING_RFC;
+        Addresses[3] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING_RFC + 4;
+        Addresses[4] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING3;
+        Addresses[5] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING4;
+        Addresses[6] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING5;
+        Addresses[7] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING6;
+        Addresses[8] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING8;
+        Addresses[9] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING9;
+        Addresses[10] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING10;
+        Addresses[11] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING12;
+        Addresses[12] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING21;
+        return PHP_HW_SMN_DDR4_TIMING_REGISTERS;
+    }
+
     Addresses[0] = Package->MemoryChannel + PH_AMD_UMC_CONFIGURATION;
     Addresses[1] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING1;
     Addresses[2] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING2;
@@ -584,24 +604,32 @@ static ULONG PhpHwSmnTimingField(
 }
 
 /**
- * Decodes the DDR5 timings of a channel. A register not answered leaves them
- * for a later read; a secondary register that failed leaves its fields 0.
+ * Decodes the timings of a channel. A register not answered leaves them for a
+ * later read; a secondary register that failed leaves its fields 0.
+ *
+ * \param Count The number of registers PhpHwSmnTimingAddresses listed.
  */
 static VOID PhpHwSmnDecodeTimings(
     _Inout_ PPHP_HW_SMN_PACKAGE Package,
     _In_ ULONG DramConfiguration,
-    _In_reads_(PHP_HW_SMN_TIMING_REGISTERS) PKPH_HW_VALUE32 Values
+    _In_ ULONG Count,
+    _In_reads_(Count) PKPH_HW_VALUE32 Values
     )
 {
+    BOOLEAN ddr5 = PhAmdUmcIsDdr5Layout(&PhpHwSmnIdentity);
+    ULONG primary = PHP_HW_SMN_PRIMARY_REGISTERS;
     ULONG refresh = 0;
     ULONG refreshIndex = ULONG_MAX;
     PULONG secondary;
 
-    for (ULONG i = 0; i < PHP_HW_SMN_TIMING_REGISTERS; i++)
+    if (!ddr5)
+        primary = PHP_HW_SMN_DDR4_PRIMARY_REGISTERS;
+
+    for (ULONG i = 0; i < Count; i++)
     {
         if (Values[i].Status == STATUS_RETRY || Values[i].Status == STATUS_DEVICE_NOT_READY)
             return;
-        if (i < PHP_HW_SMN_PRIMARY_REGISTERS && !NT_SUCCESS(Values[i].Status))
+        if (i < primary && !NT_SUCCESS(Values[i].Status))
         {
             Package->TimingsPending = FALSE;
             return;
@@ -609,6 +637,63 @@ static VOID PhpHwSmnDecodeTimings(
     }
 
     Package->TimingsPending = FALSE;
+
+    if (!ddr5)
+    {
+        // An unused refresh register reads the reset value 21060138h.
+        ULONG refreshValue = Values[2].Value;
+
+        if (refreshValue == 0x21060138)
+            refreshValue = Values[3].Value;
+
+        memset(&Package->Timings, 0, sizeof(PH_HW_MEMORY_TIMINGS));
+        Package->Timings.CasLatency = Values[0].Value & 0x3F;
+        Package->Timings.RowActive = (Values[0].Value >> 8) & 0x7F;
+        Package->Timings.RasToCasDelay = (Values[0].Value >> 16) & 0x3F;
+        Package->Timings.RowCycle = Values[1].Value & 0xFF;
+        Package->Timings.RowPrecharge = (Values[1].Value >> 16) & 0x3F;
+        Package->Timings.CommandRate = (DramConfiguration & (1UL << 10)) ? 2 : 1;
+        Package->Timings.GearDownValid = TRUE;
+        Package->Timings.GearDown = !!(DramConfiguration & (1UL << 11));
+
+        secondary = Package->Timings.Secondary;
+        secondary[PhHwMemoryTimingRcdWrite] = (Values[0].Value >> 24) & 0x3F;
+        secondary[PhHwMemoryTimingRrdS] = PhpHwSmnTimingField(&Values[4], 0, 0x1F);
+        secondary[PhHwMemoryTimingRrdL] = PhpHwSmnTimingField(&Values[4], 8, 0x1F);
+        secondary[PhHwMemoryTimingRtp] = PhpHwSmnTimingField(&Values[4], 24, 0x1F);
+        secondary[PhHwMemoryTimingFaw] = PhpHwSmnTimingField(&Values[5], 0, 0x7F);
+        secondary[PhHwMemoryTimingCwl] = PhpHwSmnTimingField(&Values[6], 0, 0x3F);
+        secondary[PhHwMemoryTimingWtrS] = PhpHwSmnTimingField(&Values[6], 8, 0x1F);
+        secondary[PhHwMemoryTimingWtrL] = PhpHwSmnTimingField(&Values[6], 16, 0x7F);
+        secondary[PhHwMemoryTimingWr] = PhpHwSmnTimingField(&Values[7], 0, 0x7F);
+        secondary[PhHwMemoryTimingRdRdDd] = PhpHwSmnTimingField(&Values[8], 0, 0xF);
+        secondary[PhHwMemoryTimingRdRdSd] = PhpHwSmnTimingField(&Values[8], 8, 0xF);
+        secondary[PhHwMemoryTimingRdRdSc] = PhpHwSmnTimingField(&Values[8], 16, 0xF);
+        secondary[PhHwMemoryTimingRdRdDlr] = PhpHwSmnTimingField(&Values[8], 20, 0xF);
+        secondary[PhHwMemoryTimingRdRdScL] = PhpHwSmnTimingField(&Values[8], 24, 0xF);
+        secondary[PhHwMemoryTimingWrWrDd] = PhpHwSmnTimingField(&Values[9], 0, 0xF);
+        secondary[PhHwMemoryTimingWrWrSd] = PhpHwSmnTimingField(&Values[9], 8, 0xF);
+        secondary[PhHwMemoryTimingWrWrSc] = PhpHwSmnTimingField(&Values[9], 16, 0xF);
+        secondary[PhHwMemoryTimingWrWrDlr] = PhpHwSmnTimingField(&Values[9], 20, 0xF);
+        secondary[PhHwMemoryTimingWrWrScL] = PhpHwSmnTimingField(&Values[9], 24, 0x3F);
+        secondary[PhHwMemoryTimingWrRd] = PhpHwSmnTimingField(&Values[10], 0, 0xF);
+        secondary[PhHwMemoryTimingRdWr] = PhpHwSmnTimingField(&Values[10], 8, 0x1F);
+        secondary[PhHwMemoryTimingWrRdDlr] = PhpHwSmnTimingField(&Values[10], 16, 0x1F);
+        secondary[PhHwMemoryTimingRefi] = PhpHwSmnTimingField(&Values[11], 0, 0xFFFF);
+        secondary[PhHwMemoryTimingXp] = PhpHwSmnTimingField(&Values[12], 0, 0x3F);
+        secondary[PhHwMemoryTimingCpded] = PhpHwSmnTimingField(&Values[12], 16, 0xF);
+        secondary[PhHwMemoryTimingCke] = PhpHwSmnTimingField(&Values[12], 24, 0x1F);
+
+        if (refreshValue != 0x21060138)
+        {
+            Package->Timings.RefreshCycle = refreshValue & 0x7FF;
+            secondary[PhHwMemoryTimingRfc2] = (refreshValue >> 11) & 0x7FF;
+            secondary[PhHwMemoryTimingRfc4] = (refreshValue >> 22) & 0x3FF;
+        }
+
+        Package->TimingsValid = Package->Timings.CasLatency != 0;
+        return;
+    }
 
     if ((Values[0].Value & 0x7) != 1)
         return;
@@ -671,7 +756,7 @@ static VOID PhpHwSmnDecodeTimings(
 
 /**
  * Reads a package's planned items, with the memory controller's turn when it
- * is due: its configuration (and the DDR5 timings still pending), or the
+ * is due: its configuration (and the timings still pending), or the
  * channel search while no channel is known. A CCD slot or a configuration not
  * judged yet that does not decode on PHP_HW_SMN_JUDGE_LIMIT answers in a row
  * gives up.
@@ -771,7 +856,7 @@ static ULONG PhpHwSmnReadWithMemory(
             Package->MemoryValid = TRUE;
 
             if (timings)
-                PhpHwSmnDecodeTimings(Package, Values[PHP_HW_SMN_MEMORY], extraValues);
+                PhpHwSmnDecodeTimings(Package, Values[PHP_HW_SMN_MEMORY], extraCount, extraValues);
         }
         else if (Package->MemoryUnjudged && ++memoryItem->Undecoded >= PHP_HW_SMN_JUDGE_LIMIT)
         {
