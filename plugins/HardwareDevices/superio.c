@@ -216,7 +216,7 @@ typedef const MB_BOARD_LABEL* PCMB_BOARD_LABEL;
 struct _MB_BOARD
 {
     PH_STRINGREF Manufacturer;
-    PCPH_STRINGREF Products; // exact, or prefixes with MB_BOARD_PRODUCT_PREFIX; terminated by an entry with a NULL Buffer
+    PCPH_STRINGREF Products; // exact; terminated by an entry with a NULL Buffer
     USHORT ChipId;
     USHORT ChipMask;
     const MB_BOARD_VOLTAGE* Voltages;
@@ -235,7 +235,6 @@ typedef struct _MB_BOARD MB_BOARD, *PMB_BOARD;
 typedef const MB_BOARD* PCMB_BOARD;
 
 #define MB_BOARD_NCT6687_DR 0x1 // NCT6687D-R firmware map
-#define MB_BOARD_PRODUCT_PREFIX 0x2 // Products are prefixes
 #define MB_BOARD_NOISE_INPUT 0x4 // ITE input 3 is the noise sensor
 
 typedef struct _MB_DECODE_CONTEXT
@@ -396,7 +395,7 @@ static CONST MB_NCT67_VARIANT Nct6795 = { 15, FALSE, 6, 6, 2, 2, Nct67Temperatur
 static CONST MB_NCT67_VARIANT Nct6796 = { 16, FALSE, 7, 6, 7, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 static CONST MB_NCT67_VARIANT Nct6797 = { 16, FALSE, 7, 6, 7, 2, Nct67TemperatureLabelsA, 0xbfffff7e, 0x80000000, 7, 0, 7, &Nct6779Map, Nct6779Directs, RTL_NUMBER_OF(Nct6779Directs) };
 
-// NCT6798D, NCT6799D, NCT6701D: PCH, Agent DIMM, BYTE_TEMP and calibrated PECI/TSI sources by register.
+// NCT6798D, NCT6796D-S/NCT6799D-R, NCT6701D: PCH, Agent DIMM, BYTE_TEMP and calibrated PECI/TSI sources by register.
 static CONST MB_NCT67_DIRECT Nct6798Directs[] =
 {
     { 0x400, 18 }, { 0x401, 19 }, { 0x402, 20 }, { 0x404, 21 },
@@ -418,26 +417,6 @@ static CONST MB_NCT67_DIRECT Nct6701Directs[] =
 static CONST MB_NCT67_VARIANT Nct6798 = { 17, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff0ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6799 = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6798Directs, RTL_NUMBER_OF(Nct6798Directs) };
 static CONST MB_NCT67_VARIANT Nct6701 = { 22, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xfffffffe, 0x80000c00, 7, 0, 7, &Nct6779Map, Nct6701Directs, RTL_NUMBER_OF(Nct6701Directs) };
-
-// NCT6796D-S (ASRock boards at the NCT6799D ID D802h): AUXTIN4 at 27h selected by C16h, AUXTIN5 at 4A2h,
-// PECI_0 at 720h; inputs 0-17. AUXTIN5 is keyed 13 (Nct67TemperatureLabelsB).
-static CONST USHORT Nct6796sFixedSourceRegisters[] = { 0xc16, 0x622, 0xc26, 0xc27, 0xc28, 0xc29, 0xc2a, 0xc2b };
-
-static CONST MB_NCT67_MAP Nct6796sMap =
-{
-    Nct67InputRegisters, Nct67InputLabels,
-    Nct67FixedRegisters, Nct6796sFixedSourceRegisters,
-    Nct67MonitorRegisters, Nct67MonitorSourceRegisters,
-    Nct67TsiRegisters, Nct67FanRegisters,
-    0x02, 0x40
-};
-
-static CONST MB_NCT67_DIRECT Nct6796sDirects[] =
-{
-    { 0x4a2, 13 }, { 0x720, 16 },
-};
-
-static CONST MB_NCT67_VARIANT Nct6796s = { 18, TRUE, 7, 7, 8, 2, Nct67TemperatureLabelsB, 0xbfff2ffe, 0x80000c00, 7, 0, 7, &Nct6796sMap, Nct6796sDirects, RTL_NUMBER_OF(Nct6796sDirects) };
 
 // NCT5585D (the second chip of an ASRock board, at ID D42Ah): the NCT6798D map with PECI_0 at 720h; inputs 0-15.
 static CONST MB_NCT67_DIRECT Nct5585dDirects[] =
@@ -815,7 +794,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_NUVOTON, 0xd805, 0xffff, L"NCT6701D", &Nct6701 },
     { MB_FAMILY_NUVOTON, 0xd806, 0xffff, L"NCT6701D", &Nct6701 }, // inside the D800 match; first hit wins
     { MB_FAMILY_NUVOTON, 0xd807, 0xffff, L"NCT6701D", &Nct6701 },
-    { MB_FAMILY_NUVOTON, 0xd800, 0xfff8, L"NCT6799D", &Nct6799 },
+    { MB_FAMILY_NUVOTON, 0xd800, 0xfff8, L"NCT6796D-S/NCT6799D-R", &Nct6799 },
     { MB_FAMILY_NUVOTON, 0x5210, 0xfff0, L"W83627HF", &W83627hf, MB_DECODER_W83627HF },
     { MB_FAMILY_NUVOTON, 0x5230, 0xfff0, L"W83627HF", &W83627hf, MB_DECODER_W83627HF },
     { MB_FAMILY_NUVOTON, 0x5240, 0xfff0, L"W83627HF", &W83627hf, MB_DECODER_W83627HF },
@@ -899,19 +878,11 @@ static CONST MB_CHIP SuperIoChips[] =
 };
 
 // Board-gated chip identities; never matched by ID.
-static CONST MB_CHIP Nct6796sChip = { MB_FAMILY_NUVOTON, 0xd802, 0xffff, L"NCT6796D-S", &Nct6796s };
 static CONST MB_CHIP Nct5585dChip = { MB_FAMILY_NUVOTON, 0xd42a, 0xffff, L"NCT5585D", &Nct5585d };
 
-// ASRock boards whose D802h chip is an NCT6796D-S.
-static CONST PH_STRINGREF AsrockNct6796sProducts[] =
+static CONST PH_STRINGREF AsrockX870eNovaProducts[] =
 {
     PH_STRINGREF_INIT(L"X870E Nova WiFi"),
-    { 0, NULL }
-};
-
-static CONST PH_STRINGREF AsrockNct6796sPrefixProducts[] =
-{
-    PH_STRINGREF_INIT(L"B650M-HDV/M.2"),
     { 0, NULL }
 };
 
@@ -4184,25 +4155,7 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_NCT6687_DR,
     },
     {
-        PH_STRINGREF_INIT(L"ASRock"), AsrockNct6796sProducts, 0xd802, 0xffff,
-        NULL, 0,
-        NULL, 0,
-        NULL, 0,
-        NULL, 0,
-        0,
-        &Nct6796sChip,
-    },
-    {
-        PH_STRINGREF_INIT(L"ASRock"), AsrockNct6796sPrefixProducts, 0xd802, 0xffff,
-        NULL, 0,
-        NULL, 0,
-        NULL, 0,
-        NULL, 0,
-        MB_BOARD_PRODUCT_PREFIX,
-        &Nct6796sChip,
-    },
-    {
-        PH_STRINGREF_INIT(L"ASRock"), AsrockNct6796sProducts, 0xd42a, 0xffff,
+        PH_STRINGREF_INIT(L"ASRock"), AsrockX870eNovaProducts, 0xd42a, 0xffff,
         MB_BOARD_ENTRIES(AsrockX870eNovaSecondVoltages),
         MB_BOARD_ENTRIES(AsrockX870eNovaSecondTemperatures),
         MB_BOARD_ENTRIES(AsrockX870eNovaSecondFans),
@@ -4964,14 +4917,7 @@ static PCMB_BOARD SuperIoFindBoard(
 
         for (PCPH_STRINGREF product = board->Products; product->Buffer; product++)
         {
-            BOOLEAN match;
-
-            if (board->Flags & MB_BOARD_PRODUCT_PREFIX)
-                match = PhStartsWithStringRef(Product, product, TRUE);
-            else
-                match = PhEqualStringRef(Product, product, TRUE);
-
-            if (match)
+            if (PhEqualStringRef(Product, product, TRUE))
                 return board;
         }
     }
