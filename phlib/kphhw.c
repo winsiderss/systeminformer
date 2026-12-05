@@ -1584,13 +1584,17 @@ NTSTATUS KphHwSmbusRead(
 
     values = KphpHwAllocate(outputLength);
 
-    // A memory module's thermal sensor (18h-1Fh), PMIC (48h-4Fh) or SPD hub (50h-57h).
+    // A memory module's sensors (10h-1Fh, 30h-37h), PMIC (48h-4Fh) or SPD hub
+    // (50h-57h).
     for (ULONG i = 0; i < Count; i++)
     {
         UCHAR address = Items[i].Address;
 
-        if ((address >= 0x18 && address <= 0x1F) || (address >= 0x48 && address <= 0x57))
+        if ((address >= 0x18 && address <= 0x1F) || (address >= 0x48 && address <= 0x57) ||
+            (address >= 0x10 && address <= 0x17) || (address >= 0x30 && address <= 0x37))
+        {
             dimm = TRUE;
+        }
     }
 
     if (NT_SUCCESS(status = KphpHwAcquireSmbus(dimm, &isa)))
