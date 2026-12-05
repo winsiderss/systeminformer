@@ -49,7 +49,7 @@
 #define PHP_HW_MMIO_MEMORY_TEMP_ID 0x4D540000 // named sensor ids of the memory temperatures: + index
 #define PHP_HW_MMIO_RANK_TEMPS 3 // channel rank maxima, then two DIMMs of two channels
 #define PHP_HW_MMIO_MEMORY_TEMPS (PHP_HW_MMIO_RANK_TEMPS + 4)
-#define PHP_HW_MMIO_LIMIT_FIRST_ID 3 // named limit sensor ids of PL1 and PL2; cpu has 0 to 2
+#define PHP_HW_MMIO_LIMIT_FIRST_ID 0x4D4C0000 // named sensor ids of the dynamic PL1 and PL2: + index
 #define PHP_HW_MMIO_IMC_COUNT_BYTES 64 // bytes per IMC data read/write count
 #define PHP_HW_MMIO_IMC_BYTES_PER_TRANSFER_BOUND 32 // twice the 16 bytes per transfer of two 64-bit client channels
 #define PHP_HW_MMIO_IMC_DATA_RATE_BOUND 12000.0f // MT/s when the data rate is unknown
