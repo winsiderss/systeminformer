@@ -1272,6 +1272,18 @@ static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsMtl[] =
     { PhHwMemoryTimingXsr, 12, 12, 0 },
 };
 
+// Meteor Lake's fields of the three registers published for Panther and Wildcat Lake.
+static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsPtl[] =
+{
+    { PhHwMemoryTimingRtp, 0, 26, 20 },
+    { PhHwMemoryTimingWrPre, 0, 42, 33 },
+    { PhHwMemoryTimingRcdWrite, 13, 7, 0 },
+    { PhHwMemoryTimingFaw, 4, 8, 0 },
+    { PhHwMemoryTimingRrdL, 4, 14, 9 },
+    { PhHwMemoryTimingRrdS, 4, 21, 15 },
+    { PhHwMemoryTimingCwl, 3, 31, 24 },
+};
+
 static CONST PCWSTR PhpHwMmioTimingNames[] =
 {
     L"tRCDWR", L"tCWL", L"tRTP", L"tWR", L"tRRD_S", L"tRRD_L", L"tFAW", L"tWTR_S", L"tWTR_L", L"tRFC2", L"tRFC4",
@@ -1560,6 +1572,10 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         fields = PhpHwMmioTimingFieldsMtl;
         fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsMtl);
         break;
+    case PhpHwMmioTimingsPtl:
+        fields = PhpHwMmioTimingFieldsPtl;
+        fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsPtl);
+        break;
     }
 
     for (ULONG i = 0; i < fieldCount; i++)
@@ -1638,7 +1654,9 @@ static VOID PhpHwMmioReadTimings(
             { 0 }, { 0 }, { 0x4c0, 4, FALSE }, { 0x13c, 4, FALSE }, { 0x4a4, 4, FALSE }, { 0x4c4, 4, FALSE }
         },
         { // Ptl: TC_PRE, TC_CAS, TC_ACT
-            { 0x000, 8, TRUE }, { 0 }, { 0 }, { 0x070, 4, TRUE }, { 0x138, 4, TRUE }
+            { 0x000, 8, TRUE }, { 0 }, { 0 }, { 0x070, 4, TRUE }, { 0x138, 4, TRUE },
+            { 0 }, { 0 }, { 0 }, { 0 }, { 0 },
+            { 0 }, { 0 }, { 0 }, { 0x13c, 4, FALSE }
         },
     };
     PHP_HW_MMIO_TIMINGS_FORMAT format = PhpHwMmioTimingsFormat;
