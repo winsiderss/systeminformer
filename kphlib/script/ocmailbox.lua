@@ -12,7 +12,8 @@
 -- Reads the Intel overclocking mailbox (MSR 150h) on processor 0:0 of the
 -- parts below: for each plane of the part's row, the capabilities command
 -- (01h) and the read command (10h), each with run/busy [63] and the plane in
--- [47:40], after the mailbox is idle, then the reply once it is idle again;
+-- [47:40], after the mailbox is idle, then the reply once it is idle again,
+-- and where the row has points, the read command with each point in [55:48];
 -- then, where the row has regulator fields, the regulators command (04h) and
 -- the current limit command (16h) for each regulator address it gives. Only
 -- those four commands are ever written, with data 0.
@@ -26,6 +27,8 @@ local COMMAND_CAPABILITIES = 0x01
 local COMMAND_REGULATORS = 0x04
 local COMMAND_READ = 0x10
 local COMMAND_CURRENT_LIMIT = 0x16
+local POINTS_MAX = 15
+local POINT_PLANE_MAX = 7
 local POLLS_MAX = 100
 local POLL_US = 10
 
@@ -34,17 +37,19 @@ local POLL_US = 10
 local LIMITS_1 = { { 0, 4 }, { 5, 0 }, { 10, 2 }, { 15, 3 }, { 20, 1 } }
 local LIMITS_2 = { { 8, 0 }, { 13, 1 } }
 
--- The planes asked, by index, and the regulator fields where they are asked;
--- the rows below are named by group.
+-- The planes asked, by index, the regulator fields where they are asked, and
+-- whether the points are; the rows below are named by group.
 local A = { planes = { 0, 1, 2, 3, 4, 5 } }
 local B = { planes = { 0, 1, 2, 3, 4 } }
+local BP = { planes = B.planes, points = true }
 local B1 = { planes = B.planes, limits = LIMITS_1 }
-local C = { planes = { 0, 1, 2, 3, 4, 5 }, limits = LIMITS_2 }
-local D = { planes = { 0, 2, 4, 5, 6, 7, 8, 9, 10 } }
-local E = { planes = { 0, 1, 2, 3, 4, 6, 7, 8 }, limits = LIMITS_2 }
-local F = { planes = { 0, 2, 4, 7, 8, 9 } }
-local G = { planes = { 0, 1, 2, 6, 7, 8 } }
-local G2 = { planes = G.planes, limits = LIMITS_2 }
+local B1P = { planes = B.planes, limits = LIMITS_1, points = true }
+local C = { planes = { 0, 1, 2, 3, 4, 5 }, limits = LIMITS_2, points = true }
+local D = { planes = { 0, 2, 4, 5, 6, 7, 8, 9, 10 }, points = true }
+local E = { planes = { 0, 1, 2, 3, 4, 6, 7, 8 }, limits = LIMITS_2, points = true }
+local F = { planes = { 0, 2, 4, 7, 8, 9 }, points = true }
+local G = { planes = { 0, 1, 2, 6, 7, 8 }, points = true }
+local G2 = { planes = G.planes, limits = LIMITS_2, points = true }
 
 -- By family, then model.
 local MODELS = {
@@ -62,7 +67,7 @@ local MODELS = {
     [0x55] = B,
     [0x8e] = B1,
     [0x9e] = B1,
-    [0xa5] = B1,
+    [0xa5] = B1P,
     [0xa6] = B1,
     [0x66] = B,
     [0x67] = B,
@@ -71,10 +76,10 @@ local MODELS = {
     [0x7d] = B,
     [0x7e] = B,
     [0x9d] = B,
-    [0xa7] = B1,
+    [0xa7] = B1P,
     [0xa8] = B,
-    [0x8c] = B,
-    [0x8d] = B,
+    [0x8c] = BP,
+    [0x8d] = BP,
     [0x97] = C,
     [0x9a] = C,
     [0xbe] = C,
@@ -228,10 +233,12 @@ end
 -- Returns a record <I1I1I1I1i4I4I4> (command, plane, point, 0, status,
 -- completion code, data) for each exchange, in the order sent: for each plane
 -- of the row, lowest first, the capabilities command, then the read command
--- whatever the first answered; then, where the row has regulator fields, the
--- regulators command (plane 0) and, when it succeeded, the current limit
--- command for each field, under the field's plane. An exchange that ends
--- without a reply is the last one.
+-- whatever the first answered, then, where the row has points and the read
+-- command succeeded on a plane up to 7, the read command with points 1 to 15
+-- under each point, the first completion code ending them unrecorded; then,
+-- where the row has regulator fields, the regulators command (plane 0) and,
+-- when it succeeded, the current limit command for each field, under the
+-- field's plane. An exchange that ends without a reply is the last one.
 function read(input)
   if #input ~= 0 then
     ksi.trace('input of %d bytes', #input)
@@ -258,8 +265,22 @@ function read(input)
     if not record(output, COMMAND_CAPABILITIES, plane, plane) then
       return nt.STATUS_SUCCESS, table.concat(output)
     end
-    if not record(output, COMMAND_READ, plane, plane) then
+    local replied, status = record(output, COMMAND_READ, plane, plane)
+    if not replied then
       return nt.STATUS_SUCCESS, table.concat(output)
+    end
+    if row.points and plane <= POINT_PLANE_MAX and status == nt.STATUS_SUCCESS then
+      for point = 1, POINTS_MAX do
+        local pointStatus, code, data, pointReplied = exchange(COMMAND_READ, plane, point)
+        if pointReplied and pointStatus ~= nt.STATUS_SUCCESS then
+          break
+        end
+        output[#output + 1] =
+          string.pack('<I1I1I1I1i4I4I4', COMMAND_READ, plane, point, 0, pointStatus, code, data)
+        if not pointReplied then
+          return nt.STATUS_SUCCESS, table.concat(output)
+        end
+      end
     end
   end
   if row.limits then
