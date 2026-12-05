@@ -72,7 +72,7 @@ BOOLEAN NTAPI PhHwIpmiDecodeSensor(
 
     format = Record[20] >> 6;
 
-    if (format > 2 || (Record[20] & 0x3F) || Record[23] > 0x0B)
+    if (format > 2 || (Record[20] & 0x3F) || (Record[23] & 0x7F) > 0x0B)
         return FALSE;
 
     unit = Record[21];
@@ -85,7 +85,7 @@ BOOLEAN NTAPI PhHwIpmiDecodeSensor(
     Sensor->Number = Record[7];
     Sensor->Unit = unit;
     Sensor->Format = format;
-    Sensor->Linearization = Record[23];
+    Sensor->Linearization = Record[23] & 0x7F;
     Sensor->M = PhpHwIpmiTenBits(Record[24], Record[25]);
     Sensor->B = PhpHwIpmiTenBits(Record[26], Record[27]);
     Sensor->RExponent = PhpHwIpmiFourBits(Record[29] >> 4);
