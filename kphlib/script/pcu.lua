@@ -11,9 +11,11 @@
 --
 -- Reads replies of the Intel PCU mailbox (MSR 607h interface, 608h data) on
 -- processor 0:0 of the client parts below: for each command asked, once the
--- mailbox is idle, the data register zeroed and read back, the command with
+-- mailbox is idle, the data word written and read back, the command with
 -- run/busy [31], and the reply once it is idle again. Only the commands below
--- are ever written, each with data 0.
+-- are ever written, each with data 0; and command 04h, which reads one
+-- register of the SVID regulator at address 0, with data 70h | register << 16
+-- for a register of SVID_REGISTERS.
 --
 
 local nt = require('nt')
@@ -24,6 +26,21 @@ local RUN_BUSY = 1 << 31
 local POLLS_MAX = 100
 local POLL_US = 10
 local COMMANDS = { [0] = 0x2e, 0x12e, 0x22e, 0x19 }
+local SVID_COMMAND = 0x04
+local SVID_GET_REGISTER = 0x70
+local SVID_REGISTERS_MAX = 10
+local SVID_REGISTERS = {
+  [0x00] = true,
+  [0x05] = true,
+  [0x06] = true,
+  [0x0d] = true,
+  [0x0e] = true,
+  [0x15] = true,
+  [0x16] = true,
+  [0x17] = true,
+  [0x21] = true,
+  [0x50] = true,
+}
 
 -- By family, then model.
 local MODELS = {
@@ -150,8 +167,8 @@ local function idle()
   return nil, nt.STATUS_IO_TIMEOUT
 end
 
--- One command: a status, the completion code and the data.
-local function exchange(command)
+-- One command with its data word: a status, the completion code and the data.
+local function exchange(command, word)
   local value, failed = idle()
   if not value then
     ksi.trace('command 0x%x: the mailbox is not idle: 0x%x', command, failed)
@@ -160,7 +177,7 @@ local function exchange(command)
     end
     return failed, 0, 0
   end
-  local status = msr_write(MSR_DATA, 0)
+  local status = msr_write(MSR_DATA, word)
   if not nt.NT_SUCCESS(status) then
     return status, 0, 0
   end
@@ -169,7 +186,7 @@ local function exchange(command)
   if not data then
     return failed, 0, 0
   end
-  if data & 0xffffffff ~= 0 then
+  if data & 0xffffffff ~= word then
     ksi.trace('command 0x%x: the data register reads 0x%x', command, data)
     return nt.STATUS_DEVICE_NOT_READY, 0, 0
   end
@@ -230,11 +247,57 @@ function read(input)
     if mask & (1 << i) ~= 0 then
       local status, code, data = nt.STATUS_DEVICE_BUSY, 0, 0
       if not stopped then
-        status, code, data = exchange(COMMANDS[i])
+        status, code, data = exchange(COMMANDS[i], 0)
         stopped = status == nt.STATUS_DEVICE_BUSY or status == nt.STATUS_IO_TIMEOUT
       end
       output[#output + 1] = string.pack('<i4I4I4', status, code, data)
     end
+  end
+  return nt.STATUS_SUCCESS, table.concat(output)
+end
+
+-- Input 1 to SVID_REGISTERS_MAX bytes, each a register of SVID_REGISTERS;
+-- output <i4I4I4 status, completion code, reply per register, in input order.
+-- After a mailbox found busy or a reply that did not come, the rest answer
+-- STATUS_DEVICE_BUSY untouched.
+function svid(input)
+  if #input < 1 or #input > SVID_REGISTERS_MAX then
+    ksi.trace('input of %d bytes', #input)
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  for i = 1, #input do
+    local register = string.byte(input, i)
+    if not SVID_REGISTERS[register] then
+      ksi.trace('register 0x%x', register)
+      return nt.STATUS_INVALID_PARAMETER
+    end
+  end
+  if not ksi.hw.cpuid or not ksi.hw.msr_read or not ksi.hw.msr_write then
+    ksi.trace('no CPUID or MSR functions')
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local listed, failed = cpu_listed()
+  if listed == nil then
+    return failed
+  end
+  if not listed then
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local lock <close>, lockFailed = ksi.lock('mailbox')
+  if not lock then
+    ksi.trace('the mailbox lock was not taken: 0x%x', lockFailed)
+    return lockFailed
+  end
+  local output = {}
+  local stopped = false
+  for i = 1, #input do
+    local status, code, data = nt.STATUS_DEVICE_BUSY, 0, 0
+    if not stopped then
+      local word = SVID_GET_REGISTER | (string.byte(input, i) << 16)
+      status, code, data = exchange(SVID_COMMAND, word)
+      stopped = status == nt.STATUS_DEVICE_BUSY or status == nt.STATUS_IO_TIMEOUT
+    end
+    output[#output + 1] = string.pack('<i4I4I4', status, code, data)
   end
   return nt.STATUS_SUCCESS, table.concat(output)
 end
