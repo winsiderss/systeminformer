@@ -3171,6 +3171,7 @@ static VOID PhpHwCpuAppendOc(
     for (ULONG i = 0; i < KPH_HW_OC_PLANES; i++)
     {
         PKPH_HW_OC_REPLY reply = NULL;
+        PKPH_HW_OC_REPLY capabilities = NULL;
         ULONG data;
         LONG offset;
 
@@ -3179,40 +3180,68 @@ static VOID PhpHwCpuAppendOc(
 
         for (ULONG j = 0; j < PhpHwCpuOcCount; j++)
         {
-            if (PhpHwCpuOc[j].Command == 0x10 && PhpHwCpuOc[j].Plane == i && PhpHwCpuOc[j].Point == 0)
-            {
+            if (PhpHwCpuOc[j].Plane != i || PhpHwCpuOc[j].Point != 0)
+                continue;
+
+            if (!reply && PhpHwCpuOc[j].Command == 0x10)
                 reply = &PhpHwCpuOc[j];
-                break;
+            else if (!capabilities && PhpHwCpuOc[j].Command == 0x01)
+                capabilities = &PhpHwCpuOc[j];
+        }
+
+        if (reply && NT_SUCCESS(reply->Status) && !reply->Code)
+        {
+            data = reply->Data;
+            offset = (LONG)((data >> 21) & 0x7FF);
+
+            if (offset > 0x3FF)
+                offset -= 0x800;
+
+            if (data & (1UL << 20))
+            {
+                PhAppendFormatStringBuilder(
+                    Builder,
+                    L"  OC %s: offset %.1f mV, override %.3f V, max ratio %lu\n",
+                    names[i],
+                    (FLOAT)offset * 1000.0f / 1024.0f,
+                    (FLOAT)((data >> 8) & 0xFFF) / 1024.0f,
+                    data & 0xFF
+                    );
+            }
+            else
+            {
+                PhAppendFormatStringBuilder(
+                    Builder,
+                    L"  OC %s: offset %.1f mV, adaptive, max ratio %lu\n",
+                    names[i],
+                    (FLOAT)offset * 1000.0f / 1024.0f,
+                    data & 0xFF
+                    );
             }
         }
 
-        if (!reply || !NT_SUCCESS(reply->Status) || reply->Code)
-            continue;
-
-        data = reply->Data;
-        offset = (LONG)((data >> 21) & 0x7FF);
-
-        if (offset > 0x3FF)
-            offset -= 0x800;
-
-        if (data & (1UL << 20))
+        if (capabilities && NT_SUCCESS(capabilities->Status) && !capabilities->Code)
         {
+            PCWSTR voltageOffset = L"no";
+            PCWSTR voltageOverride = L"no";
+            PCWSTR ratio = L"no";
+
+            data = capabilities->Data;
+
+            if (data & (1UL << 10))
+                voltageOffset = L"yes";
+            if (data & (1UL << 9))
+                voltageOverride = L"yes";
+            if (data & (1UL << 8))
+                ratio = L"yes";
+
             PhAppendFormatStringBuilder(
                 Builder,
-                L"  OC %s: offset %.1f mV, override %.3f V, max ratio %lu\n",
+                L"  OC %s capabilities: voltage offset %s, voltage override %s, ratio %s, fused ratio limit %lu\n",
                 names[i],
-                (FLOAT)offset * 1000.0f / 1024.0f,
-                (FLOAT)((data >> 8) & 0xFFF) / 1024.0f,
-                data & 0xFF
-                );
-        }
-        else
-        {
-            PhAppendFormatStringBuilder(
-                Builder,
-                L"  OC %s: offset %.1f mV, adaptive, max ratio %lu\n",
-                names[i],
-                (FLOAT)offset * 1000.0f / 1024.0f,
+                voltageOffset,
+                voltageOverride,
+                ratio,
                 data & 0xFF
                 );
         }
