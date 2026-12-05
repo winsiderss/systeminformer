@@ -224,6 +224,13 @@ BOOLEAN PhpHwSmuQueryMemoryClock(
     _Out_ PFLOAT MemoryClock
     );
 
+_Success_(return)
+BOOLEAN PhpHwSmuQueryRail(
+    _In_ ULONG Package,
+    _In_ ULONG RailId,
+    _Out_ PBOOLEAN Has
+    );
+
 typedef struct _PHP_HW_SMU_SENSOR
 {
     PH_HW_NAMED_SENSOR_KIND Kind;
