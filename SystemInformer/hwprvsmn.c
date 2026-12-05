@@ -1485,7 +1485,8 @@ static CONST PCWSTR PhpHwSmnTimingNames[] =
     L"tRCDWR", L"tCWL", L"tRTP", L"tWR", L"tRRDS", L"tRRDL", L"tFAW", L"tWTRS", L"tWTRL", L"tRFC2", L"tRFC4",
     L"tRFCsb", L"tREFI", L"tXP", L"tCKE", L"tCPDED", L"tRDRDSC", L"tRDRDSCL", L"tRDRDDLR", L"tRDRDSD", L"tRDRDDD",
     L"tWRWRSC", L"tWRWRSCL", L"tWRWRDLR", L"tWRWRSD", L"tWRWRDD", L"tRDWRSC", L"tRDWRSCL", L"tRDWRDLR", L"tRDWRSD",
-    L"tRDWRDD", L"tWRRDSC", L"tWRRDSCL", L"tWRRDDLR", L"tWRRDSD", L"tWRRDDD", L"tRDWR", L"tWRRD"
+    L"tRDWRDD", L"tWRRDSC", L"tWRRDSCL", L"tWRRDDLR", L"tWRRDSD", L"tWRRDDD", L"tRDWR", L"tWRRD", L"tWRPRE",
+    L"tXPDLL", L"tRDPDEN", L"tWRPDEN", L"tPRPDEN", L"tXSR", L"tXSDLL", L"tRFCpb"
 };
 C_ASSERT(RTL_NUMBER_OF(PhpHwSmnTimingNames) == PhHwMemoryTimingMaximum);
 
