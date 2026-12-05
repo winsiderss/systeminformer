@@ -32,9 +32,12 @@ HWND PhLogWindowHandle = NULL;
 static PH_LAYOUT_MANAGER WindowLayoutManager;
 static RECT MinimumSize;
 static HWND AutoScrollHandle;
+static HWND SearchWindowHandle;
 static HWND ListViewHandle;
 static PPH_LISTVIEW_CONTEXT ListViewContext;
 static ULONG ListViewCount;
+static ULONG_PTR SearchMatchHandle = 0;
+static PPH_LIST FilteredLogIndices = NULL;
 static PH_CALLBACK_REGISTRATION LoggedRegistration;
 static BOOLEAN ListViewStateInitializing = FALSE;
 static BOOLEAN ListViewAutoScroll = FALSE;
@@ -77,12 +80,137 @@ static VOID NTAPI LoggedCallback(
     }
 }
 
+static PPH_STRING PhpGetLogEntryVersion(
+    _In_ PPH_LOG_ENTRY Entry
+    )
+{
+    if (Entry->Type >= PH_LOG_ENTRY_PROCESS_FIRST && Entry->Type <= PH_LOG_ENTRY_PROCESS_LAST)
+    {
+        if (Entry->Process.Record && !PhIsNullOrEmptyString(Entry->Process.Record->FileVersion))
+            return Entry->Process.Record->FileVersion;
+    }
+    else if (Entry->Type >= PH_LOG_ENTRY_SERVICE_FIRST && Entry->Type <= PH_LOG_ENTRY_SERVICE_LAST)
+    {
+        if (!PhIsNullOrEmptyString(Entry->Service.FileVersion))
+            return Entry->Service.FileVersion;
+    }
+
+    return NULL;
+}
+
+static PPH_STRING PhpGetLogEntryCommandLine(
+    _In_ PPH_LOG_ENTRY Entry
+    )
+{
+    if (Entry->Type >= PH_LOG_ENTRY_PROCESS_FIRST && Entry->Type <= PH_LOG_ENTRY_PROCESS_LAST)
+    {
+        if (Entry->Process.Record && !PhIsNullOrEmptyString(Entry->Process.Record->CommandLine))
+            return Entry->Process.Record->CommandLine;
+    }
+
+    return NULL;
+}
+
+static PPH_LOG_ENTRY PhpGetLogEntryAtListIndex(
+    _In_ ULONG ListIndex
+    )
+{
+    if (ListIndex >= ListViewCount)
+        return NULL;
+
+    if (SearchMatchHandle && FilteredLogIndices)
+    {
+        ULONG bufferIndex;
+
+        if (ListIndex >= FilteredLogIndices->Count)
+            return NULL;
+
+        bufferIndex = PtrToUlong(FilteredLogIndices->Items[ListIndex]);
+
+        if (bufferIndex >= PhLogBuffer.Count)
+            return NULL;
+
+        return PhGetItemCircularBuffer_PVOID(&PhLogBuffer, bufferIndex);
+    }
+
+    if (ListIndex >= PhLogBuffer.Count)
+        return NULL;
+
+    return PhGetItemCircularBuffer_PVOID(&PhLogBuffer, PhLogBuffer.Count - ListIndex - 1);
+}
+
+static BOOLEAN PhpLogEntryMatchesSearch(
+    _In_ PPH_LOG_ENTRY Entry
+    )
+{
+    PCPH_STRINGREF typeString;
+    PPH_STRING message;
+    PPH_STRING version;
+    PPH_STRING commandLine;
+    BOOLEAN matched = FALSE;
+
+    if (!SearchMatchHandle)
+        return TRUE;
+
+    typeString = PhFormatLogType(Entry);
+
+    if (PhSearchControlMatch(SearchMatchHandle, typeString))
+        return TRUE;
+
+    version = PhpGetLogEntryVersion(Entry);
+
+    if (version && PhSearchControlMatch(SearchMatchHandle, &version->sr))
+        return TRUE;
+
+    commandLine = PhpGetLogEntryCommandLine(Entry);
+
+    if (commandLine && PhSearchControlMatch(SearchMatchHandle, &commandLine->sr))
+        return TRUE;
+
+    message = PhFormatLogEntry(Entry);
+    matched = PhSearchControlMatch(SearchMatchHandle, &message->sr);
+    PhDereferenceObject(message);
+
+    return matched;
+}
+
 static VOID PhpUpdateLogList(
     VOID
     )
 {
-    ListViewCount = PhLogBuffer.Count;
+    if (SearchMatchHandle)
+    {
+        ULONG count = PhLogBuffer.Count;
+
+        if (!FilteredLogIndices)
+            FilteredLogIndices = PhCreateList(64);
+        else
+            PhClearList(FilteredLogIndices);
+
+        // Iterate oldest to newest so row 0 matches the unfiltered display order.
+        while (count > 0)
+        {
+            PPH_LOG_ENTRY entry;
+
+            count--;
+            entry = PhGetItemCircularBuffer_PVOID(&PhLogBuffer, count);
+
+            if (entry && PhpLogEntryMatchesSearch(entry))
+                PhAddItemList(FilteredLogIndices, UlongToPtr(count));
+        }
+
+        ListViewCount = FilteredLogIndices->Count;
+    }
+    else
+    {
+        if (FilteredLogIndices)
+            PhClearList(FilteredLogIndices);
+
+        ListViewCount = PhLogBuffer.Count;
+    }
+
     PhListView_SetItemCount(ListViewContext, ListViewCount, LVSICF_NOSCROLL);
+    InvalidateRect(ListViewHandle, NULL, FALSE);
 
     if (ListViewCount >= 2 && ReadBooleanAcquire(&ListViewAutoScroll))
     {
@@ -93,6 +221,16 @@ static VOID PhpUpdateLogList(
             PhListView_EnsureItemVisible(ListViewContext, ListViewCount - 1, FALSE);
         }
     }
+}
+
+_Function_class_(PH_SEARCHCONTROL_CALLBACK)
+static VOID NTAPI PhpLogSearchControlCallback(
+    _In_ ULONG_PTR MatchHandle,
+    _In_opt_ PVOID Context
+    )
+{
+    SearchMatchHandle = MatchHandle;
+    PhpUpdateLogList();
 }
 
 static PPH_STRING PhpGetStringForSelectedLogEntries(
@@ -107,29 +245,26 @@ static PPH_STRING PhpGetStringForSelectedLogEntries(
 
     PhInitializeStringBuilder(&stringBuilder, 0x100);
 
-    i = ListViewCount - 1;
-
-    while (TRUE)
+    for (i = 0; i < ListViewCount; i++)
     {
         PPH_LOG_ENTRY entry;
         SYSTEMTIME systemTime;
         PCPH_STRINGREF string;
         PPH_STRING temp;
+        PPH_STRING version;
+        PPH_STRING commandLine;
         ULONG itemState;
 
         if (!All)
         {
-            // The list view displays the items in reverse order...
-            if (!PhListView_GetItemState(ListViewContext, ListViewCount - i - 1, LVIS_SELECTED, &itemState) && FlagOn(itemState, LVIS_SELECTED))
-            {
-                goto ContinueLoop;
-            }
+            if (!PhListView_GetItemState(ListViewContext, i, LVIS_SELECTED, &itemState) || !FlagOn(itemState, LVIS_SELECTED))
+                continue;
         }
 
-        entry = PhGetItemCircularBuffer_PVOID(&PhLogBuffer, i);
+        entry = PhpGetLogEntryAtListIndex(i);
 
         if (!entry)
-            goto ContinueLoop;
+            continue;
 
         PhLargeIntegerToLocalSystemTime(&systemTime, &entry->Time);
         temp = PhFormatDateTime(&systemTime);
@@ -143,27 +278,29 @@ static PPH_STRING PhpGetStringForSelectedLogEntries(
         temp = PhFormatLogEntry(entry);
         PhAppendStringBuilder(&stringBuilder, &temp->sr);
         PhDereferenceObject(temp);
+
+        version = PhpGetLogEntryVersion(entry);
+
+        if (version)
+        {
+            PhAppendStringBuilder2(&stringBuilder, L" (");
+            PhAppendStringBuilder(&stringBuilder, &version->sr);
+            PhAppendStringBuilder2(&stringBuilder, L")");
+        }
+
+        commandLine = PhpGetLogEntryCommandLine(entry);
+
+        if (commandLine)
+        {
+            PhAppendStringBuilder2(&stringBuilder, L" [");
+            PhAppendStringBuilder(&stringBuilder, &commandLine->sr);
+            PhAppendStringBuilder2(&stringBuilder, L"]");
+        }
+
         PhAppendStringBuilder2(&stringBuilder, L"\r\n");
-
-ContinueLoop:
-
-        if (i == 0)
-            break;
-
-        i--;
     }
 
     return PhFinalStringBuilderString(&stringBuilder);
-}
-
-static PPH_STRING PhpGetLogEntryExtraString(
-    _In_ PPH_LOG_ENTRY Entry
-    )
-{
-    if (Entry->BufferLength == 0)
-        return PhReferenceEmptyString();
-
-    return PhCreateStringEx((PVOID)Entry->Buffer, Entry->BufferLength);
 }
 
 INT_PTR CALLBACK PhpLogDlgProc(
@@ -180,8 +317,17 @@ INT_PTR CALLBACK PhpLogDlgProc(
             PhSetApplicationWindowIcon(hwndDlg);
 
             AutoScrollHandle = GetDlgItem(hwndDlg, IDC_AUTOSCROLL);
+            SearchWindowHandle = GetDlgItem(hwndDlg, IDC_SEARCH);
             ListViewHandle = GetDlgItem(hwndDlg, IDC_LIST);
             ListViewContext = PhListView_Initialize(ListViewHandle);
+
+            PhCreateSearchControl(
+                hwndDlg,
+                SearchWindowHandle,
+                L"Search Log",
+                PhpLogSearchControlCallback,
+                NULL
+                );
 
             PhSetListViewStyle(ListViewHandle, TRUE, TRUE);
             PhSetControlTheme(ListViewHandle, L"explorer");
@@ -189,10 +335,12 @@ INT_PTR CALLBACK PhpLogDlgProc(
             PhListView_AddColumn(ListViewContext, 0, 0, 0, LVCFMT_LEFT, 140, L"Time");
             PhListView_AddColumn(ListViewContext, 1, 1, 1, LVCFMT_LEFT, 140, L"Type");
             PhListView_AddColumn(ListViewContext, 2, 2, 2, LVCFMT_LEFT, 260, L"Message");
-            PhListView_AddColumn(ListViewContext, 3, 3, 3, LVCFMT_LEFT, 200, L"Extra");
+            PhListView_AddColumn(ListViewContext, 3, 3, 3, LVCFMT_LEFT, 100, L"Version");
+            PhListView_AddColumn(ListViewContext, 4, 4, 4, LVCFMT_LEFT, 300, L"Command line");
             PhLoadListViewColumnsFromSetting(SETTING_LOG_LIST_VIEW_COLUMNS, ListViewHandle);
 
             PhInitializeLayoutManager(&WindowLayoutManager, hwndDlg);
+            PhAddLayoutItem(&WindowLayoutManager, SearchWindowHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&WindowLayoutManager, GetDlgItem(hwndDlg, IDC_LIST), NULL, PH_ANCHOR_ALL);
             PhAddLayoutItem(&WindowLayoutManager, GetDlgItem(hwndDlg, IDOK), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&WindowLayoutManager, GetDlgItem(hwndDlg, IDC_COPY), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
@@ -235,6 +383,9 @@ INT_PTR CALLBACK PhpLogDlgProc(
 
             PhListView_Destroy(ListViewContext);
             ListViewContext = NULL;
+
+            SearchMatchHandle = 0;
+            PhClearReference(&FilteredLogIndices);
         }
         break;
     case WM_COMMAND:
@@ -342,7 +493,10 @@ INT_PTR CALLBACK PhpLogDlgProc(
                     NMLVDISPINFO *dispInfo = (NMLVDISPINFO *)header;
                     PPH_LOG_ENTRY entry;
 
-                    entry = PhGetItemCircularBuffer_PVOID(&PhLogBuffer, ListViewCount - dispInfo->item.iItem - 1);
+                    entry = PhpGetLogEntryAtListIndex((ULONG)dispInfo->item.iItem);
+
+                    if (!entry)
+                        break;
 
                     if (dispInfo->item.iSubItem == 0)
                     {
@@ -382,11 +536,28 @@ INT_PTR CALLBACK PhpLogDlgProc(
                     {
                         if (FlagOn(dispInfo->item.mask, LVIF_TEXT))
                         {
-                            PPH_STRING string;
+                            PPH_STRING version;
 
-                            string = PhpGetLogEntryExtraString(entry);
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, string->Buffer, _TRUNCATE);
-                            PhDereferenceObject(string);
+                            version = PhpGetLogEntryVersion(entry);
+
+                            if (version)
+                                wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, version->Buffer, _TRUNCATE);
+                            else
+                                dispInfo->item.pszText[0] = UNICODE_NULL;
+                        }
+                    }
+                    else if (dispInfo->item.iSubItem == 4)
+                    {
+                        if (FlagOn(dispInfo->item.mask, LVIF_TEXT))
+                        {
+                            PPH_STRING commandLine;
+
+                            commandLine = PhpGetLogEntryCommandLine(entry);
+
+                            if (commandLine)
+                                wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, commandLine->Buffer, _TRUNCATE);
+                            else
+                                dispInfo->item.pszText[0] = UNICODE_NULL;
                         }
                     }
                 }
@@ -401,7 +572,7 @@ INT_PTR CALLBACK PhpLogDlgProc(
                     if (itemActivate->iItem < 0 || (ULONG)itemActivate->iItem >= ListViewCount)
                         break;
 
-                    entry = PhGetItemCircularBuffer_PVOID(&PhLogBuffer, ListViewCount - itemActivate->iItem - 1);
+                    entry = PhpGetLogEntryAtListIndex((ULONG)itemActivate->iItem);
 
                     if (!entry)
                         break;

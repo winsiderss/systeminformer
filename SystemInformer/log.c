@@ -83,6 +83,7 @@ VOID PhpFreeLogEntry(
     {
         PhDereferenceObject(Entry->Service.Name);
         PhDereferenceObject(Entry->Service.DisplayName);
+        if (Entry->Service.FileVersion) PhDereferenceObject(Entry->Service.FileVersion);
     }
     else if (Entry->Type == PH_LOG_ENTRY_MESSAGE)
     {
@@ -146,12 +147,14 @@ PPH_LOG_ENTRY PhpCreateProcessLogEntry(
  * \param Type The service log entry type.
  * \param Name The service name.
  * \param DisplayName The service display name.
+ * \param FileName Optional service binary Win32 file name used to snapshot version info.
  * \return PPH_LOG_ENTRY A pointer to the created log entry.
  */
 PPH_LOG_ENTRY PhpCreateServiceLogEntry(
     _In_ UCHAR Type,
     _In_ PPH_STRING Name,
-    _In_ PPH_STRING DisplayName
+    _In_ PPH_STRING DisplayName,
+    _In_opt_ PPH_STRING FileName
     )
 {
     PPH_LOG_ENTRY entry;
@@ -161,6 +164,28 @@ PPH_LOG_ENTRY PhpCreateServiceLogEntry(
     entry->Service.Name = Name;
     PhReferenceObject(DisplayName);
     entry->Service.DisplayName = DisplayName;
+
+    if (!PhIsNullOrEmptyString(FileName))
+    {
+        PPH_STRING nativeFileName;
+
+        if (nativeFileName = PhDosPathNameToNtPathName(&FileName->sr))
+        {
+            PH_IMAGE_VERSION_INFO versionInfo;
+
+            // Read directly rather than via the long-lived cache so version
+            // changes from service upgrades/downgrades are captured accurately.
+            if (NT_SUCCESS(PhInitializeImageVersionInfoEx(&versionInfo, &nativeFileName->sr, !!PhCsEnableVersionSupport)))
+            {
+                if (!PhIsNullOrEmptyString(versionInfo.FileVersion))
+                    PhSetReference(&entry->Service.FileVersion, versionInfo.FileVersion);
+
+                PhDeleteImageVersionInfo(&versionInfo);
+            }
+
+            PhDereferenceObject(nativeFileName);
+        }
+    }
 
     return entry;
 }
@@ -279,14 +304,16 @@ VOID PhLogProcessEntry(
  * \param Type The service log entry type.
  * \param Name The service name.
  * \param DisplayName The service display name.
+ * \param FileName Optional service binary Win32 file name.
  */
 VOID PhLogServiceEntry(
     _In_ UCHAR Type,
     _In_ PPH_STRING Name,
-    _In_ PPH_STRING DisplayName
+    _In_ PPH_STRING DisplayName,
+    _In_opt_ PPH_STRING FileName
     )
 {
-    PhpLogEntry(PhpCreateServiceLogEntry(Type, Name, DisplayName));
+    PhpLogEntry(PhpCreateServiceLogEntry(Type, Name, DisplayName, FileName));
 }
 
 /**
