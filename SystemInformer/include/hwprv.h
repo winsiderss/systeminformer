@@ -89,7 +89,50 @@ typedef struct _PH_HW_CPU_SENSOR
     FLOAT ActiveMhz; // P0 frequency scaled by APERF/MPERF, excluding idle time
 } PH_HW_CPU_SENSOR, *PPH_HW_CPU_SENSOR;
 
-// Primary timings; the cycle counts are in memory clock cycles.
+typedef enum _PH_HW_MEMORY_TIMING
+{
+    PhHwMemoryTimingRcdWrite, // tRCD, write
+    PhHwMemoryTimingCwl,
+    PhHwMemoryTimingRtp,
+    PhHwMemoryTimingWr,
+    PhHwMemoryTimingRrdS,
+    PhHwMemoryTimingRrdL,
+    PhHwMemoryTimingFaw,
+    PhHwMemoryTimingWtrS,
+    PhHwMemoryTimingWtrL,
+    PhHwMemoryTimingRfc2,
+    PhHwMemoryTimingRfc4,
+    PhHwMemoryTimingRfcSb,
+    PhHwMemoryTimingRefi,
+    PhHwMemoryTimingXp,
+    PhHwMemoryTimingCke,
+    PhHwMemoryTimingCpded,
+    PhHwMemoryTimingRdRdSc, // read to read: same chip select
+    PhHwMemoryTimingRdRdScL, // same chip select and bank group
+    PhHwMemoryTimingRdRdDlr, // different logical rank
+    PhHwMemoryTimingRdRdSd, // different rank of one DIMM
+    PhHwMemoryTimingRdRdDd, // different DIMM
+    PhHwMemoryTimingWrWrSc,
+    PhHwMemoryTimingWrWrScL,
+    PhHwMemoryTimingWrWrDlr,
+    PhHwMemoryTimingWrWrSd,
+    PhHwMemoryTimingWrWrDd,
+    PhHwMemoryTimingRdWrSc,
+    PhHwMemoryTimingRdWrScL,
+    PhHwMemoryTimingRdWrDlr,
+    PhHwMemoryTimingRdWrSd,
+    PhHwMemoryTimingRdWrDd,
+    PhHwMemoryTimingWrRdSc,
+    PhHwMemoryTimingWrRdScL,
+    PhHwMemoryTimingWrRdDlr,
+    PhHwMemoryTimingWrRdSd,
+    PhHwMemoryTimingWrRdDd,
+    PhHwMemoryTimingRdWr, // one value for every case
+    PhHwMemoryTimingWrRd, // one value for every case but a different logical rank
+    PhHwMemoryTimingMaximum
+} PH_HW_MEMORY_TIMING;
+
+// The cycle counts are in memory clock cycles.
 typedef struct _PH_HW_MEMORY_TIMINGS
 {
     ULONG CasLatency;
@@ -101,6 +144,7 @@ typedef struct _PH_HW_MEMORY_TIMINGS
     ULONG CommandRate; // 1, 2 or 3; 0 for N:1
     BOOLEAN GearDownValid;
     BOOLEAN GearDown;
+    ULONG Secondary[PhHwMemoryTimingMaximum]; // memory clock cycles; 0 when the controller has none
 } PH_HW_MEMORY_TIMINGS, *PPH_HW_MEMORY_TIMINGS;
 
 typedef struct _PH_HW_PACKAGE_SENSOR
