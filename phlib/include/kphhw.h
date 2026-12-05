@@ -1225,10 +1225,21 @@ KphHwSpbmRead(
 #define KPH_HW_IPMI_DATA_MAX 32 // request data bytes
 #define KPH_HW_IPMI_ANSWER_MAX 290 // answer bytes, the completion code first
 
+typedef enum _KPH_HW_IPMI_ROUTE
+{
+    KphHwIpmiRouteWindows,
+    KphHwIpmiRouteVendor,
+    KphHwIpmiRouteScript
+} KPH_HW_IPMI_ROUTE;
+
 typedef struct _KPH_HW_IPMI
 {
+    KPH_HW_IPMI_ROUTE Route;
     HANDLE Block;
     PPH_STRING Instance;
+    HANDLE Device;
+    USHORT DataPort;
+    USHORT CommandPort;
 } KPH_HW_IPMI, *PKPH_HW_IPMI;
 
 PHLIBAPI
