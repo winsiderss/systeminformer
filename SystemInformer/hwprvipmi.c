@@ -104,6 +104,17 @@ static NTSTATUS PhpHwIpmiSend(
 }
 
 /**
+ * Whether a completion code says the BMC could not take the request now: node
+ * busy (C0h) or a timeout while processing (C3h).
+ */
+static BOOLEAN PhpHwIpmiBusy(
+    _In_ UCHAR CompletionCode
+    )
+{
+    return CompletionCode == 0xC0 || CompletionCode == 0xC3;
+}
+
+/**
  * Ends the listing: the sensors found so far stay.
  */
 static VOID PhpHwIpmiEndList(
@@ -185,9 +196,11 @@ static VOID PhpHwIpmiAdvance(
 /**
  * Reads the record at the listing's ID: whole until a whole read fails, then in
  * pieces; a piece refused for a cancelled reservation or a changed record
- * reserves again and reads the record again from its start, once.
+ * reserves again and reads the record again from its start, once. A piece the
+ * route fails is asked again.
  *
- * \return The route's status.
+ * \return The route's status; STATUS_DEVICE_BUSY when the BMC could not take
+ * the piece now.
  */
 static NTSTATUS PhpHwIpmiListStep(
     VOID
@@ -258,10 +271,10 @@ static NTSTATUS PhpHwIpmiListStep(
     }
 
     if (!NT_SUCCESS(status))
-    {
-        PhpHwIpmiEndList(TRUE, code);
         return status;
-    }
+
+    if (PhpHwIpmiBusy(code))
+        return STATUS_DEVICE_BUSY;
 
     if (code == 0xC5 || (PhpHwIpmiDevice && code == 0x80))
     {
@@ -324,7 +337,7 @@ static NTSTATUS PhpHwIpmiListStep(
  * reservation or a record read.
  *
  * \return The route's status; STATUS_DEVICE_BUSY when the BMC is updating or
- * initializing.
+ * initializing, or could not take the request now.
  */
 static NTSTATUS PhpHwIpmiStep(
     VOID
@@ -345,6 +358,9 @@ static NTSTATUS PhpHwIpmiStep(
         if (!NT_SUCCESS(status = PhpHwIpmiSend(0, 0x06, 0x01, NULL, 0, &code, answer, &length)))
             return status;
 
+        if (PhpHwIpmiBusy(code))
+            return STATUS_DEVICE_BUSY;
+
         if (code != 0 || length < 6)
         {
             PhpHwIpmiEndList(TRUE, code);
@@ -362,6 +378,9 @@ static NTSTATUS PhpHwIpmiStep(
     case PhpHwIpmiPhaseInfo:
         if (!NT_SUCCESS(status = PhpHwIpmiSend(0, netFn, 0x20, NULL, 0, &code, answer, &length)))
             return status;
+
+        if (PhpHwIpmiBusy(code))
+            return STATUS_DEVICE_BUSY;
 
         if (code == 0xC1 && !PhpHwIpmiSwitched)
         {
@@ -387,6 +406,9 @@ static NTSTATUS PhpHwIpmiStep(
     case PhpHwIpmiPhaseReserve:
         if (!NT_SUCCESS(status = PhpHwIpmiSend(0, netFn, 0x22, NULL, 0, &code, answer, &length)))
             return status;
+
+        if (PhpHwIpmiBusy(code))
+            return STATUS_DEVICE_BUSY;
 
         if (code == 0 && length >= 2)
             PhpHwIpmiReservation = answer[0] | (answer[1] << 8);
@@ -467,9 +489,9 @@ NTSTATUS NTAPI PhpHwIpmiProbe(
  * Identifies the BMC, lists its records and reads its sensors in turn, sending
  * requests until PHP_HW_IPMI_SLICE has passed since the first or every sensor
  * was read once. A request the route fails ends the pass and is a strike; three
- * in a row give the sensors up. A BMC updating or initializing, or another
- * tool holding the bus, ends the pass with no strike; the request is asked
- * again from the next.
+ * in a row give the sensors up. A BMC updating, initializing or too busy for
+ * the request, or another tool holding the bus, ends the pass with no strike;
+ * the request is asked again from the next.
  *
  * \return STATUS_NOT_SUPPORTED once the sensors gave up, else STATUS_SUCCESS or
  * the failed request's status.
