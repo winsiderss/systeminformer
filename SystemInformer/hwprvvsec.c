@@ -434,6 +434,41 @@ static ULONG PhpHwVsecDevicePackage(
     return package < PhpHwPackageCount ? package : ULONG_MAX;
 }
 
+/**
+ * Counts a device's listed regions of one region's discovery, id and operation.
+ *
+ * \param Regions The device's list.
+ * \param Count The number of regions in the list.
+ * \param Index The region's place in the list.
+ * \param Instances Receives the number of the list's regions of the region's discovery, id and operation.
+ * \return The number of those regions before it.
+ */
+static ULONG PhpHwVsecRegionOrdinal(
+    _In_reads_(Count) PCKPH_HW_VSEC_REGION Regions,
+    _In_ ULONG Count,
+    _In_ ULONG Index,
+    _Out_ PULONG Instances
+    )
+{
+    ULONG ordinal = 0;
+
+    *Instances = 0;
+
+    for (ULONG i = 0; i < Count; i++)
+    {
+        if (Regions[i].Discovery == Regions[Index].Discovery && Regions[i].Id == Regions[Index].Id &&
+            Regions[i].Operation == Regions[Index].Operation)
+        {
+            if (i < Index)
+                ordinal++;
+
+            (*Instances)++;
+        }
+    }
+
+    return ordinal;
+}
+
 static PPHP_HW_VSEC_REGION PhpHwVsecBeginRegion(
     _In_ ULONG Device,
     _In_ PCKPH_HW_VSEC_REGION Region,
@@ -742,7 +777,9 @@ static VOID PhpHwVsecProbeUncore(
     _In_ ULONG Device,
     _In_ PCKPH_HW_VSEC_REGION Region,
     _In_ ULONG PackageIndex,
-    _Inout_ PULONG DomainIndex
+    _Inout_ PULONG DomainIndex,
+    _In_ ULONG Ordinal,
+    _In_ ULONG Instances
     )
 {
     static CONST ULONG offsets[2] = { 0, PH_INTEL_TPMI_UNCORE_CLUSTER_OFFSET };
@@ -769,7 +806,7 @@ static VOID PhpHwVsecProbeUncore(
             clusterCount++;
     }
 
-    if (clusterCount == 0 || !(region = PhpHwVsecBeginRegion(Device, Region, 0, 0)))
+    if (clusterCount == 0 || !(region = PhpHwVsecBeginRegion(Device, Region, Ordinal, Instances)))
         return;
 
     domain = (*DomainIndex)++;
@@ -883,7 +920,9 @@ static BOOLEAN PhpHwVsecDecodePmtSample(
  */
 static VOID PhpHwVsecProbePmt(
     _In_ ULONG Device,
-    _In_ PCKPH_HW_VSEC_REGION Region
+    _In_ PCKPH_HW_VSEC_REGION Region,
+    _In_ ULONG Ordinal,
+    _In_ ULONG Instances
     )
 {
     ULONG offsets[PHP_HW_VSEC_REGION_ENTRIES];
@@ -905,7 +944,7 @@ static VOID PhpHwVsecProbePmt(
 
     PhpHwVsecReadOnce(PhpHwVsecLocators[Device], Region, offsets, count);
 
-    if (!(region = PhpHwVsecBeginRegion(Device, Region, 0, 0)))
+    if (!(region = PhpHwVsecBeginRegion(Device, Region, Ordinal, Instances)))
         return;
 
     for (ULONG i = 0; i < count; i++)
@@ -1013,8 +1052,14 @@ NTSTATUS NTAPI PhpHwVsecProbe(
         {
             for (ULONG j = 0; j < regionCount; j++)
             {
-                if (regions[j].Discovery == KPH_HW_VSEC_DISCOVERY_PMT)
-                    PhpHwVsecProbePmt(i, &regions[j]);
+                ULONG instances;
+                ULONG ordinal;
+
+                if (regions[j].Discovery != KPH_HW_VSEC_DISCOVERY_PMT)
+                    continue;
+
+                ordinal = PhpHwVsecRegionOrdinal(regions, regionCount, j, &instances);
+                PhpHwVsecProbePmt(i, &regions[j], ordinal, instances);
             }
 
             PhFree(regions);
@@ -1028,23 +1073,13 @@ NTSTATUS NTAPI PhpHwVsecProbe(
 
         for (ULONG j = 0; j < regionCount; j++)
         {
-            ULONG ordinal = 0;
-            ULONG instances = 0;
+            ULONG instances;
+            ULONG ordinal;
 
             if (regions[j].Discovery != KPH_HW_VSEC_DISCOVERY_TPMI)
                 continue;
 
-            for (ULONG k = 0; k < regionCount; k++)
-            {
-                if (regions[k].Discovery == regions[j].Discovery && regions[k].Id == regions[j].Id &&
-                    regions[k].Operation == regions[j].Operation)
-                {
-                    if (k < j)
-                        ordinal++;
-
-                    instances++;
-                }
-            }
+            ordinal = PhpHwVsecRegionOrdinal(regions, regionCount, j, &instances);
 
             switch (regions[j].Id)
             {
@@ -1053,9 +1088,9 @@ NTSTATUS NTAPI PhpHwVsecProbe(
                 break;
             case PH_INTEL_TPMI_ID_UNCORE:
                 if (packageIndex == ULONG_MAX)
-                    PhpHwVsecProbeUncore(i, &regions[j], packageIndex, &unmappedDomainIndex);
+                    PhpHwVsecProbeUncore(i, &regions[j], packageIndex, &unmappedDomainIndex, ordinal, instances);
                 else
-                    PhpHwVsecProbeUncore(i, &regions[j], packageIndex, &domainIndex[packageIndex]);
+                    PhpHwVsecProbeUncore(i, &regions[j], packageIndex, &domainIndex[packageIndex], ordinal, instances);
                 break;
             case PH_INTEL_TPMI_ID_SST:
                 PhpHwVsecProbeSst(i, &regions[j], ordinal, instances);
@@ -1090,8 +1125,8 @@ NTSTATUS NTAPI PhpHwVsecProbe(
 }
 
 /**
- * Lists a device's regions again after one missed: a region found at its position with its id goes on; a second miss
- * ends it.
+ * Lists a device's regions again after one missed: a region whose discovery, id and operation the new list holds as
+ * many times as before goes on at the position of the same instance; otherwise, or on a second miss, it ends.
  */
 static VOID PhpHwVsecRelistDevice(
     _In_ ULONG Device
@@ -1106,7 +1141,8 @@ static VOID PhpHwVsecRelistDevice(
     for (ULONG r = 0; r < PhpHwVsecRegionCount; r++)
     {
         PPHP_HW_VSEC_REGION region = &PhpHwVsecRegions[r];
-        BOOLEAN found = FALSE;
+        ULONG instances = 0;
+        ULONG position = 0;
 
         if (region->Device != Device || !region->Missed)
             continue;
@@ -1115,13 +1151,16 @@ static VOID PhpHwVsecRelistDevice(
         {
             if (regions[j].Discovery == region->Discovery && regions[j].Id == region->Id && regions[j].Operation == region->Operation)
             {
-                region->Position = regions[j].Position;
-                found = TRUE;
-                break;
+                if (instances == region->Ordinal)
+                    position = regions[j].Position;
+
+                instances++;
             }
         }
 
-        if (!found)
+        if (instances == region->Instances)
+            region->Position = position;
+        else
             region->Disabled = TRUE;
     }
 
