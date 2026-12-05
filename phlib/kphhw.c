@@ -3475,15 +3475,18 @@ NTSTATUS KphHwPcuSvidRead(
 }
 
 /**
- * Reads registers of an SVID regulator of a server processor's package through
- * the mailbox of the package's power control unit. The script holds the
- * models, their addresses and the registers it permits.
+ * Reads registers of SVID regulators of a server processor's package through
+ * the mailbox of the package's power control unit, in one call. The script
+ * holds the models, their addresses and the registers it permits.
  *
  * \param Group The processor group of a processor of the package.
  * \param Number The number of that processor in its group.
- * \param Address The regulator's address.
- * \param Registers The registers, in the order the replies are wanted.
- * \param Count The number of registers, at most KPH_HW_PCU_SVID_REGISTERS.
+ * \param Requests Per regulator, each given once: a byte its address, a byte
+ * the number of its registers, at most KPH_HW_PCU_SVID_REGISTERS, then the
+ * registers, in the order the replies are wanted.
+ * \param Length The length of the requests, at most that of
+ * KPH_HW_PCU_SVID_REGULATORS regulators.
+ * \param Count The number of registers of all the requests.
  * \param Replies Receives per register a status, the completion code and the
  * reply. Every reply is STATUS_NOT_SUPPORTED when the call fails.
  * \return Successful or errant status; STATUS_NOT_SUPPORTED on a processor or
@@ -3493,16 +3496,16 @@ NTSTATUS KphHwPcuSvidRead(
 NTSTATUS KphHwPcuServerSvidRead(
     _In_ USHORT Group,
     _In_ USHORT Number,
-    _In_ UCHAR Address,
-    _In_reads_(Count) PCUCHAR Registers,
+    _In_reads_bytes_(Length) PCUCHAR Requests,
+    _In_ ULONG Length,
     _In_ ULONG Count,
     _Out_writes_(Count) PKPH_HW_PCU_REPLY Replies
     )
 {
     static const ANSI_STRING routine = RTL_CONSTANT_STRING("server");
     NTSTATUS status;
-    UCHAR input[sizeof(USHORT) * 2 + sizeof(UCHAR) + KPH_HW_PCU_SVID_REGISTERS];
-    KPH_HW_PCU_REPLY replies[KPH_HW_PCU_SVID_REGISTERS];
+    UCHAR input[sizeof(USHORT) * 2 + KPH_HW_PCU_SVID_REGULATORS * (sizeof(UCHAR) * 2 + KPH_HW_PCU_SVID_REGISTERS)];
+    KPH_HW_PCU_REPLY replies[KPH_HW_PCU_SVID_REGULATORS * KPH_HW_PCU_SVID_REGISTERS];
     ULONG returnLength = 0;
 
     memset(Replies, 0, sizeof(KPH_HW_PCU_REPLY) * Count);
@@ -3510,13 +3513,12 @@ NTSTATUS KphHwPcuServerSvidRead(
     for (ULONG i = 0; i < Count; i++)
         Replies[i].Status = STATUS_NOT_SUPPORTED;
 
-    if (Count == 0 || Count > RTL_NUMBER_OF(replies))
+    if (Count == 0 || Count > RTL_NUMBER_OF(replies) || Length > sizeof(input) - sizeof(USHORT) * 2)
         return STATUS_INVALID_PARAMETER;
 
     memcpy(input, &Group, sizeof(USHORT));
     memcpy(input + sizeof(USHORT), &Number, sizeof(USHORT));
-    input[sizeof(USHORT) * 2] = Address;
-    memcpy(input + sizeof(USHORT) * 2 + sizeof(UCHAR), Registers, Count);
+    memcpy(input + sizeof(USHORT) * 2, Requests, Length);
 
     if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIntelOsMailbox, KPH_HW_BUS_TIMEOUT)))
         return status;
@@ -3525,7 +3527,7 @@ NTSTATUS KphHwPcuServerSvidRead(
         &KphpHwPcuScript,
         &routine,
         input,
-        sizeof(USHORT) * 2 + sizeof(UCHAR) + Count,
+        sizeof(USHORT) * 2 + Length,
         replies,
         Count * sizeof(KPH_HW_PCU_REPLY),
         &returnLength
