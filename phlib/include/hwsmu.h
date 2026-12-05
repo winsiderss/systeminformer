@@ -208,7 +208,6 @@ typedef struct _PH_HW_SMU_DECODE
 {
     ULONG Count;
     BOOLEAN MemoryClockValid; // DDR MEMCLK, half the data rate; not in Readings
-    BOOLEAN CoresEnded; // a populated core slot outside the locked set ended the per-core values
     BOOLEAN FrequencyLimitSourcesValid;
     FLOAT MemoryClock; // MHz
     ULONG FrequencyLimitSources; // HSMP 19h [15:0], PH_HW_HSMP_LIMIT_*; not in Readings
@@ -221,7 +220,6 @@ typedef struct _PH_HW_SMU_CORE_SLOTS
 {
     ULONG64 Mask[2]; // the populated slots, locked when their count first equals the core count
     BOOLEAN Locked;
-    BOOLEAN Ended; // no per-core values for the rest of the session
     UCHAR Outliers; // samples in a row with a populated slot outside Mask
     ULONG LayoutVersion; // the table version Layout was found for
     PCVOID Layout; // the layout of LayoutVersion; NULL until a decode finds one
