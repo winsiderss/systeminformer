@@ -524,6 +524,29 @@ _Success_(return)
 PHLIBAPI
 BOOLEAN
 NTAPI
+PhAmdTmonToCelsius(
+    _In_ ULONG Value,
+    _In_ ULONG Format,
+    _Out_ PFLOAT Celsius
+    );
+
+_Success_(return)
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhAmdTmonAddressRange(
+    _In_ PCPH_CPU_IDENTITY Identity,
+    _Out_ PULONG LeftMaskAddress,
+    _Out_ PULONG RightMaskAddress,
+    _Out_ PULONG LeftBaseAddress,
+    _Out_ PULONG RightBaseAddress,
+    _Out_ PULONG Format
+    );
+
+_Success_(return)
+PHLIBAPI
+BOOLEAN
+NTAPI
 PhAmdReportedTempCtrlToCelsius(
     _In_ ULONG ReportedTempCtrl,
     _In_ PCPH_CPU_IDENTITY Identity,
