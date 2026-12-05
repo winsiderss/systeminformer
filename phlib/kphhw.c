@@ -3298,6 +3298,61 @@ NTSTATUS KphHwOcMailboxRead(
 }
 
 /**
+ * Reads the favoured core ratio of processors through the Intel overclocking mailbox: one exchange on each
+ * processor, in the order given.
+ *
+ * \param Processors The processors, by group and number.
+ * \param Count The number of processors, 1 to KPH_HW_OC_FAVORED_PROCESSORS.
+ * \param Replies Receives a record (command, plane, point, status, completion code, data) for each processor
+ * exchanged, in order; only the first Returned are valid.
+ * \param Returned Receives the number of records; 0 on failure. Fewer than Count when an exchange ended
+ * without a reply.
+ * \return Successful or errant status; STATUS_NOT_SUPPORTED on a processor the script does not list,
+ * STATUS_RETRY when another tool holds the mailbox.
+ */
+NTSTATUS KphHwOcMailboxFavoredRead(
+    _In_reads_(Count) PKPH_HW_OC_PROCESSOR Processors,
+    _In_ ULONG Count,
+    _Out_writes_to_(Count, *Returned) PKPH_HW_OC_REPLY Replies,
+    _Out_ PULONG Returned
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("favored");
+    NTSTATUS status;
+    ULONG returnLength = 0;
+
+    *Returned = 0;
+
+    if (Count == 0 || Count > KPH_HW_OC_FAVORED_PROCESSORS)
+        return STATUS_INVALID_PARAMETER;
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIntelOcMailbox, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwOcMailboxScript,
+        &routine,
+        Processors,
+        Count * sizeof(KPH_HW_OC_PROCESSOR),
+        Replies,
+        Count * sizeof(KPH_HW_OC_REPLY),
+        &returnLength
+        );
+
+    KphpHwReleaseBus(KphHwBusIntelOcMailbox);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (returnLength % sizeof(KPH_HW_OC_REPLY))
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    *Returned = returnLength / sizeof(KPH_HW_OC_REPLY);
+
+    return status;
+}
+
+/**
  * Reads replies of the Intel PCU mailbox, one command per bit of a mask.
  *
  * \param Mask The commands, a bit per KPH_HW_PCU_COMMAND.

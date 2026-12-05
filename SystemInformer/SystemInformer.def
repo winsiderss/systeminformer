@@ -1525,6 +1525,7 @@ EXPORTS
     KphHwHidRead
     KphHwHsmpReadMetrics
     KphHwLenovoWsRead
+    KphHwOcMailboxFavoredRead
     KphHwOcMailboxRead
     KphHwSuperIoIdentify
     KphHwSuperIoRead
