@@ -114,6 +114,9 @@
     <ClCompile Include="hwprvspbm.c">
       <Filter>System Informer</Filter>
     </ClCompile>
+    <ClCompile Include="hwprvipmi.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
     <ClCompile Include="hwprvctr.c">
       <Filter>System Informer</Filter>
     </ClCompile>
