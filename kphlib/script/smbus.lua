@@ -11,7 +11,9 @@
 --
 -- Reads devices on the SMBus of the AMD FCH host and the Intel host. The
 -- hosts, how each one's SMBus base is reached, and the reads permitted on
--- each port are listed below.
+-- each port are listed below. A DDR5 module's temperature sensors at 10h and
+-- 30h + slot are read only once the hub at 50h + slot has answered its DDR5
+-- type in the same call.
 --
 
 local nt = require('nt')
@@ -515,6 +517,14 @@ local PMBUS_READS = {
   { 0x70, 0x77, 0x20, 0x20, false, false, false, false, true },
   { 0x70, 0x77, 0x88, 0x8d, false, false, false, true, false },
   { 0x70, 0x77, 0x96, 0x97, false, false, false, true, false },
+}
+-- The temperature sensors beside a DDR5 module's hub, in the form above: byte
+-- 00h and word 31h at 10h-17h and 30h-37h.
+local MODULE_SENSOR_READS = {
+  { 0x10, 0x17, 0x00, 0x00, true, false, false, false, false },
+  { 0x10, 0x17, 0x31, 0x31, false, true, false, false, false },
+  { 0x30, 0x37, 0x00, 0x00, true, false, false, false, false },
+  { 0x30, 0x37, 0x31, 0x31, false, true, false, false, false },
 }
 local PAGE_MAX = 3
 local PMBUS_DEVICES = {
@@ -1661,6 +1671,20 @@ local function hub_allowed(lines, e)
     and permitted(lines, e[1], 0x00, 1)
 end
 
+-- Whether an entry is a module temperature sensor's on a port whose lines
+-- permit the slot's hub; such an entry is marked with the hub to test first.
+local function sensor_allowed(lines, e)
+  if lines == nil or not permitted(MODULE_SENSOR_READS, e[1], e[2], e[3]) then
+    return false
+  end
+  local hub = HUB_FIRST + (e[1] & 0x07)
+  if not permitted(lines, hub, 0x00, 1) then
+    return false
+  end
+  e.hub = hub
+  return true
+end
+
 -- The isa lock for the whole transaction when the PM registers are reached
 -- through the pair; false when they are not.
 local function pair_lock(s)
@@ -2106,6 +2130,20 @@ local function transfer(s, entries, i, xfer, output)
     output[i] = { es, value }
     return abort, i
   end
+  if e.hub then
+    if s.hubs[e.hub] == nil then
+      local ts, id, tabort = xfer(s, e.hub, 0x00, 1)
+      if not nt.NT_SUCCESS(ts) then
+        output[i] = { ts, 0 }
+        return tabort, i
+      end
+      s.hubs[e.hub] = id == HUB_TYPE
+    end
+    if not s.hubs[e.hub] then
+      output[i] = { nt.STATUS_ACCESS_DENIED, 0 }
+      return false, i
+    end
+  end
   local es, value, abort, block = xfer(s, e[1], e[2], e[3])
   if block then
     e.block = block
@@ -2176,6 +2214,7 @@ local function i801_read(s, entries, port)
     e.allowed = lines and permitted(lines, e[1], e[2], e[3])
       or (port == 0 and permitted(PMBUS_READS, e[1], e[2], e[3]))
       or hub_allowed(lines, e)
+      or sensor_allowed(lines, e)
     if e.allowed then
       allowed = allowed + 1
     else
@@ -2305,6 +2344,7 @@ function read(input)
     end
   end
   s.pmbus_port = port
+  s.hubs = {}
   s.pmbus = {}
   s.moved = {}
   s.negatives = {}
@@ -2326,11 +2366,13 @@ function read(input)
   for _, e in ipairs(entries) do
     if mux then
       e.allowed = (e[1] >= 0x18 and e[1] <= 0x1f or e[1] >= 0x48 and e[1] <= 0x57)
-        and (lines and permitted(lines, e[1], e[2], e[3]) or hub_allowed(lines, e))
+          and (lines and permitted(lines, e[1], e[2], e[3]) or hub_allowed(lines, e))
+        or sensor_allowed(lines, e)
     else
       e.allowed = lines and permitted(lines, e[1], e[2], e[3])
         or (lines and port == 0 and permitted(PMBUS_READS, e[1], e[2], e[3]))
         or hub_allowed(lines, e)
+        or sensor_allowed(lines, e)
     end
     if e.allowed then
       allowed = allowed + 1
