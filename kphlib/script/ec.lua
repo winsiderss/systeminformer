@@ -1342,6 +1342,12 @@ local MSI_FIRMWARES = {
   ['182KIMS1.113'] = true,
 }
 
+-- The family tags at bytes 5 to 8 of an MSI laptop firmware string.
+local MSI_TAGS = { EMS1 = true, EMS2 = true, EWS1 = true, IMS1 = true, IMS2 = true }
+
+-- The SMBIOS chassis types of a notebook and a tablet.
+local MSI_CHASSIS = { [0x0a] = true, [0x1e] = true }
+
 -- MSI laptop fans by layout: { register, label }, each a word.
 local MSI_FANS_ONE = { { 0xc8, 'CPU Fan' } }
 local MSI_FANS_TWO = { { 0xcc, 'CPU Fan' }, { 0xca, 'GPU Fan' } }
@@ -1384,9 +1390,9 @@ local ANY_BOARD = { allow = {} }
 -- Kept between calls: the board's row and each controller.
 local kept = {}
 
--- The manufacturer and product strings of the first SMBIOS baseboard structure
--- and the product string of a system structure before it ('' when none), or
--- nil.
+-- The manufacturer and product strings of the first SMBIOS baseboard structure,
+-- the product string of a system structure before it ('' when none) and the
+-- type of the first chassis structure (nil when none), or nil.
 local function baseboard_strings()
   local smbios = ksi.hw.firmware_table('RSMB', 0)
   if not smbios or #smbios < 8 then
@@ -1395,16 +1401,25 @@ local function baseboard_strings()
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
   local at = 9
   local system = ''
+  local manufacturer, product, chassis
+  local chassis_seen = false
   while at + 3 <= last do
     local kind, length = string.byte(smbios, at, at + 1)
     if length < 4 or at + length - 1 > last then
-      return nil
+      break
     end
     local ends = string.find(smbios, '\0\0', at + length, true)
     if not ends or ends > last then
-      return nil
+      break
     end
-    if kind == 2 or (kind == 1 and length >= 6) then
+    if kind == 3 and not chassis_seen then
+      chassis_seen = true
+      if length >= 6 then
+        chassis = string.byte(smbios, at + 5) & 0x7f
+      elseif manufacturer then
+        break
+      end
+    elseif not manufacturer and (kind == 2 or (kind == 1 and length >= 6)) then
       if length < 6 then
         return nil
       end
@@ -1415,19 +1430,25 @@ local function baseboard_strings()
         strings[#strings + 1] = string.sub(smbios, i, stop - 1)
         i = stop + 1
       end
-      local manufacturer, product = string.byte(smbios, at + 4, at + 5)
+      local m, p = string.byte(smbios, at + 4, at + 5)
       if kind == 1 then
-        system = strings[product] or ''
+        system = strings[p] or ''
       else
-        return strings[manufacturer] or '', strings[product] or '', system
+        manufacturer, product = strings[m] or '', strings[p] or ''
+        if chassis_seen then
+          break
+        end
       end
     end
     if kind == 127 then
-      return nil
+      break
     end
     at = ends + 2
   end
-  return nil
+  if not manufacturer then
+    return nil
+  end
+  return manufacturer, product, system, chassis
 end
 
 local msi_row
@@ -1439,10 +1460,10 @@ local function board()
     return kept.board
   end
   local row = ANY_BOARD
-  local manufacturer, product, system = baseboard_strings()
+  local manufacturer, product, system, chassis = baseboard_strings()
   if manufacturer and string.sub(manufacturer, 1, #MSI_MANUFACTURER) == MSI_MANUFACTURER then
     local failed
-    row, failed = msi_row(system)
+    row, failed = msi_row(system, chassis)
     if not row then
       return nil, failed
     end
@@ -1741,10 +1762,10 @@ local function with_locks(s, fn)
   return fn(held)
 end
 
--- An MSI laptop's row by firmware string, ANY_BOARD when unlisted on two reads
--- that agree, or nil and a status; its fans by the system product's layout, or
--- else by the firmware year.
-msi_row = function(system)
+-- An MSI laptop's row by firmware string, or by its family tag on a notebook or
+-- tablet chassis, ANY_BOARD when neither on two reads that agree, or nil and a
+-- status; its fans by the system product's layout, or else by the firmware year.
+msi_row = function(system, chassis)
   local s, missing = controller(0)
   if not s then
     ksi.trace('no controller: 0x%08x', missing)
@@ -1781,8 +1802,17 @@ msi_row = function(system)
     if st ~= nt.STATUS_SUCCESS then
       return st
     end
-    if MSI_FIRMWARES[table.concat(bytes)] == nil then
-      return firmware(again, MSI_FIRMWARE, MSI_FIRMWARE_LENGTH)
+    local text = table.concat(bytes)
+    if MSI_FIRMWARES[text] == nil then
+      st = firmware(again, MSI_FIRMWARE, MSI_FIRMWARE_LENGTH)
+      if
+        st ~= nt.STATUS_SUCCESS
+        or table.concat(again) ~= text
+        or not MSI_TAGS[string.sub(text, 5, 8)]
+        or not MSI_CHASSIS[chassis]
+      then
+        return st
+      end
     end
     if not fans then
       return firmware(year, MSI_YEAR, MSI_YEAR_LENGTH)
@@ -1798,8 +1828,15 @@ msi_row = function(system)
       ksi.trace('firmware string changed between two reads')
       return nil, nt.STATUS_RETRY
     end
-    ksi.trace('firmware string not listed')
-    return ANY_BOARD
+    if not MSI_TAGS[string.sub(table.concat(bytes), 5, 8)] then
+      ksi.trace('firmware string not listed and without a family tag')
+      return ANY_BOARD
+    end
+    if not MSI_CHASSIS[chassis] then
+      ksi.trace('firmware string tagged; chassis type not a notebook or tablet')
+      return ANY_BOARD
+    end
+    gpu = false
   end
   local row = {
     sensors = { { TEMPERATURE, 1, 0, MSI_CPU, 'CPU', UNSIGNED } },
