@@ -3087,6 +3087,10 @@
       "type": "string",
       "description": "Scale-prefixed setting string (often starts with '@<dpi>' and may include newlines).\n\nSetting: Stores the column configuration for the service tree list."
     },
+    "ServiceTreeListGroupMode": {
+      "type": "integer",
+      "description": "Setting: Controls the grouping mode for the service tree list (0 = None, 1 = Type, 2 = Load order group, 3 = Svchost group, 4 = Start type)."
+    },
     "ServiceTreeListSort": {
       "description": "Integer pair encoded as 'x,y' (decimal).\n\nSetting: Stores the sorting configuration for the service tree list.",
       "anyOf": [

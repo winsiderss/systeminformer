@@ -302,6 +302,7 @@ VOID PhAddDefaultSettings(
     PhpAddStringSetting(SETTING_SERVICE_LIST_VIEW_COLUMNS, L"");
     PhpAddStringSetting(SETTING_SERVICE_TREE_LIST_COLUMNS, L"");
     PhpAddStringSetting(SETTING_SERVICE_TREE_LIST_SORT, L"0,1"); // 0, AscendingSortOrder
+    PhpAddIntegerSetting(SETTING_SERVICE_TREE_LIST_GROUP_MODE, L"0");
     PhpAddIntegerPairSetting(SETTING_SESSION_SHADOW_HOTKEY, L"106,2"); // VK_MULTIPLY,KBDCTRL
     PhpAddIntegerSetting(SETTING_SHOW_PLUGIN_LOAD_ERRORS, L"1");
     PhpAddIntegerSetting(SETTING_SHOW_COMMIT_IN_SUMMARY, L"1");
