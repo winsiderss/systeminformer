@@ -15,8 +15,10 @@
 -- [47:40], after the mailbox is idle, then the reply once it is idle again,
 -- and where the row has points, the read command with each point in [55:48];
 -- then, where the row has regulator fields, the regulators command (04h) and
--- the current limit command (16h) for each regulator address it gives. Only
--- those four commands are ever written, with data 0.
+-- the current limit command (16h) for each regulator address it gives; then
+-- the bus clock (05h), ring down-bin (18h), AVX ratio (1Ah) and SVID (12h)
+-- commands the model asks. Only those eight commands are ever written, with
+-- data 0.
 --
 
 local nt = require('nt')
@@ -25,8 +27,12 @@ local MSR_OC_MAILBOX = 0x150
 local RUN_BUSY = 1 << 63
 local COMMAND_CAPABILITIES = 0x01
 local COMMAND_REGULATORS = 0x04
+local COMMAND_BUS_CLOCK = 0x05
 local COMMAND_READ = 0x10
+local COMMAND_SVID = 0x12
 local COMMAND_CURRENT_LIMIT = 0x16
+local COMMAND_RING_DOWN_BIN = 0x18
+local COMMAND_AVX_RATIO = 0x1a
 local POINTS_MAX = 15
 local POINT_PLANE_MAX = 7
 local POLLS_MAX = 100
@@ -118,6 +124,23 @@ local MODELS = {
   },
 }
 
+-- The last commands asked, in order: by family 6 model where listed here,
+-- else none on group A and the bus clock and AVX ratio commands on the rest.
+local LAST_6 = {
+  [0x4f] = { COMMAND_AVX_RATIO },
+  [0x4e] = { COMMAND_BUS_CLOCK },
+  [0x5e] = { COMMAND_BUS_CLOCK },
+  [0x55] = { COMMAND_BUS_CLOCK, COMMAND_AVX_RATIO, COMMAND_SVID },
+  [0x8e] = { COMMAND_BUS_CLOCK, COMMAND_RING_DOWN_BIN },
+  [0x9e] = { COMMAND_BUS_CLOCK, COMMAND_RING_DOWN_BIN, COMMAND_AVX_RATIO },
+  [0xa5] = { COMMAND_BUS_CLOCK, COMMAND_RING_DOWN_BIN, COMMAND_AVX_RATIO },
+  [0xa6] = { COMMAND_BUS_CLOCK },
+  [0x66] = { COMMAND_BUS_CLOCK },
+  [0x67] = { COMMAND_BUS_CLOCK },
+}
+local LAST = { COMMAND_BUS_CLOCK, COMMAND_AVX_RATIO }
+local LAST_NONE = {}
+
 local kept = {}
 
 -- The row of processor 0:0 when it is an Intel model listed above, else
@@ -155,6 +178,13 @@ local function cpu_listed()
   local row = intel and models ~= nil and models[model] or false
   if not row then
     ksi.trace('family 0x%x model 0x%x not listed', family, model)
+  end
+  if family == 6 and LAST_6[model] then
+    kept.last = LAST_6[model]
+  elseif row == A then
+    kept.last = LAST_NONE
+  else
+    kept.last = LAST
   end
   kept.cpu = row
   return row
@@ -238,7 +268,8 @@ end
 -- under each point, the first completion code ending them unrecorded; then,
 -- where the row has regulator fields, the regulators command (plane 0) and,
 -- when it succeeded, the current limit command for each field, under the
--- field's plane. An exchange that ends without a reply is the last one.
+-- field's plane; then each command the model asks last, under plane 0. An
+-- exchange that ends without a reply is the last one.
 function read(input)
   if #input ~= 0 then
     ksi.trace('input of %d bytes', #input)
@@ -284,14 +315,22 @@ function read(input)
     end
   end
   if row.limits then
-    local _, status, regulators = record(output, COMMAND_REGULATORS, 0, 0)
+    local replied, status, regulators = record(output, COMMAND_REGULATORS, 0, 0)
+    if not replied then
+      return nt.STATUS_SUCCESS, table.concat(output)
+    end
     if status == nt.STATUS_SUCCESS then
       for _, field in ipairs(row.limits) do
         local address = (regulators >> field[1]) & 0xf
         if not record(output, COMMAND_CURRENT_LIMIT, address, field[2]) then
-          break
+          return nt.STATUS_SUCCESS, table.concat(output)
         end
       end
+    end
+  end
+  for _, command in ipairs(kept.last) do
+    if not record(output, command, 0, 0) then
+      break
     end
   end
   return nt.STATUS_SUCCESS, table.concat(output)
