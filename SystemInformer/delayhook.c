@@ -226,9 +226,11 @@ LRESULT CALLBACK PhDialogWindowHookProcedure(
             RECT clipRect;
             HDC hdc = (HDC)wParam;
 
-            // The clipped parent cannot erase this child window. Clear the
-            // status bar with the same brush used by WM_PAINT so an exposed
-            // area does not show stale or white pixels before the buffered paint.
+            // Only paint themed dialogs; unthemed system dialogs such as CRT
+            // MessageBox must use default erasing so their controls stay legible.
+            if (!PhEnableThemeSupport || !PhGetWindowContext(WindowHandle, LONG_MAX))
+                break;
+
             if (GetClipBox(hdc, &clipRect) <= NULLREGION)
                 return TRUE;
 
@@ -392,9 +394,9 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
             RECT clipRect;
             HDC hdc = (HDC)wParam;
 
-            // The clipped parent cannot erase this child window. Clear the
-            // status bar with the same brush used by WM_PAINT so an exposed
-            // area does not show stale or white pixels before the buffered paint.
+            if (!PhEnableThemeSupport || !PhGetWindowContext(GetParent(WindowHandle), LONG_MAX))
+                break;
+
             if (GetClipBox(hdc, &clipRect) <= NULLREGION)
                 return TRUE;
 
