@@ -354,6 +354,7 @@ static ULONG PhpHwBoardEcCounterRegisterCount = 0;
 static ULONG PhpHwBoardEcCounterWait = 0; // passes until the counters are read again
 static ULONG PhpHwBoardEcCounterLast[PHP_HW_BOARDEC_SENSORS]; // the last accepted count
 static BOOLEAN PhpHwBoardEcCounterKnown[PHP_HW_BOARDEC_SENSORS];
+static BOOLEAN PhpHwBoardEcCounterTorn = FALSE; // the last counter read was refused as torn
 static ULONG PhpHwBoardEcEnergyIndex = ULONG_MAX; // ULONG_MAX when the row lacks the uptime or a sum
 static ULONG PhpHwBoardEcAverageVoltage = ULONG_MAX; // ULONG_MAX when the row lacks the uptime or the sum
 static ULONG PhpHwBoardEcAverageCurrent = ULONG_MAX;
@@ -795,6 +796,12 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
                 torn = TRUE;
         }
 
+        // A count that reads low at two reads in a row has restarted.
+        if (torn && PhpHwBoardEcCounterTorn)
+            torn = FALSE;
+
+        PhpHwBoardEcCounterTorn = torn;
+
         for (ULONG i = 0; !torn && i < PhpHwBoardEcCount; i++)
         {
             if (!PhpHwBoardEcIsCounter(&PhpHwBoardEcSensors[i]))
@@ -990,6 +997,7 @@ VOID NTAPI PhpHwBoardEcEnd(
     PhpHwBoardEcCounterWait = 0;
     memset(PhpHwBoardEcCounterLast, 0, sizeof(PhpHwBoardEcCounterLast));
     memset(PhpHwBoardEcCounterKnown, 0, sizeof(PhpHwBoardEcCounterKnown));
+    PhpHwBoardEcCounterTorn = FALSE;
     PhpHwBoardEcStrikes = 0;
     PhpHwBoardEcEnded = FALSE;
     PhpHwBoardEcListed = FALSE;
