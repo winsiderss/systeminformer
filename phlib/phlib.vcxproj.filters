@@ -80,6 +80,9 @@
     <ClCompile Include="hwdimm.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="hwipmi.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="mapclr.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -374,6 +377,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\hwdimm.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include\hwipmi.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\kphuser.h">
