@@ -168,14 +168,15 @@ typedef enum _PHP_HW_MMIO_TIMINGS_FORMAT
     PhpHwMmioTimingsTglU, // Tiger Lake U
     PhpHwMmioTimingsTglH, // Tiger Lake H
     PhpHwMmioTimingsAdl, // Alder Lake, Raptor Lake
-    PhpHwMmioTimingsMtl, // Meteor, Arrow, Panther and Wildcat Lake
-    PhpHwMmioTimingsLnl // Lunar Lake: the Meteor Lake layout without SC_GS_CFG
+    PhpHwMmioTimingsMtl, // Meteor, Arrow Lake
+    PhpHwMmioTimingsLnl, // Lunar Lake: the Meteor Lake layout without SC_GS_CFG
+    PhpHwMmioTimingsPtl // Panther, Wildcat Lake: TC_PRE, TC_CAS and TC_ACT of the Meteor Lake layout, all that is published
 } PHP_HW_MMIO_TIMINGS_FORMAT;
 
 #define PHP_HW_MMIO_TIMINGS_REGISTERS 17 // the slots of PHP_HW_MMIO_TIMING_SLOT, by format
 #define PHP_HW_MMIO_TIMINGS_PWRDN 9 // TC_PWRDN's slot
 #define PHP_HW_MMIO_TIMINGS_CHANNELS 4
-#define PHP_HW_MMIO_CONFIG_REGISTERS (2 + 2 * 3 + 3 + PH_INTEL_MCHBAR_DUNITS)
+#define PHP_HW_MMIO_CONFIG_REGISTERS (2 + 2 * 3 + 3 + PH_INTEL_MCHBAR_DUNITS + PH_INTEL_MCHBAR_QCLK_POINTS)
 
 /**
  * A timing register of a format: its offset from the channel base (0 past the
@@ -203,10 +204,11 @@ typedef const PHP_HW_MMIO_TIMING_FIELD* PCPHP_HW_MMIO_TIMING_FIELD;
 
 typedef struct _PHP_HW_MMIO_MEMORY_CONFIG
 {
-    ULONG Valid; // bit 0 MemConfig, bits 1-6 Mad, bits 7-10 Drp0
+    ULONG Valid; // bit 0 MemConfig, bits 1-6 Mad, bits 7-10 Drp0, bit 11 QclkPoint
     ULONG MemConfig; // MEMSS_PMA_CR_MEM_CONFIG
     ULONG Mad[2][3]; // per IMC: MAD_INTER_CHANNEL, MAD_DIMM_CH0, MAD_DIMM_CH1
     ULONG Drp0[PH_INTEL_MCHBAR_DUNITS]; // Apollo Lake, Gemini Lake
+    ULONG QclkPoint; // the fastest of MEMSS_PMA_CR_QCLK_POINT0-3 (Panther, Wildcat Lake)
 } PHP_HW_MMIO_MEMORY_CONFIG;
 
 typedef struct _PHP_HW_MMIO_REGISTER
@@ -641,6 +643,13 @@ static BOOLEAN PhpHwMmioDecodeMemoryClock(
         saPerfStatusValue = &saPerfStatus;
     if (bclkValid)
         bclkValue = &bclk;
+    // No BIOS_DATA is published for Panther and Wildcat Lake; a QCLK_POINT register has its fields.
+    if (!memssValid && (PhpHwMmioMemoryConfig.Valid & 0x800))
+    {
+        memss = PhpHwMmioMemoryConfig.QclkPoint;
+        memssValid = TRUE;
+    }
+
     if (memssValid)
         memssValue = &memss;
 
@@ -1322,27 +1331,15 @@ static PHP_HW_MMIO_TIMINGS_FORMAT PhpHwMmioQueryTimingsFormat(
     case 0xb5:
     case 0xc5:
     case 0xc6:
-    case 0xcc:
-    case 0xd5:
         return PhpHwMmioTimingsMtl;
     case 0xbd:
         return PhpHwMmioTimingsLnl;
+    case 0xcc:
+    case 0xd5:
+        return PhpHwMmioTimingsPtl;
     }
 
     return PhpHwMmioTimingsNone;
-}
-
-/**
- * Determines whether only the required timing registers of the format are read
- * and no secondary timing is decoded: the Meteor Lake format on a host bridge
- * of B0xxh or FDxxh.
- */
-static BOOLEAN PhpHwMmioTimingsPrimaryOnly(
-    _In_ PHP_HW_MMIO_TIMINGS_FORMAT Format,
-    _In_ USHORT Device
-    )
-{
-    return Format == PhpHwMmioTimingsMtl && ((Device & 0xFF00) == 0xB000 || (Device & 0xFF00) == 0xFD00);
 }
 
 /**
@@ -1481,13 +1478,19 @@ static BOOLEAN PhpHwMmioDecodeTimings(
             timings.CommandRate = (config & (1ULL << 3)) ? 2 : 1;
 
         // SC_GS_CFG's no-divide bit of gear 2 (30) or of gear 4 (16).
-        if (Format == PhpHwMmioTimingsMtl && !PhpHwMmioTimingsPrimaryOnly(Format, Device))
+        if (Format == PhpHwMmioTimingsMtl)
         {
             if (config & (1ULL << 31))
                 doubled = !!(config & (1ULL << 16));
             else
                 doubled = !!(config & (1ULL << 30));
         }
+        break;
+    case PhpHwMmioTimingsPtl:
+        timings.RowPrecharge = (ULONG)(pre & 0xFF);
+        timings.RowActive = (ULONG)((pre >> 45) & 0x1FF);
+        timings.RasToCasDelay = (ULONG)((act >> 22) & 0xFF);
+        timings.CasLatency = (ULONG)((odt >> 16) & 0x7F);
         break;
     default:
         return FALSE;
@@ -1506,7 +1509,7 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         return FALSE;
 
     if (
-        timings.RefreshCycle == 0 ||
+        (timings.RefreshCycle == 0 && Format != PhpHwMmioTimingsPtl) ||
         timings.CasLatency < 4 || timings.CasLatency > 120 ||
         timings.RasToCasDelay < 4 || timings.RasToCasDelay > 200 ||
         timings.RowPrecharge < 4 || timings.RowPrecharge > 200 ||
@@ -1558,9 +1561,6 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsMtl);
         break;
     }
-
-    if (PhpHwMmioTimingsPrimaryOnly(Format, Device))
-        fieldCount = 0;
 
     for (ULONG i = 0; i < fieldCount; i++)
     {
@@ -1637,6 +1637,9 @@ static VOID PhpHwMmioReadTimings(
             { 0x00c, 4, FALSE }, { 0x010, 4, FALSE }, { 0x014, 4, FALSE }, { 0x018, 4, FALSE }, { 0x050, 8, FALSE },
             { 0 }, { 0 }, { 0x4c0, 4, FALSE }, { 0x13c, 4, FALSE }, { 0x4a4, 4, FALSE }, { 0x4c4, 4, FALSE }
         },
+        { // Ptl: TC_PRE, TC_CAS, TC_ACT
+            { 0x000, 8, TRUE }, { 0 }, { 0 }, { 0x070, 4, TRUE }, { 0x138, 4, TRUE }
+        },
     };
     PHP_HW_MMIO_TIMINGS_FORMAT format = PhpHwMmioTimingsFormat;
     KPH_HW_WINDOW_ITEM items[PHP_HW_MMIO_TIMINGS_CHANNELS * PHP_HW_MMIO_TIMINGS_REGISTERS];
@@ -1646,10 +1649,9 @@ static VOID PhpHwMmioReadTimings(
     ULONG count = 0;
     ULONG base;
     ULONG stride;
-    BOOLEAN primaryOnly;
     BOOLEAN cometLake;
 
-    C_ASSERT(RTL_NUMBER_OF(slots) == PhpHwMmioTimingsLnl + 1);
+    C_ASSERT(RTL_NUMBER_OF(slots) == PhpHwMmioTimingsPtl + 1);
 
     if (format == PhpHwMmioTimingsNone)
         return;
@@ -1671,7 +1673,6 @@ static VOID PhpHwMmioReadTimings(
     channels[2] = 0x10000 + base;
     channels[3] = 0x10000 + base + stride;
     channelCount = format >= PhpHwMmioTimingsTglU ? 4 : 2;
-    primaryOnly = PhpHwMmioTimingsPrimaryOnly(format, Window->Device);
     cometLake = PhpHwMmioTimingsCometLake(format, Window->Device);
 
     for (ULONG i = 0; i < channelCount; i++)
@@ -1680,8 +1681,6 @@ static VOID PhpHwMmioReadTimings(
         for (ULONG j = 0; j < PHP_HW_MMIO_TIMINGS_REGISTERS; j++)
         {
             if (j && !slots[format][j].Offset)
-                continue;
-            if (primaryOnly && !slots[format][j].Required)
                 continue;
             if (cometLake && j == PHP_HW_MMIO_TIMINGS_PWRDN)
                 continue;
@@ -1703,8 +1702,6 @@ static VOID PhpHwMmioReadTimings(
         for (ULONG j = 0; j < PHP_HW_MMIO_TIMINGS_REGISTERS; j++)
         {
             if (j && !slots[format][j].Offset)
-                continue;
-            if (primaryOnly && !slots[format][j].Required)
                 continue;
             if (cometLake && j == PHP_HW_MMIO_TIMINGS_PWRDN)
                 continue;
@@ -1760,6 +1757,9 @@ static VOID PhpHwMmioReadMemoryConfig(
     for (ULONG i = 0; i < PH_INTEL_MCHBAR_DUNITS; i++)
         items[11 + i].Offset = PH_INTEL_MCHBAR_DUNIT_DRP0 + i * PH_INTEL_MCHBAR_DUNIT_STRIDE;
 
+    for (ULONG i = 0; i < PH_INTEL_MCHBAR_QCLK_POINTS; i++)
+        items[11 + PH_INTEL_MCHBAR_DUNITS + i].Offset = PH_INTEL_MCHBAR_MEMSS_QCLK_POINT + i * 4;
+
     for (ULONG i = 0; i < RTL_NUMBER_OF(items); i++)
         items[i].Width = 4;
 
@@ -1800,6 +1800,22 @@ static VOID PhpHwMmioReadMemoryConfig(
         {
             config->Drp0[i] = (ULONG)values[11 + i].Value;
             config->Valid |= 0x80UL << i;
+        }
+    }
+
+    // The clock each operating point trained to: ratio [7:0], gear 4 [8]. No register published says which
+    // point runs, so the fastest stands for the memory clock.
+    for (ULONG i = 0; i < PH_INTEL_MCHBAR_QCLK_POINTS; i++)
+    {
+        PKPH_HW_VALUE64 value = &values[11 + PH_INTEL_MCHBAR_DUNITS + i];
+        ULONG point = (ULONG)value->Value & 0x1FF;
+        ULONG rate = (point & 0xFF) << (point >> 8);
+        ULONG fastest = (config->QclkPoint & 0xFF) << (config->QclkPoint >> 8);
+
+        if (NT_SUCCESS(value->Status) && rate > fastest)
+        {
+            config->QclkPoint = point;
+            config->Valid |= 0x800;
         }
     }
 
@@ -2656,13 +2672,13 @@ VOID NTAPI PhpHwMmioDiagnostics(
 
     if (PhpHwMmioWindowCount)
     {
-        static CONST PCWSTR formatNames[] = { L"none", L"SNB", L"HSW", L"SKL", L"ICL", L"TGL-U", L"TGL-H", L"ADL", L"MTL", L"LNL" };
+        static CONST PCWSTR formatNames[] = { L"none", L"SNB", L"HSW", L"SKL", L"ICL", L"TGL-U", L"TGL-H", L"ADL", L"MTL", L"LNL", L"PTL" };
 
         if (PhpHwMmioMemoryConfig.Valid)
         {
             PhAppendFormatStringBuilder(
                 Builder,
-                L"  Memory configuration: valid 0x%lx, MEM_CONFIG 0x%08lx, MAD 0x%08lx 0x%08lx 0x%08lx / 0x%08lx 0x%08lx 0x%08lx; ",
+                L"  Memory configuration: valid 0x%lx, MEM_CONFIG 0x%08lx, MAD 0x%08lx 0x%08lx 0x%08lx / 0x%08lx 0x%08lx 0x%08lx, QCLK point 0x%03lx; ",
                 PhpHwMmioMemoryConfig.Valid,
                 PhpHwMmioMemoryConfig.MemConfig,
                 PhpHwMmioMemoryConfig.Mad[0][0],
@@ -2670,7 +2686,8 @@ VOID NTAPI PhpHwMmioDiagnostics(
                 PhpHwMmioMemoryConfig.Mad[0][2],
                 PhpHwMmioMemoryConfig.Mad[1][0],
                 PhpHwMmioMemoryConfig.Mad[1][1],
-                PhpHwMmioMemoryConfig.Mad[1][2]
+                PhpHwMmioMemoryConfig.Mad[1][2],
+                PhpHwMmioMemoryConfig.QclkPoint
                 );
         }
         else

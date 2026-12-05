@@ -156,6 +156,8 @@ typedef const PH_CPU_IDENTITY* PCPH_CPU_IDENTITY;
 #define PH_INTEL_MCHBAR_MEMSS_BIOS_DATA 0x13D10 // MEMSS_PMA_CR_BIOS_DATA (MTL, ARL)
 #define PH_INTEL_MCHBAR_MEMSS_MEM_CONFIG 0x13D04 // MEMSS_PMA_CR_MEM_CONFIG: DDR type [8:6], MC1/MC0 enable [1:0] (MTL+)
 #define PH_INTEL_MCHBAR_MEMSS_MEM_CONFIG_NVL 0x12904 // the same register on Nova Lake
+#define PH_INTEL_MCHBAR_MEMSS_QCLK_POINT 0x13D20 // MEMSS_PMA_CR_QCLK_POINT0, points 1-3 at +4 each: BIOS_DATA's fields (Panther, Wildcat Lake)
+#define PH_INTEL_MCHBAR_QCLK_POINTS 4
 
 // Intel PMC PWRM offsets (TGL+ PCH thermal behind the PMC)
 #define PH_INTEL_PWRM_THERMAL_MINTEMP 0x1500 // S9 1 C, since boot

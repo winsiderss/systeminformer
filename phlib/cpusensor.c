@@ -2014,7 +2014,8 @@ static FLOAT PhpIntelBclkMhz(
  * \param McBiosData MC_BIOS_DATA (MCHBAR 0x5E04), or NULL when unavailable.
  * \param SaPerfStatus The low dword of SA_PERF_STATUS (MCHBAR 0x5918), or NULL when unavailable.
  * \param BclkFreq BCLK_FREQ (MCHBAR 0x5F60) in kHz, or NULL to assume 100 MHz. Used by the ICL and ADL formats only.
- * \param MemssBiosData MEMSS_PMA_CR_BIOS_DATA (MCHBAR 0x13D10), or NULL when unavailable. Used by the MTL format only.
+ * \param MemssBiosData MEMSS_PMA_CR_BIOS_DATA (MCHBAR 0x13D10), on Panther and Wildcat Lake a MEMSS_PMA_CR_QCLK_POINT
+ * register, or NULL when unavailable. Used by the MTL format only.
  * \param MemoryClockMhz Receives the DRAM clock, half the data rate.
  * \param DataRate Receives the data rate in MT/s.
  * \param Gear Receives the gear (1, 2 or 4), or 0 when the format has none.
