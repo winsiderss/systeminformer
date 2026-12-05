@@ -6008,6 +6008,11 @@ static VOID SuperIoDecodeNct67(
 
         source &= 0x1f;
 
+        // These selectors have no virtual source: on the parts with AUXTIN5 their 10 selects it, where a fan
+        // monitor's selector has 13.
+        if (source == 10 && (variant->TemperatureMask & (1ul << 13)))
+            source = 13;
+
         if (!source || (mask & (1ul << source)) || !(variant->TemperatureMask & (1ul << source)) || !labels[source])
             continue;
 
