@@ -1222,6 +1222,45 @@ KphHwSpbmRead(
     _Out_ PKPH_HW_SPBM_SAMPLE Sample
     );
 
+#define KPH_HW_IPMI_DATA_MAX 32 // request data bytes
+#define KPH_HW_IPMI_ANSWER_MAX 290 // answer bytes, the completion code first
+
+typedef struct _KPH_HW_IPMI
+{
+    HANDLE Block;
+    PPH_STRING Instance;
+} KPH_HW_IPMI, *PKPH_HW_IPMI;
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwIpmiOpen(
+    _Out_ PKPH_HW_IPMI Ipmi
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+KphHwIpmiClose(
+    _Inout_ PKPH_HW_IPMI Ipmi
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwIpmiRequest(
+    _In_ PKPH_HW_IPMI Ipmi,
+    _In_ UCHAR NetFn,
+    _In_ UCHAR Lun,
+    _In_ UCHAR Command,
+    _In_reads_bytes_opt_(DataLength) PCUCHAR Data,
+    _In_ ULONG DataLength,
+    _Out_ PUCHAR CompletionCode,
+    _Out_writes_bytes_to_(Capacity, *Length) PUCHAR Answer,
+    _In_ ULONG Capacity,
+    _Out_ PULONG Length
+    );
+
 PHLIBAPI
 VOID
 NTAPI
