@@ -1401,12 +1401,14 @@ BOOLEAN NTAPI PhAmdReportedTempCtrlToCelsius(
  * \param PState PStateDef, HwPstateStatus (Zen) or COFVID_STATUS (pre-Zen).
  * \param Identity The CPU identity.
  * \param ClockPowerTimingControl0 D18F3xD4 (Family 14h: MainPllOpFreqId [5:0]); 0 when unavailable.
+ * \param Status TRUE for HwPstateStatus or COFVID_STATUS, FALSE for PStateDef.
  * \return The core frequency in MHz, or 0 when undecodable.
  */
 static FLOAT PhpAmdCoreCofMhz(
     _In_ ULONG64 PState,
     _In_ PCPH_CPU_IDENTITY Identity,
-    _In_ ULONG ClockPowerTimingControl0
+    _In_ ULONG ClockPowerTimingControl0,
+    _In_ BOOLEAN Status
     )
 {
     static CONST FLOAT family12hDivisors[] = { 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f, 16.0f };
@@ -1424,9 +1426,11 @@ static FLOAT PhpAmdCoreCofMhz(
         fid = (ULONG)PState & 0xFF;
         did = (ULONG)(PState >> 8) & 0x3F;
 
-        if (PhpCpuIdentityIsModelRange(Identity, 0x19, 0x10, 0x1F) ||
+        // PStateDef has IddValue in bits 29:22; only the status carries FID bit 8 in bit 26.
+        if (Status &&
+            (PhpCpuIdentityIsModelRange(Identity, 0x19, 0x10, 0x1F) ||
             PhpCpuIdentityIsModelRange(Identity, 0x19, 0x60, 0x7F) ||
-            PhpCpuIdentityIsModelRange(Identity, 0x19, 0xA0, 0xAF))
+            PhpCpuIdentityIsModelRange(Identity, 0x19, 0xA0, 0xAF)))
         {
             fid |= (ULONG)((PState >> 26) & 0x1) << 8;
         }
@@ -1442,7 +1446,8 @@ static FLOAT PhpAmdCoreCofMhz(
         if (fid <= 0x0F)
             return 0.0f;
 
-        if (did != 0)
+        // PStateDef has VID bit 8 in bit 32; only the status carries the divisors.
+        if (Status && did != 0)
         {
             // Bits 37:32 weigh the next divisor up out of 64.
             FLOAT weight = (FLOAT)((PState >> 32) & 0x3F) / 64.0f;
@@ -1506,7 +1511,7 @@ FLOAT NTAPI PhAmdPStateDefToMhz(
     if (!(PStateDef & (1ULL << 63)))
         return 0.0f;
 
-    return PhpAmdCoreCofMhz(PStateDef, Identity, ClockPowerTimingControl0);
+    return PhpAmdCoreCofMhz(PStateDef, Identity, ClockPowerTimingControl0, FALSE);
 }
 
 /**
@@ -1542,7 +1547,7 @@ FLOAT NTAPI PhAmdHwPStateStatusToMhz(
     _In_ ULONG ClockPowerTimingControl0
     )
 {
-    return PhpAmdCoreCofMhz(HwPStateStatus, Identity, ClockPowerTimingControl0);
+    return PhpAmdCoreCofMhz(HwPStateStatus, Identity, ClockPowerTimingControl0, TRUE);
 }
 
 /**
