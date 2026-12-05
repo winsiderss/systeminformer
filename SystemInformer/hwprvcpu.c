@@ -332,6 +332,7 @@ static ULONG PhpHwCpuSvidIndex[3] = { ULONG_MAX, ULONG_MAX, ULONG_MAX }; // pack
 static ULONG64 PhpHwCpuCppc[3] = { 0 }; // AMD, processor 0 at the probe: PhpHwRegCppcCapability1 to PhpHwRegCppcRequest
 static ULONG PhpHwCpuCppcValid = 0; // 1 << the index into PhpHwCpuCppc
 static PUCHAR PhpHwCpuCppcHighest = NULL; // AMD, per core: CPPC_CAP1 highest performance; 0 when unread
+static PUCHAR PhpHwCpuOcFavored = NULL; // Intel, per core: the overclocking mailbox's favoured ratio; 0 when unread
 static PULONG PhpHwCpuResidencyIndex = NULL; // the C-state named sensors, per core then per package; ULONG_MAX when not listed
 static PULONG PhpHwCpuDutyIndex = NULL; // Intel, per core: the clock-modulation named sensor; ULONG_MAX when not listed
 static PBOOLEAN PhpHwCpuFirstOfUnit = NULL; // per processor; NULL without compute units
@@ -855,6 +856,59 @@ static VOID PhpHwCpuProbeReadArm64(
 }
 
 /**
+ * Reads the favoured ratio of each core through the overclocking mailbox, on the core's first processor, in calls
+ * of up to KPH_HW_OC_FAVORED_PROCESSORS cores. A call the script does not support ends the read; the cores of a
+ * call that failed, or past the records it returned, stay unread.
+ */
+static VOID PhpHwCpuReadFavored(
+    VOID
+    )
+{
+    KPH_HW_OC_PROCESSOR processors[KPH_HW_OC_FAVORED_PROCESSORS];
+    KPH_HW_OC_REPLY replies[KPH_HW_OC_FAVORED_PROCESSORS];
+    ULONG cores[KPH_HW_OC_FAVORED_PROCESSORS];
+    ULONG c = 0;
+
+    memset(PhpHwCpuOcFavored, 0, sizeof(UCHAR) * max(PhpHwCpuCoreCount, 1));
+
+    while (c < PhpHwCpuCoreCount)
+    {
+        NTSTATUS status;
+        ULONG count = 0;
+        ULONG returned;
+
+        for (; c < PhpHwCpuCoreCount && count < KPH_HW_OC_FAVORED_PROCESSORS; c++)
+        {
+            ULONG processor = PhpHwCpuCoreFirst[c];
+
+            if (processor == ULONG_MAX)
+                continue;
+
+            processors[count].Group = PhpHwCpuSensors[processor].ProcessorNumber.Group;
+            processors[count].Number = PhpHwCpuSensors[processor].ProcessorNumber.Number;
+            cores[count++] = c;
+        }
+
+        if (!count)
+            break;
+
+        status = KphHwOcMailboxFavoredRead(processors, count, replies, &returned);
+
+        if (status == STATUS_NOT_SUPPORTED)
+            break;
+
+        if (!NT_SUCCESS(status))
+            continue;
+
+        for (ULONG k = 0; k < returned && k < count; k++)
+        {
+            if (replies[k].Command == 0x1C && NT_SUCCESS(replies[k].Status) && !replies[k].Code)
+                PhpHwCpuOcFavored[cores[k]] = (UCHAR)replies[k].Data;
+        }
+    }
+}
+
+/**
  * Reads the commands of the PCU mailbox still asked. A processor the script does not list clears the mask; a reply
  * that failed for another reason than contention strikes, and PHP_HW_CPU_STRIKE_LIMIT strikes in a row take the
  * command out of the mask.
@@ -1148,6 +1202,9 @@ static VOID PhpHwCpuProbeRead(
         PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc, &PhpHwCpuOcCount);
         PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
         PhpHwCpuPcuMask = (1UL << MaxKphHwPcuCommand) - 1;
+
+        if (PhpHwCpuOcValid)
+            PhpHwCpuReadFavored();
 
         if (PhpHwCpuReadPcu(FALSE) != STATUS_RETRY)
             PhpHwCpuSetUpSvid();
@@ -1534,6 +1591,7 @@ NTSTATUS NTAPI PhpHwCpuProbe(
 
     PhpHwCpuCoreFirst = PhAllocate(sizeof(ULONG) * PhpHwCpuCoreCount);
     PhpHwCpuCppcHighest = PhAllocateZero(sizeof(UCHAR) * max(PhpHwCpuCoreCount, 1));
+    PhpHwCpuOcFavored = PhAllocateZero(sizeof(UCHAR) * max(PhpHwCpuCoreCount, 1));
     PhpHwCpuPackageFirst = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuPackageCores = PhAllocateZero(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     PhpHwCpuTickCorePower = PhAllocateZero(sizeof(FLOAT) * max(PhpHwPackageCount, 1));
@@ -2784,6 +2842,9 @@ NTSTATUS NTAPI PhpHwCpuPass(
     {
         PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc, &PhpHwCpuOcCount);
         PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
+
+        if (PhpHwCpuOcValid)
+            PhpHwCpuReadFavored();
     }
 
     for (ULONG i = 0; PhpHwCpuArmGaveUp && i < PhpHwProcessorCount; i++)
@@ -2897,6 +2958,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuFree(&PhpHwCpuFirstOfPackage);
     PhpHwCpuFree(&PhpHwCpuCoreFirst);
     PhpHwCpuFree(&PhpHwCpuCppcHighest);
+    PhpHwCpuFree(&PhpHwCpuOcFavored);
     PhpHwCpuFree(&PhpHwCpuPackageFirst);
     PhpHwCpuFree(&PhpHwCpuPackageCores);
     PhpHwCpuFree(&PhpHwCpuTickCorePower);
@@ -3158,6 +3220,7 @@ static VOID PhpHwCpuAppendOc(
 {
     const PCWSTR* names = NULL;
     BOOLEAN tenBits;
+    BOOLEAN favored = FALSE;
 
     if (!PhpHwCpuOcValid)
         return;
@@ -3441,6 +3504,27 @@ static VOID PhpHwCpuAppendOc(
             PhAppendFormatStringBuilder(Builder, L"  OC SVID: %s\n", state);
             break;
         }
+    }
+
+    for (ULONG c = 0; c < PhpHwCpuCoreCount && !favored; c++)
+        favored = !!PhpHwCpuOcFavored[c];
+
+    if (favored)
+    {
+        PhAppendStringBuilder2(Builder, L"  OC favored core ratios:");
+
+        for (ULONG c = 0; c < PhpHwCpuCoreCount; c++)
+        {
+            if (PhpHwCpuCoreFirst[c] == ULONG_MAX)
+                continue;
+
+            if (PhpHwCpuOcFavored[c])
+                PhAppendFormatStringBuilder(Builder, L" %lu", (ULONG)PhpHwCpuOcFavored[c]);
+            else
+                PhAppendStringBuilder2(Builder, L" -");
+        }
+
+        PhAppendStringBuilder2(Builder, L"\n");
     }
 }
 

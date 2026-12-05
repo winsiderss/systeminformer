@@ -971,6 +971,26 @@ KphHwOcMailboxRead(
     _Out_ PULONG Count
     );
 
+#define KPH_HW_OC_FAVORED_PROCESSORS 32
+
+typedef struct _KPH_HW_OC_PROCESSOR
+{
+    USHORT Group;
+    USHORT Number;
+} KPH_HW_OC_PROCESSOR, *PKPH_HW_OC_PROCESSOR;
+
+C_ASSERT(sizeof(KPH_HW_OC_PROCESSOR) == 4);
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+KphHwOcMailboxFavoredRead(
+    _In_reads_(Count) PKPH_HW_OC_PROCESSOR Processors,
+    _In_ ULONG Count,
+    _Out_writes_to_(Count, *Returned) PKPH_HW_OC_REPLY Replies,
+    _Out_ PULONG Returned
+    );
+
 typedef enum _KPH_HW_PCU_COMMAND
 {
     KphHwPcuSystemAgentEnergy,
