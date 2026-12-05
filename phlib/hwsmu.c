@@ -2244,7 +2244,7 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
     return TRUE;
 }
 
-// HSMP GET commands read every pass; none takes an argument.
+// HSMP GET commands read every pass, but for those whose answer the collector keeps; none takes an argument.
 CONST UCHAR PhHwSmuHsmpCommands[] =
 {
     PH_HW_HSMP_GET_SOCKET_POWER,
