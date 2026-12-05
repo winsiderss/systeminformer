@@ -28,7 +28,7 @@
 #define PHP_HW_VSEC_PMT_ID_BASE 0x50000000 // named sensor ids of the PMT samples: | device << 16 | group << 8 | sample
 #define PHP_HW_VSEC_UNCORE_MIN_ID 0x01000000 // named sensor id bit of an uncore cluster's minimum
 #define PHP_HW_VSEC_UNCORE_MAX_ID 0x02000000 // named sensor id bit of an uncore cluster's maximum
-#define PHP_HW_VSEC_LIMIT_ID_BASE 0x60000000 // named sensor ids of the RAPL power limits: | device << 8 | register
+#define PHP_HW_VSEC_LIMIT_ID_BASE 0x60000000 // named sensor ids of the RAPL power limits: | device << 8 | instance << 3 | register
 
 typedef enum _PHP_HW_VSEC_KIND
 {
@@ -143,6 +143,8 @@ typedef struct _PHP_HW_VSEC_REGION
     ULONG Discovery;
     ULONG Id;
     ULONG Position;
+    ULONG Ordinal; // the device's earlier regions of this discovery, id and operation
+    ULONG Instances; // the device's regions of this discovery, id and operation
     BOOLEAN Disabled;
     BOOLEAN Missed; // answered STATUS_CONTEXT_MISMATCH since its device was last listed
     UCHAR Strikes;
@@ -434,7 +436,9 @@ static ULONG PhpHwVsecDevicePackage(
 
 static PPHP_HW_VSEC_REGION PhpHwVsecBeginRegion(
     _In_ ULONG Device,
-    _In_ PCKPH_HW_VSEC_REGION Region
+    _In_ PCKPH_HW_VSEC_REGION Region,
+    _In_ ULONG Ordinal,
+    _In_ ULONG Instances
     )
 {
     PPHP_HW_VSEC_REGION region;
@@ -449,6 +453,8 @@ static PPHP_HW_VSEC_REGION PhpHwVsecBeginRegion(
     region->Discovery = Region->Discovery;
     region->Id = Region->Id;
     region->Position = Region->Position;
+    region->Ordinal = Ordinal;
+    region->Instances = Instances;
 
     return region;
 }
@@ -509,7 +515,9 @@ static ULONG PhpHwVsecEntryOrdinal(
 static VOID PhpHwVsecProbeRapl(
     _In_ ULONG Device,
     _In_ PCKPH_HW_VSEC_REGION Region,
-    _In_ ULONG PackageIndex
+    _In_ ULONG PackageIndex,
+    _In_ ULONG Ordinal,
+    _In_ ULONG Instances
     )
 {
     static CONST PCWSTR names[PhpHwVsecEnergyMaximum] = { L"Package", L"DRAM", L"Platform" };
@@ -597,7 +605,7 @@ static VOID PhpHwVsecProbeRapl(
     if (count)
         PhpHwVsecReadOnce(locator, Region, offsets, count * 2);
 
-    if (!(region = PhpHwVsecBeginRegion(Device, Region)))
+    if (!(region = PhpHwVsecBeginRegion(Device, Region, Ordinal, Instances)))
         return;
 
     for (ULONG i = 0; i < count; i++)
@@ -618,7 +626,12 @@ static VOID PhpHwVsecProbeRapl(
 
         if (PackageIndex == ULONG_MAX)
         {
-            PPH_STRING name = PhFormatString(L"%s (TPMI %lu)", names[kinds[i]], Device);
+            PPH_STRING name;
+
+            if (Instances > 1)
+                name = PhFormatString(L"%s (TPMI %lu.%lu)", names[kinds[i]], Device, Ordinal);
+            else
+                name = PhFormatString(L"%s (TPMI %lu)", names[kinds[i]], Device);
 
             entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorTpmiPower, 0, PhpHwVsecEntryOrdinal(region) - 1, name->Buffer);
             PhDereferenceObject(name);
@@ -657,8 +670,13 @@ static VOID PhpHwVsecProbeRapl(
                 break;
 
             entry->EnergyUnit = 1.0f / (FLOAT)(1UL << (unit & 0xF));
-            name = PhFormatString(L"%s (TPMI %lu)", limitNames[i], Device);
-            entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPowerLimit, 0, PHP_HW_VSEC_LIMIT_ID_BASE | (Device << 8) | registers[i], name->Buffer);
+
+            if (Instances > 1)
+                name = PhFormatString(L"%s (TPMI %lu.%lu)", limitNames[i], Device, Ordinal);
+            else
+                name = PhFormatString(L"%s (TPMI %lu)", limitNames[i], Device);
+
+            entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPowerLimit, 0, PHP_HW_VSEC_LIMIT_ID_BASE | (Device << 8) | ((Ordinal & 0x1F) << 3) | registers[i], name->Buffer);
             PhDereferenceObject(name);
 
             if (entry->NamedIndex == ULONG_MAX)
@@ -678,7 +696,9 @@ static VOID PhpHwVsecProbeRapl(
  */
 static VOID PhpHwVsecProbeSst(
     _In_ ULONG Device,
-    _In_ PCKPH_HW_VSEC_REGION Region
+    _In_ PCKPH_HW_VSEC_REGION Region,
+    _In_ ULONG Ordinal,
+    _In_ ULONG Instances
     )
 {
     static CONST ULONG offset = 0;
@@ -694,12 +714,17 @@ static VOID PhpHwVsecProbeSst(
         return;
     if ((UCHAR)header == 0xFF || ((header >> 5) & 0x7) || !(header & 0x200))
         return;
-    if (!(region = PhpHwVsecBeginRegion(Device, Region)))
+    if (!(region = PhpHwVsecBeginRegion(Device, Region, Ordinal, Instances)))
         return;
 
     entry = PhpHwVsecAddEntry(region, (ULONG)((header >> 24) & 0xFF) * 8 + PH_INTEL_TPMI_SST_PP_STATUS, PhpHwVsecPerformanceLevel, ULONG_MAX);
-    name = PhFormatString(L"SST-PP level (TPMI %lu)", Device);
-    entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPerformanceLevel, 0, Device, name->Buffer);
+
+    if (Instances > 1)
+        name = PhFormatString(L"SST-PP level (TPMI %lu.%lu)", Device, Ordinal);
+    else
+        name = PhFormatString(L"SST-PP level (TPMI %lu)", Device);
+
+    entry->NamedIndex = PhpHwAddNamedSensor(PhHwNamedSensorPerformanceLevel, 0, (Device << 8) | (Ordinal & 0xFF), name->Buffer);
     PhDereferenceObject(name);
 
     if (entry->NamedIndex == ULONG_MAX)
@@ -744,7 +769,7 @@ static VOID PhpHwVsecProbeUncore(
             clusterCount++;
     }
 
-    if (clusterCount == 0 || !(region = PhpHwVsecBeginRegion(Device, Region)))
+    if (clusterCount == 0 || !(region = PhpHwVsecBeginRegion(Device, Region, 0, 0)))
         return;
 
     domain = (*DomainIndex)++;
@@ -880,7 +905,7 @@ static VOID PhpHwVsecProbePmt(
 
     PhpHwVsecReadOnce(PhpHwVsecLocators[Device], Region, offsets, count);
 
-    if (!(region = PhpHwVsecBeginRegion(Device, Region)))
+    if (!(region = PhpHwVsecBeginRegion(Device, Region, 0, 0)))
         return;
 
     for (ULONG i = 0; i < count; i++)
@@ -1003,13 +1028,28 @@ NTSTATUS NTAPI PhpHwVsecProbe(
 
         for (ULONG j = 0; j < regionCount; j++)
         {
+            ULONG ordinal = 0;
+            ULONG instances = 0;
+
             if (regions[j].Discovery != KPH_HW_VSEC_DISCOVERY_TPMI)
                 continue;
+
+            for (ULONG k = 0; k < regionCount; k++)
+            {
+                if (regions[k].Discovery == regions[j].Discovery && regions[k].Id == regions[j].Id &&
+                    regions[k].Operation == regions[j].Operation)
+                {
+                    if (k < j)
+                        ordinal++;
+
+                    instances++;
+                }
+            }
 
             switch (regions[j].Id)
             {
             case PH_INTEL_TPMI_ID_RAPL:
-                PhpHwVsecProbeRapl(i, &regions[j], packageIndex);
+                PhpHwVsecProbeRapl(i, &regions[j], packageIndex, ordinal, instances);
                 break;
             case PH_INTEL_TPMI_ID_UNCORE:
                 if (packageIndex == ULONG_MAX)
@@ -1018,7 +1058,7 @@ NTSTATUS NTAPI PhpHwVsecProbe(
                     PhpHwVsecProbeUncore(i, &regions[j], packageIndex, &domainIndex[packageIndex]);
                 break;
             case PH_INTEL_TPMI_ID_SST:
-                PhpHwVsecProbeSst(i, &regions[j]);
+                PhpHwVsecProbeSst(i, &regions[j], ordinal, instances);
                 __fallthrough;
             case PH_INTEL_TPMI_ID_PLR:
                 if (PhpHwVsecReportCount < RTL_NUMBER_OF(PhpHwVsecReports))
