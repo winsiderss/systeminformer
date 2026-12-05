@@ -106,6 +106,10 @@ local ROWS = {
             { 0x0, 0x8, 8 },
             { 0x18, 0x8, 8 },
           },
+          -- Offset, width and the bits that may be cleared: the reasons logged.
+          clears = {
+            { 0x18, 8, 0x3ff },
+          },
         },
         {
           discovery = 66,
@@ -819,16 +823,12 @@ local function all_ones(width)
   return 0xffffffff
 end
 
--- Reads registers of a region of an operation of the function at a locator.
-function read(input)
-  if #input < 24 or (#input - 16) % 8 ~= 0 then
-    ksi.trace('input of %d bytes', #input)
-    return nt.STATUS_INVALID_PARAMETER
-  end
-  local locator, index, position, id = string.unpack('<I4I4I4I4', input)
+-- The session, the operation and the region a call names; nil and the status
+-- of the call when one is not there, the device released.
+local function lookup(locator, index, position, id)
   local s, refused = session(locator)
   if not s then
-    return refused
+    return nil, refused
   end
   local op = s.operations[index + 1]
   if not op then
@@ -836,14 +836,14 @@ function read(input)
     if not s.kept then
       s.device:release()
     end
-    return nt.STATUS_INVALID_PARAMETER
+    return nil, nt.STATUS_INVALID_PARAMETER
   end
   local list, failed, readFailed = regions_of(s, index + 1, op, position)
   if not list and not failed then
     drop(s, locator)
     s, refused = session(locator)
     if not s then
-      return refused
+      return nil, refused
     end
     list, failed, readFailed = regions_of(s, index + 1, op, position)
   end
@@ -853,7 +853,7 @@ function read(input)
     elseif readFailed then
       drop(s, locator)
     end
-    return failed
+    return nil, failed
   end
   local region
   for _, r in ipairs(list) do
@@ -867,7 +867,52 @@ function read(input)
     if not s.kept then
       s.device:release()
     end
-    return nt.STATUS_CONTEXT_MISMATCH
+    return nil, nt.STATUS_CONTEXT_MISMATCH
+  end
+  return s, op, region
+end
+
+-- The status refusing an entry of a region, or nil when it may be accessed.
+local function refused_entry(op, region, offset, width)
+  if (width ~= 4 and width ~= 8) or offset % width ~= 0 then
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  if not permitted(op.ranges, offset, width) or offset + width > region.size then
+    return nt.STATUS_ACCESS_DENIED
+  end
+  if (region.base + offset) % width ~= 0 then
+    return nt.STATUS_DATATYPE_MISALIGNMENT
+  end
+  return nil
+end
+
+-- The status refusing a new mapping of a region's pages, or nil when they may
+-- be mapped.
+local function refused_pages(region)
+  local first = region.base & -PAGE
+  local last = (region.base + region.size + PAGE - 1) & -PAGE
+  if math.ult(last, first) or math.ult(HUGE_PAGE_END, last) then
+    ksi.trace('region 0x%x ends beyond the address space', region.base)
+    return nt.STATUS_DEVICE_CONFIGURATION_ERROR
+  end
+  local bits, bitsFailed = address_bits()
+  local st = bits and nt.check_range(first, last, bits) or bitsFailed
+  if not nt.NT_SUCCESS(st) then
+    return st
+  end
+  return nil
+end
+
+-- Reads registers of a region of an operation of the function at a locator.
+function read(input)
+  if #input < 24 or (#input - 16) % 8 ~= 0 then
+    ksi.trace('input of %d bytes', #input)
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  local locator, index, position, id = string.unpack('<I4I4I4I4', input)
+  local s, op, region = lookup(locator, index, position, id)
+  if not s then
+    return op
   end
 
   local entries = {}
@@ -875,13 +920,8 @@ function read(input)
   for at = 17, #input, 8 do
     local offset, width = string.unpack('<I4I4', input, at)
     local e = { offset = offset, width = width }
-    if (width ~= 4 and width ~= 8) or offset % width ~= 0 then
-      e.status = nt.STATUS_INVALID_PARAMETER
-    elseif not permitted(op.ranges, offset, width) or offset + width > region.size then
-      e.status = nt.STATUS_ACCESS_DENIED
-    elseif (region.base + offset) % width ~= 0 then
-      e.status = nt.STATUS_DATATYPE_MISALIGNMENT
-    else
+    e.status = refused_entry(op, region, offset, width)
+    if not e.status then
       spanBegin = math.min(spanBegin or offset, offset)
       spanEnd = math.max(spanEnd or 0, offset + width)
     end
@@ -900,18 +940,8 @@ function read(input)
       w = nil
     end
     if not w then
-      local first = region.base & -PAGE
-      local last = (region.base + region.size + PAGE - 1) & -PAGE
-      if math.ult(last, first) or math.ult(HUGE_PAGE_END, last) then
-        ksi.trace('region 0x%x ends beyond the address space', region.base)
-        if not s.kept then
-          s.device:release()
-        end
-        return nt.STATUS_DEVICE_CONFIGURATION_ERROR
-      end
-      local bits, bitsFailed = address_bits()
-      local st = bits and nt.check_range(first, last, bits) or bitsFailed
-      if not nt.NT_SUCCESS(st) then
+      local st = refused_pages(region)
+      if st then
         if not s.kept then
           s.device:release()
         end
@@ -966,4 +996,72 @@ function read(input)
     out[#out + 1] = string.pack('<i4I4I8', e.status, 0, e.value or 0)
   end
   return nt.STATUS_SUCCESS, table.concat(out)
+end
+
+-- Clears bits of a register of a region of an operation of the function at a
+-- locator: input read's header and one <I4I4I8 offset, width and bits of an
+-- entry of the operation's clears; writes the register with those bits 0 and
+-- every other bit as read. Output <I8 the value read.
+function clear(input)
+  if #input ~= 32 then
+    ksi.trace('input of %d bytes', #input)
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  local locator, index, position, id, offset, width, bits = string.unpack('<I4I4I4I4I4I4I8', input)
+  local s, op, region = lookup(locator, index, position, id)
+  if not s then
+    return op
+  end
+  local entry
+  for _, c in ipairs(op.clears or {}) do
+    if c[1] == offset and c[2] == width then
+      entry = c
+      break
+    end
+  end
+  local st
+  if not entry then
+    ksi.trace('offset 0x%x of width %d may not be cleared', offset, width)
+    st = nt.STATUS_ACCESS_DENIED
+  elseif bits == 0 or bits & ~entry[3] ~= 0 then
+    ksi.trace('bits 0x%x', bits)
+    st = nt.STATUS_INVALID_PARAMETER
+  else
+    st = refused_entry(op, region, offset, width) or refused_pages(region)
+  end
+  if st then
+    if not s.kept then
+      s.device:release()
+    end
+    return st
+  end
+  local lock <close>, lockFailed = ksi.lock('pci')
+  if not lock then
+    ksi.trace('pci lock not taken: 0x%x', lockFailed)
+    if not s.kept then
+      s.device:release()
+    end
+    return lockFailed
+  end
+  local m <close>, mapFailed = ksi.hw.map(region.base + offset, width, true)
+  if not m then
+    ksi.trace('region 0x%x not mapped: 0x%x', region.base, mapFailed)
+    if not s.kept then
+      s.device:release()
+    end
+    return mapFailed
+  end
+  local value = ksi.hw.map_read(m, 0, width)
+  if value == all_ones(width) then
+    ksi.trace('offset 0x%x read all-ones', offset)
+    if not s.kept then
+      s.device:release()
+    end
+    return nt.STATUS_DEVICE_NOT_READY
+  end
+  ksi.hw.map_write(m, 0, width, value & ~bits)
+  if not s.kept then
+    s.device:release()
+  end
+  return nt.STATUS_SUCCESS, string.pack('<I8', value)
 end
