@@ -10,15 +10,12 @@
 
 --
 -- Reads replies of the Intel PCU mailbox (MSR 607h interface, 608h data) on
--- processor 0:0 of the client parts below: for each command asked, once the
--- mailbox is idle, the data word written and read back, the command with
--- run/busy [31], and the reply once it is idle again. Only the commands below
--- are ever written, each with data 0; and command 04h, which reads one
--- register of the SVID regulator at address 0, with data 70h | register << 16
--- for a register of SVID_REGISTERS or 2Ah. The routine server writes the data
--- (8Ch) and interface (90h) registers of a server package's power control
--- unit function: command 04h only, to an address of the model's row, with
--- data 07h | register << 16 for a register of SVID_REGISTERS or 2Ah.
+-- processor 0:0 of the client parts below. Only COMMANDS are ever written,
+-- each with data 0, and command 04h, which reads one register (of
+-- SVID_REGISTERS or 2Ah) of the SVID regulator at address 0. The routine
+-- server sends command 04h alone, through the data (8Ch) and interface (90h)
+-- registers of a server package's power control unit function, to an address
+-- of the model's row.
 --
 
 local nt = require('nt')
@@ -266,9 +263,8 @@ local function exchange(transport, command, word)
   return nt.STATUS_SUCCESS, 0, data & 0xffffffff
 end
 
--- Input <I4 mask of COMMANDS indices; output <i4I4I4 status, completion code,
--- data per index set, lowest first. After a mailbox found busy or a reply that
--- did not come, the rest answer STATUS_DEVICE_BUSY untouched.
+-- Input <I4 mask of COMMANDS indices; output <i4I4I4 (status, code, data) per
+-- set index. Once the mailbox fails, the rest answer STATUS_DEVICE_BUSY.
 function read(input)
   if #input ~= 4 then
     ksi.trace('input of %d bytes', #input)
@@ -311,10 +307,7 @@ function read(input)
 end
 
 -- Input 1 to SVID_REGISTERS_MAX bytes, each a register of SVID_REGISTERS or
--- 2Ah; output <i4I4I4 status, completion code, reply per register, in input
--- order.
--- After a mailbox found busy or a reply that did not come, the rest answer
--- STATUS_DEVICE_BUSY untouched.
+-- 2Ah; output as read's, per register in input order.
 function svid(input)
   if #input < 1 or #input > SVID_REGISTERS_MAX then
     ksi.trace('input of %d bytes', #input)
@@ -362,12 +355,10 @@ local function header_key(header)
   return string.sub(header, 1, 4) .. string.sub(header, 9, 12) .. string.sub(header, 15, 15)
 end
 
--- The power control unit function of the package of a processor: the bus in
--- byte 1 of the row's MSR read on that processor, valid by the row's bit, then
--- the function at device 30 function 1 there, which must be the row's.
--- Outside volatile mode both are kept by processor and the function's header
--- checked at each call. Returns the function and whether it is kept, or nil
--- and a status.
+-- The power control unit function (device 30 function 1) of a processor's
+-- package, on the bus the row's MSR gives. Outside volatile mode it is kept
+-- by processor and its header checked at each call. Returns the function and
+-- whether it is kept, or nil and a status.
 local function server_function(row, group, number)
   local key = (group << 16) | number
   kept.servers = kept.servers or {}
@@ -423,11 +414,9 @@ local function server_function(row, group, number)
   return device, true
 end
 
--- Input <I2I2 the group and number of a processor of the package, then per
--- regulator one byte its address, one byte a count of 1 to SVID_REGISTERS_MAX
--- and that many bytes, each a register of SVID_REGISTERS or 2Ah; a regulator
--- is given once. Output as svid's, one regulator's replies after another's,
--- through the package's power control unit function.
+-- Input <I2I2 (group, number) of a processor of the package, then per
+-- regulator, each given once: its address, a count and that many register
+-- bytes as svid's. Output as svid's, one regulator after another.
 function server(input)
   local asked = 0
   local at = 5

@@ -998,10 +998,9 @@ function read(input)
   return nt.STATUS_SUCCESS, table.concat(out)
 end
 
--- Clears bits of a register of a region of an operation of the function at a
--- locator: input read's header and one <I4I4I8 offset, width and bits of an
--- entry of the operation's clears; writes the register with those bits 0 and
--- every other bit as read. Output <I8 the value read.
+-- Clears bits of a register: input read's header and <I4I4I8 (offset, width,
+-- bits) of an entry of the operation's clears. Writes those bits 0 and every
+-- other bit as read. Output <I8 the value read.
 function clear(input)
   if #input ~= 32 then
     ksi.trace('input of %d bytes', #input)
