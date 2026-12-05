@@ -538,7 +538,8 @@ static BOOLEAN PhpHwRequestReportReads(
  * \param PackageIndex The component of the sensor.
  * \param Id The ID of the sensor within the kind and component.
  * \param Name The name of the sensor; at most PH_HW_NAMED_SENSOR_NAME_LENGTH - 1 characters are kept.
- * \return The index of the sensor, or ULONG_MAX when the store is full.
+ * \return The index of the sensor, or ULONG_MAX when the store is full. A kind, component and ID the store
+ * already holds returns that sensor's index, renamed, active and without a value until it is set.
  */
 ULONG PhpHwAddNamedSensor(
     _In_ PH_HW_NAMED_SENSOR_KIND Kind,
@@ -554,6 +555,20 @@ ULONG PhpHwAddNamedSensor(
 
     if (!PhpHwNamedSensors)
         PhpHwNamedSensors = PhAllocate(sizeof(PH_HW_NAMED_SENSOR) * PHP_HW_MAX_NAMED_SENSORS);
+
+    for (ULONG i = 0; i < PhpHwNamedSensorCount; i++)
+    {
+        sensor = &PhpHwNamedSensors[i];
+
+        if (sensor->Kind == Kind && sensor->PackageIndex == PackageIndex && sensor->Id == Id)
+        {
+            sensor->Active = TRUE;
+            sensor->Valid = FALSE;
+            PhCopyStringZ(Name, RTL_NUMBER_OF(sensor->Name) - 1, sensor->Name, RTL_NUMBER_OF(sensor->Name), NULL);
+            PhReleaseQueuedLockExclusive(&PhpHwNamedSensorLock);
+            return i;
+        }
+    }
 
     if (PhpHwNamedSensorCount < PHP_HW_MAX_NAMED_SENSORS)
     {
