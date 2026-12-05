@@ -354,6 +354,19 @@ static PHP_HW_CPU_SVID PhpHwCpuSvidClient = // Intel, the core regulator through
     { 0 },
     { ULONG_MAX, ULONG_MAX, ULONG_MAX }
 };
+static CONST UCHAR PhpHwCpuSvidServerAddresses[4] = { 0, 1, 16, 18 }; // by slot
+static PPHP_HW_CPU_SVID PhpHwCpuSvidServers = NULL; // Intel, the slots of each package in turn
+static ULONG PhpHwCpuSvidServerCount = 0;
+static CONST PCWSTR PhpHwCpuSvidServerNames[7][3] =
+{
+    { L"VCCIN Regulator Current", L"VCCIN Regulator Voltage", L"VCCIN Regulator Temperature" },
+    { L"VCCSA Regulator Current", L"VCCSA Regulator Voltage", L"VCCSA Regulator Temperature" },
+    { L"VDDQ ABC Regulator Current", L"VDDQ ABC Regulator Voltage", L"VDDQ ABC Regulator Temperature" },
+    { L"VDDQ DEF Regulator Current", L"VDDQ DEF Regulator Voltage", L"VDDQ DEF Regulator Temperature" },
+    { L"VDDQ ABCD Regulator Current", L"VDDQ ABCD Regulator Voltage", L"VDDQ ABCD Regulator Temperature" },
+    { L"VDDQ EFGH Regulator Current", L"VDDQ EFGH Regulator Voltage", L"VDDQ EFGH Regulator Temperature" },
+    { L"VCCD HV Regulator Current", L"VCCD HV Regulator Voltage", L"VCCD HV Regulator Temperature" },
+};
 static ULONG64 PhpHwCpuCppc[3] = { 0 }; // AMD, processor 0 at the probe: PhpHwRegCppcCapability1 to PhpHwRegCppcRequest
 static ULONG PhpHwCpuCppcValid = 0; // 1 << the index into PhpHwCpuCppc
 static PUCHAR PhpHwCpuCppcHighest = NULL; // AMD, per core: CPPC_CAP1 highest performance; 0 when unread
@@ -1005,7 +1018,8 @@ static NTSTATUS PhpHwCpuSvidCall(
     _Out_writes_(Count) PKPH_HW_PCU_REPLY Replies
     )
 {
-    UNREFERENCED_PARAMETER(Svid);
+    if (Svid->Server)
+        return KphHwPcuServerSvidRead(Svid->Group, Svid->Number, Svid->Address, Registers, Count, Replies);
 
     return KphHwPcuSvidRead(Registers, Count, Replies);
 }
@@ -1133,11 +1147,14 @@ static VOID PhpHwCpuSetUpSvid(
  * Reads a regulator's readings still asked. A reply that failed for another
  * reason than contention strikes, and PHP_HW_CPU_STRIKE_LIMIT strikes in a
  * row take the reading out of the mask.
+ *
+ * \return Successful or errant status.
  */
-static VOID PhpHwCpuReadSvid(
+static NTSTATUS PhpHwCpuReadSvid(
     _Inout_ PPHP_HW_CPU_SVID Svid
     )
 {
+    NTSTATUS status;
     UCHAR registers[RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
     KPH_HW_PCU_REPLY replies[RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
     ULONG count = 0;
@@ -1148,8 +1165,11 @@ static VOID PhpHwCpuReadSvid(
             registers[count++] = PhpHwCpuSvidRegisters[i];
     }
 
-    if (!count || !NT_SUCCESS(PhpHwCpuSvidCall(Svid, registers, count, replies)))
-        return;
+    if (!count)
+        return STATUS_SUCCESS;
+
+    if (!NT_SUCCESS(status = PhpHwCpuSvidCall(Svid, registers, count, replies)))
+        return status;
 
     for (ULONG i = 0, j = 0; i < RTL_NUMBER_OF(PhpHwCpuSvidRegisters); i++)
     {
@@ -1172,6 +1192,47 @@ static VOID PhpHwCpuReadSvid(
                 Svid->Mask &= ~(1UL << i);
         }
     }
+
+    return status;
+}
+
+/**
+ * Sets up the server regulators, and reads those set up when Read is set, in
+ * package and slot order. Nothing is asked unless the core regulator's call is
+ * not supported; the first regulator's call not supported leaves every one
+ * absent, and a call that fails otherwise ends the pass.
+ */
+static VOID PhpHwCpuUpdateServerSvid(
+    _In_ BOOLEAN Read
+    )
+{
+    if (PhpHwCpuSvidClient.Stage != PhpHwCpuSvidAbsent || PhpHwCpuSvidClient.Status != STATUS_NOT_SUPPORTED)
+        return;
+
+    for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i++)
+    {
+        PPHP_HW_CPU_SVID svid = &PhpHwCpuSvidServers[i];
+        NTSTATUS status = STATUS_SUCCESS;
+
+        if (svid->Stage == PhpHwCpuSvidNotStarted || svid->Stage == PhpHwCpuSvidFirstAnswered)
+        {
+            PhpHwCpuSetUpSvid(svid);
+            status = svid->Status;
+
+            if (i == 0 && status == STATUS_NOT_SUPPORTED)
+            {
+                for (ULONG j = 1; j < PhpHwCpuSvidServerCount; j++)
+                    PhpHwCpuSvidServers[j].Stage = PhpHwCpuSvidAbsent;
+                return;
+            }
+        }
+
+        if (Read && svid->Stage == PhpHwCpuSvidDone)
+            status = PhpHwCpuReadSvid(svid);
+
+        if (!NT_SUCCESS(status) && status != STATUS_NOT_SUPPORTED)
+            break;
+    }
 }
 
 /**
@@ -1181,6 +1242,13 @@ static VOID PhpHwCpuPublishSvid(
     _Inout_ PPHP_HW_CPU_SVID Svid
     )
 {
+    ULONG rail = Svid->Slot;
+
+    if (PhpHwCpuIdentity.DisplayModel == 0x6A && rail >= 2)
+        rail += 2;
+    else if ((PhpHwCpuIdentity.DisplayModel == 0x8F || PhpHwCpuIdentity.DisplayModel == 0xCF) && rail == 2)
+        rail = 6;
+
     for (ULONG r = 0; r < RTL_NUMBER_OF(PhpHwCpuSvidRegisters); r++)
     {
         static CONST PH_HW_NAMED_SENSOR_KIND kinds[] =
@@ -1193,6 +1261,14 @@ static VOID PhpHwCpuPublishSvid(
         FLOAT raw = (FLOAT)(Svid->Replies[r].Data & 0xFF);
         FLOAT value = 0.0f;
         BOOLEAN valid = !!(Svid->Valid & (1UL << r));
+        PCWSTR name = names[r];
+        ULONG id = PHP_HW_CPU_SVID_ID + r;
+
+        if (Svid->Server)
+        {
+            name = PhpHwCpuSvidServerNames[rail][r];
+            id = PHP_HW_CPU_SVID_ID + 0x10 + Svid->Slot * 4 + r;
+        }
 
         if (valid && r == 0)
             value = (Svid->Capability & 0x80) ? raw / 255.0f * (FLOAT)Svid->IccMax : raw;
@@ -1207,7 +1283,7 @@ static VOID PhpHwCpuPublishSvid(
             valid = value > 10.0f;
 
         if (valid && Svid->Index[r] == ULONG_MAX)
-            Svid->Index[r] = PhpHwAddNamedSensor(kinds[r], Svid->Package, PHP_HW_CPU_SVID_ID + r, names[r]);
+            Svid->Index[r] = PhpHwAddNamedSensor(kinds[r], Svid->Package, id, name);
         if (!valid)
             value = 0.0f;
 
@@ -1313,7 +1389,10 @@ static VOID PhpHwCpuProbeRead(
             PhpHwCpuReadFavored();
 
         if (PhpHwCpuReadPcu(FALSE) != STATUS_RETRY)
+        {
             PhpHwCpuSetUpSvid(&PhpHwCpuSvidClient);
+            PhpHwCpuUpdateServerSvid(FALSE);
+        }
     }
 
     for (ULONG k = 0; k < RTL_NUMBER_OF(PhpHwCpuCppc); k++)
@@ -1749,6 +1828,27 @@ NTSTATUS NTAPI PhpHwCpuProbe(
 
         if (PhpHwCpuFirstOfPackage[i] && PhpHwCpuSensors[i].PackageIndex < PhpHwPackageCount)
             PhpHwCpuPackageFirst[PhpHwCpuSensors[i].PackageIndex] = i;
+    }
+
+    if (PhpHwCpuClass == PhpHwCpuIntel)
+    {
+        PhpHwCpuSvidServerCount = max(PhpHwPackageCount, 1) * RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses);
+        PhpHwCpuSvidServers = PhAllocateZero(sizeof(PHP_HW_CPU_SVID) * PhpHwCpuSvidServerCount);
+
+        for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i++)
+        {
+            PPHP_HW_CPU_SVID svid = &PhpHwCpuSvidServers[i];
+            ULONG first;
+
+            PhpHwCpuResetSvid(svid);
+            svid->Server = TRUE;
+            svid->Package = i / RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses);
+            svid->Slot = i % RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses);
+            svid->Address = PhpHwCpuSvidServerAddresses[svid->Slot];
+            first = PhpHwCpuPackageFirst[svid->Package];
+            svid->Group = PhpHwCpuSensors[first].ProcessorNumber.Group;
+            svid->Number = PhpHwCpuSensors[first].ProcessorNumber.Number;
+        }
     }
 
     PhpHwCpuCapacity = 0;
@@ -2430,6 +2530,9 @@ static VOID PhpHwCpuPublish(
     // The core regulator's readings on package 0.
     PhpHwCpuPublishSvid(&PhpHwCpuSvidClient);
 
+    for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i++)
+        PhpHwCpuPublishSvid(&PhpHwCpuSvidServers[i]);
+
     for (ULONG i = 0; i < PhpHwProcessorCount; i++)
     {
         PPH_HW_CPU_SENSOR sensor = &PhpHwCpuSensors[i];
@@ -2979,12 +3082,17 @@ NTSTATUS NTAPI PhpHwCpuPass(
 
     PhpHwCpuSvidClient.Valid = 0;
 
+    for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i++)
+        PhpHwCpuSvidServers[i].Valid = 0;
+
     if (PhpHwCpuClass == PhpHwCpuIntel && pcuStatus != STATUS_RETRY)
     {
         if (PhpHwCpuSvidClient.Stage == PhpHwCpuSvidNotStarted || PhpHwCpuSvidClient.Stage == PhpHwCpuSvidFirstAnswered)
             PhpHwCpuSetUpSvid(&PhpHwCpuSvidClient);
         if (PhpHwCpuSvidClient.Stage == PhpHwCpuSvidDone)
             PhpHwCpuReadSvid(&PhpHwCpuSvidClient);
+
+        PhpHwCpuUpdateServerSvid(TRUE);
     }
 
     PhpHwCpuLastSampleTime = PhpHwCpuSampleTime;
@@ -3075,6 +3183,8 @@ VOID NTAPI PhpHwCpuEnd(
     memset(PhpHwCpuPcuStrikes, 0, sizeof(PhpHwCpuPcuStrikes));
     memset(PhpHwCpuPcuIndex, 0xFF, sizeof(PhpHwCpuPcuIndex));
     PhpHwCpuResetSvid(&PhpHwCpuSvidClient);
+    PhpHwCpuFree(&PhpHwCpuSvidServers);
+    PhpHwCpuSvidServerCount = 0;
     memset(PhpHwCpuCppc, 0, sizeof(PhpHwCpuCppc));
     PhpHwCpuCppcValid = 0;
     PhpHwCpuTccOffset = ULONG_MAX;
@@ -3222,6 +3332,13 @@ static VOID PhpHwCpuAppendSvid(
 
     if (Svid->Status == STATUS_NOT_SUPPORTED)
         return;
+
+    if (Svid->Server)
+    {
+        if (Svid->Stage != PhpHwCpuSvidDone)
+            PhAppendFormatStringBuilder(Builder, L"  SVID regulator %lu:%lu: %s, status 0x%08lx\n", Svid->Package, (ULONG)Svid->Address, stages[Svid->Stage], Svid->Status);
+        return;
+    }
 
     if (Svid->Stage != PhpHwCpuSvidDone)
     {
@@ -3926,6 +4043,9 @@ VOID NTAPI PhpHwCpuDiagnostics(
 
     PhpHwCpuAppendOc(Builder);
     PhpHwCpuAppendSvid(Builder, &PhpHwCpuSvidClient);
+
+    for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i++)
+        PhpHwCpuAppendSvid(Builder, &PhpHwCpuSvidServers[i]);
     PhpHwCpuAppendCppc(Builder);
     PhpHwCpuAppendMicrocode(Builder);
 
