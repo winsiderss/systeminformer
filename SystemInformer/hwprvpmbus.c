@@ -1457,9 +1457,9 @@ VOID NTAPI PhpHwVrmDiagnostics(
     }
 }
 
-// Collector sch5027: an SCH5027 hardware monitor on an Intel SMBus host at 2Ch-2Eh, accepted on its company and stepping;
-// voltages, temperatures and fans read in one SMBus read an update (the high bytes before the low-bit registers, which
-// latch when the high bytes are read).
+// Collector sch5027: an SCH5027 hardware monitor on an Intel SMBus host at 2Ch-2Eh, accepted on its company and stepping
+// when its configuration says it is monitoring; voltages, temperatures and fans read in one SMBus read an update (the
+// high bytes before the low-bit registers, which latch when the high bytes are read).
 
 #define PHP_HW_SCH5027_ID_BASE 0x53430000 // named sensor ids: + kind << 8 + index
 #define PHP_HW_SCH5027_ITEMS 24
@@ -1480,6 +1480,7 @@ static CONST UCHAR PhpHwSch5027TempShift[3] = { 4, 4, 0 };
 static ULONG PhpHwSch5027Host = 0;
 static UCHAR PhpHwSch5027Address = 0;
 static ULONG PhpHwSch5027Named[7 + 3 + 4];
+static UCHAR PhpHwSch5027Fans = 0; // bit n: fan n + 1 has its input
 static NTSTATUS PhpHwSch5027Status = STATUS_NOT_SUPPORTED; // the last read, for the report
 static UCHAR PhpHwSch5027Strikes = 0;
 static BOOLEAN PhpHwSch5027Ended = FALSE;
@@ -1492,15 +1493,17 @@ static BOOLEAN PhpHwSch5027ProbeIdentified = FALSE; // the probe's host was iden
 static ULONG PhpHwSch5027Refusal = ULONG_MAX; // the board's refused SMBus addresses
 
 /**
- * Asks the hosts from the probe's host on: each Intel SMBus host's port 0 at 2Ch-2Eh for the identification bytes,
- * the chip accepted only on company 5Ch and stepping 69h, and its sensors listed. Another tool holding the bus stops
- * it there.
+ * Asks the hosts from the probe's host on: each Intel SMBus host's port 0 at 2Ch-2Eh for the identification and
+ * configuration bytes, the chip accepted only on company 5Ch and stepping 69h and when started and ready, and its
+ * sensors listed. Fan 3 has its input by configuration, fan 4 only at 2Eh (elsewhere its pin selects the address).
+ * Another tool holding the bus stops it there.
  */
 static VOID PhpHwSch5027ProbeHosts(
     VOID
     )
 {
     static CONST UCHAR addresses[3] = { 0x2C, 0x2D, 0x2E };
+    static CONST UCHAR commands[5] = { 0x3D, 0x3E, 0x3F, 0x40, 0x7F }; // device, company, stepping, CONFIG, CONFIG2
     UCHAR asked[3];
     ULONG askedCount = 0;
 
@@ -1518,8 +1521,8 @@ static VOID PhpHwSch5027ProbeHosts(
     for (; PhpHwSch5027ProbeHost < PhpHwSch5027HostCount && !PhpHwSch5027Found; PhpHwSch5027ProbeHost++)
     {
         ULONG h = PhpHwSch5027ProbeHost;
-        KPH_HW_SMBUS_ITEM items[9];
-        KPH_HW_VALUE32 values[9];
+        KPH_HW_SMBUS_ITEM items[RTL_NUMBER_OF(addresses) * RTL_NUMBER_OF(commands)];
+        KPH_HW_VALUE32 values[RTL_NUMBER_OF(addresses) * RTL_NUMBER_OF(commands)];
         NTSTATUS status;
 
         if (!PhpHwSch5027ProbeIdentified)
@@ -1540,18 +1543,18 @@ static VOID PhpHwSch5027ProbeHosts(
             PhpHwSch5027ProbeIdentified = TRUE;
         }
 
-        for (ULONG i = 0; i < askedCount * 3; i++)
+        for (ULONG i = 0; i < askedCount * RTL_NUMBER_OF(commands); i++)
         {
-            items[i].Address = asked[i / 3];
-            items[i].Command = (UCHAR)(0x3D + i % 3);
+            items[i].Address = asked[i / RTL_NUMBER_OF(commands)];
+            items[i].Command = commands[i % RTL_NUMBER_OF(commands)];
             items[i].Protocol = KPH_HW_SMBUS_BYTE;
             items[i].Page = 0;
         }
 
-        status = KphHwSmbusRead(PhpHwSch5027Hosts[h], 0, items, askedCount * 3, values);
+        status = KphHwSmbusRead(PhpHwSch5027Hosts[h], 0, items, askedCount * RTL_NUMBER_OF(commands), values);
 
         // Another tool on the bus at an item leaves the rest unread: the host is asked again.
-        for (ULONG i = 0; NT_SUCCESS(status) && i < askedCount * 3; i++)
+        for (ULONG i = 0; NT_SUCCESS(status) && i < askedCount * RTL_NUMBER_OF(commands); i++)
         {
             if (values[i].Status == STATUS_RETRY)
                 status = STATUS_RETRY;
@@ -1570,14 +1573,25 @@ static VOID PhpHwSch5027ProbeHosts(
 
         for (ULONG a = 0; a < askedCount && !PhpHwSch5027Found; a++)
         {
-            PKPH_HW_VALUE32 id = &values[a * 3];
+            PKPH_HW_VALUE32 id = &values[a * RTL_NUMBER_OF(commands)];
 
-            if (NT_SUCCESS(id[1].Status) && NT_SUCCESS(id[2].Status) && id[1].Value == 0x5C && id[2].Value == 0x69)
-            {
-                PhpHwSch5027Host = PhpHwSch5027Hosts[h];
-                PhpHwSch5027Address = asked[a];
-                PhpHwSch5027Found = TRUE;
-            }
+            if (!NT_SUCCESS(id[1].Status) || !NT_SUCCESS(id[2].Status) || id[1].Value != 0x5C || id[2].Value != 0x69)
+                continue;
+
+            // CONFIG bit 0 is started and bit 2 ready: a monitor the firmware left stopped converts nothing.
+            if (!NT_SUCCESS(id[3].Status) || (id[3].Value & 0x05) != 0x05)
+                continue;
+
+            PhpHwSch5027Fans = 0x03;
+
+            if (NT_SUCCESS(id[4].Status) && (id[4].Value & 0x04))
+                PhpHwSch5027Fans |= 0x04;
+            if (asked[a] == 0x2E)
+                PhpHwSch5027Fans |= 0x08;
+
+            PhpHwSch5027Host = PhpHwSch5027Hosts[h];
+            PhpHwSch5027Address = asked[a];
+            PhpHwSch5027Found = TRUE;
         }
     }
 
@@ -1589,6 +1603,12 @@ static VOID PhpHwSch5027ProbeHosts(
         PH_HW_NAMED_SENSOR_KIND kind;
         PPH_STRING name;
         ULONG index;
+
+        if (i >= 10 && !(PhpHwSch5027Fans & (1 << (i - 10))))
+        {
+            PhpHwSch5027Named[i] = ULONG_MAX;
+            continue;
+        }
 
         if (i < 7)
         {
@@ -1728,7 +1748,7 @@ NTSTATUS NTAPI PhpHwSch5027Pass(
     for (ULONG i = 0; i < 4; i++)
     {
         ULONG count = read ? (values[16 + i * 2].Value & 0xFF) | ((values[17 + i * 2].Value & 0xFF) << 8) : 0;
-        BOOLEAN valid = read && count != 0 && count != 0xFFFF;
+        BOOLEAN valid = read && (PhpHwSch5027Fans & (1 << i)) && count != 0 && count != 0xFFFF;
         FLOAT rpm = 0.0f;
 
         if (valid)
