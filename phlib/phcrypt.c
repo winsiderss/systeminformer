@@ -1531,6 +1531,8 @@ NTSTATUS NTAPI PhSymCryptHmac(
     PH_SYMCRYPT_HASH_ALGORITHM hashAlgorithm;
     PCSYMCRYPT_HASH symcryptHash;
     ULONG macResultSize;
+    SIZE_T inputBlockSize;
+    SIZE_T hashResultSize;
     SYMCRYPT_HMAC_EXPANDED_KEY expandedKey;
     SYMCRYPT_ERROR error;
     NTSTATUS status;
@@ -1543,14 +1545,36 @@ NTSTATUS NTAPI PhSymCryptHmac(
     if (!NT_SUCCESS(status))
         return status;
 
+    if (hashAlgorithm == PH_SYMCRYPT_SHAKE128_ALGORITHM ||
+        hashAlgorithm == PH_SYMCRYPT_SHAKE256_ALGORITHM)
+    {
+        return STATUS_NOT_SUPPORTED;
+    }
+
+    if (!PhSymCryptResolveHashAlgorithm(hashAlgorithm, &symcryptHash, &macResultSize))
+        return STATUS_NOT_SUPPORTED;
+
+    // SymCryptHmacExpandKey uses a SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE stack
+    // buffer with 8-byte XOR steps, and SymCryptHmacResult uses a 64-byte
+    // inner digest buffer; SymCrypt only checks these with debug asserts.
+    inputBlockSize = SymCryptHashInputBlockSize(symcryptHash);
+    hashResultSize = SymCryptHashResultSize(symcryptHash);
+
+    if (inputBlockSize == 0 ||
+        inputBlockSize > SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE ||
+        (inputBlockSize % 8) != 0 ||
+        hashResultSize == 0 ||
+        hashResultSize > SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE ||
+        hashResultSize > SYMCRYPT_SHA512_RESULT_SIZE)
+    {
+        return STATUS_NOT_SUPPORTED;
+    }
+
     if (ResultLength < macResultSize)
         return STATUS_BUFFER_TOO_SMALL;
 
     if (BytesWritten)
         *BytesWritten = macResultSize;
-
-    if (!PhSymCryptResolveHashAlgorithm(hashAlgorithm, &symcryptHash, &macResultSize))
-        return STATUS_NOT_SUPPORTED;
 
     error = SymCryptHmacExpandKey(symcryptHash, &expandedKey, (PCBYTE)Key, KeyLength);
 
@@ -2573,10 +2597,13 @@ NTSTATUS NTAPI PhSymCryptAesCcmDecrypt(
 }
 
 #define PH_SYMCRYPT_GCM_STATE_MAGIC 'gSyP'
+#define PH_SYMCRYPT_GCM_MIN_TAG_SIZE 12
+#define PH_SYMCRYPT_GCM_MAX_TAG_SIZE 16
 
 typedef struct _PH_SYMCRYPT_GCM_STATE
 {
     ULONG Magic;
+    BOOLEAN Finalized;
     SYMCRYPT_GCM_EXPANDED_KEY ExpandedKey;
     SYMCRYPT_GCM_STATE State;
 } PH_SYMCRYPT_GCM_STATE, *PPH_SYMCRYPT_GCM_STATE;
@@ -2656,7 +2683,7 @@ NTSTATUS NTAPI PhSymCryptGcmAuthPart(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmAuthPart(&state->State, (PCBYTE)AuthData, AuthDataLength);
@@ -2681,7 +2708,7 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptPart(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmEncryptPart(&state->State, (PCBYTE)Plaintext, (PBYTE)Ciphertext, DataLength);
@@ -2706,7 +2733,7 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptPart(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmDecryptPart(&state->State, (PCBYTE)Ciphertext, (PBYTE)Plaintext, DataLength);
@@ -2718,7 +2745,7 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptPart(
  *
  * \param[in,out] Context GCM context.
  * \param[out] Tag Authentication tag.
- * \param[in] TagLength Tag size.
+ * \param[in] TagLength Tag size (12 to 16 bytes).
  * \return STATUS_SUCCESS on success.
  */
 NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
@@ -2729,10 +2756,15 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
-    if (!state)
+    if (!state || state->Finalized || !Tag)
+        return STATUS_INVALID_PARAMETER;
+
+    // SymCrypt only guards the 12-16 byte GCM tag range with debug asserts.
+    if (TagLength < PH_SYMCRYPT_GCM_MIN_TAG_SIZE || TagLength > PH_SYMCRYPT_GCM_MAX_TAG_SIZE)
         return STATUS_INVALID_PARAMETER;
 
     SymCryptGcmEncryptFinal(&state->State, (PBYTE)Tag, TagLength);
+    state->Finalized = TRUE;
     return STATUS_SUCCESS;
 }
 
@@ -2741,7 +2773,7 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
  *
  * \param[in,out] Context GCM context.
  * \param[in] Tag Authentication tag.
- * \param[in] TagLength Tag size.
+ * \param[in] TagLength Tag size (12 to 16 bytes).
  * \return STATUS_SUCCESS on success.
  */
 NTSTATUS NTAPI PhSymCryptGcmDecryptFinal(
@@ -2751,11 +2783,17 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptFinal(
     )
 {
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
+    SYMCRYPT_ERROR error;
 
-    if (!state)
+    if (!state || state->Finalized || !Tag)
         return STATUS_INVALID_PARAMETER;
 
-    return PhSymCryptErrorToStatus(SymCryptGcmDecryptFinal(&state->State, (PCBYTE)Tag, TagLength));
+    if (TagLength < PH_SYMCRYPT_GCM_MIN_TAG_SIZE || TagLength > PH_SYMCRYPT_GCM_MAX_TAG_SIZE)
+        return STATUS_INVALID_PARAMETER;
+
+    error = SymCryptGcmDecryptFinal(&state->State, (PCBYTE)Tag, TagLength);
+    state->Finalized = TRUE;
+    return PhSymCryptErrorToStatus(error);
 }
 
 /**
