@@ -1975,10 +1975,9 @@ local function release_page(s)
   end
 end
 
--- Reads a register of a paged monitor, or with data writes it: waits for the
--- page register to be free within what is left of the call's waits (a page
--- still held then is freed, once a call), claims the page, selects the index,
--- reads or writes the data and releases the page.
+-- Reads a register of a paged monitor, or with data writes it, under a claim
+-- of the page register. A page still held after the call's waits is freed,
+-- once a call.
 local function paged_access(s, reg, data)
   local page = reg >> 8
   local start = ksi.time()
@@ -2081,10 +2080,9 @@ local function config_activates(s, e)
   return e.ldn == s.row.ldn and e.reg == 0x30 and e.set and (e.mask & 1) ~= 0
 end
 
--- Sets or clears the masked bits of the row's configuration entries that hold,
--- read first and written only when needed, never put back; an entry that
--- activates the device only as enable. A write that does not hold denies the
--- entry's denies register. Success, or the refusal.
+-- Applies the row's configuration entries, writing only bits that differ and
+-- never putting them back. A write that does not hold denies the entry's
+-- denies register. Returns success or the refusal.
 local function config_sets(s, id, enable)
   for _, e in ipairs(s.row.config_sets or {}) do
     local applies
@@ -3480,10 +3478,9 @@ local function generic(s, a, xfer, revision, counts)
   return GENERIC_PAGED
 end
 
--- Whether the device at an address answers as a listed regulator (true), as a
--- regulator no line names (GENERIC_PAGED or GENERIC) or as neither (false);
--- nil, a status and stop on contention. A state that is not kept gets only
--- true or false. A kept false expires on a back-off and is judged again.
+-- Identifies the device at an address: true for a listed regulator,
+-- GENERIC_PAGED or GENERIC for an unlisted one, false otherwise; nil, a
+-- status and stop on contention. A kept false is retried after its back-off.
 local function bus_identified(s, a, xfer)
   local held = s.devices[a]
   if held == false and s.negatives[a] and not nt.backing_off(s.negatives[a]) then
