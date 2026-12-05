@@ -580,8 +580,10 @@ BOOLEAN
 NTAPI
 PhAmdSviPlaneAddresses(
     _In_ PCPH_CPU_IDENTITY Identity,
+    _In_ ULONG RootCount,
     _Out_ PULONG CoreAddress,
-    _Out_ PULONG SocAddress
+    _Out_ PULONG SocAddress,
+    _Out_ PBOOLEAN CoreOnSecondRoot
     );
 
 _Success_(return)
@@ -593,6 +595,16 @@ PhAmdSviTelemetryToVolts(
     _In_ ULONG PlaneAddress,
     _In_ ULONG PlaneTelemetry,
     _Out_ PFLOAT Volts
+    );
+
+_Success_(return)
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhAmdSviTelemetryToAmperes(
+    _In_ ULONG PlaneTelemetry,
+    _In_ FLOAT Factor,
+    _Out_ PFLOAT Amperes
     );
 
 _Success_(return)

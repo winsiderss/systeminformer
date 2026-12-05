@@ -1521,18 +1521,23 @@ FLOAT NTAPI PhAmdCpuVidToVolts(
  * Returns the SMN SVI2 telemetry plane addresses for the core and SoC rails.
  *
  * \param Identity The CPU identity.
+ * \param RootCount The number of root complexes (nodes) of the package.
  * \param CoreAddress Receives the core (VDDCR_CPU) plane address.
  * \param SocAddress Receives the SoC (VDDCR_SOC) plane address.
+ * \param CoreOnSecondRoot Receives TRUE when the core plane is read from the package's second root complex and
+ * the SoC plane from its first, FALSE when both are read from the first.
  * \return FALSE when the model has no known SVI2 plane mapping.
  */
 _Success_(return)
 BOOLEAN NTAPI PhAmdSviPlaneAddresses(
     _In_ PCPH_CPU_IDENTITY Identity,
+    _In_ ULONG RootCount,
     _Out_ PULONG CoreAddress,
-    _Out_ PULONG SocAddress
+    _Out_ PULONG SocAddress,
+    _Out_ PBOOLEAN CoreOnSecondRoot
     )
 {
-    static const UCHAR zen1Models[] = { 0x01, 0x08, 0x11, 0x18 };
+    static const UCHAR zen1Models[] = { 0x01, 0x08 };
 
     if (!PhCpuIdentityIsAmd(Identity))
         return FALSE;
@@ -1542,15 +1547,29 @@ BOOLEAN NTAPI PhAmdSviPlaneAddresses(
         PhpCpuIdentityIsModel(Identity, 0x18, zen1Models, RTL_NUMBER_OF(zen1Models))
         )
     {
+        // More than one node: node 0's first plane is SoC, node 1's core.
+        if (RootCount > 1)
+        {
+            *CoreAddress = PH_AMD_SMN_SVI_PLANE0;
+            *SocAddress = PH_AMD_SMN_SVI_PLANE0;
+            *CoreOnSecondRoot = TRUE;
+            return TRUE;
+        }
+
         *CoreAddress = PH_AMD_SMN_SVI_PLANE0;
         *SocAddress = PH_AMD_SMN_SVI_PLANE1;
+        *CoreOnSecondRoot = FALSE;
         return TRUE;
     }
 
-    if (Identity->DisplayFamily == 0x17 && Identity->DisplayModel == 0x31)
+    if (
+        (Identity->DisplayFamily == 0x17 && Identity->DisplayModel == 0x31) ||
+        PhpCpuIdentityIsModel(Identity, 0x19, zen1Models, RTL_NUMBER_OF(zen1Models))
+        )
     {
         *CoreAddress = PH_AMD_SMN_SVI_PLANE0_M30H;
         *SocAddress = PH_AMD_SMN_SVI_PLANE1;
+        *CoreOnSecondRoot = FALSE;
         return TRUE;
     }
 
@@ -1561,6 +1580,7 @@ BOOLEAN NTAPI PhAmdSviPlaneAddresses(
     {
         *CoreAddress = PH_AMD_SMN_SVI_PLANE1;
         *SocAddress = PH_AMD_SMN_SVI_PLANE0;
+        *CoreOnSecondRoot = FALSE;
         return TRUE;
     }
 
@@ -1573,8 +1593,9 @@ BOOLEAN NTAPI PhAmdSviPlaneAddresses(
  * \param SviTfn The SVI0_TFN register value.
  * \param PlaneAddress The SMN address the telemetry was read from.
  * \param PlaneTelemetry The telemetry register value.
- * \param Volts Receives 1.55 - 0.00625 x VID (bits 23:16).
- * \return FALSE when the plane is flagged unavailable in SVI0_TFN or the read returned the PCI error response.
+ * \param Volts Receives 3.15 - 0.00625 x VID (bits 24:16).
+ * \return FALSE when the plane is flagged unavailable in SVI0_TFN, the read returned the PCI error response, the
+ * VID is 0 or the register reads 01F70000h (a rail that is off).
  */
 _Success_(return)
 BOOLEAN NTAPI PhAmdSviTelemetryToVolts(
@@ -1603,8 +1624,33 @@ BOOLEAN NTAPI PhAmdSviTelemetryToVolts(
         return FALSE;
     if (SviTfn & unavailableBit)
         return FALSE;
+    if (!((PlaneTelemetry >> 16) & 0x1FF) || PlaneTelemetry == 0x01F70000)
+        return FALSE;
 
-    *Volts = 1.55f - 0.00625f * (FLOAT)((PlaneTelemetry >> 16) & 0xFF);
+    *Volts = 3.15f - 0.00625f * (FLOAT)((PlaneTelemetry >> 16) & 0x1FF);
+
+    return TRUE;
+}
+
+/**
+ * Converts an SMN SVI2 telemetry plane register to amperes.
+ *
+ * \param PlaneTelemetry The telemetry register value.
+ * \param Factor Amperes per unit of the raw current, which depends on the board.
+ * \param Amperes Receives the raw current (bits 7:0) times Factor.
+ * \return FALSE when the read returned the PCI error response.
+ */
+_Success_(return)
+BOOLEAN NTAPI PhAmdSviTelemetryToAmperes(
+    _In_ ULONG PlaneTelemetry,
+    _In_ FLOAT Factor,
+    _Out_ PFLOAT Amperes
+    )
+{
+    if (PlaneTelemetry == ULONG_MAX)
+        return FALSE;
+
+    *Amperes = (FLOAT)(PlaneTelemetry & 0xFF) * Factor;
 
     return TRUE;
 }
