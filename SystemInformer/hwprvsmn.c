@@ -39,7 +39,10 @@
 #define PHP_HW_SMN_SOC_RAIL_ID 0x53320001
 #define PHP_HW_SMN_SEARCH_REGISTERS 3 // UMC_CAP, BASE_ADDR_CS0, BASE_ADDR_CS2 of each channel
 #define PHP_HW_SMN_TIMING_REGISTERS 7 // CONFIGURATION, DRAM_TIMING1, DRAM_TIMING2, the four refresh registers
-#define PHP_HW_SMN_MAX_EXTRA (PHP_HW_SMN_SEARCH_REGISTERS * PHP_HW_SMN_MAX_CHANNELS)
+#define PHP_HW_SMN_DIODES 32 // the readings of each side of the thermal diode arrays
+#define PHP_HW_SMN_DIODE_MASK PHP_HW_SMN_DIODES // a pass's entry for a side's presence mask
+#define PHP_HW_SMN_DIODE_ID 0x544D0000 // + side * PHP_HW_SMN_DIODES + reading
+#define PHP_HW_SMN_MAX_EXTRA (PHP_HW_SMN_SEARCH_REGISTERS * PHP_HW_SMN_MAX_CHANNELS + 2 * PHP_HW_SMN_DIODES)
 #define PHP_HW_SMN_MAX_CALL (PHP_HW_SMN_ITEMS + PHP_HW_SMN_MAX_EXTRA)
 
 typedef enum _PHP_HW_SMN_CLASS
@@ -48,6 +51,13 @@ typedef enum _PHP_HW_SMN_CLASS
     PhpHwSmnZen, // family 17h and later: THM_TCON_CUR_TMP, the CCD registers and the memory controller
     PhpHwSmn15h // family 15h models 60h to 7Fh: D0F0xBC_xD8200CA4
 } PHP_HW_SMN_CLASS;
+
+typedef enum _PHP_HW_SMN_DIODE_STATE
+{
+    PhpHwSmnDiodeUnread, // the presence mask is still to be read
+    PhpHwSmnDiodeRead,
+    PhpHwSmnDiodeEnded // no reading of the side this session
+} PHP_HW_SMN_DIODE_STATE;
 
 typedef struct _PHP_HW_SMN_ITEM
 {
@@ -83,6 +93,11 @@ typedef struct _PHP_HW_SMN_PACKAGE
     ULONG SocRailIndex; // the named sensor; ULONG_MAX when not listed
     ULONG CoreCurrentIndex; // the named sensor; ULONG_MAX when not listed
     ULONG SocCurrentIndex; // the named sensor; ULONG_MAX when not listed
+    ULONG DiodeMask[2]; // the presence mask of each side, left then right
+    PHP_HW_SMN_DIODE_STATE DiodeState[2];
+    UCHAR DiodeNotReady[2]; // reads of the mask in a row that answered the all-ones value
+    PHP_HW_SMN_ITEM Diodes[2][PHP_HW_SMN_DIODES];
+    ULONG DiodeIndex[2][PHP_HW_SMN_DIODES]; // the named sensor; ULONG_MAX when not listed
 } PHP_HW_SMN_PACKAGE, *PPHP_HW_SMN_PACKAGE;
 
 typedef struct _PHP_HW_SMN_SVI_BOARD
@@ -125,6 +140,10 @@ static PPHP_HW_SMN_PACKAGE PhpHwSmnPackages = NULL; // per package
 static ULONG PhpHwSmnRootCount = 0; // discovered
 static ULONG PhpHwSmnCcdBase = 0;
 static ULONG PhpHwSmnCcdCount = 0;
+static BOOLEAN PhpHwSmnDiodes = FALSE; // the part has the thermal diode arrays
+static ULONG PhpHwSmnDiodeMaskAddress[2]; // the presence mask of each side
+static ULONG PhpHwSmnDiodeBase[2]; // reading 0 of each side; reading n at + 4 n
+static ULONG PhpHwSmnDiodeFormat = 0; // the layout for PhAmdTmonToCelsius
 static ULONG PhpHwSmnChannelCount = 0; // UMC channels to search; 0 without a known memory controller layout
 static FLOAT PhpHwSmnTctlOffset = 0.0f;
 static ULONG PhpHwSmnPasses = 0; // passes of the session
@@ -592,6 +611,10 @@ static VOID PhpHwSmnDecodeTimings(
  * \param Package The package.
  * \param ItemMask The items to read besides the memory controller's: the temperatures and the planes the pass asks for.
  * \param Memory The memory controller's turn.
+ * \param Further Further addresses whose answers the caller judges.
+ * \param FurtherCount The number of further addresses.
+ * \param FurtherValues Receives the answer of each further address; see
+ * PhpHwSmnReadPackage.
  * \param Values Receives a value per item; see PhpHwSmnReadPackage.
  * \param Status Receives the status of the call.
  * \return The bits of the items that gave a value.
@@ -600,6 +623,9 @@ static ULONG PhpHwSmnReadWithMemory(
     _Inout_ PPHP_HW_SMN_PACKAGE Package,
     _In_ ULONG ItemMask,
     _In_ BOOLEAN Memory,
+    _In_reads_opt_(FurtherCount) PCULONG Further,
+    _In_ ULONG FurtherCount,
+    _Out_writes_opt_(FurtherCount) PKPH_HW_VALUE32 FurtherValues,
     _Out_writes_(PHP_HW_SMN_ITEMS) PULONG Values,
     _Out_ PNTSTATUS Status
     )
@@ -632,7 +658,13 @@ static ULONG PhpHwSmnReadWithMemory(
         }
     }
 
-    answered = PhpHwSmnReadPackage(Package, ItemMask, extra, extraCount, Values, extraValues, Status);
+    for (ULONG i = 0; i < FurtherCount; i++)
+        extra[extraCount + i] = Further[i];
+
+    answered = PhpHwSmnReadPackage(Package, ItemMask, extra, extraCount + FurtherCount, Values, extraValues, Status);
+
+    for (ULONG i = 0; i < FurtherCount; i++)
+        FurtherValues[i] = extraValues[extraCount + i];
 
     if (*Status == STATUS_RETRY)
         return 0;
@@ -764,6 +796,12 @@ NTSTATUS NTAPI PhpHwSmnProbe(
         PhpHwSmnPackages[i].SocRailIndex = ULONG_MAX;
         PhpHwSmnPackages[i].CoreCurrentIndex = ULONG_MAX;
         PhpHwSmnPackages[i].SocCurrentIndex = ULONG_MAX;
+
+        for (ULONG side = 0; side < 2; side++)
+        {
+            for (ULONG n = 0; n < PHP_HW_SMN_DIODES; n++)
+                PhpHwSmnPackages[i].DiodeIndex[side][n] = ULONG_MAX;
+        }
     }
 
     PhpHwSmnAssignRootComplexes();
@@ -801,6 +839,15 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             PhpHwSmnCcdBase = 0;
             PhpHwSmnCcdCount = 0;
         }
+
+        PhpHwSmnDiodes = PhAmdTmonAddressRange(
+            &PhpHwSmnIdentity,
+            &PhpHwSmnDiodeMaskAddress[0],
+            &PhpHwSmnDiodeMaskAddress[1],
+            &PhpHwSmnDiodeBase[0],
+            &PhpHwSmnDiodeBase[1],
+            &PhpHwSmnDiodeFormat
+            );
 
         if (!PhAmdUmcChannelCount(&PhpHwSmnIdentity, &PhpHwSmnChannelCount))
             PhpHwSmnChannelCount = 0;
@@ -870,10 +917,10 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             }
         }
 
-        PhpHwSmnReadWithMemory(package, (1UL << PHP_HW_SMN_MEMORY) - 1, TRUE, values, &status);
+        PhpHwSmnReadWithMemory(package, (1UL << PHP_HW_SMN_MEMORY) - 1, TRUE, NULL, 0, NULL, values, &status);
 
         if (package->Items[PHP_HW_SMN_MEMORY].Address)
-            PhpHwSmnReadWithMemory(package, 0, TRUE, values, &status);
+            PhpHwSmnReadWithMemory(package, 0, TRUE, NULL, 0, NULL, values, &status);
     }
 
     return STATUS_SUCCESS;
@@ -914,6 +961,13 @@ NTSTATUS NTAPI PhpHwSmnPass(
         ULONG secondGot = 0;
         FLOAT coreFactor = 0.0f;
         FLOAT socFactor = 0.0f;
+        ULONG diodes[2 * PHP_HW_SMN_DIODES];
+        KPH_HW_VALUE32 diodeValues[2 * PHP_HW_SMN_DIODES];
+        UCHAR diodeSide[2 * PHP_HW_SMN_DIODES];
+        UCHAR diodeReading[2 * PHP_HW_SMN_DIODES]; // PHP_HW_SMN_DIODE_MASK for the side's mask
+        ULONG diodeAsked[2] = { 0 };
+        ULONG diodeCount = 0;
+        BOOLEAN diodesOpen = FALSE;
         ULONG got;
         NTSTATUS status;
         NTSTATUS secondStatus;
@@ -938,10 +992,54 @@ NTSTATUS NTAPI PhpHwSmnPass(
         if (package->Items[PHP_HW_SMN_SVI_SOC].Address && PhpHwSmnSviWanted(i, PhHwSmuIdSocRail, package->SocRailIndex))
             sviMask |= socBits;
 
-        if (!owned && !sviMask && !secondMask)
+        for (ULONG side = 0; PhpHwSmnDiodes && side < 2; side++)
+        {
+            ULONG64 now = PHP_HW_BACKOFF_NOW();
+
+            if (package->DiodeState[side] == PhpHwSmnDiodeUnread)
+            {
+                diodes[diodeCount] = PhpHwSmnDiodeMaskAddress[side];
+                diodeSide[diodeCount] = (UCHAR)side;
+                diodeReading[diodeCount] = PHP_HW_SMN_DIODE_MASK;
+                diodeCount++;
+                diodesOpen = TRUE;
+            }
+            else if (package->DiodeState[side] == PhpHwSmnDiodeRead)
+            {
+                diodesOpen = TRUE;
+
+                for (ULONG n = 0; n < PHP_HW_SMN_DIODES; n++)
+                {
+                    PPHP_HW_SMN_ITEM item = &package->Diodes[side][n];
+
+                    if (!(package->DiodeMask[side] & (1UL << n)) || item->Disabled ||
+                        !PhHwBackoffDue(&item->Retry, now))
+                    {
+                        continue;
+                    }
+
+                    diodes[diodeCount] = item->Address;
+                    diodeSide[diodeCount] = (UCHAR)side;
+                    diodeReading[diodeCount] = (UCHAR)n;
+                    diodeCount++;
+                    diodeAsked[side] |= 1UL << n;
+                }
+            }
+        }
+
+        if (!owned && !sviMask && !secondMask && !diodesOpen)
             continue;
 
-        got = PhpHwSmnReadWithMemory(package, ((1UL << PHP_HW_SMN_MEMORY) - 1) | sviMask, memory, values, &status);
+        got = PhpHwSmnReadWithMemory(
+            package,
+            ((1UL << PHP_HW_SMN_MEMORY) - 1) | sviMask,
+            memory,
+            diodes,
+            diodeCount,
+            diodeValues,
+            values,
+            &status
+            );
 
         if (status == STATUS_RETRY)
             retried = TRUE;
@@ -956,6 +1054,87 @@ NTSTATUS NTAPI PhpHwSmnPass(
                 retried = TRUE;
             else
                 answered = TRUE;
+        }
+
+        for (ULONG k = 0; status != STATUS_RETRY && k < diodeCount; k++)
+        {
+            ULONG side = diodeSide[k];
+            ULONG n = diodeReading[k];
+            PKPH_HW_VALUE32 answer = &diodeValues[k];
+
+            if (n == PHP_HW_SMN_DIODE_MASK)
+            {
+                if (answer->Status == STATUS_RETRY)
+                    continue;
+
+                if (answer->Status == STATUS_DEVICE_NOT_READY)
+                {
+                    if (++package->DiodeNotReady[side] >= PHP_HW_SMN_JUDGE_LIMIT)
+                        package->DiodeState[side] = PhpHwSmnDiodeEnded;
+                }
+                else if (!NT_SUCCESS(answer->Status) || !answer->Value)
+                {
+                    package->DiodeState[side] = PhpHwSmnDiodeEnded;
+                }
+                else
+                {
+                    package->DiodeMask[side] = answer->Value;
+                    package->DiodeState[side] = PhpHwSmnDiodeRead;
+
+                    for (ULONG j = 0; j < PHP_HW_SMN_DIODES; j++)
+                    {
+                        if (answer->Value & (1UL << j))
+                            package->Diodes[side][j].Address = PhpHwSmnDiodeBase[side] + j * 4;
+                    }
+                }
+            }
+            else
+            {
+                PPHP_HW_SMN_ITEM item = &package->Diodes[side][n];
+                PULONG index = &package->DiodeIndex[side][n];
+
+                if (PhpHwSmnApplyStatus(item, answer->Status) &&
+                    PhAmdTmonToCelsius(answer->Value, PhpHwSmnDiodeFormat, &celsius))
+                {
+                    PhHwBackoffReset(&item->Retry);
+
+                    if (*index == ULONG_MAX)
+                    {
+                        PH_FORMAT format[2];
+                        WCHAR name[PH_HW_NAMED_SENSOR_NAME_LENGTH];
+                        PWSTR prefix = L"Thermal diode L";
+
+                        if (side)
+                            prefix = L"Thermal diode R";
+
+                        PhInitFormatS(&format[0], prefix);
+                        PhInitFormatU(&format[1], n);
+                        PhFormatToBuffer(format, RTL_NUMBER_OF(format), name, sizeof(name), NULL);
+                        *index = PhpHwAddNamedSensor(
+                            PhHwNamedSensorSmuTemperature,
+                            i,
+                            PHP_HW_SMN_DIODE_ID + side * PHP_HW_SMN_DIODES + n,
+                            name
+                            );
+                    }
+
+                    PhpHwSetNamedSensor(*index, TRUE, celsius);
+                }
+                else
+                {
+                    PhpHwSetNamedSensor(*index, FALSE, 0.0f);
+                }
+            }
+        }
+
+        // No value for a reading not asked, or for any after contention.
+        for (ULONG side = 0; PhpHwSmnDiodes && side < 2; side++)
+        {
+            for (ULONG n = 0; n < PHP_HW_SMN_DIODES; n++)
+            {
+                if (status == STATUS_RETRY || !(diodeAsked[side] & (1UL << n)))
+                    PhpHwSetNamedSensor(package->DiodeIndex[side][n], FALSE, 0.0f);
+            }
         }
 
         if (got & (1UL << PHP_HW_SMN_SVI_TFN))
@@ -1120,6 +1299,10 @@ VOID NTAPI PhpHwSmnEnd(
     PhpHwSmnRootCount = 0;
     PhpHwSmnCcdBase = 0;
     PhpHwSmnCcdCount = 0;
+    PhpHwSmnDiodes = FALSE;
+    memset(PhpHwSmnDiodeMaskAddress, 0, sizeof(PhpHwSmnDiodeMaskAddress));
+    memset(PhpHwSmnDiodeBase, 0, sizeof(PhpHwSmnDiodeBase));
+    PhpHwSmnDiodeFormat = 0;
     PhpHwSmnChannelCount = 0;
     PhpHwSmnTctlOffset = 0.0f;
     PhpHwSmnPasses = 0;
@@ -1272,6 +1455,20 @@ VOID NTAPI PhpHwSmnDiagnostics(
             {
                 PhAppendStringBuilder2(Builder, L"    SVI2 board: no row matched\n");
             }
+        }
+
+        if (PhpHwSmnDiodes && package->DiodeState[0] != PhpHwSmnDiodeUnread &&
+            package->DiodeState[1] != PhpHwSmnDiodeUnread)
+        {
+            ULONG masks[2] = { 0 };
+
+            for (ULONG side = 0; side < 2; side++)
+            {
+                if (package->DiodeState[side] == PhpHwSmnDiodeRead)
+                    masks[side] = package->DiodeMask[side];
+            }
+
+            PhAppendFormatStringBuilder(Builder, L"    Thermal diodes: left 0x%08lx, right 0x%08lx\n", masks[0], masks[1]);
         }
     }
 }
