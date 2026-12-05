@@ -6572,12 +6572,24 @@ HBITMAP PH_EMENU_DX::CreateGlyphBitmap(
         goto CleanupExit;
     }
 
-    status = wicBitmap->CopyPixels(
-        nullptr,
-        static_cast<UINT>(Size) * sizeof(ULONG),
-        static_cast<UINT>(Size) * static_cast<UINT>(Size) * sizeof(ULONG),
-        static_cast<PBYTE>(bits)
-        );
+    {
+        UINT stride;
+        UINT bufferSize;
+
+        if (!NT_SUCCESS(RtlUIntMult(static_cast<UINT>(Size), sizeof(ULONG), &stride)) ||
+            !NT_SUCCESS(RtlUIntMult(stride, static_cast<UINT>(Size), &bufferSize)))
+        {
+            status = E_INVALIDARG;
+            goto CleanupExit;
+        }
+
+        status = wicBitmap->CopyPixels(
+            nullptr,
+            stride,
+            bufferSize,
+            static_cast<PBYTE>(bits)
+            );
+    }
 
 CleanupExit:
     if (!NT_SUCCESS(status))
