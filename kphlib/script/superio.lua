@@ -3482,9 +3482,13 @@ end
 -- Whether the device at an address answers as a listed regulator (true), as a
 -- regulator no line names (GENERIC_PAGED or GENERIC) or as neither (false);
 -- nil, a status and stop on contention. A state that is not kept gets only
--- true or false.
+-- true or false. A kept false expires on a back-off and is judged again.
 local function bus_identified(s, a, xfer)
   local held = s.devices[a]
+  if held == false and s.negatives[a] and not nt.backing_off(s.negatives[a]) then
+    held = nil
+    s.devices[a] = nil
+  end
   if held ~= nil and type(held) ~= 'number' then
     return held
   end
@@ -3548,6 +3552,7 @@ local function bus_identified(s, a, xfer)
   end
   if known then
     s.devices[a] = true
+    s.negatives[a] = nil
     return true
   end
   local misses = (held or 0) + 1
@@ -3564,6 +3569,11 @@ local function bus_identified(s, a, xfer)
     return nil, gs, gstop
   end
   s.devices[a] = answer
+  if answer == false then
+    s.negatives[a] = nt.backoff(s.negatives[a])
+  else
+    s.negatives[a] = nil
+  end
   if answer then
     local pages = 1
     if answer == GENERIC_PAGED then
@@ -3769,6 +3779,7 @@ local function bus_chip(s, row)
     end
   end
   s.devices = {}
+  s.negatives = {}
   if not ksi.volatile then
     s.record = {
       row = s.row,
@@ -3777,6 +3788,7 @@ local function bus_chip(s, row)
       master = s.master,
       chip = s.chip,
       devices = s.devices,
+      negatives = s.negatives,
     }
     kept.buses = kept.buses or {}
     kept.buses[s.port] = s.record
@@ -3899,6 +3911,7 @@ function bus_read(input)
     s.row, s.family, s.base, s.master, s.chip = k.row, k.family, k.base, k.master, k.chip
     s.record = k
     s.devices = k.devices
+    s.negatives = k.negatives
     if s.family.paged then
       local status = customer(s)
       if not nt.NT_SUCCESS(status) then
