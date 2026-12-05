@@ -1214,6 +1214,136 @@ BOOLEAN NTAPI PhAmdTccdAddressRange(
 }
 
 /**
+ * Converts an SMN thermal diode register to degrees Celsius.
+ *
+ * \param Value The register value.
+ * \param Format The layout from PhAmdTmonAddressRange: 0 for the valid bit 11
+ * and bits 23:12, 1 for the valid bit 10 and bits 22:11.
+ * \param Celsius Receives the value field x 0.125 minus 49.
+ * \return FALSE when the valid bit is clear or the read returned the PCI
+ * error response.
+ */
+_Success_(return)
+BOOLEAN NTAPI PhAmdTmonToCelsius(
+    _In_ ULONG Value,
+    _In_ ULONG Format,
+    _Out_ PFLOAT Celsius
+    )
+{
+    ULONG validBit;
+
+    if (Format == 0)
+        validBit = 11;
+    else
+        validBit = 10;
+
+    if (Value == ULONG_MAX || !(Value & (1UL << validBit)))
+        return FALSE;
+
+    *Celsius = (FLOAT)((Value >> (validBit + 1)) & 0xFFF) * 0.125f - 49.0f;
+
+    return TRUE;
+}
+
+/**
+ * Locates the SMN thermal diode arrays.
+ *
+ * \param Identity The CPU identity.
+ * \param LeftMaskAddress Receives the SMN address of the left presence mask.
+ * \param RightMaskAddress Receives the SMN address of the right presence mask.
+ * \param LeftBaseAddress Receives the SMN address of left reading 0; reading n
+ * is at LeftBaseAddress + 4 * n, for each bit n set in the left mask.
+ * \param RightBaseAddress Receives the SMN address of right reading 0, the
+ * same way.
+ * \param Format Receives the layout to pass to PhAmdTmonToCelsius.
+ * \return FALSE when the model has no known thermal diode arrays.
+ */
+_Success_(return)
+BOOLEAN NTAPI PhAmdTmonAddressRange(
+    _In_ PCPH_CPU_IDENTITY Identity,
+    _Out_ PULONG LeftMaskAddress,
+    _Out_ PULONG RightMaskAddress,
+    _Out_ PULONG LeftBaseAddress,
+    _Out_ PULONG RightBaseAddress,
+    _Out_ PULONG Format
+    )
+{
+    ULONG leftMask;
+    ULONG rightMask;
+    ULONG leftBase;
+    ULONG rightBase;
+    ULONG format;
+
+    if (!PhCpuIdentityIsAmd(Identity))
+        return FALSE;
+
+    if (PhpCpuIdentityIsModelRange(Identity, 0x19, 0x70, 0x7F))
+    {
+        leftMask = 0x599DC;
+        rightMask = 0x599F0;
+        leftBase = 0x59834;
+        rightBase = 0x598C4;
+        format = 1;
+    }
+    else if (PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x00, 0x1F))
+    {
+        leftMask = 0x598AC;
+        rightMask = 0x5993C;
+        leftBase = 0x59824;
+        rightBase = 0x598B4;
+        format = 0;
+    }
+    else if (PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x20, 0x3F))
+    {
+        leftMask = 0x599A0;
+        rightMask = 0x59ABC;
+        leftBase = 0x59888;
+        rightBase = 0x599A4;
+        format = 1;
+    }
+    else if (
+        PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x50, 0x5F) ||
+        PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x90, 0xAF) ||
+        PhpCpuIdentityIsModelRange(Identity, 0x1A, 0xC0, 0xCF)
+        )
+    {
+        leftMask = 0x598BC;
+        rightMask = 0x5994C;
+        leftBase = 0x59834;
+        rightBase = 0x598C4;
+        format = 0;
+    }
+    else if (PhpCpuIdentityIsModelRange(Identity, 0x1A, 0x70, 0x7F))
+    {
+        leftMask = 0x599BC;
+        rightMask = 0x59AD8;
+        leftBase = 0x598A4;
+        rightBase = 0x599C0;
+        format = 1;
+    }
+    else if (PhpCpuIdentityIsModelRange(Identity, 0x1A, 0xE0, 0xEF))
+    {
+        leftMask = 0x59A2C;
+        rightMask = 0x59B4C;
+        leftBase = 0x59914;
+        rightBase = 0x59A30;
+        format = 1;
+    }
+    else
+    {
+        return FALSE;
+    }
+
+    *LeftMaskAddress = leftMask;
+    *RightMaskAddress = rightMask;
+    *LeftBaseAddress = leftBase;
+    *RightBaseAddress = rightBase;
+    *Format = format;
+
+    return TRUE;
+}
+
+/**
  * Converts pre-Zen ReportedTempCtrl (D18F3xA4 or D0F0xBC_xD8200CA4) to degrees Celsius.
  *
  * \param ReportedTempCtrl The register value.
