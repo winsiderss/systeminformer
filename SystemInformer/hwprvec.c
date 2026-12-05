@@ -355,6 +355,10 @@ static ULONG PhpHwBoardEcCounterWait = 0; // passes until the counters are read 
 static ULONG PhpHwBoardEcCounterLast[PHP_HW_BOARDEC_SENSORS]; // the last accepted count
 static BOOLEAN PhpHwBoardEcCounterKnown[PHP_HW_BOARDEC_SENSORS];
 static ULONG PhpHwBoardEcEnergyIndex = ULONG_MAX; // ULONG_MAX when the row lacks the uptime or a sum
+static ULONG PhpHwBoardEcAverageVoltage = ULONG_MAX; // ULONG_MAX when the row lacks the uptime or the sum
+static ULONG PhpHwBoardEcAverageCurrent = ULONG_MAX;
+static ULONG PhpHwBoardEcAverageTemperature = ULONG_MAX;
+static ULONG PhpHwBoardEcAveragePower = ULONG_MAX; // ULONG_MAX when the row lacks the uptime or either sum
 static ULONG PhpHwBoardEcCoreVoltage = ULONG_MAX; // the first core voltage's sensor, ULONG_MAX when none
 static ULONG PhpHwBoardEcCoreCurrent = ULONG_MAX; // the first core current's sensor, ULONG_MAX when none
 static ULONG PhpHwBoardEcPowerIndex = ULONG_MAX; // ULONG_MAX when the row lacks either
@@ -370,7 +374,7 @@ static BOOLEAN PhpHwBoardEcIsCounter(
     )
 {
     return Sensor->Size == 4 && (Sensor->Kind == KphHwEcDuration || Sensor->Kind == KphHwEcVoltageSum ||
-        Sensor->Kind == KphHwEcCurrentSum);
+        Sensor->Kind == KphHwEcCurrentSum || Sensor->Kind == KphHwEcTemperatureSum);
 }
 
 /**
@@ -387,11 +391,16 @@ static NTSTATUS PhpHwBoardEcList(
     BOOLEAN duration = FALSE;
     BOOLEAN voltageSum = FALSE;
     BOOLEAN currentSum = FALSE;
+    BOOLEAN temperatureSum = FALSE;
 
     for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwBoardEcNamedIndex); i++)
         PhpHwBoardEcNamedIndex[i] = ULONG_MAX;
 
     PhpHwBoardEcEnergyIndex = ULONG_MAX;
+    PhpHwBoardEcAverageVoltage = ULONG_MAX;
+    PhpHwBoardEcAverageCurrent = ULONG_MAX;
+    PhpHwBoardEcAverageTemperature = ULONG_MAX;
+    PhpHwBoardEcAveragePower = ULONG_MAX;
     PhpHwBoardEcCoreVoltage = ULONG_MAX;
     PhpHwBoardEcCoreCurrent = ULONG_MAX;
     PhpHwBoardEcPowerIndex = ULONG_MAX;
@@ -478,6 +487,10 @@ static NTSTATUS PhpHwBoardEcList(
         {
             currentSum = TRUE;
         }
+        else if (sensor->Kind == KphHwEcTemperatureSum)
+        {
+            temperatureSum = TRUE;
+        }
         else
         {
             duration = TRUE;
@@ -498,6 +511,15 @@ static NTSTATUS PhpHwBoardEcList(
 
     if (duration && voltageSum && currentSum)
         PhpHwBoardEcEnergyIndex = PhpHwAddNamedSensor(PhHwNamedSensorEnergy, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS, L"Accumulated CPU Energy");
+
+    if (duration && voltageSum)
+        PhpHwBoardEcAverageVoltage = PhpHwAddNamedSensor(PhHwNamedSensorAcpiVoltage, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS + 1, L"Average CPU Voltage");
+    if (duration && currentSum)
+        PhpHwBoardEcAverageCurrent = PhpHwAddNamedSensor(PhHwNamedSensorAcpiCurrent, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS + 2, L"Average CPU Current");
+    if (duration && temperatureSum)
+        PhpHwBoardEcAverageTemperature = PhpHwAddNamedSensor(PhHwNamedSensorAcpiTemperature, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS + 3, L"Average CPU Temperature");
+    if (duration && voltageSum && currentSum)
+        PhpHwBoardEcAveragePower = PhpHwAddNamedSensor(PhHwNamedSensorAcpiPower, 0, PHP_HW_BOARDEC_ID_BASE + PHP_HW_BOARDEC_SENSORS + 4, L"Average CPU Power");
 
     if (PhpHwBoardEcCoreVoltage != ULONG_MAX && PhpHwBoardEcCoreCurrent != ULONG_MAX &&
         PhpHwBoardEcNamedIndex[PhpHwBoardEcCoreVoltage] != ULONG_MAX &&
@@ -537,7 +559,8 @@ NTSTATUS NTAPI PhpHwBoardEcProbe(
  * the EC up. A two-byte temperature is an unsigned word. A four-byte counter is read once in
  * PHP_HW_BOARDEC_COUNTER_INTERVAL passes; the uptime counts two seconds, and with the voltage and current sums gives
  * the energy in Wh as voltage sum x current sum / (uptime x 180000). A core voltage and core current decode as a
- * voltage and a current, and their product is the core power while the current is not 0.
+ * voltage and a current, and their product is the core power while the current is not 0. The sums over the uptime
+ * give the average CPU voltage (voltage sum / (100 x uptime)), current, temperature and power (their product).
  *
  * \return STATUS_RETRY when the read met contention, STATUS_NOT_SUPPORTED once the EC gave up, else STATUS_SUCCESS.
  */
@@ -756,6 +779,7 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
         ULONG uptime = 0;
         ULONG voltageSum = 0;
         ULONG currentSum = 0;
+        ULONG temperatureSum = 0;
         BOOLEAN torn = FALSE;
 
         for (ULONG i = 0; i < PhpHwBoardEcCount; i++)
@@ -789,6 +813,10 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
             {
                 currentSum = counts[i];
             }
+            else if (PhpHwBoardEcSensors[i].Kind == KphHwEcTemperatureSum)
+            {
+                temperatureSum = counts[i];
+            }
             else if (counts[i])
             {
                 uptime = counts[i];
@@ -814,6 +842,62 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
             }
         }
 
+        if (!torn && PhpHwBoardEcAverageVoltage != ULONG_MAX)
+        {
+            if (uptime && voltageSum)
+            {
+                FLOAT average = (FLOAT)((DOUBLE)voltageSum / ((DOUBLE)uptime * 100.0));
+
+                PhpHwSetNamedSensor(PhpHwBoardEcAverageVoltage, TRUE, average);
+            }
+            else
+            {
+                PhpHwSetNamedSensor(PhpHwBoardEcAverageVoltage, FALSE, 0.0f);
+            }
+        }
+
+        if (!torn && PhpHwBoardEcAverageCurrent != ULONG_MAX)
+        {
+            if (uptime && currentSum)
+            {
+                FLOAT average = (FLOAT)((DOUBLE)currentSum / (DOUBLE)uptime);
+
+                PhpHwSetNamedSensor(PhpHwBoardEcAverageCurrent, TRUE, average);
+            }
+            else
+            {
+                PhpHwSetNamedSensor(PhpHwBoardEcAverageCurrent, FALSE, 0.0f);
+            }
+        }
+
+        if (!torn && PhpHwBoardEcAverageTemperature != ULONG_MAX)
+        {
+            if (uptime && temperatureSum)
+            {
+                FLOAT average = (FLOAT)((DOUBLE)temperatureSum / (DOUBLE)uptime);
+
+                PhpHwSetNamedSensor(PhpHwBoardEcAverageTemperature, TRUE, average);
+            }
+            else
+            {
+                PhpHwSetNamedSensor(PhpHwBoardEcAverageTemperature, FALSE, 0.0f);
+            }
+        }
+
+        if (!torn && PhpHwBoardEcAveragePower != ULONG_MAX)
+        {
+            if (uptime && voltageSum && currentSum)
+            {
+                FLOAT average = (FLOAT)((DOUBLE)voltageSum * currentSum / ((DOUBLE)uptime * uptime * 100.0));
+
+                PhpHwSetNamedSensor(PhpHwBoardEcAveragePower, TRUE, average);
+            }
+            else
+            {
+                PhpHwSetNamedSensor(PhpHwBoardEcAveragePower, FALSE, 0.0f);
+            }
+        }
+
         if (!torn)
             PhpHwBoardEcCounterWait = PHP_HW_BOARDEC_COUNTER_INTERVAL - 1;
     }
@@ -831,6 +915,49 @@ NTSTATUS NTAPI PhpHwBoardEcPass(
 
     if (PhpHwBoardEcEnded && PhpHwBoardEcEnergyIndex != ULONG_MAX)
         PhpHwSetNamedSensor(PhpHwBoardEcEnergyIndex, FALSE, 0.0f);
+
+    if (PhpHwBoardEcEnded)
+    {
+        if (PhpHwBoardEcAverageVoltage != ULONG_MAX)
+            PhpHwSetNamedSensor(PhpHwBoardEcAverageVoltage, FALSE, 0.0f);
+        if (PhpHwBoardEcAverageCurrent != ULONG_MAX)
+            PhpHwSetNamedSensor(PhpHwBoardEcAverageCurrent, FALSE, 0.0f);
+        if (PhpHwBoardEcAverageTemperature != ULONG_MAX)
+            PhpHwSetNamedSensor(PhpHwBoardEcAverageTemperature, FALSE, 0.0f);
+        if (PhpHwBoardEcAveragePower != ULONG_MAX)
+            PhpHwSetNamedSensor(PhpHwBoardEcAveragePower, FALSE, 0.0f);
+    }
+    else
+    {
+        BOOLEAN uptimeKnown = FALSE;
+        BOOLEAN voltageSumKnown = FALSE;
+        BOOLEAN currentSumKnown = FALSE;
+        BOOLEAN temperatureSumKnown = FALSE;
+
+        for (ULONG i = 0; i < PhpHwBoardEcCount; i++)
+        {
+            if (!PhpHwBoardEcIsCounter(&PhpHwBoardEcSensors[i]) || !PhpHwBoardEcCounterKnown[i])
+                continue;
+
+            if (PhpHwBoardEcSensors[i].Kind == KphHwEcVoltageSum)
+                voltageSumKnown = TRUE;
+            else if (PhpHwBoardEcSensors[i].Kind == KphHwEcCurrentSum)
+                currentSumKnown = TRUE;
+            else if (PhpHwBoardEcSensors[i].Kind == KphHwEcTemperatureSum)
+                temperatureSumKnown = TRUE;
+            else
+                uptimeKnown = TRUE;
+        }
+
+        if (PhpHwBoardEcAverageVoltage != ULONG_MAX && uptimeKnown && voltageSumKnown)
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
+        if (PhpHwBoardEcAverageCurrent != ULONG_MAX && uptimeKnown && currentSumKnown)
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
+        if (PhpHwBoardEcAverageTemperature != ULONG_MAX && uptimeKnown && temperatureSumKnown)
+            capabilities |= PH_HW_CAP_ACPI_TEMP;
+        if (PhpHwBoardEcAveragePower != ULONG_MAX && uptimeKnown && voltageSumKnown && currentSumKnown)
+            capabilities |= PH_HW_CAP_ACPI_POWER;
+    }
 
     PhpHwFamilies[PhpHwFamilyBoardEc].Capabilities = PhpHwBoardEcEnded ? 0 : capabilities;
 
