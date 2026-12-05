@@ -811,7 +811,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_NUVOTON, 0xd350, 0xfff8, L"NCT6795D", &Nct6795 },
     { MB_FAMILY_NUVOTON, 0xd420, 0xfff8, L"NCT6796D", &Nct6796 },
     { MB_FAMILY_NUVOTON, 0xd450, 0xfff8, L"NCT6797D", &Nct6797 },
-    { MB_FAMILY_NUVOTON, 0xd428, 0xfff8, L"NCT6798D", &Nct6798 },
+    { MB_FAMILY_NUVOTON, 0xd428, 0xfff8, L"NCT6798D", &Nct6798, MB_DECODER_DEFAULT, 0x00fb },
     { MB_FAMILY_NUVOTON, 0xd805, 0xffff, L"NCT6701D", &Nct6701 },
     { MB_FAMILY_NUVOTON, 0xd806, 0xffff, L"NCT6701D", &Nct6701 }, // inside the D800 match; first hit wins
     { MB_FAMILY_NUVOTON, 0xd807, 0xffff, L"NCT6701D", &Nct6701 },
@@ -5028,6 +5028,10 @@ USHORT SuperIoGetSetupRegister(
     _In_ PCMB_CHIP_STATE State
     )
 {
+    // FBh tells the NCT5585D from the NCT6798D only on D42Ah.
+    if (State->Chip->Family == MB_FAMILY_NUVOTON && State->Chip->Id == 0xd428 && State->ChipId != 0xd42a)
+        return 0;
+
     return State->Chip->SetupRegister;
 }
 
@@ -5044,6 +5048,10 @@ VOID SuperIoSetSetup(
 {
     State->Setup = Value;
     State->SetupKnown = TRUE;
+
+    // A board row that chose the chip has already replaced the D428h entry.
+    if (State->Chip->Family == MB_FAMILY_NUVOTON && State->Chip->Id == 0xd428 && (Value & 0x80))
+        State->Chip = &Nct5585dChip;
 }
 
 // Bits 1:0 of the set-up register at 2 or 3 put a seventh temperature at BAh.
