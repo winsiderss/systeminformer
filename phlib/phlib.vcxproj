@@ -202,6 +202,7 @@
     <ClCompile Include="kphhw.c" />
     <ClCompile Include="hwsmu.c" />
     <ClCompile Include="hwdimm.c" />
+    <ClCompile Include="hwipmi.c" />
     <ClCompile Include="kphcomms.c" />
     <ClCompile Include="lsamsup.c" />
     <ClCompile Include="lsasup.c" />
@@ -325,6 +326,7 @@
     <ClInclude Include="include\kphhw.h" />
     <ClInclude Include="include\hwsmu.h" />
     <ClInclude Include="include\hwdimm.h" />
+    <ClInclude Include="include\hwipmi.h" />
     <ClInclude Include="include\kphuser.h" />
     <ClInclude Include="include\wslsup.h" />
     <ClInclude Include="include\ph.h" />
