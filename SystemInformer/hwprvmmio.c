@@ -168,6 +168,7 @@ typedef enum _PHP_HW_MMIO_TIMINGS_FORMAT
 } PHP_HW_MMIO_TIMINGS_FORMAT;
 
 #define PHP_HW_MMIO_TIMINGS_REGISTERS 17 // the slots of PHP_HW_MMIO_TIMING_SLOT, by format
+#define PHP_HW_MMIO_TIMINGS_PWRDN 9 // TC_PWRDN's slot
 #define PHP_HW_MMIO_TIMINGS_CHANNELS 4
 #define PHP_HW_MMIO_CONFIG_REGISTERS (2 + 2 * 3 + 3 + PH_INTEL_MCHBAR_DUNITS)
 
@@ -950,6 +951,104 @@ static PHP_HW_MMIO_REG PhpHwMmioGtPerfStatusRegister(
 }
 
 // Each format's secondary timings: entry, slot, bits within the slot.
+static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsSnb[] =
+{
+    { PhHwMemoryTimingCwl, 0, 15, 12 },
+    { PhHwMemoryTimingRtp, 1, 7, 4 },
+    { PhHwMemoryTimingRrdL, 1, 3, 0 },
+    { PhHwMemoryTimingFaw, 1, 23, 16 },
+    { PhHwMemoryTimingWr, 1, 28, 24 },
+    { PhHwMemoryTimingWtrL, 1, 15, 12 },
+    { PhHwMemoryTimingCke, 1, 11, 8 },
+    { PhHwMemoryTimingRefi, 2, 15, 0 },
+    { PhHwMemoryTimingXsDll, 11, 11, 0 },
+};
+
+static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsHsw[] =
+{
+    { PhHwMemoryTimingCwl, 3, 9, 5 },
+    { PhHwMemoryTimingRtp, 0, 19, 16 },
+    { PhHwMemoryTimingWrPre, 0, 25, 20 },
+    { PhHwMemoryTimingRrdL, 0, 29, 26 },
+    { PhHwMemoryTimingFaw, 1, 11, 4 },
+    { PhHwMemoryTimingRefi, 2, 15, 0 },
+    { PhHwMemoryTimingRdRdScL, 1, 14, 12 },
+    { PhHwMemoryTimingRdRdSd, 1, 18, 15 },
+    { PhHwMemoryTimingRdRdDd, 1, 22, 19 },
+    { PhHwMemoryTimingWrRdScL, 7, 5, 0 },
+    { PhHwMemoryTimingWrRdSd, 7, 9, 6 },
+    { PhHwMemoryTimingWrRdDd, 7, 13, 10 },
+    { PhHwMemoryTimingWrWrScL, 7, 16, 14 },
+    { PhHwMemoryTimingWrWrSd, 7, 20, 17 },
+    { PhHwMemoryTimingWrWrDd, 7, 24, 21 },
+    { PhHwMemoryTimingRdWrScL, 6, 18, 14 },
+    { PhHwMemoryTimingRdWrSd, 6, 23, 19 },
+    { PhHwMemoryTimingRdWrDd, 6, 28, 24 },
+};
+
+static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsSkl[] =
+{
+    { PhHwMemoryTimingCwl, 3, 25, 21 },
+    { PhHwMemoryTimingRtp, 0, 19, 16 },
+    { PhHwMemoryTimingWrPre, 0, 30, 24 },
+    { PhHwMemoryTimingFaw, 4, 5, 0 },
+    { PhHwMemoryTimingCpded, 1, 14, 12 },
+    { PhHwMemoryTimingRefi, 2, 15, 0 },
+    { PhHwMemoryTimingXsDll, 11, 11, 0 },
+    { PhHwMemoryTimingRdRdScL, 5, 5, 0 },
+    { PhHwMemoryTimingRdRdSc, 5, 13, 8 },
+    { PhHwMemoryTimingRdRdSd, 5, 21, 16 },
+    { PhHwMemoryTimingRdRdDd, 5, 29, 24 },
+    { PhHwMemoryTimingRdWrScL, 6, 5, 0 },
+    { PhHwMemoryTimingRdWrSc, 6, 13, 8 },
+    { PhHwMemoryTimingRdWrSd, 6, 21, 16 },
+    { PhHwMemoryTimingRdWrDd, 6, 29, 24 },
+    { PhHwMemoryTimingWrRdScL, 7, 5, 0 },
+    { PhHwMemoryTimingWrRdSc, 7, 13, 8 },
+    { PhHwMemoryTimingWrRdSd, 7, 21, 16 },
+    { PhHwMemoryTimingWrRdDd, 7, 29, 24 },
+    { PhHwMemoryTimingWrWrScL, 8, 5, 0 },
+    { PhHwMemoryTimingWrWrSc, 8, 13, 8 },
+    { PhHwMemoryTimingWrWrSd, 8, 21, 16 },
+    { PhHwMemoryTimingWrWrDd, 8, 29, 24 },
+    { PhHwMemoryTimingRrdL, 4, 11, 8 },
+    { PhHwMemoryTimingRrdS, 4, 15, 12 },
+    { PhHwMemoryTimingCke, 9, 3, 0 },
+    { PhHwMemoryTimingXp, 9, 7, 4 },
+    { PhHwMemoryTimingXpDll, 9, 13, 8 },
+    { PhHwMemoryTimingRdPden, 9, 22, 16 },
+    { PhHwMemoryTimingWrPden, 9, 30, 24 },
+};
+
+static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsCml[] =
+{
+    { PhHwMemoryTimingCwl, 3, 25, 21 },
+    { PhHwMemoryTimingRtp, 0, 19, 16 },
+    { PhHwMemoryTimingWrPre, 0, 30, 24 },
+    { PhHwMemoryTimingFaw, 4, 5, 0 },
+    { PhHwMemoryTimingCpded, 1, 14, 12 },
+    { PhHwMemoryTimingRefi, 2, 15, 0 },
+    { PhHwMemoryTimingXsDll, 11, 11, 0 },
+    { PhHwMemoryTimingRdRdScL, 5, 5, 0 },
+    { PhHwMemoryTimingRdRdSc, 5, 13, 8 },
+    { PhHwMemoryTimingRdRdSd, 5, 21, 16 },
+    { PhHwMemoryTimingRdRdDd, 5, 29, 24 },
+    { PhHwMemoryTimingRdWrScL, 6, 5, 0 },
+    { PhHwMemoryTimingRdWrSc, 6, 13, 8 },
+    { PhHwMemoryTimingRdWrSd, 6, 21, 16 },
+    { PhHwMemoryTimingRdWrDd, 6, 29, 24 },
+    { PhHwMemoryTimingWrRdScL, 7, 5, 0 },
+    { PhHwMemoryTimingWrRdSc, 7, 13, 8 },
+    { PhHwMemoryTimingWrRdSd, 7, 21, 16 },
+    { PhHwMemoryTimingWrRdDd, 7, 29, 24 },
+    { PhHwMemoryTimingWrWrScL, 8, 5, 0 },
+    { PhHwMemoryTimingWrWrSc, 8, 13, 8 },
+    { PhHwMemoryTimingWrWrSd, 8, 21, 16 },
+    { PhHwMemoryTimingWrWrDd, 8, 29, 24 },
+    { PhHwMemoryTimingRrdL, 4, 12, 8 },
+    { PhHwMemoryTimingRrdS, 4, 17, 13 },
+};
+
 static CONST PHP_HW_MMIO_TIMING_FIELD PhpHwMmioTimingFieldsIcl[] =
 {
     { PhHwMemoryTimingRtp, 0, 20, 16 },
@@ -1217,6 +1316,18 @@ static BOOLEAN PhpHwMmioTimingsPrimaryOnly(
 }
 
 /**
+ * Determines whether the Skylake format's host bridge is a Comet Lake one
+ * (9Bxxh), whose TC_ACT places tRRD elsewhere and whose TC_PWRDN is not read.
+ */
+static BOOLEAN PhpHwMmioTimingsCometLake(
+    _In_ PHP_HW_MMIO_TIMINGS_FORMAT Format,
+    _In_ USHORT Device
+    )
+{
+    return Format == PhpHwMmioTimingsSkl && (Device & 0xFF00) == 0x9B00;
+}
+
+/**
  * Decodes the timings of one channel; Registers holds the slots of
  * PHP_HW_MMIO_TIMING_SLOT in the layout of the format (unused or failed
  * entries are zero).
@@ -1334,6 +1445,24 @@ static BOOLEAN PhpHwMmioDecodeTimings(
 
     switch (Format)
     {
+    case PhpHwMmioTimingsSnb:
+        fields = PhpHwMmioTimingFieldsSnb;
+        fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsSnb);
+        break;
+    case PhpHwMmioTimingsHsw:
+        fields = PhpHwMmioTimingFieldsHsw;
+        fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsHsw);
+        break;
+    case PhpHwMmioTimingsSkl:
+        fields = PhpHwMmioTimingFieldsSkl;
+        fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsSkl);
+
+        if (PhpHwMmioTimingsCometLake(Format, Device))
+        {
+            fields = PhpHwMmioTimingFieldsCml;
+            fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsCml);
+        }
+        break;
     case PhpHwMmioTimingsIcl:
         fields = PhpHwMmioTimingFieldsIcl;
         fieldCount = RTL_NUMBER_OF(PhpHwMmioTimingFieldsIcl);
@@ -1383,14 +1512,18 @@ static VOID PhpHwMmioReadTimings(
     static CONST PHP_HW_MMIO_TIMING_SLOT slots[][PHP_HW_MMIO_TIMINGS_REGISTERS] =
     {
         { 0 }, // None
-        { // Snb: TC_DBP, TC_RAP, TC_RFTP
-            { 0x000, 4, TRUE }, { 0x004, 4, TRUE }, { 0x298, 4, TRUE }
+        { // Snb: TC_DBP, TC_RAP, TC_RFTP, TC_SRFTP
+            { 0x000, 4, TRUE }, { 0x004, 4, TRUE }, { 0x298, 4, TRUE }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 },
+            { 0 }, { 0x2a4, 4, FALSE }
         },
-        { // Hsw: TC_BANK, TC_BANK_RANK_A, TC_RFTP, TC_BANK_RANK_D
-            { 0x000, 4, TRUE }, { 0x004, 4, TRUE }, { 0x298, 4, TRUE }, { 0x014, 4, TRUE }
+        { // Hsw: TC_BANK, TC_BANK_RANK_A, TC_RFTP, TC_BANK_RANK_D, _C, _B
+            { 0x000, 4, TRUE }, { 0x004, 4, TRUE }, { 0x298, 4, TRUE }, { 0x014, 4, TRUE }, { 0 }, { 0 },
+            { 0x00c, 4, FALSE }, { 0x008, 4, FALSE }
         },
         { // Skl
-            { 0x000, 4, TRUE }, { 0x01c, 4, TRUE }, { 0x23c, 4, TRUE }, { 0x070, 4, TRUE }
+            { 0x000, 4, TRUE }, { 0x01c, 4, TRUE }, { 0x23c, 4, TRUE }, { 0x070, 4, TRUE }, { 0x004, 4, FALSE },
+            { 0x00c, 4, FALSE }, { 0x010, 4, FALSE }, { 0x014, 4, FALSE }, { 0x018, 4, FALSE }, { 0x008, 4, FALSE },
+            { 0 }, { 0x240, 4, FALSE }
         },
         { // Icl
             { 0x000, 4, TRUE }, { 0x088, 4, TRUE }, { 0x23c, 4, TRUE }, { 0x070, 4, TRUE }, { 0x004, 4, FALSE },
@@ -1432,6 +1565,7 @@ static VOID PhpHwMmioReadTimings(
     ULONG base;
     ULONG stride;
     BOOLEAN primaryOnly;
+    BOOLEAN cometLake;
 
     C_ASSERT(RTL_NUMBER_OF(slots) == PhpHwMmioTimingsLnl + 1);
 
@@ -1456,6 +1590,7 @@ static VOID PhpHwMmioReadTimings(
     channels[3] = 0x10000 + base + stride;
     channelCount = format >= PhpHwMmioTimingsTglU ? 4 : 2;
     primaryOnly = PhpHwMmioTimingsPrimaryOnly(format, Window->Device);
+    cometLake = PhpHwMmioTimingsCometLake(format, Window->Device);
 
     for (ULONG i = 0; i < channelCount; i++)
     {
@@ -1465,6 +1600,8 @@ static VOID PhpHwMmioReadTimings(
             if (j && !slots[format][j].Offset)
                 continue;
             if (primaryOnly && !slots[format][j].Required)
+                continue;
+            if (cometLake && j == PHP_HW_MMIO_TIMINGS_PWRDN)
                 continue;
 
             items[count].Offset = channels[i] + slots[format][j].Offset;
@@ -1486,6 +1623,8 @@ static VOID PhpHwMmioReadTimings(
             if (j && !slots[format][j].Offset)
                 continue;
             if (primaryOnly && !slots[format][j].Required)
+                continue;
+            if (cometLake && j == PHP_HW_MMIO_TIMINGS_PWRDN)
                 continue;
 
             if (NT_SUCCESS(values[e].Status))
