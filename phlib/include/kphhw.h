@@ -948,7 +948,7 @@ KphHwGpdReadFan(
     );
 
 #define KPH_HW_OC_PLANES 11
-#define KPH_HW_OC_MAX_REPLIES (KPH_HW_OC_PLANES * 2 + 8 * 15 + 1 + 5)
+#define KPH_HW_OC_MAX_REPLIES (KPH_HW_OC_PLANES * 2 + 8 * 15 + 1 + 5 + 4)
 
 typedef struct _KPH_HW_OC_REPLY
 {
