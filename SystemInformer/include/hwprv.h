@@ -63,6 +63,9 @@
 #define PH_HW_THROTTLE_RESIDENCY 0x00001000 // residency-state regulation
 #define PH_HW_THROTTLE_GRAPHICS 0x00002000 // Haswell/Broadwell: graphics driver
 #define PH_HW_THROTTLE_AUTONOMOUS 0x00004000 // Haswell/Broadwell: utilization-based frequency control
+#define PH_HW_THROTTLE_DRAM_POWER_LIMIT 0x00008000
+#define PH_HW_THROTTLE_INEFFICIENT 0x00010000
+#define PH_HW_THROTTLE_FUSE_LIMIT 0x00020000
 
 #define PH_HW_MAX_CCD 16
 #define PH_HW_TEMPERATURE_FORMAT_COUNT 2
