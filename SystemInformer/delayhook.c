@@ -817,8 +817,13 @@ VOID ThemeWindowRenderStatusBar(
     _In_ PRECT clientRect
     )
 {
+    HFONT windowFont;
+    HFONT oldFont = NULL;
+
     SetBkMode(bufferDc, TRANSPARENT);
-    //SelectFont(bufferDc, GetWindowFont(WindowHandle));
+
+    if (windowFont = GetWindowFont(WindowHandle))
+        oldFont = SelectFont(bufferDc, windowFont);
 
     FillRect(bufferDc, clientRect, PhThemeWindowBackgroundBrush);
 
@@ -869,6 +874,9 @@ VOID ThemeWindowRenderStatusBar(
     //{
     //    ThemeWindowStatusBarDrawPart(Context, WindowHandle, bufferDc, clientRect, WindowProcedure, index);
     //}
+
+    if (oldFont)
+        SelectFont(bufferDc, oldFont);
 }
 
 /**
