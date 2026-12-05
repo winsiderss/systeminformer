@@ -2459,6 +2459,8 @@ static VOID PhpHwCpuPublish(
         PPHP_HW_SAMPLE sample = &PhpHwCpuSamples[PhpHwCpuPackageFirst[i]];
         ULONG valid = PhpHwCpuTickValid[i];
         ULONG owned;
+        ULONG vsecThrottle;
+        BOOLEAN vsecReasons;
         FLOAT watts;
         FLOAT limit;
 
@@ -2594,7 +2596,11 @@ static VOID PhpHwCpuPublish(
         if (valid & PH_HW_CAP_CORE_TEMP)
             sensor->MaxCoreTemperature = PhpHwCpuTickMaxCore[i];
 
-        sensor->ThrottleFlags = PhpHwCpuTickThrottle[i];
+        vsecReasons = PhpHwVsecTakeThrottle(i, &vsecThrottle);
+        sensor->ThrottleFlags = PhpHwCpuTickThrottle[i] | vsecThrottle;
+
+        if (vsecReasons)
+            valid |= PH_HW_CAP_THROTTLE;
 
         if (limit = PhpHwCpuMsrPowerLimit1[i])
         {
@@ -2695,6 +2701,10 @@ static VOID PhpHwCpuPublish(
 
         // A bit another family owns for the package is that family's to clear or set.
         owned = PhpHwCpuPackageCaps & ~(PhpHwVsecPackageCaps(i) | PhpHwPciPackageCaps(i));
+
+        if (vsecReasons)
+            owned |= PH_HW_CAP_THROTTLE;
+
         PhpHwCpuTickValid[i] = valid;
         WriteULongRelease(&sensor->Valid, (ReadULongAcquire(&sensor->Valid) & ~owned) | (valid & owned));
     }

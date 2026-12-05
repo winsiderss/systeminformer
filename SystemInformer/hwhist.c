@@ -14,7 +14,7 @@
 // The history of every hardware sensor, appended once per provider run with the system histories.
 
 // Throttle flags are stored as FLOAT values, which hold every integer below 2^24 exactly.
-C_ASSERT(PH_HW_THROTTLE_FUSE_LIMIT < (1UL << 24));
+C_ASSERT(PH_HW_THROTTLE_FREQUENCY_CAP < (1UL << 24));
 
 typedef struct _PHP_HW_HISTORY_ENTRY
 {

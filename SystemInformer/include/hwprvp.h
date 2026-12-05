@@ -544,6 +544,11 @@ ULONG PhpHwVsecPackageCaps(
     _In_ ULONG PackageIndex
     );
 
+BOOLEAN PhpHwVsecTakeThrottle(
+    _In_ ULONG PackageIndex,
+    _Out_ PULONG ThrottleFlags
+    );
+
 _Function_class_(PHP_HW_FAMILY_PROBE)
 NTSTATUS NTAPI PhpHwAcpiProbe(
     VOID

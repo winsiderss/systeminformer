@@ -907,6 +907,11 @@ PPH_STRING PhHwFormatThrottleFlags(
         { PH_HW_THROTTLE_DRAM_POWER_LIMIT, L"DRAM power limit" },
         { PH_HW_THROTTLE_INEFFICIENT, L"Inefficient operation" },
         { PH_HW_THROTTLE_FUSE_LIMIT, L"Fuse limit" },
+        { PH_HW_THROTTLE_COMPANION_DIE, L"Companion die" },
+        { PH_HW_THROTTLE_RAS, L"RAS" },
+        { PH_HW_THROTTLE_OUT_OF_BAND, L"Out-of-band limit" },
+        { PH_HW_THROTTLE_QOS, L"Quality of service" },
+        { PH_HW_THROTTLE_FREQUENCY_CAP, L"Frequency capping" },
     };
     PH_FORMAT format[RTL_NUMBER_OF(throttleNames) * 2];
     ULONG count = 0;

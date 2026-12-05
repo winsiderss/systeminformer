@@ -16,7 +16,9 @@
 
 // Collector vsec: the Intel OOBMSM functions' TPMI regions (RAPL energy where the processor's MSRs do not serve, the
 // uncore clocks and their limits) and the PMT functions' telemetry groups the sample table knows; one KphHwVsecRead a
-// kept region or group every update. TPMI SST and PLR are read only for a report.
+// kept region or group every update. A TPMI PLR instance on a package is read every update while the CPU collector
+// runs, its reasons handed to the package's throttle flags and cleared; TPMI SST and the other PLR instances are read
+// only for a report.
 
 #define PHP_HW_VSEC_MAX_DEVICES 16
 #define PHP_HW_VSEC_LIST_REGIONS 128 // a region list's first answer; more are asked for once
@@ -160,8 +162,10 @@ static PPHP_HW_VSEC_REGION PhpHwVsecRegions = NULL;
 static ULONG PhpHwVsecRegionCount = 0;
 static BOOLEAN PhpHwVsecRelist[PHP_HW_VSEC_MAX_DEVICES]; // a region of the device missed: list it again next update
 static PPHP_HW_VSEC_PACKAGE PhpHwVsecPackages = NULL; // per package
+static PULONG PhpHwVsecThrottle = NULL; // per package: the PLR reasons' throttle flags not yet taken
 
-// A TPMI SST or PLR instance, read for the report.
+// A TPMI SST or PLR instance, read for the report; a PLR instance on a package
+// may be read every update.
 typedef struct _PHP_HW_VSEC_REPORT
 {
     ULONG Device; // in PhpHwVsecLocators
@@ -173,6 +177,11 @@ typedef struct _PHP_HW_VSEC_REPORT
     BOOLEAN Locked;
     ULONG64 Value; // SST: level INFO_1 (TDP, TjMax); PLR: die-level reasons
     ULONG64 Ratios; // SST: level INFO_11
+    BOOLEAN NoUpdate; // PLR: not read every update for the session
+    BOOLEAN NoClear; // PLR: not cleared for the session
+    BOOLEAN Updated; // PLR: read by the last pass as every update
+    NTSTATUS LastStatus; // PLR: the last failed read or clear
+    ULONG64 Seen; // PLR: the reasons read every update this session
 } PHP_HW_VSEC_REPORT, *PPHP_HW_VSEC_REPORT;
 
 static PHP_HW_VSEC_REPORT PhpHwVsecReports[PHP_HW_VSEC_MAX_REGIONS];
@@ -343,14 +352,115 @@ static VOID PhpHwVsecReadPlr(
     )
 {
     static CONST ULONG offsets[2] = { 0, PH_INTEL_TPMI_PLR_DIE_LEVEL };
+    ULONG64 header;
 
     PhpHwVsecReadOnce(PhpHwVsecLocators[Report->Device], &Report->Region, offsets, 2);
 
-    if (!PhpHwVsecValue(0, &Report->Value) || !NT_SUCCESS(PhpHwVsecValues[1].Status))
+    if (!PhpHwVsecValue(0, &header) || !NT_SUCCESS(PhpHwVsecValues[1].Status))
         return;
 
     Report->Value = PhpHwVsecValues[1].Value;
     Report->Read = TRUE;
+}
+
+/**
+ * \return TRUE when a report instance is a PLR instance read every update: on
+ * a package, while the CPU collector runs.
+ */
+static BOOLEAN PhpHwVsecPlrEveryUpdate(
+    _In_ PPHP_HW_VSEC_REPORT Report
+    )
+{
+    return Report->Region.Id == PH_INTEL_TPMI_ID_PLR && Report->PackageIndex < PhpHwPackageCount && !Report->NoUpdate &&
+        !PhpHwFamilies[PhpHwFamilyCpu].Absent;
+}
+
+/**
+ * Reads a PLR instance's die-level reasons every update: the coarse reasons go
+ * to the package's throttle flags and are cleared. An all-ones header or a
+ * missed region ends the reads, a refused clear ends the clears; any other
+ * failure is no value this update.
+ */
+static VOID PhpHwVsecUpdatePlr(
+    _Inout_ PPHP_HW_VSEC_REPORT Report
+    )
+{
+    static CONST ULONG flags[10] =
+    {
+        PH_HW_THROTTLE_MAX_TURBO,
+        PH_HW_THROTTLE_ELECTRICAL,
+        PH_HW_THROTTLE_POWER_LIMIT,
+        PH_HW_THROTTLE_THERMAL,
+        PH_HW_THROTTLE_PROCHOT,
+        PH_HW_THROTTLE_COMPANION_DIE,
+        PH_HW_THROTTLE_RAS,
+        PH_HW_THROTTLE_OUT_OF_BAND,
+        PH_HW_THROTTLE_QOS,
+        PH_HW_THROTTLE_FREQUENCY_CAP,
+    };
+    NTSTATUS status;
+    ULONG64 reasons;
+    ULONG64 value;
+
+    Report->Read = FALSE;
+    PhpHwVsecReadPlr(Report);
+
+    if (!Report->Read)
+    {
+        if (NT_SUCCESS(PhpHwVsecValues[0].Status) && PhpHwVsecValues[0].Value == ULONG64_MAX)
+        {
+            Report->NoUpdate = TRUE;
+            return;
+        }
+
+        status = PhpHwVsecValues[0].Status;
+
+        if (NT_SUCCESS(status))
+            status = PhpHwVsecValues[1].Status;
+
+        if (status == STATUS_CONTEXT_MISMATCH)
+            Report->NoUpdate = TRUE;
+
+        if (status != Report->LastStatus)
+            PhTraceInfo("Hardware sensors: TPMI PLR instance %u read: 0x%lx", Report->Region.Index, status);
+
+        Report->LastStatus = status;
+        return;
+    }
+
+    reasons = Report->Value & 0x3FF;
+    Report->Seen |= reasons;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(flags); i++)
+    {
+        if (reasons & (1ULL << i))
+            PhpHwVsecThrottle[Report->PackageIndex] |= flags[i];
+    }
+
+    if (!reasons || Report->NoClear)
+        return;
+
+    status = KphHwVsecClear(
+        PhpHwVsecLocators[Report->Device],
+        Report->Region.Operation,
+        Report->Region.Position,
+        Report->Region.Id,
+        PH_INTEL_TPMI_PLR_DIE_LEVEL,
+        sizeof(ULONG64),
+        reasons,
+        &value
+        );
+
+    if (NT_SUCCESS(status))
+        return;
+
+    if (status == STATUS_ACCESS_DENIED)
+        Report->NoClear = TRUE;
+
+    if (status != Report->LastStatus)
+        PhTraceInfo("Hardware sensors: TPMI PLR instance %u clear: 0x%lx", Report->Region.Index, status);
+
+    Report->LastStatus = status;
 }
 
 /**
@@ -1027,6 +1137,7 @@ NTSTATUS NTAPI PhpHwVsecProbe(
 
     PhpHwVsecRegions = PhAllocate(sizeof(PHP_HW_VSEC_REGION) * PHP_HW_VSEC_MAX_REGIONS);
     PhpHwVsecPackages = PhAllocateZero(sizeof(PHP_HW_VSEC_PACKAGE) * max(PhpHwPackageCount, 1));
+    PhpHwVsecThrottle = PhAllocateZero(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     domainIndex = PhAllocateZero(sizeof(ULONG) * max(PhpHwPackageCount, 1));
 
     for (ULONG i = 0; i < PhpHwVsecDeviceCount; i++)
@@ -1193,8 +1304,19 @@ NTSTATUS NTAPI PhpHwVsecPass(
             PhpHwVsecRelistDevice(i);
     }
 
+    for (ULONG i = 0; i < PhpHwVsecReportCount; i++)
+    {
+        PhpHwVsecReports[i].Updated = PhpHwVsecPlrEveryUpdate(&PhpHwVsecReports[i]);
+
+        if (PhpHwVsecReports[i].Updated)
+            PhpHwVsecUpdatePlr(&PhpHwVsecReports[i]);
+    }
+
     for (ULONG i = 0; PhpHwReportReads && i < PhpHwVsecReportCount; i++)
     {
+        if (PhpHwVsecReports[i].Updated)
+            continue;
+
         PhpHwVsecReports[i].Read = FALSE;
 
         if (PhpHwVsecReports[i].Region.Id == PH_INTEL_TPMI_ID_SST)
@@ -1439,6 +1561,12 @@ VOID NTAPI PhpHwVsecEnd(
         PhpHwVsecPackages = NULL;
     }
 
+    if (PhpHwVsecThrottle)
+    {
+        PhFree(PhpHwVsecThrottle);
+        PhpHwVsecThrottle = NULL;
+    }
+
     PhpHwVsecRegionCount = 0;
     PhpHwVsecReportCount = 0;
     PhpHwVsecReportsOmitted = 0;
@@ -1469,6 +1597,39 @@ ULONG PhpHwVsecPackageCaps(
         owned |= PH_HW_CAP_RAPL_PSYS;
 
     return owned;
+}
+
+/**
+ * Takes the throttle flags of the PLR reasons read for a package since the
+ * last call.
+ *
+ * \param PackageIndex The package.
+ * \param ThrottleFlags Receives the PH_HW_THROTTLE_* flags, which are then
+ * zeroed.
+ * \return TRUE when the package has a PLR instance read every update.
+ */
+BOOLEAN PhpHwVsecTakeThrottle(
+    _In_ ULONG PackageIndex,
+    _Out_ PULONG ThrottleFlags
+    )
+{
+    BOOLEAN read = FALSE;
+
+    *ThrottleFlags = 0;
+
+    if (!PhpHwVsecThrottle || PackageIndex >= PhpHwPackageCount)
+        return FALSE;
+
+    for (ULONG i = 0; i < PhpHwVsecReportCount; i++)
+    {
+        if (PhpHwVsecReports[i].PackageIndex == PackageIndex && PhpHwVsecPlrEveryUpdate(&PhpHwVsecReports[i]))
+            read = TRUE;
+    }
+
+    *ThrottleFlags = PhpHwVsecThrottle[PackageIndex];
+    PhpHwVsecThrottle[PackageIndex] = 0;
+
+    return read;
 }
 
 /**
@@ -1562,12 +1723,21 @@ VOID NTAPI PhpHwVsecDiagnostics(
         else
         {
             static CONST PCWSTR reasons[] = { L"frequency", L"current", L"power", L"thermal", L"platform", L"MCP", L"RAS", L"misc", L"QoS", L"DFC" };
+            ULONG64 value = report->Value;
 
-            PhAppendFormatStringBuilder(Builder, L"reasons since cleared 0x%016I64x", report->Value);
+            if (report->Updated)
+            {
+                value = report->Seen;
+                PhAppendFormatStringBuilder(Builder, L"reasons this session 0x%016I64x", value);
+            }
+            else
+            {
+                PhAppendFormatStringBuilder(Builder, L"reasons since cleared 0x%016I64x", value);
+            }
 
             for (ULONG j = 0; j < RTL_NUMBER_OF(reasons); j++)
             {
-                if (report->Value & (1ULL << j))
+                if (value & (1ULL << j))
                     PhAppendFormatStringBuilder(Builder, L", %s", reasons[j]);
             }
 

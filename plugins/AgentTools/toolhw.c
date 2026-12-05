@@ -93,6 +93,11 @@ static CONST ULONG AtpHwThrottleFlags[] =
     PH_HW_THROTTLE_DRAM_POWER_LIMIT,
     PH_HW_THROTTLE_INEFFICIENT,
     PH_HW_THROTTLE_FUSE_LIMIT,
+    PH_HW_THROTTLE_COMPANION_DIE,
+    PH_HW_THROTTLE_RAS,
+    PH_HW_THROTTLE_OUT_OF_BAND,
+    PH_HW_THROTTLE_QOS,
+    PH_HW_THROTTLE_FREQUENCY_CAP,
 };
 
 static CONST PWSTR AtpHwThrottleNames[] =
@@ -115,6 +120,11 @@ static CONST PWSTR AtpHwThrottleNames[] =
     L"dram_power_limit",
     L"inefficient",
     L"fuse_limit",
+    L"companion_die",
+    L"ras",
+    L"out_of_band",
+    L"qos",
+    L"frequency_cap",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwThrottleFlags) == RTL_NUMBER_OF(AtpHwThrottleNames));
 
@@ -139,6 +149,11 @@ static CONST PCSTR AtpHwThrottleKeys[] =
     "dram_power_limit",
     "inefficient",
     "fuse_limit",
+    "companion_die",
+    "ras",
+    "out_of_band",
+    "qos",
+    "frequency_cap",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwThrottleFlags) == RTL_NUMBER_OF(AtpHwThrottleKeys));
 
