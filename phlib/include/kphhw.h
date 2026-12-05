@@ -1018,6 +1018,7 @@ KphHwPcuMailboxRead(
     );
 
 #define KPH_HW_PCU_SVID_REGISTERS 10
+#define KPH_HW_PCU_SVID_REGULATORS 4 // of a package, the most the script lists for a model
 
 PHLIBAPI
 NTSTATUS
@@ -1034,8 +1035,8 @@ NTAPI
 KphHwPcuServerSvidRead(
     _In_ USHORT Group,
     _In_ USHORT Number,
-    _In_ UCHAR Address,
-    _In_reads_(Count) PCUCHAR Registers,
+    _In_reads_bytes_(Length) PCUCHAR Requests,
+    _In_ ULONG Length,
     _In_ ULONG Count,
     _Out_writes_(Count) PKPH_HW_PCU_REPLY Replies
     );

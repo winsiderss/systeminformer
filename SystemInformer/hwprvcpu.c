@@ -1020,7 +1020,17 @@ static NTSTATUS PhpHwCpuSvidCall(
     )
 {
     if (Svid->Server)
-        return KphHwPcuServerSvidRead(Svid->Group, Svid->Number, Svid->Address, Registers, Count, Replies);
+    {
+        UCHAR request[sizeof(UCHAR) * 2 + KPH_HW_PCU_SVID_REGISTERS];
+
+        assert(Count <= KPH_HW_PCU_SVID_REGISTERS);
+
+        request[0] = Svid->Address;
+        request[1] = (UCHAR)Count;
+        memcpy(&request[2], Registers, Count);
+
+        return KphHwPcuServerSvidRead(Svid->Group, Svid->Number, request, sizeof(UCHAR) * 2 + Count, Count, Replies);
+    }
 
     return KphHwPcuSvidRead(Registers, Count, Replies);
 }
@@ -1149,41 +1159,49 @@ static VOID PhpHwCpuSetUpSvid(
 }
 
 /**
- * Reads a regulator's readings still asked. A reply that failed for another
- * reason than contention strikes, and PHP_HW_CPU_STRIKE_LIMIT strikes in a
- * row take the reading out of the mask.
+ * Lists the registers of a regulator's readings still asked.
  *
- * \return Successful or errant status.
+ * \param Registers Receives the registers, at most those of PhpHwCpuSvidRegisters.
+ * \return The number of registers.
  */
-static NTSTATUS PhpHwCpuReadSvid(
-    _Inout_ PPHP_HW_CPU_SVID Svid
+static ULONG PhpHwCpuSvidAsked(
+    _In_ PPHP_HW_CPU_SVID Svid,
+    _Out_writes_to_(RTL_NUMBER_OF(PhpHwCpuSvidRegisters), return) PUCHAR Registers
     )
 {
-    NTSTATUS status;
-    UCHAR registers[RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
-    KPH_HW_PCU_REPLY replies[RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
     ULONG count = 0;
 
     for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwCpuSvidRegisters); i++)
     {
         if (Svid->Mask & (1UL << i))
-            registers[count++] = PhpHwCpuSvidRegisters[i];
+            Registers[count++] = PhpHwCpuSvidRegisters[i];
     }
 
-    if (!count)
-        return STATUS_SUCCESS;
+    return count;
+}
 
-    if (!NT_SUCCESS(status = PhpHwCpuSvidCall(Svid, registers, count, replies)))
-        return status;
+/**
+ * Takes the replies to the registers PhpHwCpuSvidAsked listed. A reply that
+ * failed for another reason than contention strikes, and
+ * PHP_HW_CPU_STRIKE_LIMIT strikes in a row take the reading out of the mask.
+ *
+ * \return The number of replies taken.
+ */
+static ULONG PhpHwCpuSvidTake(
+    _Inout_ PPHP_HW_CPU_SVID Svid,
+    _In_ PKPH_HW_PCU_REPLY Replies
+    )
+{
+    ULONG count = 0;
 
-    for (ULONG i = 0, j = 0; i < RTL_NUMBER_OF(PhpHwCpuSvidRegisters); i++)
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwCpuSvidRegisters); i++)
     {
         NTSTATUS reply;
 
         if (!(Svid->Mask & (1UL << i)))
             continue;
 
-        Svid->Replies[i] = replies[j++];
+        Svid->Replies[i] = Replies[count++];
         reply = Svid->Replies[i].Status;
 
         if (NT_SUCCESS(reply))
@@ -1198,14 +1216,90 @@ static NTSTATUS PhpHwCpuReadSvid(
         }
     }
 
+    return count;
+}
+
+/**
+ * Reads a regulator's readings still asked, in a call of its own.
+ *
+ * \return Successful or errant status.
+ */
+static NTSTATUS PhpHwCpuReadSvid(
+    _Inout_ PPHP_HW_CPU_SVID Svid
+    )
+{
+    NTSTATUS status;
+    UCHAR registers[RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
+    KPH_HW_PCU_REPLY replies[RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
+    ULONG count;
+
+    if (!(count = PhpHwCpuSvidAsked(Svid, registers)))
+        return STATUS_SUCCESS;
+
+    if (!NT_SUCCESS(status = PhpHwCpuSvidCall(Svid, registers, count, replies)))
+        return status;
+
+    PhpHwCpuSvidTake(Svid, replies);
+
     return status;
 }
 
 /**
- * Sets up the server regulators, and reads those set up when Read is set, in
- * package and slot order. Nothing is asked unless the core regulator's call is
- * not supported; the first regulator's call not supported leaves every one
- * absent, and a call that fails otherwise ends the pass.
+ * Reads the readings still asked of a package's server regulators that are
+ * set up, in one call.
+ *
+ * \param Regulators The package's regulators, one per slot.
+ * \return Successful or errant status.
+ */
+static NTSTATUS PhpHwCpuReadServerSvid(
+    _Inout_updates_(RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses)) PPHP_HW_CPU_SVID Regulators
+    )
+{
+    NTSTATUS status;
+    UCHAR requests[RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses) * (sizeof(UCHAR) * 2 + RTL_NUMBER_OF(PhpHwCpuSvidRegisters))];
+    KPH_HW_PCU_REPLY replies[RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses) * RTL_NUMBER_OF(PhpHwCpuSvidRegisters)];
+    ULONG length = 0;
+    ULONG count = 0;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses); i++)
+    {
+        PPHP_HW_CPU_SVID svid = &Regulators[i];
+        ULONG asked;
+
+        if (svid->Stage != PhpHwCpuSvidDone)
+            continue;
+        if (!(asked = PhpHwCpuSvidAsked(svid, &requests[length + sizeof(UCHAR) * 2])))
+            continue;
+
+        requests[length] = svid->Address;
+        requests[length + 1] = (UCHAR)asked;
+        length += sizeof(UCHAR) * 2 + asked;
+        count += asked;
+    }
+
+    if (!count)
+        return STATUS_SUCCESS;
+
+    if (!NT_SUCCESS(status = KphHwPcuServerSvidRead(Regulators[0].Group, Regulators[0].Number, requests, length, count, replies)))
+        return status;
+
+    count = 0;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses); i++)
+    {
+        if (Regulators[i].Stage == PhpHwCpuSvidDone)
+            count += PhpHwCpuSvidTake(&Regulators[i], &replies[count]);
+    }
+
+    return status;
+}
+
+/**
+ * Reads the server regulators set up when Read is set, a package's in one
+ * call, then sets up the package's others, in package and slot order. Nothing
+ * is asked unless the core regulator's call is not supported; the first
+ * regulator's call not supported leaves every one absent, and a call that
+ * fails otherwise ends the pass.
  */
 static VOID PhpHwCpuUpdateServerSvid(
     _In_ BOOLEAN Read
@@ -1214,26 +1308,32 @@ static VOID PhpHwCpuUpdateServerSvid(
     if (PhpHwCpuSvidClient.Stage != PhpHwCpuSvidAbsent || PhpHwCpuSvidClient.Status != STATUS_NOT_SUPPORTED)
         return;
 
-    for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i++)
+    for (ULONG i = 0; i < PhpHwCpuSvidServerCount; i += RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses))
     {
-        PPHP_HW_CPU_SVID svid = &PhpHwCpuSvidServers[i];
         NTSTATUS status = STATUS_SUCCESS;
 
-        if (svid->Stage == PhpHwCpuSvidNotStarted || svid->Stage == PhpHwCpuSvidFirstAnswered)
+        if (Read)
+            status = PhpHwCpuReadServerSvid(&PhpHwCpuSvidServers[i]);
+
+        for (ULONG j = i; j < i + RTL_NUMBER_OF(PhpHwCpuSvidServerAddresses); j++)
         {
+            PPHP_HW_CPU_SVID svid = &PhpHwCpuSvidServers[j];
+
+            if (!NT_SUCCESS(status) && status != STATUS_NOT_SUPPORTED)
+                break;
+            if (svid->Stage != PhpHwCpuSvidNotStarted && svid->Stage != PhpHwCpuSvidFirstAnswered)
+                continue;
+
             PhpHwCpuSetUpSvid(svid);
             status = svid->Status;
 
-            if (i == 0 && status == STATUS_NOT_SUPPORTED)
+            if (j == 0 && status == STATUS_NOT_SUPPORTED)
             {
-                for (ULONG j = 1; j < PhpHwCpuSvidServerCount; j++)
-                    PhpHwCpuSvidServers[j].Stage = PhpHwCpuSvidAbsent;
+                for (ULONG k = 1; k < PhpHwCpuSvidServerCount; k++)
+                    PhpHwCpuSvidServers[k].Stage = PhpHwCpuSvidAbsent;
                 return;
             }
         }
-
-        if (Read && svid->Stage == PhpHwCpuSvidDone)
-            status = PhpHwCpuReadSvid(svid);
 
         if (!NT_SUCCESS(status) && status != STATUS_NOT_SUPPORTED)
             break;
