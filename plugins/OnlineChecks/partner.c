@@ -104,7 +104,7 @@ static INT_PTR CALLBACK PartnerDialogProc(
 
             PhCenterWindow(WindowHandle, GetParent(WindowHandle));
 
-            GetClientRect(GetDlgItem(WindowHandle, IDC_PARTNER_BANNER), &rect);
+            PhGetClientRect(GetDlgItem(WindowHandle, IDC_PARTNER_BANNER), &rect);
             width = rect.right;
             height = rect.bottom;
 

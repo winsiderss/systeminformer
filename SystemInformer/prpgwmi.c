@@ -2413,7 +2413,7 @@ BOOLEAN NTAPI PhpWmiProviderTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(context->WindowHandle, WM_COMMAND, IDC_COPY, 0);
                 break;
             }
@@ -2823,7 +2823,7 @@ INT_PTR CALLBACK PhpProcessWmiProvidersDlgProc(
         {
             if (LOWORD(wParam) == 'K')
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     SetFocus(context->SearchWindowHandle);
                     return TRUE;

@@ -825,6 +825,7 @@ VOID SearchBoxApplySettings(
     if (ToolStatusConfig.SearchBoxEnabled && RebarHandle && SearchboxHandle)
     {
         ShowWindow(SearchboxHandle, SW_SHOW);
+        PhUpdateWindow(SearchboxHandle);
 
         if (SearchBoxDisplayMode == SEARCHBOX_DISPLAY_MODE_HIDEINACTIVE)
         {
@@ -864,6 +865,7 @@ VOID StatusBarApplySettings(
         if (StatusBarHandle && !IsWindowVisible(StatusBarHandle))
         {
             ShowWindow(StatusBarHandle, SW_SHOW);
+            PhUpdateWindow(StatusBarHandle);
         }
     }
     else
@@ -1759,7 +1761,7 @@ LONG ToolStatusGetWindowFontSize(
         // involves magic numbers. On Vista and above there seems to be extra padding.
 
         height = textMetrics.tmHeight;
-        ReleaseDC(WindowHandle, hdc);
+        PhReleaseDC(WindowHandle, hdc);
     }
 
     height += 5; // Add magic padding
@@ -1784,7 +1786,7 @@ VOID ToolStatusGetBarWindowRect(
     LONG height;
 
     if (!PhGetClientRect(ParentWindowHandle, &clientRect))
-        SetRectEmpty(&clientRect);
+        PhSetRectEmpty(&clientRect);
 
     if (ToolbarWindowFont)
         height = ToolStatusGetWindowFontSize(ParentWindowHandle, ToolbarWindowFont);

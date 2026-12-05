@@ -108,6 +108,16 @@
 #include <ole2.h>
 #endif
 
+// Older SDKs map the ARM64 prefetch macros to the MSVC-only __prefetch2 intrinsic. (clang-cl)
+#if defined(_M_ARM64) && defined(__clang__)
+#undef PreFetchCacheLine
+#undef PrefetchForWrite
+#undef ReadForWriteAccess
+#define PreFetchCacheLine(l, a) __builtin_prefetch((const void *)(a), 0, 3)
+#define PrefetchForWrite(p) __builtin_prefetch((const void *)(p), 1, 3)
+#define ReadForWriteAccess(p) (__builtin_prefetch((const void *)(p), 1, 3), (*(p)))
+#endif
+
 typedef double DOUBLE;
 typedef DOUBLE *PDOUBLE;
 

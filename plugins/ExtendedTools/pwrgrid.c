@@ -13,6 +13,7 @@
 #include <float.h>
 #include <roapi.h>
 #include <windows.devices.power.h>
+#include <ntstrsafe.h>
 
 #define ET_WM_POWERGRID_UPDATE (WM_APP + 1)
 
@@ -155,7 +156,7 @@ VOID EtpFormatPowerGridDateTime(
 
     if (!DateTime.UniversalTime)
     {
-        wcscpy_s(Buffer, PH_DATETIME_STR_LEN_1, L"N/A");
+        RtlStringCchCopyEx(Buffer, PH_DATETIME_STR_LEN_1, L"N/A", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
         return;
     }
 
@@ -171,7 +172,7 @@ VOID EtpFormatPowerGridDateTime(
     if (PhFormatDateTimeToBuffer(&systemTime, Buffer, PH_DATETIME_STR_LEN_1 * sizeof(WCHAR), ReturnLength))
         return;
 
-    wcscpy_s(Buffer, PH_DATETIME_STR_LEN_1, L"N/A");
+    RtlStringCchCopyEx(Buffer, PH_DATETIME_STR_LEN_1, L"N/A", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
 }
 
 /**
@@ -187,7 +188,7 @@ VOID EtpFormatPowerGridDuration(
 {
     if (Duration.Duration <= 0)
     {
-        wcscpy_s(Buffer, PH_TIMESPAN_STR_LEN_1, L"N/A");
+        RtlStringCchCopyEx(Buffer, PH_TIMESPAN_STR_LEN_1, L"N/A", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
         return;
     }
 
@@ -216,7 +217,7 @@ VOID EtAddSummaryWindowText(
 
     if (!Summary || Summary->TotalBlocks == 0)
     {
-        SetWindowText(SummaryHandle, L"No forecast data available.");
+        PhSetWindowText(SummaryHandle, L"No forecast data available.");
         return;
     }
 
@@ -655,6 +656,8 @@ INT_PTR CALLBACK EtPowerGridDlgProc(
 
             PhLoadListViewColumnsFromSetting(SETTING_NAME_POWER_GRID_LISTVIEW_COLUMNS, context->ListViewHandle);
 
+            PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+
             PhCreateThread2(EtpEnumeratePowerGridForecast, WindowHandle);
 
             PhSetTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT, 1000, NULL);
@@ -680,7 +683,7 @@ INT_PTR CALLBACK EtPowerGridDlgProc(
         {
             PhLayoutManagerLayout(&context->LayoutManager);
 
-            InvalidateRect(context->ListViewHandle, NULL, FALSE);
+            PhInvalidateRect(context->ListViewHandle, NULL, FALSE);
         }
         break;
     case WM_DPICHANGED:
@@ -890,7 +893,7 @@ INT_PTR CALLBACK EtPowerGridDlgProc(
                 case HDN_ENDTRACKA:
                 case HDN_ITEMCHANGEDW:
                 case HDN_ITEMCHANGEDA:
-                    InvalidateRect(context->ListViewHandle, NULL, FALSE);
+                    PhInvalidateRect(context->ListViewHandle, NULL, FALSE);
                     break;
                 }
             }
@@ -951,6 +954,7 @@ NTSTATUS EtPowerGridDialogThreadStart(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 
     while (result = GetMessage(&message, NULL, 0, 0))

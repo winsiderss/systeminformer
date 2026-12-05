@@ -202,7 +202,7 @@ VOID EtDiskProcessDiskEvent(
         return;
 
     packet = PhAllocateFromFreeList(&EtDiskPacketFreeList);
-    memcpy(&packet->Event, Event, sizeof(ET_ETW_DISK_EVENT));
+    RtlCopyMemory(&packet->Event, Event, sizeof(ET_ETW_DISK_EVENT));
     packet->FileName = fileName;
     RtlInterlockedPushEntrySList(&EtDiskPacketListHead, &packet->ListEntry);
 }

@@ -497,6 +497,8 @@ PPH_STRING PhGetProcessTooltipText(
             PhAppendStringBuilder2(&notes, L"    Process is 32-bit (WOW64).\n");
         if (Process->IsProtectedProcess)
             PhAppendStringBuilder2(&notes, L"    Process is a protected process (PP/PPL).\n");
+        if (Process->IsTamperProtected)
+            PhAppendStringBuilder2(&notes, L"    Process is anti-tamper protected.\n");
         if (Process->IsSecureProcess)
             PhAppendStringBuilder2(&notes, L"    Process is a secure isolated process (IUM).\n");
         if (Process->IsSecureProcess)

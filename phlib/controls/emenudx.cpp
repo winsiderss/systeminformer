@@ -35,20 +35,23 @@
 // The shadow visual is a sibling of the menu visual because an effect applies to
 // the visual and its whole subtree. Both visuals live under one host so a single
 // opacity/scale animation drives the shadow and the content in lock step. That
-// animation is opt-in (PH_EMENU_DX_ENABLE_HOST_ANIMATION); by default the DWM
-// window transition animates the whole window, shadow included.
+// animation is opt-in (PH_EMENU_DX_ENABLE_HOST_ANIMATION). When enabled, DWM
+// window transitions animate the whole window, shadow included.
 //
 // The optional WinRT backend supports backdrop brushes and drop shadows;
 // the optional swap-chain backend presents its own D2D target bitmap.
 
-//#define PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
+#define PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
 #define PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH
 //#define PH_EMENU_DX_ENABLE_SWAPCHAIN
-//#define PH_EMENU_DX_ENABLE_DROPSHADOW
+#define PH_EMENU_DX_ENABLE_DROPSHADOW
 //#define PH_EMENU_DX_ENABLE_DROPSHADOW_DEBUG
 //#define PH_EMENU_DX_ENABLE_D3D12
 #define PH_EMENU_DX_ENABLE_D3D11
-//#define PH_EMENU_DX_ENABLE_HOST_ANIMATION // DirectComposition open/close animation (default: DWM window transitions)
+#ifndef PH_EMENU_DX_ENABLE_ANIMATIONS
+#define PH_EMENU_DX_ENABLE_ANIMATIONS 0
+#endif
+//#define PH_EMENU_DX_ENABLE_HOST_ANIMATION // DirectComposition open/close animation (requires PH_EMENU_DX_ENABLE_ANIMATIONS)
 
 #ifdef PH_EMENU_DX_ENABLE_D3D12
 #include <d3d12.h>
@@ -74,18 +77,146 @@
 using Microsoft::WRL::ComPtr;
 
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-#include <wrl/wrappers/corewrappers.h>
+#include <windows.foundation.h>
 #include <windows.graphics.directx.h>
+#include <windows.graphics.effects.h>
+#include <windows.graphics.effects.interop.h>
 #include <windows.ui.composition.h>
 #include <windows.ui.composition.desktop.h>
 #include <windows.ui.composition.interop.h>
 #include <DispatcherQueue.h>
+#include <appresolver.h>
 
 using namespace Microsoft::WRL;
-using namespace Microsoft::WRL::Wrappers;
+using namespace ABI::Windows::Foundation;
 using namespace ABI::Windows::UI::Composition;
 using namespace ABI::Windows::UI::Composition::Desktop;
 using namespace ABI::Windows::Graphics::DirectX;
+using namespace ABI::Windows::Graphics::Effects;
+
+class PhEMenuDxGaussianBlurEffect final : public RuntimeClass<
+    RuntimeClassFlags<WinRtClassicComMix | InhibitRoOriginateError>,
+    IGraphicsEffect,
+    IGraphicsEffectSource,
+    IGraphicsEffectD2D1Interop>
+{
+private:
+    FLOAT BlurAmount;
+    HSTRING Name{};
+    ComPtr<IGraphicsEffectSource> Source;
+
+public:
+    PhEMenuDxGaussianBlurEffect() = default;
+
+    ~PhEMenuDxGaussianBlurEffect()
+    {
+        PhDeleteWindowsRuntimeString(this->Name);
+    }
+
+    HRESULT RuntimeClassInitialize(_In_ FLOAT blurAmount, _In_ IGraphicsEffectSource* source)
+    {
+        this->BlurAmount = blurAmount;
+        this->Source = source;
+        return S_OK;
+    }
+
+    // IGraphicsEffect
+    IFACEMETHODIMP get_Name(_Out_ HSTRING* name) override
+    {
+        return PhDuplicateWindowsRuntimeString(this->Name, name);
+    }
+
+    IFACEMETHODIMP put_Name(_In_ HSTRING name) override
+    {
+        HSTRING newName = nullptr;
+        const HRESULT status = PhDuplicateWindowsRuntimeString(name, &newName);
+        if (HR_SUCCESS(status))
+        {
+            PhDeleteWindowsRuntimeString(this->Name);
+            this->Name = newName;
+        }
+        return status;
+    }
+
+    // IGraphicsEffectD2D1Interop
+    IFACEMETHODIMP GetEffectId(_Out_ GUID* id) noexcept override
+    {
+        *id = CLSID_D2D1GaussianBlur;
+        return S_OK;
+    }
+
+    IFACEMETHODIMP GetNamedPropertyMapping(
+        _In_ LPCWSTR PropertyName,
+        _Out_ UINT* Index,
+        _Out_ GRAPHICS_EFFECT_PROPERTY_MAPPING* Mapping
+        ) noexcept override
+    {
+        UNREFERENCED_PARAMETER(PropertyName);
+        UNREFERENCED_PARAMETER(Index);
+        UNREFERENCED_PARAMETER(Mapping);
+        return E_INVALIDARG;
+    }
+
+    IFACEMETHODIMP GetPropertyCount(_Out_ PUINT Count) noexcept override
+    {
+        *Count = 3;
+        return S_OK;
+    }
+
+    IFACEMETHODIMP GetProperty(_In_ UINT Index, _Outptr_ ABI::Windows::Foundation::IPropertyValue** Value) noexcept override
+    {
+        HRESULT status;
+        ComPtr<IPropertyValueStatics> propertyValueStatics;
+        ComPtr<IInspectable> inspectable;
+
+        *Value = nullptr;
+
+        status = PhGetActivationFactory(
+            L"WinTypes.dll",
+            RuntimeClass_Windows_Foundation_PropertyValue,
+            IID_PPV_ARGS(&propertyValueStatics)
+            );
+
+        if (HR_FAILED(status))
+            return status;
+
+        switch (Index)
+        {
+        case D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION:
+            status = propertyValueStatics->CreateSingle(this->BlurAmount, &inspectable);
+            break;
+        case D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION:
+            status = propertyValueStatics->CreateUInt32(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED, &inspectable);
+            break;
+        case D2D1_GAUSSIANBLUR_PROP_BORDER_MODE:
+            status = propertyValueStatics->CreateUInt32(D2D1_BORDER_MODE_HARD, &inspectable);
+            break;
+        default:
+            return E_INVALIDARG;
+        }
+
+        if (HR_FAILED(status))
+            return status;
+
+        return inspectable.CopyTo(Value);
+    }
+
+    IFACEMETHODIMP GetSourceCount(_Out_ UINT* Count) noexcept override
+    {
+        *Count = 1;
+        return S_OK;
+    }
+
+    IFACEMETHODIMP GetSource(_In_ UINT Index, _Outptr_ IGraphicsEffectSource** EffectSource) noexcept override
+    {
+        *EffectSource = nullptr;
+
+        if (Index != 0)
+            return E_INVALIDARG;
+
+        return this->Source.CopyTo(EffectSource);
+    }
+};
 
 #ifndef __ICompositorWithBlurredWallpaperBackdropBrush_INTERFACE_DEFINED__
 #define __ICompositorWithBlurredWallpaperBackdropBrush_INTERFACE_DEFINED__
@@ -99,19 +230,9 @@ public:
 #endif
 #endif
 
-// PhShowEMenu links this file into every image that uses phlib menus, so the
-// default D3D11/D3D10.1, D2D, DWrite, DWM and DComp entry points are resolved
-// at runtime (see the Dynamic* helpers) rather than imported statically.
-#ifdef PH_EMENU_DX_ENABLE_D3D12
-#pragma comment(lib, "d3d12.lib")
-#pragma comment(lib, "d3d11.lib")
-#endif
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-#pragma comment(lib, "windowsapp.lib")
-#endif
-
 // Private show flag; must not overlap PH_EMENU_SHOW_* in emenu.h.
 #define PH_EMENU_SHOW_NO_ROUND_CORNERS 0x80000000
+#define PH_EMENU_SHOW_SELECT_FIRST 0x40000000
 
 BOOLEAN PhEnableEMenuDxCompact = TRUE;
 
@@ -148,6 +269,25 @@ typedef enum _PH_EMENU_DX_BACKDROP_TYPE : ULONG
     PhEMenuDxBackdropMica      // TryCreateBlurredWallpaperBackdropBrush (Win11 v21H2+)
 } PH_EMENU_DX_BACKDROP_TYPE;
 
+#if defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH)
+// Root menus snapshot these values when they open. Submenus inherit the snapshot.
+PH_EMENU_DX_BACKDROP_TYPE PhEMenuDxBackdropType = PhEMenuDxBackdropHost;
+FLOAT PhEMenuDxBackdropBlurAmount = 30.0f;
+#endif
+
+typedef enum _PH_EMENU_DX_FLAT_SIDE : ULONG
+{
+    PhEMenuDxFlatSideNone,
+    PhEMenuDxFlatSideTop,
+    PhEMenuDxFlatSideBottom,
+    PhEMenuDxFlatSideLeft,
+    PhEMenuDxFlatSideRight,
+    PhEMenuDxFlatCornerTopLeft,
+    PhEMenuDxFlatCornerTopRight,
+    PhEMenuDxFlatCornerBottomLeft,
+    PhEMenuDxFlatCornerBottomRight
+} PH_EMENU_DX_FLAT_SIDE;
+
 class PH_EMENU_DX;
 typedef PH_EMENU_DX* PPH_EMENU_DX;
 
@@ -156,13 +296,15 @@ class PH_EMENU_DX
 public:
     PH_EMENU_DX(_In_ const PH_EMENU_DX& Other) = delete;
     PH_EMENU_DX& operator=(_In_ const PH_EMENU_DX& Other) = delete;
+    PH_EMENU_DX(_In_ PH_EMENU_DX&& Other) = delete;
+    PH_EMENU_DX& operator=(_In_ PH_EMENU_DX&& Other) = delete;
 
     PH_EMENU_DX(
-        _In_ PPH_EMENU Menu,
-        _In_ ULONG Flags,
-        _In_ ULONG Align,
+        _In_ PPH_EMENU MenuItems,
+        _In_ ULONG MenuFlags,
+        _In_ ULONG MenuAlignment,
         _In_ BOOLEAN DarkMode,
-        _In_opt_ PPH_EMENU_DX ParentContext
+        _In_opt_ PPH_EMENU_DX ParentMenu
         );
 
     ~PH_EMENU_DX();
@@ -203,24 +345,24 @@ private:
         );
 
     BOOLEAN Run(
-        _In_ HWND OwnerWindow,
+        _In_ HWND WindowOwner,
         _In_ LONG X,
         _In_ LONG Y,
-        _Out_ PPH_EMENU_ITEM* SelectedItem
+        _Out_ PPH_EMENU_ITEM* Selection
         );
 
     HRESULT BeforeEnteringMessageLoop(
-        _In_ HWND OwnerWindow,
+        _In_ HWND WindowOwner,
         _In_ LONG X,
         _In_ LONG Y
         );
 
-    BOOLEAN EnterMessageLoop();
+    BOOLEAN EnterMessageLoop() const;
 
     VOID AfterLeavingMessageLoop();
 
     HRESULT CreateMainWindow(
-        _In_ HWND OwnerWindow,
+        _In_ HWND WindowOwner,
         _In_ LONG X,
         _In_ LONG Y
         );
@@ -274,17 +416,17 @@ private:
 
     VOID InitializeShadow();
 
-    LONG GetSurfacePaddingPixels();
+    LONG GetSurfacePaddingPixels() const;
 
     HRESULT CreateDCompShadowTree();
     VOID DestroyDCompShadowTree();
 
-    HRESULT DrawDCompShadowSurface();
-
+#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) || defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
+    HRESULT DrawShadowSurface();
     VOID ExcludeOccludersFromShadow(
-        _In_ ID2D1DeviceContext* DrawingContext,
         _In_ POINT Offset
         );
+#endif
 
     VOID StartOpenAnimation();
     VOID PlayCloseAnimation();
@@ -293,13 +435,19 @@ private:
         _In_ POINT Point
         );
 
-    HRESULT CommitDCompDevice();
+    HRESULT CommitDCompDevice() const;
 
     VOID CommitUpdate();
 
-    VOID Render();
+    VOID Render() const;
 
     VOID CalculateLayout();
+
+    static BOOLEAN IsAnchoredToControl(
+        _In_ LONG X,
+        _In_ LONG Y,
+        _In_ BOOLEAN AnchorAbove
+        );
 
     VOID CalculatePosition(
         _In_ LONG X,
@@ -319,6 +467,12 @@ private:
         _Out_ IDWriteTextLayout** Layout
         ) const;
 
+    HRESULT CreateMenuGeometry(
+        _In_ D2D1_RECT_F Rect,
+        _In_ FLOAT Radius,
+        _Out_ ID2D1Geometry** Geometry
+        ) const;
+
     HRESULT CreateBitmapFromIcon(
         _In_ HICON Icon,
         _Out_ ID2D1Bitmap** Bitmap
@@ -331,12 +485,12 @@ private:
 
     VOID RebuildTextLayouts();
 
-    BOOLEAN CanScrollUp();
-    BOOLEAN CanScrollDown();
+    BOOLEAN CanScrollUp() const;
+    BOOLEAN CanScrollDown() const;
 
     FLOAT GetItemTop(
         _In_ ULONG Index
-        );
+        ) const;
 
     VOID EnsureItemVisible(
         _In_ ULONG Index
@@ -346,6 +500,8 @@ private:
         _In_ ULONG Index
         );
 
+    VOID SelectFirstItem();
+
     VOID ActivateHoverItem();
 
     static WCHAR GetItemMnemonic(
@@ -354,7 +510,7 @@ private:
 
     HRESULT OpenSubMenu();
 
-    VOID CloseSubMenuChain();
+    VOID CloseSubMenuChain() const;
     VOID DestroySubMenuChain();
 
     VOID HandleMouseMove(
@@ -369,7 +525,7 @@ private:
 
     LRESULT OnCreate(
         _In_ HWND WindowHandle
-        );
+        ) const;
 
     VOID OnDestroy(
         _In_ HWND WindowHandle
@@ -379,7 +535,7 @@ private:
         _In_ HWND WindowHandle
         );
 
-    BOOLEAN OnSetCursor(
+    static BOOLEAN OnSetCursor(
         _In_ HWND WindowHandle,
         _In_ HWND CursorWindowHandle,
         _In_ ULONG HitTest,
@@ -446,7 +602,7 @@ private:
     VOID OnUpdateUiState(
         _In_ HWND WindowHandle,
         _In_ USHORT Action,
-        _In_ USHORT Flags
+        _In_ USHORT UiStateFlags
         );
 
     static LRESULT CALLBACK MouseHookCallback(
@@ -522,35 +678,35 @@ private:
 
     // Guards the Shared* objects. Menus can run on any GUI thread, and a
     // device-lost reset on one thread must not race initialization on another.
-    static PH_QUEUED_LOCK SharedLock;
-    static ULONG SharedGeneration;
+    inline static PH_QUEUED_LOCK SharedLock = PH_QUEUED_LOCK_INIT;
+    inline static ULONG SharedGeneration = 0;
 #ifdef PH_EMENU_DX_ENABLE_D3D12
-    static ID3D12Device* SharedD3D12Device;
-    static ID3D12CommandQueue* SharedD3D12CommandQueue;
-    static ID3D11Device* SharedD3D11Device12;
-    static ID3D11On12Device* SharedD3D11On12Device;
+    inline static ID3D12Device* SharedD3D12Device = nullptr;
+    inline static ID3D12CommandQueue* SharedD3D12CommandQueue = nullptr;
+    inline static ID3D11Device* SharedD3D11Device12 = nullptr;
+    inline static ID3D11On12Device* SharedD3D11On12Device = nullptr;
 #endif
 #ifdef PH_EMENU_DX_ENABLE_D3D11
-    static ID3D11Device* SharedD3D11Device;
+    inline static ID3D11Device* SharedD3D11Device = nullptr;
 #endif
-    static ID3D10Device1* SharedD3DDevice;
-    static ID2D1Factory1* SharedD2DFactory;
-    static ID2D1Device* SharedD2DDevice;
+    inline static ID3D10Device1* SharedD3DDevice = nullptr;
+    inline static ID2D1Factory1* SharedD2DFactory = nullptr;
+    inline static ID2D1Device* SharedD2DDevice = nullptr;
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    static ICompositor* SharedCompositor;
+    inline static ICompositor* SharedCompositor = nullptr;
 #else
-    static IDCompositionDevice2* SharedDCompDevice;
-    static IDCompositionDesktopDevice* SharedDesktopDevice;
-    static IDCompositionDevice3* SharedCompositionDevice3;
+    inline static IDCompositionDevice2* SharedDCompDevice = nullptr;
+    inline static IDCompositionDesktopDevice* SharedDesktopDevice = nullptr;
+    inline static IDCompositionDevice3* SharedCompositionDevice3 = nullptr;
 #endif
-    static IDWriteFactory* SharedDWriteFactory;
-    static IWICImagingFactory* SharedWicFactory;
+    inline static IDWriteFactory* SharedDWriteFactory = nullptr;
+    inline static IWICImagingFactory* SharedWicFactory = nullptr;
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    static ICompositionGraphicsDevice* SharedCompositionGraphicsDevice;
+    inline static ICompositionGraphicsDevice* SharedCompositionGraphicsDevice = nullptr;
 #endif
 
-    static PH_QUEUED_LOCK MenuListLock;
-    static PPH_LIST MenuList;
+    inline static PH_QUEUED_LOCK MenuListLock = PH_QUEUED_LOCK_INIT;
+    inline static PPH_LIST MenuList = nullptr;
 
     HWND MenuWindow{};
     HWND OwnerWindow{}; // The window passed to PhShowEMenuDX (not GW_OWNER, which is the top-level ancestor).
@@ -569,7 +725,6 @@ private:
             ULONG IsSubMenu : 1;
             ULONG IsDarkMode : 1;
             ULONG IsAcrylic : 1;
-            ULONG IsMica : 1;
             ULONG ExitLoop : 1;
             ULONG ShadowEnabled : 1;
             ULONG AnimationsEnabled : 1;
@@ -621,6 +776,7 @@ private:
     ID2D1Factory1* D2DFactory{};
     ID2D1Device* D2DDevice{};
     ID2D1DeviceContext* D2DDeviceContext{};
+    ID2D1Bitmap1* MenuBitmap{}; // fixed-origin menu image, copied to the composition surface
 #ifdef PH_EMENU_DX_ENABLE_SWAPCHAIN
     IDXGISwapChain1* SwapChain{};
 #endif
@@ -637,16 +793,16 @@ private:
 #ifdef PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH
     ICompositionBrush* BackdropBrush{};
     ISpriteVisual* BackdropVisual{};
+    ISpriteVisual* BackdropCornerVisual{};
 #endif
 #ifdef PH_EMENU_DX_ENABLE_DROPSHADOW
     ISpriteVisual* ShadowVisual{};
-    IUnknown* DropShadow{};
+    ICompositionDrawingSurface* ShadowSurface{};
 #endif
 #else
     IDCompositionDevice2* DCompDevice{};
     IDCompositionTarget* DCompTarget{};
     IDCompositionSurface* DCompSurface{};
-    ID2D1Bitmap1* MenuBitmap{}; // menu rendered at a fixed origin, copied into DCompSurface
     IDCompositionVisual2* RootVisual{};
     IDCompositionVisual2* MenuVisual{};
     IDCompositionVisual2* HostVisual{};
@@ -661,7 +817,7 @@ private:
     IDWriteTextFormat* TextFormat{};
     IDWriteTextFormat* ShortcutFormat{};
 
-    ID2D1RoundedRectangleGeometry* ClipGeometry{};
+    ID2D1Geometry* ClipGeometry{};
     ID2D1Layer* ClipLayer{};
 
     ID2D1SolidColorBrush* TextBrush{};
@@ -677,6 +833,7 @@ private:
     ID2D1Bitmap** ItemBitmaps{};
     IWICImagingFactory* WicFactory{};
 
+    PH_EMENU_DX_FLAT_SIDE FlatSide{};
     // Cached layouts to avoid repeated DWrite allocations during rendering.
     ULONG LayoutCount{}; // Number of entries in each cached array
 
@@ -689,8 +846,9 @@ private:
     FLOAT ScrollViewTotalHeight{}; // Total height of all menu items, including hidden ones
     FLOAT ScrollViewVisibleHeight{}; // The maximum height the menu can occupy on screen
 
-#if defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH) && !defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
+#if defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH)
     PH_EMENU_DX_BACKDROP_TYPE BackdropType{};
+    FLOAT BackdropBlurAmount{ 30.0f };
 #endif
 
     PH_EMENU_DX* SubMenuContext{};
@@ -713,18 +871,32 @@ private:
 #define PH_EMENU_DX_DC_SHADOW_SPREAD 4.0f
 #define PH_EMENU_DX_DC_SHADOW_PADDING 40.0f
 
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
+#define PH_EMENU_DX_OPEN_SCALE_FROM 0.98f
+#define PH_EMENU_DX_OPEN_SCALE_DURATION 0.167
+#define PH_EMENU_DX_OPEN_FADE_DURATION 0.083
+#define PH_EMENU_DX_CLOSE_FADE_DURATION 0.083
+#define PH_EMENU_DX_EASE_DECELERATE_X1 0.1
+#define PH_EMENU_DX_EASE_DECELERATE_Y1 0.9
+#define PH_EMENU_DX_EASE_DECELERATE_X2 0.2
+#define PH_EMENU_DX_EASE_DECELERATE_Y2 1.0
+#define PH_EMENU_DX_EASE_SEGMENTS 8
+#endif
+
 // Menu glyph bitmaps: the Fluent icon font (Windows 11) or MDL2 assets (Windows 10)
 // for monochrome glyphs, and the emoji font for color glyphs.
 #define PH_EMENU_DX_GLYPH_FONT_NAME L"Segoe Fluent Icons"
 #define PH_EMENU_DX_GLYPH_FONT_NAME_LEGACY L"Segoe MDL2 Assets"
 #define PH_EMENU_DX_GLYPH_EMOJI_FONT_NAME L"Segoe UI Emoji"
 
-#define PH_EMENU_DX_DARK_BACKGROUND D2D1::ColorF(0.169f, 0.169f, 0.169f, 1.0f) // #2B2B2B, as the Windows 11 menus
+#define PH_EMENU_DX_COLOR_FROM_RGB(Color, Alpha) D2D1::ColorF(GetRValue(Color) / 255.0f, GetGValue(Color) / 255.0f, GetBValue(Color) / 255.0f, (Alpha))
+
+// The dark menu follows the window theme palette so it matches the themed TrackPopupMenu menus.
+#define PH_EMENU_DX_DARK_BACKGROUND PH_EMENU_DX_COLOR_FROM_RGB(PhThemeWindowBackgroundColor, 1.0f)
 #define PH_EMENU_DX_LIGHT_BACKGROUND D2D1::ColorF(0.98f, 0.98f, 0.98f, 1.0f)
 
 #define PH_EMENU_DX_TEXT_BRUSH_OPACITY 1.0f
 #define PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY 1.0f
-#define PH_EMENU_DX_HOVER_DARK_OPACITY 0.25f
 #define PH_EMENU_DX_HOVER_LIGHT_OPACITY 0.15f
 #define PH_EMENU_DX_BORDER_DARK_OPACITY 0.12f
 #define PH_EMENU_DX_BORDER_LIGHT_OPACITY 0.08f
@@ -735,7 +907,7 @@ private:
 #define PH_EMENU_DX_TEXT_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::Black, PH_EMENU_DX_TEXT_BRUSH_OPACITY)
 #define PH_EMENU_DX_SHORTCUT_COLOR_DARK D2D1::ColorF(D2D1::ColorF::Gray, PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY)
 #define PH_EMENU_DX_SHORTCUT_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::DimGray, PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY)
-#define PH_EMENU_DX_HOVER_COLOR_DARK D2D1::ColorF(D2D1::ColorF::White, PH_EMENU_DX_HOVER_DARK_OPACITY)
+#define PH_EMENU_DX_HOVER_COLOR_DARK PH_EMENU_DX_COLOR_FROM_RGB(PhThemeWindowHighlightColor, PH_EMENU_DX_FULL_OPACITY)
 #define PH_EMENU_DX_HOVER_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::Black, PH_EMENU_DX_HOVER_LIGHT_OPACITY)
 #define PH_EMENU_DX_BORDER_COLOR_DARK D2D1::ColorF(D2D1::ColorF::White, PH_EMENU_DX_BORDER_DARK_OPACITY)
 #define PH_EMENU_DX_BORDER_COLOR_LIGHT D2D1::ColorF(D2D1::ColorF::Black, PH_EMENU_DX_BORDER_LIGHT_OPACITY)
@@ -760,7 +932,6 @@ private:
 #define PH_EMENU_DX_SCROLL_TIMER_INTERVAL 50
 #define PH_EMENU_DX_MAX_TEXT_WIDTH 1000.0f
 
-#define PH_EMENU_DX_CORNER_STYLE 2
 #define PH_EMENU_DX_INITIAL_LIST_SIZE 2
 #define PH_EMENU_DX_SCROLL_ARROW_SIZE 6.0f
 #define PH_EMENU_DX_ARROW_SIZE_FACTOR 1.5f
@@ -775,8 +946,8 @@ private:
 #define PH_EMENU_DX_SUBMENU_X_OFFSET 4.0f
 #define PH_EMENU_DX_SUBMENU_Y_OFFSET 6.0f
 #define PH_EMENU_DX_ALPHA_THRESHOLD 0.001f
-#define PH_EMENU_DX_ACRYLIC_TINT_ALPHA_LEVEL 0.55f
-#define PH_EMENU_DX_MICA_TINT_ALPHA_LEVEL 0.50f
+#define PH_EMENU_DX_ACRYLIC_TINT_ALPHA_DARK 0.55f
+#define PH_EMENU_DX_ACRYLIC_TINT_ALPHA_LIGHT 0.65f
 #define PH_EMENU_DX_OPAQUE_ALPHA_LEVEL 1.0f
 #define PH_EMENU_DX_FULL_OPACITY 1.0f
 #define PH_EMENU_DX_NO_OPACITY 0.0f
@@ -785,50 +956,50 @@ private:
 // menu rounds in pixels, so the compact offsets match 150% exactly and 100% within 1 px.
 constexpr PH_EMENU_DX_METRICS PhpEMenuDxDefaultMetrics =
 {
-    32.0f,  // ItemHeight
-    9.0f,   // SeparatorHeight
-    1.0f,   // SeparatorWidth
-    4.0f,   // SeparatorInset
-    4.0f,   // VerticalPadding
-    268.0f, // MinWidth
-    15.0f,  // IconLeft
-    16.0f,  // IconSize
-    43.0f,  // TextLeft
-    32.0f,  // TextShortcutGap
-    16.0f,  // ShortcutRightMargin
-    21.5f,  // ArrowRightMargin
-    18.0f,  // ArrowTipMargin
-    8.0f,   // RoundedCorner
-    4.0f,   // HoverMargin
-    4.0f,   // HoverCorner
-    14.0f,  // TextFontSize
-    12.0f,  // ShortcutFontSize
-    FALSE,  // ShortcutColorIsText
+    .ItemHeight = 32.0f,  // ItemHeight
+    .SeparatorHeight = 9.0f,   // SeparatorHeight
+    .SeparatorWidth = 1.0f,   // SeparatorWidth
+    .SeparatorInset = 4.0f,   // SeparatorInset
+    .VerticalPadding = 4.0f,   // VerticalPadding
+    .MinWidth = 268.0f, // MinWidth
+    .IconLeft = 15.0f,  // IconLeft
+    .IconSize = 16.0f,  // IconSize
+    .TextLeft = 43.0f,  // TextLeft
+    .TextShortcutGap = 32.0f,  // TextShortcutGap
+    .ShortcutRightMargin = 16.0f,  // ShortcutRightMargin
+    .ArrowRightMargin = 21.5f,  // ArrowRightMargin
+    .ArrowTipMargin = 18.0f,  // ArrowTipMargin
+    .RoundedCorner = 8.0f,   // RoundedCorner
+    .HoverMargin = 4.0f,   // HoverMargin
+    .HoverCorner = 4.0f,   // HoverCorner
+    .TextFontSize = 14.0f,  // TextFontSize
+    .ShortcutFontSize = 12.0f,  // ShortcutFontSize
+    .ShortcutColorIsText = FALSE,  // ShortcutColorIsText
 };
 
 // The classic menu sizes itself to its content, so there is no minimum width, and
 // shortcuts end in a column left of the submenu arrows in the label font and color.
 constexpr PH_EMENU_DX_METRICS PhpEMenuDxCompactMetrics =
 {
-    24.0f,  // ItemHeight
-    7.0f,   // SeparatorHeight
-    1.0f,   // SeparatorWidth
-    4.0f,   // SeparatorInset
-    4.0f,   // VerticalPadding
-    0.0f,   // MinWidth
-    10.0f,  // IconLeft
-    16.0f,  // IconSize
-    36.0f,  // TextLeft
-    27.0f,  // TextShortcutGap
-    24.0f,  // ShortcutRightMargin
-    18.5f,  // ArrowRightMargin
-    15.0f,  // ArrowTipMargin
-    8.0f,   // RoundedCorner
-    5.33f,  // HoverMargin
-    4.0f,   // HoverCorner
-    12.0f,  // TextFontSize (Segoe UI 9 pt)
-    12.0f,  // ShortcutFontSize
-    TRUE,   // ShortcutColorIsText
+    .ItemHeight = 24.0f,  // ItemHeight
+    .SeparatorHeight = 7.0f,   // SeparatorHeight
+    .SeparatorWidth = 1.0f,   // SeparatorWidth
+    .SeparatorInset = 4.0f,   // SeparatorInset
+    .VerticalPadding = 4.0f,   // VerticalPadding
+    .MinWidth = 0.0f,   // MinWidth
+    .IconLeft = 10.0f,  // IconLeft
+    .IconSize = 16.0f,  // IconSize
+    .TextLeft = 36.0f,  // TextLeft
+    .TextShortcutGap = 27.0f,  // TextShortcutGap
+    .ShortcutRightMargin = 24.0f,  // ShortcutRightMargin
+    .ArrowRightMargin = 18.5f,  // ArrowRightMargin
+    .ArrowTipMargin = 15.0f,  // ArrowTipMargin
+    .RoundedCorner = 8.0f,   // RoundedCorner
+    .HoverMargin = 5.33f,  // HoverMargin
+    .HoverCorner = 4.0f,   // HoverCorner
+    .TextFontSize = 12.0f,  // TextFontSize (Segoe UI 9 pt)
+    .ShortcutFontSize = 12.0f,  // ShortcutFontSize
+    .ShortcutColorIsText = TRUE,   // ShortcutColorIsText
 };
 
 BOOLEAN PhShowEMenuDX(
@@ -852,42 +1023,26 @@ BOOLEAN PhShowEMenuDX(
     return PH_EMENU_DX::ShowInternal(Menu, WindowHandle, Flags, Align, X, Y, DarkMode, nullptr, SelectedItem);
 }
 
+LONG NTAPI PhGetEMenuDxItemHeight(
+    VOID
+    )
+{
+    const PH_EMENU_DX_METRICS* metrics;
+
+    if (PhEnableEMenuDxCompact)
+        metrics = &PhpEMenuDxCompactMetrics;
+    else
+        metrics = &PhpEMenuDxDefaultMetrics;
+
+    return static_cast<LONG>(metrics->ItemHeight);
+}
+
 VOID PhCancelEMenuDX(
     VOID
     )
 {
     PH_EMENU_DX::CancelThreadMenus();
 }
-
-PH_QUEUED_LOCK PH_EMENU_DX::SharedLock = PH_QUEUED_LOCK_INIT;
-ULONG PH_EMENU_DX::SharedGeneration = 0;
-#ifdef PH_EMENU_DX_ENABLE_D3D12
-ID3D12Device* PH_EMENU_DX::SharedD3D12Device = nullptr;
-ID3D12CommandQueue* PH_EMENU_DX::SharedD3D12CommandQueue = nullptr;
-ID3D11Device* PH_EMENU_DX::SharedD3D11Device12 = nullptr;
-ID3D11On12Device* PH_EMENU_DX::SharedD3D11On12Device = nullptr;
-#endif
-#ifdef PH_EMENU_DX_ENABLE_D3D11
-ID3D11Device* PH_EMENU_DX::SharedD3D11Device = nullptr;
-#endif
-ID3D10Device1* PH_EMENU_DX::SharedD3DDevice = nullptr;
-ID2D1Factory1* PH_EMENU_DX::SharedD2DFactory = nullptr;
-ID2D1Device* PH_EMENU_DX::SharedD2DDevice = nullptr;
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-ICompositor* PH_EMENU_DX::SharedCompositor = nullptr;
-#else
-IDCompositionDevice2* PH_EMENU_DX::SharedDCompDevice = nullptr;
-IDCompositionDesktopDevice* PH_EMENU_DX::SharedDesktopDevice = nullptr;
-IDCompositionDevice3* PH_EMENU_DX::SharedCompositionDevice3 = nullptr;
-#endif
-IDWriteFactory* PH_EMENU_DX::SharedDWriteFactory = nullptr;
-IWICImagingFactory* PH_EMENU_DX::SharedWicFactory = nullptr;
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-ICompositionGraphicsDevice* PH_EMENU_DX::SharedCompositionGraphicsDevice = nullptr;
-#endif
-
-PH_QUEUED_LOCK PH_EMENU_DX::MenuListLock = PH_QUEUED_LOCK_INIT;
-PPH_LIST PH_EMENU_DX::MenuList = nullptr;
 
 LRESULT CALLBACK PH_EMENU_DX::WindowProc(
     _In_ HWND WindowHandle,
@@ -896,11 +1051,11 @@ LRESULT CALLBACK PH_EMENU_DX::WindowProc(
     _In_ LPARAM lParam
     )
 {
-    PPH_EMENU_DX context = static_cast<PPH_EMENU_DX>(PhGetWindowContextEx(WindowHandle));
+    const PPH_EMENU_DX context = static_cast<PPH_EMENU_DX>(PhGetWindowContextEx(WindowHandle));
 
     if (std::cmp_equal(WindowMessage, WM_NCCREATE))
     {
-        return PH_EMENU_DX::OnNcCreate(WindowHandle, reinterpret_cast<CREATESTRUCT*>(lParam));
+        return OnNcCreate(WindowHandle, reinterpret_cast<CREATESTRUCT*>(lParam));
     }
 
     if (!context)
@@ -932,8 +1087,8 @@ LRESULT CALLBACK PH_EMENU_DX::WindowProc(
         {
             // The shadow padding is visually empty; let input fall through it.
             RECT windowRect;
-            POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-            LONG paddingPixels = context->GetSurfacePaddingPixels();
+            POINT point = {.x = GET_X_LPARAM(lParam), .y = GET_Y_LPARAM(lParam)};
+            const LONG paddingPixels = context->GetSurfacePaddingPixels();
 
             if (paddingPixels && GetWindowRect(WindowHandle, &windowRect))
             {
@@ -1002,25 +1157,39 @@ LRESULT CALLBACK PH_EMENU_DX::WindowProc(
 }
 
 PH_EMENU_DX::PH_EMENU_DX(
-    _In_ PPH_EMENU Menu,
-    _In_ ULONG Flags,
-    _In_ ULONG Align,
+    _In_ PPH_EMENU MenuItems,
+    _In_ ULONG MenuFlags,
+    _In_ ULONG MenuAlignment,
     _In_ BOOLEAN DarkMode,
-    _In_opt_ PPH_EMENU_DX ParentContext
+    _In_opt_ PPH_EMENU_DX ParentMenu
     )
 {
-    // The parameters shadow the members; qualify the members explicitly.
-    this->Menu = Menu;
-    this->Flags = Flags;
-    this->Align = Align;
+    this->Menu = MenuItems;
+    this->Flags = MenuFlags;
+    this->Align = MenuAlignment;
     this->IsDarkMode = DarkMode;
     this->HoverIndex = -1;
-    this->ParentContext = ParentContext;
-    this->IsSubMenu = ParentContext != nullptr;
+    this->ParentContext = ParentMenu;
+    this->IsSubMenu = ParentMenu != nullptr;
+
+#if defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH)
+    if (ParentMenu)
+    {
+        this->BackdropType = ParentMenu->BackdropType;
+        this->BackdropBlurAmount = ParentMenu->BackdropBlurAmount;
+    }
+    else if (PhEnableThemeAcrylicSupport && std::cmp_greater_equal(WindowsVersion, WINDOWS_10_RS2))
+    {
+        this->BackdropType = PhEMenuDxBackdropType;
+        this->BackdropBlurAmount = PhEMenuDxBackdropBlurAmount;
+    }
+
+    this->IsAcrylic = this->BackdropType != PhEMenuDxBackdropNone;
+#endif
 
     // Submenus keep the metrics of their root so a chain never mixes the two sizes.
-    if (ParentContext)
-        this->Metrics = ParentContext->Metrics;
+    if (ParentMenu)
+        this->Metrics = ParentMenu->Metrics;
     else
         this->Metrics = PhEnableEMenuDxCompact ? &PhpEMenuDxCompactMetrics : &PhpEMenuDxDefaultMetrics;
 }
@@ -1031,24 +1200,27 @@ PH_EMENU_DX::~PH_EMENU_DX()
 }
 
 BOOLEAN PH_EMENU_DX::Run(
-    _In_ HWND OwnerWindow,
+    _In_ HWND WindowOwner,
     _In_ LONG X,
     _In_ LONG Y,
-    _Out_ PPH_EMENU_ITEM* SelectedItem
+    _Out_ PPH_EMENU_ITEM* Selection
     )
 {
     BOOLEAN result = FALSE;
 
-    if (SelectedItem)
-        *SelectedItem = nullptr;
+    if (FlagOn(this->Flags, PH_EMENU_SHOW_SELECT_FIRST))
+        this->SelectFirstItem();
 
-    if (HR_SUCCESS(this->BeforeEnteringMessageLoop(OwnerWindow, X, Y)))
+    if (Selection)
+        *Selection = nullptr;
+
+    if (HR_SUCCESS(this->BeforeEnteringMessageLoop(WindowOwner, X, Y)))
     {
         result = this->EnterMessageLoop();
 
-        if (result && SelectedItem)
+        if (result && Selection)
         {
-            *SelectedItem = this->SelectedItem;
+            *Selection = this->SelectedItem;
         }
     }
 
@@ -1057,37 +1229,36 @@ BOOLEAN PH_EMENU_DX::Run(
 }
 
 HRESULT PH_EMENU_DX::BeforeEnteringMessageLoop(
-    _In_ HWND OwnerWindow,
+    _In_ HWND WindowOwner,
     _In_ LONG X,
     _In_ LONG Y
     )
 {
     // Determine DPI and scaling factors for the target monitor
     {
-        RECT windowRect = { X, Y, X + 1, Y + 1 };
+        RECT windowRect = { .left = X, .top = Y, .right = X + 1, .bottom = Y + 1 };
 
-        Dpi = static_cast<FLOAT>(PhGetMonitorDpi(nullptr, &windowRect));
+        this->Dpi = static_cast<FLOAT>(PhGetMonitorDpi(nullptr, &windowRect));
 
-        if (Dpi == 0)
+        if (this->Dpi == 0.0f)
         {
-            Dpi = PH_EMENU_DX_DPI_BASE;
+            this->Dpi = PH_EMENU_DX_DPI_BASE;
         }
 
-        Scale = Dpi / PH_EMENU_DX_DPI_BASE;
+        this->Scale = this->Dpi / PH_EMENU_DX_DPI_BASE;
     }
 
     // Calculate maximum visible height (in DIPs) from the work area of the target monitor
     {
-        POINT point = { X, Y };
-        MONITORINFO monitorInfo = { sizeof(MONITORINFO) };
+        const POINT point = { .x = X, .y = Y };
+        MONITORINFO monitorInfo = { .cbSize = sizeof(MONITORINFO) };
 
         if (GetMonitorInfo(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &monitorInfo))
         {
-            FLOAT screenHeight = static_cast<FLOAT>(monitorInfo.rcWork.bottom - monitorInfo.rcWork.top) / Scale;
+            const FLOAT screenHeight = static_cast<FLOAT>(monitorInfo.rcWork.bottom - monitorInfo.rcWork.top) / this->Scale;
 
-            ScrollViewVisibleHeight = screenHeight * (IsSubMenu ? PH_EMENU_DX_SUBMENU_MAX_HEIGHT_PERCENT : PH_EMENU_DX_ROOT_MAX_HEIGHT_PERCENT);
-
-            ScrollViewVisibleHeight = std::max(ScrollViewVisibleHeight, PH_EMENU_DX_MIN_HEIGHT);
+            this->ScrollViewVisibleHeight = screenHeight * (this->IsSubMenu ? PH_EMENU_DX_SUBMENU_MAX_HEIGHT_PERCENT : PH_EMENU_DX_ROOT_MAX_HEIGHT_PERCENT);
+            this->ScrollViewVisibleHeight = std::max(this->ScrollViewVisibleHeight, PH_EMENU_DX_MIN_HEIGHT);
         }
     }
 
@@ -1096,71 +1267,71 @@ HRESULT PH_EMENU_DX::BeforeEnteringMessageLoop(
         BOOL keyboardCues = TRUE;
 
         if (PhGetSystemParametersInfo(SPI_GETKEYBOARDCUES, 0, &keyboardCues, 0))
-            ShowKeyboardCues = keyboardCues || PhGetKeyState(VK_MENU);
+            this->ShowKeyboardCues = keyboardCues || PhGetKeyState(VK_MENU);
         else
-            ShowKeyboardCues = !!PhGetKeyState(VK_MENU);
+            this->ShowKeyboardCues = !!PhGetKeyState(VK_MENU);
     }
 
     {
         ULONG menuVisibleDelay = 0;
 
         if (PhGetSystemParametersInfo(SPI_GETMENUSHOWDELAY, 0, &menuVisibleDelay, 0))
-            MenuShowDelay = menuVisibleDelay;
+            this->MenuShowDelay = menuVisibleDelay;
         else
-            MenuShowDelay = PH_EMENU_DX_DEFAULT_MENU_SHOW_DELAY;
+            this->MenuShowDelay = PH_EMENU_DX_DEFAULT_MENU_SHOW_DELAY;
     }
 
-    InitializeShadow();
+    this->InitializeShadow();
 
     // Initialize DirectWrite formats and calculate final layout/position
-    HRESULT status = InitializeTextFormats();
+    HRESULT status = this->InitializeTextFormats();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    CalculateLayout();
-    CalculatePosition(X, Y, &X, &Y);
+    this->CalculateLayout();
+    this->CalculatePosition(X, Y, &X, &Y);
 
-    this->OwnerWindow = OwnerWindow;
+    this->OwnerWindow = WindowOwner;
 
-    status = CreateMainWindow(OwnerWindow, X, Y);
-
-    if (!NT_SUCCESS(status))
-        return status;
-
-    status = CreateResources();
+    status = this->CreateMainWindow(WindowOwner, X, Y);
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = InitializeBrushes();
+    status = this->CreateResources();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = DrawDCompMenuSurface();
+    status = this->InitializeBrushes();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CommitDCompDevice();
+    status = this->DrawDCompMenuSurface();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = ShowMainWindow();
+    status = this->CommitDCompDevice();
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = this->ShowMainWindow();
 
     return status;
 }
 
-BOOLEAN PH_EMENU_DX::EnterMessageLoop()
+BOOLEAN PH_EMENU_DX::EnterMessageLoop() const
 {
     // Enter the modal message loop for the menu
-    while (!ExitLoop)
+    while (!this->ExitLoop)
     {
         MSG msg;
 
-        BOOL result = GetMessage(&msg, nullptr, 0, 0);
+        const BOOL result = GetMessage(&msg, nullptr, 0, 0);
         if (std::cmp_equal(result, -1))
             return FALSE;
 
@@ -1169,19 +1340,19 @@ BOOLEAN PH_EMENU_DX::EnterMessageLoop()
             // Route keyboard messages specifically to the menu window
             if (std::cmp_greater_equal(msg.message, WM_KEYFIRST) && std::cmp_less_equal(msg.message, WM_KEYLAST))
             {
-                msg.hwnd = MenuWindow;
+                msg.hwnd = this->MenuWindow;
             }
-            else if (msg.message == WM_MOUSEWHEEL)
+            else if (std::cmp_equal(msg.message, WM_MOUSEWHEEL))
             {
                 // The menu never has focus, so wheel input is delivered to the owner.
                 // Send it to the menu under the cursor, or the innermost menu.
-                POINT point = { GET_X_LPARAM(msg.lParam), GET_Y_LPARAM(msg.lParam) };
-                HWND pointWindowHandle = WindowFromPoint(point);
+                const POINT point = {.x = GET_X_LPARAM(msg.lParam), .y = GET_Y_LPARAM(msg.lParam)};
+                const HWND pointWindowHandle = WindowFromPoint(point);
 
-                if (PH_EMENU_DX::IsWindowInMenuChain(pointWindowHandle))
+                if (IsWindowInMenuChain(pointWindowHandle))
                     msg.hwnd = pointWindowHandle;
                 else
-                    msg.hwnd = MenuWindow;
+                    msg.hwnd = this->MenuWindow;
             }
 
             if (!CallMsgFilter(&msg, MSGF_MENU))
@@ -1192,7 +1363,7 @@ BOOLEAN PH_EMENU_DX::EnterMessageLoop()
         }
         else
         {
-            PostQuitMessage((LONG)msg.wParam);
+            PostQuitMessage(static_cast<LONG>(msg.wParam));
             break;
         }
     }
@@ -1202,53 +1373,53 @@ BOOLEAN PH_EMENU_DX::EnterMessageLoop()
 
 VOID PH_EMENU_DX::AfterLeavingMessageLoop()
 {
-    if (MouseHookHandle)
+    if (this->MouseHookHandle)
     {
-        UnhookWindowsHookEx(MouseHookHandle);
-        MouseHookHandle = nullptr;
+        UnhookWindowsHookEx(this->MouseHookHandle);
+        this->MouseHookHandle = nullptr;
     }
 
-    DestroySubMenuChain();
-    DestroyMainWindow();
+    this->DestroySubMenuChain();
+    this->DestroyMainWindow();
 
-    if (ParentContext && ParentContext->SubMenuContext == this)
+    if (this->ParentContext && this->ParentContext->SubMenuContext == this)
     {
-        ParentContext->SubMenuContext = nullptr;
+        this->ParentContext->SubMenuContext = nullptr;
     }
 
-    if (Registered)
+    if (this->Registered)
     {
-        UnregisterMenuContext();
-        Registered = FALSE;
+        this->UnregisterMenuContext();
+        this->Registered = FALSE;
     }
 
-    ReleaseCachedLayouts();
-    ReleaseResources();
+    this->ReleaseCachedLayouts();
+    this->ReleaseResources();
 }
 
 HRESULT PH_EMENU_DX::CreateMainWindow(
-    _In_ HWND OwnerWindow,
+    _In_ HWND WindowOwner,
     _In_ LONG X,
     _In_ LONG Y
     )
 {
-    RTL_ATOM windowAtom = PhRegisterMenuClass();
+    const RTL_ATOM windowAtom = PhRegisterMenuClass();
 
-    if (windowAtom == RTL_ATOM_INVALID_ATOM)
+    if (std::cmp_equal(windowAtom, RTL_ATOM_INVALID_ATOM))
         return E_FAIL;
 
     // Create the menu window
     {
-        LONG paddingPixels = GetSurfacePaddingPixels();
-        LONG windowWidth = static_cast<LONG>(Width * Scale) + paddingPixels * 2;
-        LONG windowHeight = static_cast<LONG>(Height * Scale) + paddingPixels * 2;
+        const LONG paddingPixels = this->GetSurfacePaddingPixels();
+        const LONG windowWidth = static_cast<LONG>(this->Width * this->Scale) + paddingPixels * 2;
+        const LONG windowHeight = static_cast<LONG>(this->Height * this->Scale) + paddingPixels * 2;
 
-        MenuWindow = PhCreateWindowEx(
+        this->MenuWindow = PhCreateWindowEx(
             MAKEINTATOM(windowAtom),
             nullptr,
 #ifndef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
             // The shadow padding is transparent; a frame would be drawn around it.
-            ShadowEnabled ? WS_POPUP : (WS_POPUP | WS_BORDER),
+            this->ShadowEnabled ? WS_POPUP : (WS_POPUP | WS_BORDER),
 #else
             WS_POPUP,
 #endif
@@ -1257,64 +1428,62 @@ HRESULT PH_EMENU_DX::CreateMainWindow(
             Y,
             windowWidth,
             windowHeight,
-            OwnerWindow,
+            WindowOwner,
             nullptr,
             NtCurrentImageBase(),
             this
             );
     }
 
-    if (!MenuWindow)
+    if (!this->MenuWindow)
         return E_FAIL;
 
-    RegisterMenuContext();
-    Registered = TRUE;
+    this->RegisterMenuContext();
+    this->Registered = TRUE;
     return S_OK;
 }
 
 HRESULT PH_EMENU_DX::ShowMainWindow()
 {
-    if (!MenuWindow)
+    if (!this->MenuWindow)
         return E_UNEXPECTED;
 
-#ifndef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    if (IsAcrylic || IsMica)
+    if (this->ParentContext)
     {
-        MARGINS margins = { -1, -1, -1, -1 };
-        DynamicDwmExtendFrameIntoClientArea(MenuWindow, &margins);
+        this->ParentContext->SubMenuContext = this;
     }
-#endif
 
-    if (ParentContext)
-        ParentContext->SubMenuContext = this;
-
-    if (!IsSubMenu)
-        MouseHookHandle = SetWindowsHookEx(WH_MOUSE_LL, MouseHookCallback, nullptr, 0);
+    if (!this->IsSubMenu)
+    {
+        this->MouseHookHandle = SetWindowsHookEx(WH_MOUSE_LL, MouseHookCallback, nullptr, 0);
+    }
 
 #ifndef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     // Make sure the committed tree (menu and shadow) reached the compositor before
     // the window is mapped, so the first frame on screen already has the shadow.
-    if (DCompDevice)
-        DCompDevice->WaitForCommitCompletion();
+    if (this->DCompDevice)
+        this->DCompDevice->WaitForCommitCompletion();
 #endif
 
-    ShowWindow(MenuWindow, SW_SHOWNOACTIVATE);
+    ShowWindow(this->MenuWindow, SW_SHOWNOACTIVATE);
+    PhUpdateWindow(this->MenuWindow);
 
     // The tree was committed fully transparent; start the entrance only once the
     // window is visible so no animation frames are spent on an unmapped window.
-    StartOpenAnimation();
+    this->StartOpenAnimation();
     return S_OK;
 }
 
 VOID PH_EMENU_DX::DestroyMainWindow()
 {
-    if (MenuWindow)
+    if (this->MenuWindow)
     {
-        PlayCloseAnimation();
+        this->PlayCloseAnimation();
 
-        ShowWindow(MenuWindow, SW_HIDE);
-        DestroyWindow(MenuWindow);
-        MenuWindow = nullptr;
+        ShowWindow(this->MenuWindow, SW_HIDE);
+
+        DestroyWindow(this->MenuWindow);
+        this->MenuWindow = nullptr;
     }
 }
 
@@ -1325,42 +1494,41 @@ HRESULT PH_EMENU_DX::CreateD3DDevice()
 #ifdef PH_EMENU_DX_ENABLE_D3D12
     if (HR_FAILED(status) && SharedD3D12Device && SharedD3D11Device12)
     {
-        D3D12Device = SharedD3D12Device;
-        D3D12Device->AddRef();
-        D3D12CommandQueue = SharedD3D12CommandQueue;
-        D3D12CommandQueue->AddRef();
-        D3DDevice = SharedD3D11Device12;
-        D3DDevice->AddRef();
-        D3D11On12Device = SharedD3D11On12Device;
-        D3D11On12Device->AddRef();
+        this->D3D12Device = SharedD3D12Device;
+        this->D3D12Device->AddRef();
+        this->D3D12CommandQueue = SharedD3D12CommandQueue;
+        this->D3D12CommandQueue->AddRef();
+        this->D3DDevice = SharedD3D11Device12;
+        this->D3DDevice->AddRef();
+        this->D3D11On12Device = SharedD3D11On12Device;
+        this->D3D11On12Device->AddRef();
 
-        ((ID3D11Device*)D3DDevice)->GetImmediateContext(&D3D11DeviceContext);
+        ((ID3D11Device*)this->D3DDevice)->GetImmediateContext(&this->D3D11DeviceContext);
 
-        status = D3D12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&D3D12CommandAllocator));
+        status = this->D3D12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&this->D3D12CommandAllocator));
 
         if (HR_SUCCESS(status))
         {
-            status = D3D12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12CommandAllocator, nullptr, IID_PPV_ARGS(&D3D12CommandList));
+            status = this->D3D12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, this->D3D12CommandAllocator, nullptr, IID_PPV_ARGS(&this->D3D12CommandList));
         }
 
         if (HR_SUCCESS(status))
         {
-            D3D12CommandList->Close();
+            this->D3D12CommandList->Close();
         }
 
         if (HR_SUCCESS(status))
         {
-            status = D3D12Device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&D3D12Fence));
+            status = this->D3D12Device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&this->D3D12Fence));
         }
 
         if (HR_SUCCESS(status))
         {
-            D3D12FenceValue = 1;
-            D3D12FenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-
-            if (!D3D12FenceEvent)
+            this->D3D12FenceValue = 1;
+            NTSTATUS eventStatus = PhCreateEvent(&this->D3D12FenceEvent, EVENT_ALL_ACCESS, SynchronizationEvent, FALSE);
+            if (!NT_SUCCESS(eventStatus))
             {
-                status = HRESULT_FROM_WIN32(GetLastError());
+                status = HRESULT_FROM_WIN32(RtlNtStatusToDosError(eventStatus));
             }
         }
 
@@ -1371,14 +1539,14 @@ HRESULT PH_EMENU_DX::CreateD3DDevice()
 #ifdef PH_EMENU_DX_ENABLE_D3D11
     if (HR_FAILED(status) && SharedD3D11Device)
     {
-        D3DDevice = SharedD3D11Device;
-        D3DDevice->AddRef();
+        this->D3DDevice = SharedD3D11Device;
+        this->D3DDevice->AddRef();
         status = S_OK;
     }
 #endif
     if (HR_FAILED(status) && SharedD3DDevice)
     {
-        status = SharedD3DDevice->QueryInterface(IID_PPV_ARGS(&D3DDevice));
+        status = SharedD3DDevice->QueryInterface(IID_PPV_ARGS(&this->D3DDevice));
         if (HR_SUCCESS(status))
             status = S_OK;
     }
@@ -1389,56 +1557,56 @@ HRESULT PH_EMENU_DX::CreateD3DDevice()
 VOID PH_EMENU_DX::DestroyD3DDevice()
 {
 #ifdef PH_EMENU_DX_ENABLE_D3D12
-    if (D3D12FenceEvent)
+    if (this->D3D12FenceEvent)
     {
-        CloseHandle(D3D12FenceEvent);
-        D3D12FenceEvent = nullptr;
+        NtClose(this->D3D12FenceEvent);
+        this->D3D12FenceEvent = nullptr;
     }
-    if (D3D12Fence)
+    if (this->D3D12Fence)
     {
-        D3D12Fence->Release();
-        D3D12Fence = nullptr;
+        this->D3D12Fence->Release();
+        this->D3D12Fence = nullptr;
     }
-    if (D3D12CommandList)
+    if (this->D3D12CommandList)
     {
-        D3D12CommandList->Release();
-        D3D12CommandList = nullptr;
+        this->D3D12CommandList->Release();
+        this->D3D12CommandList = nullptr;
     }
-    if (D3D12CommandAllocator)
+    if (this->D3D12CommandAllocator)
     {
-        D3D12CommandAllocator->Release();
-        D3D12CommandAllocator = nullptr;
+        this->D3D12CommandAllocator->Release();
+        this->D3D12CommandAllocator = nullptr;
     }
-    if (D3D12CommandQueue)
+    if (this->D3D12CommandQueue)
     {
-        D3D12CommandQueue->Release();
-        D3D12CommandQueue = nullptr;
+        this->D3D12CommandQueue->Release();
+        this->D3D12CommandQueue = nullptr;
     }
-    if (D3D11DeviceContext)
+    if (this->D3D11DeviceContext)
     {
-        D3D11DeviceContext->Release();
-        D3D11DeviceContext = nullptr;
+        this->D3D11DeviceContext->Release();
+        this->D3D11DeviceContext = nullptr;
     }
-    if (D3D11On12Device)
+    if (this->D3D11On12Device)
     {
-        D3D11On12Device->Release();
-        D3D11On12Device = nullptr;
+        this->D3D11On12Device->Release();
+        this->D3D11On12Device = nullptr;
     }
-    if (D3DDevice)
+    if (this->D3DDevice)
     {
-        D3DDevice->Release();
-        D3DDevice = nullptr;
+        this->D3DDevice->Release();
+        this->D3DDevice = nullptr;
     }
-    if (D3D12Device)
+    if (this->D3D12Device)
     {
-        D3D12Device->Release();
-        D3D12Device = nullptr;
+        this->D3D12Device->Release();
+        this->D3D12Device = nullptr;
     }
 #else
-    if (D3DDevice)
+    if (this->D3DDevice)
     {
-        D3DDevice->Release();
-        D3DDevice = nullptr;
+        this->D3DDevice->Release();
+        this->D3DDevice = nullptr;
     }
 #endif
 }
@@ -1450,40 +1618,40 @@ HRESULT PH_EMENU_DX::CreateD2DDevice()
     if (!SharedD2DFactory || !SharedD2DDevice)
         return E_FAIL;
 
-    D2DFactory = SharedD2DFactory;
-    D2DFactory->AddRef();
+    this->D2DFactory = SharedD2DFactory;
+    this->D2DFactory->AddRef();
 
-    D2DDevice = SharedD2DDevice;
-    D2DDevice->AddRef();
+    this->D2DDevice = SharedD2DDevice;
+    this->D2DDevice->AddRef();
 
-    status = D2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &D2DDeviceContext);
+    status = this->D2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &this->D2DDeviceContext);
 
     if (HR_FAILED(status))
         return status;
 
-    D2DDeviceContext->SetDpi(Dpi, Dpi);
-    D2DDeviceContext->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    D2DDeviceContext->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    this->D2DDeviceContext->SetDpi(this->Dpi, this->Dpi);
+    this->D2DDeviceContext->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    this->D2DDeviceContext->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
     return status;
 }
 
 VOID PH_EMENU_DX::DestroyD2DDevice()
 {
-    if (D2DDeviceContext)
+    if (this->D2DDeviceContext)
     {
-        D2DDeviceContext->Release();
-        D2DDeviceContext = nullptr;
+        this->D2DDeviceContext->Release();
+        this->D2DDeviceContext = nullptr;
     }
-    if (D2DDevice)
+    if (this->D2DDevice)
     {
-        D2DDevice->Release();
-        D2DDevice = nullptr;
+        this->D2DDevice->Release();
+        this->D2DDevice = nullptr;
     }
-    if (D2DFactory)
+    if (this->D2DFactory)
     {
-        D2DFactory->Release();
-        D2DFactory = nullptr;
+        this->D2DFactory->Release();
+        this->D2DFactory = nullptr;
     }
 }
 
@@ -1500,8 +1668,8 @@ HRESULT PH_EMENU_DX::CreateDWriteFactory()
 
     if (HR_SUCCESS(status) && SharedDWriteFactory)
     {
-        DWriteFactory = SharedDWriteFactory;
-        DWriteFactory->AddRef();
+        this->DWriteFactory = SharedDWriteFactory;
+        this->DWriteFactory->AddRef();
     }
     else if (HR_SUCCESS(status))
     {
@@ -1515,44 +1683,44 @@ HRESULT PH_EMENU_DX::CreateDWriteFactory()
 
 VOID PH_EMENU_DX::DestroyDWriteFactory()
 {
-    if (TextFormat)
+    if (this->TextFormat)
     {
-        TextFormat->Release();
-        TextFormat = nullptr;
+        this->TextFormat->Release();
+        this->TextFormat = nullptr;
     }
-    if (ShortcutFormat)
+    if (this->ShortcutFormat)
     {
-        ShortcutFormat->Release();
-        ShortcutFormat = nullptr;
+        this->ShortcutFormat->Release();
+        this->ShortcutFormat = nullptr;
     }
-    if (DWriteFactory)
+    if (this->DWriteFactory)
     {
-        DWriteFactory->Release();
-        DWriteFactory = nullptr;
+        this->DWriteFactory->Release();
+        this->DWriteFactory = nullptr;
     }
 }
 
 HRESULT PH_EMENU_DX::CreateDCompDevice()
 {
-    HRESULT status = S_OK;
+    constexpr HRESULT status = S_OK;
 
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     if (!SharedCompositor)
         return E_FAIL;
 
-    Compositor = SharedCompositor;
-    Compositor->AddRef();
+    this->Compositor = SharedCompositor;
+    this->Compositor->AddRef();
 #else
     if (!SharedDCompDevice || !SharedDesktopDevice)
         return E_FAIL;
 
-    DCompDevice = SharedDCompDevice;
-    DCompDevice->AddRef();
-    DesktopDevice = SharedDesktopDevice;
-    DesktopDevice->AddRef();
-    CompositionDevice3 = SharedCompositionDevice3;
-    if (CompositionDevice3)
-        CompositionDevice3->AddRef();
+    this->DCompDevice = SharedDCompDevice;
+    this->DCompDevice->AddRef();
+    this->DesktopDevice = SharedDesktopDevice;
+    this->DesktopDevice->AddRef();
+    this->CompositionDevice3 = SharedCompositionDevice3;
+    if (this->CompositionDevice3)
+        this->CompositionDevice3->AddRef();
 #endif
 
     return status;
@@ -1561,26 +1729,26 @@ HRESULT PH_EMENU_DX::CreateDCompDevice()
 VOID PH_EMENU_DX::DestroyDCompDevice()
 {
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    if (Compositor)
+    if (this->Compositor)
     {
-        Compositor->Release();
-        Compositor = nullptr;
+        this->Compositor->Release();
+        this->Compositor = nullptr;
     }
 #else
-    if (CompositionDevice3)
+    if (this->CompositionDevice3)
     {
-        CompositionDevice3->Release();
-        CompositionDevice3 = nullptr;
+        this->CompositionDevice3->Release();
+        this->CompositionDevice3 = nullptr;
     }
-    if (DesktopDevice)
+    if (this->DesktopDevice)
     {
-        DesktopDevice->Release();
-        DesktopDevice = nullptr;
+        this->DesktopDevice->Release();
+        this->DesktopDevice = nullptr;
     }
-    if (DCompDevice)
+    if (this->DCompDevice)
     {
-        DCompDevice->Release();
-        DCompDevice = nullptr;
+        this->DCompDevice->Release();
+        this->DCompDevice = nullptr;
     }
 #endif
 }
@@ -1598,28 +1766,28 @@ HRESULT PH_EMENU_DX::CreateResources()
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = CreateD3DDevice();
+    status = this->CreateD3DDevice();
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = CreateD2DDevice();
+    status = this->CreateD2DDevice();
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = CreateDCompDevice();
+    status = this->CreateDCompDevice();
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    if (!WicFactory && SharedWicFactory)
+    if (!this->WicFactory && SharedWicFactory)
     {
-        WicFactory = SharedWicFactory;
-        WicFactory->AddRef();
+        this->WicFactory = SharedWicFactory;
+        this->WicFactory->AddRef();
     }
 
-    ResourceGeneration = SharedGeneration;
+    this->ResourceGeneration = SharedGeneration;
 
 CleanupExit:
     PhReleaseQueuedLockExclusive(&SharedLock);
@@ -1627,12 +1795,12 @@ CleanupExit:
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CreateDrawingResources();
+    status = this->CreateDrawingResources();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CreateDCompVisualTree();
+    status = this->CreateDCompVisualTree();
 
     return status;
 }
@@ -1640,24 +1808,24 @@ CleanupExit:
 VOID PH_EMENU_DX::ReleaseResources()
 {
 #ifdef PH_EMENU_DX_ENABLE_D3D12
-    if (D3D12CommandQueue && D3D12Fence)
+    if (this->D3D12CommandQueue && this->D3D12Fence)
     {
-        UINT64 fenceValue = D3D12FenceValue++;
-        D3D12CommandQueue->Signal(D3D12Fence, fenceValue);
-        if (std::cmp_less(D3D12Fence->GetCompletedValue(), fenceValue))
+        UINT64 fenceValue = this->D3D12FenceValue++;
+        this->D3D12CommandQueue->Signal(this->D3D12Fence, fenceValue);
+        if (std::cmp_less(this->D3D12Fence->GetCompletedValue(), fenceValue))
         {
-            D3D12Fence->SetEventOnCompletion(fenceValue, D3D12FenceEvent);
-            WaitForSingleObject(D3D12FenceEvent, INFINITE);
+            this->D3D12Fence->SetEventOnCompletion(fenceValue, this->D3D12FenceEvent);
+            NtWaitForSingleObject(this->D3D12FenceEvent, FALSE, nullptr);
         }
     }
 #endif
 
-    DestroyDCompVisualTree();
-    DestroyDrawingResources();
-    DestroyDCompDevice();
-    DestroyDWriteFactory();
-    DestroyD2DDevice();
-    DestroyD3DDevice();
+    this->DestroyDCompVisualTree();
+    this->DestroyDrawingResources();
+    this->DestroyDCompDevice();
+    this->DestroyDWriteFactory();
+    this->DestroyD2DDevice();
+    this->DestroyD3DDevice();
 }
 
 HRESULT PH_EMENU_DX::CreateDrawingResources()
@@ -1670,7 +1838,7 @@ HRESULT PH_EMENU_DX::CreateDrawingResources()
         ComPtr<IDXGIAdapter> dxgiAdapter;
         ComPtr<IDXGIFactory2> dxgiFactory;
 
-        status = ((IUnknown*)D3DDevice)->QueryInterface(IID_PPV_ARGS(&dxgiDevice));
+        status = ((IUnknown*)this->D3DDevice)->QueryInterface(IID_PPV_ARGS(&dxgiDevice));
 
         if (!NT_SUCCESS(status))
             return status;
@@ -1687,8 +1855,8 @@ HRESULT PH_EMENU_DX::CreateDrawingResources()
 
         {
             DXGI_SWAP_CHAIN_DESC1 description = { 0 };
-            description.Width = static_cast<UINT>(Width * Scale);
-            description.Height = static_cast<UINT>(Height * Scale);
+            description.Width = static_cast<UINT>(this->Width * this->Scale);
+            description.Height = static_cast<UINT>(this->Height * this->Scale);
             description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
             description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
             description.SampleDesc.Count = 1;
@@ -1696,7 +1864,7 @@ HRESULT PH_EMENU_DX::CreateDrawingResources()
             description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
             description.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
 
-            status = dxgiFactory->CreateSwapChainForComposition(D3DDevice, &description, nullptr, &SwapChain);
+            status = dxgiFactory->CreateSwapChainForComposition(this->D3DDevice, &description, nullptr, &this->SwapChain);
         }
     }
 
@@ -1704,107 +1872,217 @@ HRESULT PH_EMENU_DX::CreateDrawingResources()
         return status;
 #endif
 
+    if (HR_SUCCESS(this->CreateMenuGeometry(D2D1::RectF(0, 0, this->Width, this->Height), this->Metrics->RoundedCorner, &this->ClipGeometry)))
     {
-        D2D1_ROUNDED_RECT roundRect = D2D1::RoundedRect(D2D1::RectF(0, 0, Width, Height), Metrics->RoundedCorner, Metrics->RoundedCorner);
-
-        if (HR_SUCCESS(D2DFactory->CreateRoundedRectangleGeometry(&roundRect, &ClipGeometry)))
-        {
-            // D2D 1.1: pass nullptr to PushLayer; no pre-allocated layer needed
-        }
+        // D2D 1.1: pass nullptr to PushLayer; no pre-allocated layer needed
     }
+
+    return status;
+}
+
+HRESULT PH_EMENU_DX::CreateMenuGeometry(
+    _In_ D2D1_RECT_F Rect,
+    _In_ FLOAT Radius,
+    _Out_ ID2D1Geometry** Geometry
+    ) const
+{
+    *Geometry = nullptr;
+
+    if (!this->D2DFactory)
+        return E_UNEXPECTED;
+
+    if (Radius <= 0.0f)
+    {
+        ComPtr<ID2D1RectangleGeometry> rectGeometry;
+        const HRESULT status = this->D2DFactory->CreateRectangleGeometry(&Rect, &rectGeometry);
+
+        if (HR_SUCCESS(status))
+            *Geometry = rectGeometry.Detach();
+
+        return status;
+    }
+
+    if (this->FlatSide == PhEMenuDxFlatSideNone)
+    {
+        const D2D1_ROUNDED_RECT roundRect = D2D1::RoundedRect(Rect, Radius, Radius);
+        ComPtr<ID2D1RoundedRectangleGeometry> roundGeometry;
+        const HRESULT status = this->D2DFactory->CreateRoundedRectangleGeometry(&roundRect, &roundGeometry);
+
+        if (HR_SUCCESS(status))
+            *Geometry = roundGeometry.Detach();
+
+        return status;
+    }
+
+    const FLOAT rTL = (this->FlatSide == PhEMenuDxFlatSideTop || this->FlatSide == PhEMenuDxFlatSideLeft || this->FlatSide == PhEMenuDxFlatCornerTopLeft) ? 0.0f : Radius;
+    const FLOAT rTR = (this->FlatSide == PhEMenuDxFlatSideTop || this->FlatSide == PhEMenuDxFlatSideRight || this->FlatSide == PhEMenuDxFlatCornerTopRight) ? 0.0f : Radius;
+    const FLOAT rBR = (this->FlatSide == PhEMenuDxFlatSideBottom || this->FlatSide == PhEMenuDxFlatSideRight || this->FlatSide == PhEMenuDxFlatCornerBottomRight) ? 0.0f : Radius;
+    const FLOAT rBL = (this->FlatSide == PhEMenuDxFlatSideBottom || this->FlatSide == PhEMenuDxFlatSideLeft || this->FlatSide == PhEMenuDxFlatCornerBottomLeft) ? 0.0f : Radius;
+
+    ComPtr<ID2D1PathGeometry> pathGeometry;
+    HRESULT status = this->D2DFactory->CreatePathGeometry(&pathGeometry);
+
+    if (HR_FAILED(status))
+        return status;
+
+    ComPtr<ID2D1GeometrySink> sink;
+    status = pathGeometry->Open(&sink);
+
+    if (HR_FAILED(status))
+        return status;
+
+    sink->BeginFigure(D2D1::Point2F(Rect.left + rTL, Rect.top), D2D1_FIGURE_BEGIN_FILLED);
+
+    // Top edge -> Top-right corner
+    sink->AddLine(D2D1::Point2F(Rect.right - rTR, Rect.top));
+    if (rTR > 0.0f)
+    {
+        sink->AddArc(D2D1::ArcSegment(
+            D2D1::Point2F(Rect.right, Rect.top + rTR),
+            D2D1::SizeF(rTR, rTR),
+            0.0f,
+            D2D1_SWEEP_DIRECTION_CLOCKWISE,
+            D2D1_ARC_SIZE_SMALL
+            ));
+    }
+
+    // Right edge -> Bottom-right corner
+    sink->AddLine(D2D1::Point2F(Rect.right, Rect.bottom - rBR));
+    if (rBR > 0.0f)
+    {
+        sink->AddArc(D2D1::ArcSegment(
+            D2D1::Point2F(Rect.right - rBR, Rect.bottom),
+            D2D1::SizeF(rBR, rBR),
+            0.0f,
+            D2D1_SWEEP_DIRECTION_CLOCKWISE,
+            D2D1_ARC_SIZE_SMALL
+            ));
+    }
+
+    // Bottom edge -> Bottom-left corner
+    sink->AddLine(D2D1::Point2F(Rect.left + rBL, Rect.bottom));
+    if (rBL > 0.0f)
+    {
+        sink->AddArc(D2D1::ArcSegment(
+            D2D1::Point2F(Rect.left, Rect.bottom - rBL),
+            D2D1::SizeF(rBL, rBL),
+            0.0f,
+            D2D1_SWEEP_DIRECTION_CLOCKWISE,
+            D2D1_ARC_SIZE_SMALL
+            ));
+    }
+
+    // Left edge -> Top-left corner
+    sink->AddLine(D2D1::Point2F(Rect.left, Rect.top + rTL));
+    if (rTL > 0.0f)
+    {
+        sink->AddArc(D2D1::ArcSegment(
+            D2D1::Point2F(Rect.left + rTL, Rect.top),
+            D2D1::SizeF(rTL, rTL),
+            0.0f,
+            D2D1_SWEEP_DIRECTION_CLOCKWISE,
+            D2D1_ARC_SIZE_SMALL
+            ));
+    }
+
+    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+    status = sink->Close();
+
+    if (HR_SUCCESS(status))
+        *Geometry = pathGeometry.Detach();
 
     return status;
 }
 
 VOID PH_EMENU_DX::DestroyDrawingResources()
 {
-    if (TextBrush)
+    if (this->TextBrush)
     {
-        TextBrush->Release();
-        TextBrush = nullptr;
+        this->TextBrush->Release();
+        this->TextBrush = nullptr;
     }
-    if (ShortcutBrush)
+    if (this->ShortcutBrush)
     {
-        ShortcutBrush->Release();
-        ShortcutBrush = nullptr;
+        this->ShortcutBrush->Release();
+        this->ShortcutBrush = nullptr;
     }
-    if (HoverBrush)
+    if (this->HoverBrush)
     {
-        HoverBrush->Release();
-        HoverBrush = nullptr;
+        this->HoverBrush->Release();
+        this->HoverBrush = nullptr;
     }
-    if (BorderBrush)
+    if (this->BorderBrush)
     {
-        BorderBrush->Release();
-        BorderBrush = nullptr;
+        this->BorderBrush->Release();
+        this->BorderBrush = nullptr;
     }
-    if (SeparatorBrush)
+    if (this->SeparatorBrush)
     {
-        SeparatorBrush->Release();
-        SeparatorBrush = nullptr;
+        this->SeparatorBrush->Release();
+        this->SeparatorBrush = nullptr;
     }
-    if (ClipLayer)
+    if (this->ClipLayer)
     {
-        ClipLayer->Release();
-        ClipLayer = nullptr;
+        this->ClipLayer->Release();
+        this->ClipLayer = nullptr;
     }
-    if (ClipGeometry)
+    if (this->ClipGeometry)
     {
-        ClipGeometry->Release();
-        ClipGeometry = nullptr;
+        this->ClipGeometry->Release();
+        this->ClipGeometry = nullptr;
     }
-    if (WicFactory)
+    if (this->WicFactory)
     {
-        WicFactory->Release();
-        WicFactory = nullptr;
+        this->WicFactory->Release();
+        this->WicFactory = nullptr;
     }
 #ifdef PH_EMENU_DX_ENABLE_SWAPCHAIN
-    if (SwapChain)
+    if (this->SwapChain)
     {
-        SwapChain->Release();
-        SwapChain = nullptr;
+        this->SwapChain->Release();
+        this->SwapChain = nullptr;
     }
 #endif
 }
 
 HRESULT PH_EMENU_DX::InitializeTextFormats()
 {
-    HRESULT hr = CreateDWriteFactory();
+    HRESULT hr = this->CreateDWriteFactory();
     if (HR_FAILED(hr))
         return hr;
 
-    hr = DWriteFactory->CreateTextFormat(
+    hr = this->DWriteFactory->CreateTextFormat(
         PH_EMENU_DX_FONT_NAME,
         nullptr,
         DWRITE_FONT_WEIGHT_NORMAL,
         DWRITE_FONT_STYLE_NORMAL,
         DWRITE_FONT_STRETCH_NORMAL,
-        Metrics->TextFontSize,
+        this->Metrics->TextFontSize,
         L"en-us",
-        &TextFormat
-    );
+        &this->TextFormat
+        );
     if (HR_FAILED(hr))
         return hr;
 
-    hr = DWriteFactory->CreateTextFormat(
+    hr = this->DWriteFactory->CreateTextFormat(
         PH_EMENU_DX_FONT_NAME,
         nullptr,
         DWRITE_FONT_WEIGHT_NORMAL,
         DWRITE_FONT_STYLE_NORMAL,
         DWRITE_FONT_STRETCH_NORMAL,
-        Metrics->ShortcutFontSize,
+        this->Metrics->ShortcutFontSize,
         L"en-us",
-        &ShortcutFormat
-    );
+        &this->ShortcutFormat
+        );
     if (HR_FAILED(hr))
         return hr;
 
-    TextFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-    TextFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-    TextFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    ShortcutFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-    ShortcutFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-    ShortcutFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    this->TextFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    this->TextFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    this->TextFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    this->ShortcutFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    this->ShortcutFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    this->ShortcutFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 
     return S_OK;
 }
@@ -1812,98 +2090,103 @@ HRESULT PH_EMENU_DX::InitializeTextFormats()
 HRESULT PH_EMENU_DX::InitializeBrushes()
 {
     HRESULT result;
-    result = D2DDeviceContext->CreateSolidColorBrush(IsDarkMode ? PH_EMENU_DX_TEXT_COLOR_DARK : PH_EMENU_DX_TEXT_COLOR_LIGHT, &TextBrush);
+    result = this->D2DDeviceContext->CreateSolidColorBrush(this->IsDarkMode ? PH_EMENU_DX_TEXT_COLOR_DARK : PH_EMENU_DX_TEXT_COLOR_LIGHT, &this->TextBrush);
     if (HR_FAILED(result)) return result;
-    result = D2DDeviceContext->CreateSolidColorBrush(IsDarkMode ? PH_EMENU_DX_SHORTCUT_COLOR_DARK : PH_EMENU_DX_SHORTCUT_COLOR_LIGHT, &ShortcutBrush);
+    result = this->D2DDeviceContext->CreateSolidColorBrush(this->IsDarkMode ? PH_EMENU_DX_SHORTCUT_COLOR_DARK : PH_EMENU_DX_SHORTCUT_COLOR_LIGHT, &this->ShortcutBrush);
     if (HR_FAILED(result)) return result;
-    result = D2DDeviceContext->CreateSolidColorBrush(IsDarkMode ? PH_EMENU_DX_HOVER_COLOR_DARK : PH_EMENU_DX_HOVER_COLOR_LIGHT, &HoverBrush);
+    result = this->D2DDeviceContext->CreateSolidColorBrush(this->IsDarkMode ? PH_EMENU_DX_HOVER_COLOR_DARK : PH_EMENU_DX_HOVER_COLOR_LIGHT, &this->HoverBrush);
     if (HR_FAILED(result)) return result;
-    result = D2DDeviceContext->CreateSolidColorBrush(IsDarkMode ? PH_EMENU_DX_BORDER_COLOR_DARK : PH_EMENU_DX_BORDER_COLOR_LIGHT, &BorderBrush);
+    result = this->D2DDeviceContext->CreateSolidColorBrush(this->IsDarkMode ? PH_EMENU_DX_BORDER_COLOR_DARK : PH_EMENU_DX_BORDER_COLOR_LIGHT, &this->BorderBrush);
     if (HR_FAILED(result)) return result;
-    result = D2DDeviceContext->CreateSolidColorBrush(IsDarkMode ? PH_EMENU_DX_SEPARATOR_COLOR_DARK : PH_EMENU_DX_SEPARATOR_COLOR_LIGHT, &SeparatorBrush);
+    result = this->D2DDeviceContext->CreateSolidColorBrush(this->IsDarkMode ? PH_EMENU_DX_SEPARATOR_COLOR_DARK : PH_EMENU_DX_SEPARATOR_COLOR_LIGHT, &this->SeparatorBrush);
     return result;
 }
 
 HRESULT PH_EMENU_DX::CreateDCompVisualTree()
 {
-    HRESULT status = CreateDCompTarget();
+    HRESULT status = this->CreateDCompTarget();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CreateDCompRootVisual();
+    status = this->CreateDCompRootVisual();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = BindDCompRootVisualToTarget();
+    status = this->BindDCompRootVisualToTarget();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CreateDCompMenuVisual();
+    status = this->CreateDCompMenuVisual();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CreateDCompMenuSurface();
+    status = this->CreateDCompMenuSurface();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = BindDCompMenuSurfaceToVisual();
+    status = this->BindDCompMenuSurfaceToVisual();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = SetBackfaceVisibilityOnDCompMenuVisual();
+    status = this->SetBackfaceVisibilityOnDCompMenuVisual();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = CreateDCompShadowTree();
+    status = this->CreateDCompShadowTree();
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = AddDCompMenuVisualToRootVisual();
+    status = this->AddDCompMenuVisualToRootVisual();
 
     return status;
 }
 
 VOID PH_EMENU_DX::DestroyDCompVisualTree()
 {
-    DestroyDCompShadowTree();
-    DestroyDCompMenuSurface();
-    DestroyDCompMenuVisual();
+    this->DestroyDCompShadowTree();
+    this->DestroyDCompMenuSurface();
+    this->DestroyDCompMenuVisual();
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
 #ifdef PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH
-    if (BackdropVisual)
+    if (this->BackdropCornerVisual)
     {
-        BackdropVisual->Release();
-        BackdropVisual = nullptr;
+        this->BackdropCornerVisual->Release();
+        this->BackdropCornerVisual = nullptr;
     }
-    if (BackdropBrush)
+    if (this->BackdropVisual)
     {
-        BackdropBrush->Release();
-        BackdropBrush = nullptr;
+        this->BackdropVisual->Release();
+        this->BackdropVisual = nullptr;
+    }
+    if (this->BackdropBrush)
+    {
+        this->BackdropBrush->Release();
+        this->BackdropBrush = nullptr;
     }
 #endif
 #ifdef PH_EMENU_DX_ENABLE_DROPSHADOW
-    if (ShadowVisual)
+    if (this->ShadowVisual)
     {
-        ShadowVisual->Release();
-        ShadowVisual = nullptr;
+        this->ShadowVisual->Release();
+        this->ShadowVisual = nullptr;
     }
-    if (DropShadow)
+    if (this->ShadowSurface)
     {
-        DropShadow->Release();
-        DropShadow = nullptr;
+        this->ShadowSurface->Release();
+        this->ShadowSurface = nullptr;
     }
 #endif
 #endif
-    DestroyDCompRootVisual();
-    DestroyDCompTarget();
+    this->DestroyDCompRootVisual();
+    this->DestroyDCompTarget();
 }
 
 HRESULT PH_EMENU_DX::CreateDCompTarget()
@@ -1912,32 +2195,32 @@ HRESULT PH_EMENU_DX::CreateDCompTarget()
 
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     ComPtr<ICompositorDesktopInterop> desktopInterop;
-    HRESULT status = Compositor->QueryInterface(IID_PPV_ARGS(&desktopInterop));
+    HRESULT status = this->Compositor->QueryInterface(IID_PPV_ARGS(&desktopInterop));
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = desktopInterop->CreateDesktopWindowTarget(MenuWindow, topmost, &CompositionTarget);
+    status = desktopInterop->CreateDesktopWindowTarget(this->MenuWindow, topmost, &this->CompositionTarget);
 
     return status;
 #else
-    return DesktopDevice->CreateTargetForHwnd(MenuWindow, topmost, &DCompTarget);
+    return this->DesktopDevice->CreateTargetForHwnd(this->MenuWindow, topmost, &this->DCompTarget);
 #endif
 }
 
 VOID PH_EMENU_DX::DestroyDCompTarget()
 {
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    if (CompositionTarget)
+    if (this->CompositionTarget)
     {
-        CompositionTarget->Release();
-        CompositionTarget = nullptr;
+        this->CompositionTarget->Release();
+        this->CompositionTarget = nullptr;
     }
 #else
-    if (DCompTarget)
+    if (this->DCompTarget)
     {
-        DCompTarget->Release();
-        DCompTarget = nullptr;
+        this->DCompTarget->Release();
+        this->DCompTarget = nullptr;
     }
 #endif
 }
@@ -1947,9 +2230,9 @@ HRESULT PH_EMENU_DX::CreateDCompRootVisual()
     HRESULT status = S_OK;
 
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    status = Compositor->CreateContainerVisual(&RootVisual);
+    status = this->Compositor->CreateContainerVisual(&this->RootVisual);
 #else
-    status = DCompDevice->CreateVisual(&RootVisual);
+    status = this->DCompDevice->CreateVisual(&this->RootVisual);
 #endif
 
     return status;
@@ -1957,28 +2240,28 @@ HRESULT PH_EMENU_DX::CreateDCompRootVisual()
 
 VOID PH_EMENU_DX::DestroyDCompRootVisual()
 {
-    if (RootVisual)
+    if (this->RootVisual)
     {
-        RootVisual->Release();
-        RootVisual = nullptr;
+        this->RootVisual->Release();
+        this->RootVisual = nullptr;
     }
 }
 
 HRESULT PH_EMENU_DX::CreateDCompMenuVisual()
 {
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    return Compositor->CreateSpriteVisual(&MenuVisual);
+    return this->Compositor->CreateSpriteVisual(&this->MenuVisual);
 #else
-    return DCompDevice->CreateVisual(&MenuVisual);
+    return this->DCompDevice->CreateVisual(&this->MenuVisual);
 #endif
 }
 
 VOID PH_EMENU_DX::DestroyDCompMenuVisual()
 {
-    if (MenuVisual)
+    if (this->MenuVisual)
     {
-        MenuVisual->Release();
-        MenuVisual = nullptr;
+        this->MenuVisual->Release();
+        this->MenuVisual = nullptr;
     }
 }
 
@@ -1990,9 +2273,9 @@ HRESULT PH_EMENU_DX::CreateDCompMenuSurface()
     {
 #ifdef PH_EMENU_DX_ENABLE_SWAPCHAIN
         ComPtr<ICompositorInterop> compositorInterop;
-        if (HR_SUCCESS(Compositor->QueryInterface(IID_PPV_ARGS(&compositorInterop))))
+        if (HR_SUCCESS(this->Compositor->QueryInterface(IID_PPV_ARGS(&compositorInterop))))
         {
-            status = compositorInterop->CreateCompositionSurfaceForSwapChain(SwapChain, &CompositionSurface);
+            status = compositorInterop->CreateCompositionSurfaceForSwapChain(this->SwapChain, &this->CompositionSurface);
         }
 
         if (HR_FAILED(status))
@@ -2000,17 +2283,17 @@ HRESULT PH_EMENU_DX::CreateDCompMenuSurface()
             dprintf("PhEMenuDx: CreateCompositionSurfaceForSwapChain failed with 0x%08x\n", status);
         }
 #else
-        ABI::Windows::Foundation::Size size =
+        const Size size =
         {
-            Width * Scale,
-            Height * Scale
+            .Width = this->Width * this->Scale,
+            .Height = this->Height * this->Scale
         };
 
         status = SharedCompositionGraphicsDevice->CreateDrawingSurface(
             size,
             DirectXPixelFormat_B8G8R8A8UIntNormalized,
             DirectXAlphaMode_Premultiplied,
-            &CompositionSurface
+            &this->CompositionSurface
             );
         if (HR_FAILED(status))
         {
@@ -2022,12 +2305,12 @@ HRESULT PH_EMENU_DX::CreateDCompMenuSurface()
 #ifdef PH_EMENU_DX_ENABLE_SWAPCHAIN
     status = S_OK;
 #else
-    status = DCompDevice->CreateSurface(
-        static_cast<UINT>(Width * Scale),
-        static_cast<UINT>(Height * Scale),
+    status = this->DCompDevice->CreateSurface(
+        static_cast<UINT>(this->Width * this->Scale),
+        static_cast<UINT>(this->Height * this->Scale),
         DXGI_FORMAT_B8G8R8A8_UNORM,
         DXGI_ALPHA_MODE_PREMULTIPLIED,
-        &DCompSurface
+        &this->DCompSurface
         );
     if (HR_FAILED(status))
     {
@@ -2041,22 +2324,22 @@ HRESULT PH_EMENU_DX::CreateDCompMenuSurface()
 
 VOID PH_EMENU_DX::DestroyDCompMenuSurface()
 {
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    if (CompositionSurface)
+    if (this->MenuBitmap)
     {
-        CompositionSurface->Release();
-        CompositionSurface = nullptr;
+        this->MenuBitmap->Release();
+        this->MenuBitmap = nullptr;
+    }
+#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
+    if (this->CompositionSurface)
+    {
+        this->CompositionSurface->Release();
+        this->CompositionSurface = nullptr;
     }
 #else
-    if (MenuBitmap)
+    if (this->DCompSurface)
     {
-        MenuBitmap->Release();
-        MenuBitmap = nullptr;
-    }
-    if (DCompSurface)
-    {
-        DCompSurface->Release();
-        DCompSurface = nullptr;
+        this->DCompSurface->Release();
+        this->DCompSurface = nullptr;
     }
 #endif
 }
@@ -2064,15 +2347,13 @@ VOID PH_EMENU_DX::DestroyDCompMenuSurface()
 HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
 {
     HRESULT status;
-#if defined(PH_EMENU_DX_ENABLE_SWAPCHAIN) || defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION)
-    IDXGISurface* dxgiSurface = nullptr;
-#endif
-
 #ifdef PH_EMENU_DX_ENABLE_SWAPCHAIN
-    if (SwapChain)
+    IDXGISurface* dxgiSurface = nullptr;
+
+    if (this->SwapChain)
     {
         // Get the back buffer of the swap chain
-        status = SwapChain->GetBuffer(0, IID_PPV_ARGS(&dxgiSurface));
+        status = this->SwapChain->GetBuffer(0, IID_PPV_ARGS(&dxgiSurface));
 
         if (HR_SUCCESS(status))
         {
@@ -2086,27 +2367,27 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
                 nullptr
             };
 
-            status = D2DDeviceContext->CreateBitmapFromDxgiSurface(dxgiSurface, &bitmapProperties, &targetBitmap);
+            status = this->D2DDeviceContext->CreateBitmapFromDxgiSurface(dxgiSurface, &bitmapProperties, &targetBitmap);
 
             if (HR_SUCCESS(status))
             {
-                D2DDeviceContext->SetTarget(targetBitmap);
-                D2DDeviceContext->SetDpi(Dpi, Dpi);
-                D2DDeviceContext->BeginDraw();
+                this->D2DDeviceContext->SetTarget(targetBitmap);
+                this->D2DDeviceContext->SetDpi(this->Dpi, this->Dpi);
+                this->D2DDeviceContext->BeginDraw();
 
-                D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+                this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
 
-                Render();
+                this->Render();
 
-                D2DDeviceContext->Flush();
-                status = D2DDeviceContext->EndDraw();
+                this->D2DDeviceContext->Flush();
+                status = this->D2DDeviceContext->EndDraw();
 
                 if (HR_FAILED(status))
                 {
                     dprintf("PhEMenuDx: D2D EndDraw failed with 0x%08x\n", status);
                 }
 
-                D2DDeviceContext->SetTarget(nullptr);
+                this->D2DDeviceContext->SetTarget(nullptr);
                 targetBitmap->Release();
             }
             else
@@ -2118,7 +2399,7 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
 
             if (HR_SUCCESS(status))
             {
-                status = SwapChain->Present(1, 0);
+                status = this->SwapChain->Present(1, 0);
 
                 if (HR_FAILED(status))
                 {
@@ -2133,99 +2414,33 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
     }
 #else
     POINT offset;
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    {
-        // Handle WinRT Composition drawing lifecycle
-        ComPtr<ICompositionDrawingSurfaceInterop> surfaceInterop;
-
-        status = CompositionSurface->QueryInterface(IID_PPV_ARGS(&surfaceInterop));
-
-        if (HR_SUCCESS(status))
-        {
-            // Begin drawing on the composition surface
-            status = surfaceInterop->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset);
-            if (HR_FAILED(status))
-            {
-                dprintf("PhEMenuDx: BeginDraw (WinRT) failed with 0x%08x\n", status);
-            }
-        }
-
-        if (HR_SUCCESS(status))
-        {
-            ID2D1Bitmap1* targetBitmap = nullptr;
-            D2D1_BITMAP_PROPERTIES1 bitmapProperties =
-            {
-                { DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED },
-                0.0f,
-                0.0f,
-                D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                nullptr
-            };
-
-            // Wrap the DXGI surface in a D2D bitmap for rendering
-            status = D2DDeviceContext->CreateBitmapFromDxgiSurface(dxgiSurface, &bitmapProperties, &targetBitmap);
-            if (HR_SUCCESS(status))
-            {
-                D2DDeviceContext->SetTarget(targetBitmap);
-                D2DDeviceContext->SetDpi(Dpi, Dpi);
-                D2DDeviceContext->BeginDraw();
-
-                // Apply composition surface offset to D2D transform
-                D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Translation(offset.x / Scale, offset.y / Scale));
-
-                // Perform the actual menu rendering
-                Render();
-
-                D2DDeviceContext->Flush();
-                status = D2DDeviceContext->EndDraw();
-                if (HR_FAILED(status))
-                {
-                    dprintf("PhEMenuDx: D2D EndDraw (WinRT) failed with 0x%08x\n", status);
-                }
-
-                D2DDeviceContext->SetTarget(nullptr);
-                targetBitmap->Release();
-            }
-
-            // Signal completion of drawing to the composition engine
-            status = surfaceInterop->EndDraw();
-            if (HR_FAILED(status))
-            {
-                dprintf("PhEMenuDx: surfaceInterop EndDraw failed with 0x%08x\n", status);
-            }
-
-            dxgiSurface->Release();
-        }
-    }
-#else
-    ComPtr<ID2D1DeviceContext> drawingContext;
     ComPtr<ID2D1Image> previousTarget;
-    D2D1_SIZE_U surfaceSize = D2D1::SizeU(static_cast<UINT32>(Width * Scale), static_cast<UINT32>(Height * Scale));
+    const D2D1_SIZE_U surfaceSize = D2D1::SizeU(static_cast<UINT32>(this->Width * this->Scale), static_cast<UINT32>(this->Height * this->Scale));
 
     // DirectComposition places every update at a different atlas offset. Rendering
     // at that offset translates the menu by offset / Scale DIPs, which is inexact at
     // fractional scales, so glyph snapping rounds differently from one hover redraw
     // to the next and the text jumps. Render at a fixed origin with the resource
     // context instead and copy the pixels to the whole-pixel update offset.
-    if (MenuBitmap)
+    if (this->MenuBitmap)
     {
-        D2D1_SIZE_U bitmapSize = MenuBitmap->GetPixelSize();
+        const D2D1_SIZE_U bitmapSize = this->MenuBitmap->GetPixelSize();
 
-        if (bitmapSize.width != surfaceSize.width || bitmapSize.height != surfaceSize.height)
+        if (std::cmp_not_equal(bitmapSize.width, surfaceSize.width) || std::cmp_not_equal(bitmapSize.height, surfaceSize.height))
         {
-            MenuBitmap->Release();
-            MenuBitmap = nullptr;
+            this->MenuBitmap->Release();
+            this->MenuBitmap = nullptr;
         }
     }
 
-    if (!MenuBitmap)
+    if (!this->MenuBitmap)
     {
-        status = D2DDeviceContext->CreateBitmap(
+        status = this->D2DDeviceContext->CreateBitmap(
             surfaceSize,
             nullptr,
             0,
             D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
-            &MenuBitmap
+            &this->MenuBitmap
             );
 
         if (HR_FAILED(status))
@@ -2235,16 +2450,16 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
         }
     }
 
-    D2DDeviceContext->GetTarget(&previousTarget);
-    D2DDeviceContext->SetTarget(MenuBitmap);
-    D2DDeviceContext->SetDpi(Dpi, Dpi);
-    D2DDeviceContext->BeginDraw();
-    D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+    this->D2DDeviceContext->GetTarget(&previousTarget);
+    this->D2DDeviceContext->SetTarget(this->MenuBitmap);
+    this->D2DDeviceContext->SetDpi(this->Dpi, this->Dpi);
+    this->D2DDeviceContext->BeginDraw();
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
 
-    Render();
+    this->Render();
 
-    status = D2DDeviceContext->EndDraw();
-    D2DDeviceContext->SetTarget(previousTarget.Get());
+    status = this->D2DDeviceContext->EndDraw();
+    this->D2DDeviceContext->SetTarget(previousTarget.Get());
 
     if (HR_FAILED(status))
     {
@@ -2252,35 +2467,60 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
         return status;
     }
 
-    status = DCompSurface->BeginDraw(nullptr, IID_PPV_ARGS(&drawingContext), &offset);
+#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
+    ComPtr<ICompositionDrawingSurfaceInterop> surfaceInterop;
+    status = this->CompositionSurface->QueryInterface(IID_PPV_ARGS(&surfaceInterop));
+    if (HR_FAILED(status))
+        return status;
+#else
+    auto* surfaceInterop = this->DCompSurface;
+#endif
 
-    if (!NT_SUCCESS(status))
+    ComPtr<IDXGISurface> dxgiSurface;
+    status = surfaceInterop->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset);
+    if (HR_FAILED(status))
     {
-        dprintf("PhEMenuDx: BeginDraw (DComp) failed with 0x%08x\n", status);
+        dprintf("PhEMenuDx: Composition surface BeginDraw failed with 0x%08x\n", status);
         return status;
     }
 
-    {
-        D2D1_POINT_2F targetOffset = D2D1::Point2F(static_cast<FLOAT>(offset.x), static_cast<FLOAT>(offset.y));
+    ComPtr<ID2D1Bitmap1> targetBitmap;
+    status = this->D2DDeviceContext->CreateBitmapFromDxgiSurface(
+        dxgiSurface.Get(),
+        D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+        &targetBitmap
+        );
 
-        // Device pixels: a 1:1 copy that replaces the whole update rectangle.
-        drawingContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
-        drawingContext->SetTransform(D2D1::Matrix3x2F::Identity());
-        drawingContext->DrawImage(
-            MenuBitmap,
+    if (HR_SUCCESS(status))
+    {
+        this->D2DDeviceContext->SetTarget(targetBitmap.Get());
+        this->D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
+        this->D2DDeviceContext->BeginDraw();
+        this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+
+        // Copy in device pixels so atlas offsets cannot change glyph snapping.
+        const D2D1_POINT_2F targetOffset = D2D1::Point2F(static_cast<FLOAT>(offset.x), static_cast<FLOAT>(offset.y));
+        this->D2DDeviceContext->DrawImage(
+            this->MenuBitmap,
             &targetOffset,
             nullptr,
             D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
             D2D1_COMPOSITE_MODE_SOURCE_COPY
             );
 
-        status = DCompSurface->EndDraw();
+        status = this->D2DDeviceContext->EndDraw();
+        this->D2DDeviceContext->SetTarget(previousTarget.Get());
+        this->D2DDeviceContext->SetDpi(this->Dpi, this->Dpi);
         if (HR_FAILED(status))
         {
-            dprintf("PhEMenuDx: DCompSurface EndDraw failed with 0x%08x\n", status);
+            dprintf("PhEMenuDx: Composition bitmap EndDraw failed with 0x%08x\n", status);
         }
     }
-#endif
+
+    if (HR_SUCCESS(status))
+        status = surfaceInterop->EndDraw();
+    else
+        surfaceInterop->EndDraw();
 #endif
 
     return status;
@@ -2291,12 +2531,13 @@ HRESULT PH_EMENU_DX::BindDCompRootVisualToTarget()
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     ComPtr<ICompositionTarget> target;
     ComPtr<IVisual> visual;
-    HRESULT status = CompositionTarget->QueryInterface(IID_PPV_ARGS(&target));
+
+    HRESULT status = this->CompositionTarget->QueryInterface(IID_PPV_ARGS(&target));
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = RootVisual->QueryInterface(IID_PPV_ARGS(&visual));
+    status = this->RootVisual->QueryInterface(IID_PPV_ARGS(&visual));
 
     if (!NT_SUCCESS(status))
         return status;
@@ -2305,7 +2546,7 @@ HRESULT PH_EMENU_DX::BindDCompRootVisualToTarget()
 
     return status;
 #else
-    return DCompTarget->SetRoot(RootVisual);
+    return this->DCompTarget->SetRoot(this->RootVisual);
 #endif
 }
 
@@ -2314,10 +2555,10 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
     HRESULT status = S_OK;
 
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    FLOAT surfacePadding = (FLOAT)GetSurfacePaddingPixels() / Scale;
+    FLOAT surfacePadding = static_cast<FLOAT>(this->GetSurfacePaddingPixels()) / this->Scale;
 
     {
-        ComPtr<ISpriteVisual> spriteVisual = MenuVisual;
+        ComPtr<ISpriteVisual> spriteVisual = this->MenuVisual;
         ComPtr<ICompositionSurfaceBrush> surfaceBrush;
         ComPtr<ICompositionBrush> brush;
 #ifndef PH_EMENU_DX_ENABLE_SWAPCHAIN
@@ -2325,14 +2566,14 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
 #endif
 
 #ifndef PH_EMENU_DX_ENABLE_SWAPCHAIN
-        status = CompositionSurface->QueryInterface(IID_PPV_ARGS(&compositionSurface));
+        status = this->CompositionSurface->QueryInterface(IID_PPV_ARGS(&compositionSurface));
 
         if (!NT_SUCCESS(status))
             return status;
 
-        status = Compositor->CreateSurfaceBrushWithSurface(compositionSurface.Get(), &surfaceBrush);
+        status = this->Compositor->CreateSurfaceBrushWithSurface(compositionSurface.Get(), &surfaceBrush);
 #else
-        status = Compositor->CreateSurfaceBrushWithSurface(CompositionSurface, &surfaceBrush);
+        status = this->Compositor->CreateSurfaceBrushWithSurface(this->CompositionSurface, &surfaceBrush);
 #endif
 
         if (!NT_SUCCESS(status))
@@ -2353,8 +2594,17 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
 
             if (HR_SUCCESS(spriteVisual->QueryInterface(IID_PPV_ARGS(&visual))))
             {
-                ABI::Windows::Foundation::Numerics::Vector2 size = { Width * Scale, Height * Scale };
-                ABI::Windows::Foundation::Numerics::Vector3 offset = { surfacePadding * Scale, surfacePadding * Scale, 0.0f };
+                Numerics::Vector2 size = 
+                {
+                    .X = this->Width * this->Scale,
+                    .Y = this->Height * this->Scale
+                };
+                Numerics::Vector3 offset = 
+                {
+                    .X = surfacePadding * this->Scale, 
+                    .Y = surfacePadding * this->Scale, 
+                    .Z = 0.0f
+                };
 
                 status = visual->put_Size(size);
 
@@ -2371,7 +2621,7 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
         {
             ComPtr<IVisualCollection> children;
 
-            status = RootVisual->get_Children(&children);
+            status = this->RootVisual->get_Children(&children);
 
             if (!NT_SUCCESS(status))
                 return status;
@@ -2379,142 +2629,329 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
             {
                 ComPtr<IVisual> visual;
 
-#ifndef PH_EMENU_DX_ENABLE_DROPSHADOW
 #ifdef PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH
-                if (BackdropType != PhEMenuDxBackdropNone)
+                if (this->BackdropType != PhEMenuDxBackdropNone)
                 {
-                    ICompositionBackdropBrush* backdropBrush = nullptr;
+                    ComPtr<ICompositionBackdropBrush> backdropBrush;
 
                     status = E_FAIL;
 
-                    if (BackdropType == PhEMenuDxBackdropMica)
+                    if (this->BackdropType == PhEMenuDxBackdropMica)
                     {
                         __x_ABI_CWindows_CUI_CComposition_CICompositorWithBlurredWallpaperBackdropBrush* compositorMica;
 
-                        if (HR_SUCCESS(Compositor->QueryInterface(IID_PPV_ARGS(&compositorMica))))
+                        if (HR_SUCCESS(this->Compositor->QueryInterface(IID_PPV_ARGS(&compositorMica))))
                         {
                             status = compositorMica->TryCreateBlurredWallpaperBackdropBrush(&backdropBrush);
                             compositorMica->Release();
                         }
                     }
 
-                    if (HR_FAILED(status) || BackdropType == PhEMenuDxBackdropHost)
+                    // A TryCreate call can leave the brush empty without a failing HRESULT.
+                    // Both a failed call and an empty result must advance to the next backend.
+                    if (this->BackdropType != PhEMenuDxBackdropStandard &&
+                        (HR_FAILED(status) || !backdropBrush))
                     {
                         ComPtr<ICompositor3> compositor3;
 
-                        if (HR_SUCCESS(Compositor->QueryInterface(IID_PPV_ARGS(&compositor3))))
-                        {
+                        backdropBrush.Reset();
+                        status = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor3));
+
+                        if (HR_SUCCESS(status))
                             status = compositor3->CreateHostBackdropBrush(&backdropBrush);
-                        }
                     }
 
-                    if (HR_FAILED(status) || BackdropType == PhEMenuDxBackdropStandard)
+                    if (HR_FAILED(status) || !backdropBrush)
                     {
                         ComPtr<ICompositor2> compositor2;
 
-                        if (HR_SUCCESS(Compositor->QueryInterface(IID_PPV_ARGS(&compositor2))))
-                        {
+                        backdropBrush.Reset();
+                        status = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor2));
+
+                        if (HR_SUCCESS(status))
                             status = compositor2->CreateBackdropBrush(&backdropBrush);
-                        }
                     }
 
                     if (HR_SUCCESS(status) && backdropBrush)
                     {
-                        status = backdropBrush->QueryInterface(IID_PPV_ARGS(&BackdropBrush));
-                        backdropBrush->Release();
+                        ComPtr<ICompositionBrush> rawBackdropBrush;
+                        status = backdropBrush->QueryInterface(IID_PPV_ARGS(&rawBackdropBrush));
+
+                        if (HR_SUCCESS(status))
+                        {
+                            // Wrap the host backdrop in a Gaussian blur effect for frosted Acrylic.
+                            ComPtr<ICompositionEffectSourceParameterFactory> sourceParamFactory;
+                            ComPtr<ICompositionEffectSourceParameter> sourceParam;
+                            ComPtr<IGraphicsEffectSource> effectSource;
+                            ComPtr<PhEMenuDxGaussianBlurEffect> blurEffect;
+                            ComPtr<ICompositionEffectFactory> effectFactory;
+                            ComPtr<ICompositionEffectBrush> effectBrush;
+                            HSTRING_REFERENCE backdropName;
+                            HRESULT blurStatus;
+                            
+                            blurStatus = PhGetActivationFactory(
+                                L"dcomp.dll",
+                                RuntimeClass_Windows_UI_Composition_CompositionEffectSourceParameter,
+                                IID_PPV_ARGS(&sourceParamFactory)
+                                );
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = PhCreateWindowsRuntimeStringReference(L"Backdrop", &backdropName);
+                            }
+
+                            HSTRING backdropNameString = HSTRING_FROM_STRING(backdropName);
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = sourceParamFactory->Create(backdropNameString, &sourceParam);
+                            }
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = sourceParam.As(&effectSource);
+                            }
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = MakeAndInitialize<PhEMenuDxGaussianBlurEffect>(&blurEffect, this->BackdropBlurAmount, effectSource.Get());
+                            }
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = this->Compositor->CreateEffectFactory(blurEffect.Get(), &effectFactory);
+                            }
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = effectFactory->CreateBrush(&effectBrush);
+                            }
+
+                            if (HR_SUCCESS(blurStatus))
+                            {
+                                blurStatus = effectBrush->SetSourceParameter(backdropNameString, rawBackdropBrush.Get());
+                            }
+
+                            if (HR_SUCCESS(blurStatus))
+                                status = effectBrush->QueryInterface(IID_PPV_ARGS(&this->BackdropBrush));
+                            else
+                                status = rawBackdropBrush.CopyTo(&this->BackdropBrush);
+                        }
+                    }
+                    else
+                    {
+                        // Render an opaque menu when no backdrop is available.
+                        this->IsAcrylic = FALSE;
+
+                        if (HR_SUCCESS(status))
+                            status = E_FAIL;
                     }
 
                     if (HR_SUCCESS(status))
                     {
-                        status = Compositor->CreateSpriteVisual(&BackdropVisual);
+                        status = this->Compositor->CreateSpriteVisual(&this->BackdropVisual);
 
                         if (HR_SUCCESS(status))
                         {
-                            status = BackdropVisual->put_Brush(BackdropBrush);
+                            status = this->BackdropVisual->put_Brush(this->BackdropBrush);
 
                             if (HR_SUCCESS(status))
                             {
                                 ComPtr<IVisual> backdropVisual;
 
-                                if (HR_SUCCESS(BackdropVisual->QueryInterface(IID_PPV_ARGS(&backdropVisual))))
+                                if (HR_SUCCESS(this->BackdropVisual->QueryInterface(IID_PPV_ARGS(&backdropVisual))))
                                 {
-                                    ABI::Windows::Foundation::Numerics::Vector2 size = { Width * Scale, Height * Scale };
-                                    ABI::Windows::Foundation::Numerics::Vector3 offset = { surfacePadding * Scale, surfacePadding * Scale, 0.0f };
+                                    Numerics::Vector2 size = { .X = this->Width * this->Scale, .Y = this->Height * this->Scale };
+                                    Numerics::Vector3 offset = { .X = surfacePadding * this->Scale, .Y = surfacePadding * this->Scale, .Z = 0.0f };
 
                                     backdropVisual->put_Size(size);
                                     backdropVisual->put_Offset(offset);
 
+                                    // Clip the host backdrop to the menu's rounded body so
+                                    // it does not square off the corners into the shadow.
+                                    {
+                                        ComPtr<ICompositor5> compositor5;
+                                        ComPtr<ICompositor6> compositor6;
+                                        ComPtr<ICompositionRoundedRectangleGeometry> roundedGeometry;
+                                        ComPtr<ICompositionGeometry> geometry;
+                                        ComPtr<ICompositionGeometricClip> geometricClip;
+                                        ComPtr<ICompositionClip> clip;
+                                        HRESULT clipStatus;
+                                        
+                                        clipStatus = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor5));
+
+                                        if (HR_SUCCESS(clipStatus))
+                                        {
+                                            clipStatus = compositor5->CreateRoundedRectangleGeometry(&roundedGeometry);
+                                        }
+
+                                        if (HR_SUCCESS(clipStatus))
+                                        {
+                                            FLOAT cornerRadius = FlagOn(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS) ? 0.0f : (this->Metrics->RoundedCorner * this->Scale);
+                                            Numerics::Vector2 clipOffset = { .X = 0.0f, .Y = 0.0f };
+                                            Numerics::Vector2 clipSize = size;
+                                            Numerics::Vector2 corner = { .X = cornerRadius, .Y = cornerRadius };
+
+                                            if (cornerRadius > 0.0f)
+                                            {
+                                                switch (this->FlatSide)
+                                                {
+                                                case PhEMenuDxFlatSideTop:
+                                                    clipOffset.Y = -cornerRadius;
+                                                    clipSize.Y += cornerRadius;
+                                                    break;
+                                                case PhEMenuDxFlatSideBottom:
+                                                    clipSize.Y += cornerRadius;
+                                                    break;
+                                                case PhEMenuDxFlatSideLeft:
+                                                    clipOffset.X = -cornerRadius;
+                                                    clipSize.X += cornerRadius;
+                                                    break;
+                                                case PhEMenuDxFlatSideRight:
+                                                    clipSize.X += cornerRadius;
+                                                    break;
+                                                default:
+                                                    break;
+                                                }
+                                            }
+
+                                            roundedGeometry->put_Offset(clipOffset);
+                                            roundedGeometry->put_Size(clipSize);
+                                            roundedGeometry->put_CornerRadius(corner);
+                                            clipStatus = roundedGeometry->QueryInterface(IID_PPV_ARGS(&geometry));
+                                        }
+
+                                        if (HR_SUCCESS(clipStatus))
+                                        {
+                                            clipStatus = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor6));
+                                        }
+
+                                        if (HR_SUCCESS(clipStatus)) 
+                                        {
+                                            clipStatus = compositor6->CreateGeometricClipWithGeometry(geometry.Get(), &geometricClip);
+                                        }
+                                        
+                                        if (HR_SUCCESS(clipStatus))
+                                        {
+                                            clipStatus = geometricClip->QueryInterface(IID_PPV_ARGS(&clip));
+                                        }
+
+                                        if (HR_SUCCESS(clipStatus))
+                                        {
+                                            clipStatus = backdropVisual->put_Clip(clip.Get());
+                                        }
+
+                                        if (HR_FAILED(clipStatus))
+                                        {
+                                            dprintf("PhEMenuDx: Acrylic rounded clip failed with 0x%08x\n", clipStatus);
+                                        }
+                                    }
+
                                     children->InsertAtBottom(backdropVisual.Get());
+
+                                    if (!FlagOn(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS) &&
+                                        (this->FlatSide == PhEMenuDxFlatCornerTopLeft || this->FlatSide == PhEMenuDxFlatCornerTopRight ||
+                                         this->FlatSide == PhEMenuDxFlatCornerBottomLeft || this->FlatSide == PhEMenuDxFlatCornerBottomRight))
+                                    {
+                                        // The rounded backdrop clip cannot express one square corner.
+                                        // Fill just that corner with the same host backdrop brush.
+                                        ComPtr<IVisual> cornerVisual;
+                                        FLOAT radius = this->Metrics->RoundedCorner * this->Scale;
+                                        FLOAT cornerX = (this->FlatSide == PhEMenuDxFlatCornerTopRight || this->FlatSide == PhEMenuDxFlatCornerBottomRight) ? size.X - radius : 0.0f;
+                                        FLOAT cornerY = (this->FlatSide == PhEMenuDxFlatCornerBottomLeft || this->FlatSide == PhEMenuDxFlatCornerBottomRight) ? size.Y - radius : 0.0f;
+
+                                        if (HR_SUCCESS(this->Compositor->CreateSpriteVisual(&this->BackdropCornerVisual)) &&
+                                            HR_SUCCESS(this->BackdropCornerVisual->put_Brush(this->BackdropBrush)) &&
+                                            HR_SUCCESS(this->BackdropCornerVisual->QueryInterface(IID_PPV_ARGS(&cornerVisual))))
+                                        {
+                                            cornerVisual->put_Size({ .X = radius, .Y = radius });
+                                            cornerVisual->put_Offset({ .X = offset.X + cornerX, .Y = offset.Y + cornerY, .Z = 0.0f });
+                                            children->InsertAtTop(cornerVisual.Get());
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 #endif
-#endif
 
 #ifdef PH_EMENU_DX_ENABLE_DROPSHADOW
+                if (this->ShadowEnabled)
                 {
-                    ComPtr<ICompositor2> compositor2;
+                    LONG paddingPixels = this->GetSurfacePaddingPixels();
+                    LONG shadowWidth = static_cast<LONG>(this->Width * this->Scale) + paddingPixels * 2;
+                    LONG shadowHeight = static_cast<LONG>(this->Height * this->Scale) + paddingPixels * 2;
 
-                    if (HR_SUCCESS(Compositor->QueryInterface(IID_PPV_ARGS(&compositor2))))
+                    // Render and cut out parent bodies before attaching the shadow.
+                    // A live DropShadow cannot exclude pixels after its blur.
+                    status = SharedCompositionGraphicsDevice->CreateDrawingSurface(
+                        { .Width = static_cast<FLOAT>(shadowWidth), .Height = static_cast<FLOAT>(shadowHeight) },
+                        DirectXPixelFormat_B8G8R8A8UIntNormalized,
+                        DirectXAlphaMode_Premultiplied,
+                        &this->ShadowSurface);
+
+                    if (HR_SUCCESS(status))
                     {
-                        ComPtr<IDropShadow> dropShadow;
+                        status = this->DrawShadowSurface();
+                    }
 
-                        status = compositor2->CreateDropShadow(&dropShadow);
+                    if (HR_SUCCESS(status))
+                    {
+                        status = this->Compositor->CreateSpriteVisual(&this->ShadowVisual);
+                    }
+
+                    if (HR_SUCCESS(status))
+                    {
+                        ComPtr<ICompositionSurface> surface;
+                        ComPtr<ICompositionSurfaceBrush> shadowSurfaceBrush;
+                        ComPtr<ICompositionBrush> shadowBrush;
+                        ComPtr<IVisual> shadowVisual;
+
+                        status = this->ShadowSurface->QueryInterface(IID_PPV_ARGS(&surface));
 
                         if (HR_SUCCESS(status))
                         {
-                            DropShadow = dropShadow.Detach();
+                            status = this->Compositor->CreateSurfaceBrushWithSurface(surface.Get(), &shadowSurfaceBrush);
                         }
-                    }
-
-                    if (HR_SUCCESS(status))
-                    {
-                        status = Compositor->CreateSpriteVisual(&ShadowVisual);
-                    }
-
-                    if (HR_SUCCESS(status))
-                    {
-                        ComPtr<ISpriteVisual2> spriteVisual2;
-
-                        if (HR_SUCCESS(ShadowVisual->QueryInterface(IID_PPV_ARGS(&spriteVisual2))))
+                        
+                        if (HR_SUCCESS(status))
                         {
-                            status = spriteVisual2->put_Shadow(static_cast<ICompositionShadow*>(DropShadow));
+                            status = shadowSurfaceBrush->QueryInterface(IID_PPV_ARGS(&shadowBrush));
+                        }
+
+                        if (HR_SUCCESS(status))
+                        {
+                            status = this->ShadowVisual->put_Brush(shadowBrush.Get());
+                        }
+
+                        if (HR_SUCCESS(status))
+                        {
+                            status = this->ShadowVisual->QueryInterface(IID_PPV_ARGS(&shadowVisual));
+                        }
+
+                        if (HR_SUCCESS(status))
+                        {
+                            shadowVisual->put_Size({ .X = static_cast<FLOAT>(shadowWidth), .Y = static_cast<FLOAT>(shadowHeight) });
+                            shadowVisual->put_Offset({ .X = 0.0f, .Y = static_cast<FLOAT>(static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_OFFSET_Y * this->Scale)), .Z = 0.0f });
+                            status = children->InsertAtBottom(shadowVisual.Get());
                         }
                     }
 
-                    if (HR_SUCCESS(status))
+                    if (HR_FAILED(status))
                     {
-                        ComPtr<IVisual> shadowVisual;
-
-                        if (HR_SUCCESS(ShadowVisual->QueryInterface(IID_PPV_ARGS(&shadowVisual))))
+                        dprintf("PhEMenuDx: WinRT shadow setup failed with 0x%08x\n", status);
+                        if (this->ShadowVisual)
                         {
-                            ABI::Windows::Foundation::Numerics::Vector2 size = { Width * Scale, Height * Scale };
-                            ABI::Windows::Foundation::Numerics::Vector3 offset = { surfacePadding * Scale, surfacePadding * Scale, 0.0f };
-
-                            shadowVisual->put_Size(size);
-                            shadowVisual->put_Offset(offset);
-
-                            ComPtr<IDropShadow> dropShadow;
-
-                            if (HR_SUCCESS(DropShadow->QueryInterface(IID_PPV_ARGS(&dropShadow))))
-                            {
-#ifdef PH_EMENU_DX_ENABLE_DROPSHADOW_DEBUG
-                                dropShadow->put_BlurRadius(PH_EMENU_DX_SHADOW_BLUR_RADIUS * Scale);
-                                dropShadow->put_Opacity(1.0f);
-                                dropShadow->put_Offset({ 0.0f, PH_EMENU_DX_SHADOW_OFFSET_Y * Scale, 0.0f });
-                                dropShadow->put_Color({ 255, 255, 0, 0 }); // Red
-#else
-                                dropShadow->put_BlurRadius(PH_EMENU_DX_SHADOW_BLUR_RADIUS * Scale);
-                                dropShadow->put_Opacity(PH_EMENU_DX_SHADOW_OPACITY);
-                                dropShadow->put_Offset({ 0.0f, PH_EMENU_DX_SHADOW_OFFSET_Y * Scale, 0.0f });
-                                dropShadow->put_Color({ 255, 0, 0, 0 }); // Black
-#endif
-                            }
-
-                            children->InsertAtBottom(shadowVisual.Get());
+                            this->ShadowVisual->Release();
+                            this->ShadowVisual = nullptr;
                         }
+                        if (this->ShadowSurface)
+                        {
+                            this->ShadowSurface->Release();
+                            this->ShadowSurface = nullptr;
+                        }
+                        status = S_OK; // A missing shadow must not prevent the menu from opening.
                     }
                 }
 #endif
@@ -2524,21 +2961,21 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
     }
 #else
 #ifdef PH_EMENU_DX_ENABLE_SWAPCHAIN
-    status = MenuVisual->SetContent(SwapChain);
+    status = this->MenuVisual->SetContent(this->SwapChain);
 #else
-    status = MenuVisual->SetContent(DCompSurface);
+    status = this->MenuVisual->SetContent(this->DCompSurface);
 #endif
 
     if (!NT_SUCCESS(status))
         return status;
 
     // Whole pixels keep the menu text crisp inside the padded window.
-    status = MenuVisual->SetOffsetX(static_cast<FLOAT>(GetSurfacePaddingPixels()));
+    status = this->MenuVisual->SetOffsetX(static_cast<FLOAT>(this->GetSurfacePaddingPixels()));
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = MenuVisual->SetOffsetY(static_cast<FLOAT>(GetSurfacePaddingPixels()));
+    status = this->MenuVisual->SetOffsetY(static_cast<FLOAT>(this->GetSurfacePaddingPixels()));
 #endif
 
     return status;
@@ -2549,7 +2986,7 @@ HRESULT PH_EMENU_DX::SetBackfaceVisibilityOnDCompMenuVisual()
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     return S_OK;
 #else
-    return MenuVisual->SetBackFaceVisibility(DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN);
+    return this->MenuVisual->SetBackFaceVisibility(DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN);
 #endif
 }
 
@@ -2558,12 +2995,12 @@ HRESULT PH_EMENU_DX::AddDCompMenuVisualToRootVisual()
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     ComPtr<IVisualCollection> children;
     ComPtr<IVisual> visual;
-    HRESULT status = RootVisual->get_Children(&children);
+    HRESULT status = this->RootVisual->get_Children(&children);
 
     if (!NT_SUCCESS(status))
         return status;
 
-    status = MenuVisual->QueryInterface(IID_PPV_ARGS(&visual));
+    status = this->MenuVisual->QueryInterface(IID_PPV_ARGS(&visual));
 
     if (!NT_SUCCESS(status))
         return status;
@@ -2572,25 +3009,25 @@ HRESULT PH_EMENU_DX::AddDCompMenuVisualToRootVisual()
 
     return status;
 #else
-    if (!HostVisual)
-        return RootVisual->AddVisual(MenuVisual, FALSE, nullptr);
+    if (!this->HostVisual)
+        return this->RootVisual->AddVisual(this->MenuVisual, FALSE, nullptr);
 
-    HRESULT status = RootVisual->AddVisual(HostVisual, FALSE, nullptr);
+    HRESULT status = this->RootVisual->AddVisual(this->HostVisual, FALSE, nullptr);
 
     if (!NT_SUCCESS(status))
         return status;
 
     // Z-order is explicit: with a nullptr reference visual, insertAbove=TRUE means
     // bottom-most and FALSE means top-most, so the menu is anchored to the shadow.
-    if (ShadowVisual)
+    if (this->ShadowVisual)
     {
-        status = HostVisual->AddVisual(ShadowVisual, FALSE, nullptr);
+        status = this->HostVisual->AddVisual(this->ShadowVisual, FALSE, nullptr);
 
         if (!NT_SUCCESS(status))
             return status;
     }
 
-    status = HostVisual->AddVisual(MenuVisual, TRUE, ShadowVisual);
+    status = this->HostVisual->AddVisual(this->MenuVisual, TRUE, this->ShadowVisual);
 
     return status;
 #endif
@@ -2598,35 +3035,39 @@ HRESULT PH_EMENU_DX::AddDCompMenuVisualToRootVisual()
 
 VOID PH_EMENU_DX::InitializeShadow()
 {
-    SurfacePadding = 0.0f;
-    ShadowEnabled = FALSE;
-    AnimationsEnabled = FALSE;
-    OpenAnimationPending = FALSE;
-
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-#ifdef PH_EMENU_DX_ENABLE_DROPSHADOW
-    SurfacePadding = PH_EMENU_DX_SHADOW_PADDING;
-#endif
-#else
     BOOL dropShadow = TRUE;
 
-    // Performance Options: "Show shadows under windows".
+    // Respect Performance Options: "Show shadows under windows" on both backends.
     if (!PhGetSystemParametersInfo(SPI_GETDROPSHADOW, 0, &dropShadow, 0))
         dropShadow = TRUE;
 
+    this->SurfacePadding = 0.0f;
+    this->ShadowEnabled = FALSE;
+    this->AnimationsEnabled = FALSE;
+    this->OpenAnimationPending = FALSE;
+
+#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
+#ifdef PH_EMENU_DX_ENABLE_DROPSHADOW
+    if (dropShadow)
+    {
+        this->SurfacePadding = PH_EMENU_DX_DC_SHADOW_PADDING;
+        this->ShadowEnabled = TRUE;
+    }
+#endif
+#else
     if (dropShadow)
     {
         // The shadow is pre-rendered with D2D, so any DirectComposition device works.
         PhAcquireQueuedLockExclusive(&SharedLock);
         if (HR_SUCCESS(InitializeSharedResources()))
-            ShadowEnabled = SharedDCompDevice != nullptr;
+            this->ShadowEnabled = SharedDCompDevice != nullptr;
         PhReleaseQueuedLockExclusive(&SharedLock);
     }
 
-    if (ShadowEnabled)
-        SurfacePadding = PH_EMENU_DX_DC_SHADOW_PADDING;
+    if (this->ShadowEnabled)
+        this->SurfacePadding = PH_EMENU_DX_DC_SHADOW_PADDING;
 
-#ifdef PH_EMENU_DX_ENABLE_HOST_ANIMATION
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
     {
         BOOL clientAnimations = TRUE;
 
@@ -2634,24 +3075,23 @@ VOID PH_EMENU_DX::InitializeShadow()
         if (!PhGetSystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &clientAnimations, 0))
             clientAnimations = TRUE;
 
-        AnimationsEnabled = !!clientAnimations;
+        this->AnimationsEnabled = !!clientAnimations;
         // A submenu replacing a sibling appears at once so the shadow doesn't blink.
-        OpenAnimationPending = AnimationsEnabled && !(ParentContext && ParentContext->SubMenuSwitching);
+        this->OpenAnimationPending = this->AnimationsEnabled && !(this->ParentContext && this->ParentContext->SubMenuSwitching);
     }
 #endif
 #endif
 }
 
-LONG PH_EMENU_DX::GetSurfacePaddingPixels()
+LONG PH_EMENU_DX::GetSurfacePaddingPixels() const
 {
-    return static_cast<LONG>(SurfacePadding * Scale);
+    return static_cast<LONG>(this->SurfacePadding * this->Scale);
 }
 
 BOOLEAN PH_EMENU_DX::IsPointInMenuBody(
     _In_ POINT Point
     )
 {
-    ULONG currentThreadId = HandleToUlong(NtCurrentThreadId());
     BOOLEAN result = FALSE;
 
     PhAcquireQueuedLockShared(&MenuListLock);
@@ -2660,13 +3100,13 @@ BOOLEAN PH_EMENU_DX::IsPointInMenuBody(
     {
         for (ULONG i = 0; std::cmp_less(i, MenuList->Count); i++)
         {
-            PPH_EMENU_DX menuContext = static_cast<PPH_EMENU_DX>(MenuList->Items[i]);
+            const PPH_EMENU_DX menuContext = static_cast<PPH_EMENU_DX>(MenuList->Items[i]);
             RECT windowRect;
             LONG paddingPixels;
 
-            if (std::cmp_not_equal(menuContext->ThreadId, currentThreadId) || !menuContext->MenuWindow)
+            if (std::cmp_not_equal(menuContext->ThreadId, HandleToUlong(NtCurrentThreadId())) || !menuContext->MenuWindow)
                 continue;
-            if (!GetWindowRect(menuContext->MenuWindow, &windowRect))
+            if (!PhGetWindowRect(menuContext->MenuWindow, &windowRect))
                 continue;
 
             // The shadow padding belongs to the window but not to the menu.
@@ -2689,7 +3129,7 @@ BOOLEAN PH_EMENU_DX::IsPointInMenuBody(
     return result;
 }
 
-#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
 // Cubic Bezier easing with implicit end points (0,0) and (1,1), as used by CSS and
 // the Fluent motion curves.
 static double EMenuBezierCoordinate(
@@ -2823,108 +3263,108 @@ HRESULT PH_EMENU_DX::CreateDCompShadowTree()
 #else
     // Everything here is best effort: without the host or the shadow the menu
     // visual still renders, just without the elevation effect or entrance motion.
-    LONG paddingPixels = GetSurfacePaddingPixels();
+    LONG paddingPixels = this->GetSurfacePaddingPixels();
 
-    if (HR_FAILED(DCompDevice->CreateVisual(&HostVisual)))
+    if (HR_FAILED(this->DCompDevice->CreateVisual(&this->HostVisual)))
     {
-        HostVisual = nullptr;
-        OpenAnimationPending = FALSE;
+        this->HostVisual = nullptr;
+        this->OpenAnimationPending = FALSE;
         return S_OK;
     }
 
-    HostVisual->QueryInterface(IID_PPV_ARGS(&HostVisual3));
+    this->HostVisual->QueryInterface(IID_PPV_ARGS(&this->HostVisual3));
 
-#ifdef PH_EMENU_DX_ENABLE_HOST_ANIMATION
-    if (OpenAnimationPending)
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
+    if (this->OpenAnimationPending)
     {
-        FLOAT windowWidth = static_cast<FLOAT>(static_cast<LONG>(Width * Scale) + paddingPixels * 2);
-        FLOAT windowHeight = static_cast<FLOAT>(static_cast<LONG>(Height * Scale) + paddingPixels * 2);
+        FLOAT windowWidth = static_cast<FLOAT>(static_cast<LONG>(this->Width * this->Scale) + paddingPixels * 2);
+        FLOAT windowHeight = static_cast<FLOAT>(static_cast<LONG>(this->Height * this->Scale) + paddingPixels * 2);
         BOOLEAN prepared = FALSE;
 
         // Start fully transparent and slightly small; StartOpenAnimation plays it
         // once the window is on screen.
-        if (HostVisual3 && HR_SUCCESS(DCompDevice->CreateScaleTransform(&HostScaleTransform)))
+        if (this->HostVisual3 && HR_SUCCESS(this->DCompDevice->CreateScaleTransform(&this->HostScaleTransform)))
         {
             prepared =
-                HR_SUCCESS(HostScaleTransform->SetCenterX(windowWidth / 2.0f)) &&
-                HR_SUCCESS(HostScaleTransform->SetCenterY(windowHeight / 2.0f)) &&
-                HR_SUCCESS(HostScaleTransform->SetScaleX(PH_EMENU_DX_OPEN_SCALE_FROM)) &&
-                HR_SUCCESS(HostScaleTransform->SetScaleY(PH_EMENU_DX_OPEN_SCALE_FROM)) &&
-                HR_SUCCESS(HostVisual->SetTransform(HostScaleTransform)) &&
-                HR_SUCCESS(HostVisual3->SetOpacity(0.0f));
+                HR_SUCCESS(this->HostScaleTransform->SetCenterX(windowWidth / 2.0f)) &&
+                HR_SUCCESS(this->HostScaleTransform->SetCenterY(windowHeight / 2.0f)) &&
+                HR_SUCCESS(this->HostScaleTransform->SetScaleX(PH_EMENU_DX_OPEN_SCALE_FROM)) &&
+                HR_SUCCESS(this->HostScaleTransform->SetScaleY(PH_EMENU_DX_OPEN_SCALE_FROM)) &&
+                HR_SUCCESS(this->HostVisual->SetTransform(this->HostScaleTransform)) &&
+                HR_SUCCESS(this->HostVisual3->SetOpacity(0.0f));
         }
 
         if (!prepared)
         {
-            if (HostVisual3)
-                HostVisual3->SetOpacity(1.0f);
-            if (HostScaleTransform)
+            if (this->HostVisual3)
+                this->HostVisual3->SetOpacity(1.0f);
+            if (this->HostScaleTransform)
             {
-                HostVisual->SetTransform(static_cast<IDCompositionTransform*>(nullptr));
-                HostScaleTransform->Release();
-                HostScaleTransform = nullptr;
+                this->HostVisual->SetTransform(static_cast<IDCompositionTransform*>(nullptr));
+                this->HostScaleTransform->Release();
+                this->HostScaleTransform = nullptr;
             }
 
-            OpenAnimationPending = FALSE;
+            this->OpenAnimationPending = FALSE;
         }
     }
 #endif
 
-    if (ShadowEnabled)
+    if (this->ShadowEnabled)
     {
         HRESULT status;
-        LONG bodyWidth = static_cast<LONG>(Width * Scale);
-        LONG bodyHeight = static_cast<LONG>(Height * Scale);
+        LONG bodyWidth = static_cast<LONG>(this->Width * this->Scale);
+        LONG bodyHeight = static_cast<LONG>(this->Height * this->Scale);
 
-        status = DCompDevice->CreateVisual(&ShadowVisual);
+        status = this->DCompDevice->CreateVisual(&this->ShadowVisual);
 
         // The surface covers the menu plus the padding so the blurred output can
         // never be clipped by the bounds of the visual.
         if (!NT_SUCCESS(status))
             goto CleanupExit;
 
-        status = DCompDevice->CreateSurface(
+        status = this->DCompDevice->CreateSurface(
             static_cast<UINT>(bodyWidth + paddingPixels * 2),
             static_cast<UINT>(bodyHeight + paddingPixels * 2),
             DXGI_FORMAT_B8G8R8A8_UNORM,
             DXGI_ALPHA_MODE_PREMULTIPLIED,
-            &ShadowSurface
+            &this->ShadowSurface
             );
 
         if (!NT_SUCCESS(status))
             goto CleanupExit;
 
-        status = DrawDCompShadowSurface();
+        status = this->DrawShadowSurface();
 
         if (!NT_SUCCESS(status))
             goto CleanupExit;
 
-        status = ShadowVisual->SetContent(ShadowSurface);
+        status = this->ShadowVisual->SetContent(this->ShadowSurface);
 
         if (!NT_SUCCESS(status))
             goto CleanupExit;
 
-        status = ShadowVisual->SetOffsetX(0.0f);
+        status = this->ShadowVisual->SetOffsetX(0.0f);
 
         if (!NT_SUCCESS(status))
             goto CleanupExit;
 
-        status = ShadowVisual->SetOffsetY(static_cast<FLOAT>(static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_OFFSET_Y * Scale)));
+        status = this->ShadowVisual->SetOffsetY(static_cast<FLOAT>(static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_OFFSET_Y * this->Scale)));
 
 CleanupExit:
         if (!NT_SUCCESS(status))
         {
             dprintf("PhEMenuDx: Shadow setup failed with 0x%08x\n", status);
 
-            if (ShadowSurface)
+            if (this->ShadowSurface)
             {
-                ShadowSurface->Release();
-                ShadowSurface = nullptr;
+                this->ShadowSurface->Release();
+                this->ShadowSurface = nullptr;
             }
-            if (ShadowVisual)
+            if (this->ShadowVisual)
             {
-                ShadowVisual->Release();
-                ShadowVisual = nullptr;
+                this->ShadowVisual->Release();
+                this->ShadowVisual = nullptr;
             }
         }
     }
@@ -2936,61 +3376,57 @@ CleanupExit:
 VOID PH_EMENU_DX::DestroyDCompShadowTree()
 {
 #ifndef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    if (ShadowSurface)
+    if (this->ShadowSurface)
     {
-        ShadowSurface->Release();
-        ShadowSurface = nullptr;
+        this->ShadowSurface->Release();
+        this->ShadowSurface = nullptr;
     }
-    if (ShadowVisual)
+    if (this->ShadowVisual)
     {
-        ShadowVisual->Release();
-        ShadowVisual = nullptr;
+        this->ShadowVisual->Release();
+        this->ShadowVisual = nullptr;
     }
-    if (HostScaleTransform)
+    if (this->HostScaleTransform)
     {
-        HostScaleTransform->Release();
-        HostScaleTransform = nullptr;
+        this->HostScaleTransform->Release();
+        this->HostScaleTransform = nullptr;
     }
-    if (HostVisual3)
+    if (this->HostVisual3)
     {
-        HostVisual3->Release();
-        HostVisual3 = nullptr;
+        this->HostVisual3->Release();
+        this->HostVisual3 = nullptr;
     }
-    if (HostVisual)
+    if (this->HostVisual)
     {
-        HostVisual->Release();
-        HostVisual = nullptr;
+        this->HostVisual->Release();
+        this->HostVisual = nullptr;
     }
 #endif
 }
 
-HRESULT PH_EMENU_DX::DrawDCompShadowSurface()
+#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) || defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
+HRESULT PH_EMENU_DX::DrawShadowSurface()
 {
-#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    return S_OK;
-#else
     HRESULT status;
-    HRESULT endStatus;
     ComPtr<ID2D1Bitmap1> maskBitmap;
     ComPtr<ID2D1Image> previousTarget;
     ComPtr<ID2D1SolidColorBrush> maskBrush;
-    ComPtr<ID2D1DeviceContext> drawingContext;
     ComPtr<ID2D1Effect> shadowEffect;
     FLOAT previousDpiX;
     FLOAT previousDpiY;
     POINT offset;
-    LONG paddingPixels = GetSurfacePaddingPixels();
-    LONG bodyWidth = static_cast<LONG>(Width * Scale);
-    LONG bodyHeight = static_cast<LONG>(Height * Scale);
-    FLOAT spreadPixels = static_cast<FLOAT>(static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_SPREAD * Scale));
-    D2D1_RECT_F maskRect = D2D1::RectF(
+    const LONG paddingPixels = this->GetSurfacePaddingPixels();
+    const LONG bodyWidth = static_cast<LONG>(this->Width * this->Scale);
+    const LONG bodyHeight = static_cast<LONG>(this->Height * this->Scale);
+    const FLOAT spreadPixels = static_cast<FLOAT>(static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_SPREAD * this->Scale));
+    const D2D1_RECT_F maskRect = D2D1::RectF(
         static_cast<FLOAT>(paddingPixels) - spreadPixels,
         static_cast<FLOAT>(paddingPixels) - spreadPixels,
         static_cast<FLOAT>(paddingPixels + bodyWidth) + spreadPixels,
         static_cast<FLOAT>(paddingPixels + bodyHeight) + spreadPixels
         );
     // A dark desktop and dark menu swallow a light-theme shadow, so it needs more weight.
-    D2D1_VECTOR_4F shadowColor = { 0.0f, 0.0f, 0.0f, IsDarkMode ? PH_EMENU_DX_DC_SHADOW_OPACITY_DARK : PH_EMENU_DX_DC_SHADOW_OPACITY };
+    const D2D1_VECTOR_4F shadowColor = { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = this->IsDarkMode ? PH_EMENU_DX_DC_SHADOW_OPACITY_DARK : PH_EMENU_DX_DC_SHADOW_OPACITY };
 
     // The blur is rendered into the surface once instead of being a live composition
     // effect. DWM re-evaluates a visual effect for every dirty rect beneath it (hover
@@ -3000,7 +3436,7 @@ HRESULT PH_EMENU_DX::DrawDCompShadowSurface()
     // Rasterize the menu-shaped mask with the resource context; it has no
     // DirectComposition drawing session of its own. Everything is in device pixels:
     // the visual offsets and the blur's standard deviation are pixel based too.
-    status = D2DDeviceContext->CreateBitmap(
+    status = this->D2DDeviceContext->CreateBitmap(
         D2D1::SizeU(static_cast<UINT32>(bodyWidth + paddingPixels * 2), static_cast<UINT32>(bodyHeight + paddingPixels * 2)),
         nullptr,
         0,
@@ -3011,43 +3447,49 @@ HRESULT PH_EMENU_DX::DrawDCompShadowSurface()
     if (HR_FAILED(status))
         return status;
 
-    D2DDeviceContext->GetTarget(&previousTarget);
-    D2DDeviceContext->GetDpi(&previousDpiX, &previousDpiY);
-    D2DDeviceContext->SetTarget(maskBitmap.Get());
-    D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
-    D2DDeviceContext->BeginDraw();
-    D2DDeviceContext->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
-    D2DDeviceContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
+    this->D2DDeviceContext->GetTarget(&previousTarget);
+    this->D2DDeviceContext->GetDpi(&previousDpiX, &previousDpiY);
+    this->D2DDeviceContext->SetTarget(maskBitmap.Get());
+    this->D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
+    this->D2DDeviceContext->BeginDraw();
+    this->D2DDeviceContext->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+    this->D2DDeviceContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
 
     // Only the alpha channel feeds the shadow, so the mask is opaque and matches
     // the menu geometry exactly.
-    status = D2DDeviceContext->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::White), &maskBrush);
+    status = this->D2DDeviceContext->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::White), &maskBrush);
 
     if (HR_SUCCESS(status))
     {
-        if (FlagOn(Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS))
+        if (FlagOn(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS))
         {
-            D2DDeviceContext->FillRectangle(&maskRect, maskBrush.Get());
+            this->D2DDeviceContext->FillRectangle(&maskRect, maskBrush.Get());
         }
         else
         {
-            D2D1_ROUNDED_RECT maskRoundedRect = D2D1::RoundedRect(
-                maskRect,
-                Metrics->RoundedCorner * Scale + spreadPixels,
-                Metrics->RoundedCorner * Scale + spreadPixels
-                );
+            ComPtr<ID2D1Geometry> maskGeometry;
+            const FLOAT maskRadius = this->Metrics->RoundedCorner * this->Scale + spreadPixels;
 
-            D2DDeviceContext->FillRoundedRectangle(&maskRoundedRect, maskBrush.Get());
+            if (HR_SUCCESS(this->CreateMenuGeometry(maskRect, maskRadius, &maskGeometry)))
+            {
+                this->D2DDeviceContext->FillGeometry(maskGeometry.Get(), maskBrush.Get());
+            }
+            else
+            {
+                const D2D1_ROUNDED_RECT maskRoundedRect = D2D1::RoundedRect(maskRect, maskRadius, maskRadius);
+                this->D2DDeviceContext->FillRoundedRectangle(&maskRoundedRect, maskBrush.Get());
+            }
         }
     }
 
-    endStatus = D2DDeviceContext->EndDraw();
-    D2DDeviceContext->SetTarget(previousTarget.Get());
-    D2DDeviceContext->SetDpi(previousDpiX, previousDpiY);
-
     if (HR_SUCCESS(status))
-        status = endStatus;
+        status = this->D2DDeviceContext->EndDraw();
+    else
+        this->D2DDeviceContext->EndDraw();
+    this->D2DDeviceContext->SetTarget(previousTarget.Get());
+    this->D2DDeviceContext->SetDpi(previousDpiX, previousDpiY);
+
     if (HR_FAILED(status))
     {
         dprintf("PhEMenuDx: Shadow mask draw failed with 0x%08x\n", status);
@@ -3055,21 +3497,43 @@ HRESULT PH_EMENU_DX::DrawDCompShadowSurface()
     }
 
     // Blur the mask into the shadow surface.
-    status = ShadowSurface->BeginDraw(nullptr, IID_PPV_ARGS(&drawingContext), &offset);
+#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
+    ComPtr<ICompositionDrawingSurfaceInterop> surfaceInterop;
+    status = this->ShadowSurface->QueryInterface(IID_PPV_ARGS(&surfaceInterop));
+    if (HR_FAILED(status))
+        return status;
+#else
+    auto* surfaceInterop = this->ShadowSurface;
+#endif
 
+    ComPtr<IDXGISurface> dxgiSurface;
+    ComPtr<ID2D1Bitmap1> surfaceBitmap;
+    status = surfaceInterop->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset);
     if (HR_FAILED(status))
         return status;
 
-    drawingContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
-    drawingContext->SetTransform(D2D1::Matrix3x2F::Identity());
-    drawingContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
+    status = this->D2DDeviceContext->CreateBitmapFromDxgiSurface(
+        dxgiSurface.Get(),
+        D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+        &surfaceBitmap);
+    if (HR_FAILED(status))
+    {
+        surfaceInterop->EndDraw();
+        return status;
+    }
 
-    status = drawingContext->CreateEffect(CLSID_D2D1Shadow, &shadowEffect);
+    this->D2DDeviceContext->SetTarget(surfaceBitmap.Get());
+    this->D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
+    this->D2DDeviceContext->BeginDraw();
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+    this->D2DDeviceContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
+
+    status = this->D2DDeviceContext->CreateEffect(CLSID_D2D1Shadow, &shadowEffect);
 
     if (HR_SUCCESS(status))
     {
         shadowEffect->SetInput(0, maskBitmap.Get());
-        status = shadowEffect->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, PH_EMENU_DX_DC_SHADOW_BLUR_RADIUS * Scale / 3.0f);
+        status = shadowEffect->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, PH_EMENU_DX_DC_SHADOW_BLUR_RADIUS * this->Scale / 3.0f);
     }
     if (HR_SUCCESS(status))
         status = shadowEffect->SetValue(D2D1_SHADOW_PROP_COLOR, shadowColor);
@@ -3077,21 +3541,26 @@ HRESULT PH_EMENU_DX::DrawDCompShadowSurface()
         status = shadowEffect->SetValue(D2D1_SHADOW_PROP_OPTIMIZATION, D2D1_SHADOW_OPTIMIZATION_QUALITY);
     if (HR_SUCCESS(status))
     {
-        drawingContext->DrawImage(shadowEffect.Get(), D2D1::Point2F(static_cast<FLOAT>(offset.x), static_cast<FLOAT>(offset.y)));
-        ExcludeOccludersFromShadow(drawingContext.Get(), offset);
+        this->D2DDeviceContext->DrawImage(shadowEffect.Get(), D2D1::Point2F(static_cast<FLOAT>(offset.x), static_cast<FLOAT>(offset.y)));
+        this->ExcludeOccludersFromShadow(offset);
     }
 
-    endStatus = ShadowSurface->EndDraw();
-
     if (HR_SUCCESS(status))
-        status = endStatus;
+        status = this->D2DDeviceContext->EndDraw();
+    else
+        this->D2DDeviceContext->EndDraw();
+    this->D2DDeviceContext->SetTarget(previousTarget.Get());
+    this->D2DDeviceContext->SetDpi(previousDpiX, previousDpiY);
+    if (HR_SUCCESS(status))
+        status = surfaceInterop->EndDraw();
+    else
+        surfaceInterop->EndDraw();
     if (HR_FAILED(status))
     {
         dprintf("PhEMenuDx: Shadow surface draw failed with 0x%08x\n", status);
     }
 
     return status;
-#endif
 }
 
 // A submenu window overlaps its parent menus, so its shadow would darken their edge.
@@ -3102,7 +3571,6 @@ HRESULT PH_EMENU_DX::DrawDCompShadowSurface()
 // menu was opened from (the menu bar, toolbar menu bar or button) are cut out the same
 // way, matching the shadow of the #32768 menu class (PhUpdateWindowShadow).
 VOID PH_EMENU_DX::ExcludeOccludersFromShadow(
-    _In_ ID2D1DeviceContext* DrawingContext,
     _In_ POINT Offset
     )
 {
@@ -3114,19 +3582,19 @@ VOID PH_EMENU_DX::ExcludeOccludersFromShadow(
     FLOAT originX;
     FLOAT originY;
 
-    if (!GetWindowRect(MenuWindow, &windowRect))
+    if (!GetWindowRect(this->MenuWindow, &windowRect))
         return;
-    if (HR_FAILED(DrawingContext->CreateSolidColorBrush(PH_EMENU_DX_COLOR_TRANSPARENT, &clearBrush)))
+    if (HR_FAILED(this->D2DDeviceContext->CreateSolidColorBrush(PH_EMENU_DX_COLOR_TRANSPARENT, &clearBrush)))
         return;
 
     // Screen pixels to shadow surface pixels: the surface update starts at Offset and
     // the shadow visual is moved down by the shadow offset.
     originX = static_cast<FLOAT>(Offset.x - windowRect.left);
-    originY = static_cast<FLOAT>(Offset.y - windowRect.top - static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_OFFSET_Y * Scale));
+    originY = static_cast<FLOAT>(Offset.y - windowRect.top - static_cast<LONG>(PH_EMENU_DX_DC_SHADOW_OFFSET_Y * this->Scale));
 
     // Copy replaces the shadow pixels with transparency instead of blending over them.
-    DrawingContext->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
-    DrawingContext->SetTransform(D2D1::Matrix3x2F::Translation(originX, originY));
+    this->D2DDeviceContext->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Translation(originX, originY));
 
     // Submenus are owned by their parent menu, so the surfaces come from the root
     // menu's owner. The menu window never activates, so the button that opened the
@@ -3150,10 +3618,10 @@ VOID PH_EMENU_DX::ExcludeOccludersFromShadow(
             static_cast<FLOAT>(ownerRects[i].bottom)
             );
 
-        DrawingContext->FillRectangle(&ownerRect, clearBrush.Get());
+        this->D2DDeviceContext->FillRectangle(&ownerRect, clearBrush.Get());
     }
 
-    for (PPH_EMENU_DX parent = ParentContext; parent; parent = parent->ParentContext)
+    for (PPH_EMENU_DX parent = this->ParentContext; parent; parent = parent->ParentContext)
     {
         RECT parentRect;
         LONG parentPadding;
@@ -3173,51 +3641,51 @@ VOID PH_EMENU_DX::ExcludeOccludersFromShadow(
 
         if (FlagOn(parent->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS))
         {
-            DrawingContext->FillRectangle(&bodyRect, clearBrush.Get());
+            this->D2DDeviceContext->FillRectangle(&bodyRect, clearBrush.Get());
         }
         else
         {
-            D2D1_ROUNDED_RECT bodyRoundedRect = D2D1::RoundedRect(
-                bodyRect,
-                parent->Metrics->RoundedCorner * parent->Scale,
-                parent->Metrics->RoundedCorner * parent->Scale
-                );
-
-            DrawingContext->FillRoundedRectangle(&bodyRoundedRect, clearBrush.Get());
+            ComPtr<ID2D1Geometry> parentGeometry;
+            const FLOAT radius = parent->Metrics->RoundedCorner * parent->Scale;
+            if (HR_SUCCESS(parent->CreateMenuGeometry(bodyRect, radius, &parentGeometry)))
+                this->D2DDeviceContext->FillGeometry(parentGeometry.Get(), clearBrush.Get());
+            else
+                this->D2DDeviceContext->FillRoundedRectangle(D2D1::RoundedRect(bodyRect, radius, radius), clearBrush.Get());
         }
     }
 
-    DrawingContext->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
-    DrawingContext->SetTransform(D2D1::Matrix3x2F::Identity());
+    this->D2DDeviceContext->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
 }
+#endif
 
 VOID PH_EMENU_DX::StartOpenAnimation()
 {
-#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
     ComPtr<IDCompositionAnimation> opacityAnimation;
     ComPtr<IDCompositionAnimation> scaleXAnimation;
     ComPtr<IDCompositionAnimation> scaleYAnimation;
     HRESULT status;
 
-    if (!OpenAnimationPending)
+    if (!this->OpenAnimationPending)
         return;
 
-    OpenAnimationPending = FALSE;
+    this->OpenAnimationPending = FALSE;
 
-    if (!HostVisual3 || !HostScaleTransform)
+    if (!this->HostVisual3 || !this->HostScaleTransform)
         return;
 
-    status = DCompDevice->CreateAnimation(&opacityAnimation);
+    status = this->DCompDevice->CreateAnimation(&opacityAnimation);
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = DCompDevice->CreateAnimation(&scaleXAnimation);
+    status = this->DCompDevice->CreateAnimation(&scaleXAnimation);
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = DCompDevice->CreateAnimation(&scaleYAnimation);
+    status = this->DCompDevice->CreateAnimation(&scaleYAnimation);
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
@@ -3239,59 +3707,92 @@ VOID PH_EMENU_DX::StartOpenAnimation()
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = HostVisual3->SetOpacity(opacityAnimation.Get());
+    status = this->HostVisual3->SetOpacity(opacityAnimation.Get());
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = HostScaleTransform->SetScaleX(scaleXAnimation.Get());
+    status = this->HostScaleTransform->SetScaleX(scaleXAnimation.Get());
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = HostScaleTransform->SetScaleY(scaleYAnimation.Get());
+    status = this->HostScaleTransform->SetScaleY(scaleYAnimation.Get());
 
 CleanupExit:
     if (!NT_SUCCESS(status))
     {
         // Never leave the menu invisible if the animation could not be set up.
-        HostVisual3->SetOpacity(1.0f);
-        HostScaleTransform->SetScaleX(1.0f);
-        HostScaleTransform->SetScaleY(1.0f);
+        this->HostVisual3->SetOpacity(1.0f);
+        this->HostScaleTransform->SetScaleX(1.0f);
+        this->HostScaleTransform->SetScaleY(1.0f);
     }
 
-    DCompDevice->Commit();
+    this->DCompDevice->Commit();
 #endif
 }
 
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
+namespace
+{
+
+using DCOMPOSITION_WAIT_FOR_COMPOSITOR_CLOCK = ULONG (WINAPI*)(UINT, const HANDLE*, ULONG);
+
+DCOMPOSITION_WAIT_FOR_COMPOSITOR_CLOCK GetWaitForCompositorClock()
+{
+    static PVOID compositionLibrary = PhLoadLibrary(L"dcomp.dll");
+    static DCOMPOSITION_WAIT_FOR_COMPOSITOR_CLOCK waitForCompositorClock = compositionLibrary ? reinterpret_cast<DCOMPOSITION_WAIT_FOR_COMPOSITOR_CLOCK>(PhGetProcedureAddress(compositionLibrary, "DCompositionWaitForCompositorClock", 0)) : nullptr;
+    return waitForCompositorClock;
+}
+
+} // namespace
+#endif
+
 VOID PH_EMENU_DX::PlayCloseAnimation()
 {
-#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
+#if PH_EMENU_DX_ENABLE_ANIMATIONS && !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
     ComPtr<IDCompositionAnimation> opacityAnimation;
 
     // Only the root plays the exit: submenus are torn down before it and stacking
     // a fade per level would delay the selected command.
-    if (IsSubMenu || !AnimationsEnabled || !HostVisual3 || !DCompDevice || !MenuWindow)
+    if (this->IsSubMenu || !this->AnimationsEnabled || !this->HostVisual3 || !this->DCompDevice || !this->MenuWindow)
         return;
-    if (!IsWindowVisible(MenuWindow))
+    if (!IsWindowVisible(this->MenuWindow))
         return;
 
-    if (HR_SUCCESS(DCompDevice->CreateAnimation(&opacityAnimation)) &&
+    if (HR_SUCCESS(this->DCompDevice->CreateAnimation(&opacityAnimation)) &&
         HR_SUCCESS(EMenuBuildAnimation(opacityAnimation.Get(), 1.0f, 0.0f, PH_EMENU_DX_CLOSE_FADE_DURATION, FALSE)) &&
-        HR_SUCCESS(HostVisual3->SetOpacity(opacityAnimation.Get())) &&
-        HR_SUCCESS(DCompDevice->Commit()))
+        HR_SUCCESS(this->HostVisual3->SetOpacity(opacityAnimation.Get())) &&
+        HR_SUCCESS(this->DCompDevice->Commit()))
     {
-        // The composition engine runs the animation; keep the window alive for its
-        // duration (plus a frame) so the shadow and content fade out together.
-        PhDelayExecution(static_cast<ULONG>(PH_EMENU_DX_CLOSE_FADE_DURATION * 1000.0) + 16);
+        // Keep the window alive until the compositor has presented the close fade.
+        // Fall back to the prior delay when the compositor clock API is unavailable.
+        if (auto waitForCompositorClock = GetWaitForCompositorClock())
+        {
+            ULONGLONG deadline = NtGetTickCount64() +
+                static_cast<ULONGLONG>(PH_EMENU_DX_CLOSE_FADE_DURATION * 1000.0) + 16;
+
+            while (NtGetTickCount64() < deadline)
+            {
+                ULONG remaining = static_cast<ULONG>(deadline - NtGetTickCount64());
+                ULONG waitResult = waitForCompositorClock(0, nullptr, remaining);
+
+                if (waitResult == WAIT_TIMEOUT || waitResult == WAIT_FAILED)
+                    break;
+            }
+        }
+        else
+        {
+            PhDelayExecution(static_cast<ULONG>(PH_EMENU_DX_CLOSE_FADE_DURATION * 1000.0) + 16);
+        }
     }
 #endif
 }
 
-HRESULT PH_EMENU_DX::CommitDCompDevice()
+HRESULT PH_EMENU_DX::CommitDCompDevice() const
 {
 #ifndef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
-    return DCompDevice->Commit();
+    return this->DCompDevice->Commit();
 #else
     return S_OK;
 #endif
@@ -3301,65 +3802,68 @@ VOID PH_EMENU_DX::CommitUpdate()
 {
     HRESULT status = S_OK;
 
-    if (!D2DDeviceContext || !TextBrush || !ShortcutBrush || !HoverBrush || !BorderBrush || !SeparatorBrush)
+    if (!this->D2DDeviceContext || !this->TextBrush || !this->ShortcutBrush || !this->HoverBrush || !this->BorderBrush || !this->SeparatorBrush)
         return;
 
     // Check for device removal or reset
     {
 #ifdef PH_EMENU_DX_ENABLE_D3D12
-        status = D3D12Device->GetDeviceRemovedReason();
+        status = this->D3D12Device->GetDeviceRemovedReason();
 #else
         ComPtr<ID3D11Device> d3d11Device;
-        if (HR_SUCCESS(((IUnknown*)D3DDevice)->QueryInterface(IID_PPV_ARGS(&d3d11Device))))
+        if (HR_SUCCESS(this->D3DDevice->QueryInterface(IID_PPV_ARGS(&d3d11Device))))
         {
             status = d3d11Device->GetDeviceRemovedReason();
         }
         else
         {
             ComPtr<ID3D10Device> d3d10Device;
-            if (HR_SUCCESS(((IUnknown*)D3DDevice)->QueryInterface(IID_PPV_ARGS(&d3d10Device))))
+            if (HR_SUCCESS(this->D3DDevice->QueryInterface(IID_PPV_ARGS(&d3d10Device))))
             {
                 status = d3d10Device->GetDeviceRemovedReason();
             }
         }
 #endif
-        if (status == DXGI_ERROR_DEVICE_REMOVED || status == DXGI_ERROR_DEVICE_RESET)
+        if (std::cmp_equal(status, DXGI_ERROR_DEVICE_REMOVED) || std::cmp_equal(status, DXGI_ERROR_DEVICE_RESET))
         {
             // Every open menu observes the removal. Only the first one (still on the
             // current generation) drops the shared objects; the rest just rebuild so
             // they don't tear down devices another menu has already recreated.
             PhAcquireQueuedLockExclusive(&SharedLock);
-            if (ResourceGeneration == SharedGeneration)
-                PH_EMENU_DX::ReleaseSharedResources();
+            if (std::cmp_equal(this->ResourceGeneration, SharedGeneration))
+            {
+                ReleaseSharedResources();
+            }
             PhReleaseQueuedLockExclusive(&SharedLock);
 
-            ReleaseCachedLayouts();
-            ReleaseResources();
-            status = InitializeTextFormats();
+            this->ReleaseCachedLayouts();
+            this->ReleaseResources();
+
+            status = this->InitializeTextFormats();
 
             if (!NT_SUCCESS(status))
                 return;
 
-            RebuildTextLayouts();
+            this->RebuildTextLayouts();
 
-            status = CreateResources();
+            status = this->CreateResources();
 
             if (!NT_SUCCESS(status))
                 return;
 
-            status = InitializeBrushes();
+            status = this->InitializeBrushes();
 
             if (!NT_SUCCESS(status))
                 return;
         }
     }
 
-    status = DrawDCompMenuSurface();
+    status = this->DrawDCompMenuSurface();
 
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    status = CommitDCompDevice();
+    status = this->CommitDCompDevice();
 
 CleanupExit:
     if (!NT_SUCCESS(status))
@@ -3368,104 +3872,100 @@ CleanupExit:
     }
 }
 
-VOID PH_EMENU_DX::Render()
+VOID PH_EMENU_DX::Render() const
 {
     D2D1::Matrix3x2F baseTransform;
-    D2DDeviceContext->GetTransform(&baseTransform);
+    this->D2DDeviceContext->GetTransform(&baseTransform);
 
-    // Determine background transparency based on theme (Acrylic, Mica, or Opaque)
+    // Determine background transparency based on theme (Acrylic or Opaque)
     FLOAT alpha = PH_EMENU_DX_OPAQUE_ALPHA_LEVEL;
 
-#ifndef PH_EMENU_DX_ENABLE_DROPSHADOW
-    if (IsAcrylic)
-        alpha = PH_EMENU_DX_ACRYLIC_TINT_ALPHA_LEVEL;
-    else if (IsMica)
-        alpha = PH_EMENU_DX_MICA_TINT_ALPHA_LEVEL;
-#endif
+    if (this->IsAcrylic)
+        alpha = this->IsDarkMode ? PH_EMENU_DX_ACRYLIC_TINT_ALPHA_DARK : PH_EMENU_DX_ACRYLIC_TINT_ALPHA_LIGHT;
 
-    D2D1_COLOR_F backgroundColor = IsDarkMode ? PH_EMENU_DX_DARK_BACKGROUND : PH_EMENU_DX_LIGHT_BACKGROUND;
-    D2D1_RECT_F rect = D2D1::RectF(0.0f, 0.0f, Width, Height);
-    D2D1_ROUNDED_RECT roundedRect = D2D1::RoundedRect(rect, Metrics->RoundedCorner, Metrics->RoundedCorner);
-    BOOLEAN noRound = BooleanFlagOn(Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS);
+    D2D1_COLOR_F backgroundColor = this->IsDarkMode ? PH_EMENU_DX_DARK_BACKGROUND : PH_EMENU_DX_LIGHT_BACKGROUND;
+    D2D1_RECT_F rect = D2D1::RectF(0.0f, 0.0f, this->Width, this->Height);
+    D2D1_ROUNDED_RECT roundedRect = D2D1::RoundedRect(rect, this->Metrics->RoundedCorner, this->Metrics->RoundedCorner);
+    BOOLEAN noRound = BooleanFlagOn(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS);
 
     backgroundColor.a = alpha;
 
     // Clear the render target with transparency
-    D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
-    D2DDeviceContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
-    D2DDeviceContext->SetTransform(baseTransform);
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+    this->D2DDeviceContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
+    this->D2DDeviceContext->SetTransform(baseTransform);
 
     // Draw the menu background
     ID2D1SolidColorBrush* backgroundBrush = nullptr;
-    if (alpha > PH_EMENU_DX_ALPHA_THRESHOLD && HR_SUCCESS(D2DDeviceContext->CreateSolidColorBrush(backgroundColor, &backgroundBrush)))
+    if (alpha > PH_EMENU_DX_ALPHA_THRESHOLD && HR_SUCCESS(this->D2DDeviceContext->CreateSolidColorBrush(backgroundColor, &backgroundBrush)))
     {
         if (noRound)
         {
-            D2DDeviceContext->FillRectangle(&rect, backgroundBrush);
+            this->D2DDeviceContext->FillRectangle(&rect, backgroundBrush);
         }
         else
         {
-            if (ClipGeometry)
+            if (this->ClipGeometry)
             {
                 // Use a layer for high-quality rounded clipping if available
-                D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(D2D1::InfiniteRect(), ClipGeometry);
-                D2DDeviceContext->PushLayer(&layerParams, nullptr);
-                D2DDeviceContext->FillRectangle(&rect, backgroundBrush);
+                D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(D2D1::InfiniteRect(), this->ClipGeometry);
+                this->D2DDeviceContext->PushLayer(&layerParams, nullptr);
+                this->D2DDeviceContext->FillRectangle(&rect, backgroundBrush);
             }
             else
             {
-                D2DDeviceContext->FillRoundedRectangle(&roundedRect, backgroundBrush);
+                this->D2DDeviceContext->FillRoundedRectangle(&roundedRect, backgroundBrush);
             }
         }
 
         backgroundBrush->Release();
     }
 
-    if (!noRound && ClipGeometry && !backgroundBrush)
+    if (!noRound && this->ClipGeometry && !backgroundBrush)
     {
-        D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(D2D1::InfiniteRect(), ClipGeometry);
-        D2DDeviceContext->PushLayer(&layerParams, nullptr);
+        D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(D2D1::InfiniteRect(), this->ClipGeometry);
+        this->D2DDeviceContext->PushLayer(&layerParams, nullptr);
     }
 
     // Set up clipping for the scrollable area
     FLOAT clipTop = 0.0f;
-    FLOAT clipBottom = Height;
+    FLOAT clipBottom = this->Height;
 
-    if (ScrollViewTotalHeight > Height)
+    if (this->ScrollViewTotalHeight > this->Height)
     {
-        if (ScrollOffset > 0)
-            clipTop = ItemHeight;
-        if (ScrollOffset < (ScrollViewTotalHeight - Height))
-            clipBottom = Height - ItemHeight;
+        if (this->ScrollOffset > 0)
+            clipTop = this->ItemHeight;
+        if (this->ScrollOffset < (this->ScrollViewTotalHeight - this->Height))
+            clipBottom = this->Height - this->ItemHeight;
     }
 
-    D2D1_RECT_F clipRect = D2D1::RectF(0, clipTop, Width, clipBottom);
-    D2DDeviceContext->PushAxisAlignedClip(clipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    D2D1_RECT_F clipRect = D2D1::RectF(0, clipTop, this->Width, clipBottom);
+    this->D2DDeviceContext->PushAxisAlignedClip(clipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
     // Apply scroll translation for item rendering
-    D2DDeviceContext->SetTransform(baseTransform * D2D1::Matrix3x2F::Translation(0.0f, -ScrollOffset));
+    this->D2DDeviceContext->SetTransform(baseTransform * D2D1::Matrix3x2F::Translation(0.0f, -this->ScrollOffset));
 
-    FLOAT y = VerticalPadding;
+    FLOAT y = this->VerticalPadding;
 
     // Render each menu item
 
-    for (ULONG i = 0; std::cmp_less(i, Menu->Items->Count); i++)
+    for (ULONG i = 0; std::cmp_less(i, this->Menu->Items->Count); i++)
     {
-        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
-        FLOAT currentHeight = FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? SeparatorHeight : ItemHeight;
+        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
+        FLOAT currentHeight = FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? this->SeparatorHeight : this->ItemHeight;
 
         // Skip items that are outside the visible scroll region
 
-        if (y + currentHeight >= ScrollOffset && y <= ScrollOffset + Height)
+        if (y + currentHeight >= this->ScrollOffset && y <= this->ScrollOffset + this->Height)
         {
-            D2D1_RECT_F itemRect = D2D1::RectF(Metrics->HoverMargin, y, Width - Metrics->HoverMargin, y + currentHeight);
+            D2D1_RECT_F itemRect = D2D1::RectF(this->Metrics->HoverMargin, y, this->Width - this->Metrics->HoverMargin, y + currentHeight);
 
             // Draw hover highlight if applicable
 
-            if (item == HoverItem && !FlagOn(item->Flags, PH_EMENU_DISABLED))
+            if (item == this->HoverItem && !FlagOn(item->Flags, PH_EMENU_DISABLED))
             {
-                D2D1_ROUNDED_RECT roundedHover = D2D1::RoundedRect(itemRect, Metrics->HoverCorner, Metrics->HoverCorner);
-                D2DDeviceContext->FillRoundedRectangle(&roundedHover, HoverBrush);
+                D2D1_ROUNDED_RECT roundedHover = D2D1::RoundedRect(itemRect, this->Metrics->HoverCorner, this->Metrics->HoverCorner);
+                this->D2DDeviceContext->FillRoundedRectangle(&roundedHover, this->HoverBrush);
             }
 
             // Draw separator or item content
@@ -3473,32 +3973,32 @@ VOID PH_EMENU_DX::Render()
             if (FlagOn(item->Flags, PH_EMENU_SEPARATOR))
             {
                 // Whole device pixels, centered on a pixel boundary, so the line stays sharp.
-                FLOAT lineWidth = Metrics->SeparatorWidth * HairlineWidth;
-                FLOAT lineY = (floorf((y + currentHeight / PH_EMENU_DX_HALF_FACTOR - lineWidth / PH_EMENU_DX_HALF_FACTOR) * Scale) / Scale) + lineWidth / PH_EMENU_DX_HALF_FACTOR;
+                FLOAT lineWidth = this->Metrics->SeparatorWidth * this->HairlineWidth;
+                FLOAT lineY = (floorf((y + currentHeight / PH_EMENU_DX_HALF_FACTOR - lineWidth / PH_EMENU_DX_HALF_FACTOR) * this->Scale) / this->Scale) + lineWidth / PH_EMENU_DX_HALF_FACTOR;
 
-                D2DDeviceContext->DrawLine(D2D1::Point2F(Metrics->SeparatorInset, lineY), D2D1::Point2F(Width - Metrics->SeparatorInset, lineY), SeparatorBrush, lineWidth);
+                this->D2DDeviceContext->DrawLine(D2D1::Point2F(this->Metrics->SeparatorInset, lineY), D2D1::Point2F(this->Width - this->Metrics->SeparatorInset, lineY), this->SeparatorBrush, lineWidth);
             }
             else
             {
                 // Handle icon/bitmap creation and rendering
 
-                if (std::cmp_less(i, LayoutCount) && ItemBitmaps && !ItemBitmaps[i] && item->Bitmap)
+                if (std::cmp_less(i, this->LayoutCount) && this->ItemBitmaps && !this->ItemBitmaps[i] && item->Bitmap)
                 {
                     // Bitmap and Icon share storage in PH_EMENU_ITEM. PhShowEMenu callers
                     // supply HBITMAPs; anything that isn't a GDI bitmap is treated as an icon.
-                    if (GetObjectType(item->Bitmap) == OBJ_BITMAP)
+                    if (std::cmp_equal(GetObjectType(item->Bitmap), OBJ_BITMAP))
                     {
-                        CreateBitmapFromHBitmap(item->Bitmap, &ItemBitmaps[i]);
+                        this->CreateBitmapFromHBitmap(item->Bitmap, &this->ItemBitmaps[i]);
                     }
                     else
                     {
-                        CreateBitmapFromIcon(item->Icon, &ItemBitmaps[i]);
+                        this->CreateBitmapFromIcon(item->Icon, &this->ItemBitmaps[i]);
                     }
                 }
 
-                if (std::cmp_less(i, LayoutCount) && ItemBitmaps && ItemBitmaps[i])
+                if (std::cmp_less(i, this->LayoutCount) && this->ItemBitmaps && this->ItemBitmaps[i])
                 {
-                    D2D1_RECT_F iconRect = D2D1::RectF(Metrics->IconLeft, y + (currentHeight - Metrics->IconSize) / PH_EMENU_DX_HALF_FACTOR, Metrics->IconLeft + Metrics->IconSize, y + (currentHeight + Metrics->IconSize) / PH_EMENU_DX_HALF_FACTOR);
+                    D2D1_RECT_F iconRect = D2D1::RectF(this->Metrics->IconLeft, y + (currentHeight - this->Metrics->IconSize) / PH_EMENU_DX_HALF_FACTOR, this->Metrics->IconLeft + this->Metrics->IconSize, y + (currentHeight + this->Metrics->IconSize) / PH_EMENU_DX_HALF_FACTOR);
 
                     // The icon takes the place of the check mark, so a checked item gets
                     // a box behind its icon like the built-in menu.
@@ -3506,16 +4006,16 @@ VOID PH_EMENU_DX::Render()
                     {
                         D2D1_ROUNDED_RECT checkRect = D2D1::RoundedRect(
                             D2D1::RectF(iconRect.left - PH_EMENU_DX_ICON_CHECK_MARGIN, iconRect.top - PH_EMENU_DX_ICON_CHECK_MARGIN, iconRect.right + PH_EMENU_DX_ICON_CHECK_MARGIN, iconRect.bottom + PH_EMENU_DX_ICON_CHECK_MARGIN),
-                            Metrics->HoverCorner,
-                            Metrics->HoverCorner
+                            this->Metrics->HoverCorner,
+                            this->Metrics->HoverCorner
                             );
 
-                        D2DDeviceContext->FillRoundedRectangle(&checkRect, HoverBrush);
-                        D2DDeviceContext->DrawRoundedRectangle(&checkRect, BorderBrush, HairlineWidth);
+                        this->D2DDeviceContext->FillRoundedRectangle(&checkRect, this->HoverBrush);
+                        this->D2DDeviceContext->DrawRoundedRectangle(&checkRect, this->BorderBrush, this->HairlineWidth);
                     }
 
-                    D2DDeviceContext->DrawBitmap(
-                        ItemBitmaps[i],
+                    this->D2DDeviceContext->DrawBitmap(
+                        this->ItemBitmaps[i],
                         &iconRect,
                         FlagOn(item->Flags, PH_EMENU_DISABLED) ? PH_EMENU_DX_DISABLED_ICON_OPACITY : PH_EMENU_DX_FULL_OPACITY
                         );
@@ -3524,49 +4024,49 @@ VOID PH_EMENU_DX::Render()
                 {
                     // Draw checkmark or radio dot
 
-                    ID2D1SolidColorBrush* checkBrush = FlagOn(item->Flags, PH_EMENU_DISABLED) ? ShortcutBrush : TextBrush;
+                    ID2D1SolidColorBrush* checkBrush = FlagOn(item->Flags, PH_EMENU_DISABLED) ? this->ShortcutBrush : this->TextBrush;
 
                     if (FlagOn(item->Flags, PH_EMENU_RADIOCHECK))
                     {
-                        D2D1_ELLIPSE dot = D2D1::Ellipse(D2D1::Point2F(Metrics->IconLeft + Metrics->IconSize / PH_EMENU_DX_HALF_FACTOR, y + currentHeight / PH_EMENU_DX_HALF_FACTOR), PH_EMENU_DX_RADIO_DOT_RADIUS, PH_EMENU_DX_RADIO_DOT_RADIUS);
+                        D2D1_ELLIPSE dot = D2D1::Ellipse(D2D1::Point2F(this->Metrics->IconLeft + this->Metrics->IconSize / PH_EMENU_DX_HALF_FACTOR, y + currentHeight / PH_EMENU_DX_HALF_FACTOR), PH_EMENU_DX_RADIO_DOT_RADIUS, PH_EMENU_DX_RADIO_DOT_RADIUS);
 
-                        D2DDeviceContext->FillEllipse(&dot, checkBrush);
+                        this->D2DDeviceContext->FillEllipse(&dot, checkBrush);
                     }
                     else
                     {
                         // Centered on the icon box so checks line up with item icons.
-                        FLOAT checkCenter = Metrics->IconLeft + Metrics->IconSize / PH_EMENU_DX_HALF_FACTOR;
+                        FLOAT checkCenter = this->Metrics->IconLeft + this->Metrics->IconSize / PH_EMENU_DX_HALF_FACTOR;
                         D2D1_POINT_2F p1 = D2D1::Point2F(checkCenter - PH_EMENU_DX_ARROW_SIZE * 1.5f, y + currentHeight / PH_EMENU_DX_HALF_FACTOR);
                         D2D1_POINT_2F p2 = D2D1::Point2F(checkCenter - PH_EMENU_DX_ARROW_SIZE * 0.5f, y + currentHeight / PH_EMENU_DX_HALF_FACTOR + PH_EMENU_DX_ARROW_SIZE);
                         D2D1_POINT_2F p3 = D2D1::Point2F(checkCenter + PH_EMENU_DX_ARROW_SIZE * 1.5f, y + currentHeight / PH_EMENU_DX_HALF_FACTOR - PH_EMENU_DX_ARROW_SIZE);
-                        D2DDeviceContext->DrawLine(p1, p2, checkBrush, PH_EMENU_DX_CHECK_LINE_WIDTH);
-                        D2DDeviceContext->DrawLine(p2, p3, checkBrush, PH_EMENU_DX_CHECK_LINE_WIDTH);
+                        this->D2DDeviceContext->DrawLine(p1, p2, checkBrush, PH_EMENU_DX_CHECK_LINE_WIDTH);
+                        this->D2DDeviceContext->DrawLine(p2, p3, checkBrush, PH_EMENU_DX_CHECK_LINE_WIDTH);
                     }
                 }
 
                 // Render item text and shortcut layouts
                 if (item->Text)
                 {
-                    if (std::cmp_less(i, LayoutCount) && TextLayouts && TextLayouts[i])
+                    if (std::cmp_less(i, this->LayoutCount) && this->TextLayouts && this->TextLayouts[i])
                     {
-                        D2D1_POINT_2F origin = D2D1::Point2F(Metrics->TextLeft, y + (currentHeight - TextMetrics[i].height) / PH_EMENU_DX_HALF_FACTOR);
+                        D2D1_POINT_2F origin = D2D1::Point2F(this->Metrics->TextLeft, y + (currentHeight - this->TextMetrics[i].height) / PH_EMENU_DX_HALF_FACTOR);
 
-                        D2DDeviceContext->DrawTextLayout(
+                        this->D2DDeviceContext->DrawTextLayout(
                             origin,
-                            TextLayouts[i],
-                            FlagOn(item->Flags, PH_EMENU_DISABLED) ? ShortcutBrush : TextBrush
+                            this->TextLayouts[i],
+                            FlagOn(item->Flags, PH_EMENU_DISABLED) ? this->ShortcutBrush : this->TextBrush
                             );
                     }
 
-                    if (std::cmp_less(i, LayoutCount) && ShortcutLayouts && ShortcutLayouts[i])
+                    if (std::cmp_less(i, this->LayoutCount) && this->ShortcutLayouts && this->ShortcutLayouts[i])
                     {
-                        D2D1_POINT_2F origin = D2D1::Point2F(Width - Metrics->ShortcutRightMargin - MaxShortcutWidth,y + (currentHeight - ShortcutMetrics[i].height) / PH_EMENU_DX_HALF_FACTOR);
+                        D2D1_POINT_2F origin = D2D1::Point2F(this->Width - this->Metrics->ShortcutRightMargin - this->MaxShortcutWidth,y + (currentHeight - this->ShortcutMetrics[i].height) / PH_EMENU_DX_HALF_FACTOR);
 
                         // ShortcutBrush is also the disabled text color.
-                        D2DDeviceContext->DrawTextLayout(
+                        this->D2DDeviceContext->DrawTextLayout(
                             origin,
-                            ShortcutLayouts[i],
-                            Metrics->ShortcutColorIsText && !FlagOn(item->Flags, PH_EMENU_DISABLED) ? TextBrush : ShortcutBrush
+                            this->ShortcutLayouts[i],
+                            this->Metrics->ShortcutColorIsText && !FlagOn(item->Flags, PH_EMENU_DISABLED) ? this->TextBrush : this->ShortcutBrush
                             );
                     }
                 }
@@ -3574,12 +4074,12 @@ VOID PH_EMENU_DX::Render()
                 // Draw submenu indicator arrow
                 if (item->Items && std::cmp_greater(item->Items->Count, 0) && !FlagOn(item->Flags, PH_EMENU_DISABLED))
                 {
-                    ID2D1SolidColorBrush* arrowBrush = TextBrush;
-                    D2D1_POINT_2F p1 = D2D1::Point2F(Width - Metrics->ArrowRightMargin, y + currentHeight / PH_EMENU_DX_HALF_FACTOR - PH_EMENU_DX_CHEVRON_SIZE);
-                    D2D1_POINT_2F p2 = D2D1::Point2F(Width - Metrics->ArrowTipMargin, y + currentHeight / PH_EMENU_DX_HALF_FACTOR);
-                    D2D1_POINT_2F p3 = D2D1::Point2F(Width - Metrics->ArrowRightMargin, y + currentHeight / PH_EMENU_DX_HALF_FACTOR + PH_EMENU_DX_CHEVRON_SIZE);
-                    D2DDeviceContext->DrawLine(p1, p2, arrowBrush, HairlineWidth);
-                    D2DDeviceContext->DrawLine(p2, p3, arrowBrush, HairlineWidth);
+                    ID2D1SolidColorBrush* arrowBrush = this->TextBrush;
+                    D2D1_POINT_2F p1 = D2D1::Point2F(this->Width - this->Metrics->ArrowRightMargin, y + currentHeight / PH_EMENU_DX_HALF_FACTOR - PH_EMENU_DX_CHEVRON_SIZE);
+                    D2D1_POINT_2F p2 = D2D1::Point2F(this->Width - this->Metrics->ArrowTipMargin, y + currentHeight / PH_EMENU_DX_HALF_FACTOR);
+                    D2D1_POINT_2F p3 = D2D1::Point2F(this->Width - this->Metrics->ArrowRightMargin, y + currentHeight / PH_EMENU_DX_HALF_FACTOR + PH_EMENU_DX_CHEVRON_SIZE);
+                    this->D2DDeviceContext->DrawLine(p1, p2, arrowBrush, this->HairlineWidth);
+                    this->D2DDeviceContext->DrawLine(p2, p3, arrowBrush, this->HairlineWidth);
                 }
             }
         }
@@ -3587,32 +4087,32 @@ VOID PH_EMENU_DX::Render()
     }
 
     // Restore original transform and remove clipping
-    D2DDeviceContext->SetTransform(baseTransform);
-    D2DDeviceContext->PopAxisAlignedClip();
+    this->D2DDeviceContext->SetTransform(baseTransform);
+    this->D2DDeviceContext->PopAxisAlignedClip();
 
     // Draw scroll indicator arrows if the content is larger than the window
-    if (ScrollViewTotalHeight > Height)
+    if (this->ScrollViewTotalHeight > this->Height)
     {
-        const FLOAT arrowSize = PH_EMENU_DX_SCROLL_ARROW_SIZE;
-        const FLOAT arrowPadding = PH_EMENU_DX_SCROLL_ARROW_PADDING;
+        constexpr FLOAT arrowSize = PH_EMENU_DX_SCROLL_ARROW_SIZE;
+        constexpr FLOAT arrowPadding = PH_EMENU_DX_SCROLL_ARROW_PADDING;
         ID2D1PathGeometry* pathGeometry = nullptr;
         ID2D1GeometrySink* geometrySink = nullptr;
 
-        if (ScrollOffset > 0)
+        if (this->ScrollOffset > 0)
         {
-            if (HoverUpArrow)
+            if (this->HoverUpArrow)
             {
-                D2D1_RECT_F arrowRect = D2D1::RectF(0, 0, Width, ItemHeight);
-                D2DDeviceContext->FillRectangle(&arrowRect, HoverBrush);
+                D2D1_RECT_F arrowRect = D2D1::RectF(0, 0, this->Width, this->ItemHeight);
+                this->D2DDeviceContext->FillRectangle(&arrowRect, this->HoverBrush);
             }
 
-            if (HR_SUCCESS(D2DFactory->CreatePathGeometry(&pathGeometry)))
+            if (HR_SUCCESS(this->D2DFactory->CreatePathGeometry(&pathGeometry)))
             {
                 if (HR_SUCCESS(pathGeometry->Open(&geometrySink)))
                 {
-                    D2D1_POINT_2F p1 = D2D1::Point2F(Width / PH_EMENU_DX_HALF_FACTOR, arrowPadding + arrowSize / PH_EMENU_DX_HALF_FACTOR);
-                    D2D1_POINT_2F p2 = D2D1::Point2F(Width / PH_EMENU_DX_HALF_FACTOR - arrowSize, arrowPadding + arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
-                    D2D1_POINT_2F p3 = D2D1::Point2F(Width / PH_EMENU_DX_HALF_FACTOR + arrowSize, arrowPadding + arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
+                    D2D1_POINT_2F p1 = D2D1::Point2F(this->Width / PH_EMENU_DX_HALF_FACTOR, arrowPadding + arrowSize / PH_EMENU_DX_HALF_FACTOR);
+                    D2D1_POINT_2F p2 = D2D1::Point2F(this->Width / PH_EMENU_DX_HALF_FACTOR - arrowSize, arrowPadding + arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
+                    D2D1_POINT_2F p3 = D2D1::Point2F(this->Width / PH_EMENU_DX_HALF_FACTOR + arrowSize, arrowPadding + arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
 
                     geometrySink->BeginFigure(p1, D2D1_FIGURE_BEGIN_FILLED);
                     geometrySink->AddLine(p2);
@@ -3622,26 +4122,26 @@ VOID PH_EMENU_DX::Render()
                     geometrySink->Release();
                 }
 
-                D2DDeviceContext->FillGeometry(pathGeometry, TextBrush);
+                this->D2DDeviceContext->FillGeometry(pathGeometry, this->TextBrush);
                 pathGeometry->Release();
             }
         }
 
-        if (ScrollOffset < (ScrollViewTotalHeight - Height))
+        if (this->ScrollOffset < (this->ScrollViewTotalHeight - this->Height))
         {
-            if (HoverDownArrow)
+            if (this->HoverDownArrow)
             {
-                D2D1_RECT_F arrowRect = D2D1::RectF(0, Height - ItemHeight, Width, Height);
-                D2DDeviceContext->FillRectangle(&arrowRect, HoverBrush);
+                D2D1_RECT_F arrowRect = D2D1::RectF(0, this->Height - this->ItemHeight, this->Width, this->Height);
+                this->D2DDeviceContext->FillRectangle(&arrowRect, this->HoverBrush);
             }
 
-            if (HR_SUCCESS(D2DFactory->CreatePathGeometry(&pathGeometry)))
+            if (HR_SUCCESS(this->D2DFactory->CreatePathGeometry(&pathGeometry)))
             {
                 if (HR_SUCCESS(pathGeometry->Open(&geometrySink)))
                 {
-                    D2D1_POINT_2F p1 = D2D1::Point2F(Width / PH_EMENU_DX_HALF_FACTOR, Height - arrowPadding - arrowSize / PH_EMENU_DX_HALF_FACTOR);
-                    D2D1_POINT_2F p2 = D2D1::Point2F(Width / PH_EMENU_DX_HALF_FACTOR - arrowSize, Height - arrowPadding - arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
-                    D2D1_POINT_2F p3 = D2D1::Point2F(Width / PH_EMENU_DX_HALF_FACTOR + arrowSize, Height - arrowPadding - arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
+                    D2D1_POINT_2F p1 = D2D1::Point2F(this->Width / PH_EMENU_DX_HALF_FACTOR, this->Height - arrowPadding - arrowSize / PH_EMENU_DX_HALF_FACTOR);
+                    D2D1_POINT_2F p2 = D2D1::Point2F(this->Width / PH_EMENU_DX_HALF_FACTOR - arrowSize, this->Height - arrowPadding - arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
+                    D2D1_POINT_2F p3 = D2D1::Point2F(this->Width / PH_EMENU_DX_HALF_FACTOR + arrowSize, this->Height - arrowPadding - arrowSize * PH_EMENU_DX_ARROW_SIZE_FACTOR);
 
                     geometrySink->BeginFigure(p1, D2D1_FIGURE_BEGIN_FILLED);
                     geometrySink->AddLine(p2);
@@ -3651,34 +4151,44 @@ VOID PH_EMENU_DX::Render()
                     geometrySink->Release();
                 }
 
-                D2DDeviceContext->FillGeometry(pathGeometry, TextBrush);
+                this->D2DDeviceContext->FillGeometry(pathGeometry, this->TextBrush);
                 pathGeometry->Release();
             }
         }
     }
 
-    if (!noRound && ClipGeometry)
+    if (!noRound && this->ClipGeometry)
     {
-        D2DDeviceContext->PopLayer();
+        this->D2DDeviceContext->PopLayer();
     }
 
     // Draw the final menu border
-    FLOAT hairlineOffset = HairlineWidth / PH_EMENU_DX_HALF_FACTOR;
+    FLOAT hairlineOffset = this->HairlineWidth / PH_EMENU_DX_HALF_FACTOR;
     D2D1_RECT_F borderRect = D2D1::RectF(
         hairlineOffset,
         hairlineOffset,
-        Width - hairlineOffset,
-        Height - hairlineOffset
+        this->Width - hairlineOffset,
+        this->Height - hairlineOffset
         );
 
     if (noRound)
     {
-        D2DDeviceContext->DrawRectangle(&borderRect, BorderBrush, HairlineWidth);
+        this->D2DDeviceContext->DrawRectangle(&borderRect, this->BorderBrush, this->HairlineWidth);
     }
     else
     {
-        D2D1_ROUNDED_RECT roundedBorder = D2D1::RoundedRect(borderRect, Metrics->RoundedCorner - hairlineOffset, Metrics->RoundedCorner - hairlineOffset);
-        D2DDeviceContext->DrawRoundedRectangle(&roundedBorder, BorderBrush, HairlineWidth);
+        ComPtr<ID2D1Geometry> borderGeometry;
+        FLOAT borderRadius = this->Metrics->RoundedCorner - hairlineOffset;
+
+        if (HR_SUCCESS(this->CreateMenuGeometry(borderRect, borderRadius, &borderGeometry)))
+        {
+            this->D2DDeviceContext->DrawGeometry(borderGeometry.Get(), this->BorderBrush, this->HairlineWidth);
+        }
+        else
+        {
+            D2D1_ROUNDED_RECT roundedBorder = D2D1::RoundedRect(borderRect, borderRadius, borderRadius);
+            this->D2DDeviceContext->DrawRoundedRectangle(&roundedBorder, this->BorderBrush, this->HairlineWidth);
+        }
     }
 }
 
@@ -3686,43 +4196,43 @@ VOID PH_EMENU_DX::CalculateLayout()
 {
     // Whole device pixels keep row, hover and separator edges crisp at every scale;
     // layout, drawing and hit-testing all use these rounded values.
-    ItemHeight = roundf(Metrics->ItemHeight * Scale) / Scale;
-    SeparatorHeight = roundf(Metrics->SeparatorHeight * Scale) / Scale;
-    VerticalPadding = roundf(Metrics->VerticalPadding * Scale) / Scale;
+    this->ItemHeight = roundf(this->Metrics->ItemHeight * this->Scale) / this->Scale;
+    this->SeparatorHeight = roundf(this->Metrics->SeparatorHeight * this->Scale) / this->Scale;
+    this->VerticalPadding = roundf(this->Metrics->VerticalPadding * this->Scale) / this->Scale;
     // Lines are one device pixel up to 199%, two up to 299%, and so on, like Windows.
-    HairlineWidth = (Scale >= 2.0f ? floorf(Scale) : 1.0f) / Scale;
-    MaxTextWidth = 0;
-    MaxShortcutWidth = 0;
+    this->HairlineWidth = (this->Scale >= 2.0f ? floorf(this->Scale) : 1.0f) / this->Scale;
+    this->MaxTextWidth = 0;
+    this->MaxShortcutWidth = 0;
 
     // Clear existing layouts before recalculating
-    ReleaseCachedLayouts();
+    this->ReleaseCachedLayouts();
 
-    if (!Menu || !Menu->Items || std::cmp_equal(Menu->Items->Count, 0))
+    if (!this->Menu || !this->Menu->Items || std::cmp_equal(this->Menu->Items->Count, 0))
     {
-        Width = Metrics->MinWidth;
-        Height = ItemHeight;
+        this->Width = this->Metrics->MinWidth;
+        this->Height = this->ItemHeight;
         return;
     }
 
-    ULONG count = Menu->Items->Count;
+    const ULONG count = this->Menu->Items->Count;
 
     // Allocate storage for text layouts and metrics for each menu item
-    TextLayouts = static_cast<IDWriteTextLayout**>(PhAllocateZero(sizeof(IDWriteTextLayout*) * count));
-    ShortcutLayouts = static_cast<IDWriteTextLayout**>(PhAllocateZero(sizeof(IDWriteTextLayout*) * count));
-    TextMetrics = static_cast<DWRITE_TEXT_METRICS*>(PhAllocateZero(sizeof(DWRITE_TEXT_METRICS) * count));
-    ShortcutMetrics = static_cast<DWRITE_TEXT_METRICS*>(PhAllocateZero(sizeof(DWRITE_TEXT_METRICS) * count));
-    ItemBitmaps = static_cast<ID2D1Bitmap**>(PhAllocateZero(sizeof(ID2D1Bitmap*) * count));
-    LayoutCount = count;
+    this->TextLayouts = static_cast<IDWriteTextLayout**>(PhAllocateZero(sizeof(IDWriteTextLayout*) * count));
+    this->ShortcutLayouts = static_cast<IDWriteTextLayout**>(PhAllocateZero(sizeof(IDWriteTextLayout*) * count));
+    this->TextMetrics = static_cast<DWRITE_TEXT_METRICS*>(PhAllocateZero(sizeof(DWRITE_TEXT_METRICS) * count));
+    this->ShortcutMetrics = static_cast<DWRITE_TEXT_METRICS*>(PhAllocateZero(sizeof(DWRITE_TEXT_METRICS) * count));
+    this->ItemBitmaps = static_cast<ID2D1Bitmap**>(PhAllocateZero(sizeof(ID2D1Bitmap*) * count));
+    this->LayoutCount = count;
 
-    std::span<IDWriteTextLayout*> textLayouts(TextLayouts, count);
-    std::span<IDWriteTextLayout*> shortcutLayouts(ShortcutLayouts, count);
-    std::span<DWRITE_TEXT_METRICS> textMetrics(TextMetrics, count);
-    std::span<DWRITE_TEXT_METRICS> shortcutMetrics(ShortcutMetrics, count);
+    std::span textLayouts(this->TextLayouts, count);
+    std::span shortcutLayouts(this->ShortcutLayouts, count);
+    std::span textMetrics(this->TextMetrics, count);
+    std::span shortcutMetrics(this->ShortcutMetrics, count);
 
     // Iterate through items to create text layouts and calculate maximum widths
     for (ULONG i = 0; std::cmp_less(i, count); i++)
     {
-        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
+        const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
 
         if (FlagOn(item->Flags, PH_EMENU_SEPARATOR))
             continue;
@@ -3731,15 +4241,15 @@ VOID PH_EMENU_DX::CalculateLayout()
         {
             IDWriteTextLayout* layout = nullptr;
             PWSTR shortcut = wcschr(item->Text, L'\b');
-            SIZE_T textLen = shortcut ? (shortcut - item->Text) : PhCountStringZ(item->Text);
+            const SIZE_T textLen = shortcut ? (shortcut - item->Text) : PhCountStringZ(item->Text);
 
             // Create layout for the main item text
-            if (HR_SUCCESS(CreateTextLayout(item->Text, textLen, TextFormat, PH_EMENU_DX_MAX_TEXT_WIDTH, ItemHeight, &layout)))
+            if (HR_SUCCESS(this->CreateTextLayout(item->Text, textLen, this->TextFormat, PH_EMENU_DX_MAX_TEXT_WIDTH, this->ItemHeight, &layout)))
             {
                 // Match MFS_DEFAULT: the default item is drawn in bold.
                 if (FlagOn(item->Flags, PH_EMENU_DEFAULT))
                 {
-                    DWRITE_TEXT_RANGE range = { 0, UINT32_MAX };
+                    constexpr DWRITE_TEXT_RANGE range = { .startPosition = 0, .length = UINT32_MAX};
                     layout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range);
                 }
 
@@ -3747,7 +4257,7 @@ VOID PH_EMENU_DX::CalculateLayout()
                 {
                     textLayouts[i] = layout;
 
-                    MaxTextWidth = std::max(MaxTextWidth, textMetrics[i].width);
+                    this->MaxTextWidth = std::max(this->MaxTextWidth, textMetrics[i].width);
                 }
                 else
                 {
@@ -3762,12 +4272,12 @@ VOID PH_EMENU_DX::CalculateLayout()
             {
                 shortcut++;
 
-                if (HR_SUCCESS(DWriteFactory->CreateTextLayout(
+                if (HR_SUCCESS(this->DWriteFactory->CreateTextLayout(
                     shortcut,
                     static_cast<UINT32>(PhCountStringZ(shortcut)),
-                    ShortcutFormat,
+                    this->ShortcutFormat,
                     PH_EMENU_DX_MAX_TEXT_WIDTH,
-                    ItemHeight,
+                    this->ItemHeight,
                     &layout
                     )))
                 {
@@ -3775,7 +4285,7 @@ VOID PH_EMENU_DX::CalculateLayout()
                     {
                         shortcutLayouts[i] = layout;
 
-                        MaxShortcutWidth = std::max(MaxShortcutWidth, shortcutMetrics[i].width);
+                        this->MaxShortcutWidth = std::max(this->MaxShortcutWidth, shortcutMetrics[i].width);
                     }
                     else
                     {
@@ -3787,43 +4297,108 @@ VOID PH_EMENU_DX::CalculateLayout()
     }
 
     // Determine final menu width based on column contents and padding
-    Width = ceilf(
-        Metrics->TextLeft +
-        MaxTextWidth +
-        Metrics->TextShortcutGap +
-        MaxShortcutWidth +
-        Metrics->ShortcutRightMargin
+    this->Width = ceilf(
+        this->Metrics->TextLeft +
+        this->MaxTextWidth +
+        this->Metrics->TextShortcutGap +
+        this->MaxShortcutWidth +
+        this->Metrics->ShortcutRightMargin
         );
 
-    Width = std::max(Width, Metrics->MinWidth);
+    this->Width = std::max(this->Width, this->Metrics->MinWidth);
 
     // Calculate total height by summing up all items and separators
-    Height = VerticalPadding * PH_EMENU_DX_HALF_FACTOR;
+    this->Height = this->VerticalPadding * PH_EMENU_DX_HALF_FACTOR;
 
     for (ULONG i = 0; std::cmp_less(i, count); i++)
     {
-        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
+        const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
 
         if (FlagOn(item->Flags, PH_EMENU_SEPARATOR))
-            Height += SeparatorHeight;
+            this->Height += this->SeparatorHeight;
         else
-            Height += ItemHeight;
+            this->Height += this->ItemHeight;
     }
 
-    Height = ceilf(Height);
+    this->Height = ceilf(this->Height);
 
-    ScrollViewTotalHeight = Height;
+    this->ScrollViewTotalHeight = this->Height;
 
     // Cap menu height if it exceeds the visible screen area
-    if (ScrollViewTotalHeight > ScrollViewVisibleHeight)
+    if (this->ScrollViewTotalHeight > this->ScrollViewVisibleHeight)
     {
-        Height = ScrollViewVisibleHeight;
+        this->Height = this->ScrollViewVisibleHeight;
     }
 
-    Height = std::max(Height, PH_EMENU_DX_MIN_HEIGHT);
+    this->Height = std::max(this->Height, PH_EMENU_DX_MIN_HEIGHT);
 
-    HoverItem = nullptr;
-    HoverIndex = -1;
+    this->HoverItem = nullptr;
+    this->HoverIndex = -1;
+}
+
+/**
+ * Determines whether a menu point is the edge of a drop-down anchor.
+ *
+ * \param X The horizontal coordinate passed to the menu, in screen pixels.
+ * \param Y The vertical coordinate passed to the menu, in screen pixels.
+ * \param AnchorAbove TRUE if the anchor is above Y (the menu opens downward),
+ * FALSE if the anchor starts at Y (the menu opens upward).
+ * \return TRUE if Y is the edge of a button, toolbar, rebar or menu bar item.
+ * \remarks Drop-downs pass a control rectangle edge; context menus pass the
+ * pointer position or a point inside a list, which is never a drop-down anchor.
+ */
+BOOLEAN PH_EMENU_DX::IsAnchoredToControl(
+    _In_ LONG X,
+    _In_ LONG Y,
+    _In_ BOOLEAN AnchorAbove
+    )
+{
+    POINT cursorPoint;
+    ULONG messagePos;
+
+    // A menu at the pointer is a context menu.
+    messagePos = GetMessagePos();
+
+    if (std::cmp_equal(GET_X_LPARAM(messagePos), X) && std::cmp_equal(GET_Y_LPARAM(messagePos), Y))
+        return FALSE;
+    if (GetCursorPos(&cursorPoint) && cursorPoint.x == X && cursorPoint.y == Y)
+        return FALSE;
+
+    // The anchor's bottom edge is exclusive, so probe the pixel above Y. The left or
+    // right edge may be exclusive too (right-to-left menu bars), so probe both columns.
+    for (const LONG x : { X, X - 1 })
+    {
+        const POINT point = { .x = x, .y = AnchorAbove ? Y - 1 : Y };
+        HWND windowHandle;
+        WCHAR className[32];
+
+        ULONG processId = 0;
+
+        if (!(windowHandle = WindowFromPoint(point)))
+            continue;
+
+        // The anchor is one of our windows; never message another process.
+        GetWindowThreadProcessId(windowHandle, &processId);
+
+        if (processId != GetCurrentProcessId())
+            continue;
+
+        // A native menu bar is non-client area of its window.
+        if (std::cmp_equal(SendMessage(windowHandle, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y)), HTMENU))
+            return TRUE;
+
+        if (!GetClassName(windowHandle, className, RTL_NUMBER_OF(className)))
+            continue;
+
+        if (PhEqualStringZ(className, WC_BUTTON, TRUE) ||
+            PhEqualStringZ(className, TOOLBARCLASSNAME, TRUE) ||
+            PhEqualStringZ(className, REBARCLASSNAME, TRUE))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
 }
 
 VOID PH_EMENU_DX::CalculatePosition(
@@ -3833,14 +4408,14 @@ VOID PH_EMENU_DX::CalculatePosition(
     _Out_ PLONG OutY
     )
 {
-    LONG menuWidth = (LONG)(Width * Scale);
-    LONG menuHeight = (LONG)(Height * Scale);
+    const LONG menuWidth = static_cast<LONG>(this->Width * this->Scale);
+    const LONG menuHeight = static_cast<LONG>(this->Height * this->Scale);
     LONG baseX = X;
     LONG baseY = Y;
     HMONITOR monitor;
     MONITORINFO monitorInfo;
     PH_RECTANGLE workArea;
-    POINT point = { X, Y };
+    const POINT point = { .x = X, .y = Y };
 
     monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
     RtlZeroMemory(&monitorInfo, sizeof(MONITORINFO));
@@ -3850,27 +4425,27 @@ VOID PH_EMENU_DX::CalculatePosition(
     {
         PhRectToRectangle(&workArea, &monitorInfo.rcWork);
 
-        if (FlagOn(Align, PH_ALIGN_RIGHT))
+        if (FlagOn(this->Align, PH_ALIGN_RIGHT))
             baseX -= menuWidth;
-        else if (!FlagOn(Align, PH_ALIGN_LEFT))
+        else if (!FlagOn(this->Align, PH_ALIGN_LEFT))
             baseX -= menuWidth / 2;
 
         // Match TrackPopupMenu: no vertical flag means TPM_VCENTERALIGN.
-        if (FlagOn(Align, PH_ALIGN_BOTTOM))
+        if (FlagOn(this->Align, PH_ALIGN_BOTTOM))
             baseY -= menuHeight;
-        else if (!FlagOn(Align, PH_ALIGN_TOP))
+        else if (!FlagOn(this->Align, PH_ALIGN_TOP))
             baseY -= menuHeight / 2;
 
         // Flip edge-aligned menus to the other side of the point; centered
         // menus are shifted into the work area by PhAdjustRectangleToBounds.
         if (std::cmp_greater(baseX + menuWidth, workArea.Left + workArea.Width))
         {
-            if (FlagOn(Align, PH_ALIGN_LEFT))
+            if (FlagOn(this->Align, PH_ALIGN_LEFT))
             {
-                if (IsSubMenu && ParentContext)
+                if (this->IsSubMenu && this->ParentContext)
                 {
                     // Flip to the left side of the parent menu
-                    baseX = X - static_cast<LONG>(ParentContext->Width * Scale) - menuWidth + static_cast<LONG>((PH_EMENU_DX_SUBMENU_X_OFFSET * Scale * 2.0f));
+                    baseX = X - static_cast<LONG>(this->ParentContext->Width * this->Scale) - menuWidth + static_cast<LONG>((PH_EMENU_DX_SUBMENU_X_OFFSET * this->Scale * 2.0f));
                 }
                 else
                 {
@@ -3879,13 +4454,13 @@ VOID PH_EMENU_DX::CalculatePosition(
             }
         }
 
-        if (IsSubMenu)
+        if (this->IsSubMenu)
         {
             if (std::cmp_greater(baseY + menuHeight, workArea.Top + workArea.Height))
             {
-                LONG itemHeight = static_cast<LONG>(ItemHeight * Scale);
-                LONG offset_y = static_cast<LONG>(PH_EMENU_DX_SUBMENU_Y_OFFSET * Scale);
-                LONG flippedY = baseY + itemHeight + (offset_y * 2) - menuHeight;
+                const LONG itemHeight = static_cast<LONG>(this->ItemHeight * this->Scale);
+                const LONG offset_y = static_cast<LONG>(PH_EMENU_DX_SUBMENU_Y_OFFSET * this->Scale);
+                const LONG flippedY = baseY + itemHeight + (offset_y * 2) - menuHeight;
 
                 if (std::cmp_greater_equal(flippedY, workArea.Top))
                 {
@@ -3907,20 +4482,20 @@ VOID PH_EMENU_DX::CalculatePosition(
         {
             if (std::cmp_greater(baseY + menuHeight, workArea.Top + workArea.Height))
             {
-                if (FlagOn(Align, PH_ALIGN_TOP))
+                if (FlagOn(this->Align, PH_ALIGN_TOP))
                     baseY = Y - menuHeight;
             }
 
             if (std::cmp_less(baseY, workArea.Top))
             {
-                if (FlagOn(Align, PH_ALIGN_BOTTOM))
+                if (FlagOn(this->Align, PH_ALIGN_BOTTOM))
                     baseY = Y;
             }
         }
 
         if (std::cmp_less(baseX, workArea.Left))
         {
-            if (FlagOn(Align, PH_ALIGN_RIGHT))
+            if (FlagOn(this->Align, PH_ALIGN_RIGHT))
                 baseX = X;
         }
 
@@ -3935,89 +4510,138 @@ VOID PH_EMENU_DX::CalculatePosition(
         baseY = rect.Top;
 
         if (std::cmp_less(rect.Height, menuHeight))
-            Height = static_cast<FLOAT>(rect.Height) / Scale;
+            this->Height = static_cast<FLOAT>(rect.Height) / this->Scale;
         if (std::cmp_less(rect.Width, menuWidth))
-            Width = static_cast<FLOAT>(rect.Width) / Scale;
+            this->Width = static_cast<FLOAT>(rect.Width) / this->Scale;
     }
     else
     {
-        if (FlagOn(Align, PH_ALIGN_RIGHT))
+        if (FlagOn(this->Align, PH_ALIGN_RIGHT))
             baseX -= menuWidth;
-        else if (!FlagOn(Align, PH_ALIGN_LEFT))
+        else if (!FlagOn(this->Align, PH_ALIGN_LEFT))
             baseX -= menuWidth / 2;
 
-        if (FlagOn(Align, PH_ALIGN_BOTTOM))
+        if (FlagOn(this->Align, PH_ALIGN_BOTTOM))
             baseY -= menuHeight;
-        else if (!FlagOn(Align, PH_ALIGN_TOP))
+        else if (!FlagOn(this->Align, PH_ALIGN_TOP))
             baseY -= menuHeight / 2;
     }
 
-    *OutX = baseX - GetSurfacePaddingPixels();
-    *OutY = baseY - GetSurfacePaddingPixels();
+    if (this->IsSubMenu)
+    {
+        // Keep all four corners rounded unless an edge corner meets the item
+        // that opened this submenu. A monitor-edge shift can move both corners
+        // away from that item, even though the submenu still opens to its side.
+        this->FlatSide = PhEMenuDxFlatSideNone;
+        if (this->ParentContext && this->ParentContext->HoverIndex >= 0)
+        {
+            RECT parentRect;
+            if (GetWindowRect(this->ParentContext->MenuWindow, &parentRect))
+            {
+                const FLOAT itemTop = static_cast<FLOAT>(parentRect.top + this->ParentContext->GetSurfacePaddingPixels()) +
+                    (this->ParentContext->GetItemTop(static_cast<ULONG>(this->ParentContext->HoverIndex)) - this->ParentContext->ScrollOffset) * this->ParentContext->Scale;
+                const FLOAT itemBottom = itemTop + this->ParentContext->ItemHeight * this->ParentContext->Scale;
+                const FLOAT tolerance = this->Metrics->RoundedCorner * this->Scale;
+                const BOOLEAN opensLeft = baseX + menuWidth <= X;
+                const FLOAT topDistance = std::min(fabsf(static_cast<FLOAT>(baseY) - itemTop), fabsf(static_cast<FLOAT>(baseY) - itemBottom));
+                const FLOAT bottomDistance = std::min(fabsf(static_cast<FLOAT>(baseY + menuHeight) - itemTop), fabsf(static_cast<FLOAT>(baseY + menuHeight) - itemBottom));
+
+                if (topDistance <= tolerance && topDistance <= bottomDistance)
+                    this->FlatSide = opensLeft ? PhEMenuDxFlatCornerTopRight : PhEMenuDxFlatCornerTopLeft;
+                else if (bottomDistance <= tolerance)
+                    this->FlatSide = opensLeft ? PhEMenuDxFlatCornerBottomRight : PhEMenuDxFlatCornerBottomLeft;
+            }
+        }
+    }
+    else if (FlagOn(this->Align, PH_ALIGN_TOP | PH_ALIGN_BOTTOM))
+    {
+        PH_EMENU_DX_FLAT_SIDE side;
+
+        if (baseY + menuHeight <= Y)
+            side = PhEMenuDxFlatSideBottom;
+        else if (baseY >= Y)
+            side = PhEMenuDxFlatSideTop;
+        else
+            side = FlagOn(this->Align, PH_ALIGN_BOTTOM) ? PhEMenuDxFlatSideBottom : PhEMenuDxFlatSideTop;
+
+        // Context menus pass the same alignment as drop-downs; only a menu that
+        // opens from the edge of a button, toolbar or menu bar gets a flat side.
+        if (IsAnchoredToControl(X, Y, side == PhEMenuDxFlatSideTop))
+            this->FlatSide = side;
+        else
+            this->FlatSide = PhEMenuDxFlatSideNone;
+    }
+    else
+    {
+        this->FlatSide = PhEMenuDxFlatSideNone;
+    }
+
+    *OutX = baseX - this->GetSurfacePaddingPixels();
+    *OutY = baseY - this->GetSurfacePaddingPixels();
 }
 
 VOID PH_EMENU_DX::ReleaseCachedLayouts()
 {
     // Use the allocation count, not the live item count, in case the menu changed.
-    ULONG count = LayoutCount;
+    const ULONG count = this->LayoutCount;
 
-    LayoutCount = 0;
+    this->LayoutCount = 0;
 
-    if (TextLayouts)
+    if (this->TextLayouts)
     {
         for (ULONG i = 0; std::cmp_less(i, count); i++)
         {
-            if (TextLayouts[i])
+            if (this->TextLayouts[i])
             {
-                TextLayouts[i]->Release();
-                TextLayouts[i] = nullptr;
+                this->TextLayouts[i]->Release();
+                this->TextLayouts[i] = nullptr;
             }
         }
 
-        PhFree(TextLayouts);
-        TextLayouts = nullptr;
+        PhFree(this->TextLayouts);
+        this->TextLayouts = nullptr;
     }
 
-    if (ShortcutLayouts)
+    if (this->ShortcutLayouts)
     {
         for (ULONG i = 0; std::cmp_less(i, count); i++)
         {
-            if (ShortcutLayouts[i])
+            if (this->ShortcutLayouts[i])
             {
-                ShortcutLayouts[i]->Release();
-                ShortcutLayouts[i] = nullptr;
+                this->ShortcutLayouts[i]->Release();
+                this->ShortcutLayouts[i] = nullptr;
             }
         }
 
-        PhFree(ShortcutLayouts);
-        ShortcutLayouts = nullptr;
+        PhFree(this->ShortcutLayouts);
+        this->ShortcutLayouts = nullptr;
     }
 
-    if (TextMetrics)
+    if (this->TextMetrics)
     {
-        PhFree(TextMetrics);
-        TextMetrics = nullptr;
+        PhFree(this->TextMetrics);
+        this->TextMetrics = nullptr;
     }
 
-    if (ShortcutMetrics)
+    if (this->ShortcutMetrics)
     {
-        PhFree(ShortcutMetrics);
-        ShortcutMetrics = nullptr;
+        PhFree(this->ShortcutMetrics);
+        this->ShortcutMetrics = nullptr;
     }
 
-    if (ItemBitmaps)
+    if (this->ItemBitmaps)
     {
         for (ULONG i = 0; std::cmp_less(i, count); i++)
         {
-            if (ItemBitmaps[i])
+            if (this->ItemBitmaps[i])
             {
-                ItemBitmaps[i]->Release();
-                ItemBitmaps[i] = nullptr;
+                this->ItemBitmaps[i]->Release();
+                this->ItemBitmaps[i] = nullptr;
             }
         }
 
-        PhFree(ItemBitmaps);
-        ItemBitmaps = nullptr;
+        PhFree(this->ItemBitmaps);
+        this->ItemBitmaps = nullptr;
     }
 }
 
@@ -4061,7 +4685,7 @@ HRESULT PH_EMENU_DX::CreateTextLayout(
     processedText = stringBuilder.String->Buffer;
     processedLength = stringBuilder.String->Length / sizeof(WCHAR);
 
-    status = DWriteFactory->CreateTextLayout(
+    status = this->DWriteFactory->CreateTextLayout(
         processedText,
         static_cast<UINT32>(processedLength),
         Format,
@@ -4073,12 +4697,12 @@ HRESULT PH_EMENU_DX::CreateTextLayout(
     if (HR_SUCCESS(status))
     {
         // Only show underlines if keyboard cues are enabled
-        if (std::cmp_not_equal(underlineIndex, LONG_ERROR) && ShowKeyboardCues)
+        if (std::cmp_not_equal(underlineIndex, LONG_ERROR) && this->ShowKeyboardCues)
         {
-            DWRITE_TEXT_RANGE range =
+            const DWRITE_TEXT_RANGE range =
             {
-                static_cast<UINT32>(underlineIndex),
-                1
+                .startPosition = static_cast<UINT32>(underlineIndex),
+                .length = 1
             };
             (*Layout)->SetUnderline(TRUE, range);
         }
@@ -4098,14 +4722,14 @@ HRESULT PH_EMENU_DX::CreateBitmapFromIcon(
     IWICBitmap* wicBitmap = nullptr;
 
     // WicFactory is referenced from the shared factory in CreateResources.
-    if (!WicFactory)
+    if (!this->WicFactory)
         return E_FAIL;
 
-    status = WicFactory->CreateBitmapFromHICON(Icon, &wicBitmap);
+    status = this->WicFactory->CreateBitmapFromHICON(Icon, &wicBitmap);
 
     if (HR_SUCCESS(status))
     {
-        status = D2DDeviceContext->CreateBitmapFromWicBitmap(wicBitmap, Bitmap);
+        status = this->D2DDeviceContext->CreateBitmapFromWicBitmap(wicBitmap, Bitmap);
         wicBitmap->Release();
     }
 
@@ -4121,10 +4745,10 @@ HRESULT PH_EMENU_DX::CreateBitmapFromHBitmap(
     IWICBitmap* wicBitmap = nullptr;
 
     // WicFactory is referenced from the shared factory in CreateResources.
-    if (!WicFactory)
+    if (!this->WicFactory)
         return E_FAIL;
 
-    status = WicFactory->CreateBitmapFromHBITMAP(
+    status = this->WicFactory->CreateBitmapFromHBITMAP(
         BitmapHandle,
         nullptr,
         WICBitmapUsePremultipliedAlpha,
@@ -4133,7 +4757,7 @@ HRESULT PH_EMENU_DX::CreateBitmapFromHBitmap(
 
     if (HR_SUCCESS(status))
     {
-        status = D2DDeviceContext->CreateBitmapFromWicBitmap(wicBitmap, Bitmap);
+        status = this->D2DDeviceContext->CreateBitmapFromWicBitmap(wicBitmap, Bitmap);
         wicBitmap->Release();
     }
 
@@ -4145,41 +4769,41 @@ VOID PH_EMENU_DX::RebuildTextLayouts()
     // CalculateLayout recomputes the menu size from scratch, but the window, surface
     // and clip geometry were sized from the clamped geometry. Keep that geometry and
     // the hover state, and only replace the cached layouts and bitmaps.
-    FLOAT width = Width;
-    FLOAT height = Height;
-    FLOAT totalHeight = ScrollViewTotalHeight;
-    PPH_EMENU_ITEM hoverItem = HoverItem;
-    LONG hoverIndex = HoverIndex;
+    const FLOAT width = this->Width;
+    const FLOAT height = this->Height;
+    const FLOAT totalHeight = this->ScrollViewTotalHeight;
+    const PPH_EMENU_ITEM hoverItem = this->HoverItem;
+    const LONG hoverIndex = this->HoverIndex;
 
-    CalculateLayout();
+    this->CalculateLayout();
 
-    Width = width;
-    Height = height;
-    ScrollViewTotalHeight = totalHeight;
-    HoverItem = hoverItem;
-    HoverIndex = hoverIndex;
+    this->Width = width;
+    this->Height = height;
+    this->ScrollViewTotalHeight = totalHeight;
+    this->HoverItem = hoverItem;
+    this->HoverIndex = hoverIndex;
 }
 
-BOOLEAN PH_EMENU_DX::CanScrollUp()
+BOOLEAN PH_EMENU_DX::CanScrollUp() const
 {
-    return ScrollViewTotalHeight > Height && ScrollOffset > 0;
+    return this->ScrollViewTotalHeight > this->Height && this->ScrollOffset > 0;
 }
 
-BOOLEAN PH_EMENU_DX::CanScrollDown()
+BOOLEAN PH_EMENU_DX::CanScrollDown() const
 {
-    return ScrollViewTotalHeight > Height && ScrollOffset < (ScrollViewTotalHeight - Height);
+    return this->ScrollViewTotalHeight > this->Height && this->ScrollOffset < (this->ScrollViewTotalHeight - this->Height);
 }
 
 FLOAT PH_EMENU_DX::GetItemTop(
     _In_ ULONG Index
-    )
+    ) const
 {
-    FLOAT itemTop = VerticalPadding;
+    FLOAT itemTop = this->VerticalPadding;
 
-    for (ULONG i = 0; std::cmp_less(i, Index) && std::cmp_less(i, Menu->Items->Count); i++)
+    for (ULONG i = 0; std::cmp_less(i, Index) && std::cmp_less(i, this->Menu->Items->Count); i++)
     {
-        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
-        itemTop += FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? SeparatorHeight : ItemHeight;
+        const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
+        itemTop += FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? this->SeparatorHeight : this->ItemHeight;
     }
 
     return itemTop;
@@ -4194,21 +4818,21 @@ VOID PH_EMENU_DX::EnsureItemVisible(
     FLOAT itemTop;
     FLOAT itemBottom;
 
-    if (ScrollViewTotalHeight <= Height || std::cmp_greater_equal(Index, Menu->Items->Count))
+    if (this->ScrollViewTotalHeight <= this->Height || std::cmp_greater_equal(Index, this->Menu->Items->Count))
         return;
 
-    item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[Index]);
-    maxOffset = ScrollViewTotalHeight - Height;
-    itemTop = GetItemTop(Index);
-    itemBottom = itemTop + (FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? SeparatorHeight : ItemHeight);
+    item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[Index]);
+    maxOffset = this->ScrollViewTotalHeight - this->Height;
+    itemTop = this->GetItemTop(Index);
+    itemBottom = itemTop + (FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? this->SeparatorHeight : this->ItemHeight);
 
     // While visible, each scroll arrow covers one item height at its edge.
-    if (itemTop < ScrollOffset + (CanScrollUp() ? ItemHeight : 0.0f))
-        ScrollOffset = itemTop - ItemHeight;
-    else if (itemBottom > ScrollOffset + Height - (CanScrollDown() ? ItemHeight : 0.0f))
-        ScrollOffset = itemBottom + ItemHeight - Height;
+    if (itemTop < this->ScrollOffset + (this->CanScrollUp() ? this->ItemHeight : 0.0f))
+        this->ScrollOffset = itemTop - this->ItemHeight;
+    else if (itemBottom > this->ScrollOffset + this->Height - (this->CanScrollDown() ? this->ItemHeight : 0.0f))
+        this->ScrollOffset = itemBottom + this->ItemHeight - this->Height;
 
-    ScrollOffset = std::clamp(ScrollOffset, 0.0f, maxOffset);
+    this->ScrollOffset = std::clamp(this->ScrollOffset, 0.0f, maxOffset);
 }
 
 VOID PH_EMENU_DX::SetHoverIndex(
@@ -4216,29 +4840,43 @@ VOID PH_EMENU_DX::SetHoverIndex(
     )
 {
     // Any open submenu belongs to the previous hover item.
-    CloseSubMenuChain();
+    this->CloseSubMenuChain();
 
-    HoverIndex = static_cast<LONG>(Index);
-    HoverItem = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[Index]);
+    this->HoverIndex = static_cast<LONG>(Index);
+    this->HoverItem = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[Index]);
 
-    EnsureItemVisible(Index);
-    CommitUpdate();
+    this->EnsureItemVisible(Index);
+    this->CommitUpdate();
+}
+
+VOID PH_EMENU_DX::SelectFirstItem()
+{
+    LONG index = 0;
+
+    while (std::cmp_less(index, this->Menu->Items->Count) &&
+        FlagOn((static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[index]))->Flags, PH_EMENU_SEPARATOR | PH_EMENU_DISABLED))
+    {
+        index++;
+    }
+
+    if (std::cmp_less(index, this->Menu->Items->Count))
+        this->SetHoverIndex(static_cast<ULONG>(index));
 }
 
 VOID PH_EMENU_DX::ActivateHoverItem()
 {
-    if (!HoverItem || FlagOn(HoverItem->Flags, PH_EMENU_DISABLED | PH_EMENU_SEPARATOR))
+    if (!this->HoverItem || FlagOn(this->HoverItem->Flags, PH_EMENU_DISABLED | PH_EMENU_SEPARATOR))
         return;
 
-    if (HoverItem->Items && std::cmp_greater(HoverItem->Items->Count, 0))
+    if (this->HoverItem->Items && std::cmp_greater(this->HoverItem->Items->Count, 0))
     {
-        OpenSubMenu();
+        this->OpenSubMenu();
     }
     else
     {
-        SelectedItem = HoverItem;
-        ExitLoop = TRUE;
-        PostMessage(MenuWindow, WM_NULL, 0, 0);
+        this->SelectedItem = this->HoverItem;
+        this->ExitLoop = TRUE;
+        PostMessage(this->MenuWindow, WM_NULL, 0, 0);
     }
 }
 
@@ -4273,67 +4911,67 @@ WCHAR PH_EMENU_DX::GetItemMnemonic(
 
 HRESULT PH_EMENU_DX::OpenSubMenu()
 {
-    if (SubMenuContext)
+    if (this->SubMenuContext)
     {
         // The open submenu is still unwinding its message loop. Its window is shown
         // from the OpenSubMenu call further up the stack, which opens the next one
         // as soon as the old one returns.
-        if (SubMenuContext->ExitLoop)
-            SubMenuSwitchPending = TRUE;
+        if (this->SubMenuContext->ExitLoop)
+            this->SubMenuSwitchPending = TRUE;
         return S_OK;
     }
 
-    while (HoverItem && HoverItem->Items && std::cmp_greater(HoverItem->Items->Count, 0) && !FlagOn(HoverItem->Flags, PH_EMENU_DISABLED))
+    while (this->HoverItem && this->HoverItem->Items && std::cmp_greater(this->HoverItem->Items->Count, 0) && !FlagOn(this->HoverItem->Flags, PH_EMENU_DISABLED))
     {
         PPH_EMENU_ITEM selected = nullptr;
         RECT windowRect;
         FLOAT itemY = PH_EMENU_DX_SUBMENU_Y_OFFSET;
         BOOLEAN shown;
 
-        if (!PhGetWindowRect(MenuWindow, &windowRect))
+        if (!PhGetWindowRect(this->MenuWindow, &windowRect))
         {
-            SubMenuSwitching = FALSE;
-            SubMenuSwitchPending = FALSE;
+            this->SubMenuSwitching = FALSE;
+            this->SubMenuSwitchPending = FALSE;
             return E_FAIL;
         }
 
-        for (LONG i = 0; std::cmp_less(i, HoverIndex); i++)
+        for (LONG i = 0; std::cmp_less(i, this->HoverIndex); i++)
         {
-            PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
-            itemY += FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? SeparatorHeight : ItemHeight;
+            const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
+            itemY += FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? this->SeparatorHeight : this->ItemHeight;
         }
 
-        FLOAT surfacePadding = (FLOAT)GetSurfacePaddingPixels() / Scale;
+        const FLOAT surfacePadding = static_cast<FLOAT>(this->GetSurfacePaddingPixels()) / this->Scale;
 
-        shown = PH_EMENU_DX::ShowInternal(HoverItem, MenuWindow, Flags, PH_ALIGN_LEFT | PH_ALIGN_TOP, windowRect.left + (LONG)((surfacePadding + Width) * Scale) - (LONG)(PH_EMENU_DX_SUBMENU_X_OFFSET * Scale), windowRect.top + (LONG)((surfacePadding + itemY - ScrollOffset) * Scale) - (LONG)(PH_EMENU_DX_SUBMENU_Y_OFFSET * Scale), !!IsDarkMode, this, &selected);
-        SubMenuSwitching = FALSE;
+        shown = ShowInternal(this->HoverItem, this->MenuWindow, this->Flags, PH_ALIGN_LEFT | PH_ALIGN_TOP, windowRect.left + static_cast<LONG>((surfacePadding + this->Width) * this->Scale) - static_cast<LONG>((PH_EMENU_DX_SUBMENU_X_OFFSET * this->Scale)), windowRect.top + static_cast<LONG>((surfacePadding + itemY - this->ScrollOffset) * this->Scale) - static_cast<LONG>((PH_EMENU_DX_SUBMENU_Y_OFFSET * this->Scale)), !!this->IsDarkMode, this, &selected);
+        this->SubMenuSwitching = FALSE;
 
         if (shown && selected)
         {
-            SelectedItem = selected;
-            ExitLoop = TRUE;
-            PostMessage(MenuWindow, WM_NULL, 0, 0);
+            this->SelectedItem = selected;
+            this->ExitLoop = TRUE;
+            PostMessage(this->MenuWindow, WM_NULL, 0, 0);
             break;
         }
 
         // The hover moved to another submenu item while the old submenu was open:
         // open its replacement now, without the show delay or an entrance fade, so
         // the shadow doesn't blink between the two.
-        if (!SubMenuSwitchPending || ExitLoop)
+        if (!this->SubMenuSwitchPending || this->ExitLoop)
             break;
 
-        SubMenuSwitchPending = FALSE;
-        SubMenuSwitching = TRUE;
+        this->SubMenuSwitchPending = FALSE;
+        this->SubMenuSwitching = TRUE;
     }
 
-    SubMenuSwitching = FALSE;
-    SubMenuSwitchPending = FALSE;
+    this->SubMenuSwitching = FALSE;
+    this->SubMenuSwitchPending = FALSE;
     return S_OK;
 }
 
-VOID PH_EMENU_DX::CloseSubMenuChain()
+VOID PH_EMENU_DX::CloseSubMenuChain() const
 {
-    PPH_EMENU_DX subContext = SubMenuContext;
+    PPH_EMENU_DX subContext = this->SubMenuContext;
 
     while (subContext)
     {
@@ -4345,17 +4983,20 @@ VOID PH_EMENU_DX::CloseSubMenuChain()
 
 VOID PH_EMENU_DX::DestroySubMenuChain()
 {
-    if (SubMenuContext)
+    if (this->SubMenuContext)
     {
-        PPH_EMENU_DX subContext = SubMenuContext;
+        const PPH_EMENU_DX subContext = this->SubMenuContext;
 
         subContext->DestroySubMenuChain();
         subContext->ExitLoop = TRUE;
 
         if (IsWindow(subContext->MenuWindow))
+        {
             DestroyWindow(subContext->MenuWindow);
+            subContext->MenuWindow = nullptr;
+        }
 
-        SubMenuContext = nullptr;
+        this->SubMenuContext = nullptr;
     }
 }
 
@@ -4364,55 +5005,55 @@ VOID PH_EMENU_DX::HandleMouseMove(
     _In_ POINT pt
     )
 {
-    FLOAT surfacePadding = (FLOAT)GetSurfacePaddingPixels() / Scale;
+    const FLOAT surfacePadding = static_cast<FLOAT>(this->GetSurfacePaddingPixels()) / this->Scale;
 
-    PPH_EMENU_ITEM oldHover = HoverItem;
-    FLOAT pt_x = (FLOAT)pt.x / Scale - surfacePadding;
-    FLOAT pt_y = (FLOAT)pt.y / Scale - surfacePadding;
-    FLOAT adjusted_pt_y = pt_y + ScrollOffset;
-    BOOLEAN oldHoverUp = HoverUpArrow;
-    BOOLEAN oldHoverDown = HoverDownArrow;
+    const PPH_EMENU_ITEM oldHover = this->HoverItem;
+    const FLOAT pt_x = static_cast<FLOAT>(pt.x) / this->Scale - surfacePadding;
+    const FLOAT pt_y = static_cast<FLOAT>(pt.y) / this->Scale - surfacePadding;
+    const FLOAT adjusted_pt_y = pt_y + this->ScrollOffset;
+    const BOOLEAN oldHoverUp = this->HoverUpArrow;
+    const BOOLEAN oldHoverDown = this->HoverDownArrow;
 
-    HoverUpArrow = FALSE;
-    HoverDownArrow = FALSE;
+    this->HoverUpArrow = FALSE;
+    this->HoverDownArrow = FALSE;
 
     // Arrow zones only exist while the arrow is drawn; otherwise the edge items
     // at the top and bottom of the scroll range would be unreachable.
-    if (CanScrollUp() && pt_y < ItemHeight)
+    if (this->CanScrollUp() && pt_y < this->ItemHeight)
     {
-        HoverUpArrow = TRUE;
+        this->HoverUpArrow = TRUE;
         PhSetTimer(WindowHandle, PH_WINDOW_TIMER_SCROLL, PH_EMENU_DX_SCROLL_TIMER_INTERVAL, nullptr);
     }
-    else if (CanScrollDown() && pt_y > Height - ItemHeight)
+    else if (this->CanScrollDown() && pt_y > this->Height - this->ItemHeight)
     {
-        HoverDownArrow = TRUE;
+        this->HoverDownArrow = TRUE;
         PhSetTimer(WindowHandle, PH_WINDOW_TIMER_SCROLL, PH_EMENU_DX_SCROLL_TIMER_INTERVAL, nullptr);
     }
 
-    if (oldHoverUp != HoverUpArrow || oldHoverDown != HoverDownArrow)
-        CommitUpdate();
+    if (std::cmp_not_equal(oldHoverUp, this->HoverUpArrow) || std::cmp_not_equal(oldHoverDown, this->HoverDownArrow))
+        this->CommitUpdate();
 
-    HoverItem = nullptr;
-    HoverIndex = -1;
+    this->HoverItem = nullptr;
+    this->HoverIndex = -1;
 
-    if (!HoverUpArrow && !HoverDownArrow &&
-        pt_x >= 0 && pt_x < Width &&
-        pt_y >= VerticalPadding &&
-        pt_y < Height - VerticalPadding)
+    if (!this->HoverUpArrow && !this->HoverDownArrow &&
+        pt_x >= 0 && pt_x < this->Width &&
+        pt_y >= this->VerticalPadding &&
+        pt_y < this->Height - this->VerticalPadding)
     {
-        FLOAT currentY = VerticalPadding;
+        FLOAT currentY = this->VerticalPadding;
 
-        for (ULONG i = 0; std::cmp_less(i, Menu->Items->Count); i++)
+        for (ULONG i = 0; std::cmp_less(i, this->Menu->Items->Count); i++)
         {
-            PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
-            FLOAT h = FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? SeparatorHeight : ItemHeight;
+            const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
+            const FLOAT h = FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? this->SeparatorHeight : this->ItemHeight;
 
             if (adjusted_pt_y >= currentY && adjusted_pt_y < currentY + h)
             {
                 if (!FlagOn(item->Flags, PH_EMENU_SEPARATOR))
                 {
-                    HoverItem = item;
-                    HoverIndex = (LONG)i;
+                    this->HoverItem = item;
+                    this->HoverIndex = static_cast<LONG>(i);
                 }
 
                 break;
@@ -4422,25 +5063,25 @@ VOID PH_EMENU_DX::HandleMouseMove(
         }
     }
 
-    if (HoverItem != oldHover)
+    if (this->HoverItem != oldHover)
     {
-        CommitUpdate();
+        this->CommitUpdate();
 
         // Like native menus, an open submenu stays until the show delay elapses so it
         // isn't torn down while the cursor crosses other items on the way into it. The
         // timer then closes it and opens the replacement (if any) in one step.
-        if (SubMenuContext && SubMenuContext->Menu == HoverItem && !SubMenuContext->ExitLoop)
+        if (this->SubMenuContext && this->SubMenuContext->Menu == this->HoverItem && !this->SubMenuContext->ExitLoop)
         {
             PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
         }
-        else if (SubMenuContext || (
-            HoverItem &&
-            HoverItem->Items &&
-            std::cmp_greater(HoverItem->Items->Count, 0) &&
-            !FlagOn(HoverItem->Flags, PH_EMENU_DISABLED)
+        else if (this->SubMenuContext || (
+            this->HoverItem &&
+            this->HoverItem->Items &&
+            std::cmp_greater(this->HoverItem->Items->Count, 0) &&
+            !FlagOn(this->HoverItem->Flags, PH_EMENU_DISABLED)
             ))
         {
-            PhSetTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT, std::max(MenuShowDelay, 1UL), nullptr);
+            PhSetTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT, std::max(this->MenuShowDelay, 1UL), nullptr);
         }
         else
         {
@@ -4465,7 +5106,7 @@ LRESULT PH_EMENU_DX::OnNcCreate(
     _In_ CREATESTRUCT* CreateStruct
     )
 {
-    PPH_EMENU_DX context = static_cast<PPH_EMENU_DX>(CreateStruct->lpCreateParams);
+    const PPH_EMENU_DX context = static_cast<PPH_EMENU_DX>(CreateStruct->lpCreateParams);
     context->MenuWindow = WindowHandle;
     PhSetWindowContextEx(WindowHandle, context);
     return TRUE;
@@ -4473,32 +5114,38 @@ LRESULT PH_EMENU_DX::OnNcCreate(
 
 LRESULT PH_EMENU_DX::OnCreate(
     _In_ HWND WindowHandle
-    )
+    ) const
 {
     // With the DirectComposition shadow the window is a transparent, padded surface
     // and the menu draws its own rounded corners; DWM must not round the window.
-    if (std::cmp_greater_equal(WindowsVersion, WINDOWS_11) && !ShadowEnabled)
+    if (std::cmp_greater_equal(WindowsVersion, WINDOWS_11))
     {
 #ifndef PH_EMENU_DX_ENABLE_DROPSHADOW
-        ULONG ulongAttribute = PH_EMENU_DX_CORNER_STYLE;
-        WINDOWCOMPOSITIONATTRIBUTEDATA data;
+        if (!ShadowEnabled)
+        {
+            ULONG ulongAttribute = DWMWCP_ROUND;
+            WINDOWCOMPOSITIONATTRIBUTEDATA data;
 
-        data.Attribute = WCA_CORNER_STYLE;
-        data.Data = &ulongAttribute;
-        data.Length = sizeof(ULONG);
-        PhSetWindowCompositionAttribute(WindowHandle, &data);
+            data.Attribute = WCA_CORNER_STYLE;
+            data.Data = &ulongAttribute;
+            data.Length = sizeof(ULONG);
+            PhSetWindowCompositionAttribute(WindowHandle, &data);
+        }
 
-        //if (PhIsThemeTransparencyEnabled() && (IsAcrylic || IsMica))
-        //{
-        //    DWM_SYSTEMBACKDROPATTR_TYPE backdrop = DWMSBTATTR_TRANSIENTWINDOW;
-        //    status = PhSetWindowThemeAttribute(MenuWindow, DWM_SYSTEMBACKDROP_ATTRTYPE, &backdrop, sizeof(backdrop));
-        //}
 #endif
     }
 
+    if (this->IsAcrylic)
+    {
+        BOOL useHostBackdropBrush = TRUE;
+        PhSetWindowThemeAttribute(WindowHandle, DWMWA_USE_HOSTBACKDROPBRUSH, &useHostBackdropBrush, sizeof(useHostBackdropBrush));
+    }
+
+#if PH_EMENU_DX_ENABLE_ANIMATIONS
     // A submenu replacing a sibling appears at once; a DWM fade-in on every switch
     // makes the shadow blink.
-    if (ParentContext && ParentContext->SubMenuSwitching)
+    if (this->ParentContext && this->ParentContext->SubMenuSwitching)
+#endif
     {
         BOOL transitionsDisabled = TRUE;
 
@@ -4512,8 +5159,8 @@ VOID PH_EMENU_DX::OnDestroy(
     _In_ HWND WindowHandle
     )
 {
-    ExitLoop = TRUE;
-    DestroySubMenuChain();
+    this->ExitLoop = TRUE;
+    this->DestroySubMenuChain();
     PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
     PhKillTimer(WindowHandle, PH_WINDOW_TIMER_SCROLL);
 }
@@ -4526,7 +5173,7 @@ VOID PH_EMENU_DX::OnPaint(
 
     if (BeginPaint(WindowHandle, &ps))
     {
-        CommitUpdate();
+        this->CommitUpdate();
         EndPaint(WindowHandle, &ps);
     }
 }
@@ -4552,21 +5199,21 @@ VOID PH_EMENU_DX::OnMouseWheel(
     _In_ SHORT WheelDelta
     )
 {
-    if (ScrollViewTotalHeight > Height)
+    if (this->ScrollViewTotalHeight > this->Height)
     {
-        FLOAT steps = static_cast<FLOAT>(WheelDelta) / static_cast<FLOAT>(WHEEL_DELTA);
-        FLOAT scrollAmount = steps * ItemHeight * PH_EMENU_DX_SCROLL_STEP;
+        const FLOAT steps = static_cast<FLOAT>(WheelDelta) / static_cast<FLOAT>(WHEEL_DELTA);
+        const FLOAT scrollAmount = steps * this->ItemHeight * PH_EMENU_DX_SCROLL_STEP;
         POINT pt;
 
-        ScrollOffset -= scrollAmount;
+        this->ScrollOffset -= scrollAmount;
 
-        ScrollOffset = std::clamp(ScrollOffset, 0.0f, ScrollViewTotalHeight - Height);
+        this->ScrollOffset = std::clamp(this->ScrollOffset, 0.0f, this->ScrollViewTotalHeight - this->Height);
 
-        CommitUpdate();
+        this->CommitUpdate();
 
         if (PhGetClientPos(WindowHandle, &pt))
         {
-            HandleMouseMove(WindowHandle, pt);
+            this->HandleMouseMove(WindowHandle, pt);
         }
     }
 }
@@ -4577,21 +5224,21 @@ VOID PH_EMENU_DX::OnMouseMove(
     _In_ LONG CursorY
     )
 {
-    POINT pt = { CursorX, CursorY };
-    HandleMouseMove(WindowHandle, pt);
+    const POINT pt = { .x = CursorX, .y = CursorY };
+    this->HandleMouseMove(WindowHandle, pt);
 }
 
 VOID PH_EMENU_DX::OnMouseLeave(
     _In_ HWND WindowHandle
     )
 {
-    if (SubMenuContext)
+    if (this->SubMenuContext)
     {
         POINT pt;
 
-        if (GetCursorPos(&pt))
+        if (PhGetCursorPos(&pt))
         {
-            HWND childWnd = SubMenuContext->MenuWindow;
+            const HWND childWnd = this->SubMenuContext->MenuWindow;
             RECT childRect;
 
             if (GetWindowRect(childWnd, &childRect) && PhPtInRect(&childRect, &pt))
@@ -4600,16 +5247,16 @@ VOID PH_EMENU_DX::OnMouseLeave(
 
                 // The cursor reached the open submenu: cancel a pending switch to an
                 // item crossed on the way and highlight the item that owns it again.
-                if (!SubMenuContext->ExitLoop)
+                if (!this->SubMenuContext->ExitLoop)
                 {
                     PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
 
-                    if (HoverItem != SubMenuContext->Menu &&
-                        (index = PhFindItemList(Menu->Items, SubMenuContext->Menu)) != ULONG_MAX)
+                    if (this->HoverItem != this->SubMenuContext->Menu &&
+                        std::cmp_not_equal((index = PhFindItemList(this->Menu->Items, this->SubMenuContext->Menu)), ULONG_MAX))
                     {
-                        HoverItem = SubMenuContext->Menu;
-                        HoverIndex = static_cast<LONG>(index);
-                        CommitUpdate();
+                        this->HoverItem = this->SubMenuContext->Menu;
+                        this->HoverIndex = static_cast<LONG>(index);
+                        this->CommitUpdate();
                     }
                 }
 
@@ -4617,12 +5264,12 @@ VOID PH_EMENU_DX::OnMouseLeave(
             }
         }
 
-        CloseSubMenuChain();
+        this->CloseSubMenuChain();
     }
 
-    HoverItem = nullptr;
-    HoverIndex = -1;
-    CommitUpdate();
+    this->HoverItem = nullptr;
+    this->HoverIndex = -1;
+    this->CommitUpdate();
 }
 
 VOID PH_EMENU_DX::OnTimer(
@@ -4637,35 +5284,35 @@ VOID PH_EMENU_DX::OnTimer(
         // The show delay elapsed on a different item than the one that owns the open
         // submenu. OpenSubMenu then marks the switch and the replacement is opened as
         // soon as the old submenu returns.
-        if (SubMenuContext && SubMenuContext->Menu != HoverItem)
-            CloseSubMenuChain();
+        if (this->SubMenuContext && this->SubMenuContext->Menu != this->HoverItem)
+            this->CloseSubMenuChain();
 
-        OpenSubMenu();
+        this->OpenSubMenu();
     }
     else if (std::cmp_equal(TimerId, PH_WINDOW_TIMER_SCROLL))
     {
-        const FLOAT surfacePadding = static_cast<FLOAT>(GetSurfacePaddingPixels()) / Scale;
+        const FLOAT surfacePadding = static_cast<FLOAT>(this->GetSurfacePaddingPixels()) / this->Scale;
         POINT pt;
 
         if (!PhGetClientPos(WindowHandle, &pt))
             return;
 
-        const FLOAT pt_y = static_cast<FLOAT>(pt.y) / Scale - surfacePadding;
-        const FLOAT scrollAmount = ItemHeight / PH_EMENU_DX_SCROLL_SPEED_DIVISOR;
+        const FLOAT pt_y = static_cast<FLOAT>(pt.y) / this->Scale - surfacePadding;
+        const FLOAT scrollAmount = this->ItemHeight / PH_EMENU_DX_SCROLL_SPEED_DIVISOR;
 
-        if (pt_y < ItemHeight && ScrollOffset > 0)
+        if (pt_y < this->ItemHeight && this->ScrollOffset > 0)
         {
-            ScrollOffset -= scrollAmount;
-            ScrollOffset = std::max(ScrollOffset, 0.0f);
-            CommitUpdate();
-            HandleMouseMove(WindowHandle, pt);
+            this->ScrollOffset -= scrollAmount;
+            this->ScrollOffset = std::max(this->ScrollOffset, 0.0f);
+            this->CommitUpdate();
+            this->HandleMouseMove(WindowHandle, pt);
         }
-        else if (pt_y > Height - ItemHeight && ScrollOffset < (ScrollViewTotalHeight - Height))
+        else if (pt_y > this->Height - this->ItemHeight && this->ScrollOffset < (this->ScrollViewTotalHeight - this->Height))
         {
-            ScrollOffset += scrollAmount;
-            ScrollOffset = std::min(ScrollOffset, ScrollViewTotalHeight - Height);
-            CommitUpdate();
-            HandleMouseMove(WindowHandle, pt);
+            this->ScrollOffset += scrollAmount;
+            this->ScrollOffset = std::min(this->ScrollOffset, this->ScrollViewTotalHeight - this->Height);
+            this->CommitUpdate();
+            this->HandleMouseMove(WindowHandle, pt);
         }
         else
         {
@@ -4680,26 +5327,26 @@ VOID PH_EMENU_DX::OnLButtonUp(
     _In_ LONG CursorY
     )
 {
-    FLOAT surfacePadding = static_cast<FLOAT>(GetSurfacePaddingPixels()) / Scale;
-    FLOAT pt_x = static_cast<FLOAT>(CursorX) / Scale - surfacePadding;
-    FLOAT pt_y = static_cast<FLOAT>(CursorY) / Scale - surfacePadding;
-    FLOAT adjusted_pt_y = pt_y + ScrollOffset;
+    const FLOAT surfacePadding = static_cast<FLOAT>(this->GetSurfacePaddingPixels()) / this->Scale;
+    const FLOAT pt_x = static_cast<FLOAT>(CursorX) / this->Scale - surfacePadding;
+    const FLOAT pt_y = static_cast<FLOAT>(CursorY) / this->Scale - surfacePadding;
+    const FLOAT adjusted_pt_y = pt_y + this->ScrollOffset;
 
     // Ignore clicks on a visible scroll arrow.
-    if ((CanScrollUp() && pt_y < ItemHeight) ||
-        (CanScrollDown() && pt_y > Height - ItemHeight))
+    if ((this->CanScrollUp() && pt_y < this->ItemHeight) ||
+        (this->CanScrollDown() && pt_y > this->Height - this->ItemHeight))
     {
         return;
     }
 
-    if (pt_x >= 0 && pt_x < Width && pt_y >= VerticalPadding && pt_y < Height - VerticalPadding)
+    if (pt_x >= 0 && pt_x < this->Width && pt_y >= this->VerticalPadding && pt_y < this->Height - this->VerticalPadding)
     {
-        FLOAT currentY = VerticalPadding;
+        FLOAT currentY = this->VerticalPadding;
 
-        for (ULONG i = 0; std::cmp_less(i, Menu->Items->Count); i++)
+        for (ULONG i = 0; std::cmp_less(i, this->Menu->Items->Count); i++)
         {
-            PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
-            FLOAT h = FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? SeparatorHeight : ItemHeight;
+            const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
+            const FLOAT h = FlagOn(item->Flags, PH_EMENU_SEPARATOR) ? this->SeparatorHeight : this->ItemHeight;
 
             if (adjusted_pt_y >= currentY && adjusted_pt_y < currentY + h)
             {
@@ -4707,16 +5354,16 @@ VOID PH_EMENU_DX::OnLButtonUp(
                 {
                     if (item->Items && std::cmp_greater(item->Items->Count, 0))
                     {
-                        if (!SubMenuContext)
+                        if (!this->SubMenuContext)
                         {
                             PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
-                            OpenSubMenu();
+                            this->OpenSubMenu();
                         }
                     }
                     else
                     {
-                        SelectedItem = item;
-                        ExitLoop = TRUE;
+                        this->SelectedItem = item;
+                        this->ExitLoop = TRUE;
                         PostMessage(WindowHandle, WM_NULL, 0, 0);
                     }
                 }
@@ -4735,84 +5382,84 @@ VOID PH_EMENU_DX::OnKeyDown(
 {
     PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
 
-    if (std::cmp_equal(Menu->Items->Count, 0))
+    if (std::cmp_equal(this->Menu->Items->Count, 0))
         return;
 
     switch (VirtualKey)
     {
     case VK_ESCAPE:
         {
-            ExitLoop = TRUE;
+            this->ExitLoop = TRUE;
             PostMessage(WindowHandle, WM_NULL, 0, 0);
         }
         break;
     case VK_RIGHT:
         {
             if (
-                HoverItem &&
-                HoverItem->Items &&
-                std::cmp_greater(HoverItem->Items->Count, 0) &&
-                !FlagOn(HoverItem->Flags, PH_EMENU_DISABLED)
+                this->HoverItem &&
+                this->HoverItem->Items &&
+                std::cmp_greater(this->HoverItem->Items->Count, 0) &&
+                !FlagOn(this->HoverItem->Flags, PH_EMENU_DISABLED)
                 )
             {
-                OpenSubMenu();
+                this->OpenSubMenu();
             }
         }
         break;
     case VK_LEFT:
         {
-            if (IsSubMenu)
+            if (this->IsSubMenu)
             {
-                ExitLoop = TRUE;
+                this->ExitLoop = TRUE;
                 PostMessage(WindowHandle, WM_NULL, 0, 0);
             }
         }
         break;
     case VK_UP:
         {
-            LONG next = HoverIndex - 1;
+            LONG next = this->HoverIndex - 1;
 
             if (std::cmp_less(next, 0L))
-                next = static_cast<LONG>(Menu->Items->Count) - 1;
+                next = static_cast<LONG>(this->Menu->Items->Count) - 1;
 
-            LONG start = next;
+            const LONG start = next;
 
-            while (FlagOn((static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[next]))->Flags, PH_EMENU_SEPARATOR | PH_EMENU_DISABLED))
+            while (FlagOn((static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[next]))->Flags, PH_EMENU_SEPARATOR | PH_EMENU_DISABLED))
             {
                 next--;
                 if (std::cmp_less(next, 0L))
-                    next = static_cast<LONG>(Menu->Items->Count) - 1;
+                    next = static_cast<LONG>(this->Menu->Items->Count) - 1;
                 if (std::cmp_equal(next, start))
                     break;
             }
 
-            SetHoverIndex(static_cast<ULONG>(next));
+            this->SetHoverIndex(static_cast<ULONG>(next));
         }
         break;
     case VK_DOWN:
         {
-            LONG next = HoverIndex + 1;
+            LONG next = this->HoverIndex + 1;
 
-            if (std::cmp_greater_equal(next, Menu->Items->Count))
+            if (std::cmp_greater_equal(next, this->Menu->Items->Count))
                 next = 0;
 
-            LONG start = next;
+            const LONG start = next;
 
-            while (FlagOn((static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[next]))->Flags, PH_EMENU_SEPARATOR | PH_EMENU_DISABLED))
+            while (FlagOn((static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[next]))->Flags, PH_EMENU_SEPARATOR | PH_EMENU_DISABLED))
             {
                 next++;
-                if (std::cmp_greater_equal(next, Menu->Items->Count))
+                if (std::cmp_greater_equal(next, this->Menu->Items->Count))
                     next = 0;
                 if (std::cmp_equal(next, start))
                     break;
             }
 
-            SetHoverIndex(static_cast<ULONG>(next));
+            this->SetHoverIndex(static_cast<ULONG>(next));
         }
         break;
     case VK_RETURN:
         {
-            ActivateHoverItem();
+            this->ActivateHoverItem();
         }
         break;
     }
@@ -4830,13 +5477,13 @@ VOID PH_EMENU_DX::OnSysKeyDown(
         if (Repeat)
             return;
 
-        ShowKeyboardCues = !ShowKeyboardCues;
-        RebuildTextLayouts();
-        CommitUpdate();
+        this->ShowKeyboardCues ^= 1u;
+        this->RebuildTextLayouts();
+        this->CommitUpdate();
     }
     else if (std::cmp_equal(VirtualKey, VK_F10))
     {
-        ExitLoop = TRUE;
+        this->ExitLoop = TRUE;
         PostMessage(WindowHandle, WM_NULL, 0, 0);
     }
 }
@@ -4846,7 +5493,7 @@ BOOLEAN PH_EMENU_DX::OnChar(
     _In_ WCHAR Character
     )
 {
-    ULONG count = Menu->Items->Count;
+    const ULONG count = this->Menu->Items->Count;
     ULONG matches = 0;
     LONG first = -1;
     LONG next = -1;
@@ -4861,7 +5508,7 @@ BOOLEAN PH_EMENU_DX::OnChar(
     // cycle the hover through them, starting after the current item.
     for (ULONG i = 0; std::cmp_less(i, count); i++)
     {
-        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
+        const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[i]);
 
         if (FlagOn(item->Flags, PH_EMENU_SEPARATOR | PH_EMENU_DISABLED))
             continue;
@@ -4872,7 +5519,7 @@ BOOLEAN PH_EMENU_DX::OnChar(
 
         if (std::cmp_equal(first, -1))
             first = static_cast<LONG>(i);
-        if (std::cmp_equal(next, -1) && std::cmp_greater(i, HoverIndex))
+        if (std::cmp_equal(next, -1) && std::cmp_greater(i, this->HoverIndex))
             next = static_cast<LONG>(i);
     }
 
@@ -4883,10 +5530,10 @@ BOOLEAN PH_EMENU_DX::OnChar(
         next = first;
 
     PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
-    SetHoverIndex(static_cast<ULONG>(next));
+    this->SetHoverIndex(static_cast<ULONG>(next));
 
     if (std::cmp_equal(matches, 1))
-        ActivateHoverItem();
+        this->ActivateHoverItem();
 
     return TRUE;
 }
@@ -4898,7 +5545,7 @@ VOID PH_EMENU_DX::OnActivateApp(
 {
     if (!Active)
     {
-        ExitLoop = TRUE;
+        this->ExitLoop = TRUE;
         PostMessage(WindowHandle, WM_NULL, 0, 0);
     }
 }
@@ -4909,19 +5556,19 @@ LRESULT PH_EMENU_DX::OnActivate(
     _In_ HWND OtherWindow
     )
 {
-    if (LOWORD(Type) == WA_INACTIVE)
+    if (std::cmp_equal(LOWORD(Type), WA_INACTIVE))
     {
-        HWND otherWnd = OtherWindow;
-        HWND popup = otherWnd ? GetLastActivePopup(otherWnd) : nullptr;
+        const HWND otherWnd = OtherWindow;
+        const HWND popup = otherWnd ? GetLastActivePopup(otherWnd) : nullptr;
 
-        if (PH_EMENU_DX::IsWindowInMenuChain(otherWnd) || PH_EMENU_DX::IsWindowInMenuChain(popup))
+        if (IsWindowInMenuChain(otherWnd) || IsWindowInMenuChain(popup))
             return 0;
 
-        if ((SubMenuContext && otherWnd == SubMenuContext->MenuWindow) ||
-            (ParentContext && otherWnd == ParentContext->MenuWindow))
+        if ((this->SubMenuContext && otherWnd == this->SubMenuContext->MenuWindow) ||
+            (this->ParentContext && otherWnd == this->ParentContext->MenuWindow))
             return 0;
 
-        ExitLoop = TRUE;
+        this->ExitLoop = TRUE;
         PostMessage(WindowHandle, WM_NULL, 0, 0);
     }
 
@@ -4932,12 +5579,12 @@ VOID PH_EMENU_DX::OnCancelMode(
     _In_ HWND WindowHandle
     )
 {
-    ExitLoop = TRUE;
+    this->ExitLoop = TRUE;
 
-    if (SubMenuContext)
+    if (this->SubMenuContext)
     {
-        SubMenuContext->ExitLoop = TRUE;
-        PostMessage(SubMenuContext->MenuWindow, WM_NULL, 0, 0);
+        this->SubMenuContext->ExitLoop = TRUE;
+        PostMessage(this->SubMenuContext->MenuWindow, WM_NULL, 0, 0);
     }
 
     PostMessage(WindowHandle, WM_NULL, 0, 0);
@@ -4946,18 +5593,18 @@ VOID PH_EMENU_DX::OnCancelMode(
 VOID PH_EMENU_DX::OnUpdateUiState(
     _In_ HWND WindowHandle,
     _In_ USHORT Action,
-    _In_ USHORT Flags
+    _In_ USHORT UiStateFlags
     )
 {
-    if (FlagOn(Flags, UISF_HIDEACCEL))
+    if (FlagOn(UiStateFlags, UISF_HIDEACCEL))
     {
-        BOOL newShowCues = (std::cmp_equal(Action, UIS_CLEAR));
+        const BOOL newShowCues = (std::cmp_equal(Action, UIS_CLEAR));
 
-        if (ShowKeyboardCues != newShowCues)
+        if (std::cmp_not_equal(this->ShowKeyboardCues, newShowCues))
         {
-            ShowKeyboardCues = newShowCues;
-            RebuildTextLayouts();
-            CommitUpdate();
+            this->ShowKeyboardCues = newShowCues;
+            this->RebuildTextLayouts();
+            this->CommitUpdate();
         }
     }
 }
@@ -4970,16 +5617,16 @@ LRESULT CALLBACK PH_EMENU_DX::MouseHookCallback(
 {
     if (std::cmp_equal(nCode, HC_ACTION) && (std::cmp_equal(wParam, WM_LBUTTONDOWN) || std::cmp_equal(wParam, WM_RBUTTONDOWN) || std::cmp_equal(wParam, WM_MBUTTONDOWN) || std::cmp_equal(wParam, WM_NCLBUTTONDOWN)))
     {
-        PMSLLHOOKSTRUCT hs = reinterpret_cast<PMSLLHOOKSTRUCT>(lParam);
+        const PMSLLHOOKSTRUCT hs = reinterpret_cast<PMSLLHOOKSTRUCT>(lParam);
 
         // Compare against the menu bodies, not the windows: the transparent shadow
         // padding around a menu is part of its window but is not a menu click.
-        if (PH_EMENU_DX::IsPointInMenuBody(hs->pt))
+        if (IsPointInMenuBody(hs->pt))
             return CallNextHookEx(nullptr, nCode, wParam, lParam);
 
         // Low-level hooks run on the installing thread. Cancel only that thread's
         // menus; a cross-thread SendMessage here could stall system-wide mouse input.
-        PH_EMENU_DX::CancelThreadMenus();
+        CancelThreadMenus();
     }
 
     return CallNextHookEx(nullptr, nCode, wParam, lParam);
@@ -4992,7 +5639,7 @@ VOID PH_EMENU_DX::CancelThreadMenus()
 {
     HWND* windows = nullptr;
     ULONG count = 0;
-    ULONG currentThreadId = HandleToUlong(NtCurrentThreadId());
+    const ULONG currentThreadId = HandleToUlong(NtCurrentThreadId());
 
     PhAcquireQueuedLockShared(&MenuListLock);
     if (MenuList && std::cmp_greater(MenuList->Count, 0))
@@ -5001,7 +5648,7 @@ VOID PH_EMENU_DX::CancelThreadMenus()
 
         for (ULONG i = 0; std::cmp_less(i, MenuList->Count); i++)
         {
-            PPH_EMENU_DX menuContext = static_cast<PPH_EMENU_DX>(MenuList->Items[i]);
+            const PPH_EMENU_DX menuContext = static_cast<PPH_EMENU_DX>(MenuList->Items[i]);
 
             if (std::cmp_equal(menuContext->ThreadId, currentThreadId) && menuContext->MenuWindow)
                 windows[count++] = menuContext->MenuWindow;
@@ -5021,7 +5668,7 @@ BOOLEAN PH_EMENU_DX::IsMenuSupported(
     _In_ PPH_EMENU Menu
     )
 {
-    const ULONG unsupportedFlags = PH_EMENU_MENUBARBREAK | PH_EMENU_MENUBREAK | PH_EMENU_RIGHTORDER | PH_EMENU_MAINMENU;
+    constexpr ULONG unsupportedFlags = PH_EMENU_MENUBARBREAK | PH_EMENU_MENUBREAK | PH_EMENU_RIGHTORDER | PH_EMENU_MAINMENU;
 
     if (FlagOn(Menu->Flags, PH_EMENU_MAINMENU))
         return FALSE;
@@ -5030,7 +5677,7 @@ BOOLEAN PH_EMENU_DX::IsMenuSupported(
 
     for (ULONG i = 0; std::cmp_less(i, Menu->Items->Count); i++)
     {
-        PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
+        const PPH_EMENU_ITEM item = static_cast<PPH_EMENU_ITEM>(Menu->Items->Items[i]);
 
         if (FlagOn(item->Flags, unsupportedFlags))
             return FALSE;
@@ -5045,7 +5692,7 @@ BOOLEAN PH_EMENU_DX::IsMenuSupported(
 
 VOID PH_EMENU_DX::UnregisterWindowClass()
 {
-    PH_EMENU_DX::ResetGlobalResources();
+    ResetGlobalResources();
 
     PhAcquireQueuedLockExclusive(&MenuListLock);
     if (MenuList)
@@ -5232,7 +5879,7 @@ HRESULT PH_EMENU_DX::DynamicDwmExtendFrameIntoClientArea(
 VOID PH_EMENU_DX::ResetGlobalResources()
 {
     PhAcquireQueuedLockExclusive(&SharedLock);
-    PH_EMENU_DX::ReleaseSharedResources();
+    ReleaseSharedResources();
     PhReleaseQueuedLockExclusive(&SharedLock);
 }
 
@@ -5437,7 +6084,7 @@ HRESULT PH_EMENU_DX::CreateSharedD2DDevice()
 
     if (!SharedD2DFactory)
     {
-        D2D1_FACTORY_OPTIONS options = { D2D1_DEBUG_LEVEL_NONE };
+        constexpr D2D1_FACTORY_OPTIONS options = { D2D1_DEBUG_LEVEL_NONE };
 
         status = DynamicD2D1CreateFactory(
             D2D1_FACTORY_TYPE_MULTI_THREADED, // Shared across GUI threads
@@ -5588,7 +6235,7 @@ HRESULT PH_EMENU_DX::InitializeSharedResources()
         PVOID controller = nullptr;
         PhCreateDispatcherQueueForCurrentThread(&controller);
     }
-    RoInitialize(RO_INIT_MULTITHREADED);
+    PhInitializeWindowsRuntime(FALSE);
 #endif
 
     status = CreateSharedD3DDevice();
@@ -5613,7 +6260,7 @@ HRESULT PH_EMENU_DX::InitializeSharedResources()
 
 VOID PH_EMENU_DX::RegisterMenuContext()
 {
-    ThreadId = HandleToUlong(NtCurrentThreadId());
+    this->ThreadId = HandleToUlong(NtCurrentThreadId());
 
     PhAcquireQueuedLockExclusive(&MenuListLock);
     PhAddItemList(MenuList, this);
@@ -5649,7 +6296,7 @@ BOOL PH_EMENU_DX::IsWindowInMenuChain(
 
     for (ULONG i = 0; std::cmp_less(i, MenuList->Count); i++)
     {
-        PPH_EMENU_DX cur = static_cast<PPH_EMENU_DX>(MenuList->Items[i]);
+        const PPH_EMENU_DX cur = static_cast<PPH_EMENU_DX>(MenuList->Items[i]);
 
         if (std::cmp_not_equal(cur->ThreadId, currentThreadId))
             continue;
@@ -5678,10 +6325,10 @@ RTL_ATOM PH_EMENU_DX::PhRegisterMenuClass()
         RtlZeroMemory(&wcex, sizeof(WNDCLASSEX));
         wcex.cbSize = sizeof(WNDCLASSEX);
         wcex.style = CS_GLOBALCLASS;// | CS_DROPSHADOW;
-        wcex.lpfnWndProc = PH_EMENU_DX::WindowProc;
+        wcex.lpfnWndProc = WindowProc;
         wcex.cbWndExtra = sizeof(PVOID);
         wcex.hInstance = reinterpret_cast<HINSTANCE>(PhInstanceHandle);
-        wcex.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wcex.hCursor = PhLoadCursor(nullptr, IDC_ARROW);
         wcex.lpszClassName = PH_EMENU_DX_CLASSNAME;
         windowAtom = RegisterClassEx(&wcex);
 
@@ -5846,7 +6493,7 @@ HBITMAP PH_EMENU_DX::CreateGlyphBitmap(
             {
                 FLOAT inkWidth = static_cast<FLOAT>(Size) + overhang.left + overhang.right;
                 FLOAT inkHeight = static_cast<FLOAT>(Size) + overhang.top + overhang.bottom;
-                FLOAT inkExtent = std::max(inkWidth, inkHeight);
+                const FLOAT inkExtent = std::max(inkWidth, inkHeight);
 
                 if (!ColorFont || inkExtent <= 0.0f)
                     break;
@@ -5895,7 +6542,7 @@ HBITMAP PH_EMENU_DX::CreateGlyphBitmap(
     {
         // Overhangs are how far the ink reaches past each edge of the box; shifting by
         // half their difference centers the ink itself.
-        D2D1_POINT_2F origin = D2D1::Point2F(
+        const D2D1_POINT_2F origin = D2D1::Point2F(
             (overhang.left - overhang.right) / PH_EMENU_DX_HALF_FACTOR,
             (overhang.top - overhang.bottom) / PH_EMENU_DX_HALF_FACTOR
             );
@@ -5925,12 +6572,24 @@ HBITMAP PH_EMENU_DX::CreateGlyphBitmap(
         goto CleanupExit;
     }
 
-    status = wicBitmap->CopyPixels(
-        nullptr,
-        static_cast<UINT>(Size) * sizeof(ULONG),
-        static_cast<UINT>(Size) * static_cast<UINT>(Size) * sizeof(ULONG),
-        static_cast<PBYTE>(bits)
-        );
+    {
+        UINT stride;
+        UINT bufferSize;
+
+        if (!NT_SUCCESS(RtlUIntMult(static_cast<UINT>(Size), sizeof(ULONG), &stride)) ||
+            !NT_SUCCESS(RtlUIntMult(stride, static_cast<UINT>(Size), &bufferSize)))
+        {
+            status = E_INVALIDARG;
+            goto CleanupExit;
+        }
+
+        status = wicBitmap->CopyPixels(
+            nullptr,
+            stride,
+            bufferSize,
+            static_cast<PBYTE>(bits)
+            );
+    }
 
 CleanupExit:
     if (!NT_SUCCESS(status))

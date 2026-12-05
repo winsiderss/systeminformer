@@ -62,7 +62,7 @@ struct EventDataDesc
             ((status_ & PROP_STATUS_POINTER_SIZE) != 0 && size_ == 4 && sizeof(T) == 8));
 
         T t {};
-        memcpy(&t, data_, size_);
+        RtlCopyMemory(&t, data_, size_);
         return t;
     }
 

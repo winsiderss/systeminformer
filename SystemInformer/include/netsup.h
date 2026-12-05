@@ -149,11 +149,6 @@ NTSTATUS PhGetIpForwardEntry2(
     _Inout_ PMIB_IPFORWARD_ROW2 Row
     );
 
-NTSTATUS PhGetBestInterfaceEx(
-    _In_ struct sockaddr *DestinationAddress,
-    _Out_ PULONG BestIfIndex
-    );
-
 NTSTATUS PhGetIpStatisticsEx(
     _Out_ PMIB_IPSTATS Statistics,
     _In_ ULONG Family
@@ -505,15 +500,13 @@ NTSTATUS PhNsiRpcSetParameterEx(
     _Inout_ PNSI_SET_PARAMETER_EX_REQUEST Request
     );
 
-NTSTATUS PhConvertInterfaceLuidToNameW(
-    _In_ const NET_LUID* InterfaceLuid,
-    _Out_writes_(Length) PWSTR InterfaceName,
-    _In_ SIZE_T Length
-);
-
 NTSTATUS PhConvertInterfaceNameToLuidW(
     _In_z_ PCWSTR InterfaceName,
     _Out_ NET_LUID* InterfaceLuid
 );
+
+PCWSTR PhNsiTcpAppliedSettingToString(
+    _In_ ULONG AppliedSetting
+    );
 
 #endif

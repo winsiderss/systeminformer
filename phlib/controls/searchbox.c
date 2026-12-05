@@ -156,16 +156,16 @@ VOID PhSearchControlInitializeColors(
     Context->WindowBorderOuterColor = PhThemeWindowBackground2Color;
     Context->WindowBorderInnerColor = PhSearchControlSelectColor(WindowBorderInnerThemeColor, WindowBorderInnerClassicColor);
     Context->WindowBackgroundColor = PhSearchControlSelectColor(PhThemeWindowBackgroundColor, GetSysColor(COLOR_WINDOW));
-    Context->FrameDefaultColor = PhSearchControlSelectColor(PhThemeWindowWindowFrameColor, GetSysColor(COLOR_WINDOWFRAME));
+    Context->FrameDefaultColor = PhSearchControlSelectColor(PhThemeWindowEditNormalBorderColor, GetSysColor(COLOR_WINDOWFRAME));
     Context->ButtonPushedColor = PhSearchControlSelectColor(ButtonPushedThemeColor, ButtonPushedClassicColor);
     Context->ButtonHotActiveColor = PhSearchControlSelectColor(ButtonHotActiveThemeColor, ButtonHotActiveClassicColor);
     Context->ButtonHotColor = PhSearchControlSelectColor(ButtonHotThemeColor, ButtonHotClassicColor);
     Context->ButtonErrorColor = PhSearchControlSelectColor(ButtonErrorThemeColor, ButtonErrorClassicColor);
     Context->ButtonActiveColor = PhSearchControlSelectColor(ButtonActiveThemeColor, ButtonActiveClassicColor);
-    Context->ButtonDefaultColor = PhSearchControlSelectColor(WindowBorderInnerThemeColor, GetSysColor(COLOR_WINDOW));
-    Context->FrameHotColor = PhSearchControlSelectColor(PhThemeWindowHighlight2Color, FrameHotClassicColor);
+    Context->ButtonDefaultColor = PhSearchControlSelectColor(PhThemeWindowEditColor, GetSysColor(COLOR_WINDOW));
+    Context->FrameHotColor = PhSearchControlSelectColor(PhThemeWindowEditHotBorderColor, FrameHotClassicColor);
     Context->CueBannerTextColor = PhSearchControlSelectColor(CueBannerTextThemeColor, GetSysColor(COLOR_GRAYTEXT));
-    Context->CueBannerBackgroundColor = PhSearchControlSelectColor(WindowBorderInnerThemeColor, GetSysColor(COLOR_WINDOW));
+    Context->CueBannerBackgroundColor = PhSearchControlSelectColor(PhThemeWindowEditColor, GetSysColor(COLOR_WINDOW));
 }
 
 /**
@@ -367,6 +367,9 @@ VOID PhSearchControlCreateTooltip(
 {
     TOOLINFO toolInfo;
 
+    if (GetCapture() == ParentWindow)
+        return;
+
     MapWindowRect(HWND_DESKTOP, ParentWindow, TooltipRect);
     PhInflateRect(TooltipRect, -1, -1);
 
@@ -460,7 +463,12 @@ COLORREF PhSearchControlFrameColor(
     )
 {
     if (GetFocus() == WindowHandle)
+    {
+        if (PhEnableThemeSupport)
+            return Context->FrameHotColor;
+
         return PhThemeWindowHighlightColor;
+    }
 
     if (Context->Hot)
         return Context->FrameHotColor;
@@ -862,8 +870,8 @@ BOOLEAN PhSearchControlHandleNonClientPaint(
     HDC bufferDc;
     HRGN updateRegion;
     ULONG flags;
-    HPAINTBUFFER bufferedPaint;
-    BP_PAINTPARAMS bufferParams;
+    PH_BUFFERED_PAINT bufferedPaint;
+    PH_PAINTPARAMS bufferParams;
 
     if (!PhGetWindowRect(WindowHandle, &windowRect))
         return FALSE;
@@ -901,27 +909,28 @@ BOOLEAN PhSearchControlHandleNonClientPaint(
 
         PhSearchControlExcludeClient(Context, WindowHandle, hdc, &windowRect);
 
-        memset(&bufferParams, 0, sizeof(BP_PAINTPARAMS));
-        bufferParams.cbSize = sizeof(BP_PAINTPARAMS);
-        bufferParams.dwFlags = BPPF_NONCLIENT;
+        memset(&bufferParams, 0, sizeof(PH_PAINTPARAMS));
+        bufferParams.Size = sizeof(PH_PAINTPARAMS);
+        bufferParams.Flags = BPPF_NONCLIENT;
 
-        if (bufferedPaint = BeginBufferedPaint(
+        if (PhBeginBufferedPaint(
             hdc,
             &bufferRect,
-            BPBF_COMPATIBLEBITMAP,
+            PHBF_COMPATIBLEBITMAP,
             &bufferParams,
+            &bufferedPaint,
             &bufferDc
             ))
         {
             PhSearchControlPaintNonClient(Context, WindowHandle, bufferDc, &windowRect, &bufferRect);
-            EndBufferedPaint(bufferedPaint, TRUE);
+            PhEndBufferedPaint(&bufferedPaint, TRUE);
         }
         else
         {
             PhSearchControlPaintNonClient(Context, WindowHandle, hdc, &windowRect, &bufferRect);
         }
 
-        ReleaseDC(WindowHandle, hdc);
+        PhReleaseDC(WindowHandle, hdc);
         return TRUE;
     }
 
@@ -991,6 +1000,7 @@ BOOLEAN PhSearchControlHandleClientPaint(
     HDC bufferDc;
     LONG width;
     LONG height;
+    PH_PAINTPARAMS paintParams;
 
     if (PhIsNullOrEmptyString(Context->CueBannerText) ||
         Context->WindowFocus ||
@@ -1010,11 +1020,15 @@ BOOLEAN PhSearchControlHandleClientPaint(
 
     if (hdc = BeginPaint(WindowHandle, &ps))
     {
+        memset(&paintParams, 0, sizeof(paintParams));
+        paintParams.Size = sizeof(paintParams);
+        paintParams.Flags = BPPF_NOCLIP | (ps.fErase ? BPPF_ERASE : 0);
+
         if (PhBeginBufferedPaint(
             hdc,
             &clientRect,
             PHBF_COMPATIBLEBITMAP,
-            NULL,
+            &paintParams,
             &bufferedPaint,
             &bufferDc
             ))
@@ -1192,6 +1206,11 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             context->FuzzyButton.Pushed = PhPtInRect(&buttonRect, &windowPoint);
 
             SetCapture(WindowHandle);
+
+            // Keep the subclassed tooltip from reopening during the press.
+            if (context->TooltipHandle)
+                SendMessage(context->TooltipHandle, TTM_ACTIVATE, FALSE, 0);
+
             RedrawWindow(WindowHandle, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);
         }
         break;
@@ -1271,6 +1290,9 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             context->RegexButton.Pushed = FALSE;
             context->CaseButton.Pushed = FALSE;
             context->FuzzyButton.Pushed = FALSE;
+
+            if (context->TooltipHandle)
+                SendMessage(context->TooltipHandle, TTM_ACTIVATE, TRUE, 0);
 
             RedrawWindow(WindowHandle, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);
         }
@@ -1397,7 +1419,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             context->PreviousFocusWindowHandle = (HWND)wParam;
 
             //RedrawWindow(WindowHandle, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         break;
     case WM_KILLFOCUS:
@@ -1576,14 +1598,17 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
                 if (textLength > 0 && textStart == textEnd)
                 {
                     ULONG textBufferLength;
+                    ULONG textBufferSize;
                     PWSTR textBuffer;
 
-                    if ((ULONG64)textLength >= ((ULONG64)ULONG_MAX / sizeof(WCHAR)))
+                    if (!NT_SUCCESS(RtlULongAdd((ULONG)textLength, 1, &textBufferLength)))
+                        break;
+                    if (!NT_SUCCESS(RtlULongMult(textBufferLength, sizeof(WCHAR), &textBufferSize)))
                         break;
 
-                    textBuffer = PhAllocate((textLength + 1) * sizeof(WCHAR));
+                    textBuffer = PhAllocate(textBufferSize);
 
-                    if (!NT_SUCCESS(PhGetWindowTextToBuffer(WindowHandle, 0, textBuffer, (ULONG)textLength + 1, &textBufferLength)))
+                    if (!NT_SUCCESS(PhGetWindowTextToBuffer(WindowHandle, 0, textBuffer, textBufferLength, &textBufferLength)))
                     {
                         PhFree(textBuffer);
                         break;
@@ -1652,7 +1677,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             PhMoveReference(&context->CueBannerText, PhCreateString(text));
 
             //RedrawWindow(WindowHandle, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         return TRUE;
     }

@@ -901,7 +901,7 @@ INT_PTR CALLBACK PhpProcessHandlesDlgProc(
         {
             if (LOWORD(wParam) == 'K')
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     SetFocus(handlesContext->SearchWindowHandle);
                     return TRUE;
@@ -970,7 +970,7 @@ INT_PTR CALLBACK PhpProcessHandlesDlgProc(
                     TreeNew_SetEmptyText(handlesContext->TreeNewHandle, &handlesContext->ErrorMessage->sr, 0);
                 }
 
-                InvalidateRect(handlesContext->TreeNewHandle, NULL, FALSE);
+                PhInvalidateRect(handlesContext->TreeNewHandle, NULL, FALSE);
             }
 
             if (count != 0)

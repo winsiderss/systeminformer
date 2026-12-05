@@ -1081,7 +1081,7 @@ typedef enum _SYMCRYPT_BLOB_TYPE {
 //
 // We define all export structures with pack=1 so that there are no padding bytes.
 //
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 typedef struct _SYMCRYPT_BLOB_HEADER {
     UINT32              magic;              // 'cmys'
@@ -1191,7 +1191,7 @@ C_ASSERT(sizeof(SYMCRYPT_SHA3_512_STATE_EXPORT_BLOB) == SYMCRYPT_SHA3_512_STATE_
 C_ASSERT(sizeof(SYMCRYPT_SHAKE128_STATE_EXPORT_BLOB) == SYMCRYPT_SHAKE128_STATE_EXPORT_SIZE);
 C_ASSERT(sizeof(SYMCRYPT_SHAKE256_STATE_EXPORT_BLOB) == SYMCRYPT_SHAKE256_STATE_EXPORT_SIZE);
 
-#pragma pack(pop)
+#include <poppack.h>
 
 /////////////////////////////////////////////
 // AES internal functions

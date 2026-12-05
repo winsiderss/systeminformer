@@ -299,7 +299,7 @@ INT_PTR CALLBACK EtFirmwareEditorDlgProc(
                     }
 
                     HexEdit_SetData(context->HexEditHandle, context->VariableValue, context->VariableValueLength);
-                    InvalidateRect(context->HexEditHandle, NULL, TRUE);
+                    PhInvalidateRect(context->HexEditHandle, NULL, TRUE);
                 }
                 break;
             case IDC_FIRMWARE_BYTESPERROW:
@@ -365,6 +365,7 @@ NTSTATUS EtFirmwareEditorDialogThreadStart(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 
     while (result = GetMessage(&message, NULL, 0, 0))

@@ -1293,7 +1293,7 @@ static BOOLEAN PhpCreateGraphTextMask(
         goto CleanupExit;
 
     Mask->OldBitmap = SelectBitmap(Mask->Context, Mask->Bitmap);
-    memset(Mask->Bits, 0, Mask->Width * Mask->Height * sizeof(ULONG));
+    memset(Mask->Bits, 0, (SIZE_T)Mask->Width * (SIZE_T)Mask->Height * sizeof(ULONG));
     SetTextColor(Mask->Context, RGB(0xff, 0xff, 0xff));
     SetBkMode(Mask->Context, TRANSPARENT);
     TextOut(Mask->Context, PH_GRAPH_TEXT_MASK_SCALE, PH_GRAPH_TEXT_MASK_SCALE, Text->Buffer, (ULONG)Text->Length / sizeof(WCHAR));

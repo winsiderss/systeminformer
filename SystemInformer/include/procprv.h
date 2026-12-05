@@ -234,7 +234,8 @@ typedef struct _PH_PROCESS_ITEM
             ULONG IsPowerThrottling : 1;
             ULONG IsSystemProcess : 1;
             ULONG IsSecureSystem : 1;
-            ULONG Spare : 3;
+            ULONG IsTamperProtected : 1;
+            ULONG Spare : 2;
         };
     };
 

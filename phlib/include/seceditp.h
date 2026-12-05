@@ -116,17 +116,13 @@ DECLARE_INTERFACE_IID_(ISecurityObjectTypeInfoEx, IUnknown, "FC3066EB-79EF-444b-
 
     // *** IUnknown methods ***
 
-    DECLSPEC_XFGVIRT(ISecurityObjectTypeInfoEx, QueryInterface)
     STDMETHOD(QueryInterface) (THIS_ _In_ REFIID riid, _Outptr_ void** ppvObj) PURE;
 
-    DECLSPEC_XFGVIRT(ISecurityObjectTypeInfoEx, AddRef)
     STDMETHOD_(ULONG, AddRef) (THIS)  PURE;
 
-    DECLSPEC_XFGVIRT(ISecurityObjectTypeInfoEx, Release)
     STDMETHOD_(ULONG, Release) (THIS) PURE;
 
     // *** ISecurityInformation methods ***
-    DECLSPEC_XFGVIRT(ISecurityObjectTypeInfoEx, GetInheritSource)
     STDMETHOD(GetInheritSource)(THIS_
         _In_ SECURITY_INFORMATION si,
         _In_ PACL pACL,

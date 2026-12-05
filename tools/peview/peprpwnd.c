@@ -253,7 +253,7 @@ LRESULT CALLBACK PvSplitterWindowProc(
             {
                 //INT savedDC = SaveDC(hdc);
 
-                GetClientRect(WindowHandle, &rect);
+                PhGetClientRect(WindowHandle, &rect);
 
                 windowDpi = PhGetWindowDpi(WindowHandle);
                 parentHandle = GetParent(WindowHandle);
@@ -310,8 +310,8 @@ LRESULT CALLBACK PvSplitterWindowProc(
         {
             POINT point;
 
-            GetCursorPos(&point);
-            ScreenToClient(GetParent(WindowHandle), &point);
+            PhGetCursorPos(&point);
+            PhScreenToClient(GetParent(WindowHandle), &point);
 
             // Remember where inside the splitter the drag started so the
             // sidebar doesn't jump to the cursor. (dmex)
@@ -332,8 +332,8 @@ LRESULT CALLBACK PvSplitterWindowProc(
 
                 parentHandle = GetParent(WindowHandle);
 
-                GetCursorPos(&point);
-                ScreenToClient(parentHandle, &point);
+                PhGetCursorPos(&point);
+                PhScreenToClient(parentHandle, &point);
 
                 SendMessage(parentHandle, WM_PV_SPLITTER, 0, MAKELPARAM(point.x - PvTabSplitterDragOffset, 0));
             }
@@ -894,11 +894,11 @@ VOID PvAddTreeViewSections(
             );
     }
 
-    // Dynmic Relocations page
+    // DVRT page
     if (NT_SUCCESS(PhGetMappedImageDynamicRelocationsTable(&PvMappedImage, NULL)))
     {
         PvCreateTabSection(
-            L"Dynamic Relocations",
+            L"DVRT",
             PV_SECTION_ICON_RELOCATIONS,
             PhInstanceHandle,
             MAKEINTRESOURCE(IDD_PEDYNAMICRELOCATIONS),
@@ -1216,7 +1216,12 @@ VOID PvAddTreeViewSections(
 
         if (startPage = PhGetStringSetting(L"MainWindowPage"))
         {
-            if (startSection = PvFindTabSectionByName(&startPage->sr))
+            PH_STRINGREF legacyDvrtName = PH_STRINGREF_INIT(L"Dynamic Relocations");
+            PH_STRINGREF dvrtName = PH_STRINGREF_INIT(L"DVRT");
+
+            if (startSection = PvFindTabSectionByName(
+                PhEqualStringRef(&startPage->sr, &legacyDvrtName, TRUE) ? &dvrtName : &startPage->sr
+                ))
             {
                 TreeView_SelectItem(PvTabTreeControl, startSection->TreeItemHandle);
                 foundStartPage = TRUE;
@@ -1524,7 +1529,7 @@ INT_PTR CALLBACK PvTabWindowDialogProc(
                 {
                     LPNMTVKEYDOWN keydown = (LPNMTVKEYDOWN)lParam;
 
-                    if (keydown->wVKey == 'K' && GetKeyState(VK_CONTROL) < 0)
+                    if (keydown->wVKey == 'K' && PhGetKeyState(VK_CONTROL))
                     {
                         PPV_WINDOW_SECTION section;
 
@@ -1706,7 +1711,7 @@ VOID PvCreateTabSectionDialog(
     // WS_EX_CONTROLPARENT makes tab navigation traverse into the page.
     PhSetWindowExStyle(Section->DialogHandle, WS_EX_CONTROLPARENT, WS_EX_CONTROLPARENT);
 
-    PvThemeInitializePageDialog(Section->DialogHandle, TRUE);
+    PvThemeInitializePageDialog(Section->DialogHandle, PhEnableThemeSupport);
 }
 
 HTREEITEM PvTreeViewInsertItem(

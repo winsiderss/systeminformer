@@ -64,6 +64,7 @@ VOID PhShowGdiHandlesDialog(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 }
 
@@ -214,7 +215,7 @@ PPH_STRING PhpGetGdiHandleInformation(
         break;
     case GDI_CLIENT_REGION_TYPE:
         {
-            DWORD regionSize;
+            ULONG regionSize;
 
             regionSize = GetRegionData((HRGN)handle, 0, NULL);
 
@@ -248,17 +249,26 @@ PPH_STRING PhpGetGdiHandleInformation(
             windowHandle = WindowFromDC(hdc);
             objectType = GetObjectType(hdc);
 
+            if (objectType == 0)
+                return NULL;
+
             memset(&origin, 0, sizeof(POINT));
-            GetDCOrgEx(hdc, &origin);
+            if (!GetDCOrgEx(hdc, &origin))
+                return NULL;
 
             memset(&clipBox, 0, sizeof(RECT));
             clipResult = GetClipBox(hdc, &clipBox);
+            if (clipResult == ERROR)
+                return NULL;
 
             technology = GetDeviceCaps(hdc, TECHNOLOGY);
             horzRes = GetDeviceCaps(hdc, HORZRES);
             vertRes = GetDeviceCaps(hdc, VERTRES);
             bitsPixel = GetDeviceCaps(hdc, BITSPIXEL);
             planes = GetDeviceCaps(hdc, PLANES);
+
+            if (horzRes == 0)
+                return NULL;
 
             bitmapSize = 0;
             selectedBitmap = GetCurrentObject(hdc, OBJ_BITMAP);

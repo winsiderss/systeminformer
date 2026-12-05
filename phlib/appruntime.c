@@ -12,13 +12,11 @@
 #include <ph.h>
 #include <mapldr.h>
 #include <appresolver.h>
-#include <windows.storage.pickers.h>
+#include <ntintsafe.h>
 
-#if defined(PH_NATIVE_WINDOWS_RUNTIME_STRING)
-#pragma comment(lib, "runtimeobject.lib")
 #include <roapi.h>
 #include <winstring.h>
-#endif
+#include <windows.system.h>
 
 #ifdef __hstring_h__
 static_assert(sizeof(HSTRING_REFERENCE) == sizeof(HSTRING_HEADER), "HSTRING_REFERENCE must equal HSTRING_HEADER");
@@ -127,35 +125,29 @@ HRESULT PhCreateWindowsRuntimeStringReferenceEx(
 #endif
 }
 
-// rev from WindowsCreateString (dmex)
-/**
- * \brief Creates a new string based on the specified string.
- *
- * \param SourceString A null-terminated string to use as the source for the new string.
- * \param String A pointer to the newly created string.
- * \return Successful or errant status.
- */
-HRESULT PhCreateWindowsRuntimeString(
+static HRESULT PhpCreateWindowsRuntimeString(
     _In_ PCWSTR SourceString,
+    _In_ SIZE_T Length,
     _Out_ HSTRING* String
     )
 {
-#if defined(PH_NATIVE_WINDOWS_RUNTIME_STRING)
-    return WindowsCreateString(
-        SourceString,
-        (UINT32)PhCountStringZ(SourceString),
-        String
-        );
-#else
     SIZE_T stringLength;
     SIZE_T bufferLength;
-    HSTRING_INSTANCE* string;
+    ULONG bufferLength32;
 
-    stringLength = PhCountStringZ(SourceString) * sizeof(WCHAR);
-    bufferLength = sizeof(HSTRING_INSTANCE) + stringLength + sizeof(UNICODE_NULL);
+    *String = NULL;
 
-    if (bufferLength > UINT_MAX)
+    if (!NT_SUCCESS(RtlSizeTMult(Length, sizeof(WCHAR), &stringLength)))
         return MEM_E_INVALID_SIZE;
+    if (!NT_SUCCESS(RtlSizeTAdd(stringLength, sizeof(HSTRING_INSTANCE) + sizeof(UNICODE_NULL), &bufferLength)))
+        return MEM_E_INVALID_SIZE;
+    if (!NT_SUCCESS(RtlSizeTToULong(bufferLength, &bufferLength32)))
+        return MEM_E_INVALID_SIZE;
+
+#if defined(PH_NATIVE_WINDOWS_RUNTIME_STRING)
+    return WindowsCreateString(SourceString, (UINT32)Length, String);
+#else
+    HSTRING_INSTANCE* string;
 
     string = RtlAllocateHeap(RtlProcessHeap(), 0, bufferLength);
 
@@ -175,6 +167,62 @@ HRESULT PhCreateWindowsRuntimeString(
     return S_OK;
 #endif
 }
+
+// rev from WindowsCreateString (dmex)
+/**
+ * \brief Creates a new string based on the specified string.
+ *
+ * \param SourceString A null-terminated string to use as the source for the new string.
+ * \param String A pointer to the newly created string.
+ * \return Successful or errant status.
+ */
+HRESULT PhCreateWindowsRuntimeString(
+    _In_ PCWSTR SourceString,
+    _Out_ HSTRING* String
+    )
+{
+    return PhpCreateWindowsRuntimeString(SourceString, PhCountStringZ(SourceString), String);
+}
+
+HRESULT PhInitializeWindowsRuntime(
+    _In_ BOOLEAN SingleThreaded
+    )
+{
+    // The in-process WinRT factories use the thread's COM apartment.
+    return CoInitializeEx(NULL, SingleThreaded ? COINIT_APARTMENTTHREADED : COINIT_MULTITHREADED);
+}
+
+/**
+ * Releases a successful PhInitializeWindowsRuntime call on the current thread.
+ */
+VOID PhUninitializeWindowsRuntime(
+    VOID
+    )
+{
+    CoUninitialize();
+}
+
+HRESULT PhDuplicateWindowsRuntimeString(
+    _In_opt_ HSTRING String,
+    _Out_ HSTRING* Duplicate
+    )
+{
+    ULONG length;
+    PCWSTR buffer;
+
+    *Duplicate = NULL;
+
+    if (!String)
+        return S_OK;
+
+    buffer = PhGetWindowsRuntimeStringBuffer(String, &length);
+
+    if (!length)
+        return S_OK;
+
+    return PhpCreateWindowsRuntimeString(buffer, length, Duplicate);
+}
+
 
 // rev from WindowsDeleteString (dmex)
 /**
@@ -586,6 +634,7 @@ static HRESULT PhQueryProcessSystemIdentification(
     _Out_ PPH_STRING* SystemIdForUser
     )
 {
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
     HRESULT status;
     __x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationStatics* systemIdStatics = NULL;
     __x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationInfo* systemIdPublisher;
@@ -606,6 +655,22 @@ static HRESULT PhQueryProcessSystemIdentification(
 
     if (FAILED(status))
         return status;
+
+    // The class keeps process-wide state in a named object keyed by
+    // GetCurrentProcessId and maps it on first use. Query once as ourselves,
+    // otherwise the redirected import maps the state of the target process.
+    if (PhBeginInitOnce(&initOnce))
+    {
+        if (HR_SUCCESS(__x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationStatics_GetSystemIdForPublisher(
+            systemIdStatics,
+            &systemIdPublisher
+            )))
+        {
+            __x_ABI_CWindows_CSystem_CProfile_CISystemIdentificationInfo_Release(systemIdPublisher);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
 
     if (NT_SUCCESS(PhOpenProcessToken(
         Context->ProcessHandle,
@@ -1351,21 +1416,17 @@ typedef struct _PH_IASYNC_OPERATION_WITH_PROGRESS PH_IASYNC_OPERATION_WITH_PROGR
 
 typedef struct _PH_ASYNC_COMPLETED_HANDLER_VTBL
 {
-    DECLSPEC_XFGVIRT(IUnknown, QueryInterface)
     HRESULT (STDMETHODCALLTYPE *QueryInterface)(
         _In_ PPH_ASYNC_COMPLETED_HANDLER This,
         _In_ REFIID Riid,
         _Outptr_ PVOID *Object
         );
-    DECLSPEC_XFGVIRT(IUnknown, AddRef)
     ULONG (STDMETHODCALLTYPE *AddRef)(
         _In_ PPH_ASYNC_COMPLETED_HANDLER This
         );
-    DECLSPEC_XFGVIRT(IUnknown, Release)
     ULONG (STDMETHODCALLTYPE *Release)(
         _In_ PPH_ASYNC_COMPLETED_HANDLER This
         );
-    DECLSPEC_XFGVIRT(PH_ASYNC_COMPLETED_HANDLER, Invoke)
     HRESULT (STDMETHODCALLTYPE *Invoke)(
         _In_ PPH_ASYNC_COMPLETED_HANDLER This,
         _In_ PVOID AsyncInfo,
@@ -1406,25 +1467,16 @@ typedef struct _PH_ASYNC_COMPLETED_HANDLER
 typedef struct _PH_IASYNC_OPERATION_VTBL
 {
     // IUnknown
-    DECLSPEC_XFGVIRT(IUnknown, QueryInterface)
     HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ PPH_IASYNC_OPERATION This, _In_ REFIID Riid, _Outptr_ PVOID *Object);
-    DECLSPEC_XFGVIRT(IUnknown, AddRef)
     ULONG (STDMETHODCALLTYPE *AddRef)(_In_ PPH_IASYNC_OPERATION This);
-    DECLSPEC_XFGVIRT(IUnknown, Release)
     ULONG (STDMETHODCALLTYPE *Release)(_In_ PPH_IASYNC_OPERATION This);
     // IInspectable
-    DECLSPEC_XFGVIRT(IInspectable, GetIids)
     HRESULT (STDMETHODCALLTYPE *GetIids)(_In_ PPH_IASYNC_OPERATION This, _Out_ PULONG Count, _Outptr_ PVOID *Ids);
-    DECLSPEC_XFGVIRT(IInspectable, GetRuntimeClassName)
     HRESULT (STDMETHODCALLTYPE *GetRuntimeClassName)(_In_ PPH_IASYNC_OPERATION This, _Out_ PVOID ClassName);
-    DECLSPEC_XFGVIRT(IInspectable, GetTrustLevel)
     HRESULT (STDMETHODCALLTYPE *GetTrustLevel)(_In_ PPH_IASYNC_OPERATION This, _Out_ PVOID TrustLevel);
     // IAsyncOperation<TResult>
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION, put_Completed)
     HRESULT (STDMETHODCALLTYPE *put_Completed)(_In_ PPH_IASYNC_OPERATION This, _In_ PVOID Handler);
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION, get_Completed)
     HRESULT (STDMETHODCALLTYPE *get_Completed)(_In_ PPH_IASYNC_OPERATION This, _Outptr_ PVOID *Handler);
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION, GetResults)
     HRESULT (STDMETHODCALLTYPE *GetResults)(_In_ PPH_IASYNC_OPERATION This, _Out_ PVOID Results);
 } PH_IASYNC_OPERATION_VTBL;
 
@@ -1436,33 +1488,22 @@ typedef struct _PH_IASYNC_OPERATION
 typedef struct _PH_IASYNC_OPERATION_WITH_PROGRESS_VTBL
 {
     // IUnknown
-    DECLSPEC_XFGVIRT(IUnknown, QueryInterface)
     HRESULT (STDMETHODCALLTYPE *QueryInterface)(
         _In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This,
         _In_ REFIID Riid,
         _Outptr_ PVOID *Object
         );
-    DECLSPEC_XFGVIRT(IUnknown, AddRef)
     ULONG (STDMETHODCALLTYPE *AddRef)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This);
-    DECLSPEC_XFGVIRT(IUnknown, Release)
     ULONG (STDMETHODCALLTYPE *Release)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This);
     // IInspectable
-    DECLSPEC_XFGVIRT(IInspectable, GetIids)
     HRESULT (STDMETHODCALLTYPE *GetIids)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _Out_ PULONG Count, _Outptr_ PVOID *Ids);
-    DECLSPEC_XFGVIRT(IInspectable, GetRuntimeClassName)
     HRESULT (STDMETHODCALLTYPE *GetRuntimeClassName)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _Out_ PVOID ClassName);
-    DECLSPEC_XFGVIRT(IInspectable, GetTrustLevel)
     HRESULT (STDMETHODCALLTYPE *GetTrustLevel)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _Out_ PVOID TrustLevel);
     // IAsyncOperationWithProgress<TResult, TProgress>
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION_WITH_PROGRESS, put_Progress)
     HRESULT (STDMETHODCALLTYPE *put_Progress)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _In_ PVOID Handler);
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION_WITH_PROGRESS, get_Progress)
     HRESULT (STDMETHODCALLTYPE *get_Progress)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _Outptr_ PVOID *Handler);
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION_WITH_PROGRESS, put_Completed)
     HRESULT (STDMETHODCALLTYPE *put_Completed)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _In_ PVOID Handler);
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION_WITH_PROGRESS, get_Completed)
     HRESULT (STDMETHODCALLTYPE *get_Completed)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _Outptr_ PVOID *Handler);
-    DECLSPEC_XFGVIRT(PH_IASYNC_OPERATION_WITH_PROGRESS, GetResults)
     HRESULT (STDMETHODCALLTYPE *GetResults)(_In_ PPH_IASYNC_OPERATION_WITH_PROGRESS This, _Out_ PVOID Results);
 } PH_IASYNC_OPERATION_WITH_PROGRESS_VTBL;
 
@@ -1991,6 +2032,8 @@ HRESULT NTAPI PhWaitForAsyncOperationWithProgress(
 
 #pragma region Pickers
 
+#include <windows.storage.pickers.h>
+
 /**
  * Opens the Windows Runtime single-file picker for a desktop window.
  *
@@ -2085,6 +2128,138 @@ Cleanup:
     if (picker)
         __x_ABI_CWindows_CStorage_CPickers_CIFileOpenPicker_Release(picker);
     return status;
+}
+
+#pragma endregion
+
+#pragma region Shell package settings
+
+/**
+ * Opens Advanced options in Settings for the application associated with a packaged process.
+ *
+ * \param ProcessId The ID of the packaged process.
+ * \return An HRESULT indicating whether Windows accepted the activation request.
+ */
+HRESULT PhShellOpenPackageAppSettings(
+    _In_ HANDLE ProcessId
+    )
+{
+    static CONST PH_STRINGREF settingsKeyName = PH_STRINGREF_INIT(L"Software\\Microsoft\\SystemSettings");
+    // Start's App settings verb passes these arguments to the Settings launch contract.
+    static CONST PH_STRINGREF appSizesPage = PH_STRINGREF_INIT(L"page=SettingsPageAppsSizes");
+    static CONST PH_STRINGREF installedAppsPage = PH_STRINGREF_INIT(L"page=SettingsPageInstalledApps");
+    static CONST PH_STRINGREF settingsArguments = PH_STRINGREF_INIT(
+        L"&target=SystemSettings_StorageSense_HiddenAppAdvancedPageLink&invoke=true&parameter="
+        );
+    PCPH_STRINGREF settingsPage;
+    HRESULT result;
+    NTSTATUS status;
+    HANDLE keyHandle;
+    PPH_STRING applicationUserModelId;
+    PPH_STRING settingsApplicationUserModelId;
+    PPH_STRING arguments;
+
+    if (WindowsVersion < WINDOWS_10_RS4)
+        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+
+    // Windows 11 21H2 still uses the Apps & features page.
+    settingsPage = WindowsVersion < WINDOWS_11_22H2 ? &appSizesPage : &installedAppsPage;
+    result = PhAppResolverGetAppIdForProcess(ProcessId, &applicationUserModelId);
+
+    if (HR_FAILED(result))
+        return result;
+
+    status = PhOpenKey(&keyHandle, KEY_QUERY_VALUE, PH_KEY_LOCAL_MACHINE, &settingsKeyName, 0);
+
+    if (NT_SUCCESS(status))
+    {
+        settingsApplicationUserModelId = PhQueryRegistryStringZ(keyHandle, L"SystemSettingsAUMID");
+        NtClose(keyHandle);
+
+        if (!PhIsNullOrEmptyString(settingsApplicationUserModelId))
+        {
+            arguments = PhConcatStringRef3(settingsPage, &settingsArguments, &applicationUserModelId->sr);
+            result = PhAppResolverActivateAppId(settingsApplicationUserModelId, arguments->Buffer, NULL);
+            PhDereferenceObject(arguments);
+        }
+        else
+        {
+            result = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+        }
+
+        PhClearReference(&settingsApplicationUserModelId);
+    }
+    else
+    {
+        result = HRESULT_FROM_NT(status);
+    }
+
+    PhDereferenceObject(applicationUserModelId);
+    return result;
+}
+
+#pragma endregion
+
+#pragma region Dispatcher Queue
+
+#include <guisup.h>
+
+/**
+ * Creates a DispatcherQueueController using CoreMessaging.dll.
+ *
+ * \param Options Dispatcher queue creation options.
+ * \param Controller Variable receiving the created controller (must be released by caller).
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhCreateDispatcherQueueController(
+    _In_ PPH_DISPATCHER_QUEUE_OPTIONS Options,
+    _COM_Outptr_ PVOID *Controller
+    )
+{
+    typedef _Function_class_(FN_CreateDispatcherQueueController)
+    HRESULT WINAPI FN_CreateDispatcherQueueController(
+        _In_ PH_DISPATCHER_QUEUE_OPTIONS Options,
+        _COM_Outptr_ PVOID *Controller
+        );
+    typedef FN_CreateDispatcherQueueController* PFN_CreateDispatcherQueueController;
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    static PFN_CreateDispatcherQueueController createController = NULL;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PVOID module;
+
+        if (module = PhLoadLibrary(L"CoreMessaging.dll"))
+        {
+            createController = (PFN_CreateDispatcherQueueController)PhGetProcedureAddress(module, "CreateDispatcherQueueController", 0);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    if (!createController)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    return createController(*Options, Controller);
+}
+
+/**
+ * Creates a DispatcherQueue on the current thread for modern Windows composition/WinRT support.
+ *
+ * \param Controller Variable receiving the created controller.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhCreateDispatcherQueueForCurrentThread(
+    _COM_Outptr_ PVOID *Controller
+    )
+{
+    PH_DISPATCHER_QUEUE_OPTIONS options;
+
+    options.Size = sizeof(PH_DISPATCHER_QUEUE_OPTIONS);
+    options.ThreadType = PH_DISPATCHER_QUEUE_THREAD_TYPE_CURRENT;
+    options.ApartmentType = PH_DISPATCHER_QUEUE_APARTMENT_TYPE_NONE;
+
+    return PhCreateDispatcherQueueController(&options, Controller);
 }
 
 #pragma endregion

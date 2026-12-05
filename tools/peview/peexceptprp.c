@@ -331,7 +331,7 @@ VOID PvEnumerateExceptionEntries(
                     PhPrintPointer(value, UlongToPtr(entry->UnwindData));
                     PhSetListViewSubItem(Context->ListViewHandle, lvItemIndex, 4, value);
 
-                    if (!NT_SUCCESS(PhMappedImageRvaToVa(&PvMappedImage, entry->UnwindData, &data)) && data->Version == 0)
+                    if (NT_SUCCESS(PhMappedImageRvaToVa(&PvMappedImage, entry->UnwindData, &data)) && data->Version == 0)
                     {
                         ULONG functionLength = data->FunctionLength << 2;
 

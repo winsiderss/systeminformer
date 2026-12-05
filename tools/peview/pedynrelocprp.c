@@ -1368,7 +1368,7 @@ BOOLEAN NTAPI PvDynRelocTreeNewCallback(
             case 'C':
                 {
                     // Ctrl+C copies every selected row (multi-select via click-drag / ctrl / shift).
-                    if (GetKeyState(VK_CONTROL) < 0)
+                    if (PhGetKeyState(VK_CONTROL))
                     {
                         PPH_STRING text;
 
@@ -1380,7 +1380,7 @@ BOOLEAN NTAPI PvDynRelocTreeNewCallback(
                 break;
             case 'A':
                 {
-                    if (GetKeyState(VK_CONTROL) < 0)
+                    if (PhGetKeyState(VK_CONTROL))
                         TreeNew_SelectRange(WindowHandle, 0, -1);
                 }
                 break;
@@ -1526,7 +1526,7 @@ INT_PTR CALLBACK PvpPeDynamicRelocationDlgProc(
             PvCreateSearchControl(
                 hwndDlg,
                 context->SearchHandle,
-                L"Search Relocations (Ctrl+K)",
+                L"Search DVRT (Ctrl+K)",
                 PvpPeDynRelocSearchControlCallback,
                 context
                 );
@@ -1679,7 +1679,7 @@ INT_PTR CALLBACK PvpPeDynamicRelocationDlgProc(
         break;
     case WM_KEYDOWN:
         {
-            if (LOWORD(wParam) == 'K' && GetKeyState(VK_CONTROL) < 0)
+            if (LOWORD(wParam) == 'K' && PhGetKeyState(VK_CONTROL))
             {
                 SetFocus(context->SearchHandle);
                 return TRUE;

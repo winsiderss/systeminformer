@@ -436,6 +436,7 @@ INT_PTR CALLBACK GraphicsDeviceNodesDlgProc(
                 ShowWindow(WindowHandle, SW_RESTORE);
             else
                 ShowWindow(WindowHandle, SW_SHOW);
+            PhUpdateWindow(WindowHandle);
 
             SetForegroundWindow(WindowHandle);
         }
@@ -455,7 +456,7 @@ INT_PTR CALLBACK GraphicsDeviceNodesDlgProc(
                     Graph_MoveGrid(context->GraphHandle[i], 1);
                     Graph_Draw(context->GraphHandle[i]);
                     Graph_UpdateTooltip(context->GraphHandle[i]);
-                    InvalidateRect(context->GraphHandle[i], NULL, FALSE);
+                    PhInvalidateRect(context->GraphHandle[i], NULL, FALSE);
                 }
             }
         }

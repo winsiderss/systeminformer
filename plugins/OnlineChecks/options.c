@@ -21,7 +21,7 @@ static PH_LAYOUT_MANAGER OptionsLayoutManager;
 
 static VOID OptionsRefreshKeyStatus(
     _In_ HWND WindowHandle,
-    _In_ INT LabelId,
+    _In_ LONG LabelId,
     _In_ PCWSTR SettingName,
     _Out_ PBOOLEAN Configured
     )
@@ -33,7 +33,7 @@ static VOID OptionsRefreshKeyStatus(
 
     PhSetDialogItemText(WindowHandle, LabelId,
         *Configured ? L"Set - using your key" : L"Unset - optional");
-    InvalidateRect(GetDlgItem(WindowHandle, LabelId), NULL, TRUE);
+    PhInvalidateRect(GetDlgItem(WindowHandle, LabelId), NULL, TRUE);
 }
 
 VOID ShowHybridAnalysisConfigDialog(
@@ -43,7 +43,7 @@ VOID ShowHybridAnalysisConfigDialog(
 
 static VOID OptionsSaveCheckRestart(
     _In_ HWND WindowHandle,
-    _In_ INT ControlId,
+    _In_ LONG ControlId,
     _In_ PCWSTR SettingName
     )
 {
@@ -154,7 +154,7 @@ INT_PTR CALLBACK OptionsDlgProc(
             case IDC_EXCLUDE_REMOVE:
                 {
                     HWND listBoxHandle = GetDlgItem(WindowHandle, IDC_EXCLUDE_LIST);
-                    INT index = ListBox_GetCurSel(listBoxHandle);
+                    LONG index = ListBox_GetCurSel(listBoxHandle);
 
                     if (index != LB_ERR)
                         ListBox_DeleteString(listBoxHandle, index);

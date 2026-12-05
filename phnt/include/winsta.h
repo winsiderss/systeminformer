@@ -213,7 +213,7 @@ typedef struct _WINSTATION_PROPERTY_VALUE
  */
 typedef struct _WINSTATION_USER_CERTIFICATE
 {
-    ULONG Type;
+    ULONG Count;
     ULONG DataLength;
     PVOID Data;
 } WINSTATION_USER_CERTIFICATE, *PWINSTATION_USER_CERTIFICATE;
@@ -1239,7 +1239,7 @@ NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationFreeMemory(
-    _Frees_ptr_opt_ PVOID Buffer
+    _In_opt_ PVOID Buffer
     );
 
 // rev
@@ -1285,21 +1285,21 @@ NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationCloseServer(
-    _In_ HANDLE ServerHandle
+    _In_opt_ HANDLE ServerHandle
     );
 
 // rev
 /**
  * Tests whether a Remote Desktop Session Host server is reachable and responding.
  *
- * \param ServerHandle A handle to an RD Session Host server, or WINSTATION_CURRENT_SERVER for the local server.
+ * \param LicensingHandle A server-licensing context, or NULL for the local licensing context.
  * \return BOOLEAN Nonzero if the server responds successfully, or zero otherwise. To get extended error information, call GetLastError.
  */
 NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationServerPing(
-    _In_opt_ HANDLE ServerHandle
+    _In_opt_ HANDLE LicensingHandle
     );
 
 // rev
@@ -1367,7 +1367,7 @@ WinStationWaitSystemEvent(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotificationex
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterConsoleNotification(
     _In_opt_ HANDLE ServerHandle,
@@ -1385,7 +1385,7 @@ WinStationRegisterConsoleNotification(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsunregistersessionnotificationex
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationUnRegisterConsoleNotification(
     _In_opt_ HANDLE ServerHandle,
@@ -1406,7 +1406,7 @@ BOOLEAN
 NTAPI
 WinStationEnumerateW(
     _In_opt_ HANDLE ServerHandle,
-    _Out_ PSESSIONIDW *SessionIds,
+    _Outptr_result_buffer_(*Count) PSESSIONIDW *SessionIds,
     _Out_ PULONG Count
     );
 
@@ -1642,7 +1642,9 @@ WinStationShadowStop(
     _In_ BOOLEAN bWait // ignored
     );
 
+//
 // Processes
+//
 
 // rev
 /**
@@ -1898,16 +1900,16 @@ WinStationIsSessionRemoteable(
 /**
  * Stores an automatic-logon password for a WinStation configuration entry.
  *
- * \param KeyName The ANSI name of the configuration key.
- * \param Password The ANSI password to store.
+ * \param KeyName The name of the configuration key.
+ * \param Password The password to store.
  * \return BOOLEAN Nonzero if the function succeeds, or zero otherwise. To get extended error information, call GetLastError.
  */
 NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationSetAutologonPassword(
-    _In_ PCSTR KeyName,
-    _In_ PCSTR Password
+    _In_ PCWSTR KeyName,
+    _In_ PCWSTR Password
     );
 
 /**
@@ -2052,7 +2054,8 @@ typedef USHORT ADDRESS_FAMILY;
  * \param ServerHandle A handle to an RD Session Host server, or WINSTATION_CURRENT_SERVER for the local server.
  * \param SessionId The identifier of the session.
  * \param Family The address family of the requested virtual address.
- * \param SessionVirtualIP A pointer to a TS_SESSION_VIRTUAL_ADDRESS structure that receives the address.
+ * \param SessionVirtualIP A pointer to a WINSTATIONREMOTEADDRESS structure that receives the address.
+ * Only the members for the requested address family are written.
  * \return BOOLEAN Nonzero if the function succeeds, or zero otherwise. To get extended error information, call GetLastError.
  */
 NTSYSAPI
@@ -2062,7 +2065,7 @@ WinStationQuerySessionVirtualIP(
     _In_opt_ HANDLE ServerHandle,
     _In_ ULONG SessionId,
     _In_ ADDRESS_FAMILY Family,
-    _Out_ TS_SESSION_VIRTUAL_ADDRESS* SessionVirtualIP
+    _Out_ PWINSTATIONREMOTEADDRESS SessionVirtualIP
     );
 
 // rev
@@ -2078,7 +2081,7 @@ NTAPI
 WinStationGetDeviceId(
     _In_opt_ HANDLE ServerHandle,
     _In_ ULONG SessionId,
-    _Out_writes_bytes_(2 * BufferLength) PVOID Buffer,
+    _Out_writes_bytes_(BufferLength * 2) PCHAR Buffer,
     _In_ ULONG BufferLength
     );
 
@@ -2104,25 +2107,25 @@ WinStationGetLoggedOnCount(
  * can be optimized for displaying in a remote session to identify the region of a window that is the actual content.
  * In the remote session, this content will be encoded, sent to the client, then decoded and displayed.
  *
- * \param[out] RenderHintID The address of a value that identifies the rendering hint affected by this call.
+ * \param[in,out] RenderHintID The address of a value that identifies the rendering hint affected by this call.
  * If a new hint is being created, this value must contain zero.
  * This function will return a unique rendering hint identifier which is used for subsequent calls, such as clearing the hint.
  * \param[in] WindowHandle The handle of window linked to lifetime of the rendering hint. This window is used in situations where a hint target is removed without the hint being explicitly cleared.
  * \param[in] RenderHintType Specifies the type of hint represented by this call.
  * \param[in] HintDataLength The size in bytes, of the HintData buffer.
  * \param[in] HintData Additional data for the hint. The format of this data is dependent upon the value passed in the renderHintType parameter.
- * \return BOOLEAN Nonzero if the function succeeds, or zero otherwise.
+ * \return HRESULT S_OK on success. S_OK is also returned when the call is ignored for a console session.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/wtshintapi/nf-wtshintapi-wtssetrenderhint
  */
 NTSYSAPI
-BOOLEAN
+HRESULT
 NTAPI
 WinStationSetRenderHint(
-    _In_opt_ PULONG64 RenderHintID,
+    _Inout_ PULONG64 RenderHintID,
     _In_ HWND WindowHandle,
     _In_ ULONG RenderHintType,
     _In_ ULONG HintDataLength,
-    _In_ PBYTE HintData
+    _In_reads_bytes_opt_(HintDataLength) PBYTE HintData
     );
 
 // rev
@@ -2183,7 +2186,8 @@ typedef struct _SERVERLICENSING_AADINFOW
  * \param[in] WinStationName The win station name.
  * \param[out] SessionId The session identifier.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -2200,7 +2204,8 @@ LogonIdFromWinStationNameA(
  *
  * \param[in] RestoreInformation The restore information.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 NTSYSAPI
 BOOLEAN
@@ -2260,7 +2265,7 @@ NTSYSAPI
 VOID
 NTAPI
 ServerLicensingFreePolicyInformation(
-    _Inout_opt_ PLCPOLICYINFOGENERICW *PolicyInformation
+    _In_opt_ PLCPOLICYINFOGENERICW *PolicyInformation
     );
 
 /**
@@ -2273,8 +2278,8 @@ HRESULT
 NTAPI
 ServerLicensingGetAadInfo(
     _In_opt_ HSERVERLICENSING LicensingHandle,
-    _Outptr_opt_result_maybenull_ PWSTR *TenantId,
-    _Outptr_opt_result_maybenull_ PWSTR *Token,
+    _Outptr_result_maybenull_ PWSTR *TenantId,
+    _Outptr_result_maybenull_ PWSTR *Token,
     _Out_opt_ PULONG Data
     );
 
@@ -2298,16 +2303,16 @@ ServerLicensingGetAvailablePolicyIds(
 /**
  * The ServerLicensingGetPolicy routine retrieves policy data from a server-licensing context.
  *
- * \param[in] LicensingHandle A handle to the server licensing context.
- * \param[in] PolicyId An optional pointer to the policy GUID. If NULL, the built-in GUID for the information class is used.
- * \return Nonzero if the operation succeeds; otherwise, zero.
+ * \param[in] LicensingHandle A handle to the server licensing context, or NULL for the local context.
+ * \param[out] PolicyId Receives the current policy identifier.
+ * \return Nonzero if the operation succeeds; otherwise, zero. To get extended error information, call GetLastError.
  */
 NTSYSAPI
 BOOLEAN
 NTAPI
 ServerLicensingGetPolicy(
     _In_opt_ HSERVERLICENSING LicensingHandle,
-    _In_ ULONG PolicyId
+    _Out_ PULONG PolicyId
     );
 
 /**
@@ -2376,16 +2381,17 @@ ServerLicensingOpenA(
     );
 
 /**
- * Opens a local terminal-services licensing context. The public entry takes one pointer argument (x86 ret 4);
- * non-NULL ServerName is rejected with RPC_S_SERVER_UNAVAILABLE (1722) before any RPC call. NULL follows a
- * suite-mask 0x10 check and local RPC binding. The string is not dereferenced on the non-NULL rejection path.
- * Close a successfully created context with ServerLicensingClose.
+ * Opens a local terminal-services licensing context.
+ *
+ * \param[in] Reserved Must be zero. Nonzero values fail with RPC_S_SERVER_UNAVAILABLE.
+ * \return A server licensing handle if the operation succeeds; otherwise, NULL.
+ * \remarks Close a successfully created context with ServerLicensingClose.
  */
 NTSYSAPI
 HSERVERLICENSING
 NTAPI
 ServerLicensingOpenW(
-    _In_opt_ PCWSTR ServerName
+    _Reserved_ ULONG_PTR Reserved
     );
 
 /**
@@ -2407,18 +2413,18 @@ ServerLicensingSetAadInfo(
 /**
  * The ServerLicensingSetPolicy routine sets policy data in a server-licensing context.
  *
- * \param[in] LicensingHandle A handle to the server licensing context.
- * \param[in] PolicyId An optional pointer to the policy GUID. If NULL, the built-in GUID for the information class is used.
- * \param[in] PolicyValue The policy value.
- * \return Nonzero if the operation succeeds; otherwise, zero.
+ * \param[in] LicensingHandle A handle to the server licensing context, or NULL for the local context.
+ * \param[in] PolicyId The policy identifier to set.
+ * \param[out] PolicyValue Receives the Win32 status reported by the licensing service.
+ * \return A Win32 error code for the RPC call. ERROR_SUCCESS indicates the call was delivered.
  */
 NTSYSAPI
-BOOLEAN
+ULONG
 NTAPI
 ServerLicensingSetPolicy(
     _In_opt_ HSERVERLICENSING LicensingHandle,
     _In_ ULONG PolicyId,
-    _In_ PULONG PolicyValue
+    _Out_ PULONG PolicyValue
     );
 
 /**
@@ -2499,7 +2505,7 @@ WINAPI
 WTSRegisterSessionNotificationEx(
     _In_ HANDLE ServerHandle,
     _In_ HWND WindowHandle,
-    _In_ ULONG Flags
+    _In_ DWORD Flags
     );
 
 /**
@@ -2551,18 +2557,16 @@ WinStationAutoReconnect(
  * The WinStationBroadcastSystemMessage routine broadcasts a system message to selected sessions on a Remote Desktop Session Host server.
  *
  * \param[in] ServerHandle A handle to the server. NULL specifies the current server.
+ * \param[in] AllSessions Zero restricts the broadcast to SessionId; nonzero broadcasts to all sessions.
  * \param[in] SessionId The session identifier.
- * \param[in] Message The message.
- * \param[in] WParam The w param.
- * \param[in] LParam The l param.
- * \param[in,out] Recipients Supplies the initial recipients and receives the updated value.
- * \param[in] RecipientCount The recipient count.
- * \param[in] MessageData The message data.
- * \param[in] Reserved A message-dependent input buffer (not actually reserved). It is marshalled by
- * AllocateBSMRpcBuffer according to the Message value: for some messages it is a null-terminated
- * wide string, for others a length-prefixed structure; the buffer is copied into the cross-session
- * RPC request. May be NULL when the message carries no pointer payload.
- * \param[out] Response Receives the response.
+ * \param[in] TimeOut The timeout value.
+ * \param[in] Flags The BSF_* broadcast flags.
+ * \param[in,out] Recipients Optional BSM_* recipient flags; receives the updated value.
+ * \param[in] Message The window message (WM_SETTINGCHANGE, WM_DEVMODECHANGE, WM_DEVICECHANGE or WM_POWERBROADCAST).
+ * \param[in] wParam The message wParam.
+ * \param[in] lParam The message lParam. For messages that carry a pointer payload (a null-terminated wide
+ * string or a length-prefixed structure), the pointed-to data is copied into the RPC request.
+ * \param[in,out] Response Supplies and receives the broadcast response value.
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
@@ -2570,15 +2574,15 @@ BOOLEAN
 NTAPI
 WinStationBroadcastSystemMessage(
     _In_opt_ HANDLE ServerHandle,
+    _In_ ULONG AllSessions,
     _In_ ULONG SessionId,
+    _In_ ULONG TimeOut,
+    _In_ ULONG Flags,
+    _Inout_opt_ PULONG Recipients,
     _In_ ULONG Message,
-    _In_ ULONG WParam,
-    _In_ ULONG LParam,
-    _Inout_ PULONG Recipients,
-    _In_ ULONG RecipientCount,
-    _In_opt_ PVOID MessageData,
-    _In_opt_ PVOID Reserved,
-    _Out_opt_ PULONG Response
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _Inout_opt_ PLONG Response
     );
 
 /**
@@ -2641,7 +2645,7 @@ NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationConnectAndLockDesktop(
-    _In_opt_ HANDLE ServerHandle,
+    _Reserved_ HANDLE ServerHandle,
     _In_ ULONG SessionId
     );
 
@@ -2716,7 +2720,7 @@ HRESULT
 NTAPI
 WinStationCreateChildSessionTransport(
     _Out_writes_z_(TransportNameLength) PWSTR TransportName,
-    _In_ ULONG TransportNameLength
+    _In_range_(1, 256) ULONG TransportNameLength
     );
 
 /**
@@ -2752,16 +2756,16 @@ WinStationEnumerateA(
 /**
  * The WinStationEnumerateContainerSessions routine enumerates sessions associated with a container.
  *
- * \param[in] ServerHandle A handle to the server. NULL specifies the current server.
- * \param[out] Sessions Receives the sessions.
+ * \param[out] Sessions Receives an allocated array of session records.
+ * \param[out] Count Receives the number of returned entries.
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationEnumerateContainerSessions(
-    _In_opt_ HANDLE ServerHandle,
-    _Outptr_result_maybenull_ PVOID *Sessions
+    _Outptr_result_buffer_maybenull_(*Count) PVOID *Sessions,
+    _Out_ PULONG Count
     );
 
 /**
@@ -2840,7 +2844,7 @@ WinStationEnumerate_IndexedW(
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationFreeConsoleNotification(
     _In_opt_ HANDLE ServerHandle,
@@ -2855,7 +2859,7 @@ WinStationFreeConsoleNotification(
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationFreeSessionNotification(
     _In_opt_ HANDLE ServerHandle,
@@ -2885,7 +2889,7 @@ NTSYSAPI
 ULONG
 NTAPI
 WinStationFreeUserCredentials(
-    _In_opt_ PCRED_PROV_CREDENTIAL Credentials
+    _In_ PCRED_PROV_CREDENTIAL Credentials
     );
 
 /**
@@ -3009,10 +3013,10 @@ BOOLEAN
 NTAPI
 WinStationGetInitialApplication(
     _In_ ULONG SessionId,
-    _Outptr_result_z_ PWSTR *CommandLine,
-    _Outptr_result_z_ PWSTR *WorkingDirectory,
-    _Out_ PBOOL ApplicationAllowed,
-    _Out_ PBOOL Maximize
+    _Outptr_result_maybenull_z_ PWSTR *CommandLine,
+    _Outptr_result_maybenull_z_ PWSTR *WorkingDirectory,
+    _Out_ PCHAR ApplicationAllowed,
+    _Out_ PCHAR Maximize
     );
 
 /**
@@ -3069,7 +3073,7 @@ NTAPI
 WinStationGetLastWinlogonNotification(
     _In_ ULONG SessionId,
     _Out_ PULONG NotificationId,
-    _Out_writes_z_(260) PWSTR SubscriberName,
+    _Out_writes_(257) PWSTR SubscriberName,
     _Out_ PBOOL IsCritical,
     _Out_ PULONGLONG NotificationTickCount
     );
@@ -3080,7 +3084,8 @@ WinStationGetLastWinlogonNotification(
  * \param[in] ServerHandle A handle to the server. NULL specifies the current server.
  * \param[out] Policy Receives the policy.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3118,15 +3123,15 @@ WinStationGetParentSessionId(
  * \return Zero if the operation succeeds; otherwise, an error status.
  */
 NTSYSAPI
-ULONG
+HRESULT
 NTAPI
 WinStationGetRedirectAuthInfo(
-    _In_ const GUID *RedirectionGuid,
+    _Out_ GUID *RedirectionGuid,
     _Out_ PULONG CertificateLength,
-    _Outptr_result_bytebuffer_(*CertificateLength) PBYTE *Certificate,
-    _Outptr_result_z_ PWSTR *SymmetricAlgorithm,
+    _Outptr_result_bytebuffer_maybenull_(*CertificateLength) PBYTE *Certificate,
+    _Outptr_result_maybenull_z_ PWSTR *SymmetricAlgorithm,
     _Out_ PULONG SymmetricKeyLength,
-    _Outptr_result_bytebuffer_(*SymmetricKeyLength) PBYTE *SymmetricKey
+    _Outptr_result_bytebuffer_maybenull_(*SymmetricKeyLength) PBYTE *SymmetricKey
     );
 
 /**
@@ -3144,21 +3149,27 @@ WinStationGetRestrictedLogonInfo(
     _Out_ PLUID AuthenticationId
     );
 
+// rev // MS-TSTS SESSION_FILTER
+typedef enum _SESSION_FILTER
+{
+    SF_SERVICES_SESSION_POPUP = 0 // Logged-on sessions
+} SESSION_FILTER;
+
 /**
- * The WinStationGetSessionIds routine retrieves session identifiers associated with the current session context.
+ * The WinStationGetSessionIds routine retrieves session identifiers matching a session filter.
  *
- * \param[in] State The state.
+ * \param[in] Filter The session filter. SF_SERVICES_SESSION_POPUP selects logged-on sessions.
  * \param[out] SessionIds Receives the session ids.
- * \param[in,out] BufferLength The size of the buffer, in bytes.
+ * \param[in,out] Count On input, the number of ULONG elements in SessionIds; on output, the number of elements written.
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationGetSessionIds(
-    _In_ ULONG State,
-    _Out_writes_bytes_to_opt_(*BufferLength, *BufferLength) PULONG SessionIds,
-    _Inout_ PULONG BufferLength
+    _In_ SESSION_FILTER Filter,
+    _Out_writes_to_(*Count, *Count) PULONG SessionIds,
+    _Inout_ PULONG Count
     );
 
 /**
@@ -3186,7 +3197,7 @@ NTSYSAPI
 BOOLEAN
 NTAPI
 WinStationGetUserCertificates(
-    _Outptr_result_maybenull_ PWINSTATION_USER_CERTIFICATE *Certificates
+    _Outptr_ PWINSTATION_USER_CERTIFICATE *Certificates
     );
 
 /**
@@ -3199,26 +3210,26 @@ NTSYSAPI
 ULONG
 NTAPI
 WinStationGetUserCredentials(
-    _Outptr_result_maybenull_ PCRED_PROV_CREDENTIAL *Credentials
+    _Outptr_ PCRED_PROV_CREDENTIAL *Credentials
     );
 
 /**
  * The WinStationGetUserProfile routine retrieves the user-profile path associated with a session.
  *
- * \param[in] SessionId The session identifier.
+ * \param[in] SessionId The session identifier (pointer-sized).
  * \param[out] UserName Receives the user name.
  * \param[out] Domain Receives the domain.
  * \param[out] ProfilePath Receives the profile path.
- * \return An operation-specific status or result value.
+ * \return HRESULT status.
  */
 NTSYSAPI
-ULONG
+HRESULT
 NTAPI
 WinStationGetUserProfile(
-    _In_ ULONG SessionId,
-    _Outptr_result_maybenull_ PWSTR *UserName,
-    _Outptr_result_maybenull_ PWSTR *Domain,
-    _Outptr_result_maybenull_ PWSTR *ProfilePath
+    _In_ HANDLE SessionId,
+    _Outptr_result_maybenull_z_ PWSTR *UserName,
+    _Outptr_result_maybenull_z_ PWSTR *Domain,
+    _Outptr_result_maybenull_z_ PWSTR *ProfilePath
     );
 
 /**
@@ -3238,16 +3249,16 @@ WinStationInstallLicense(
     );
 
 /**
- * The WinStationIsBoundToCacheTerminal routine determines whether a session is bound to a cache terminal.
+ * The WinStationIsBoundToCacheTerminal routine determines whether the current session is bound to a cache terminal.
  *
- * \param[in] SessionId The session identifier.
- * \return An operation-specific status or result value.
+ * \param[out] IsBound Receives TRUE if the session is bound to a cache terminal.
+ * \return A Win32 error code. ERROR_SUCCESS indicates success.
  */
 NTSYSAPI
 ULONG
 NTAPI
 WinStationIsBoundToCacheTerminal(
-    _In_ ULONG SessionId
+    _Out_ PBOOLEAN IsBound
     );
 
 /**
@@ -3309,8 +3320,8 @@ WinStationNameFromLogonIdA(
 /**
  * The WinStationNegotiateSession routine retrieves session-negotiation values from the Remote Desktop Session Host service.
  *
- * \param[in] ServerHandle A handle to the server. NULL specifies the current server.
- * \param[in] SessionId The session identifier.
+ * \param[in,out] ServerHandle A pointer to the negotiation context handle.
+ * \param[in] SessionId The session identifier (pointer-sized).
  * \param[out] NegotiationFlags Receives the negotiation flags returned by the service.
  * \param[out] ValueCount Receives the number of ULONG elements in Values.
  * \param[out] Values Receives a LocalAlloc-allocated array of ULONG values.
@@ -3322,11 +3333,11 @@ NTSYSAPI
 ULONG
 NTAPI
 WinStationNegotiateSession(
-    _In_opt_ HANDLE ServerHandle,
-    _In_ ULONG SessionId,
+    _Inout_ PHANDLE ServerHandle,
+    _In_ ULONG_PTR SessionId,
     _Out_ PULONG NegotiationFlags,
     _Out_ PULONG ValueCount,
-    _Outptr_result_buffer_(*ValueCount) PULONG *Values,
+    _Outptr_result_buffer_maybenull_(*ValueCount) PULONG *Values,
     _Out_ PULONG Result
     );
 
@@ -3339,7 +3350,8 @@ WinStationNegotiateSession(
  * \param[in] Parameter4 An opaque operation-specific parameter.
  * \param[in] Parameter5 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3462,7 +3474,8 @@ WinStationQueryEnforcementCore(
  * \param[in] WinStationInformationLength The size of the win station information, in bytes.
  * \param[out] ReturnLength Receives the number of bytes written or required.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3484,7 +3497,8 @@ WinStationQueryInformationA(
  * \param[in] SessionId The session identifier.
  * \param[out] LicenseInformation Receives the license information.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3516,7 +3530,8 @@ WinStationQueryLogonCredentialsW(
  * \param[in] ServerHandle A handle to the server. NULL specifies the current server.
  * \param[out] UpdateRequired Receives the update required.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3571,7 +3586,7 @@ WinStationRedirectErrorMessage(
  * \return An operation-specific status or result value.
  */
 NTSYSAPI
-ULONG
+HRESULT
 NTAPI
 WinStationRedirectLogonBeginPainting(
     VOID
@@ -3589,15 +3604,15 @@ WinStationRedirectLogonBeginPainting(
  * \return An HRESULT-style status value.
  */
 NTSYSAPI
-ULONG
+HRESULT
 NTAPI
 WinStationRedirectLogonError(
     _In_ ULONG ErrorCode,
     _In_ ULONG SubErrorCode,
-    _In_opt_ PCWSTR Message,
-    _In_opt_ PCWSTR Caption,
+    _In_ PCWSTR Message,
+    _In_ PCWSTR Caption,
     _In_ ULONG Type,
-    _Out_opt_ PULONG Response
+    _Out_ PULONG Response
     );
 
 /**
@@ -3610,13 +3625,13 @@ WinStationRedirectLogonError(
  * \return An HRESULT-style status value.
  */
 NTSYSAPI
-ULONG
+HRESULT
 NTAPI
 WinStationRedirectLogonMessage(
-    _In_opt_ PCWSTR Message,
-    _In_opt_ PCWSTR Caption,
+    _In_ PCWSTR Message,
+    _In_ PCWSTR Caption,
     _In_ ULONG Type,
-    _Out_opt_ PULONG Response
+    _Out_ PULONG Response
     );
 
 /**
@@ -3673,7 +3688,8 @@ WinStationRemoveLicense(
  * \param[in] SessionId The session identifier.
  * \param[in] NewName The new name.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3692,7 +3708,8 @@ WinStationRenameA(
  * \param[in] SessionId The session identifier.
  * \param[in] NewName The new name.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3711,7 +3728,8 @@ WinStationRenameW(
  * \param[in] PoolId The pool id.
  * \param[in] PoolCount The pool count.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3733,13 +3751,13 @@ WinStationSetPoolCount(
  * \return Nonzero if the registration succeeds; otherwise, zero. To get extended error information, call GetLastError.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterConsoleNotificationEx(
     _In_opt_ HANDLE ServerHandle,
     _In_ HWND WindowHandle,
-    _In_ ULONG NotificationScope,
-    _In_ ULONG NotificationMask
+    _In_ ULONG Flags,
+    _In_ ULONG EventMask
     );
 
 /**
@@ -3752,13 +3770,13 @@ WinStationRegisterConsoleNotificationEx(
  * \return Nonzero if the registration succeeds; otherwise, zero. To get extended error information, call GetLastError.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterConsoleNotificationEx2(
     _In_opt_ HANDLE ServerHandle,
     _In_ HWND WindowHandle,
-    _In_ ULONG NotificationScope,
-    _In_ ULONG NotificationMask
+    _In_ ULONG Flags,
+    _In_ ULONG EventMask
     );
 
 // rev
@@ -3770,30 +3788,30 @@ WinStationRegisterConsoleNotificationEx2(
  * registered.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterCurrentSessionNotificationEvent(
     _In_ HANDLE EventHandle,
     _In_ ULONG EventMask,
-    _Out_ PHANDLE NotificationHandle
+    _Outptr_ PVOID *Registration
     );
 
 // rev
 /**
  * Registers a caller event for a selected session. EventHandle is a required local event handle duplicated
- * within the calling process; SessionId and EventMask are input scalars. NotificationHandle receives an
+ * within the calling process; SessionId and EventMask are input scalars. Registration receives an
  * opaque registration token on success and is not an input event. Use WinStationUnRegisterNotificationEvent
  * to release it, not CloseHandle. The event handle must be non-NULL. Session access is subject to service
  * authorization.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterNotificationEvent(
     _In_ HANDLE EventHandle,
     _In_ ULONG SessionId,
     _In_ ULONG EventMask,
-    _Out_ PHANDLE NotificationHandle
+    _Outptr_ PVOID *Registration
     );
 
 /**
@@ -3805,12 +3823,12 @@ WinStationRegisterNotificationEvent(
  * \return Nonzero if the registration succeeds; otherwise, zero. To get extended error information, call GetLastError.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterSessionNotification(
     _In_opt_ HANDLE ServerHandle,
     _In_ HWND WindowHandle,
-    _In_ ULONG NotificationScope
+    _In_ ULONG Flags
     );
 
 /**
@@ -3823,13 +3841,13 @@ WinStationRegisterSessionNotification(
  * \return Nonzero if the registration succeeds; otherwise, zero. To get extended error information, call GetLastError.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationRegisterSessionNotificationEx(
     _In_opt_ HANDLE ServerHandle,
     _In_ HWND WindowHandle,
-    _In_ ULONG NotificationScope,
-    _In_ ULONG NotificationMask
+    _In_ ULONG Flags,
+    _In_ ULONG EventMask
     );
 
 /**
@@ -3868,17 +3886,20 @@ WinStationReportLoggedOnCompleted(
 
 // rev
 /**
- * Reports a logon/session-selection UI result to Local Session Manager. UIResult and SelectedSessionId are
- * packed into an 8-byte input record; the third argument is consumed, not reserved. Returns a 32-bit Win32
- * error code via ConvertHRESULT2WIN32 (zero success), or GetLastError on binding failure, not BOOLEAN.
+ * Reports a logon/session-selection UI result to Local Session Manager.
+ *
+ * \param[in] ContextHandle The RPC context handle for the pending logon request.
+ * \param[in] UIResult A WINSTATION_UIRESULT_* value.
+ * \param[in] SelectedSessionId The selected session identifier, or 0xFFFFFFFF for a new session.
+ * \return A Win32 error code. ERROR_SUCCESS indicates success.
  */
 NTSYSAPI
 ULONG
 NTAPI
 WinStationReportUIResult(
-    _In_ ULONG SessionId,
-    _In_ ULONG UIResult, // WINSTATION_UIRESULT_*
-    _In_ ULONG SelectedSessionId // or 0xFFFFFFFF for a new session
+    _In_ HANDLE ContextHandle,
+    _In_ ULONG UIResult,
+    _In_ ULONG SelectedSessionId
     );
 
 // rev
@@ -3903,9 +3924,9 @@ NTAPI
 WinStationSendMessageA(
     _In_opt_ HANDLE ServerHandle,
     _In_ ULONG SessionId,
-    _In_reads_bytes_(TitleLength) PSTR Title,
+    _In_z_ PCSTR Title,
     _In_ ULONG TitleLength,
-    _In_reads_bytes_(MessageLength) PSTR Message,
+    _In_z_ PCSTR Message,
     _In_ ULONG MessageLength,
     _In_ ULONG Style,
     _In_ ULONG Timeout,
@@ -3919,7 +3940,7 @@ WinStationSendMessageA(
  * to RPC, not unused storage; its detailed interpretation is not reconstructed. The local wrapper checks
  * non-NULL lParam against message values 26, 27, 256, 257, 536, 537 and 793. For 26/27 it copies a
  * NUL-terminated UTF-16 string only when its byte size including NUL is below 4096. Message-specific payload
- * and timeout semantics are private.
+ * semantics are private. Result receives the message result returned by the service.
  */
 NTSYSAPI
 BOOLEAN
@@ -3928,11 +3949,11 @@ WinStationSendWindowMessage(
     _In_opt_ HANDLE ServerHandle,
     _In_ ULONG SessionId,
     _In_ ULONG WindowHandle,
-    _In_ ULONG MessageParameter,
+    _In_ ULONG_PTR MessageParameter,
     _In_ ULONG Message,
-    _In_ ULONG wParam,
-    _In_opt_ PVOID lParam,
-    _In_ ULONG Timeout
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _Out_ PULONG Result
     );
 
 /**
@@ -3944,7 +3965,8 @@ WinStationSendWindowMessage(
  * \param[in] WinStationInformation The win station information.
  * \param[in] WinStationInformationLength The size of the win station information, in bytes.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -3971,7 +3993,7 @@ BOOLEAN
 NTAPI
 WinStationSetLastWinlogonNotification(
     _In_ ULONG NotificationId,
-    _In_ PCWSTR SubscriberName,
+    _In_reads_(257) const WCHAR *SubscriberName,
     _In_ BOOL IsCritical
     );
 
@@ -4011,7 +4033,7 @@ WinStationShadowStop2(
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
-BOOLEAN
+ULONG
 NTAPI
 WinStationSystemShutdownStarted(
     _In_ ULONG ShutdownFlags
@@ -4028,7 +4050,7 @@ NTSYSAPI
 ULONG
 NTAPI
 WinStationSystemShutdownWait(
-    _In_ ULONG Milliseconds,
+    _In_ ULONG Timeout,
     _Out_opt_ PULONG Result
     );
 
@@ -4054,10 +4076,10 @@ WinStationTerminateGlassReplacementSession(
  * Only successful matching registration tokens are valid.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationUnRegisterNotificationEvent(
-    _In_ HANDLE NotificationHandle
+    _In_ PVOID Registration
     );
 
 // rev
@@ -4069,7 +4091,7 @@ WinStationUnRegisterNotificationEvent(
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
-BOOLEAN
+BOOL
 NTAPI
 WinStationUnRegisterSessionNotification(
     _In_opt_ HANDLE ServerHandle,
@@ -4088,9 +4110,9 @@ BOOLEAN
 NTAPI
 WinStationUserLoginAccessCheck(
     _In_opt_ HANDLE ServerHandle,
-    _Out_ PVOID *ClearedOutput1,
-    _Out_ PVOID *ClearedOutput2,
-    _Out_ PVOID *ClearedOutput3
+    _Out_ PVOID *Reserved1,
+    _Out_ PVOID *Reserved2,
+    _Out_ PVOID *Reserved3
     );
 
 // rev
@@ -4158,7 +4180,8 @@ _NWLogonSetAdmin(
  * \param[in] Parameter1 An opaque operation-specific parameter.
  * \param[in] Parameter2 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4195,7 +4218,8 @@ _WinStationBeepOpen(
  * \param[in] Parameter2 An opaque operation-specific parameter.
  * \param[in] Parameter3 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4215,7 +4239,8 @@ _WinStationBreakPoint(
  * \param[in] Parameter2 An opaque operation-specific parameter.
  * \param[in] Parameter3 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4244,7 +4269,8 @@ _WinStationCallback(
  * \param[in] Parameter11 An opaque operation-specific parameter.
  * \param[in] Parameter12 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4273,7 +4299,8 @@ _WinStationCheckForApplicationName(
  * \param[in] Parameter2 An opaque operation-specific parameter.
  * \param[in] Parameter3 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4294,7 +4321,8 @@ _WinStationFUSCanRemoteUserDisconnect(
  * \param[in] Parameter3 An opaque operation-specific parameter.
  * \param[in] Parameter4 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4312,7 +4340,8 @@ _WinStationGetApplicationInfo(
  * The _WinStationNotifyDisconnectPipe routine is a deprecated entry point for notifying Terminal Services that a session pipe disconnected.
  *
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4327,7 +4356,8 @@ _WinStationNotifyDisconnectPipe(
  * The _WinStationNotifyLogoff routine is a deprecated entry point for notifying Terminal Services of session logoff.
  *
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4366,7 +4396,8 @@ _WinStationNotifyLogon(
  * \param[in] Parameter1 An opaque operation-specific parameter.
  * \param[in] Parameter2 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4399,7 +4430,8 @@ _WinStationOpenSessionDirectory(
  *
  * \param[in] Parameter1 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4483,7 +4515,7 @@ typedef struct _WINSTATIONCONFIG2W
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
-BOOLEAN
+NTSTATUS
 NTAPI
 _WinStationShadowTarget(
     _In_opt_ HANDLE hServer,
@@ -4517,7 +4549,7 @@ _WinStationShadowTarget(
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
-BOOLEAN
+NTSTATUS
 NTAPI
 _WinStationShadowTarget2(
     _In_opt_ HANDLE hServer,
@@ -4562,7 +4594,8 @@ _WinStationShadowTargetSetup(
  * \param[in] Parameter6 An opaque operation-specific parameter.
  * \param[in] Parameter7 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4586,7 +4619,8 @@ _WinStationUpdateClientCachedCredentials(
  * \param[in] Parameter2 An opaque operation-specific parameter.
  * \param[in] Parameter3 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI
@@ -4604,7 +4638,8 @@ _WinStationUpdateSettings(
  *
  * \param[in] Parameter1 An opaque operation-specific parameter.
  * \return Nonzero if the operation succeeds; otherwise, zero.
- * \remarks The current implementation does not perform the operation; it sets the last-error code to ERROR_INVALID_FUNCTION and returns FALSE.
+ * \remarks The current implementation does not perform the operation; it sets the last-error code to
+ * ERROR_INVALID_FUNCTION and returns FALSE.
  */
 DECLSPEC_DEPRECATED
 NTSYSAPI

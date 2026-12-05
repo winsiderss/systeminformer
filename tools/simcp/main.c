@@ -175,18 +175,22 @@ VOID SimcpEmitTransportError(
 }
 
 VOID SimcpEmitPong(
-    _In_ PPH_BYTES IdJson
+    _In_ PPH_BYTES IdJson,
+    _In_ BOOLEAN Modern
     )
 {
     static CONST CHAR head[] = "{\"jsonrpc\":\"2.0\",\"id\":";
-    static CONST CHAR tail[] = ",\"result\":{}}";
+    static CONST CHAR legacyTail[] = ",\"result\":{}}";
+    static CONST CHAR modernTail[] = ",\"result\":{\"resultType\":\"complete\"}}";
+    PCSTR tail = Modern ? modernTail : legacyTail;
+    SIZE_T tailLength = Modern ? (sizeof(modernTail) - 1) : (sizeof(legacyTail) - 1);
     PH_BYTES_BUILDER builder;
     PPH_BYTES line;
 
-    PhInitializeBytesBuilder(&builder, 64);
+    PhInitializeBytesBuilder(&builder, 96);
     PhAppendBytesBuilderEx(&builder, (PVOID)head, sizeof(head) - 1, 0, NULL);
     PhAppendBytesBuilderEx(&builder, IdJson->Buffer, IdJson->Length, 0, NULL);
-    PhAppendBytesBuilderEx(&builder, (PVOID)tail, sizeof(tail) - 1, 0, NULL);
+    PhAppendBytesBuilderEx(&builder, (PVOID)tail, tailLength, 0, NULL);
     line = PhFinalBytesBuilderBytes(&builder);
 
     SimcpWriteLine(line->Buffer, (ULONG)line->Length);
@@ -236,6 +240,14 @@ VOID SimcpEmitListChanged(
     "\"prompts\":{\"listChanged\":true}}"
 #define SIMCP_COLD_INSTRUCTIONS \
     "\"instructions\":\"" SIMCP_SERVER_INSTRUCTIONS "\""
+#define SIMCP_COLD_COMPLETE \
+    "\"resultType\":\"complete\""
+#define SIMCP_COLD_CACHEABLE \
+    "\"ttlMs\":0,\"cacheScope\":\"private\"," SIMCP_COLD_COMPLETE
+#define SIMCP_COLD_STATUS_RESULT \
+    "\"content\":[{\"type\":\"text\",\"text\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"}]," \
+    "\"structuredContent\":{\"running\":false,\"message\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"}," \
+    "\"isError\":false"
 static PCSTR SimcpLegacyProtocolVersions[] =
 {
     SIMCP_LEGACY_PROTOCOL_VERSIONS
@@ -275,21 +287,34 @@ PCSTR SimcpColdNegotiateVersion(
     return negotiated;
 }
 
+VOID SimcpEmitColdResult(
+    _In_ PSIMCP_ENVELOPE Envelope,
+    _In_ PCSTR LegacyJson,
+    _In_ PCSTR ModernJson
+    )
+{
+    PCSTR resultJson = Envelope->ModernMeta ? ModernJson : LegacyJson;
+
+    SimcpEmitResult(Envelope->Id, resultJson);
+}
+
 BOOLEAN SimcpAnswerCold(
     _In_ PSIMCP_ENVELOPE Envelope
     )
 {
     static CONST CHAR toolsList[] = "{\"tools\":[" SIMCP_STATUS_TOOL_DEFINITION "]}";
+    static CONST CHAR toolsListModern[] = "{\"tools\":[" SIMCP_STATUS_TOOL_DEFINITION "]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR emptyResources[] = "{\"resources\":[]}";
+    static CONST CHAR emptyResourcesModern[] = "{\"resources\":[]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR emptyTemplates[] = "{\"resourceTemplates\":[]}";
+    static CONST CHAR emptyTemplatesModern[] = "{\"resourceTemplates\":[]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR emptyPrompts[] = "{\"prompts\":[]}";
+    static CONST CHAR emptyPromptsModern[] = "{\"prompts\":[]," SIMCP_COLD_CACHEABLE "}";
     static CONST CHAR discover[] =
         "{\"supportedVersions\":[\"" SIMCP_MODERN_PROTOCOL_VERSION "\"],"
-        SIMCP_COLD_CAPABILITIES "," SIMCP_COLD_INSTRUCTIONS "}";
-    static CONST CHAR statusResult[] =
-        "{\"content\":[{\"type\":\"text\",\"text\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"}],"
-        "\"structuredContent\":{\"running\":false,\"message\":\"" SIMCP_STATUS_NOT_RUNNING_MESSAGE "\"},"
-        "\"isError\":false}";
+        SIMCP_COLD_CAPABILITIES "," SIMCP_COLD_INSTRUCTIONS "," SIMCP_COLD_CACHEABLE "}";
+    static CONST CHAR statusResult[] = "{" SIMCP_COLD_STATUS_RESULT "}";
+    static CONST CHAR statusResultModern[] = "{" SIMCP_COLD_STATUS_RESULT "," SIMCP_COLD_COMPLETE "}";
 
     if (Envelope->Kind != SimcpEnvelopeRequest || !Envelope->Id || !Envelope->Method)
         return FALSE;
@@ -327,25 +352,25 @@ BOOLEAN SimcpAnswerCold(
 
     if (PhEqualString2(Envelope->Method, L"tools/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, toolsList);
+        SimcpEmitColdResult(Envelope, toolsList, toolsListModern);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"resources/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, emptyResources);
+        SimcpEmitColdResult(Envelope, emptyResources, emptyResourcesModern);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"resources/templates/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, emptyTemplates);
+        SimcpEmitColdResult(Envelope, emptyTemplates, emptyTemplatesModern);
         return TRUE;
     }
 
     if (PhEqualString2(Envelope->Method, L"prompts/list", FALSE))
     {
-        SimcpEmitResult(Envelope->Id, emptyPrompts);
+        SimcpEmitColdResult(Envelope, emptyPrompts, emptyPromptsModern);
         return TRUE;
     }
 
@@ -354,7 +379,7 @@ BOOLEAN SimcpAnswerCold(
         if (Envelope->ToolName &&
             PhEqualString2(Envelope->ToolName, SIMCP_WIDEN(SIMCP_STATUS_TOOL_NAME), FALSE))
         {
-            SimcpEmitResult(Envelope->Id, statusResult);
+            SimcpEmitColdResult(Envelope, statusResult, statusResultModern);
         }
         else
         {
@@ -1784,7 +1809,7 @@ VOID SimcpRelayLine(
         PhEqualString2(envelope.Method, L"ping", FALSE) &&
         !SimcpLinkWaitConnected(0))
     {
-        SimcpEmitPong(envelope.Id);
+        SimcpEmitPong(envelope.Id, envelope.ModernMeta);
         SimcpDeleteEnvelope(&envelope);
         return;
     }

@@ -642,7 +642,7 @@ VOID WeInvalidateWindowTreeColors(
         PhInvalidateTreeNewNode(&windowNode->Node, TN_CACHE_COLOR);
     }
 
-    InvalidateRect(Context->TreeNewHandle, NULL, FALSE);
+    PhInvalidateRect(Context->TreeNewHandle, NULL, FALSE);
 }
 
 VOID WeSetWindowTreeIconsEnabled(
@@ -712,7 +712,7 @@ VOID WeSetWindowTreeIconsEnabled(
     }
 
     TreeNew_NodesStructured(Context->TreeNewHandle);
-    InvalidateRect(Context->TreeNewHandle, NULL, FALSE);
+    PhInvalidateRect(Context->TreeNewHandle, NULL, FALSE);
 }
 
 /**
@@ -862,9 +862,9 @@ VOID WeTickWindowNodes(
     if (!fullyInvalidated)
     {
         if (needsInvalidate)
-            InvalidateRect(TreeContext->TreeNewHandle, NULL, FALSE);
+            PhInvalidateRect(TreeContext->TreeNewHandle, NULL, FALSE);
         else
-            InvalidateRect(TreeContext->TreeNewHandle, NULL, FALSE);
+            PhInvalidateRect(TreeContext->TreeNewHandle, NULL, FALSE);
     }
 }
 
@@ -1163,7 +1163,7 @@ BOOLEAN NTAPI WepWindowTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(context->ParentWindowHandle, WM_COMMAND, ID_WINDOW_COPY, 0);
                 break;
             }

@@ -89,7 +89,7 @@ PhCreateFileStream2(
     );
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhVerifyFileStream(
     _In_ PPH_FILE_STREAM FileStream

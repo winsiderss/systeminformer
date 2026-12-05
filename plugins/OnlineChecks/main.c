@@ -356,6 +356,103 @@ VOID NTAPI ScanCompleteCallback(
     PhReleaseQueuedLockShared(&ScanExtensionsListLock);
 }
 
+_Function_class_(PH_PLUGIN_MENU_ITEM_DELETE_FUNCTION)
+static VOID NTAPI ScanMenuItemDeleteFunction(
+    _In_ PPH_PLUGIN_MENU_ITEM MenuItem
+    )
+{
+    PPH_LIST objects = MenuItem->Context;
+
+    for (ULONG i = 0; i < objects->Count; i++)
+        PhDereferenceObject(objects->Items[i]);
+
+    PhDereferenceObject(objects);
+}
+
+/**
+ * Creates a "Scan with" menu item whose context is a list of the selected
+ * process, module or service items. The list and its references are released
+ * when the menu is destroyed, so the selection stays valid until the item is
+ * chosen.
+ */
+static PPH_EMENU_ITEM CreateScanMenuItem(
+    _In_ ULONG Id,
+    _In_ PCWSTR Text,
+    _In_reads_(NumberOfObjects) PVOID *Objects,
+    _In_ ULONG NumberOfObjects
+    )
+{
+    PPH_LIST objects;
+    PPH_EMENU_ITEM menuItem;
+    PPH_PLUGIN_MENU_ITEM pluginMenuItem;
+
+    objects = PhCreateList(NumberOfObjects);
+
+    for (ULONG i = 0; i < NumberOfObjects; i++)
+    {
+        PhReferenceObject(Objects[i]);
+        PhAddItemList(objects, Objects[i]);
+    }
+
+    menuItem = PhPluginCreateEMenuItem(PluginInstance, 0, Id, Text, objects);
+    pluginMenuItem = menuItem->Context;
+    pluginMenuItem->DeleteFunction = ScanMenuItemDeleteFunction;
+
+    return menuItem;
+}
+
+static VOID ScanMenuItemObjects(
+    _In_ PPH_LIST Objects,
+    _In_ PH_EM_OBJECT_TYPE ObjectType,
+    _In_ SCAN_TYPE ScanType
+    )
+{
+    ULONG scanFlags = SCAN_FLAG_RESCAN;
+
+    if (ScanType == SCAN_TYPE_HYBRIDANALYSIS && HybridAnalysisSubmitEnabled)
+        SetFlag(scanFlags, SCAN_FLAG_SUBMIT);
+
+    for (ULONG i = 0; i < Objects->Count; i++)
+    {
+        PSCAN_EXTENSION extension;
+        PPH_STRING fileName;
+
+        extension = PhPluginGetObjectExtension(PluginInstance, Objects->Items[i], ObjectType);
+
+        switch (ObjectType)
+        {
+        case EmProcessItemType:
+            fileName = extension->ProcessItem->FileName;
+            break;
+        case EmModuleItemType:
+            fileName = extension->ModuleItem->FileName;
+            break;
+        case EmServiceItemType:
+            fileName = extension->ServiceItem->FileName;
+            break;
+        default:
+            fileName = NULL;
+            break;
+        }
+
+        if (!fileName)
+            continue;
+
+        fileName = PhGetFileName(fileName);
+
+        EnqueueScan(
+            &extension->ScanContext,
+            ScanType,
+            fileName,
+            scanFlags,
+            ScanCompleteCallback,
+            extension
+            );
+
+        PhDereferenceObject(fileName);
+    }
+}
+
 _Function_class_(PH_CALLBACK_FUNCTION)
 VOID NTAPI MenuItemCallback(
     _In_ PVOID Parameter,
@@ -363,9 +460,6 @@ VOID NTAPI MenuItemCallback(
     )
 {
     PPH_PLUGIN_MENU_ITEM menuItem = Parameter;
-    PSCAN_EXTENSION extension = NULL;
-    SCAN_TYPE scanType = 0;
-    PPH_STRING fileName = NULL;
 
     switch (menuItem->Id)
     {
@@ -433,72 +527,23 @@ VOID NTAPI MenuItemCallback(
         }
         break;
     case MENUITEM_VIRUSTOTAL_SCAN_PROCESS:
-        {
-            extension = PhPluginGetObjectExtension(PluginInstance, menuItem->Context, EmProcessItemType);
-            scanType = SCAN_TYPE_VIRUSTOTAL;
-            if (extension->ProcessItem->FileName)
-                fileName = PhGetFileName(extension->ProcessItem->FileName);
-        }
+        ScanMenuItemObjects(menuItem->Context, EmProcessItemType, SCAN_TYPE_VIRUSTOTAL);
         break;
     case MENUITEM_VIRUSTOTAL_SCAN_MODULE:
-        {
-            extension = PhPluginGetObjectExtension(PluginInstance, menuItem->Context, EmModuleItemType);
-            scanType = SCAN_TYPE_VIRUSTOTAL;
-            if (extension->ModuleItem->FileName)
-                fileName = PhGetFileName(extension->ModuleItem->FileName);
-        }
+        ScanMenuItemObjects(menuItem->Context, EmModuleItemType, SCAN_TYPE_VIRUSTOTAL);
         break;
     case MENUITEM_VIRUSTOTAL_SCAN_SERVICE:
-        {
-            extension = PhPluginGetObjectExtension(PluginInstance, menuItem->Context, EmServiceItemType);
-            scanType = SCAN_TYPE_VIRUSTOTAL;
-            if (extension->ServiceItem->FileName)
-                fileName = PhGetFileName(extension->ServiceItem->FileName);
-        }
+        ScanMenuItemObjects(menuItem->Context, EmServiceItemType, SCAN_TYPE_VIRUSTOTAL);
         break;
     case MENUITEM_HYBRIDANALYSIS_SCAN_PROCESS:
-        {
-            extension = PhPluginGetObjectExtension(PluginInstance, menuItem->Context, EmProcessItemType);
-            scanType = SCAN_TYPE_HYBRIDANALYSIS;
-            if (extension->ProcessItem->FileName)
-                fileName = PhGetFileName(extension->ProcessItem->FileName);
-        }
+        ScanMenuItemObjects(menuItem->Context, EmProcessItemType, SCAN_TYPE_HYBRIDANALYSIS);
         break;
     case MENUITEM_HYBRIDANALYSIS_SCAN_MODULE:
-        {
-            extension = PhPluginGetObjectExtension(PluginInstance, menuItem->Context, EmModuleItemType);
-            scanType = SCAN_TYPE_HYBRIDANALYSIS;
-            if (extension->ModuleItem->FileName)
-                fileName = PhGetFileName(extension->ModuleItem->FileName);
-        }
+        ScanMenuItemObjects(menuItem->Context, EmModuleItemType, SCAN_TYPE_HYBRIDANALYSIS);
         break;
     case MENUITEM_HYBRIDANALYSIS_SCAN_SERVICE:
-        {
-            extension = PhPluginGetObjectExtension(PluginInstance, menuItem->Context, EmServiceItemType);
-            scanType = SCAN_TYPE_HYBRIDANALYSIS;
-            if (extension->ServiceItem->FileName)
-                fileName = PhGetFileName(extension->ServiceItem->FileName);
-        }
+        ScanMenuItemObjects(menuItem->Context, EmServiceItemType, SCAN_TYPE_HYBRIDANALYSIS);
         break;
-    }
-
-    if (fileName)
-    {
-        ULONG scanFlags = SCAN_FLAG_RESCAN;
-
-        if (scanType == SCAN_TYPE_HYBRIDANALYSIS && HybridAnalysisSubmitEnabled)
-            SetFlag(scanFlags, SCAN_FLAG_SUBMIT);
-
-        EnqueueScan(
-            &extension->ScanContext,
-            scanType,
-            fileName,
-            scanFlags,
-            ScanCompleteCallback,
-            extension
-            );
-
-        PhDereferenceObject(fileName);
     }
 }
 
@@ -566,6 +611,16 @@ VOID NTAPI ProcessMenuInitializingCallback(
     PPH_EMENU_ITEM sendToMenu;
     PPH_EMENU_ITEM scanWithMenu;
     PPH_EMENU_ITEM menuItem;
+    BOOLEAN hasFileName = FALSE;
+
+    for (ULONG i = 0; i < menuInfo->u.Process.NumberOfProcesses; i++)
+    {
+        if (menuInfo->u.Process.Processes[i]->FileName)
+        {
+            hasFileName = TRUE;
+            break;
+        }
+    }
 
     if (menuInfo->u.Process.NumberOfProcesses == 1)
         processItem = menuInfo->u.Process.Processes[0];
@@ -578,8 +633,8 @@ VOID NTAPI ProcessMenuInitializingCallback(
     PhInsertEMenuItem(sendToMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_JOTTI_UPLOAD, L"virusscan.&jotti.org", processItem ? processItem->FileName : NULL), ULONG_MAX);
     PhInsertEMenuItem(sendToMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_VIRUSTOTAL_UPLOAD, L"&virustotal.com", processItem ? processItem->FileName : NULL), ULONG_MAX);
     scanWithMenu = PhPluginCreateEMenuItem(PluginInstance, 0, 0, L"Scan with", NULL);
-    PhInsertEMenuItem(scanWithMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_VIRUSTOTAL_SCAN_PROCESS, L"VirusTotal", processItem), ULONG_MAX);
-    PhInsertEMenuItem(scanWithMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_HYBRIDANALYSIS_SCAN_PROCESS, L"Hybrid-Analysis", processItem), ULONG_MAX);
+    PhInsertEMenuItem(scanWithMenu, CreateScanMenuItem(MENUITEM_VIRUSTOTAL_SCAN_PROCESS, L"VirusTotal", (PVOID *)menuInfo->u.Process.Processes, menuInfo->u.Process.NumberOfProcesses), ULONG_MAX);
+    PhInsertEMenuItem(scanWithMenu, CreateScanMenuItem(MENUITEM_HYBRIDANALYSIS_SCAN_PROCESS, L"Hybrid-Analysis", (PVOID *)menuInfo->u.Process.Processes, menuInfo->u.Process.NumberOfProcesses), ULONG_MAX);
 
     if ((menuItem = PhFindEMenuItem(menuInfo->Menu, 0, NULL, PHAPP_ID_PROCESS_SEARCHONLINE)))
     {
@@ -598,12 +653,9 @@ VOID NTAPI ProcessMenuInitializingCallback(
 
     // Only enable the Send To menu if there is exactly one process selected and it has a file name.
     if (!processItem || !processItem->FileName)
-    {
         sendToMenu->Flags |= PH_EMENU_DISABLED;
-        scanWithMenu->Flags |= PH_EMENU_DISABLED;
-    }
 
-    if (!ScanningInitialized)
+    if (!ScanningInitialized || !hasFileName)
         scanWithMenu->Flags |= PH_EMENU_DISABLED;
 }
 
@@ -629,17 +681,14 @@ VOID NTAPI ModuleMenuInitializingCallback(
     PhInsertEMenuItem(sendToMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_JOTTI_UPLOAD, L"virusscan.&jotti.org", moduleItem ? moduleItem->FileName : NULL), ULONG_MAX);
     PhInsertEMenuItem(sendToMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_VIRUSTOTAL_UPLOAD, L"&virustotal.com", moduleItem ? moduleItem->FileName : NULL), ULONG_MAX);
     scanWithMenu = PhPluginCreateEMenuItem(PluginInstance, 0, 0, L"Scan with", NULL);
-    PhInsertEMenuItem(scanWithMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_VIRUSTOTAL_SCAN_MODULE, L"VirusTotal", moduleItem), ULONG_MAX);
-    PhInsertEMenuItem(scanWithMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_HYBRIDANALYSIS_SCAN_MODULE, L"Hybrid-Analysis", moduleItem), ULONG_MAX);
+    PhInsertEMenuItem(scanWithMenu, CreateScanMenuItem(MENUITEM_VIRUSTOTAL_SCAN_MODULE, L"VirusTotal", (PVOID *)menuInfo->u.Module.Modules, menuInfo->u.Module.NumberOfModules), ULONG_MAX);
+    PhInsertEMenuItem(scanWithMenu, CreateScanMenuItem(MENUITEM_HYBRIDANALYSIS_SCAN_MODULE, L"Hybrid-Analysis", (PVOID *)menuInfo->u.Module.Modules, menuInfo->u.Module.NumberOfModules), ULONG_MAX);
     PhInsertEMenuItem(menuInfo->Menu, PhCreateEMenuSeparator(), ULONG_MAX);
     PhInsertEMenuItem(menuInfo->Menu, sendToMenu, ULONG_MAX);
     PhInsertEMenuItem(menuInfo->Menu, scanWithMenu, ULONG_MAX);
 
     if (!moduleItem)
-    {
         sendToMenu->Flags |= PH_EMENU_DISABLED;
-        scanWithMenu->Flags |= PH_EMENU_DISABLED;
-    }
 
     if (!ScanningInitialized)
         scanWithMenu->Flags |= PH_EMENU_DISABLED;
@@ -667,17 +716,14 @@ VOID NTAPI ServiceMenuInitializingCallback(
     PhInsertEMenuItem(sendToMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_JOTTI_UPLOAD_SERVICE, L"virusscan.&jotti.org", serviceItem), ULONG_MAX);
     PhInsertEMenuItem(sendToMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_VIRUSTOTAL_UPLOAD_SERVICE, L"&virustotal.com", serviceItem), ULONG_MAX);
     scanWithMenu = PhPluginCreateEMenuItem(PluginInstance, 0, 0, L"Scan with", NULL);
-    PhInsertEMenuItem(scanWithMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_VIRUSTOTAL_SCAN_SERVICE, L"VirusTotal", serviceItem), ULONG_MAX);
-    PhInsertEMenuItem(scanWithMenu, PhPluginCreateEMenuItem(PluginInstance, 0, MENUITEM_HYBRIDANALYSIS_SCAN_SERVICE, L"Hybrid-Analysis", serviceItem), ULONG_MAX);
+    PhInsertEMenuItem(scanWithMenu, CreateScanMenuItem(MENUITEM_VIRUSTOTAL_SCAN_SERVICE, L"VirusTotal", (PVOID *)menuInfo->u.Service.Services, menuInfo->u.Service.NumberOfServices), ULONG_MAX);
+    PhInsertEMenuItem(scanWithMenu, CreateScanMenuItem(MENUITEM_HYBRIDANALYSIS_SCAN_SERVICE, L"Hybrid-Analysis", (PVOID *)menuInfo->u.Service.Services, menuInfo->u.Service.NumberOfServices), ULONG_MAX);
     PhInsertEMenuItem(menuInfo->Menu, PhCreateEMenuSeparator(), ULONG_MAX);
     PhInsertEMenuItem(menuInfo->Menu, sendToMenu, ULONG_MAX);
     PhInsertEMenuItem(menuInfo->Menu, scanWithMenu, ULONG_MAX);
 
     if (!serviceItem)
-    {
         sendToMenu->Flags |= PH_EMENU_DISABLED;
-        scanWithMenu->Flags |= PH_EMENU_DISABLED;
-    }
 
     if (!ScanningInitialized)
         scanWithMenu->Flags |= PH_EMENU_DISABLED;

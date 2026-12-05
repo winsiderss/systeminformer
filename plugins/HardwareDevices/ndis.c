@@ -12,55 +12,6 @@
 #include "devices.h"
 #include <objbase.h>
 
-static PH_INITONCE IphlpapiInitOnce = PH_INITONCE_INIT;
-static PVOID IphlpapiBaseAddress = NULL;
-
-static typeof(&NhGetInterfaceDescriptionFromGuid) NhGetInterfaceDescriptionFromGuid_I = NULL;
-static typeof(&NhGetInterfaceNameFromDeviceGuid) NhGetInterfaceNameFromDeviceGuid_I = NULL;
-static typeof(&NhGetInterfaceNameFromGuid) NhGetInterfaceNameFromGuid_I = NULL;
-static typeof(&NhGetGuidFromInterfaceName) NhGetGuidFromInterfaceName_I = NULL;
-static typeof(&GetAdaptersAddresses) GetAdaptersAddresses_I = NULL;
-static typeof(&ConvertInterfaceLuidToNameW) ConvertInterfaceLuidToNameW_I = NULL;
-static typeof(&NotifyIpInterfaceChange) NotifyIpInterfaceChange_I = NULL;
-static typeof(&CancelMibChangeNotify2) CancelMibChangeNotify2_I = NULL;
-static typeof(&GetIfEntry2) GetIfEntry2_I = NULL;
-static typeof(&GetIfEntry2Ex) GetIfEntry2Ex_I = NULL;
-static typeof(&ConvertInterfaceLuidToAlias) ConvertInterfaceLuidToAlias_I = NULL;
-
-/**
- * Initializes lazy imports from iphlpapi.dll.
- *
- * \return TRUE if the library was loaded successfully.
- */
-static BOOLEAN NetworkAdapterInitializeIphlpApiFunctionImports(
-    VOID
-    )
-{
-    if (PhBeginInitOnce(&IphlpapiInitOnce))
-    {
-        if (IphlpapiBaseAddress = PhLoadLibrary(L"iphlpapi.dll"))
-        {
-            NhGetInterfaceDescriptionFromGuid_I = PhGetProcedureAddress(IphlpapiBaseAddress, "NhGetInterfaceDescriptionFromGuid", 0);
-            NhGetInterfaceNameFromDeviceGuid_I = PhGetProcedureAddress(IphlpapiBaseAddress, "NhGetInterfaceNameFromDeviceGuid", 0);
-            NhGetInterfaceNameFromGuid_I = PhGetProcedureAddress(IphlpapiBaseAddress, "NhGetInterfaceNameFromGuid", 0);
-            GetAdaptersAddresses_I = PhGetProcedureAddress(IphlpapiBaseAddress, "GetAdaptersAddresses", 0);
-            ConvertInterfaceLuidToNameW_I = PhGetProcedureAddress(IphlpapiBaseAddress, "ConvertInterfaceLuidToNameW", 0);
-            NotifyIpInterfaceChange_I = PhGetProcedureAddress(IphlpapiBaseAddress, "NotifyIpInterfaceChange", 0);
-            CancelMibChangeNotify2_I = PhGetProcedureAddress(IphlpapiBaseAddress, "CancelMibChangeNotify2", 0);
-            GetIfEntry2_I = PhGetProcedureAddress(IphlpapiBaseAddress, "GetIfEntry2", 0);
-            GetIfEntry2Ex_I = PhGetProcedureAddress(IphlpapiBaseAddress, "GetIfEntry2Ex", 0);
-            ConvertInterfaceLuidToAlias_I = PhGetProcedureAddress(IphlpapiBaseAddress, "ConvertInterfaceLuidToAlias", 0);
-        }
-
-        PhEndInitOnce(&IphlpapiInitOnce);
-    }
-
-    if (IphlpapiBaseAddress)
-        return TRUE;
-
-    return FALSE;
-}
-
 /**
  * Checks whether an adapter supports the NDIS OIDs required by the plugin.
  *
@@ -209,17 +160,12 @@ PPH_STRING NetworkAdapterGetInterfaceAliasNameFromGuid(
     )
 {
     WCHAR adapterAlias[NDIS_IF_MAX_STRING_SIZE + 1] = L"";
-    SIZE_T adapterAliasLength = sizeof(adapterAlias);
+    ULONG adapterAliasLength = sizeof(adapterAlias);
 
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return NULL;
-
-    if (NhGetInterfaceNameFromGuid_I && HR_SUCCESS(NhGetInterfaceNameFromGuid_I(
+    if (NT_SUCCESS(PhNhGetInterfaceNameFromGuid(
         InterfaceGuid,
         adapterAlias,
-        &adapterAliasLength,
-        FALSE,
-        TRUE
+        &adapterAliasLength
         )))
     {
         return PhCreateString(adapterAlias);
@@ -239,17 +185,12 @@ PPH_STRING NetworkAdapterQueryNameFromInterfaceGuid(
     )
 {
     WCHAR adapterDescription[NDIS_IF_MAX_STRING_SIZE + 1] = L"";
-    SIZE_T adapterDescriptionLength = sizeof(adapterDescription);
+    ULONG adapterDescriptionLength = sizeof(adapterDescription);
 
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return NULL;
-
-    if (NhGetInterfaceDescriptionFromGuid_I && HR_SUCCESS(NhGetInterfaceDescriptionFromGuid_I(
+    if (NT_SUCCESS(PhNhGetInterfaceDescriptionFromGuid(
         InterfaceGuid,
         adapterDescription,
-        &adapterDescriptionLength,
-        FALSE,
-        TRUE
+        &adapterDescriptionLength
         )))
     {
         return PhCreateString(adapterDescription);
@@ -271,15 +212,10 @@ PPH_STRING NetworkAdapterQueryNameFromDeviceGuid(
     WCHAR adapterAlias[NDIS_IF_MAX_STRING_SIZE + 1] = L"";
     ULONG adapterAliasLength = sizeof(adapterAlias);
 
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return NULL;
-
-    if (NhGetInterfaceNameFromDeviceGuid_I && HR_SUCCESS(NhGetInterfaceNameFromDeviceGuid_I(
+    if (NT_SUCCESS(PhNhGetInterfaceNameFromDeviceGuid(
         InterfaceGuid,
         adapterAlias,
-        &adapterAliasLength,
-        FALSE,
-        TRUE
+        &adapterAliasLength
         )))
     {
         return PhCreateString(adapterAlias);
@@ -300,13 +236,10 @@ PPH_STRING NetworkAdapterGetInterfaceAliasFromLuid(
 {
     WCHAR aliasBuffer[IF_MAX_STRING_SIZE + 1];
 
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return NULL;
-
-    if (ConvertInterfaceLuidToAlias_I && NETIO_SUCCESS(ConvertInterfaceLuidToAlias_I(
+    if (NT_SUCCESS(PhConvertInterfaceLuidToAlias(
         &Id->InterfaceLuid,
         aliasBuffer,
-        IF_MAX_STRING_SIZE
+        IF_MAX_STRING_SIZE + 1
         )))
     {
         return PhCreateString(aliasBuffer);
@@ -327,13 +260,10 @@ PPH_STRING NetworkAdapterGetInterfaceNameFromLuid(
 {
     WCHAR interfaceName[IF_MAX_STRING_SIZE + 1];
 
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return NULL;
-
-    if (ConvertInterfaceLuidToNameW_I && NETIO_SUCCESS(ConvertInterfaceLuidToNameW_I(
+    if (NT_SUCCESS(PhConvertInterfaceLuidToNameW(
         &Id->InterfaceLuid,
         interfaceName,
-        IF_MAX_STRING_SIZE
+        IF_MAX_STRING_SIZE + 1
         )))
     {
         return PhCreateString(interfaceName);
@@ -651,38 +581,26 @@ ULONG64 NetworkAdapterQueryValue(
  * \param Id Network adapter identifier.
  * \param Level Requested MIB query level.
  * \param InterfaceRow Receives the interface row on success.
- * \return TRUE if the row was queried successfully.
+ * \return The network query status.
  */
-_Success_(return)
-BOOLEAN NetworkAdapterQueryInterfaceRow(
+_Success_(NT_SUCCESS(return))
+NTSTATUS NetworkAdapterQueryInterfaceRow(
     _In_ PDV_NETADAPTER_ID Id,
     _In_ MIB_IF_ENTRY_LEVEL Level,
     _Out_ PMIB_IF_ROW2 InterfaceRow
     )
 {
     MIB_IF_ROW2 interfaceRow;
-
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return FALSE;
+    NTSTATUS status;
 
     memset(&interfaceRow, 0, sizeof(MIB_IF_ROW2));
     interfaceRow.InterfaceLuid = Id->InterfaceLuid;
     interfaceRow.InterfaceIndex = Id->InterfaceIndex;
 
-    if (NetWindowsVersion >= WINDOWS_10_RS2)
-    {
-        if (GetIfEntry2Ex_I && NETIO_SUCCESS(GetIfEntry2Ex_I(Level, &interfaceRow)))
-        {
-            *InterfaceRow = interfaceRow;
-            return TRUE;
-        }
-    }
+    status = PhGetIfEntry2Ex(Level, &interfaceRow);
 
-    if (GetIfEntry2_I && NETIO_SUCCESS(GetIfEntry2_I(&interfaceRow)))
-    {
+    if (NT_SUCCESS(status))
         *InterfaceRow = interfaceRow;
-        return TRUE;
-    }
 
     //MIB_IPINTERFACE_ROW interfaceTable;
     //memset(&interfaceTable, 0, sizeof(MIB_IPINTERFACE_ROW));
@@ -691,7 +609,7 @@ BOOLEAN NetworkAdapterQueryInterfaceRow(
     //interfaceTable.InterfaceIndex = Context->AdapterEntry->InterfaceIndex;
     //GetIpInterfaceEntry(&interfaceTable);
 
-    return FALSE;
+    return status;
 }
 
 PVOID NetworkAdapterGetAddresses(
@@ -702,16 +620,13 @@ PVOID NetworkAdapterGetAddresses(
     ULONG bufferLength = 0;
     PIP_ADAPTER_ADDRESSES buffer;
 
-    if (!NetworkAdapterInitializeIphlpApiFunctionImports())
-        return FALSE;
-
-    if (GetAdaptersAddresses_I(Family, Flags, NULL, NULL, &bufferLength) != ERROR_BUFFER_OVERFLOW)
+    if (PhGetAdaptersAddresses(Family, Flags, NULL, NULL, &bufferLength) != STATUS_BUFFER_TOO_SMALL)
         return NULL;
 
     buffer = PhAllocate(bufferLength);
     memset(buffer, 0, bufferLength);
 
-    if (GetAdaptersAddresses_I(Family, Flags, NULL, buffer, &bufferLength) != ERROR_SUCCESS)
+    if (!NT_SUCCESS(PhGetAdaptersAddresses(Family, Flags, NULL, buffer, &bufferLength)))
     {
         PhFree(buffer);
         return NULL;
@@ -918,7 +833,7 @@ PPH_STRING NetworkAdapterFormatBitratePrefix(
 //                SOCKADDR_IN6 remoteAddr = { 0 };
 //                remoteAddr.sin6_family = AF_INET6;
 //                remoteAddr.sin6_port = htons(80);
-//                memcpy(&remoteAddr.sin6_addr.s6_addr, i->Data.AAAA.Ip6Address.IP6Byte, sizeof(i->Data.AAAA.Ip6Address.IP6Byte));
+//                RtlCopyMemory(&remoteAddr.sin6_addr.s6_addr, i->Data.AAAA.Ip6Address.IP6Byte, sizeof(i->Data.AAAA.Ip6Address.IP6Byte));
 //
 //                if (WSAConnect(socketHandle, (PSOCKADDR)&remoteAddr, sizeof(SOCKADDR_IN6), NULL, NULL, NULL, NULL) != SOCKET_ERROR)
 //                {

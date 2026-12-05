@@ -604,7 +604,7 @@ extern "C" {
 #   pragma warning(disable:4214)
 #endif
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 /* ---------------------------------------------------------------------------------------------- */
 /* Decoder tree                                                                                   */
@@ -763,7 +763,7 @@ typedef struct ZydisDecoderTreeNode_
 
 /* ---------------------------------------------------------------------------------------------- */
 
-#pragma pack(pop)
+#include <poppack.h>
 
 #ifdef ZYAN_MSVC
 #   pragma warning(pop)
@@ -946,7 +946,7 @@ extern "C" {
 #   pragma warning(disable:4214)
 #endif
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 /* ---------------------------------------------------------------------------------------------- */
 /* Operand definition                                                                             */
@@ -1779,7 +1779,7 @@ typedef struct ZydisInstructionDefinitionMVEX_
 
 /* ---------------------------------------------------------------------------------------------- */
 
-#pragma pack(pop)
+#include <poppack.h>
 
 #ifdef ZYAN_MSVC
 #   pragma warning(pop)
@@ -15200,7 +15200,7 @@ typedef struct ZydisEncoderLookupEntry_
     ZyanU8 instruction_count;
 } ZydisEncoderLookupEntry;
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 /**
  * This structure is encoder's internal representation of encodable instruction definition.
@@ -15273,7 +15273,7 @@ typedef struct ZydisEncodableInstruction_
     ZyanU8 swappable                ZYAN_BITFIELD(1);
 } ZydisEncodableInstruction;
 
-#pragma pack(pop)
+#include <poppack.h>
 
 /**
  * Contains information used by instruction size prediction algorithm inside
@@ -30836,7 +30836,7 @@ extern "C" {
 #   pragma warning(disable:4200)
 #endif
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 typedef struct ZydisPredefinedToken_
 {
@@ -30845,7 +30845,7 @@ typedef struct ZydisPredefinedToken_
     ZyanU8 data[];
 } ZydisPredefinedToken;
 
-#pragma pack(pop)
+#include <poppack.h>
 
 #ifdef ZYAN_MSVC
 #   pragma warning(pop)
@@ -32053,7 +32053,7 @@ ZyanStatus ZydisFormatterTokenizeOperand(const ZydisFormatter* formatter,
 // Header: Generated/FormatterStrings.inc
 //
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 static const ZydisShortString STR_ADD = ZYDIS_MAKE_SHORTSTRING("+");
 static const struct ZydisPredefinedTokenADD_
@@ -32868,7 +32868,7 @@ static const struct ZydisPredefinedTokenSUB_
 static const ZydisPredefinedToken* const TOK_SUB = (const ZydisPredefinedToken* const)&TOK_DATA_SUB;
 
 static const ZydisShortString STR_WHITESPACE = ZYDIS_MAKE_SHORTSTRING(" ");
-#pragma pack(pop)
+#include <poppack.h>
 
 /* ============================================================================================== */
 /* Formatter functions                                                                            */

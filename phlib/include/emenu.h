@@ -257,6 +257,14 @@ PhCancelEMenu(
 // built-in Windows 11 menu instead of the default, more spacious emenudx layout.
 extern BOOLEAN PhEnableEMenuDxCompact;
 
+// Internal: DirectComposition menu (emenudx.cpp). Returns the menu item height in DIPs for
+// the active metrics, so themed TrackPopupMenu menus can be given the same row spacing.
+LONG
+NTAPI
+PhGetEMenuDxItemHeight(
+    VOID
+    );
+
 // Internal: DirectComposition menu (emenudx.cpp). Returns FALSE when the menu
 // could not be shown, in which case the caller falls back to TrackPopupMenu.
 // SelectedItem is always written (NULL on failure or cancel).

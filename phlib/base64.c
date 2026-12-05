@@ -45,7 +45,7 @@ PhBase64IsWhitespace(
  * (Wojciech Muła's pshufb-based encoder). Produces the standard alphabet
  * (A-Za-z0-9+/), identical to PhBase64EncodeTable.
  */
-static PH_INT128 PhpBase64EncodeBlock(
+PH_INT128 PhBase64EncodeBlock(
     _In_ PH_INT128 Input
     )
 {
@@ -102,7 +102,7 @@ BOOLEAN PhBase64Encode(
         while (inputIndex + 16 <= InputLength)
         {
             PH_INT128 block = PhLoadINT128U((PLONG)&Input[inputIndex]);
-            PhStoreINT128U((PLONG)&Output[outputIndex], PhpBase64EncodeBlock(block));
+            PhStoreINT128U((PLONG)&Output[outputIndex], PhBase64EncodeBlock(block));
             inputIndex += 12;
             outputIndex += 16;
         }
@@ -148,11 +148,9 @@ BOOLEAN PhBase64Encode(
     return TRUE;
 }
 
-
 #ifndef _ARM64_
-
 // Translate alphabet bytes and pack each four sextets into three bytes.
-// Whitespace, padding and invalid bytes are handled by the scalar decoder.
+// Whitespace, padding and invalid bytes are handled by the scalar decoder. (dmex)
 static BOOLEAN PhpBase64DecodeBlock128(
     _In_ __m128i Input,
     _Out_ __m128i* Output
@@ -185,8 +183,7 @@ static BOOLEAN PhpBase64DecodeBlock128(
         _mm_and_si128(upper, _mm_sub_epi8(Input, _mm_set1_epi8('A'))),
         _mm_and_si128(lower, _mm_sub_epi8(Input, _mm_set1_epi8('a' - 26)))
         );
-    value = _mm_or_si128(value,
-        _mm_and_si128(digit, _mm_add_epi8(Input, _mm_set1_epi8(52 - '0'))));
+    value = _mm_or_si128(value, _mm_and_si128(digit, _mm_add_epi8(Input, _mm_set1_epi8(52 - '0'))));
     value = _mm_or_si128(value, _mm_and_si128(plus, _mm_set1_epi8(62)));
     value = _mm_or_si128(value, _mm_and_si128(slash, _mm_set1_epi8(63)));
     value = _mm_maddubs_epi16(value, _mm_set1_epi16(0x0140));
@@ -229,8 +226,7 @@ static BOOLEAN PhpBase64DecodeBlock256(
         _mm256_and_si256(upper, _mm256_sub_epi8(Input, _mm256_set1_epi8('A'))),
         _mm256_and_si256(lower, _mm256_sub_epi8(Input, _mm256_set1_epi8('a' - 26)))
         );
-    value = _mm256_or_si256(value,
-        _mm256_and_si256(digit, _mm256_add_epi8(Input, _mm256_set1_epi8(52 - '0'))));
+    value = _mm256_or_si256(value, _mm256_and_si256(digit, _mm256_add_epi8(Input, _mm256_set1_epi8(52 - '0'))));
     value = _mm256_or_si256(value, _mm256_and_si256(plus, _mm256_set1_epi8(62)));
     value = _mm256_or_si256(value, _mm256_and_si256(slash, _mm256_set1_epi8(63)));
     value = _mm256_maddubs_epi16(value, _mm256_set1_epi16(0x0140));
@@ -238,7 +234,7 @@ static BOOLEAN PhpBase64DecodeBlock256(
     *Output = _mm256_shuffle_epi8(value, _mm256_broadcastsi128_si256(_mm_setr_epi8(2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1)));
     return TRUE;
 }
-#endif
+#endif // _ARM64_
 
 _Success_(return)
 BOOLEAN PhBase64Decode(
@@ -268,7 +264,9 @@ BOOLEAN PhBase64Decode(
             if (PhHasAVX && InputLength - index >= 32 && OutputLength - outputIndex >= 24)
             {
                 __m256i decoded;
-                BOOLEAN valid = PhpBase64DecodeBlock256(
+                BOOLEAN valid;
+
+                valid = PhpBase64DecodeBlock256(
                     _mm256_loadu_si256((__m256i const*)&Input[index]),
                     &decoded
                     );
@@ -291,7 +289,6 @@ BOOLEAN PhBase64Decode(
                 if (valid)
                     continue;
             }
-
             if (PhHasSSSE3 && InputLength - index >= 16 && OutputLength - outputIndex >= 12)
             {
                 __m128i decoded;
@@ -308,7 +305,7 @@ BOOLEAN PhBase64Decode(
                 }
             }
         }
-#endif
+#endif // _ARM64_
 
         value = Input[index++];
 

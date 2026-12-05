@@ -3326,11 +3326,11 @@ PPH_STRING PhFormatEnergy(
 {
     static const PH_STRINGREF PhEnergyUnitStrings[] =
     {
-        PH_STRINGREF_INIT(L"mJ"),
-        PH_STRINGREF_INIT(L"J"),
-        PH_STRINGREF_INIT(L"kJ"),
-        PH_STRINGREF_INIT(L"MJ"),
-        PH_STRINGREF_INIT(L"GJ")
+        PH_STRINGREF_INIT(L" mJ"),
+        PH_STRINGREF_INIT(L" J"),
+        PH_STRINGREF_INIT(L" kJ"),
+        PH_STRINGREF_INIT(L" MJ"),
+        PH_STRINGREF_INIT(L" GJ")
     };
     static const ULONGLONG PhEnergyUnitDivisors[] =
     {
@@ -3362,7 +3362,7 @@ PPH_STRING PhFormatEnergy(
         unit++;
     }
 
-    format.Type = DoubleFormatType;
+    format.Type = DoubleFormatType | FormatUsePrecision;
     format.Precision = 2;
     format.u.Double = (DOUBLE)MilliJoules / (DOUBLE)PhEnergyUnitDivisors[unit];
 
@@ -3610,16 +3610,13 @@ NTSTATUS PhGetFileVersionInfo(
     PVOID versionInfo;
     ULONG versionInfoLength;
 
-    libraryModule = LoadLibraryEx(
+    status = PhLoadLibraryEx(
+        &libraryModule,
         FileName,
-        NULL,
         LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE
         );
-
-    if (!libraryModule)
-    {
-        return PhGetLastWin32ErrorAsNtStatus();
-    }
+    if (!NT_SUCCESS(status))
+        return status;
 
     status = PhLoadResourceCopy(
         libraryModule,
@@ -3664,73 +3661,63 @@ NTSTATUS PhGetFileVersionInfoEx(
 {
     NTSTATUS status;
     PVOID imageBaseAddress;
-    PVOID versionInfo;
+    PVOID versionInfo = NULL;
     ULONG versionInfoLength;
+    PVOID resourceDllBase = NULL;
 
     status = PhLoadLibraryAsImageResource(FileName, TRUE, &imageBaseAddress);
-
     if (!NT_SUCCESS(status))
         return status;
 
-    if (LdrResFindResource_Import())
+    __try
     {
-        PVOID resourceBuffer = NULL;
-        SIZE_T resourceLength = 0;
-    
-        if (NT_SUCCESS(LdrResFindResource_Import()(
-            imageBaseAddress,
-            VS_FILE_INFO,
-            MAKEINTRESOURCE(VS_VERSION_INFO),
-            MAKEINTRESOURCE(MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL)),
-            &resourceBuffer,
-            &resourceLength,
-            NULL,
-            NULL,
-            LDR_RES_SEARCH_LOAD_IMAGE
-            )))
+        if (LdrResFindResource_Import())
         {
-            if (PhpIsFileVersionInfoValid(resourceBuffer, resourceLength))
+            PVOID resourceBuffer = NULL;
+            SIZE_T resourceLength = 0;
+
+            status = LdrResFindResource_Import()(
+                imageBaseAddress,
+                VS_FILE_INFO,
+                MAKEINTRESOURCE(VS_VERSION_INFO),
+                MAKEINTRESOURCE(MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL)),
+                &resourceBuffer,
+                &resourceLength,
+                NULL,
+                NULL,
+                LDR_RES_SEARCH_LOAD_IMAGE
+                );
+
+            if (NT_SUCCESS(status) && PhpIsFileVersionInfoValid(resourceBuffer, resourceLength))
             {
-                *VersionInfo = PhAllocateCopy(resourceBuffer, resourceLength);
-                PhFreeLibraryAsImageResource(imageBaseAddress);
-                return STATUS_SUCCESS;
+                versionInfo = PhAllocate(resourceLength);
+                memcpy(versionInfo, resourceBuffer, resourceLength);
+                goto CleanupExit;
             }
         }
-    }
 
-    // MUI version information
-    if (PRIMARYLANGID(LANGIDFROMLCID(PhGetCurrentThreadLCID())) != LANG_ENGLISH)
-    {
-        PVOID resourceDllBase;
-        SIZE_T resourceDllSize;
-
-        if (NT_SUCCESS(LdrLoadAlternateResourceModule(imageBaseAddress, &resourceDllBase, &resourceDllSize, 0)))
+        if (
+            PRIMARYLANGID(LANGIDFROMLCID(PhGetCurrentThreadLCID())) != LANG_ENGLISH &&
+            NT_SUCCESS(LdrLoadAlternateResourceModule(imageBaseAddress, &resourceDllBase, NULL, 0))
+            )
         {
-            if (NT_SUCCESS(PhLoadResourceCopy(
+            status = PhLoadResourceCopy(
                 resourceDllBase,
                 MAKEINTRESOURCE(VS_VERSION_INFO),
                 VS_FILE_INFO,
                 &versionInfoLength,
                 &versionInfo
-                )))
-            {
-                if (PhpIsFileVersionInfoValid(versionInfo, versionInfoLength))
-                {
-                    LdrUnloadAlternateResourceModule(resourceDllBase);
-                    PhFreeLibraryAsImageResource(imageBaseAddress);
-                    *VersionInfo = versionInfo;
-                    return STATUS_SUCCESS;
-                }
+                );
 
-                PhFree(versionInfo);
-            }
+            if (NT_SUCCESS(status) && PhpIsFileVersionInfoValid(versionInfo, versionInfoLength))
+                goto CleanupExit;
 
+            PhFree(versionInfo);
+            versionInfo = NULL;
             LdrUnloadAlternateResourceModule(resourceDllBase);
+            resourceDllBase = NULL;
         }
-    }
 
-    // EXE version information
-    {
         status = PhLoadResourceCopy(
             imageBaseAddress,
             MAKEINTRESOURCE(VS_VERSION_INFO),
@@ -3739,24 +3726,23 @@ NTSTATUS PhGetFileVersionInfoEx(
             &versionInfo
             );
 
-        if (NT_SUCCESS(status))
-        {
-            if (PhpIsFileVersionInfoValid(versionInfo, versionInfoLength))
-            {
-                PhFreeLibraryAsImageResource(imageBaseAddress);
-                *VersionInfo = versionInfo;
-                return STATUS_SUCCESS;
-            }
-            else
-            {
-                status = STATUS_NOT_FOUND;
-            }
-
-            PhFree(versionInfo);
-        }
+        if (NT_SUCCESS(status) && !PhpIsFileVersionInfoValid(versionInfo, versionInfoLength))
+            status = STATUS_NOT_FOUND;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        status = GetExceptionCode();
     }
 
+CleanupExit:
+    if (resourceDllBase) LdrUnloadAlternateResourceModule(resourceDllBase);
     PhFreeLibraryAsImageResource(imageBaseAddress);
+
+    if (NT_SUCCESS(status))
+        *VersionInfo = versionInfo;
+    else
+        PhFree(versionInfo);
+
     return status;
 }
 
@@ -12919,10 +12905,15 @@ NTSTATUS PhUpdateProcThreadAttribute(
 
     return STATUS_SUCCESS;
 #else
+    ULONG64 presentFlag;
+
     if (AttributeList->LastAttribute >= AttributeList->AttributeCount)
         return STATUS_NO_MEMORY;
 
-    AttributeList->PresentFlags |= (1 << (AttributeNumber & PROC_THREAD_ATTRIBUTE_NUMBER));
+    // The system keeps the flags of attribute 32 and up in the spare field.
+    presentFlag = 1ULL << (AttributeNumber & PROC_THREAD_ATTRIBUTE_NUMBER);
+    AttributeList->PresentFlags |= (ULONG)presentFlag;
+    AttributeList->SpareUlong0 |= (ULONG)(presentFlag >> 32);
     AttributeList->Attributes[AttributeList->LastAttribute].Attribute = AttributeNumber;
     AttributeList->Attributes[AttributeList->LastAttribute].Size = BufferLength;
     AttributeList->Attributes[AttributeList->LastAttribute].Value = (ULONG_PTR)Buffer;

@@ -22,35 +22,6 @@
 #define AT_PING_MAX_TIMEOUT 10000
 #define AT_PING_PAYLOAD_SIZE 32
 
-static PVOID AtpIcmpBaseAddress = NULL;
-static HANDLE (WINAPI *AtpIcmpCreateFile)(VOID) = NULL;
-static HANDLE (WINAPI *AtpIcmp6CreateFile)(VOID) = NULL;
-static BOOL (WINAPI *AtpIcmpCloseHandle)(HANDLE) = NULL;
-static ULONG (WINAPI *AtpIcmpSendEcho2Ex)(HANDLE, HANDLE, PVOID, PVOID, IPAddr, IPAddr, LPVOID, WORD, PIP_OPTION_INFORMATION, LPVOID, DWORD, DWORD) = NULL;
-static ULONG (WINAPI *AtpIcmp6SendEcho2)(HANDLE, HANDLE, PVOID, PVOID, PSOCKADDR_IN6, PSOCKADDR_IN6, LPVOID, WORD, PIP_OPTION_INFORMATION, LPVOID, DWORD, DWORD) = NULL;
-
-BOOLEAN AtpInitializeIcmp(
-    VOID
-    )
-{
-    static PH_INITONCE initOnce = PH_INITONCE_INIT;
-
-    if (PhBeginInitOnce(&initOnce))
-    {
-        if (AtpIcmpBaseAddress = PhLoadLibrary(L"iphlpapi.dll"))
-        {
-            AtpIcmpCreateFile = PhGetProcedureAddress(AtpIcmpBaseAddress, "IcmpCreateFile", 0);
-            AtpIcmp6CreateFile = PhGetProcedureAddress(AtpIcmpBaseAddress, "Icmp6CreateFile", 0);
-            AtpIcmpCloseHandle = PhGetProcedureAddress(AtpIcmpBaseAddress, "IcmpCloseHandle", 0);
-            AtpIcmpSendEcho2Ex = PhGetProcedureAddress(AtpIcmpBaseAddress, "IcmpSendEcho2Ex", 0);
-            AtpIcmp6SendEcho2 = PhGetProcedureAddress(AtpIcmpBaseAddress, "Icmp6SendEcho2", 0);
-        }
-
-        PhEndInitOnce(&initOnce);
-    }
-
-    return !!AtpIcmpCreateFile && !!AtpIcmpSendEcho2Ex;
-}
 
 PCSTR AtpIpStatusString(
     _In_ ULONG Status
@@ -133,6 +104,7 @@ VOID AtpPingHost(
     PPH_STRING addressString;
     PH_IP_ADDRESS address;
     HANDLE icmpHandle = INVALID_HANDLE_VALUE;
+    NTSTATUS openStatus;
     PVOID replyBuffer = NULL;
     ULONG replyLength;
     UCHAR payload[AT_PING_PAYLOAD_SIZE];
@@ -146,12 +118,6 @@ VOID AtpPingHost(
     PVOID replies;
     IP_OPTION_INFORMATION options;
     ULONG i;
-
-    if (!AtpInitializeIcmp())
-    {
-        AtSetToolError(Result, "failed", STATUS_NOT_SUPPORTED, L"The ICMP helper is not available.");
-        return;
-    }
 
     if (!(addressString = AtGetArgumentString(Call->Arguments, "address")))
     {
@@ -187,25 +153,18 @@ VOID AtpPingHost(
 
     if (address.Type == PH_NETWORK_TYPE_IPV6)
     {
-        if (!AtpIcmp6CreateFile || !AtpIcmp6SendEcho2)
-        {
-            AtSetToolError(Result, "failed", STATUS_NOT_SUPPORTED, L"The ICMPv6 helper is not available.");
-            PhDereferenceObject(addressString);
-            return;
-        }
-
-        icmpHandle = AtpIcmp6CreateFile();
+        openStatus = PhIcmp6CreateFile(&icmpHandle);
         replyLength = AT_ICMP_BUFFER_SIZE(sizeof(ICMPV6_ECHO_REPLY), sizeof(payload));
     }
     else
     {
-        icmpHandle = AtpIcmpCreateFile();
+        openStatus = PhIcmpCreateFile(&icmpHandle);
         replyLength = AT_ICMP_BUFFER_SIZE(sizeof(ICMP_ECHO_REPLY), sizeof(payload));
     }
 
-    if (icmpHandle == INVALID_HANDLE_VALUE)
+    if (!NT_SUCCESS(openStatus))
     {
-        AtSetToolError(Result, "failed", STATUS_UNSUCCESSFUL, L"Opening an ICMP handle failed.");
+        AtSetToolError(Result, "failed", openStatus, L"Opening an ICMP handle failed.");
         PhDereferenceObject(addressString);
         return;
     }
@@ -216,7 +175,8 @@ VOID AtpPingHost(
     for (i = 0; i < (ULONG)count; i++)
     {
         PVOID entry;
-        ULONG replyCount;
+        ULONG replyCount = 0;
+        NTSTATUS sendStatus;
         ULONG status;
         ULONG roundTripTime = 0;
 
@@ -237,7 +197,7 @@ VOID AtpPingHost(
             remoteAddress.sin6_family = AF_INET6;
             remoteAddress.sin6_addr = address.In6Addr;
 
-            replyCount = AtpIcmp6SendEcho2(
+            sendStatus = PhIcmp6SendEcho2(
                 icmpHandle,
                 NULL,
                 NULL,
@@ -249,18 +209,20 @@ VOID AtpPingHost(
                 &options,
                 replyBuffer,
                 replyLength,
-                (ULONG)timeout
+                (ULONG)timeout,
+                &replyCount
                 );
 
-            // A zero reply count is any failure at all, not a timeout; the reason is the last error.
-            status = replyCount ? reply->Status : GetLastError();
+            // A completed request carries its IP_STATUS in the reply, even without a reply; a failed
+            // send has no reply to read.
+            status = NT_SUCCESS(sendStatus) ? reply->Status : PhNtStatusToDosError(sendStatus);
             roundTripTime = replyCount ? reply->RoundTripTime : 0;
         }
         else
         {
             PICMP_ECHO_REPLY reply = replyBuffer;
 
-            replyCount = AtpIcmpSendEcho2Ex(
+            sendStatus = PhIcmpSendEcho2Ex(
                 icmpHandle,
                 NULL,
                 NULL,
@@ -272,11 +234,13 @@ VOID AtpPingHost(
                 &options,
                 replyBuffer,
                 replyLength,
-                (ULONG)timeout
+                (ULONG)timeout,
+                &replyCount
                 );
 
-            // A zero reply count is any failure at all, not a timeout; the reason is the last error.
-            status = replyCount ? reply->Status : GetLastError();
+            // A completed request carries its IP_STATUS in the reply, even without a reply; a failed
+            // send has no reply to read.
+            status = NT_SUCCESS(sendStatus) ? reply->Status : PhNtStatusToDosError(sendStatus);
             roundTripTime = replyCount ? reply->RoundTripTime : 0;
         }
 
@@ -306,8 +270,7 @@ VOID AtpPingHost(
         PhAddJsonArrayObject(replies, entry);
     }
 
-    if (AtpIcmpCloseHandle)
-        AtpIcmpCloseHandle(icmpHandle);
+    PhIcmpCloseHandle(icmpHandle);
 
     PhFree(replyBuffer);
 

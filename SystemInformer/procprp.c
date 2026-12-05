@@ -642,9 +642,9 @@ LRESULT CALLBACK PhpOptionsButtonWndProc(
                 if (selectedItem && selectedItem->Id)
                 {
                     PPH_PROCESS_ITEM processItem = propContext->ProcessItem;
-                    
+
                     PhReferenceObject(processItem);
-                    
+
                     switch (selectedItem->Id)
                     {
                     case ID_PROCESS_TERMINATE:
@@ -808,7 +808,7 @@ LRESULT CALLBACK PhpOptionsButtonWndProc(
                         }
                         break;
                     }
-                    
+
                     PhDereferenceObject(processItem);
                 }
 
@@ -860,7 +860,11 @@ LRESULT CALLBACK PhpOptionsButtonWndProc(
                         break;
                 }
 
-                PPH_STRING string = PhGetProcessProtectionString(propContext->ProcessItem->Protection, (BOOLEAN)propContext->ProcessItem->IsSecureProcess);
+                PPH_STRING string = PhGetProcessProtectionString(
+                    propContext->ProcessItem->Protection,
+                    (BOOLEAN)propContext->ProcessItem->IsSecureProcess,
+                    (BOOLEAN)propContext->ProcessItem->IsTamperProtected
+                    );
 
                 if (string)
                 {

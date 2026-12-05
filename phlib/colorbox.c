@@ -124,8 +124,8 @@ VOID PhpChooseColor(
     if (ChooseColor(&chooseColor))
     {
         Context->SelectedColor = chooseColor.rgbResult;
-        InvalidateRect(hwnd, NULL, TRUE);
-        UpdateWindow(hwnd);
+        PhInvalidateRect(hwnd, NULL, TRUE);
+        PhUpdateWindow(hwnd);
     }
 }
 
@@ -162,7 +162,7 @@ LRESULT CALLBACK PhColorBoxWndProc(
 
             if (hdc = BeginPaint(hwnd, &paintStruct))
             {
-                GetClientRect(hwnd, &updateRect);
+                PhGetClientRect(hwnd, &updateRect);
 
                 // Border color
                 oldPen = SelectPen(hdc, PhGetStockPen(DC_PEN));
@@ -196,7 +196,7 @@ LRESULT CALLBACK PhColorBoxWndProc(
                 TRACKMOUSEEVENT trackMouseEvent = { sizeof(trackMouseEvent) };
 
                 context->Hot = TRUE;
-                InvalidateRect(hwnd, NULL, TRUE);
+                PhInvalidateRect(hwnd, NULL, TRUE);
 
                 trackMouseEvent.dwFlags = TME_LEAVE;
                 trackMouseEvent.hwndTrack = hwnd;
@@ -207,7 +207,7 @@ LRESULT CALLBACK PhColorBoxWndProc(
     case WM_MOUSELEAVE:
         {
             context->Hot = FALSE;
-            InvalidateRect(hwnd, NULL, TRUE);
+            PhInvalidateRect(hwnd, NULL, TRUE);
         }
         break;
     case WM_LBUTTONDOWN:
@@ -218,13 +218,13 @@ LRESULT CALLBACK PhColorBoxWndProc(
     case WM_SETFOCUS:
         {
             context->HasFocus = TRUE;
-            InvalidateRect(hwnd, NULL, TRUE);
+            PhInvalidateRect(hwnd, NULL, TRUE);
         }
         return 0;
     case WM_KILLFOCUS:
         {
             context->HasFocus = FALSE;
-            InvalidateRect(hwnd, NULL, TRUE);
+            PhInvalidateRect(hwnd, NULL, TRUE);
         }
         return 0;
     case WM_GETDLGCODE:

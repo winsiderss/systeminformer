@@ -48,7 +48,7 @@ static BOOLEAN CopyImageData(
 {
     __try
     {
-        memcpy(Buffer, Address, Length);
+        RtlCopyMemory(Buffer, Address, Length);
         return TRUE;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -189,8 +189,8 @@ VOID AtpAddImageHeaders(
 
     __try
     {
-        memcpy(&header, MappedImage->NtHeaders, UFIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader));
-        memcpy(&header.OptionalHeader, &MappedImage->NtHeaders->OptionalHeader,
+        RtlCopyMemory(&header, MappedImage->NtHeaders, UFIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader));
+        RtlCopyMemory(&header.OptionalHeader, &MappedImage->NtHeaders->OptionalHeader,
             min(header.FileHeader.SizeOfOptionalHeader, sizeof(header.OptionalHeader)));
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -303,8 +303,8 @@ VOID AtpAddImageDirectories(
 
     __try
     {
-        memcpy(&header, MappedImage->NtHeaders, UFIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader));
-        memcpy(&header.OptionalHeader, &MappedImage->NtHeaders->OptionalHeader,
+        RtlCopyMemory(&header, MappedImage->NtHeaders, UFIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader));
+        RtlCopyMemory(&header.OptionalHeader, &MappedImage->NtHeaders->OptionalHeader,
             min(header.FileHeader.SizeOfOptionalHeader, sizeof(header.OptionalHeader)));
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -1582,7 +1582,7 @@ BOOLEAN NTAPI AtpStringSearchCallback(
     {
         CHAR name[IMAGE_SIZEOF_SHORT_NAME + 1];
 
-        memcpy(name, section->Name, IMAGE_SIZEOF_SHORT_NAME);
+        RtlCopyMemory(name, section->Name, IMAGE_SIZEOF_SHORT_NAME);
         name[IMAGE_SIZEOF_SHORT_NAME] = ANSI_NULL;
         PhAddJsonObject(row, "section", name);
 

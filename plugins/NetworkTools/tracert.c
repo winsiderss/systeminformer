@@ -51,24 +51,35 @@ PPH_STRING TracertGetErrorMessage(
 {
     PPH_STRING message;
     ULONG messageLength;
+    NTSTATUS status;
 
     messageLength = 128;
-    message = PhCreateStringEx(NULL, 128 * sizeof(WCHAR));
+    message = PhCreateStringEx(NULL, messageLength * sizeof(WCHAR));
+    status = PhGetIpErrorString(Result, message->Buffer, &messageLength);
 
-    if (GetIpErrorString(Result, message->Buffer, &messageLength) == ERROR_INSUFFICIENT_BUFFER)
+    if (status == STATUS_BUFFER_TOO_SMALL)
     {
         PhDereferenceObject(message);
         message = PhCreateStringEx(NULL, messageLength * sizeof(WCHAR));
 
-        if (GetIpErrorString(Result, message->Buffer, &messageLength) != ERROR_SUCCESS)
+        if (!NT_SUCCESS(PhGetIpErrorString(Result, message->Buffer, &messageLength)))
         {
             PhDereferenceObject(message);
             message = PhGetWin32Message(Result);
         }
     }
-    else
+    else if (!NT_SUCCESS(status))
     {
-        message = PhGetWin32Message(Result);
+        PhDereferenceObject(message);
+        return PhGetWin32Message(Result);
+    }
+
+    message->Length = PhCountStringZ(message->Buffer) * sizeof(WCHAR);
+
+    if (message->Length == 0)
+    {
+        PhDereferenceObject(message);
+        return PhGetWin32Message(Result);
     }
 
     return message;
@@ -162,7 +173,7 @@ NTSTATUS TracertHostnameLookupCallback(
         PhDnsFree(dnsRecordList);
     }
 
-    if (dnsHostNameString)
+    if (!PhIsNullOrEmptyString(dnsHostNameString))
     {
         SendMessage(
             workitem->WindowHandle,
@@ -297,7 +308,7 @@ VOID TracertQueueHostLookup(
         }
 
         if (LookupSockInAddr6CountryCode(
-            sockAddrIn6,
+            &sockAddrIn6,
             &remoteCountryCode,
             &remoteCountryName
             ))
@@ -718,7 +729,7 @@ NTSTATUS NetworkTracertThreadStart(
 CleanupExit:
 
     if (icmpHandle && icmpHandle != INVALID_HANDLE_VALUE)
-        IcmpCloseHandle(icmpHandle);
+        PhIcmpCloseHandle(icmpHandle);
 
     context->TracingActive = FALSE;
     PostMessage(context->WindowHandle, NTM_RECEIVEDFINISH, 0, (LPARAM)icmpReplyStatusFatal);
@@ -752,7 +763,7 @@ VOID TracertMenuActionCallback(
                     )))
                 {
                     remoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
-                    ShowPingWindowFromAddress(Context->WindowHandle, remoteEndpoint);
+                    ShowPingWindowFromAddress(Context->WindowHandle, &remoteEndpoint);
                     break;
                 }
 
@@ -764,7 +775,7 @@ VOID TracertMenuActionCallback(
                     )))
                 {
                     remoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
-                    ShowPingWindowFromAddress(Context->WindowHandle, remoteEndpoint);
+                    ShowPingWindowFromAddress(Context->WindowHandle, &remoteEndpoint);
                     break;
                 }
             }
@@ -787,7 +798,7 @@ VOID TracertMenuActionCallback(
                     )))
                 {
                     remoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
-                    ShowTracertWindowFromAddress(Context->WindowHandle, remoteEndpoint);
+                    ShowTracertWindowFromAddress(Context->WindowHandle, &remoteEndpoint);
                     break;
                 }
 
@@ -799,7 +810,7 @@ VOID TracertMenuActionCallback(
                     )))
                 {
                     remoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
-                    ShowTracertWindowFromAddress(Context->WindowHandle, remoteEndpoint);
+                    ShowTracertWindowFromAddress(Context->WindowHandle, &remoteEndpoint);
                     break;
                 }
             }
@@ -822,7 +833,7 @@ VOID TracertMenuActionCallback(
                     )))
                 {
                     remoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
-                    ShowWhoisWindowFromAddress(Context->WindowHandle, remoteEndpoint);
+                    ShowWhoisWindowFromAddress(Context->WindowHandle, &remoteEndpoint);
                     break;
                 }
 
@@ -834,7 +845,7 @@ VOID TracertMenuActionCallback(
                     )))
                 {
                     remoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
-                    ShowWhoisWindowFromAddress(Context->WindowHandle, remoteEndpoint);
+                    ShowWhoisWindowFromAddress(Context->WindowHandle, &remoteEndpoint);
                     break;
                 }
             }
@@ -1086,7 +1097,7 @@ INT_PTR CALLBACK TracertDlgProc(
                                 if (IN6_IS_ADDR_MULTICAST(&remoteEndpoint.Address.In6Addr) ||
                                     IN6_IS_ADDR_LINKLOCAL(&remoteEndpoint.Address.In6Addr) ||
                                     IN6_IS_ADDR_MC_LINKLOCAL(&remoteEndpoint.Address.In6Addr) ||
-                                    IN6_IS_ADDR_MC_LINKLOCAL(&remoteEndpoint.Address.In6Addr))
+                                    IN6_IS_ADDR_SITELOCAL(&remoteEndpoint.Address.In6Addr))
                                 {
                                     PhSetFlagsEMenuItem(menu, NETWORK_ACTION_WHOIS, PH_EMENU_DISABLED, PH_EMENU_DISABLED);
                                 }
@@ -1215,6 +1226,7 @@ NTSTATUS TracertDialogThreadStart(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 
     while (result = GetMessage(&message, NULL, 0, 0))
@@ -1289,7 +1301,7 @@ VOID ShowTracertWindow(
 
 VOID ShowTracertWindowFromAddress(
     _In_ HWND ParentWindowHandle,
-    _In_ PH_IP_ENDPOINT RemoteEndpoint
+    _In_ PPH_IP_ENDPOINT RemoteEndpoint
     )
 {
     PNETWORK_TRACERT_CONTEXT context;
@@ -1305,12 +1317,12 @@ VOID ShowTracertWindowFromAddress(
         sizeof(RemoteEndpoint)
         );
 
-    if (RemoteEndpoint.Address.Type == PH_NETWORK_TYPE_IPV4)
+    if (RemoteEndpoint->Address.Type == PH_NETWORK_TYPE_IPV4)
     {
         ULONG remoteAddressStringLength = RTL_NUMBER_OF(context->RemoteAddressString);
 
         if (NT_SUCCESS(PhIpv4AddressToString(
-            &RemoteEndpoint.Address.InAddr,
+            &RemoteEndpoint->Address.InAddr,
             0,
             context->RemoteAddressString,
             &remoteAddressStringLength
@@ -1324,7 +1336,7 @@ VOID ShowTracertWindowFromAddress(
         ULONG remoteAddressStringLength = RTL_NUMBER_OF(context->RemoteAddressString);
 
         if (NT_SUCCESS(PhIpv6AddressToString(
-            &RemoteEndpoint.Address.In6Addr,
+            &RemoteEndpoint->Address.In6Addr,
             0,
             0,
             context->RemoteAddressString,

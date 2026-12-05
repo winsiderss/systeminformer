@@ -577,6 +577,7 @@ INT_PTR CALLBACK PhpProcessGeneralDlgProc(
                         PhaFormatString(L"<a>(Verified) %s</a>", processItem->VerifySignerName->Buffer)->Buffer);
                     ShowWindow(GetDlgItem(hwndDlg, IDC_COMPANYNAME), SW_HIDE);
                     ShowWindow(GetDlgItem(hwndDlg, IDC_COMPANYNAME_LINK), SW_SHOW);
+                    PhUpdateWindow(GetDlgItem(hwndDlg, IDC_COMPANYNAME_LINK));
                 }
                 else
                 {
@@ -716,7 +717,11 @@ INT_PTR CALLBACK PhpProcessGeneralDlgProc(
 
             // Protection
 
-            PPH_STRING string = PhGetProcessProtectionString(processItem->Protection, (BOOLEAN)processItem->IsSecureProcess);
+            PPH_STRING string = PhGetProcessProtectionString(
+                processItem->Protection,
+                (BOOLEAN)processItem->IsSecureProcess,
+                (BOOLEAN)processItem->IsTamperProtected
+                );
             PhSetDialogItemText(hwndDlg, IDC_PROTECTION, PhpGetStringOrNa(string));
             PhClearReference(&string);
 

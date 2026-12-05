@@ -119,9 +119,13 @@ static NTSTATUS SetupDownloadFile(
             goto CleanupExit;
         }
 
-        if (!WriteFile(fileHandle, buffer, bytesRead, &bytesWritten, NULL) || bytesWritten != bytesRead)
+        status = PhWriteFile(fileHandle, buffer, bytesRead, NULL, &bytesWritten);
+        if (!NT_SUCCESS(status))
+            goto CleanupExit;
+
+        if (bytesWritten != bytesRead)
         {
-            status = PhGetLastWin32ErrorAsNtStatus();
+            status = STATUS_DEVICE_DATA_ERROR;
             goto CleanupExit;
         }
     }

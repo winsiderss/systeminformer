@@ -33,6 +33,15 @@ PhLoadLibrary(
     );
 
 PHLIBAPI
+NTSTATUS
+NTAPI
+PhLoadLibraryEx(
+    _Out_ PVOID* BaseAddress,
+    _In_ PCWSTR FileName,
+    _In_ ULONG Flags
+    );
+
+PHLIBAPI
 BOOLEAN
 NTAPI
 PhFreeLibrary(
