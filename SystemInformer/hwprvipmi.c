@@ -39,6 +39,8 @@ typedef struct _PHP_HW_IPMI_ENTRY
 {
     PH_HW_IPMI_SENSOR Sensor;
     ULONG Index; // the named sensor
+    UCHAR Raw; // the last reading
+    UCHAR Code; // the last completion code
 } PHP_HW_IPMI_ENTRY, *PPHP_HW_IPMI_ENTRY;
 
 static KPH_HW_IPMI PhpHwIpmi;
@@ -65,13 +67,17 @@ static PPHP_HW_IPMI_ENTRY PhpHwIpmiSensors = NULL;
 static ULONG PhpHwIpmiSensorCount = 0;
 static ULONG PhpHwIpmiSensorCapacity = 0;
 static UCHAR PhpHwIpmiStrikes = 0;
+static ULONG PhpHwIpmiCursor = 0; // the sensor read next
+static ULONG64 PhpHwIpmiSweepStart = 0;
+static ULONG64 PhpHwIpmiSweep = 0; // the last whole sweep
 
 /**
- * Sends one request to the BMC at LUN 0.
+ * Sends one request to the BMC.
  *
  * \return The route's status.
  */
 static NTSTATUS PhpHwIpmiSend(
+    _In_ UCHAR Lun,
     _In_ UCHAR NetFn,
     _In_ UCHAR Command,
     _In_reads_bytes_opt_(DataLength) PCUCHAR Data,
@@ -84,7 +90,7 @@ static NTSTATUS PhpHwIpmiSend(
     PhpHwIpmiStatus = KphHwIpmiRequest(
         &PhpHwIpmi,
         NetFn,
-        0,
+        Lun,
         Command,
         Data,
         DataLength,
@@ -145,6 +151,8 @@ static VOID PhpHwIpmiKeep(
 
     entry = &PhpHwIpmiSensors[PhpHwIpmiSensorCount++];
     entry->Sensor = sensor;
+    entry->Raw = 0;
+    entry->Code = 0;
     id = PHP_HW_IPMI_ID + sensor.Lun * 256 + sensor.Number;
     entry->Index = PhpHwAddNamedSensor(PhHwIpmiKind(sensor.Unit), 0, id, sensor.Name);
 }
@@ -223,7 +231,7 @@ static NTSTATUS PhpHwIpmiListStep(
         command = 0x21;
     }
 
-    status = PhpHwIpmiSend(netFn, command, data, sizeof(data), &code, answer, &length);
+    status = PhpHwIpmiSend(0, netFn, command, data, sizeof(data), &code, answer, &length);
 
     if (!PhpHwIpmiPieces)
     {
@@ -330,7 +338,7 @@ static NTSTATUS PhpHwIpmiStep(
     switch (PhpHwIpmiPhase)
     {
     case PhpHwIpmiPhaseIdentify:
-        if (!NT_SUCCESS(status = PhpHwIpmiSend(0x06, 0x01, NULL, 0, &code, answer, &length)))
+        if (!NT_SUCCESS(status = PhpHwIpmiSend(0, 0x06, 0x01, NULL, 0, &code, answer, &length)))
             return status;
 
         if (code != 0 || length < 6)
@@ -348,7 +356,7 @@ static NTSTATUS PhpHwIpmiStep(
         PhpHwIpmiPhase = PhpHwIpmiPhaseInfo;
         return status;
     case PhpHwIpmiPhaseInfo:
-        if (!NT_SUCCESS(status = PhpHwIpmiSend(netFn, 0x20, NULL, 0, &code, answer, &length)))
+        if (!NT_SUCCESS(status = PhpHwIpmiSend(0, netFn, 0x20, NULL, 0, &code, answer, &length)))
             return status;
 
         if (code == 0xC1 && !PhpHwIpmiSwitched)
@@ -373,7 +381,7 @@ static NTSTATUS PhpHwIpmiStep(
 
         return status;
     case PhpHwIpmiPhaseReserve:
-        if (!NT_SUCCESS(status = PhpHwIpmiSend(netFn, 0x22, NULL, 0, &code, answer, &length)))
+        if (!NT_SUCCESS(status = PhpHwIpmiSend(0, netFn, 0x22, NULL, 0, &code, answer, &length)))
             return status;
 
         if (code == 0 && length >= 2)
@@ -388,6 +396,52 @@ static NTSTATUS PhpHwIpmiStep(
     }
 
     return STATUS_SUCCESS;
+}
+
+/**
+ * Reads the sensor at the cursor at its owner LUN and moves the cursor on. A
+ * reading is a value when the BMC answered it, it is available and its scanning
+ * is on; any other answer leaves the sensor without one.
+ *
+ * \return The route's status.
+ */
+static NTSTATUS PhpHwIpmiRead(
+    VOID
+    )
+{
+    PPHP_HW_IPMI_ENTRY entry = &PhpHwIpmiSensors[PhpHwIpmiCursor];
+    NTSTATUS status;
+    UCHAR code;
+    UCHAR answer[PHP_HW_IPMI_ANSWER];
+    ULONG length;
+    FLOAT value = 0.0f;
+    BOOLEAN valid = FALSE;
+
+    if (PhpHwIpmiCursor == 0)
+        PhpHwIpmiSweepStart = PhpHwQueryTime();
+
+    status = PhpHwIpmiSend(entry->Sensor.Lun, 0x04, 0x2D, &entry->Sensor.Number, 1, &code, answer, &length);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    entry->Code = code;
+
+    if (code == 0 && length >= 1)
+        entry->Raw = answer[0];
+
+    if (code == 0 && length >= 2 && !(answer[1] & 0x20) && (answer[1] & 0x40))
+        valid = PhHwIpmiConvert(&entry->Sensor, answer[0], &value);
+
+    PhpHwSetNamedSensor(entry->Index, valid, value);
+
+    if (++PhpHwIpmiCursor == PhpHwIpmiSensorCount)
+    {
+        PhpHwIpmiCursor = 0;
+        PhpHwIpmiSweep = PhpHwQueryTime() - PhpHwIpmiSweepStart;
+    }
+
+    return status;
 }
 
 /**
@@ -406,11 +460,11 @@ NTSTATUS NTAPI PhpHwIpmiProbe(
 }
 
 /**
- * Identifies the BMC and lists its records, sending requests until
- * PHP_HW_IPMI_SLICE has passed since the first. A request the route fails ends
- * the pass and is a strike; three in a row give the sensors up. A BMC updating
- * or initializing ends the pass with no strike and is asked again from the
- * next.
+ * Identifies the BMC, lists its records and reads its sensors in turn, sending
+ * requests until PHP_HW_IPMI_SLICE has passed since the first or every sensor
+ * was read once. A request the route fails ends the pass and is a strike; three
+ * in a row give the sensors up. A BMC updating or initializing ends the pass
+ * with no strike and is asked again from the next.
  *
  * \return STATUS_NOT_SUPPORTED once the sensors gave up, else STATUS_SUCCESS or
  * the failed request's status.
@@ -423,10 +477,24 @@ NTSTATUS NTAPI PhpHwIpmiPass(
     NTSTATUS status = STATUS_SUCCESS;
     ULONG64 start = PhpHwQueryTime();
     ULONG capabilities = 0;
+    ULONG first = ULONG_MAX; // the cursor this pass's reading began at
 
-    while (PhpHwIpmiPhase != PhpHwIpmiPhaseRead)
+    while (TRUE)
     {
-        status = PhpHwIpmiStep();
+        if (PhpHwIpmiPhase != PhpHwIpmiPhaseRead)
+        {
+            status = PhpHwIpmiStep();
+        }
+        else
+        {
+            if (!PhpHwIpmiSensorCount || PhpHwIpmiCursor == first)
+                break;
+
+            if (first == ULONG_MAX)
+                first = PhpHwIpmiCursor;
+
+            status = PhpHwIpmiRead();
+        }
 
         if (!NT_SUCCESS(status) || PhpHwQueryTime() - start >= PHP_HW_IPMI_SLICE)
             break;
@@ -438,6 +506,9 @@ NTSTATUS NTAPI PhpHwIpmiPass(
     }
     else if (++PhpHwIpmiStrikes >= PHP_HW_IPMI_STRIKE_LIMIT)
     {
+        for (ULONG i = 0; i < PhpHwIpmiSensorCount; i++)
+            PhpHwSetNamedSensor(PhpHwIpmiSensors[i].Index, FALSE, 0.0f);
+
         PhpHwFamilies[PhpHwFamilyIpmi].Capabilities = 0;
         PhpHwFamilies[PhpHwFamilyIpmi].GaveUp = TRUE;
         return STATUS_NOT_SUPPORTED;
@@ -514,13 +585,17 @@ VOID NTAPI PhpHwIpmiEnd(
     PhpHwIpmiEndedAt = 0;
     PhpHwIpmiEndedCode = 0;
     PhpHwIpmiStrikes = 0;
+    PhpHwIpmiCursor = 0;
+    PhpHwIpmiSweepStart = 0;
+    PhpHwIpmiSweep = 0;
 }
 
 /**
  * Writes the collector's section of the hardware report: the BMC's version, the
  * records' source, the records walked, the sensors kept and the last request's
- * status; where the listing ended early, the record and code. Before the BMC is
- * identified, the status of the open or the last request.
+ * status; where the listing ended early, the record and code; each sensor's
+ * last answer and the last whole sweep's time. Before the BMC is identified,
+ * the status of the open or the last request.
  *
  * \param Builder The report.
  */
@@ -559,5 +634,27 @@ VOID NTAPI PhpHwIpmiDiagnostics(
             PhpHwIpmiEndedAt,
             PhpHwIpmiEndedCode
             );
+    }
+
+    for (ULONG i = 0; i < PhpHwIpmiSensorCount; i++)
+    {
+        PPHP_HW_IPMI_ENTRY entry = &PhpHwIpmiSensors[i];
+
+        PhAppendFormatStringBuilder(
+            Builder,
+            L"  IPMI sensor %02lX LUN %lu %s: raw %lu, completion code %02lX\n",
+            entry->Sensor.Number,
+            entry->Sensor.Lun,
+            entry->Sensor.Name,
+            entry->Raw,
+            entry->Code
+            );
+    }
+
+    if (PhpHwIpmiSensorCount)
+    {
+        ULONG milliseconds = (ULONG)(PhpHwIpmiSweep / (PHP_HW_SECOND / 1000));
+
+        PhAppendFormatStringBuilder(Builder, L"  IPMI sweep: %lu ms\n", milliseconds);
     }
 }
