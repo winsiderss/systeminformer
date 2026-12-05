@@ -90,6 +90,9 @@ static CONST ULONG AtpHwThrottleFlags[] =
     PH_HW_THROTTLE_RESIDENCY,
     PH_HW_THROTTLE_GRAPHICS,
     PH_HW_THROTTLE_AUTONOMOUS,
+    PH_HW_THROTTLE_DRAM_POWER_LIMIT,
+    PH_HW_THROTTLE_INEFFICIENT,
+    PH_HW_THROTTLE_FUSE_LIMIT,
 };
 
 static CONST PWSTR AtpHwThrottleNames[] =
@@ -109,6 +112,9 @@ static CONST PWSTR AtpHwThrottleNames[] =
     L"residency",
     L"graphics",
     L"autonomous",
+    L"dram_power_limit",
+    L"inefficient",
+    L"fuse_limit",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwThrottleFlags) == RTL_NUMBER_OF(AtpHwThrottleNames));
 
@@ -130,6 +136,9 @@ static CONST PCSTR AtpHwThrottleKeys[] =
     "residency",
     "graphics",
     "autonomous",
+    "dram_power_limit",
+    "inefficient",
+    "fuse_limit",
 };
 C_ASSERT(RTL_NUMBER_OF(AtpHwThrottleFlags) == RTL_NUMBER_OF(AtpHwThrottleKeys));
 
