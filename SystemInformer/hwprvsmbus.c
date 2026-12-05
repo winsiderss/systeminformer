@@ -1686,6 +1686,13 @@ static NTSTATUS PhpHwSmbusReadGroup(
         // A sensor that stops acknowledging, is not ready or reads no value is dropped after PHP_HW_DIMM_FAILURE_LIMIT reads.
         if (valid)
         {
+            // The set points are the probe's: a module back from its back-off has them again.
+            for (ULONG rail = 0; dimm->Retry.Delay && dimm->Pmic && rail < PH_HW_PMIC_RAILS; rail++)
+            {
+                if (dimm->VoltageIndex[rail] != ULONG_MAX)
+                    PhpHwSetNamedSensor(dimm->VoltageIndex[rail], TRUE, dimm->Voltages[rail]);
+            }
+
             dimm->Failures = 0;
             PhHwBackoffReset(&dimm->Retry);
             PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilySmbus].Backoff);
