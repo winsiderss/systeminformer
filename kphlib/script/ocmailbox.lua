@@ -17,8 +17,9 @@
 -- then, where the row has regulator fields, the regulators command (04h) and
 -- the current limit command (16h) for each regulator address it gives; then
 -- the bus clock (05h), ring down-bin (18h), AVX ratio (1Ah) and SVID (12h)
--- commands the model asks. Only those eight commands are ever written, with
--- data 0.
+-- commands the model asks. The routine favored sends the favoured core
+-- command (1Ch) on each processor it is given. Only those nine commands are
+-- ever written, with data 0.
 --
 
 local nt = require('nt')
@@ -33,6 +34,8 @@ local COMMAND_SVID = 0x12
 local COMMAND_CURRENT_LIMIT = 0x16
 local COMMAND_RING_DOWN_BIN = 0x18
 local COMMAND_AVX_RATIO = 0x1a
+local COMMAND_FAVORED = 0x1c
+local FAVORED_MAX = 32
 local POINTS_MAX = 15
 local POINT_PLANE_MAX = 7
 local POLLS_MAX = 100
@@ -190,8 +193,8 @@ local function cpu_listed()
   return row
 end
 
-local function read_mailbox()
-  local results, failed = ksi.hw.msr_read(string.pack('<I2I2I4', 0, 0, MSR_OC_MAILBOX))
+local function read_mailbox(group, number)
+  local results, failed = ksi.hw.msr_read(string.pack('<I2I2I4', group, number, MSR_OC_MAILBOX))
   if not results then
     return nil, failed
   end
@@ -203,9 +206,9 @@ local function read_mailbox()
 end
 
 -- The mailbox polled until run/busy is clear: its value, or nil and a status.
-local function idle()
+local function idle(group, number)
   for _ = 1, POLLS_MAX do
-    local value, failed = read_mailbox()
+    local value, failed = read_mailbox(group, number)
     if not value then
       return nil, failed
     end
@@ -217,10 +220,11 @@ local function idle()
   return nil, nt.STATUS_IO_TIMEOUT
 end
 
--- One command with its two parameters: a status, the completion code, the
--- data, and whether the mailbox replied (a completion code is a reply).
-local function exchange(command, first, second)
-  local value, failed = idle()
+-- One command with its two parameters on a processor: a status, the
+-- completion code, the data, and whether the mailbox replied (a completion
+-- code is a reply).
+local function exchange(group, number, command, first, second)
+  local value, failed = idle(group, number)
   if not value then
     ksi.trace('command 0x%x: the mailbox is not idle: 0x%x', command, failed)
     if failed == nt.STATUS_IO_TIMEOUT then
@@ -230,7 +234,7 @@ local function exchange(command, first, second)
   end
   local word = RUN_BUSY | (second << 48) | (first << 40) | (command << 32)
   local results
-  results, failed = ksi.hw.msr_write(string.pack('<I2I2I4I8', 0, 0, MSR_OC_MAILBOX, word))
+  results, failed = ksi.hw.msr_write(string.pack('<I2I2I4I8', group, number, MSR_OC_MAILBOX, word))
   if not results then
     return failed, 0, 0, false
   end
@@ -239,7 +243,7 @@ local function exchange(command, first, second)
     ksi.trace('command 0x%x was not written: 0x%x', command, status)
     return status, 0, 0, false
   end
-  value, failed = idle()
+  value, failed = idle(group, number)
   if not value then
     ksi.trace('command 0x%x: no reply: 0x%x', command, failed)
     return failed, 0, 0, false
@@ -255,7 +259,7 @@ end
 -- One exchange with the first parameter, its record appended to output under
 -- the plane; whether the mailbox replied, the status and the data.
 local function record(output, command, first, plane)
-  local status, code, data, replied = exchange(command, first, 0)
+  local status, code, data, replied = exchange(0, 0, command, first, 0)
   output[#output + 1] = string.pack('<I1I1I1I1i4I4I4', command, plane, 0, 0, status, code, data)
   return replied, status, data
 end
@@ -302,7 +306,7 @@ function read(input)
     end
     if row.points and plane <= POINT_PLANE_MAX and status == nt.STATUS_SUCCESS then
       for point = 1, POINTS_MAX do
-        local pointStatus, code, data, pointReplied = exchange(COMMAND_READ, plane, point)
+        local pointStatus, code, data, pointReplied = exchange(0, 0, COMMAND_READ, plane, point)
         if pointReplied and pointStatus ~= nt.STATUS_SUCCESS then
           break
         end
@@ -330,6 +334,44 @@ function read(input)
   end
   for _, command in ipairs(kept.last) do
     if not record(output, command, 0, 0) then
+      break
+    end
+  end
+  return nt.STATUS_SUCCESS, table.concat(output)
+end
+
+-- Returns a record <I1I1I1I1i4I4I4> (command 1Ch, plane 0, point 0, 0, status,
+-- completion code, data) for each processor of the input, 1 to 32 <I2I2>
+-- (group, number), in order: the favoured core command sent on that
+-- processor. An exchange that ends without a reply is the last one.
+function favored(input)
+  if #input == 0 or #input > FAVORED_MAX * 4 or #input % 4 ~= 0 then
+    ksi.trace('input of %d bytes', #input)
+    return nt.STATUS_INVALID_PARAMETER
+  end
+  if not ksi.hw.cpuid or not ksi.hw.msr_read or not ksi.hw.msr_write then
+    ksi.trace('no CPUID or MSR functions')
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local row, failed = cpu_listed()
+  if row == nil then
+    return failed
+  end
+  if not row or row == A then
+    return nt.STATUS_NOT_SUPPORTED
+  end
+  local lock <close>, lockFailed = ksi.lock('mailbox')
+  if not lock then
+    ksi.trace('the mailbox lock was not taken: 0x%x', lockFailed)
+    return lockFailed
+  end
+  local output = {}
+  for at = 1, #input, 4 do
+    local group, number = string.unpack('<I2I2', input, at)
+    local status, code, data, replied = exchange(group, number, COMMAND_FAVORED, 0, 0)
+    output[#output + 1] =
+      string.pack('<I1I1I1I1i4I4I4', COMMAND_FAVORED, 0, 0, 0, status, code, data)
+    if not replied then
       break
     end
   end
