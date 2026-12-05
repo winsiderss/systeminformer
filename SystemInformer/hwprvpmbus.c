@@ -303,6 +303,10 @@ typedef struct _PHP_HW_VRM
     UCHAR Mode[PHP_HW_VRM_PAGES]; // VOUT_MODE
     UCHAR Strikes; // reads in a row in which it was asked and nothing of it answered
     BOOLEAN Ended;
+    BOOLEAN GivenUp; // not asked until Retry is due
+    BOOLEAN Answered; // an item of it succeeded once
+    BOOLEAN Returning; // due after a give-up: its items come last until one succeeds
+    PH_HW_BACKOFF Retry;
 } PHP_HW_VRM, *PPHP_HW_VRM;
 
 static CONST struct
@@ -854,8 +858,29 @@ static BOOLEAN PhpHwVrmGenericValue(
 }
 
 /**
- * Reads every controller's pages in one paged read and publishes what decodes. Three failed reads in a row end the
- * source; another tool holding the bus is a retry.
+ * Gives a controller up after a limit: its sensors have no value, and it is
+ * read again when its back-off is due.
+ */
+static VOID PhpHwVrmGiveUp(
+    _In_ PPHP_HW_VRM Vrm,
+    _In_ ULONG64 Now
+    )
+{
+    Vrm->GivenUp = TRUE;
+    Vrm->Returning = FALSE;
+
+    for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+    {
+        for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+            PhpHwSetNamedSensor(Vrm->Named[page][q], FALSE, 0.0f);
+    }
+
+    PhHwBackoffFail(&Vrm->Retry, Now);
+}
+
+/**
+ * Reads every controller's pages in one paged read and publishes what decodes. Three failed reads in a row give a
+ * controller up until its back-off is due; another tool holding the bus is a retry.
  *
  * \return STATUS_RETRY when another tool held the bus, STATUS_NOT_SUPPORTED once ended, else STATUS_SUCCESS.
  */
@@ -869,11 +894,14 @@ NTSTATUS NTAPI PhpHwVrmPass(
     BOOLEAN asked[PHP_HW_VRM_MAX];
     ULONG pages[PHP_HW_VRM_MAX];
     ULONG readings[PHP_HW_VRM_MAX];
+    ULONG firsts[PHP_HW_VRM_MAX];
+    ULONG counts[PHP_HW_VRM_MAX];
     ULONG count = 0;
     ULONG capabilities = 0;
-    BOOLEAN read;
+    BOOLEAN read = FALSE;
     BOOLEAN ended = TRUE;
     BOOLEAN modePass;
+    ULONG64 now;
 
     if (PhpHwVrmProbing)
     {
@@ -892,17 +920,39 @@ NTSTATUS NTAPI PhpHwVrmPass(
     }
 
     modePass = PhpHwVrmPasses++ % PHP_HW_VRM_MODE_INTERVAL == 0;
+    now = PHP_HW_BACKOFF_NOW();
 
-    for (ULONG i = 0; i < PhpHwVrmCount; i++)
+    // A controller due after a give-up is asked after every other one: a
+    // time-out ends the script's call, and it must not take the others' values.
+    for (ULONG n = 0; n < PhpHwVrmCount * 2; n++)
     {
+        ULONG i = n % PhpHwVrmCount;
         PPHP_HW_VRM vrm = &PhpHwVrms[i];
 
-        asked[i] = !vrm->Ended;
-        pages[i] = PHP_HW_VRM_PAGES;
-        readings[i] = PHP_HW_VRM_READINGS;
+        if (n < PhpHwVrmCount)
+        {
+            if (vrm->GivenUp && PhHwBackoffDue(&vrm->Retry, now))
+            {
+                vrm->GivenUp = FALSE;
+                vrm->Returning = TRUE;
+                vrm->Strikes = 0;
+                vrm->Denied = 0;
+            }
 
-        if (vrm->Family == PhpHwPmbusFamilyGeneric && vrm->Rails)
-            pages[i] = vrm->Rails;
+            asked[i] = !vrm->Ended && !vrm->GivenUp;
+            pages[i] = PHP_HW_VRM_PAGES;
+            readings[i] = PHP_HW_VRM_READINGS;
+            firsts[i] = 0;
+            counts[i] = 0;
+
+            if (vrm->Family == PhpHwPmbusFamilyGeneric && vrm->Rails)
+                pages[i] = vrm->Rails;
+        }
+
+        if (!asked[i] || vrm->Returning != (n >= PhpHwVrmCount))
+            continue;
+
+        firsts[i] = count;
 
         for (ULONG page = 0; asked[i] && page < pages[i]; page++)
         {
@@ -927,14 +977,21 @@ NTSTATUS NTAPI PhpHwVrmPass(
                 count++;
             }
         }
+
+        counts[i] = count - firsts[i];
     }
 
-    if (PhpHwVrmChipBus)
-        PhpHwVrmStatus = KphHwSuperIoBusRead(PhpHwVrmChipSlot, items, count, values);
-    else
-        PhpHwVrmStatus = KphHwSmbusRead(PhpHwVrmHost, 0, items, count, values);
+    if (count)
+    {
+        if (PhpHwVrmChipBus)
+            PhpHwVrmStatus = KphHwSuperIoBusRead(PhpHwVrmChipSlot, items, count, values);
+        else
+            PhpHwVrmStatus = KphHwSmbusRead(PhpHwVrmHost, 0, items, count, values);
 
-    if (PhpHwVrmStatus == STATUS_RETRY)
+        read = NT_SUCCESS(PhpHwVrmStatus);
+    }
+
+    if (count && PhpHwVrmStatus == STATUS_RETRY)
     {
         for (ULONG i = 0; i < PhpHwVrmCount; i++)
         {
@@ -948,14 +1005,23 @@ NTSTATUS NTAPI PhpHwVrmPass(
         return STATUS_RETRY;
     }
 
-    read = NT_SUCCESS(PhpHwVrmStatus);
-
-    for (ULONG i = 0, at = 0; i < PhpHwVrmCount; i++)
+    for (ULONG i = 0; i < PhpHwVrmCount; i++)
     {
         PPHP_HW_VRM vrm = &PhpHwVrms[i];
         BOOLEAN generic = vrm->Family == PhpHwPmbusFamilyGeneric;
+        ULONG at = firsts[i];
         ULONG first = at;
         ULONG second = at; // the first item of page 1
+        BOOLEAN succeeded = FALSE; // an item of it succeeded in this read
+
+        for (ULONG item = first; read && item < first + counts[i]; item++)
+            succeeded = succeeded || NT_SUCCESS(values[item].Status);
+
+        if (succeeded)
+        {
+            vrm->Answered = TRUE;
+            vrm->Returning = FALSE;
+        }
 
         for (ULONG page = 0; asked[i] && page < pages[i]; page++)
         {
@@ -999,7 +1065,7 @@ NTSTATUS NTAPI PhpHwVrmPass(
                         vrm->Misses[page][q] = 0;
                     }
                     else if (!vrm->Seen[page][q] && read && ((NT_SUCCESS(status) && raw == 0xFFFF) ||
-                        (!NT_SUCCESS(status) && status != STATUS_RETRY && status != STATUS_DEVICE_BUSY &&
+                        (succeeded && !NT_SUCCESS(status) && status != STATUS_RETRY && status != STATUS_DEVICE_BUSY &&
                         status != STATUS_CANCELLED && status != STATUS_ACCESS_DENIED)))
                     {
                         if (++vrm->Misses[page][q] >= PHP_HW_VRM_ABSENT_PASSES)
@@ -1048,11 +1114,17 @@ NTSTATUS NTAPI PhpHwVrmPass(
             }
 
             // the script refuses while it counts its identifications; a
-            // refusal that lasts is its verdict that this is no regulator
+            // refusal that lasts is its verdict that this is no regulator;
+            // one that answered before is asked again when due
             if (generic && refused && reached)
             {
                 if (++vrm->Denied >= PHP_HW_VRM_DENIED_PASSES)
-                    vrm->Ended = TRUE;
+                {
+                    if (vrm->Answered)
+                        PhpHwVrmGiveUp(vrm, now);
+                    else
+                        vrm->Ended = TRUE;
+                }
             }
             else
             {
@@ -1060,9 +1132,19 @@ NTSTATUS NTAPI PhpHwVrmPass(
                     vrm->Denied = 0;
 
                 if (answered)
+                {
                     vrm->Strikes = 0;
+
+                    if (succeeded)
+                    {
+                        PhHwBackoffReset(&vrm->Retry);
+                        PhHwBackoffReset(&PhpHwFamilies[PhpHwFamilyVrm].Backoff);
+                    }
+                }
                 else if (reached && ++vrm->Strikes >= 3)
-                    vrm->Ended = TRUE;
+                {
+                    PhpHwVrmGiveUp(vrm, now);
+                }
             }
         }
 
@@ -1182,7 +1264,7 @@ VOID NTAPI PhpHwVrmDiagnostics(
         {
             PhAppendFormatStringBuilder(
                 Builder,
-                L"    %02Xh: family %d, revision %02Xh, %lu rail(s)%s\n",
+                L"    %02Xh: family %d, revision %02Xh, %lu rail(s)%s",
                 PhpHwVrms[i].Address,
                 PhpHwVrms[i].Family,
                 PhpHwVrms[i].Revision,
@@ -1194,12 +1276,17 @@ VOID NTAPI PhpHwVrmDiagnostics(
         {
             PhAppendFormatStringBuilder(
                 Builder,
-                L"    %02Xh: family %d%s\n",
+                L"    %02Xh: family %d%s",
                 PhpHwVrms[i].Address,
                 PhpHwVrms[i].Family,
                 controllerEnded
                 );
         }
+
+        if (PhpHwVrms[i].GivenUp)
+            PhAppendFormatStringBuilder(Builder, L", given up for %lu s", PhpHwVrms[i].Retry.Delay / 1000);
+
+        PhAppendStringBuilder2(Builder, L"\n");
     }
 }
 
