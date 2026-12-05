@@ -1350,6 +1350,7 @@ static BOOLEAN PhpHwMmioDecodeTimings(
     ULONG64 act = Registers[4];
     PH_HW_MEMORY_TIMINGS timings;
     ULONG stretch;
+    BOOLEAN doubled = FALSE;
     PCPHP_HW_MMIO_TIMING_FIELD fields = NULL;
     ULONG fieldCount = 0;
 
@@ -1385,7 +1386,7 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         timings.CasLatency = (ULONG)((odt >> 16) & 0x1F);
         timings.RefreshCycle = (ULONG)((refresh >> 16) & 0x3FF);
         stretch = (ULONG)((config >> 2) & 0x3);
-        timings.CommandRate = stretch == 3 ? 0 : stretch + 1;
+        timings.CommandRate = stretch == 3 ? 1 : stretch + 1;
         break;
     case PhpHwMmioTimingsIcl:
         timings.RowPrecharge = (ULONG)(pre & 0x3F);
@@ -1394,7 +1395,7 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         timings.CasLatency = (ULONG)((odt >> 16) & 0x3F);
         timings.RefreshCycle = (ULONG)((refresh >> 16) & 0x3FF);
         stretch = (ULONG)((config >> 3) & 0x3);
-        timings.CommandRate = stretch == 3 ? 0 : stretch + 1;
+        timings.CommandRate = stretch == 3 ? 1 : stretch + 1;
         break;
     case PhpHwMmioTimingsTglU:
     case PhpHwMmioTimingsTglH:
@@ -1404,7 +1405,7 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         timings.CasLatency = (ULONG)((odt >> 16) & 0x7F);
         timings.RefreshCycle = (ULONG)((refresh >> 17) & 0xFFF);
         stretch = (ULONG)((config >> 3) & 0x3);
-        timings.CommandRate = stretch == 3 ? 0 : stretch + 1;
+        timings.CommandRate = stretch == 3 ? 1 : stretch + 1;
         break;
     case PhpHwMmioTimingsAdl:
         timings.RowPrecharge = (ULONG)(pre & 0xFF);
@@ -1413,7 +1414,7 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         timings.CasLatency = (ULONG)((odt >> 16) & 0x7F);
         timings.RefreshCycle = (ULONG)((refresh >> 18) & 0x1FFF);
         stretch = (ULONG)((config >> 3) & 0x3);
-        timings.CommandRate = stretch == 3 ? 0 : stretch + 1;
+        timings.CommandRate = stretch == 3 ? 1 : stretch + 1;
         break;
     case PhpHwMmioTimingsMtl:
     case PhpHwMmioTimingsLnl:
@@ -1422,7 +1423,26 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         timings.RasToCasDelay = (ULONG)((act >> 22) & 0xFF);
         timings.CasLatency = (ULONG)((odt >> 16) & 0x7F);
         timings.RefreshCycle = (ULONG)((refresh >> 18) & 0x1FFF);
-        timings.CommandRate = (config & (1ULL << 3)) ? 2 : 1;
+
+        if (Format == PhpHwMmioTimingsMtl)
+            timings.CommandRate = (config & (1ULL << 3)) ? 2 : 1;
+
+        // SC_GS_CFG's no-divide bit of gear 2 (30) or of gear 4 (16).
+        if (Format == PhpHwMmioTimingsMtl && !PhpHwMmioTimingsPrimaryOnly(Format, Device))
+        {
+            if (config & (1ULL << 31))
+                doubled = !!(config & (1ULL << 16));
+            else
+                doubled = !!(config & (1ULL << 30));
+        }
+
+        if (doubled)
+        {
+            timings.RasToCasDelay *= 2;
+            timings.RowPrecharge *= 2;
+            timings.RowActive *= 2;
+            timings.RefreshCycle *= 2;
+        }
         break;
     default:
         return FALSE;
@@ -1495,6 +1515,15 @@ static BOOLEAN PhpHwMmioDecodeTimings(
         ULONG width = fields[i].High - fields[i].Low + 1;
 
         timings.Secondary[fields[i].Entry] = (ULONG)(value & ((1ULL << width) - 1));
+    }
+
+    if (doubled)
+    {
+        for (ULONG i = 0; i < PhHwMemoryTimingMaximum; i++)
+        {
+            if (i != PhHwMemoryTimingCwl)
+                timings.Secondary[i] *= 2;
+        }
     }
 
     *Timings = timings;
