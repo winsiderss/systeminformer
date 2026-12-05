@@ -15,10 +15,10 @@
 -- run/busy [31], and the reply once it is idle again. Only the commands below
 -- are ever written, each with data 0; and command 04h, which reads one
 -- register of the SVID regulator at address 0, with data 70h | register << 16
--- for a register of SVID_REGISTERS. The routine server writes the data (8Ch)
--- and interface (90h) registers of a server package's power control unit
--- function: command 04h only, to an address of the model's row, with data
--- 07h | register << 16 for a register of SVID_REGISTERS or 2Ah.
+-- for a register of SVID_REGISTERS or 2Ah. The routine server writes the data
+-- (8Ch) and interface (90h) registers of a server package's power control
+-- unit function: command 04h only, to an address of the model's row, with
+-- data 07h | register << 16 for a register of SVID_REGISTERS or 2Ah.
 --
 
 local nt = require('nt')
@@ -310,8 +310,9 @@ function read(input)
   return nt.STATUS_SUCCESS, table.concat(output)
 end
 
--- Input 1 to SVID_REGISTERS_MAX bytes, each a register of SVID_REGISTERS;
--- output <i4I4I4 status, completion code, reply per register, in input order.
+-- Input 1 to SVID_REGISTERS_MAX bytes, each a register of SVID_REGISTERS or
+-- 2Ah; output <i4I4I4 status, completion code, reply per register, in input
+-- order.
 -- After a mailbox found busy or a reply that did not come, the rest answer
 -- STATUS_DEVICE_BUSY untouched.
 function svid(input)
@@ -321,7 +322,7 @@ function svid(input)
   end
   for i = 1, #input do
     local register = string.byte(input, i)
-    if not SVID_REGISTERS[register] then
+    if not SVID_REGISTERS[register] and register ~= SVID_SERVER_SLEW then
       ksi.trace('register 0x%x', register)
       return nt.STATUS_INVALID_PARAMETER
     end
