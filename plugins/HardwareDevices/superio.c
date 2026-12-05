@@ -465,7 +465,7 @@ static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
 #define NCT610X_FIXED_COUNT 6
 #define NCT610X_FAN_MINIMUM_RPM 164 // 1350000 / 1FFFh, the count of a stopped fan
 #define NCT610X_TEMPERATURE_MASK 0x007ffffe // sources 1-22 of Nct6776TemperatureLabels
-#define NCT6106_REG_INTRUSION 0x42 // bit 4
+#define NCT6106_REG_INTRUSION 0x7D // bit 0, latched
 #define NCT6116_REG_INTRUSION 0x76 // bit 0, on the NCT6116D, NCT6122D and NCT6126D
 
 static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6106FixedHalfRegisters };
@@ -586,7 +586,8 @@ static CONST PCWSTR F71805fInputLabels[] =
 #define F71805F_HALVED_INPUTS 0x601
 #define F71805F_FANS 3
 
-#define W836_REG_INTRUSION 0x76 // bit 0
+#define W836_REG_INTRUSION 0x45A // bit 4, latched
+#define W83627HF_REG_INTRUSION 0x76 // bit 0
 #define W836_REG_FANDIV1 0x47
 #define W836_REG_SOURCE_SELECT1 0x49
 #define W836_REG_SOURCE_SELECT2 0x4a
@@ -5251,7 +5252,7 @@ static VOID SuperIoAddW83627hfRegisters(
     }
 
     if (Variant->Flags & MB_W83627HF_INTRUSION)
-        SuperIoAddRegister(List, W836_REG_INTRUSION);
+        SuperIoAddRegister(List, W83627HF_REG_INTRUSION);
 }
 
 // The variant's inputs; on the F71872F, VIN4 and VIN8 by 29h bits 0 and 1.
@@ -6173,7 +6174,6 @@ static VOID SuperIoDecodeNct610x(
     const USHORT* inputs;
     ULONG mask = 0;
     USHORT intrusionRegister = NCT6116_REG_INTRUSION;
-    UCHAR intrusionMask = 0x01;
     UCHAR value8;
     USHORT value16;
 
@@ -6338,17 +6338,14 @@ static VOID SuperIoDecodeNct610x(
     }
 
     if (variant == &Nct6106)
-    {
         intrusionRegister = NCT6106_REG_INTRUSION;
-        intrusionMask = 0x10;
-    }
 
     if (SuperIoRead8(registers, intrusionRegister, &value8))
     {
         PMB_SENSOR sensor;
         FLOAT state = 0.0f;
 
-        if (value8 & intrusionMask)
+        if (value8 & 0x01)
             state = 1.0f;
 
         if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
@@ -6551,7 +6548,7 @@ static VOID SuperIoDecodeW836(
         PMB_SENSOR sensor;
         FLOAT state = 0.0f;
 
-        if (value8 & 0x01)
+        if (value8 & 0x10)
             state = 1.0f;
 
         if (sensor = SuperIoAddSensor(Context, PhHwSensorTypeState, 0, state))
@@ -6653,7 +6650,7 @@ static VOID SuperIoDecodeW83627hf(
         }
     }
 
-    if ((variant->Flags & MB_W83627HF_INTRUSION) && SuperIoRead8(registers, W836_REG_INTRUSION, &value8))
+    if ((variant->Flags & MB_W83627HF_INTRUSION) && SuperIoRead8(registers, W83627HF_REG_INTRUSION, &value8))
     {
         PMB_SENSOR sensor;
         FLOAT state = 0.0f;
