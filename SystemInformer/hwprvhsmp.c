@@ -38,6 +38,8 @@ typedef struct _PHP_HW_HSMP_PACKAGE
     ULONG Version; // the SMU firmware version
     ULONG InterfaceVersion; // HSMP protocol; 0 when not answered
     BOOLEAN InterfaceAnswered; // the firmware answered 03h: it is not asked again
+    UCHAR InterfaceFailures;
+    PH_HW_BACKOFF InterfaceBackoff; // 03h is asked again when due
     ULONG Dropped; // bit per PhHwSmuHsmpCommands entry
     ULONG LimitSources; // PH_HW_HSMP_LIMIT_*, for the report
     NTSTATUS Status; // the last call's, for the report
@@ -102,7 +104,8 @@ static BOOLEAN PhpHwHsmpApplyStatus(
 }
 
 /**
- * Asks a package's interface version; an ask that is not answered is made again from the next pass.
+ * Asks a package's interface version; an ask that is not answered is made again from the next pass, and one the
+ * firmware fails PHP_HW_HSMP_COMMAND_LIMIT times in a row when its back-off is due.
  */
 static VOID PhpHwHsmpAskInterface(
     _Inout_ PPHP_HW_HSMP_PACKAGE Package,
@@ -111,16 +114,43 @@ static VOID PhpHwHsmpAskInterface(
 {
     KPH_HW_HSMP_COMMAND command;
     KPH_HW_HSMP_RESULT result;
-    NTSTATUS status;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
+
+    if (!PhHwBackoffDue(&Package->InterfaceBackoff, now))
+        return;
 
     memset(&command, 0, sizeof(KPH_HW_HSMP_COMMAND));
     command.Opcode = PHP_HW_HSMP_GET_INTERFACE_VERSION;
-    status = KphHwHsmpCommand(Package->Locator, PackageIndex, &command, 1, &result);
 
-    if (NT_SUCCESS(status) && NT_SUCCESS(result.Status))
+    if (!NT_SUCCESS(KphHwHsmpCommand(Package->Locator, PackageIndex, &command, 1, &result)))
+        return;
+
+    if (NT_SUCCESS(result.Status))
     {
         Package->InterfaceAnswered = TRUE;
         Package->InterfaceVersion = result.Results[0];
+        return;
+    }
+
+    switch (result.Status)
+    {
+    case STATUS_CANCELLED:
+    case STATUS_RETRY:
+    case STATUS_DEVICE_NOT_READY:
+    case STATUS_DEVICE_BUSY:
+    case STATUS_IO_TIMEOUT:
+    case STATUS_DEVICE_DATA_ERROR:
+    case STATUS_INSUFFICIENT_RESOURCES:
+    case STATUS_NO_MEMORY:
+        break;
+    default:
+        if (++Package->InterfaceFailures < PHP_HW_HSMP_COMMAND_LIMIT)
+            break;
+
+        Package->InterfaceFailures = 0;
+        PhHwBackoffFail(&Package->InterfaceBackoff, now);
+        PhTraceInfo("Hardware sensors: HSMP interface version of package %lu unavailable: 0x%lx", PackageIndex, result.Status);
+        break;
     }
 }
 
