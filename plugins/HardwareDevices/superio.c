@@ -722,6 +722,7 @@ static CONST PCWSTR IteTemperatureInputLabels[] = { L"VIN7", L"VIN8", L"VIN9" };
 #define ITE_REG_FAN_MAIN_CTRL 0x13
 #define ITE_REG_TEMP(n) ((USHORT)(0x29 + (n)))
 #define ITE_REG_TEMP456_ENABLE 0x77
+#define ITE_REG_TEMP7 0xba
 #define ITE_REG_FAN6_ALT_LOW 0x93
 #define ITE_REG_FAN6_ALT_HIGH 0x94
 
@@ -866,9 +867,9 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_ITE, 0x8665, 0xffff, L"IT8665E", &It8665 },
     { MB_FAMILY_ITE, 0x8686, 0xffff, L"IT8686E", &It8686 },
     { MB_FAMILY_ITE, 0x8688, 0xffff, L"IT8688E", &It8686 },
-    { MB_FAMILY_ITE, 0x8689, 0xffff, L"IT8689E", &It8689 },
-    { MB_FAMILY_ITE, 0x8696, 0xffff, L"IT8696E", &It8696 },
-    { MB_FAMILY_ITE, 0x8698, 0xffff, L"IT8698E", &It8689 },
+    { MB_FAMILY_ITE, 0x8689, 0xffff, L"IT8689E", &It8689, MB_DECODER_DEFAULT, 0x027a },
+    { MB_FAMILY_ITE, 0x8696, 0xffff, L"IT8696E", &It8696, MB_DECODER_DEFAULT, 0x027a },
+    { MB_FAMILY_ITE, 0x8698, 0xffff, L"IT8698E", &It8689, MB_DECODER_DEFAULT, 0x027a },
     { MB_FAMILY_SMSC, 0x007c, 0xffff, L"SCH3112", &Sch311x },
     { MB_FAMILY_SMSC, 0x007d, 0xffff, L"SCH3114", &Sch311x },
     { MB_FAMILY_SMSC, 0x007f, 0xffff, L"SCH3116", &Sch311x },
@@ -5045,6 +5046,14 @@ VOID SuperIoSetSetup(
     State->SetupKnown = TRUE;
 }
 
+// Bits 1:0 of the set-up register at 2 or 3 put a seventh temperature at BAh.
+static BOOLEAN SuperIoIteHasTemperature7(
+    _In_ PCMB_CHIP_STATE State
+    )
+{
+    return State->SetupKnown && (State->Setup & 3) >= 2;
+}
+
 /**
  * Takes the ITE CPU voltage and current inputs from the firmware's sense block.
  *
@@ -5615,6 +5624,8 @@ ULONG SuperIoGetRegisters(
         break;
     case MB_FAMILY_ITE:
         SuperIoAddIteRegisters(State->Chip->Variant, &list);
+        if (SuperIoIteHasTemperature7(State))
+            SuperIoAddRegister(&list, ITE_REG_TEMP7);
         if (State->CpuSense)
         {
             SuperIoAddRegister(&list, State->CpuVoltageRegister);
@@ -6858,6 +6869,13 @@ static VOID SuperIoDecodeIte(
             continue;
 
         SuperIoAddTemperature(Context, i, i, (SCHAR)value8, L"Temperature #", i + 1);
+    }
+
+    if (SuperIoIteHasTemperature7(Context->State) &&
+        SuperIoRead8(registers, ITE_REG_TEMP7, &value8) &&
+        (SCHAR)value8 > 0 && value8 != 0x7f)
+    {
+        SuperIoAddTemperature(Context, 6, 6, (SCHAR)value8, L"Temperature #", 7);
     }
 
     SuperIoRead8(registers, ITE_REG_FAN_MAIN_CTRL, &fanMain);
