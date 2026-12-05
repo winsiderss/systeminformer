@@ -12,6 +12,7 @@
 #include <ph.h>
 #include <kphhw.h>
 #include <cpusensor.h>
+#include <mapldr.h>
 #include <sistatus.h>
 
 typedef struct _KPH_HW_SCRIPT
@@ -4103,6 +4104,227 @@ NTSTATUS KphHwSpbmRead(
         *Sample = sample;
 
     return status;
+}
+
+// The system IPMI driver's request and response data block.
+static CONST GUID KphpHwIpmiGuid = { 0x4116F60B, 0x25B3, 0x4662, { 0xB7, 0x32, 0x99, 0xA6, 0x11, 0x1E, 0xDC, 0x0B } };
+static typeof(&WmiOpenBlock) WmiOpenBlock_I = NULL;
+static typeof(&WmiQueryAllDataW) WmiQueryAllDataW_I = NULL;
+static typeof(&WmiExecuteMethodW) WmiExecuteMethodW_I = NULL;
+static typeof(&WmiCloseBlock) WmiCloseBlock_I = NULL;
+
+static BOOLEAN KphpHwIpmiImports(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        WmiOpenBlock_I = PhGetDllProcedureAddressZ(L"advapi32.dll", "WmiOpenBlock", 0);
+        WmiQueryAllDataW_I = PhGetDllProcedureAddressZ(L"advapi32.dll", "WmiQueryAllDataW", 0);
+        WmiExecuteMethodW_I = PhGetDllProcedureAddressZ(L"advapi32.dll", "WmiExecuteMethodW", 0);
+        WmiCloseBlock_I = PhGetDllProcedureAddressZ(L"advapi32.dll", "WmiCloseBlock", 0);
+        PhEndInitOnce(&initOnce);
+    }
+
+    return WmiOpenBlock_I && WmiQueryAllDataW_I && WmiExecuteMethodW_I && WmiCloseBlock_I;
+}
+
+/**
+ * Opens the system IPMI driver's request method.
+ *
+ * \param Ipmi Receives the method's block and instance; zeroed on failure.
+ * Close it with KphHwIpmiClose.
+ * \return Successful or errant status; STATUS_NOT_SUPPORTED when no driver
+ * provides the block or it has no instance.
+ */
+NTSTATUS KphHwIpmiOpen(
+    _Out_ PKPH_HW_IPMI Ipmi
+    )
+{
+    NTSTATUS status;
+    ULONG wmiStatus;
+    HANDLE block = NULL;
+    ULONG bufferLength = 0x200;
+    PWNODE_ALL_DATA allData;
+    ULONG nameOffset;
+    USHORT nameLength;
+
+    memset(Ipmi, 0, sizeof(KPH_HW_IPMI));
+
+    if (!KphpHwIpmiImports())
+        return STATUS_PROCEDURE_NOT_FOUND;
+
+    wmiStatus = WmiOpenBlock_I(&KphpHwIpmiGuid, WMIGUID_QUERY | WMIGUID_EXECUTE, &block);
+
+    if (wmiStatus == ERROR_WMI_GUID_NOT_FOUND)
+        return STATUS_NOT_SUPPORTED;
+    if (wmiStatus != ERROR_SUCCESS)
+        return PhDosErrorToNtStatus(wmiStatus);
+
+    allData = PhAllocate(bufferLength);
+
+    while ((wmiStatus = WmiQueryAllDataW_I(block, &bufferLength, allData)) == ERROR_INSUFFICIENT_BUFFER)
+    {
+        PhFree(allData);
+        allData = PhAllocate(bufferLength);
+    }
+
+    if (wmiStatus == ERROR_WMI_INSTANCE_NOT_FOUND)
+    {
+        status = STATUS_NOT_SUPPORTED;
+        goto CleanupExit;
+    }
+
+    if (wmiStatus != ERROR_SUCCESS)
+    {
+        status = PhDosErrorToNtStatus(wmiStatus);
+        goto CleanupExit;
+    }
+
+    if (allData->InstanceCount == 0)
+    {
+        status = STATUS_NOT_SUPPORTED;
+        goto CleanupExit;
+    }
+
+    if (allData->OffsetInstanceNameOffsets > bufferLength - sizeof(ULONG))
+    {
+        status = STATUS_INFO_LENGTH_MISMATCH;
+        goto CleanupExit;
+    }
+
+    nameOffset = *(PULONG)PTR_ADD_OFFSET(allData, allData->OffsetInstanceNameOffsets);
+
+    if (nameOffset > bufferLength - sizeof(USHORT))
+    {
+        status = STATUS_INFO_LENGTH_MISMATCH;
+        goto CleanupExit;
+    }
+
+    nameLength = *(PUSHORT)PTR_ADD_OFFSET(allData, nameOffset);
+
+    if (nameLength > bufferLength - sizeof(USHORT) - nameOffset)
+    {
+        status = STATUS_INFO_LENGTH_MISMATCH;
+        goto CleanupExit;
+    }
+
+    Ipmi->Instance = PhCreateStringEx(PTR_ADD_OFFSET(allData, nameOffset + sizeof(USHORT)), nameLength);
+    Ipmi->Block = block;
+    block = NULL;
+    status = STATUS_SUCCESS;
+
+CleanupExit:
+    PhFree(allData);
+
+    if (block)
+        WmiCloseBlock_I(block);
+
+    return status;
+}
+
+/**
+ * Closes the system IPMI driver's request method.
+ *
+ * \param Ipmi The method from KphHwIpmiOpen; zeroed.
+ */
+VOID KphHwIpmiClose(
+    _Inout_ PKPH_HW_IPMI Ipmi
+    )
+{
+    if (Ipmi->Block)
+        WmiCloseBlock_I(Ipmi->Block);
+
+    PhClearReference(&Ipmi->Instance);
+    Ipmi->Block = NULL;
+}
+
+/**
+ * Sends a request to the BMC through the system IPMI driver.
+ *
+ * \param Ipmi The method from KphHwIpmiOpen.
+ * \param NetFn The network function.
+ * \param Lun The logical unit.
+ * \param Command The command.
+ * \param Data The request data.
+ * \param DataLength The bytes of Data, at most KPH_HW_IPMI_DATA_MAX.
+ * \param CompletionCode Receives the completion code; FFh when no answer came.
+ * \param Answer Receives the answer's data after the completion code, cut to
+ * Capacity.
+ * \param Capacity The bytes of Answer.
+ * \param Length Receives the bytes written to Answer.
+ * \return Successful or errant status; STATUS_IO_DEVICE_ERROR when the driver
+ * got no answer from the BMC.
+ */
+NTSTATUS KphHwIpmiRequest(
+    _In_ PKPH_HW_IPMI Ipmi,
+    _In_ UCHAR NetFn,
+    _In_ UCHAR Lun,
+    _In_ UCHAR Command,
+    _In_reads_bytes_opt_(DataLength) PCUCHAR Data,
+    _In_ ULONG DataLength,
+    _Out_ PUCHAR CompletionCode,
+    _Out_writes_bytes_to_(Capacity, *Length) PUCHAR Answer,
+    _In_ ULONG Capacity,
+    _Out_ PULONG Length
+    )
+{
+    ULONG wmiStatus;
+    UCHAR input[8 + KPH_HW_IPMI_DATA_MAX];
+    UCHAR output[8 + KPH_HW_IPMI_ANSWER_MAX];
+    ULONG outputLength = sizeof(output);
+    ULONG answerLength;
+
+    *CompletionCode = 0xFF;
+    *Length = 0;
+
+    if (DataLength > KPH_HW_IPMI_DATA_MAX)
+        return STATUS_INVALID_PARAMETER;
+
+    input[0] = NetFn;
+    input[1] = Lun;
+    input[2] = 0x20;
+    input[3] = Command;
+    memcpy(&input[4], &DataLength, sizeof(ULONG));
+
+    if (DataLength)
+        memcpy(&input[8], Data, DataLength);
+
+    wmiStatus = WmiExecuteMethodW_I(
+        Ipmi->Block,
+        Ipmi->Instance->Buffer,
+        1,
+        8 + DataLength,
+        input,
+        &outputLength,
+        output
+        );
+
+    if (wmiStatus != ERROR_SUCCESS)
+        return PhDosErrorToNtStatus(wmiStatus);
+
+    if (outputLength < 8)
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    memcpy(&answerLength, &output[4], sizeof(ULONG));
+
+    if (answerLength > KPH_HW_IPMI_ANSWER_MAX || 8 + answerLength > outputLength)
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    *CompletionCode = output[0];
+
+    if (output[0] == 0xFF && answerLength <= 1)
+        return STATUS_IO_DEVICE_ERROR;
+
+    if (answerLength > 1)
+    {
+        *Length = min(answerLength - 1, Capacity);
+        memcpy(Answer, &output[9], *Length);
+    }
+
+    return STATUS_SUCCESS;
 }
 
 /**
