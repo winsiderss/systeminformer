@@ -863,8 +863,6 @@ static VOID PhSipUpdateMemoryHardwareRows(
 
             if (timings->CommandRate)
                 values[6] = PhFormatString(L"%luT", timings->CommandRate);
-            else
-                values[6] = PhCreateString(L"N:1");
 
             if (timings->GearDownValid)
             {

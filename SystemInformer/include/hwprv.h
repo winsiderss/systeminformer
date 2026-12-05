@@ -149,7 +149,7 @@ typedef struct _PH_HW_MEMORY_TIMINGS
     ULONG RowActive; // tRAS
     ULONG RowCycle; // tRC, 0 when the controller has none
     ULONG RefreshCycle; // tRFC, 0 when unknown
-    ULONG CommandRate; // 1, 2 or 3; 0 for N:1
+    ULONG CommandRate; // 1, 2 or 3; 0 when the controller has none
     BOOLEAN GearDownValid;
     BOOLEAN GearDown;
     ULONG Secondary[PhHwMemoryTimingMaximum]; // memory clock cycles; 0 when the controller has none
