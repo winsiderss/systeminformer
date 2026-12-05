@@ -2163,8 +2163,8 @@ BOOLEAN NTAPI PhHwSmuDecodePmTable(
         PCPHP_HW_SMU_FIELD field = &layout->Fields[i];
         FLOAT scale = 1.0f;
 
-        // The tables give bandwidths in GB/s.
-        if (field->Kind == PhHwNamedSensorSmuBandwidth)
+        // The tables give bandwidths in GB/s and frequency limits in GHz.
+        if (field->Kind == PhHwNamedSensorSmuBandwidth || field->Kind == PhHwNamedSensorSmuClockLimit)
             scale = 1000.0f;
 
         PhpHwSmuAddField(
