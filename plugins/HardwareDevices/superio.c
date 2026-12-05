@@ -213,6 +213,13 @@ typedef struct _MB_BOARD_LABEL
 
 typedef const MB_BOARD_LABEL* PCMB_BOARD_LABEL;
 
+typedef struct _MB_BOARD_REGISTER
+{
+    USHORT Register;
+    UCHAR Key;
+    PCWSTR Name;
+} MB_BOARD_REGISTER, *PMB_BOARD_REGISTER;
+
 struct _MB_BOARD
 {
     PH_STRINGREF Manufacturer;
@@ -229,6 +236,8 @@ struct _MB_BOARD
     ULONG ControlCount;
     ULONG Flags; // MB_BOARD_*
     PCMB_CHIP Chip; // optional: the chip the board's firmware maps, in place of the identified one
+    const MB_BOARD_REGISTER* TemperatureRegisters; // byte temperatures only this board has
+    ULONG TemperatureRegisterCount;
 };
 typedef struct _MB_BOARD MB_BOARD, *PMB_BOARD;
 
@@ -5082,6 +5091,7 @@ static VOID SuperIoAddWord(
 static VOID SuperIoAddNct67Registers(
     _In_ PCMB_NCT67_VARIANT Variant,
     _In_ USHORT ChipId,
+    _In_opt_ PCMB_BOARD Board,
     _Inout_ PMB_REGISTER_LIST List
     )
 {
@@ -5123,6 +5133,11 @@ static VOID SuperIoAddNct67Registers(
         SuperIoAddRegister(List, Nct67AlternateRegisters[i]);
     for (ULONG i = 0; i < Variant->DirectCount; i++)
         SuperIoAddRegister(List, Variant->Directs[i].Register);
+    if (Board)
+    {
+        for (ULONG i = 0; i < Board->TemperatureRegisterCount; i++)
+            SuperIoAddRegister(List, Board->TemperatureRegisters[i].Register);
+    }
     for (ULONG i = 0; i < Variant->TsiCount; i++)
         SuperIoAddWord(List, map->TsiRegisters[i]);
     for (ULONG i = 0; i < Variant->FanCount; i++)
@@ -5571,7 +5586,7 @@ ULONG SuperIoGetRegisters(
         else if (State->Chip->Decoder == MB_DECODER_NCT610X)
             SuperIoAddNct610xRegisters(State->Chip->Variant, &list);
         else
-            SuperIoAddNct67Registers(State->Chip->Variant, State->Chip->Id, &list);
+            SuperIoAddNct67Registers(State->Chip->Variant, State->Chip->Id, State->Board, &list);
         break;
     case MB_FAMILY_NUVOTON_EC:
         SuperIoAddNct668xRegisters(State->Board, &list);
@@ -6057,6 +6072,25 @@ static VOID SuperIoDecodeNct67(
 
         mask |= 1ul << source;
         SuperIoAddTemperature(Context, source, source, (SCHAR)value8, labels[source], 0);
+    }
+
+    // Registers of the board's own, keyed by a source the chip does not use.
+    if (Context->State->Board)
+    {
+        PCMB_BOARD board = Context->State->Board;
+
+        for (ULONG i = 0; i < board->TemperatureRegisterCount; i++)
+        {
+            ULONG key = board->TemperatureRegisters[i].Key;
+
+            if (mask & (1ul << key))
+                continue;
+            if (!SuperIoRead8(registers, board->TemperatureRegisters[i].Register, &value8) || (SCHAR)value8 <= 0 || (SCHAR)value8 > 125)
+                continue;
+
+            mask |= 1ul << key;
+            SuperIoAddTemperature(Context, key, key, (SCHAR)value8, board->TemperatureRegisters[i].Name, 0);
+        }
     }
 
     // AMD SB-TSI, 8.3 fixed point; zero when not connected.
