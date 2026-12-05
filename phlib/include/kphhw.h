@@ -947,30 +947,28 @@ KphHwGpdReadFan(
     _Out_ PULONG Rpm
     );
 
-typedef enum _KPH_HW_OC_PLANES
-{
-    KphHwOcPlaneCore,
-    KphHwOcPlaneGpu,
-    KphHwOcPlaneCache,
-    KphHwOcPlane3,
-    KphHwOcPlane4,
-    MaxKphHwOcPlane,
-} KPH_HW_OC_PLANES_ENUM;
+#define KPH_HW_OC_PLANES 11
+#define KPH_HW_OC_MAX_REPLIES (KPH_HW_OC_PLANES * 2 + 8 * 15 + 1 + 5)
 
-typedef struct _KPH_HW_OC_PLANE
+typedef struct _KPH_HW_OC_REPLY
 {
+    UCHAR Command;
+    UCHAR Plane;
+    UCHAR Point;
+    UCHAR Spare;
     NTSTATUS Status;
     ULONG Code;
     ULONG Data;
-} KPH_HW_OC_PLANE, *PKPH_HW_OC_PLANE;
+} KPH_HW_OC_REPLY, *PKPH_HW_OC_REPLY;
 
-C_ASSERT(sizeof(KPH_HW_OC_PLANE) == 12);
+C_ASSERT(sizeof(KPH_HW_OC_REPLY) == 16);
 
 PHLIBAPI
 NTSTATUS
 NTAPI
 KphHwOcMailboxRead(
-    _Out_writes_(MaxKphHwOcPlane) PKPH_HW_OC_PLANE Planes
+    _Out_writes_to_(KPH_HW_OC_MAX_REPLIES, *Count) PKPH_HW_OC_REPLY Replies,
+    _Out_ PULONG Count
     );
 
 typedef enum _KPH_HW_PCU_COMMAND

@@ -294,7 +294,8 @@ static ULONG PhpHwCpuTccOffset = ULONG_MAX; // Intel MSR_TEMPERATURE_TARGET 29:2
 static PULONG PhpHwCpuPp1Index = NULL; // per package, the integrated graphics power's named sensor; ULONG_MAX when not listed
 static PULONG PhpHwCpuReasonIndex = NULL; // per package, PHP_HW_CPU_REASON_SENSORS named sensors; ULONG_MAX when not listed
 static ULONG PhpHwCpuPolicyValid = 0; // 1 << the index into PhpHwCpuPolicy
-static KPH_HW_OC_PLANE PhpHwCpuOc[MaxKphHwOcPlane]; // Intel, the overclocking mailbox at its last read
+static KPH_HW_OC_REPLY PhpHwCpuOc[KPH_HW_OC_MAX_REPLIES]; // Intel, the overclocking mailbox at its last read
+static ULONG PhpHwCpuOcCount = 0;
 static BOOLEAN PhpHwCpuOcValid = FALSE;
 static NTSTATUS PhpHwCpuOcStatus = STATUS_NOT_SUPPORTED; // its last read's
 static KPH_HW_PCU_REPLY PhpHwCpuPcu[MaxKphHwPcuCommand]; // Intel, the PCU mailbox at its last read
@@ -1142,7 +1143,7 @@ static VOID PhpHwCpuProbeRead(
 
     if (PhpHwCpuClass == PhpHwCpuIntel)
     {
-        PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc);
+        PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc, &PhpHwCpuOcCount);
         PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
         PhpHwCpuPcuMask = (1UL << MaxKphHwPcuCommand) - 1;
 
@@ -2732,7 +2733,7 @@ NTSTATUS NTAPI PhpHwCpuPass(
 
     if (PhpHwReportReads && PhpHwCpuOcStatus == STATUS_RETRY)
     {
-        PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc);
+        PhpHwCpuOcStatus = KphHwOcMailboxRead(PhpHwCpuOc, &PhpHwCpuOcCount);
         PhpHwCpuOcValid = NT_SUCCESS(PhpHwCpuOcStatus);
     }
 
@@ -2877,6 +2878,7 @@ VOID NTAPI PhpHwCpuEnd(
     memset(PhpHwCpuPolicy, 0, sizeof(PhpHwCpuPolicy));
     PhpHwCpuPolicyValid = 0;
     memset(PhpHwCpuOc, 0, sizeof(PhpHwCpuOc));
+    PhpHwCpuOcCount = 0;
     PhpHwCpuOcValid = FALSE;
     PhpHwCpuOcStatus = STATUS_NOT_SUPPORTED;
     memset(PhpHwCpuPcu, 0, sizeof(PhpHwCpuPcu));
@@ -3063,51 +3065,132 @@ static VOID PhpHwCpuAppendSvid(
         );
 }
 
-static CONST PCWSTR PhpHwCpuOcPlanesAnalog[MaxKphHwOcPlane] = { L"core", L"GPU", L"cache", L"system agent", L"analog I/O" };
-static CONST PCWSTR PhpHwCpuOcPlanesMedia[MaxKphHwOcPlane] = { L"core", L"GPU", L"cache", L"GPU media", L"system agent" };
-static CONST PCWSTR PhpHwCpuOcPlanesUnslice[MaxKphHwOcPlane] = { L"core", L"GPU", L"cache", L"GPU unslice", L"system agent" };
+static CONST PCWSTR PhpHwCpuOcPlanesAnalog[KPH_HW_OC_PLANES] = { L"core", L"GPU", L"cache", L"system agent", L"analog I/O", L"digital I/O" };
+static CONST PCWSTR PhpHwCpuOcPlanesMedia[KPH_HW_OC_PLANES] = { L"core", L"GPU", L"cache", L"GPU media", L"system agent", L"E-core L2" };
+static CONST PCWSTR PhpHwCpuOcPlanesUnslice[KPH_HW_OC_PLANES] = { L"core", L"GPU", L"cache", L"GPU unslice", L"system agent" };
+static CONST PCWSTR PhpHwCpuOcPlanesMdfi[KPH_HW_OC_PLANES] = { L"core", NULL, L"cache (mesh)", NULL, L"MC/DDR", L"PCIe", L"RLINK", L"UPI", L"VCC_CFN", L"VCC_DDRA", L"VCC_MDFIA" };
+static CONST PCWSTR PhpHwCpuOcPlanesNgu[KPH_HW_OC_PLANES] = { L"core", L"GPU", L"cache", L"GPU media", L"system agent", NULL, L"MemSS", L"NGU", L"NPU" };
+static CONST PCWSTR PhpHwCpuOcPlanesHdc[KPH_HW_OC_PLANES] = { L"core", NULL, L"cache (mesh)", NULL, L"VCC_CFN", NULL, NULL, L"VCC_HDC", L"VCC_DDRD", L"VCC_INF" };
+static CONST PCWSTR PhpHwCpuOcPlanesCsaf[KPH_HW_OC_PLANES] = { L"core", L"GPU", L"cache", NULL, NULL, NULL, L"MemSS", L"CSAF", L"NPU" };
 
 /**
- * Appends the overclocking mailbox planes that answered the last read; a refused or failed plane is left out.
- * Planes 3 and 4 are named by the processor's model.
+ * Appends the overclocking mailbox planes that answered the last read; a refused or failed plane is left out, and
+ * so is a plane the processor's family and model have no name for.
  */
 static VOID PhpHwCpuAppendOc(
     _Inout_ PPH_STRING_BUILDER Builder
     )
 {
-    const PCWSTR* names;
+    const PCWSTR* names = NULL;
 
     if (!PhpHwCpuOcValid)
         return;
 
-    switch (PhpHwCpuIdentity.DisplayModel)
+    if (PhpHwCpuIdentity.DisplayFamily == 0x06)
     {
-    case 0x3C:
-    case 0x3D:
-    case 0x45:
-    case 0x46:
-    case 0x47:
-        names = PhpHwCpuOcPlanesAnalog;
-        break;
-    case 0x97:
-    case 0x9A:
-    case 0xB7:
-    case 0xBA:
-    case 0xBF:
-        names = PhpHwCpuOcPlanesMedia;
-        break;
-    default:
-        names = PhpHwCpuOcPlanesUnslice;
-        break;
+        switch (PhpHwCpuIdentity.DisplayModel)
+        {
+        case 0x3C:
+        case 0x3D:
+        case 0x3F:
+        case 0x45:
+        case 0x46:
+        case 0x47:
+        case 0x4F:
+        case 0x56:
+            names = PhpHwCpuOcPlanesAnalog;
+            break;
+        case 0x4E:
+        case 0x5E:
+        case 0x55:
+        case 0x8E:
+        case 0x9E:
+        case 0xA5:
+        case 0xA6:
+        case 0x66:
+        case 0x67:
+        case 0x6A:
+        case 0x6C:
+        case 0x7D:
+        case 0x7E:
+        case 0x9D:
+        case 0xA7:
+        case 0xA8:
+        case 0x8C:
+        case 0x8D:
+            names = PhpHwCpuOcPlanesUnslice;
+            break;
+        case 0x97:
+        case 0x9A:
+        case 0xBE:
+        case 0xB7:
+        case 0xBA:
+        case 0xBF:
+        case 0xD7:
+            names = PhpHwCpuOcPlanesMedia;
+            break;
+        case 0x8F:
+        case 0x95:
+        case 0xCF:
+            names = PhpHwCpuOcPlanesMdfi;
+            break;
+        case 0xAA:
+        case 0xAC:
+        case 0xB5:
+        case 0xC5:
+        case 0xC6:
+        case 0xCA:
+        case 0xBC:
+        case 0xBD:
+        case 0xCC:
+        case 0xE5:
+        case 0xD5:
+            names = PhpHwCpuOcPlanesNgu;
+            break;
+        case 0xAD:
+        case 0xAE:
+            names = PhpHwCpuOcPlanesHdc;
+            break;
+        }
+    }
+    else if (PhpHwCpuIdentity.DisplayFamily == 0x12)
+    {
+        names = PhpHwCpuOcPlanesCsaf;
+    }
+    else if (PhpHwCpuIdentity.DisplayFamily == 0x13)
+    {
+        if (PhpHwCpuIdentity.DisplayModel == 0x1)
+            names = PhpHwCpuOcPlanesHdc;
+        else if (PhpHwCpuIdentity.DisplayModel == 0x8)
+            names = PhpHwCpuOcPlanesCsaf;
     }
 
-    for (ULONG i = 0; i < MaxKphHwOcPlane; i++)
-    {
-        ULONG data = PhpHwCpuOc[i].Data;
-        LONG offset = (LONG)((data >> 21) & 0x7FF);
+    if (!names)
+        return;
 
-        if (!NT_SUCCESS(PhpHwCpuOc[i].Status) || PhpHwCpuOc[i].Code)
+    for (ULONG i = 0; i < KPH_HW_OC_PLANES; i++)
+    {
+        PKPH_HW_OC_REPLY reply = NULL;
+        ULONG data;
+        LONG offset;
+
+        if (!names[i])
             continue;
+
+        for (ULONG j = 0; j < PhpHwCpuOcCount; j++)
+        {
+            if (PhpHwCpuOc[j].Command == 0x10 && PhpHwCpuOc[j].Plane == i && PhpHwCpuOc[j].Point == 0)
+            {
+                reply = &PhpHwCpuOc[j];
+                break;
+            }
+        }
+
+        if (!reply || !NT_SUCCESS(reply->Status) || reply->Code)
+            continue;
+
+        data = reply->Data;
+        offset = (LONG)((data >> 21) & 0x7FF);
 
         if (offset > 0x3FF)
             offset -= 0x800;

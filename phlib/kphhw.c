@@ -3252,21 +3252,24 @@ NTSTATUS KphHwAsusWmiRead(
 }
 
 /**
- * Reads the voltage settings of the Intel overclocking mailbox, plane by plane.
+ * Reads the Intel overclocking mailbox: a record for each exchange, in the order sent.
  *
- * \param Planes Receives per plane (core, GPU, cache, system agent, analog I/O) a status, the completion code
- * and the data of the read command.
+ * \param Replies Receives the records (command, plane, point, status, completion code, data) into an array of
+ * KPH_HW_OC_MAX_REPLIES; only the first Count are valid.
+ * \param Count Receives the number of records; 0 on failure.
  * \return Successful or errant status; STATUS_NOT_SUPPORTED on a processor the script does not list,
  * STATUS_RETRY when another tool holds the mailbox.
  */
 NTSTATUS KphHwOcMailboxRead(
-    _Out_writes_(MaxKphHwOcPlane) PKPH_HW_OC_PLANE Planes
+    _Out_writes_to_(KPH_HW_OC_MAX_REPLIES, *Count) PKPH_HW_OC_REPLY Replies,
+    _Out_ PULONG Count
     )
 {
     static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
     NTSTATUS status;
-    KPH_HW_OC_PLANE planes[MaxKphHwOcPlane];
     ULONG returnLength = 0;
+
+    *Count = 0;
 
     if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIntelOcMailbox, KPH_HW_BUS_TIMEOUT)))
         return status;
@@ -3276,8 +3279,8 @@ NTSTATUS KphHwOcMailboxRead(
         &routine,
         NULL,
         0,
-        planes,
-        sizeof(planes),
+        Replies,
+        KPH_HW_OC_MAX_REPLIES * sizeof(KPH_HW_OC_REPLY),
         &returnLength
         );
 
@@ -3286,10 +3289,10 @@ NTSTATUS KphHwOcMailboxRead(
     if (!NT_SUCCESS(status))
         return status;
 
-    if (returnLength != sizeof(planes))
+    if (returnLength % sizeof(KPH_HW_OC_REPLY))
         return STATUS_INFO_LENGTH_MISMATCH;
 
-    memcpy(Planes, planes, sizeof(planes));
+    *Count = returnLength / sizeof(KPH_HW_OC_REPLY);
 
     return status;
 }
