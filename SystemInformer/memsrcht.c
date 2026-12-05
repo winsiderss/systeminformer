@@ -1211,7 +1211,7 @@ BOOLEAN NTAPI PhpMemoryStringsTreeNewCallback(
             {
             case 'C':
                 {
-                    if (GetKeyState(VK_CONTROL) < 0)
+                    if (PhGetKeyState(VK_CONTROL))
                     {
                         PPH_STRING text;
 
@@ -1222,7 +1222,7 @@ BOOLEAN NTAPI PhpMemoryStringsTreeNewCallback(
                 }
                 break;
             case 'A':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     TreeNew_SelectRange(context->TreeNewHandle, 0, -1);
                 break;
             }
@@ -2014,6 +2014,7 @@ NTSTATUS NTAPI PhpShowMemoryStringDialogThreadStart(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 
     while (result = GetMessage(&message, NULL, 0, 0))

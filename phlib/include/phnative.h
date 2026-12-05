@@ -92,7 +92,8 @@ typedef struct _PH_TOKEN_ATTRIBUTES
     {
         ULONG Elevated : 1;
         ULONG ElevationType : 2;
-        ULONG SpareBits : 29;
+        ULONG TamperProtected : 1;
+        ULONG SpareBits : 28;
     };
     ULONG Spare;
     PSID TokenSid;
@@ -1547,6 +1548,14 @@ PhGetTokenIsAppContainer(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhGetTokenIsTamperProtected(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsTamperProtected
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhGetTokenAppContainerNumber(
     _In_ HANDLE TokenHandle,
     _Out_ PULONG AppContainerNumber
@@ -1671,6 +1680,30 @@ NTAPI
 PhGetTokenAppContainerSid(
     _In_ HANDLE TokenHandle,
     _Out_ PPH_TOKEN_APPCONTAINER AppContainerSid
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenAppIdentitySid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppIdentitySid
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenAppInstanceSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppInstanceSid
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenAppSuiteSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppSuiteSid
     );
 
 PHLIBAPI
@@ -2467,7 +2500,7 @@ PhMakeSelfRelativeSD(
     }
 
     if (Owner)
-        OwnerLength = ALIGN_UP_BY(RtlLengthSid(Owner), sizeof(ULONG));
+        OwnerLength = ALIGN_UP_BY(PhLengthSid((PCSID)Owner), sizeof(ULONG));
     else
         OwnerLength = 0;
 
@@ -2517,7 +2550,7 @@ PhMakeSelfRelativeSD(
     }
 
     if (Group)
-        GroupLength = ALIGN_UP_BY(RtlLengthSid(Group), sizeof(ULONG));
+        GroupLength = ALIGN_UP_BY(PhLengthSid((PCSID)Group), sizeof(ULONG));
     else
         GroupLength = 0;
 
@@ -2567,7 +2600,6 @@ PhMakeSelfRelativeSD(
         return STATUS_INVALID_PARAMETER;
 
     RtlZeroMemory(RelativeSd, RequiredLength);
-
     RelativeSd->Revision = AbsoluteSd->Revision;
     RelativeSd->Sbz1 = AbsoluteSd->Sbz1;
     RelativeSd->Control = Control | SE_SELF_RELATIVE;
@@ -2597,21 +2629,21 @@ PhMakeSelfRelativeSD(
     if (SaclLength)
     {
         RtlMoveMemory(Current, Sacl, SaclLength);
-        RelativeSd->Sacl = (ULONG)PtrToUlong(PTR_SUB_OFFSET(Current, RelativeSd));
+        RelativeSd->Sacl = PtrToUlong(PTR_SUB_OFFSET(Current, RelativeSd));
         Current += SaclLength;
     }
 
     if (OwnerLength)
     {
         RtlMoveMemory(Current, Owner, OwnerLength);
-        RelativeSd->Owner = (ULONG)PtrToUlong(PTR_SUB_OFFSET(Current, RelativeSd));
+        RelativeSd->Owner = PtrToUlong(PTR_SUB_OFFSET(Current, RelativeSd));
         Current += OwnerLength;
     }
 
     if (GroupLength)
     {
         RtlMoveMemory(Current, Group, GroupLength);
-        RelativeSd->Group = (ULONG)PtrToUlong(PTR_SUB_OFFSET(Current, RelativeSd));
+        RelativeSd->Group = PtrToUlong(PTR_SUB_OFFSET(Current, RelativeSd));
     }
 
     return STATUS_SUCCESS;

@@ -1800,7 +1800,7 @@ extern "C" {
 /* ============================================================================================== */
 
 #if !defined(ZYAN_APPLE)
-#   pragma pack(push, 1)
+#include <pshpack1.h>
 #endif
 
 /**
@@ -1824,7 +1824,7 @@ typedef struct ZydisShortString_
 } ZydisShortString;
 
 #if !defined(ZYAN_APPLE)
-#   pragma pack(pop)
+#include <poppack.h>
 #endif
 
 /* ============================================================================================== */
@@ -10257,7 +10257,7 @@ typedef ZyanU8 ZydisTokenType;
 /* Token                                                                                          */
 /* ---------------------------------------------------------------------------------------------- */
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 
 /**
  * Defines the `ZydisFormatterToken` struct.
@@ -10277,7 +10277,7 @@ typedef struct ZydisFormatterToken_
     ZyanU8 next;
 } ZydisFormatterToken;
 
-#pragma pack(pop)
+#include <poppack.h>
 
 /**
  * Defines the `ZydisFormatterTokenConst` data-type.

@@ -113,7 +113,7 @@ VOID DiskDevicesUpdate(
                 else
                     entry->ResponseTime = 0;
 
-                if (queryTime != 0)
+                if (queryTime > idleTime)
                     entry->ActiveTime = (FLOAT)(queryTime - idleTime) / queryTime * 100;
                 else
                     entry->ActiveTime = 0.0f;
@@ -208,13 +208,17 @@ VOID DiskDevicesUpdate(
 
         if (entry->QueryTimeDelta.Delta != 0)
         {
-            entry->CurrentBytesRead = entry->BytesReadDelta.Delta * PH_TICKS_PER_SEC / entry->QueryTimeDelta.Delta;
-            entry->CurrentBytesWritten = entry->BytesWrittenDelta.Delta * PH_TICKS_PER_SEC / entry->QueryTimeDelta.Delta;
+            entry->CurrentBytesRead = 0;
+            entry->CurrentBytesWritten = 0;
+            PhMultiplyDivide128(entry->BytesReadDelta.Delta, PH_TICKS_PER_SEC, entry->QueryTimeDelta.Delta, 0, &entry->CurrentBytesRead);
+            PhMultiplyDivide128(entry->BytesWrittenDelta.Delta, PH_TICKS_PER_SEC, entry->QueryTimeDelta.Delta, 0, &entry->CurrentBytesWritten);
         }
         else if (NetRateIntervalMs != 0)
         {
-            entry->CurrentBytesRead = entry->BytesReadDelta.Delta * 1000 / NetRateIntervalMs;
-            entry->CurrentBytesWritten = entry->BytesWrittenDelta.Delta * 1000 / NetRateIntervalMs;
+            entry->CurrentBytesRead = 0;
+            entry->CurrentBytesWritten = 0;
+            PhMultiplyDivide128(entry->BytesReadDelta.Delta, 1000, NetRateIntervalMs, 0, &entry->CurrentBytesRead);
+            PhMultiplyDivide128(entry->BytesWrittenDelta.Delta, 1000, NetRateIntervalMs, 0, &entry->CurrentBytesWritten);
         }
         else
         {

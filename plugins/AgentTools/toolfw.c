@@ -197,7 +197,7 @@ VOID AtpAddFirewallAddress(
         {
             IN6_ADDR value;
 
-            memcpy(&value, Address6, sizeof(IN6_ADDR));
+            RtlCopyMemory(&value, Address6, sizeof(IN6_ADDR));
 
             if (NT_SUCCESS(PhIpv6AddressToString(&value, 0, 0, buffer, &length)))
                 string = PhCreateStringEx(buffer, (length - 1) * sizeof(WCHAR));

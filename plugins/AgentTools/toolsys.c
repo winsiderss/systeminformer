@@ -13,10 +13,6 @@
 #include <phfirmware.h>
 #include <mapldr.h>
 
-// Provider CPU usage, exported as data by SystemInformer.exe.
-__declspec(dllimport) FLOAT PhCpuKernelUsage;
-__declspec(dllimport) FLOAT PhCpuUserUsage;
-
 FIRMWARE_TYPE AtpGetFirmwareType(
     VOID
     )
@@ -90,6 +86,7 @@ VOID AtpGetSystemInfo(
     )
 {
     PVOID structured;
+    PH_PLUGIN_SYSTEM_STATISTICS statistics;
     SYSTEM_BASIC_INFORMATION basicInfo;
     SYSTEM_PERFORMANCE_INFORMATION perfInfo;
     SYSTEM_TIMEOFDAY_INFORMATION timeOfDay;
@@ -144,9 +141,10 @@ VOID AtpGetSystemInfo(
     NtQuerySystemInformation(SystemBasicInformation, &basicInfo, sizeof(basicInfo), NULL);
     PhAddJsonObjectUInt64(structured, "processor_count", basicInfo.NumberOfProcessors);
     AtJsonAddStringZ(structured, "firmware_type", AtpFirmwareTypeString(AtpGetFirmwareType()));
-    PhAddJsonObjectDouble(structured, "cpu_usage", (DOUBLE)PhCpuKernelUsage + (DOUBLE)PhCpuUserUsage);
-    PhAddJsonObjectDouble(structured, "cpu_kernel_usage", (DOUBLE)PhCpuKernelUsage);
-    PhAddJsonObjectDouble(structured, "cpu_user_usage", (DOUBLE)PhCpuUserUsage);
+    PhPluginGetSystemStatistics(&statistics);
+    PhAddJsonObjectDouble(structured, "cpu_usage", (DOUBLE)statistics.CpuKernelUsage + (DOUBLE)statistics.CpuUserUsage);
+    PhAddJsonObjectDouble(structured, "cpu_kernel_usage", (DOUBLE)statistics.CpuKernelUsage);
+    PhAddJsonObjectDouble(structured, "cpu_user_usage", (DOUBLE)statistics.CpuUserUsage);
     PhAddJsonObjectUInt64(structured, "physical_total_bytes", (ULONG64)basicInfo.NumberOfPhysicalPages * basicInfo.PageSize);
 
     memset(&perfInfo, 0, sizeof(perfInfo));
@@ -394,9 +392,24 @@ VOID AtpGetKsiStatus(
     {
         PVOID roundTrip = PhCreateJsonObject();
 
-        PhAddJsonObjectUInt64(roundTrip, "total_microseconds", duration * 1000000 / frequency.QuadPart);
-        PhAddJsonObjectUInt64(roundTrip, "to_kernel_microseconds", durationDown * 1000000 / frequency.QuadPart);
-        PhAddJsonObjectUInt64(roundTrip, "from_kernel_microseconds", durationUp * 1000000 / frequency.QuadPart);
+        {
+            ULONG64 microseconds = 0;
+
+            PhMultiplyDivide128(duration, 1000000, frequency.QuadPart, 0, &microseconds);
+            PhAddJsonObjectUInt64(roundTrip, "total_microseconds", microseconds);
+        }
+        {
+            ULONG64 microseconds = 0;
+
+            PhMultiplyDivide128(durationDown, 1000000, frequency.QuadPart, 0, &microseconds);
+            PhAddJsonObjectUInt64(roundTrip, "to_kernel_microseconds", microseconds);
+        }
+        {
+            ULONG64 microseconds = 0;
+
+            PhMultiplyDivide128(durationUp, 1000000, frequency.QuadPart, 0, &microseconds);
+            PhAddJsonObjectUInt64(roundTrip, "from_kernel_microseconds", microseconds);
+        }
         PhAddJsonObjectValue(structured, "round_trip", roundTrip);
     }
     else
@@ -1640,6 +1653,7 @@ VOID AtpGetCpuInfo(
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
+    PH_PLUGIN_SYSTEM_STATISTICS statistics;
     SYSTEM_BASIC_INFORMATION basicInfo;
     PH_LOGICAL_PROCESSOR_INFORMATION logicalInfo;
     PPH_STRING brand;
@@ -1697,9 +1711,10 @@ VOID AtpGetCpuInfo(
 
     // Per-interval usage fractions from the provider, not counters since boot.
     entry = PhCreateJsonObject();
-    PhAddJsonObjectDouble(entry, "cpu_usage", (DOUBLE)PhCpuKernelUsage + (DOUBLE)PhCpuUserUsage);
-    PhAddJsonObjectDouble(entry, "cpu_kernel_usage", (DOUBLE)PhCpuKernelUsage);
-    PhAddJsonObjectDouble(entry, "cpu_user_usage", (DOUBLE)PhCpuUserUsage);
+    PhPluginGetSystemStatistics(&statistics);
+    PhAddJsonObjectDouble(entry, "cpu_usage", (DOUBLE)statistics.CpuKernelUsage + (DOUBLE)statistics.CpuUserUsage);
+    PhAddJsonObjectDouble(entry, "cpu_kernel_usage", (DOUBLE)statistics.CpuKernelUsage);
+    PhAddJsonObjectDouble(entry, "cpu_user_usage", (DOUBLE)statistics.CpuUserUsage);
     PhAddJsonObjectValue(structured, "usage", entry);
 
     AtJsonAddStringZ(structured, "virtualization", AtpVirtualStatusString(PhGetVirtualStatus()));
@@ -1778,7 +1793,7 @@ VOID AtpListPoolTags(
     tagFilter = AtGetArgumentString(Call->Arguments, "tag");
     AtGetArgumentUInt64(Call->Arguments, "min_bytes", &minimumBytes);
 
-    if (!NT_SUCCESS(RtlSizeTMult(sizeof(AT_POOL_TAG_ENTRY), poolTable->Count, &entriesSize)))
+    if (!NT_SUCCESS(RtlSIZETMult(sizeof(AT_POOL_TAG_ENTRY), poolTable->Count, &entriesSize)))
     {
         AtSetToolError(Result, "failed", STATUS_INTEGER_OVERFLOW, L"The pool tag table is too large to read.");
         PhFree(poolTable);

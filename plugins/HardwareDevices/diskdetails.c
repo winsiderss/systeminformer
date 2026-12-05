@@ -113,7 +113,7 @@ VOID AddNvmeSmartEntry(
     _In_ PPH_STRING Value
     )
 {
-    INT lvItemIndex = PhAddListViewItem(
+    LONG lvItemIndex = PhAddListViewItem(
         ListViewHandle,
         MAXINT,
         Name,
@@ -151,7 +151,7 @@ VOID DiskDeviceQuerySmart(
             {
                 PSMART_ATTRIBUTES attribute = attributes->Items[i];
 
-                INT lvItemIndex = PhAddListViewItem(
+                LONG lvItemIndex = PhAddListViewItem(
                     Context->ListViewHandle,
                     MAXINT,
                     SmartAttributeGetText(attribute->AttributeId),
@@ -249,7 +249,7 @@ VOID DiskDeviceQuerySmart(
 }
 
 //COLORREF NTAPI PhpColorItemColorFunction(
-//    _In_ INT Index,
+//    _In_ LONG Index,
 //    _In_ PVOID Param,
 //    _In_opt_ PVOID Context
 //    )
@@ -265,7 +265,7 @@ VOID DiskDeviceQuerySmart(
 VOID DiskDeviceQueryVolumeInfo(
     _Inout_ PDV_DISK_PAGE_CONTEXT Context,
     _In_ USHORT Type,
-    _In_ INT Column,
+    _In_ LONG Column,
     _In_ HANDLE DeviceHandle
     )
 {
@@ -394,7 +394,7 @@ VOID DiskDeviceQueryFileSystem(
 
     for (ULONG i = 0; i < deviceMountHandles->Count; i++)
     {
-        INT column = i + 1;
+        LONG column = i + 1;
         USHORT fsInfoType;
         PVOID fsInfoBuffer;
         PFILE_FS_VOLUME_INFORMATION volumeInfo;
@@ -439,16 +439,34 @@ VOID DiskDeviceQueryFileSystem(
             }
         }
 
-        if (NT_SUCCESS(DiskDriveQueryUniqueId(entry->DeviceHandle, &uniqueId, &partitionId)))
+        if (NT_SUCCESS(DiskDriveQueryUniqueId(
+            entry->DeviceHandle,
+            &uniqueId,
+            &partitionId
+            )))
         {
-            PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_UNIQUEID, column, PhGetString(uniqueId));
-            PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_PARTITIONID, column, PhGetString(partitionId));
+            PhSetListViewSubItem(
+                Context->ListViewHandle, 
+                DISKDRIVE_DETAILS_INDEX_UNIQUEID,
+                column, 
+                PhGetString(uniqueId)
+                );
+            PhSetListViewSubItem(
+                Context->ListViewHandle, 
+                DISKDRIVE_DETAILS_INDEX_PARTITIONID, 
+                column, 
+                PhGetString(partitionId)
+                );
 
             PhClearReference(&uniqueId);
             PhClearReference(&partitionId);
         }
 
-        if (DiskDriveQueryFileSystemInfoEx(entry->DeviceHandle, &fsInfoType, &fsInfoBuffer))
+        if (DiskDriveQueryFileSystemInfoEx(
+            entry->DeviceHandle, 
+            &fsInfoType,
+            &fsInfoBuffer
+            ))
         {
             DiskDeviceQueryVolumeInfo(Context, fsInfoType, column, entry->DeviceHandle);
 
@@ -459,6 +477,7 @@ VOID DiskDeviceQueryFileSystem(
             case FILESYSTEM_STATISTICS_TYPE_REFS:
                 {
                     PNTFS_FILESYSTEM_STATISTICS_EX buffer = fsInfoBuffer;
+                    ULONG otherExceptions;
 
                     // File System
 
@@ -498,8 +517,17 @@ VOID DiskDeviceQueryFileSystem(
                     PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_MFT_WRITE_BYTES, column,
                         PhaFormatSize(buffer->NtfsStatistics.MftWriteBytes, ULONG_MAX)->Buffer);
 
+                    if (!NT_SUCCESS(RtlULongAdd(
+                        buffer->NtfsStatistics.LogFileFullExceptions,
+                        buffer->NtfsStatistics.OtherExceptions, 
+                        &otherExceptions
+                        )))
+                    {
+                        otherExceptions = ULONG_MAX;
+                    }
+
                     PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_OTHER_EXCEPTIONS, column,
-                        PhaFormatUInt64(UInt32Add32To64(buffer->NtfsStatistics.LogFileFullExceptions, buffer->NtfsStatistics.OtherExceptions), TRUE)->Buffer);
+                        PhaFormatUInt64(otherExceptions, TRUE)->Buffer);
 
                     if (PhWindowsVersion >= WINDOWS_8_1)
                     {
@@ -561,6 +589,7 @@ VOID DiskDeviceQueryFileSystem(
                 case FILESYSTEM_STATISTICS_TYPE_REFS:
                     {
                         PNTFS_FILESYSTEM_STATISTICS buffer = fsInfoBuffer;
+                        ULONG otherExceptions;
 
                         // File System
 
@@ -600,8 +629,17 @@ VOID DiskDeviceQueryFileSystem(
                         PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_MFT_WRITE_BYTES, column,
                             PhaFormatSize(buffer->NtfsStatistics.MftWriteBytes, ULONG_MAX)->Buffer);
 
+                        if (!NT_SUCCESS(RtlULongAdd(
+                            buffer->NtfsStatistics.LogFileFullExceptions, 
+                            buffer->NtfsStatistics.OtherExceptions, 
+                            &otherExceptions
+                            )))
+                        {
+                            otherExceptions = ULONG_MAX;
+                        }
+
                         PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_OTHER_EXCEPTIONS, column,
-                            PhaFormatUInt64(UInt32Add32To64(buffer->NtfsStatistics.LogFileFullExceptions, buffer->NtfsStatistics.OtherExceptions), TRUE)->Buffer);
+                            PhaFormatUInt64(otherExceptions, TRUE)->Buffer);
                     }
                     break;
                 case FILESYSTEM_STATISTICS_TYPE_EXFAT:
@@ -671,6 +709,8 @@ INT_PTR CALLBACK DiskDeviceFileSystemDetailsDlgProc(
 
             PhSetListViewStyle(context->ListViewHandle, FALSE, TRUE);
             PhSetControlTheme(context->ListViewHandle, L"explorer");
+            context->WindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle));
+            SetWindowFont(context->ListViewHandle, context->WindowFont, FALSE);
             PhAddListViewColumn(context->ListViewHandle, 0, 0, 0, LVCFMT_LEFT, 290, L"Property");
             PhSetExtendedListView(context->ListViewHandle);
 
@@ -680,8 +720,8 @@ INT_PTR CALLBACK DiskDeviceFileSystemDetailsDlgProc(
             // Note: Load settings after querying devices. (dmex)
             PhLoadListViewColumnsFromSetting(SETTING_NAME_DISK_COUNTERS_COLUMNS, context->ListViewHandle);
 
-            if (!!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT)) // TODO: Required for compat (dmex)
-                PhInitializeWindowTheme(GetParent(WindowHandle), !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+            if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+                PhInitializeWindowTheme(GetParent(WindowHandle), TRUE);
             else
                 PhInitializeWindowTheme(WindowHandle, FALSE);
 
@@ -698,6 +738,17 @@ INT_PTR CALLBACK DiskDeviceFileSystemDetailsDlgProc(
             PhUnregisterCallback(PhGetGeneralCallback(GeneralCallbackProcessProviderUpdatedEvent), &context->ProcessesUpdatedRegistration);
 
             PhSaveListViewColumnsToSetting(SETTING_NAME_DISK_COUNTERS_COLUMNS, context->ListViewHandle);
+
+            if (context->WindowFont)
+                DeleteFont(context->WindowFont);
+        }
+        break;
+    case WM_DPICHANGED:
+        {
+            HFONT windowFont;
+
+            if (windowFont = PhCreateTreeWindowFont(LOWORD(wParam)))
+                PhSwapReferenceFont(&context->WindowFont, context->ListViewHandle, windowFont, TRUE);
         }
         break;
     case WM_NCDESTROY:
@@ -712,8 +763,7 @@ INT_PTR CALLBACK DiskDeviceFileSystemDetailsDlgProc(
             {
                 PPH_LAYOUT_ITEM dialogItem;
 
-                dialogItem = PvAddPropPageLayoutItemEx(WindowHandle, WindowHandle, PH_PROP_PAGE_TAB_CONTROL_PARENT, PH_ANCHOR_ALL, FALSE,
-                    SETTING_NAME_DISK_POSITION, SETTING_NAME_DISK_SIZE);
+                dialogItem = PvAddPropPageLayoutItemEx(WindowHandle, WindowHandle, PH_PROP_PAGE_TAB_CONTROL_PARENT, PH_ANCHOR_ALL, FALSE, SETTING_NAME_DISK_POSITION, SETTING_NAME_DISK_SIZE);
                 PvAddPropPageLayoutItem(WindowHandle, context->ListViewHandle, dialogItem, PH_ANCHOR_ALL);
                 PvDoPropPageLayout(WindowHandle);
 
@@ -727,6 +777,7 @@ INT_PTR CALLBACK DiskDeviceFileSystemDetailsDlgProc(
                 ShowWindow(WindowHandle, SW_RESTORE);
             else
                 ShowWindow(WindowHandle, SW_SHOW);
+            PhUpdateWindow(WindowHandle);
 
             SetForegroundWindow(WindowHandle);
         }
@@ -839,6 +890,8 @@ INT_PTR CALLBACK DiskDeviceSmartDetailsDlgProc(
 
             PhSetListViewStyle(context->ListViewHandle, FALSE, TRUE);
             PhSetControlTheme(context->ListViewHandle, L"explorer");
+            context->WindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle));
+            SetWindowFont(context->ListViewHandle, context->WindowFont, FALSE);
             PhAddListViewColumn(context->ListViewHandle, 0, 0, 0, LVCFMT_LEFT, 240, L"Property");
             PhAddListViewColumn(context->ListViewHandle, 1, 1, 1, LVCFMT_LEFT, 50, L"Value");
             PhAddListViewColumn(context->ListViewHandle, 2, 2, 2, LVCFMT_LEFT, 50, L"Best");
@@ -858,6 +911,17 @@ INT_PTR CALLBACK DiskDeviceSmartDetailsDlgProc(
     case WM_DESTROY:
         {
             PhSaveListViewColumnsToSetting(SETTING_NAME_SMART_COUNTERS_COLUMNS, context->ListViewHandle);
+
+            if (context->WindowFont)
+                DeleteFont(context->WindowFont);
+        }
+        break;
+    case WM_DPICHANGED:
+        {
+            HFONT windowFont;
+
+            if (windowFont = PhCreateTreeWindowFont(LOWORD(wParam)))
+                PhSwapReferenceFont(&context->WindowFont, context->ListViewHandle, windowFont, TRUE);
         }
         break;
     case WM_NCDESTROY:
@@ -886,6 +950,7 @@ INT_PTR CALLBACK DiskDeviceSmartDetailsDlgProc(
                 ShowWindow(WindowHandle, SW_RESTORE);
             else
                 ShowWindow(WindowHandle, SW_SHOW);
+            PhUpdateWindow(WindowHandle);
 
             SetForegroundWindow(WindowHandle);
         }

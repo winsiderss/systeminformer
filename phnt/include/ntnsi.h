@@ -29,6 +29,42 @@
 #include <tcpestats.h>
 #include <tcpmib.h>
 
+// Prefer the SDK declaration (ndis/objectheader.h, included by ntddndis.h) so that header can be included in either
+// order. Keep the definition below for SDKs that do not provide it.
+
+#if defined(__has_include)
+#if __has_include(<ndis/objectheader.h>)
+#include <ndis/objectheader.h>
+#define PHNT_NDIS_OBJECT_HEADER_DEFINED
+#endif
+#endif
+
+#ifndef PHNT_NDIS_OBJECT_HEADER_DEFINED
+#define PHNT_NDIS_OBJECT_HEADER_DEFINED
+/**
+ * The NDIS_OBJECT_HEADER structure identifies the type, revision and size of a versioned NDIS structure. NDIS validates
+ * all three before it reads the rest of the structure, which lets a newer driver accept older callers' layouts.
+ *
+ * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/objectheader/ns-objectheader-ndis_object_header
+ */
+typedef struct _NDIS_OBJECT_HEADER
+{
+    UCHAR Type;                     // NDIS_OBJECT_TYPE_* value that identifies the structure.
+    UCHAR Revision;                 // Structure revision; higher revisions append fields.
+    USHORT Size;                    // Size in bytes of the structure, including this header.
+} NDIS_OBJECT_HEADER, *PNDIS_OBJECT_HEADER;
+#endif
+
+#ifndef NDIS_OBJECT_TYPE_NSI_COMPARTMENT_RW_STRUCT
+#define NDIS_OBJECT_TYPE_NSI_COMPARTMENT_RW_STRUCT 0xAD // ntddndis.h
+#endif
+
+#define NDIS_NSI_COMPARTMENT_RW_REVISION_1 1 // through CompartmentGuid
+#define NDIS_NSI_COMPARTMENT_RW_REVISION_3 3 // through NamespaceGuid (current; written by iphlpapi.dll!CreateCompartment)
+
+#define NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_1 RTL_SIZEOF_THROUGH_FIELD(NDIS_NSI_COMPARTMENT_RW, CompartmentGuid)
+#define NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_3 RTL_SIZEOF_THROUGH_FIELD(NDIS_NSI_COMPARTMENT_RW, NamespaceGuid)
+
 //
 // NPI Module and Interface Identifiers
 //
@@ -63,6 +99,7 @@ typedef struct _NPI_MODULEID
         LUID IfLuid;
     };
 } NPI_MODULEID, *PNPI_MODULEID;
+
 #endif
 
 //
@@ -74,9 +111,9 @@ typedef struct _NPI_MODULEID
 #define NPI_MS_UDP_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A02, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }           // NSI_UDP_OBJECT_ID
 #define NPI_MS_TCP_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A03, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }           // NSI_TCP_OBJECT_ID
 #define NPI_MS_NMR_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A09, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }           // NSI_NMR_OBJECT_ID
-#define NPI_MS_TUN_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A10, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }           //
-#define NPI_MS_FL4L_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A0E, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          //
-#define NPI_MS_FL6L_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A0F, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          //
+#define NPI_MS_TUN_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A10, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }           // tunnel.sys NMR clients; no NSI provider registration observed
+#define NPI_MS_FL4L_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A0E, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          // tcpip.sys IPv4 loopback framing provider
+#define NPI_MS_FL6L_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A0F, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          // tcpip.sys IPv6 loopback framing provider
 #define NPI_MS_EQOS_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A1D, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          //
 #define NPI_MS_WANARPV4_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A16, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }      //
 #define NPI_MS_FL48_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A0A, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          // NSI_FL_OBJECT_ID
@@ -85,7 +122,7 @@ typedef struct _NPI_MODULEID
 #define NPI_MS_FL_WANARP_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A18, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }     //
 #define NPI_MS_TCPIP_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A35, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }         // No static object table
 #define NPI_MS_NDIS_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A11, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          // NSI_NDIS_OBJECT_ID
-#define NPI_MS_FL4T_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A1B, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          //
+#define NPI_MS_FL4T_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A1B, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          // tcpip.sys IPv4 tunnel framing provider
 #define NPI_MS_FL6T_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A1C, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }          // NSI_FL6T_OBJECT_ID
 #define NPI_MS_FLRDMA_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A1E, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }        // NSI_FL_RDMA_OBJECT_ID
 #define NPI_MS_RAW_MODULEID_INIT { sizeof(NPI_MODULEID), MIT_GUID, { 0xEB004A07, 0x9B1A, 0x11D4, { 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC } } }           // NSI_RAW_OBJECT_ID
@@ -110,29 +147,29 @@ EXTERN_C CONST NPI_MODULEID NPI_MS_IPV6_MODULEID;          // IPv6 network layer
 EXTERN_C CONST NPI_MODULEID NPI_MS_UDP_MODULEID;           // UDP transport module (tcpip.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_TCP_MODULEID;           // TCP transport module (tcpip.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_NMR_MODULEID;           // Network Module Registrar (netio.sys).
-EXTERN_C CONST NPI_MODULEID NPI_MS_TUN_MODULEID;           // IP tunnel module.
+EXTERN_C CONST NPI_MODULEID NPI_MS_TUN_MODULEID;           // Tunnel miniport module (tunnel.sys); registers NMR clients, not an NSI provider.
 EXTERN_C CONST NPI_MODULEID NPI_MS_FL4L_MODULEID;          // IPv4 loopback framing layer.
 EXTERN_C CONST NPI_MODULEID NPI_MS_FL6L_MODULEID;          // IPv6 loopback framing layer.
-EXTERN_C CONST NPI_MODULEID NPI_MS_EQOS_MODULEID;          // Enterprise QoS module (eqos.sys).
+EXTERN_C CONST NPI_MODULEID NPI_MS_EQOS_MODULEID;          // Unified QoS provider registered by tcpip.sys for NPI_UQOS_INTERFACE_ID.
 EXTERN_C CONST NPI_MODULEID NPI_MS_WANARPV4_MODULEID;      // IPv4 WAN ARP module (wanarp.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_FL48_MODULEID;          // IPv4 framing layer over NDIS (tcpip.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_FL68_MODULEID;          // IPv6 framing layer over NDIS (tcpip.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_WANARPV6_MODULEID;      // IPv6 WAN ARP module (wanarp.sys).
-EXTERN_C CONST NPI_MODULEID NPI_MS_FL_WANARP_MODULEID;     // WAN ARP framing layer.
+EXTERN_C CONST NPI_MODULEID NPI_MS_FL_WANARP_MODULEID;     // WANARP NMR client for network-layer PnP events (wanarp.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_TCPIP_MODULEID;         // TCP/IP stack module (tcpip.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_NDIS_MODULEID;          // NDIS module (ndis.sys): interfaces, compartments and interface stacks.
 EXTERN_C CONST NPI_MODULEID NPI_MS_FL4T_MODULEID;          // IPv4 tunnel framing layer.
 EXTERN_C CONST NPI_MODULEID NPI_MS_FL6T_MODULEID;          // IPv6 tunnel (Teredo) framing layer.
 EXTERN_C CONST NPI_MODULEID NPI_MS_FLRDMA_MODULEID;        // RDMA framing layer.
-EXTERN_C CONST NPI_MODULEID NPI_MS_EQOSPROXY_MODULEID;     // Enterprise QoS proxy module.
-EXTERN_C CONST NPI_MODULEID NPI_MS_FSE_CLIENT_MODULEID;    // FSE client module.
-EXTERN_C CONST NPI_MODULEID NPI_MS_IPS_LB_MODULEID;        // IPsec load balancing module.
-EXTERN_C CONST NPI_MODULEID NPI_MS_IPSEC_MODULEID;         // IPsec module.
-EXTERN_C CONST NPI_MODULEID NPI_MS_PACER_MODULEID;         // QoS packet scheduler module (pacer.sys).
-EXTERN_C CONST NPI_MODULEID NPI_MS_PKTMON_MODULEID;        // Packet Monitor module (pktmon.sys).
-EXTERN_C CONST NPI_MODULEID NPI_MS_PKTMON_NETEVT_MODULEID; // Packet Monitor network event module (pktmon.sys).
+EXTERN_C CONST NPI_MODULEID NPI_MS_EQOSPROXY_MODULEID;     // Unified QoS proxy NMR client registered by tcpip.sys for NPI_UQOS_INTERFACE_ID.
+EXTERN_C CONST NPI_MODULEID NPI_MS_FSE_CLIENT_MODULEID;    // FSE client module (tcpip.sys).
+EXTERN_C CONST NPI_MODULEID NPI_MS_IPS_LB_MODULEID;        // IPsec load balancing module (tcpip.sys).
+EXTERN_C CONST NPI_MODULEID NPI_MS_IPSEC_MODULEID;         // IPsec module (tcpip.sys, IpsecPktMonClientInitialize).
+EXTERN_C CONST NPI_MODULEID NPI_MS_PACER_MODULEID;         // QoS packet scheduler NMR provider (pacer.sys, PcpStartQoSProvider).
+EXTERN_C CONST NPI_MODULEID NPI_MS_PKTMON_MODULEID;        // Packet Monitor NMR provider (pktmon.sys, PktMonNmrInitialize).
+EXTERN_C CONST NPI_MODULEID NPI_MS_PKTMON_NETEVT_MODULEID; // Packet Monitor network event NMR provider (pktmon.sys, PktMonNetEvtNmrInitialize).
 EXTERN_C CONST NPI_MODULEID NPI_MS_RAW_MODULEID;           // Raw IP transport module (tcpip.sys).
-EXTERN_C CONST NPI_MODULEID NPI_MS_RSS_MODULEID;           // Receive side scaling (RSS) module.
+EXTERN_C CONST NPI_MODULEID NPI_MS_RSS_MODULEID;           // RSS NSI provider registered by tcpip.sys (RssStartNsiProvider).
 EXTERN_C CONST NPI_MODULEID NPI_MS_WSK_MODULEID;           // Winsock Kernel (WSK) module (afd.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_TDX_MODULEID;           // TDI translation module (tdx.sys).
 EXTERN_C CONST NPI_MODULEID NPI_MS_NSI_MODULEID;           // Network Store Interface module (netio.sys).
@@ -301,10 +338,14 @@ typedef enum _NSI_TCP_APPLIED_SETTING
     NsiTcpAppliedSettingInternet = 0,               // Internet TCP setting template.
     NsiTcpAppliedSettingDatacenter = 1,             // Datacenter TCP setting template.
     NsiTcpAppliedSettingCompat = 2,                 // Compatibility TCP setting template.
-    NsiTcpAppliedSettingInternetCustom = 3,         // Custom Internet TCP setting template.
-    NsiTcpAppliedSettingDatacenterCustom = 4,       // Custom Datacenter TCP setting template.
+    NsiTcpAppliedSettingDatacenterCustom = 3,       // Custom Datacenter TCP setting template.
+    NsiTcpAppliedSettingInternetCustom = 4,         // Custom Internet TCP setting template.
     NsiTcpAppliedSettingUnspecified = 6,            // IP Helper renders this value as an empty string.
 } NSI_TCP_APPLIED_SETTING;
+
+static_assert(sizeof(NSI_TCP_APPLIED_SETTING) == sizeof(ULONG), "NSI_TCP_APPLIED_SETTING size mismatch");
+static_assert(NsiTcpAppliedSettingDatacenterCustom == 3, "NSI_TCP_APPLIED_SETTING DatacenterCustom value mismatch");
+static_assert(NsiTcpAppliedSettingInternetCustom == 4, "NSI_TCP_APPLIED_SETTING InternetCustom value mismatch");
 
 /**
  * The NSI_TCP_ENUMERATE_CONNECTION_TYPE values select which TCP endpoints a tcpip.sys connection enumeration returns.
@@ -346,12 +387,12 @@ typedef enum _NSI_NMR_MODULE_STATE
  */
 typedef enum _NSI_NMR_BINDING_STATE
 {
-    NsiNmrBindingStateProposed = 1,             // Allocated by NmrpProposeAttachment; the client's attach callback is running.
-    NsiNmrBindingStateAttached = 2,             // Inserted by NmrpInsertBinding.
+    NsiNmrBindingStateProposed = 1,                     // Allocated by NmrpProposeAttachment; the client's attach callback is running.
+    NsiNmrBindingStateAttached = 2,                     // Inserted by NmrpInsertBinding.
     NsiNmrBindingStateAttachedDuringDeregistration = 3, // Inserted while the client or provider was deregistering; detached at once.
-    NsiNmrBindingStateDetachingClient = 4,      // Detaching because the client is deregistering (NmrpDeregisterModule).
-    NsiNmrBindingStateDetachingProvider = 5,    // Detaching because the provider is deregistering (NmrpDeregisterModule).
-    NsiNmrBindingStateDetachingFilter = 6       // Detaching because an NMR filter was created (NmrfpCreateFilterAndGetDetachList).
+    NsiNmrBindingStateDetachingClient = 4,              // Detaching because the client is deregistering (NmrpDeregisterModule).
+    NsiNmrBindingStateDetachingProvider = 5,            // Detaching because the provider is deregistering (NmrpDeregisterModule).
+    NsiNmrBindingStateDetachingFilter = 6               // Detaching because an NMR filter was created (NmrfpCreateFilterAndGetDetachList).
 } NSI_NMR_BINDING_STATE;
 
 /**
@@ -380,10 +421,10 @@ typedef ULONG NSI_OBJECT_ID, *PNSI_OBJECT_ID;
 typedef enum _NSI_IP_OBJECT_ID
 {
     NsiIpObjectBestRoute = 0,                       // Key: NSI_IP_BEST_ROUTE_KEY4 / NSI_IP_BEST_ROUTE_KEY6 -- ROD: NSI_IP_BEST_ROUTE_ROD_V4 / NSI_IP_BEST_ROUTE_ROD_V6
-    NsiIpObjectCompartmentForwarding = 1,           // Key: NET_IF_COMPARTMENT_ID; no blocks. SetAll only: NsiSetCreateOrSetWithReference / NsiSetDeleteWithReference toggle a compartment flag.
+    NsiIpObjectCompartmentForwarding = 1,           // Key: NET_IF_COMPARTMENT_ID; no blocks. SetAll only: CreateOrSetWithReference acquires the compartment forwarding reference (enables forwarding); DeleteWithReference releases it (clears forwarding when the reference count reaches zero).
     NsiIpObjectCompartment = 2,                     // Key: NET_IF_COMPARTMENT_ID -- RW: NSI_IP_COMPARTMENT_RW -- ROD: NSI_IP_COMPARTMENT_ROD
     NsiIpObjectIcmp = 3,                            // Key: No key; ROD: NSI_IP_ICMP_ROD (MIB_ICMP_EX_XPSP1)
-    NsiIpObjectEchoRequest = 4,                     // Key: ICMP_REQUEST_RW -- RW: the part of ICMP_REQUEST_V4 / ICMP_REQUEST_V6 after ReadWrite (0x48/0x58 bytes on x64) -- ROD 0x1C bytes.
+    NsiIpObjectEchoRequest = 4,                     // Key: ICMP_REQUEST_RW -- RW: the part of ICMP_REQUEST_V4 / ICMP_REQUEST_V6 after ReadWrite (0x48/0x58 bytes on x64) -- ROD: NSI_IP_ECHO_REQUEST_ROD.
     NsiIpObjectEchoSequenceRequest = 5,             // Key: No key; ROD: NSI_IP_ECHO_SEQUENCE_REQUEST_ROD
     NsiIpObjectGlobal = 6,                          // Key: No key; RW: NSI_IP_GLOBAL_RW -- ROD: NSI_IP_STATISTICS_ROD
     NsiIpObjectIpInterface = 7,                     // Key: NET_LUID; RW: NSI_IP_INTERFACE_RW -- ROD: NSI_IP_INTERFACE_ROD -- ROS: NSI_IP_INTERFACE_ROS
@@ -405,14 +446,14 @@ typedef enum _NSI_IP_OBJECT_ID
     NsiIpObjectMulticastForwardingChange = 23,      // Key: No key; ROD: NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4 / _V6; change notifications only.
     NsiIpObjectInterfaceHop = 24,                   // Key: NET_LUID -- ROD: NSI_IP_INTERFACE_HOP_ROD
     NsiIpObjectInterfaceUnprivileged = 25,          // Key: NET_LUID (IPv6 only); SetAll only (NsiSetClear restarts router discovery).
-    NsiIpObjectTunnelPhysicalInterface = 26,        // Key: NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY -- RW 8 bytes (not used by GetAll) -- ROD: NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD
+    NsiIpObjectTunnelPhysicalInterface = 26,        // Key: NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY -- RW: 8 bytes registered (omitted by IP Helper) -- ROD: NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD
     NsiIpObjectFeatureFallback = 27,                // Key: NSI_IP_FEATURE_FALLBACK_KEY (IPv6 only) -- ROD: NSI_IP_FEATURE_FALLBACK_ROD; enumeration only.
     NsiIpObjectAddressManager = 28,                 // Key: GUID network ID (IPv6 only) -- RW: NSI_IP_ADDRESS_MANAGER_RW; persistent store only (no handlers).
     NsiIpObjectLocalityPrivate = 29,                // Key: No key; RW: NSI_IP_LOCALITY_PRIVATE_RW (IPv6 only); SetAll only.
     NsiIpObjectBandwidth = 30,                      // Key: NSI_IP_BANDWIDTH_KEY -- RW: NSI_IP_BANDWIDTH_RW; persistent store only (no handlers); tcpip!IppInterfaceBwPersistParameters.
     NsiIpObjectTimer = 31,                          // Key: No key; ROD: NSI_IP_TIMER_ROD
     NsiIpObjectDisconnectInterface = 32,            // Key: NSI_IP_DISCONNECT_INTERFACE_KEY; SetAll only (NsiSetReset).
-    NsiIpObjectRouterInformation = 33,              // Key: NET_LUID (IPv6 only) -- ROD: NSI_IP_ROUTER_INFORMATION_ROD
+    NsiIpObjectRouterInformation = 33,              // Key: NET_LUID (IPv6 only) -- ROD: NSI_IP_ROUTER_INFORMATION_ROD; with CLAT PREF64-from-RA enabled and a >=0x410-byte output, NSI_IP_ROUTER_INFORMATION_PREF64_DATA follows the 0x34C-byte fixed block.
     NsiIpObjectReloadRegistryConfig = 34,           // Key: No key; No blocks; SetParameter reloads the registry configuration.
     NsiIpObjectSlaacSecretKey = 35,                 // Key: No key; RW: NSI_IP_SLAAC_SECRET_KEY_RW (IPv6 only) (administrators and network operators only).
     NsiIpObjectRoutingEpoch = 36                    // Key: No key; ROD: NSI_IP_ROUTING_EPOCH_ROD; change notifications only.
@@ -444,18 +485,18 @@ typedef enum _NSI_TCP_OBJECT_ID
     NsiTcpObjectEstatsFineRtt = 15,             // Key: NSI_ESTATS_TCP_KEY -- RW: TCP_ESTATS_FINE_RTT_RW_v0 -- ROD: TCP_ESTATS_FINE_RTT_ROD_v0; fine-grained round-trip time statistics.
     NsiTcpObjectConnection = 16,                // Key: NSI_TCP_KEY_ROW (NSI_SET_TCP_ENTRY); no blocks; SetAll only (SetTcpEntry deletes the TCB through it).
     NsiTcpObjectSecurity = 17,                  // Key: No key -- RW: NSI_TCP_SECURITY_RW -- ROD: NSI_TCP_SECURITY_ROD (netsh tcp security mpp/profiles).
-    NsiTcpObjectPortPool = 18,                  // Key: not decoded; per-compartment port pool.
-    NsiTcpObjectPortReservationGranting = 19,   // Key: not decoded; port reservation granting object (per compartment).
-    NsiTcpObjectPortReservation = 20,           // Key: not decoded; port reservation object (per compartment).
+    NsiTcpObjectPortPool = 18,                  // Key: No key; per-compartment port pool.
+    NsiTcpObjectPortReservationGranting = 19,   // Key: NSI_PORT_GRANTING_KEY; port reservation granting object (per compartment).
+    NsiTcpObjectPortReservation = 20,           // Key: NSI_PORT_RESERVATION_KEY; port reservation object (per compartment).
     NsiTcpObjectPortProperty = 25,              // Key: NSI_TCP_PORT_PROPERTY_KEY -- RW: NSI_TCP_PORT_PROPERTY_RW
     NsiTcpObjectTemplate = 26,                  // Key: ULONG template index (0-4) -- RW: NSI_TCP_TEMPLATE_RW; TCP setting templates.
     NsiTcpObjectDefaultTemplate = 27,           // Key: ULONG (must be 6) -- RW: NSI_TCP_DEFAULT_TEMPLATE_RW
-    NsiTcpObjectGlobalEx = 28,                  // Key: ADDRESS_FAMILY -- RW: NSI_TCP_GLOBAL_EX_RW -- ROS: 1 byte.
-    NsiTcpObjectPortExclusionGranting = 29,     // Key: not decoded; port exclusion granting object (per compartment).
+    NsiTcpObjectGlobalEx = 28,                  // Key: ADDRESS_FAMILY -- RW: NSI_TCP_GLOBAL_EX_RW -- ROS: NSI_TCP_GLOBAL_EX_ROS.
+    NsiTcpObjectPortExclusionGranting = 29,     // Key: NSI_PORT_GRANTING_KEY -- RW: USHORT (exclusion flags; NSI_PORT_EXCLUSION_FLAG_ADMINISTERED); deletion requires the matching administered flag.
     NsiTcpObjectRscStats = 30,                  // Key: NET_LUID -- ROD: NSI_TCP_RSC_STATS_ROD; receive segment coalescing state and statistics.
-    NsiTcpObjectNcContext = 31,                 // Key: NSI_TCP_NC_CONTEXT_KEY -- RW: 0x2C8 bytes (not decoded) -- ROD: NSI_TCP_NC_CONTEXT_ROD
+    NsiTcpObjectNcContext = 31,                 // Key: NSI_TCP_NC_CONTEXT_KEY -- RW: NSI_TCP_NC_CONTEXT_RW -- ROD: NSI_TCP_NC_CONTEXT_ROD
     NsiTcpObjectRetransmitTimeout = 32,         // Key: NSI_TCP_KEY_ROW; no blocks; change notifications only.
-    NsiTcpObjectPortExclusion = 34,             // Key: not decoded; excluded port range object (per compartment).
+    NsiTcpObjectPortExclusion = 34,             // Key: NSI_PORT_EXCLUSION_KEY -- RW: USHORT (exclusion flags; NSI_PORT_EXCLUSION_FLAG_ADMINISTERED); deletion requires the matching administered flag.
     NsiTcpObjectBoundEndpoint = 35,             // Key: NSI_TCP_KEY_ROW -- ROD: NSI_TCP_STATUS_ROW -- ROS: NSI_TCP_OWNER_ROW; bound endpoints, enumeration only.
     NsiTcpObjectReloadRegistryConfig = 36,      // Key: No key; no blocks; SetParameter reloads the registry configuration.
     NsiTcpObjectTraceRundown = 37               // Key: No key; no blocks; SetParameter emits the TCP trace rundown.
@@ -470,12 +511,48 @@ typedef enum _NSI_UDP_OBJECT_ID
 {
     NsiUdpObjectGlobal = 0,                     // Key: ADDRESS_FAMILY -- RW: NSI_UDP_GLOBAL_RW -- ROD: NETIO_UDP_STATS_DYNAMIC
     NsiUdpObjectEndpoint = 1,                   // Key: NSI_UDP_KEY_ROW -- ROD: NSI_UDP_STATUS_ROW -- ROS: NSI_UDP_OWNER_ROW; enumeration only.
-    NsiUdpObjectPortPool = 2,                   // Key: not decoded; per-compartment port pool.
-    NsiUdpObjectPortReservationGranting = 3,    // Key: not decoded; port reservation granting object (per compartment).
-    NsiUdpObjectPortReservation = 4,            // Key: not decoded; port reservation object (per compartment).
-    NsiUdpObjectPortExclusionGranting = 5,      // Key: not decoded; port exclusion granting object (per compartment).
-    NsiUdpObjectUroStats = 6                    // Key: NET_LUID (exactly 8 bytes) -- ROD: 8 bytes (not decoded); UDP receive offload statistics (tcpip!UdpOffloadUroGetAllStats).
+    NsiUdpObjectPortPool = 2,                   // Key: No key; per-compartment port pool.
+    NsiUdpObjectPortReservationGranting = 3,    // Key: NSI_PORT_GRANTING_KEY; port reservation granting object (per compartment).
+    NsiUdpObjectPortReservation = 4,            // Key: NSI_PORT_RESERVATION_KEY; port reservation object (per compartment).
+    NsiUdpObjectPortExclusionGranting = 5,      // Key: NSI_PORT_GRANTING_KEY -- RW: USHORT (exclusion flags; NSI_PORT_EXCLUSION_FLAG_ADMINISTERED); deletion requires the matching administered flag.
+    NsiUdpObjectUroStats = 6                    // Key: NET_LUID (exactly 8 bytes) -- ROD: NSI_UDP_URO_STATS_ROD; UDP receive offload statistics (tcpip!UdpOffloadUroGetAllStats).
 } NSI_UDP_OBJECT_ID;
+
+/**
+ * Key shared by the TCP and UDP port reservation granting and port exclusion granting objects.
+ */
+#define NSI_PORT_EXCLUSION_FLAG_ADMINISTERED 0x0010 // netiohlp prints '*' for this flag and documents it as administered.
+
+typedef struct _NSI_PORT_GRANTING_KEY
+{
+    USHORT StartPort;                       // Network byte order.
+    USHORT PortCount;                       // Host byte order.
+} NSI_PORT_GRANTING_KEY, *PNSI_PORT_GRANTING_KEY;
+
+static_assert(sizeof(NSI_PORT_GRANTING_KEY) == 4, "NSI_PORT_GRANTING_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_PORT_GRANTING_KEY, PortCount) == 2, "NSI_PORT_GRANTING_KEY.PortCount offset mismatch");
+
+/**
+ * Key shared by the TCP and UDP port reservation objects.
+ */
+typedef struct _NSI_PORT_RESERVATION_KEY
+{
+    ULONG64 Token;                          // Enumeration zero-extends the internal 32-bit token.
+} NSI_PORT_RESERVATION_KEY, *PNSI_PORT_RESERVATION_KEY;
+
+static_assert(sizeof(NSI_PORT_RESERVATION_KEY) == 8, "NSI_PORT_RESERVATION_KEY size mismatch");
+
+/**
+ * Key returned when enumerating TCP port exclusions.
+ */
+typedef struct _NSI_PORT_EXCLUSION_KEY
+{
+    USHORT StartPort;                       // Host byte order.
+    USHORT PortCount;                       // Host byte order.
+} NSI_PORT_EXCLUSION_KEY, *PNSI_PORT_EXCLUSION_KEY;
+
+static_assert(sizeof(NSI_PORT_EXCLUSION_KEY) == 4, "NSI_PORT_EXCLUSION_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_PORT_EXCLUSION_KEY, PortCount) == 2, "NSI_PORT_EXCLUSION_KEY.PortCount offset mismatch");
 
 /**
  * The NSI_NDIS_OBJECT_ID values are the NSI object IDs of the NDIS module (NPI_MS_NDIS_MODULEID): interfaces (with and
@@ -492,7 +569,7 @@ typedef enum _NSI_NDIS_OBJECT_ID
     NsiNdisObjectInvertedIfStack = 5,                   // Key: MIB_NDIS_IFSTACK_KEY_ROW; no blocks; enumeration only (ndisNsiEnumerateAllInvertedIfStackEntries).
     NsiNdisObjectNetwork = 6,                           // Key: NET_IF_NETWORK_GUID -- RW: NDIS_NSI_NETWORK_RW
     NsiNdisObjectCompartment = 7,                       // Key: MIB_NDIS_COMPARTMENT_KEY_ROW -- RW: NDIS_NSI_COMPARTMENT_RW
-    NsiNdisObjectCurrentThreadCompartment = 8,          // Key: No key -- RW: NET_IF_COMPARTMENT_ID
+    NsiNdisObjectCurrentThreadCompartment = 8,          // Key: No key -- RW: NET_IF_COMPARTMENT_ID and NET_IF_COMPARTMENT_SCOPE (8 bytes).
     NsiNdisObjectSessionCompartment = 9,                // Key: NDIS_NSI_SESSION_COMPARTMENT_KEY -- RW: NDIS_NSI_SESSION_COMPARTMENT_RW
     NsiNdisObjectInterfacePersisted = 10,               // Key: NET_LUID -- RW: NDIS_NSI_INTERFACE_PERSIST_RW; persistent store only (no provider handlers).
     NsiNdisObjectCompartmentGuid = 11,                  // Key: GUID -- ROS: NET_IF_COMPARTMENT_ID
@@ -506,32 +583,34 @@ typedef enum _NSI_NDIS_OBJECT_ID
 
 /**
  * The NSI_FL_OBJECT_ID values are NSI object IDs of the framing-layer modules (NPI_MS_FL48_MODULEID for IPv4 and
- * NPI_MS_FL68_MODULEID for IPv6; tcpip!Fl48Start/Fl68Start). Each table has 12 objects; IDs not listed have no handlers.
+ * NPI_MS_FL68_MODULEID for IPv6; tcpip!Fl48Start/Fl68Start). Each table has 12 slots; IDs not listed have no handlers.
+ * NSI object 9 (NetBT global triage) has handlers only in the FL48 table.
  */
 typedef enum _NSI_FL_OBJECT_ID
 {
-    NsiFlObjectGlobal = 0,                  // No key -- RW: NSI_FL_GLOBAL_RW -- ROD: NSI_FL_GLOBAL_ROD
+    NsiFlObjectGlobal = 0,                  // Key: No key -- RW: NSI_FL_GLOBAL_RW -- ROD: NSI_FL_GLOBAL_ROD
     NsiFlObjectInterface = 2,               // Key: NET_LUID -- RW: NSI_FL_INTERFACE_RW
     NsiFlObjectWolPattern = 7,              // Key: NSI_FL_WOL_PATTERN_KEY; SetAll only (NsiSetCreateOnly adds, NsiSetDelete removes).
-    NsiFlObjectNetBTGlobalTriage = 9,       // NPI_MS_FL48_MODULEID only. Key: NSI_FL_NETBT_GLOBAL_TRIAGE_KEY; SetAll only.
+    NsiFlObjectNetBTGlobalTriage = 9,       // Key: NPI_MS_FL48_MODULEID only. Key: NSI_FL_NETBT_GLOBAL_TRIAGE_KEY; SetAll only.
     NsiFlObjectVirtualInterface = 11        // Key: NSI_FL_VIRTUAL_INTERFACE_KEY -- RW 1 byte -- ROD: NSI_FL_VIRTUAL_INTERFACE_ROD -- ROS: NSI_FL_VIRTUAL_INTERFACE_ROS
 } NSI_FL_OBJECT_ID;
 
 /**
  * The NSI_FL6T_OBJECT_ID values are the NSI object IDs of the Teredo framing-layer module (NPI_MS_FL6T_MODULEID;
- * tcpip!Fl6tStart). The table has 11 entries; IDs not listed have no handlers. NsiFl6tObjectClientPort is the Teredo
- * client port that NotifyTeredoPortChange watches.
+ * tcpip!Fl6tStart). The table has 11 slots; IDs not listed have no handlers. Slot 5 has key/RW sizes 0x10/4 in the
+ * descriptor but no handlers, so its purpose is not established. NsiFl6tObjectClientPort is the Teredo client port that
+ * NotifyTeredoPortChange watches.
  */
 typedef enum _NSI_FL6T_OBJECT_ID
 {
-    NsiFl6tObjectTunnel = 0,                    // No key -- RW: NSI_FL6T_TUNNEL_RW -- ROD: NSI_FL6T_TUNNEL_ROD; change notifications.
-    NsiFl6tObjectTeredo = 1,                    // No key -- RW: NSI_FL6T_TEREDO_RW; change notifications.
-    NsiFl6tObjectInterface = 2,                 // Key: NET_LUID -- RW: NSI_FL_INTERFACE_RW
-    NsiFl6tObjectClientPort = 3,                // No key -- RW: NSI_FL6T_CLIENT_PORT_RW; the Teredo client port NotifyTeredoPortChange watches.
-    NsiFl6tObjectInterfaceRemoteAddress = 4,    // Key: NET_LUID -- RW: NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW
-    NsiFl6tObjectTunnelPhysicalInterfaceAssociation = 6, // Key: NET_LUID -- RW: NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW; SetAll only.
-    NsiFl6tObjectTunnelPotentialRouter = 8,     // Key: NET_LUID -- RW: NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW; SetAll only.
-    NsiFl6tObjectTeredoShunt = 10               // No key -- RW: NSI_FL6T_TEREDO_SHUNT_RW
+    NsiFl6tObjectTunnel = 0,                                // Key: No key -- RW: NSI_FL6T_TUNNEL_RW -- ROD: NSI_FL6T_TUNNEL_ROD; change notifications.
+    NsiFl6tObjectTeredo = 1,                                // Key: No key -- RW: NSI_FL6T_TEREDO_RW; change notifications.
+    NsiFl6tObjectInterface = 2,                             // Key: NET_LUID -- RW: NSI_FL_INTERFACE_RW
+    NsiFl6tObjectClientPort = 3,                            // Key: No key -- RW: NSI_FL6T_CLIENT_PORT_RW; the Teredo client port NotifyTeredoPortChange watches.
+    NsiFl6tObjectInterfaceRemoteAddress = 4,                // Key: NET_LUID -- RW: NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW
+    NsiFl6tObjectTunnelPhysicalInterfaceAssociation = 6,    // Key: NET_LUID -- RW: NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW; SetAll only.
+    NsiFl6tObjectTunnelPotentialRouter = 8,                 // Key: NET_LUID -- RW: NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW; SetAll only.
+    NsiFl6tObjectTeredoShunt = 10                           // Key: No key -- RW: NSI_FL6T_TEREDO_SHUNT_RW
 } NSI_FL6T_OBJECT_ID;
 
 /**
@@ -540,7 +619,7 @@ typedef enum _NSI_FL6T_OBJECT_ID
 typedef enum _NSI_FL_RDMA_OBJECT_ID
 {
     NsiFlRdmaObjectInterface = 0,               // Key: NET_IFINDEX -- ROD: NSI_FL_RDMA_INTERFACE_ROD -- ROS: NSI_FL_RDMA_INTERFACE_ROS; change notifications.
-    NsiFlRdmaObjectGlobal = 1,                  // No key -- RW: NSI_FL_RDMA_GLOBAL_RW
+    NsiFlRdmaObjectGlobal = 1,                  // Key: No key -- RW: NSI_FL_RDMA_GLOBAL_RW
     NsiFlRdmaObjectConnection = 2,              // Key: NSI_FL_RDMA_CONNECTION_KEY -- ROS: NSI_FL_RDMA_ENDPOINT_ROS; enumeration only.
     NsiFlRdmaObjectLocalEndpoint = 3            // Key: NSI_FL_RDMA_LOCAL_ENDPOINT_KEY -- ROS: NSI_FL_RDMA_ENDPOINT_ROS; enumeration only.
 } NSI_FL_RDMA_OBJECT_ID;
@@ -594,7 +673,7 @@ typedef enum _NSI_TDX_OBJECT_ID
 /**
  * The NSI_WINNAT_OBJECT_ID values are the NSI object IDs of the Windows NAT driver (NPI_MS_WINNAT_MODULEID;
  * winnat!WinNatNsiProviderDispatch). The table has 12 entries: WinNAT instances and state (0-5), the SLB NAT objects (6-10)
- * and the IP translation (464XLAT) instance (11). Block sizes are bytes on x64; the blocks are not decoded.
+ * and the IP translation (464XLAT) instance (11).
  */
 typedef enum _NSI_WINNAT_OBJECT_ID
 {
@@ -608,8 +687,8 @@ typedef enum _NSI_WINNAT_OBJECT_ID
     NsiWinNatObjectSlbExternalAddress = 7,      // Key: NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY -- RW: NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW; winnat!SlbNatNsiGet/Set/EnumerateExternalAddressHandler.
     NsiWinNatObjectSlbStaticMapping = 8,        // Key: NSI_WINNAT_SLB_STATIC_MAPPING_KEY -- RW: NSI_WINNAT_SLB_STATIC_MAPPING_RW; winnat!SlbNatNsiGet/Set/EnumerateStaticMappingHandler.
     NsiWinNatObjectSlbSession = 9,              // Key: NSI_WINNAT_SESSION_KEY -- ROD: NSI_WINNAT_SESSION_ROD; enumeration only (winnat!SlbNatNsiEnumerateSessionHandler, WinNatLibEnumerateSessions).
-    NsiWinNatObjectSlbGlobal = 10,              // Key: No key -- RW: ULONG (winnat global, meaning unknown); winnat!SlbNatNsiGet/SetGlobalHandler.
-    NsiWinNatObjectIPxlatInstance = 11          // Key: 8 bytes -- RW: 0x2C bytes, or 0x3C bytes with the CLAT_Preview2_RandomLocalAddress feature when the buffer allows; change notifications; winnat!WinNatGet/SetIPxlatInstanceHandler.
+    NsiWinNatObjectSlbGlobal = 10,              // Key: No key -- RW: NSI_WINNAT_SLB_GLOBAL_RW;
+    NsiWinNatObjectIPxlatInstance = 11          // Key: NSI_WINNAT_IPXLAT_INSTANCE_KEY (NET_LUID) -- RW: NSI_WINNAT_IPXLAT_INSTANCE_RW_V1 (0x2C bytes) or NSI_WINNAT_IPXLAT_INSTANCE_RW_V2 (0x3C bytes); Get/Set/Enumerate and change notifications.
 } NSI_WINNAT_OBJECT_ID;
 
 //
@@ -625,28 +704,365 @@ typedef enum _NSI_WINNAT_OBJECT_ID
  */
 
 /**
+ * The MIB_IP_ROUTE_KEY_ROW_V4 structure is the key of an IPv4 unicast route (NPI_MS_IPV4_MODULEID, NsiIpObjectRoute).
+ */
+typedef struct _MIB_IP_ROUTE_KEY_ROW_V4
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment that owns the route.
+    union
+    {
+        IN_ADDR DestinationPrefix;
+        IPAddr DestinationPrefixValue;
+    } DUMMYUNIONNAME;
+    UCHAR DestinationPrefixLength;          // Length in bits of DestinationPrefix.
+    UCHAR Reserved1[3];                     // alignment padding; nothing reads or writes it
+    union
+    {
+        IN_ADDR SourcePrefix;               // Source-specific route prefix (0.0.0.0/0 for ordinary routes).
+        IPAddr SourcePrefixValue;
+    } DUMMYUNIONNAME2;
+    UCHAR SourcePrefixLength;               // Length in bits of SourcePrefix (0 for ordinary routes).
+    UCHAR Reserved2[7];                     // alignment padding; nothing reads or writes it
+    NET_LUID InterfaceLuid;                 // Interface the route uses.
+    NET_LUID SubInterfaceLuid;              // Sub-interface of the next hop.
+    union
+    {
+        IN_ADDR NextHop;
+        IPAddr NextHopValue;
+    } DUMMYUNIONNAME3;
+    ULONG Reserved3;                        // alignment padding; nothing reads or writes it
+} MIB_IP_ROUTE_KEY_ROW_V4, *PMIB_IP_ROUTE_KEY_ROW_V4;
+
+static_assert(sizeof(MIB_IP_ROUTE_KEY_ROW_V4) == 0x30, "MIB_IP_ROUTE_KEY_ROW_V4 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefix) == 0x04, "MIB_IP_ROUTE_KEY_ROW_V4 destination offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefixLength) == 0x08, "MIB_IP_ROUTE_KEY_ROW_V4 prefix length offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, InterfaceLuid) == 0x18, "MIB_IP_ROUTE_KEY_ROW_V4 LUID offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, NextHop) == 0x28, "MIB_IP_ROUTE_KEY_ROW_V4 next hop offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SourcePrefix) == 0x0C, "MIB_IP_ROUTE_KEY_ROW_V4.SourcePrefix offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SubInterfaceLuid) == 0x20, "MIB_IP_ROUTE_KEY_ROW_V4.SubInterfaceLuid offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, NextHopValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, NextHop), "MIB_IP_ROUTE_KEY_ROW_V4.NextHopValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SourcePrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SourcePrefix), "MIB_IP_ROUTE_KEY_ROW_V4.SourcePrefixValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefix), "MIB_IP_ROUTE_KEY_ROW_V4.DestinationPrefixValue offset mismatch");
+
+/**
+ * The MIB_IP_ROUTE_KEY_ROW_V6 structure is the key of an IPv6 unicast route (NPI_MS_IPV6_MODULEID, NsiIpObjectRoute).
+ */
+typedef struct _MIB_IP_ROUTE_KEY_ROW_V6
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;        // Compartment that owns the route.
+    union
+    {
+        IN6_ADDR DestinationPrefix;             // Destination prefix of the route (MIB_IPFORWARD_ROW2.DestinationPrefix).
+        IPv6Addr DestinationPrefixValue;
+    } DUMMYUNIONNAME;
+    UCHAR DestinationPrefixLength;              // Length in bits of DestinationPrefix.
+    UCHAR Reserved1;                            // alignment padding; nothing reads or writes it
+    union
+    {
+        IN6_ADDR SourcePrefix;                  // Source-specific route prefix (::/0 for ordinary routes).
+        IPv6Addr SourcePrefixValue;
+    } DUMMYUNIONNAME2;
+    UCHAR SourcePrefixLength;                   // Length in bits of SourcePrefix (0 for ordinary routes).
+    UCHAR Reserved2;                            // alignment padding; nothing reads or writes it
+    NET_LUID InterfaceLuid;                     // Interface the route uses.
+    NET_LUID SubInterfaceLuid;                  // Sub-interface of the next hop.
+    union
+    {
+        IN6_ADDR NextHop;                       // Next-hop address (MIB_IPFORWARD_ROW2.NextHop).
+        IPv6Addr NextHopValue;
+    } DUMMYUNIONNAME3;
+} MIB_IP_ROUTE_KEY_ROW_V6, *PMIB_IP_ROUTE_KEY_ROW_V6;
+
+static_assert(sizeof(MIB_IP_ROUTE_KEY_ROW_V6) == 0x48, "MIB_IP_ROUTE_KEY_ROW_V6 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefix) == 0x04, "MIB_IP_ROUTE_KEY_ROW_V6 destination offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefixLength) == 0x14, "MIB_IP_ROUTE_KEY_ROW_V6 prefix length offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, InterfaceLuid) == 0x28, "MIB_IP_ROUTE_KEY_ROW_V6 LUID offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHop) == 0x38, "MIB_IP_ROUTE_KEY_ROW_V6 next hop offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefix) == 0x16, "MIB_IP_ROUTE_KEY_ROW_V6.SourcePrefix offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SubInterfaceLuid) == 0x30, "MIB_IP_ROUTE_KEY_ROW_V6.SubInterfaceLuid offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHopValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHop), "MIB_IP_ROUTE_KEY_ROW_V6.NextHopValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefix), "MIB_IP_ROUTE_KEY_ROW_V6.SourcePrefixValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefix), "MIB_IP_ROUTE_KEY_ROW_V6.DestinationPrefixValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefixValue) == 0x4, "MIB_IP_ROUTE_KEY_ROW_V6.DestinationPrefixValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefixValue) == 0x16, "MIB_IP_ROUTE_KEY_ROW_V6.SourcePrefixValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHopValue) == 0x38, "MIB_IP_ROUTE_KEY_ROW_V6.NextHopValue offset mismatch");
+
+/**
+ * The MIB_IP_ROUTE_RW_ROW structure is the read/write parameter block of a unicast route (NsiIpObjectRoute). IP Helper
+ * converts it to and from MIB_IPFORWARD_ROW2. On a set, 0xFF (BOOLEAN) or 0xFFFFFFFF (ULONG) leaves a field unchanged.
+ */
+typedef struct _MIB_IP_ROUTE_RW_ROW
+{
+    UCHAR SitePrefixLength;                     // MIB_IPFORWARD_ROW2.SitePrefixLength
+    UCHAR Reserved[3];                          // alignment padding; nothing reads it (IP Helper fills it with 0xFF on a set)
+    ULONG ValidLifetime;                        // seconds
+    ULONG PreferredLifetime;                    // seconds
+    ULONG Metric;                               // Route metric (MIB_IPFORWARD_ROW2.Metric).
+    NL_ROUTE_PROTOCOL Protocol;                 // How the route was created (MIB_IPFORWARD_ROW2.Protocol).
+    BOOLEAN Loopback;                           // Non-zero for a route on the loopback interface.
+    BOOLEAN AutoconfigureAddress;               // Advertised as the A flag of the router advertisement prefix option.
+    BOOLEAN Publish;                            // Advertised in router advertisements.
+    BOOLEAN Immortal;                           // Non-zero for a route that does not expire (its lifetimes are ignored).
+    BOOLEAN AdvertiseDefaultValidLifetime;      // Router advertisements carry the default 30-day valid lifetime instead of the route's remaining lifetime (set by default on new routes).
+    BOOLEAN AdvertiseDefaultPreferredLifetime;  // Same for the 7-day preferred lifetime (set by default on new routes).
+    BOOLEAN OnLink;                             // Route without a gateway; advertised as the L (on-link) flag.
+    UCHAR Reserved2;                            // alignment padding; nothing reads or writes it
+    ULONG DgdState;                             // Dead gateway detection state. IppIsRouteDead accepts 0 and can admit state 2 subject to a quota and probability.
+} MIB_IP_ROUTE_RW_ROW, *PMIB_IP_ROUTE_RW_ROW;
+
+static_assert(sizeof(MIB_IP_ROUTE_RW_ROW) == 0x20, "MIB_IP_ROUTE_RW_ROW size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_RW_ROW, Protocol) == 0x10, "MIB_IP_ROUTE_RW_ROW.Protocol offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_RW_ROW, DgdState) == 0x1C, "MIB_IP_ROUTE_RW_ROW.DgdState offset mismatch");
+
+/**
+ * The NSI_IP_BEST_ROUTE_ROD_V4 structure is the read-only dynamic parameter block of the IPv4 best-route object
+ * (NPI_MS_IPV4_MODULEID, NsiIpObjectBestRoute; key: NSI_IP_BEST_ROUTE_KEY4). Tcpip writes the route key, the route
+ * read/write block, the route dynamic and static blocks and the best source address into it, letting later blocks
+ * overwrite the tail of earlier ones.
+ */
+typedef struct _NSI_IP_BEST_ROUTE_ROD_V4
+{
+    MIB_IP_ROUTE_KEY_ROW_V4 Key;            // Key of the best route lookup.
+    union
+    {
+        MIB_IP_ROUTE_RW_ROW Route;          // DgdState is not returned (overwritten by Age).
+        struct
+        {
+            UCHAR RouteParameters[0x1C];
+            ULONG Age;                      // MIB_IPFORWARD_ROW2.Age
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    ULONG InternalState;                    // First ULONG of MIB_IP_ROUTE_DYNAMIC_ROW_V4.InternalState.
+    NL_ROUTE_ORIGIN Origin;                 // MIB_IPFORWARD_ROW2.Origin
+    NET_IFINDEX InterfaceIndex;             // MIB_IPFORWARD_ROW2.InterfaceIndex
+    SCOPE_ID SourceScopeId;                 // Scope of the best source address.
+    union
+    {
+        IN_ADDR SourceAddress;              // Best source address (GetBestRoute2 BestSourceAddress).
+        IPAddr SourceAddressValue;
+    } DUMMYUNIONNAME2;
+    ULONG Reserved;                         // alignment padding; nothing reads or writes it
+} NSI_IP_BEST_ROUTE_ROD_V4, *PNSI_IP_BEST_ROUTE_ROD_V4;
+
+static_assert(sizeof(NSI_IP_BEST_ROUTE_ROD_V4) == 0x68, "NSI_IP_BEST_ROUTE_ROD_V4 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Age) == 0x4C, "NSI_IP_BEST_ROUTE_ROD_V4.Age offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddress) == 0x60, "NSI_IP_BEST_ROUTE_ROD_V4.SourceAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Key) == 0x000, "NSI_IP_BEST_ROUTE_ROD_V4.Key offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Route) == 0x030, "NSI_IP_BEST_ROUTE_ROD_V4.Route offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Origin) == 0x054, "NSI_IP_BEST_ROUTE_ROD_V4.Origin offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, InterfaceIndex) == 0x058, "NSI_IP_BEST_ROUTE_ROD_V4.InterfaceIndex offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceScopeId) == 0x05C, "NSI_IP_BEST_ROUTE_ROD_V4.SourceScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddress), "NSI_IP_BEST_ROUTE_ROD_V4.SourceAddressValue offset mismatch");
+
+/**
+ * The NSI_IP_BEST_ROUTE_ROD_V6 structure is the IPv6 counterpart of NSI_IP_BEST_ROUTE_ROD_V4 (key: NSI_IP_BEST_ROUTE_KEY6).
+ */
+typedef struct _NSI_IP_BEST_ROUTE_ROD_V6
+{
+    MIB_IP_ROUTE_KEY_ROW_V6 Key;            // Key of the best route lookup.
+    union
+    {
+        MIB_IP_ROUTE_RW_ROW Route;          // DgdState is not returned (overwritten by Age).
+        struct
+        {
+            UCHAR RouteParameters[0x1C];
+            ULONG Age;                      // MIB_IPFORWARD_ROW2.Age
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    ULONG InternalState[3];                 // First ULONGs of MIB_IP_ROUTE_DYNAMIC_ROW_V6.InternalState.
+    ULONG Reserved;                         // alignment padding; nothing reads or writes it
+    NL_ROUTE_ORIGIN Origin;                 // MIB_IPFORWARD_ROW2.Origin
+    NET_IFINDEX InterfaceIndex;             // MIB_IPFORWARD_ROW2.InterfaceIndex
+    SCOPE_ID SourceScopeId;                 // Scope of the best source address.
+    union
+    {
+        IN6_ADDR SourceAddress;             // Best source address (GetBestRoute2 BestSourceAddress).
+        IPv6Addr SourceAddressValue;
+    } DUMMYUNIONNAME2;
+    ULONG Reserved1;                        // alignment padding; nothing reads or writes it
+} NSI_IP_BEST_ROUTE_ROD_V6, *PNSI_IP_BEST_ROUTE_ROD_V6;
+
+static_assert(sizeof(NSI_IP_BEST_ROUTE_ROD_V6) == 0x98, "NSI_IP_BEST_ROUTE_ROD_V6 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Age) == 0x64, "NSI_IP_BEST_ROUTE_ROD_V6.Age offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddress) == 0x84, "NSI_IP_BEST_ROUTE_ROD_V6.SourceAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Key) == 0x000, "NSI_IP_BEST_ROUTE_ROD_V6.Key offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Route) == 0x048, "NSI_IP_BEST_ROUTE_ROD_V6.Route offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Origin) == 0x078, "NSI_IP_BEST_ROUTE_ROD_V6.Origin offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, InterfaceIndex) == 0x07C, "NSI_IP_BEST_ROUTE_ROD_V6.InterfaceIndex offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceScopeId) == 0x080, "NSI_IP_BEST_ROUTE_ROD_V6.SourceScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddress), "NSI_IP_BEST_ROUTE_ROD_V6.SourceAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddressValue) == 0x84, "NSI_IP_BEST_ROUTE_ROD_V6.SourceAddressValue offset mismatch");
+
+/**
  * The NSI_IP_BEST_ROUTE_PARAMETER_ID values are byte offsets passed to NsiGetParameter to read fields of the best-route
  * read-only dynamic block (NsiIpObjectBestRoute, NsiParameterTypeReadOnlyDynamic; tcpip!Ipv4/Ipv6GetAllBestRouteParameters,
  * served through the GetAll fallback). GetBestInterfaceEx uses the BestIfIndex values.
  */
 typedef enum _NSI_IP_BEST_ROUTE_PARAMETER_ID
 {
-    NsiIpv4BestRouteType1Key = 0x000,                   // MIB_IP_ROUTE_KEY_ROW_V4 Key (0x30 bytes).
-    NsiIpv4BestRouteType1Route = 0x030,                 // MIB_IP_ROUTE_RW_ROW Route (0x1C bytes before Age).
-    NsiIpv4BestRouteType1Age = 0x04C,                   // ULONG Age.
-    NsiIpv4BestRouteType1Origin = 0x054,                // NL_ROUTE_ORIGIN Origin.
-    NsiIpv4BestRouteType1BestIfIndex = 0x058,           // NET_IFINDEX InterfaceIndex.
-    NsiIpv4BestRouteType1SourceScopeId = 0x05C,         // SCOPE_ID SourceScopeId.
-    NsiIpv4BestRouteType1SourceAddress = 0x060,         // IN_ADDR SourceAddress.
+    NsiIpv4BestRouteType1Key = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Key), // MIB_IP_ROUTE_KEY_ROW_V4 Key (0x30 bytes).
+    NsiIpv4BestRouteType1Route = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Route), // MIB_IP_ROUTE_RW_ROW Route (0x1C bytes before Age).
+    NsiIpv4BestRouteType1Age = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Age), // ULONG Age.
+    NsiIpv4BestRouteType1Origin = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Origin), // NL_ROUTE_ORIGIN Origin.
+    NsiIpv4BestRouteType1BestIfIndex = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, InterfaceIndex), // NET_IFINDEX InterfaceIndex.
+    NsiIpv4BestRouteType1SourceScopeId = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceScopeId), // SCOPE_ID SourceScopeId.
+    NsiIpv4BestRouteType1SourceAddress = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddress), // IN_ADDR SourceAddress.
 
-    NsiIpv6BestRouteType1Key = 0x000,                   // MIB_IP_ROUTE_KEY_ROW_V6 Key (0x48 bytes).
-    NsiIpv6BestRouteType1Route = 0x048,                 // MIB_IP_ROUTE_RW_ROW Route (0x1C bytes before Age).
-    NsiIpv6BestRouteType1Age = 0x064,                   // ULONG Age.
-    NsiIpv6BestRouteType1Origin = 0x078,                // NL_ROUTE_ORIGIN Origin.
-    NsiIpv6BestRouteType1BestIfIndex = 0x07C,           // NET_IFINDEX InterfaceIndex.
-    NsiIpv6BestRouteType1SourceScopeId = 0x080,         // SCOPE_ID SourceScopeId.
-    NsiIpv6BestRouteType1SourceAddress = 0x084          // IN6_ADDR SourceAddress.
+    NsiIpv6BestRouteType1Key = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Key), // MIB_IP_ROUTE_KEY_ROW_V6 Key (0x48 bytes).
+    NsiIpv6BestRouteType1Route = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Route), // MIB_IP_ROUTE_RW_ROW Route (0x1C bytes before Age).
+    NsiIpv6BestRouteType1Age = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Age), // ULONG Age.
+    NsiIpv6BestRouteType1Origin = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Origin), // NL_ROUTE_ORIGIN Origin.
+    NsiIpv6BestRouteType1BestIfIndex = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, InterfaceIndex), // NET_IFINDEX InterfaceIndex.
+    NsiIpv6BestRouteType1SourceScopeId = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceScopeId), // SCOPE_ID SourceScopeId.
+    NsiIpv6BestRouteType1SourceAddress = FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddress) // IN6_ADDR SourceAddress.
 } NSI_IP_BEST_ROUTE_PARAMETER_ID;
+
+/**
+ * The NSI_IP_INTERFACE_RW structure is the read/write row of an IP interface (NPI_MS_IPV4_MODULEID or
+ * NPI_MS_IPV6_MODULEID, NsiIpObjectIpInterface; key: NET_LUID). The fields used by GetIpInterfaceEntry and
+ * GetIpInterfaceTable map to MIB_IPINTERFACE_ROW.
+ */
+typedef struct _NSI_IP_INTERFACE_RW
+{
+    BOOLEAN AdvertisingEnabled;                                 // Router advertisements are sent on the interface.
+    BOOLEAN ForwardingEnabled;                                  // IP forwarding is enabled on the interface (MIB_IPINTERFACE_ROW.ForwardingEnabled).
+    UCHAR Reserved2;
+    BOOLEAN WeakHostSend;                                       // Weak host model for sending (MIB_IPINTERFACE_ROW.WeakHostSend).
+    BOOLEAN WeakHostReceive;                                    // Weak host model for receiving (MIB_IPINTERFACE_ROW.WeakHostReceive).
+    BOOLEAN UseNeighborUnreachabilityDetection;                 // Neighbor unreachability detection is used (MIB_IPINTERFACE_ROW.UseNeighborUnreachabilityDetection).
+    BOOLEAN UseAutomaticMetric;                                 // Metric is computed from the link speed (MIB_IPINTERFACE_ROW.UseAutomaticMetric).
+    UCHAR Reserved7[3];
+    BOOLEAN ManagedAddressConfigurationSupported;               // Managed address configuration (DHCPv6) is advertised (MIB_IPINTERFACE_ROW.ManagedAddressConfigurationSupported).
+    BOOLEAN OtherStatefulConfigurationSupported;                // Other stateful configuration is advertised (MIB_IPINTERFACE_ROW.OtherStatefulConfigurationSupported).
+    BOOLEAN AdvertiseDefaultRoute;                              // Default route is advertised in router advertisements (MIB_IPINTERFACE_ROW.AdvertiseDefaultRoute).
+    UCHAR ReservedD[7];
+    NL_ROUTER_DISCOVERY_BEHAVIOR RouterDiscoveryBehavior;       // Router discovery behavior (MIB_IPINTERFACE_ROW.RouterDiscoveryBehavior).
+    ULONG Reserved18;
+    ULONG Metric;                                               // Interface metric (MIB_IPINTERFACE_ROW.Metric).
+    ULONG BaseReachableTime;                                    // Base reachable time in milliseconds (MIB_IPINTERFACE_ROW.BaseReachableTime).
+    ULONG RetransmitTime;                                       // Neighbor solicitation retransmit time in milliseconds (MIB_IPINTERFACE_ROW.RetransmitTime).
+    ULONG PathMtuDiscoveryTimeout;                              // Path MTU discovery timeout in milliseconds (MIB_IPINTERFACE_ROW.PathMtuDiscoveryTimeout).
+    ULONG DadTransmits;                                         // Number of duplicate address detection probes (MIB_IPINTERFACE_ROW.DadTransmits).
+    NL_LINK_LOCAL_ADDRESS_BEHAVIOR LinkLocalAddressBehavior;    // Link-local address behavior (MIB_IPINTERFACE_ROW.LinkLocalAddressBehavior).
+    ULONG LinkLocalAddressTimeout;                              // Link-local address timeout in seconds (MIB_IPINTERFACE_ROW.LinkLocalAddressTimeout).
+    ULONG ZoneIndices[ScopeLevelCount];
+    ULONG NlMtu;                                                // Interface MTU in bytes (MIB_IPINTERFACE_ROW.NlMtu).
+    ULONG SitePrefixLength;                                     // Site prefix length (MIB_IPINTERFACE_ROW.SitePrefixLength).
+    UCHAR Reserved80[0x18];
+    BOOLEAN DisableDefaultRoutes;                               // Non-zero disables default routes on the interface.
+    UCHAR Reserved99[0x27];
+    GUID NetworkId;                                             // Network identifier copied to the IP interface and used for network-state and bandwidth persistence.
+    UCHAR ReservedD0[0x10];
+    ULONG ForwardingTag;                                        // SetAll accepts 1-4 or MAXULONG (unchanged); stored at interface +0x3F4 and reported by IP_FORWARDING_TAG_CHANGED.
+    UCHAR ReservedE4[5];                                        // +0xE4..+0xE7 update interface flag byte +0x18C bits 4-7; +0xE8 updates +0x18D bit 0. Precise field purposes are not established.
+    UCHAR PromiscuousMode;                                      // Nonzero adds a promiscuous reference; 0xFF leaves it unchanged.
+    UCHAR AllMulticastEnabled;                                  // Nonzero adds an all-multicast reference; 0xFF leaves it unchanged.
+    UCHAR NoLocalPacketFilter;                                  // Nonzero adds NDIS_PACKET_TYPE_NO_LOCAL (0x10000); 0xFF leaves it unchanged.
+    UCHAR ReservedEC[4];                                        // Updates interface flag byte +0x18D bit 4; precise control meaning is unknown.
+} NSI_IP_INTERFACE_RW, *PNSI_IP_INTERFACE_RW;
+
+static_assert(sizeof(NSI_IP_INTERFACE_RW) == 0xf0, "NSI_IP_INTERFACE_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ForwardingTag) == 0xE0, "NSI_IP_INTERFACE_RW.ForwardingTag offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ReservedE4) == 0xE4, "NSI_IP_INTERFACE_RW.ReservedE4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, PromiscuousMode) == 0xE9, "NSI_IP_INTERFACE_RW.PromiscuousMode offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AllMulticastEnabled) == 0xEA, "NSI_IP_INTERFACE_RW.AllMulticastEnabled offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, NoLocalPacketFilter) == 0xEB, "NSI_IP_INTERFACE_RW.NoLocalPacketFilter offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ReservedEC) == 0xEC, "NSI_IP_INTERFACE_RW.ReservedEC offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, Metric) == 0x1c, "NSI_IP_INTERFACE_RW.Metric offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) == 0x38, "NSI_IP_INTERFACE_RW.ZoneIndices offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, DisableDefaultRoutes) == 0x98, "NSI_IP_INTERFACE_RW.DisableDefaultRoutes offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, NetworkId) == 0xC0, "NSI_IP_INTERFACE_RW.NetworkId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, BaseReachableTime) == 0x020, "NSI_IP_INTERFACE_RW.BaseReachableTime offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, RetransmitTime) == 0x024, "NSI_IP_INTERFACE_RW.RetransmitTime offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, PathMtuDiscoveryTimeout) == 0x028, "NSI_IP_INTERFACE_RW.PathMtuDiscoveryTimeout offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, DadTransmits) == 0x02C, "NSI_IP_INTERFACE_RW.DadTransmits offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressTimeout) == 0x034, "NSI_IP_INTERFACE_RW.LinkLocalAddressTimeout offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, NlMtu) == 0x078, "NSI_IP_INTERFACE_RW.NlMtu offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, SitePrefixLength) == 0x07C, "NSI_IP_INTERFACE_RW.SitePrefixLength offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertisingEnabled) == 0x0, "NSI_IP_INTERFACE_RW.AdvertisingEnabled offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ForwardingEnabled) == 0x1, "NSI_IP_INTERFACE_RW.ForwardingEnabled offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostSend) == 0x3, "NSI_IP_INTERFACE_RW.WeakHostSend offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostReceive) == 0x4, "NSI_IP_INTERFACE_RW.WeakHostReceive offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseNeighborUnreachabilityDetection) == 0x5, "NSI_IP_INTERFACE_RW.UseNeighborUnreachabilityDetection offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseAutomaticMetric) == 0x6, "NSI_IP_INTERFACE_RW.UseAutomaticMetric offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ManagedAddressConfigurationSupported) == 0xA, "NSI_IP_INTERFACE_RW.ManagedAddressConfigurationSupported offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, OtherStatefulConfigurationSupported) == 0xB, "NSI_IP_INTERFACE_RW.OtherStatefulConfigurationSupported offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertiseDefaultRoute) == 0xC, "NSI_IP_INTERFACE_RW.AdvertiseDefaultRoute offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, RouterDiscoveryBehavior) == 0x14, "NSI_IP_INTERFACE_RW.RouterDiscoveryBehavior offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressBehavior) == 0x30, "NSI_IP_INTERFACE_RW.LinkLocalAddressBehavior offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelInterface * sizeof(ULONG) == 0x03C, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelInterface] offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelLink * sizeof(ULONG) == 0x040, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelLink] offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelSubnet * sizeof(ULONG) == 0x044, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelSubnet] offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelAdmin * sizeof(ULONG) == 0x048, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelAdmin] offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelSite * sizeof(ULONG) == 0x04C, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelSite] offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelOrganization * sizeof(ULONG) == 0x058, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelOrganization] offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelGlobal * sizeof(ULONG) == 0x070, "NSI_IP_INTERFACE_RW.ZoneIndices[ScopeLevelGlobal] offset mismatch");
+
+/**
+ * The NSI_IP_INTERFACE_ROD structure is the read-only dynamic row of an IP interface (NPI_MS_IPV4_MODULEID or
+ * NPI_MS_IPV6_MODULEID, NsiIpObjectIpInterface; key: NET_LUID). IP Helper reads it for GetIpInterfaceEntry and
+ * GetIpInterfaceTable (MIB_IPINTERFACE_ROW) and for GetIpNetworkConnectionBandwidthEstimates.
+ */
+typedef struct _NSI_IP_INTERFACE_ROD
+{
+    NET_IFINDEX InterfaceIndex;                             // IP interface index.
+    NET_IF_COMPARTMENT_ID CompartmentId;                    // Compartment that owns the interface.
+    BOOLEAN SupportsWakeUpPatterns;                         // MIB_IPINTERFACE_ROW.SupportsWakeUpPatterns.
+    UCHAR Reserved1[3];                                     // alignment padding; nothing reads or writes it
+    ULONG ReachableTime;                                    // MIB_IPINTERFACE_ROW.ReachableTime (milliseconds).
+    LOGICAL Connected;                                      // Non-zero when the interface is connected (MIB_IPINTERFACE_ROW.Connected).
+    ULONG TimerRemaining;                                   // Best-effort name: milliseconds until the interface's periodic timer fires
+                                                            //      (tcpip converts the remaining ticks with 500 ms per tick).
+    union
+    {
+        ULONG64 FlInterfaceContext;                         // Kernel address; tcpip returns 0 to user-mode callers.
+        PVOID64 FlInterfaceContextPointer;
+    } DUMMYUNIONNAME;
+    union
+    {
+        UCHAR TransmitOffload;                              // MIB_IPINTERFACE_ROW.TransmitOffload (NL_INTERFACE_OFFLOAD_ROD bits).
+        NL_INTERFACE_OFFLOAD_ROD TransmitOffloadFlags;
+    } DUMMYUNIONNAME2;
+    union
+    {
+        UCHAR ReceiveOffload;                               // MIB_IPINTERFACE_ROW.ReceiveOffload (NL_INTERFACE_OFFLOAD_ROD bits).
+        NL_INTERFACE_OFFLOAD_ROD ReceiveOffloadFlags;
+    } DUMMYUNIONNAME3;
+    UCHAR Reserved2[6];
+    NL_BANDWIDTH_INFORMATION InboundBandwidthInformation;   // MIB_IP_NETWORK_CONNECTION_BANDWIDTH_ESTIMATES.InboundBandwidthInformation.
+    NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation;  // MIB_IP_NETWORK_CONNECTION_BANDWIDTH_ESTIMATES.OutboundBandwidthInformation.
+} NSI_IP_INTERFACE_ROD, *PNSI_IP_INTERFACE_ROD;
+
+static_assert(sizeof(NSI_IP_INTERFACE_ROD) == 0x58, "NSI_IP_INTERFACE_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InboundBandwidthInformation) == 0x28, "NSI_IP_INTERFACE_ROD.InboundBandwidthInformation offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InterfaceIndex) == 0x000, "NSI_IP_INTERFACE_ROD.InterfaceIndex offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, CompartmentId) == 0x004, "NSI_IP_INTERFACE_ROD.CompartmentId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, SupportsWakeUpPatterns) == 0x008, "NSI_IP_INTERFACE_ROD.SupportsWakeUpPatterns offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReachableTime) == 0x00C, "NSI_IP_INTERFACE_ROD.ReachableTime offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TimerRemaining) == 0x014, "NSI_IP_INTERFACE_ROD.TimerRemaining offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, Connected) == 0x10, "NSI_IP_INTERFACE_ROD.Connected offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, FlInterfaceContext) == 0x18, "NSI_IP_INTERFACE_ROD.FlInterfaceContext offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, FlInterfaceContextPointer) == 0x18, "NSI_IP_INTERFACE_ROD.FlInterfaceContextPointer offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TransmitOffload) == 0x20, "NSI_IP_INTERFACE_ROD.TransmitOffload offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TransmitOffloadFlags) == 0x20, "NSI_IP_INTERFACE_ROD.TransmitOffloadFlags offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReceiveOffload) == 0x21, "NSI_IP_INTERFACE_ROD.ReceiveOffload offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReceiveOffloadFlags) == 0x21, "NSI_IP_INTERFACE_ROD.ReceiveOffloadFlags offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, Reserved2) == 0x22, "NSI_IP_INTERFACE_ROD.Reserved2 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, OutboundBandwidthInformation) == 0x40, "NSI_IP_INTERFACE_ROD.OutboundBandwidthInformation offset mismatch");
+
+/**
+ * The NSI_IP_INTERFACE_ROS structure is the read-only static row of an IP interface.
+ */
+typedef struct _NSI_IP_INTERFACE_ROS
+{
+    BOOLEAN SupportsNeighborDiscovery;  // Non-zero if the interface supports neighbor discovery (MIB_IPINTERFACE_ROW.SupportsNeighborDiscovery).
+    BOOLEAN SupportsRouterDiscovery;    // Non-zero if the interface supports router discovery (MIB_IPINTERFACE_ROW.SupportsRouterDiscovery).
+    UCHAR Reserved[0x1e];
+} NSI_IP_INTERFACE_ROS, *PNSI_IP_INTERFACE_ROS;
+
+static_assert(sizeof(NSI_IP_INTERFACE_ROS) == 0x20, "NSI_IP_INTERFACE_ROS size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsNeighborDiscovery) == 0x0, "NSI_IP_INTERFACE_ROS.SupportsNeighborDiscovery offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsRouterDiscovery) == 0x1, "NSI_IP_INTERFACE_ROS.SupportsRouterDiscovery offset mismatch");
 
 /**
  * The NSI_IP_INTERFACE_PARAMETER_ID values are byte offsets passed to NsiGetParameter to read fields of an IP interface
@@ -655,50 +1071,61 @@ typedef enum _NSI_IP_BEST_ROUTE_PARAMETER_ID
  */
 typedef enum _NSI_IP_INTERFACE_PARAMETER_ID
 {
-    NsiIpInterfaceType0AdvertisingEnabled = 0x000,                      // BOOLEAN AdvertisingEnabled.
-    NsiIpInterfaceType0ForwardingEnabled = 0x001,                       // BOOLEAN ForwardingEnabled.
-    NsiIpInterfaceType0WeakHostSend = 0x003,                            // BOOLEAN WeakHostSend.
-    NsiIpInterfaceType0WeakHostReceive = 0x004,                         // BOOLEAN WeakHostReceive.
-    NsiIpInterfaceType0UseNeighborUnreachabilityDetection = 0x005,      // BOOLEAN UseNeighborUnreachabilityDetection.
-    NsiIpInterfaceType0UseAutomaticMetric = 0x006,                      // BOOLEAN UseAutomaticMetric.
-    NsiIpInterfaceType0ManagedAddressConfigurationSupported = 0x00A,    // BOOLEAN ManagedAddressConfigurationSupported.
-    NsiIpInterfaceType0OtherStatefulConfigurationSupported = 0x00B,     // BOOLEAN OtherStatefulConfigurationSupported.
-    NsiIpInterfaceType0AdvertiseDefaultRoute = 0x00C,                   // BOOLEAN AdvertiseDefaultRoute.
-    NsiIpInterfaceType0RouterDiscoveryBehavior = 0x014,                 // NL_ROUTER_DISCOVERY_BEHAVIOR RouterDiscoveryBehavior.
-    NsiIpInterfaceType0Metric = 0x01C,                                  // ULONG Metric.
-    NsiIpInterfaceType0BaseReachableTime = 0x020,                       // ULONG BaseReachableTime.
-    NsiIpInterfaceType0RetransmitTime = 0x024,                          // ULONG RetransmitTime.
-    NsiIpInterfaceType0PathMtuDiscoveryTimeout = 0x028,                 // ULONG PathMtuDiscoveryTimeout.
-    NsiIpInterfaceType0DadTransmits = 0x02C,                            // ULONG DadTransmits.
-    NsiIpInterfaceType0LinkLocalAddressBehavior = 0x030,                // NL_LINK_LOCAL_ADDRESS_BEHAVIOR LinkLocalAddressBehavior.
-    NsiIpInterfaceType0LinkLocalAddressTimeout = 0x034,                 // ULONG LinkLocalAddressTimeout.
-    NsiIpInterfaceType0ZoneIndices = 0x038,                             // ULONG ZoneIndices[ScopeLevelCount] (0x40 bytes), indexed by SCOPE_LEVEL; the entry for level L is at 0x038 + 4 * L.
-    NsiIpInterfaceType0ZoneIndexInterface = 0x03C,                      // ZoneIndices[ScopeLevelInterface].
-    NsiIpInterfaceType0ZoneIndexLink = 0x040,                           // ZoneIndices[ScopeLevelLink].
-    NsiIpInterfaceType0ZoneIndexSubnet = 0x044,                         // ZoneIndices[ScopeLevelSubnet].
-    NsiIpInterfaceType0ZoneIndexAdmin = 0x048,                          // ZoneIndices[ScopeLevelAdmin].
-    NsiIpInterfaceType0ZoneIndexSite = 0x04C,                           // ZoneIndices[ScopeLevelSite].
-    NsiIpInterfaceType0ZoneIndexOrganization = 0x058,                   // ZoneIndices[ScopeLevelOrganization].
-    NsiIpInterfaceType0ZoneIndexGlobal = 0x070,                         // ZoneIndices[ScopeLevelGlobal].
-    NsiIpInterfaceType0NlMtu = 0x078,                                   // ULONG NlMtu.
-    NsiIpInterfaceType0SitePrefixLength = 0x07C,                        // ULONG SitePrefixLength.
-    NsiIpInterfaceType0DisableDefaultRoutes = 0x098,                    // BOOLEAN DisableDefaultRoutes.
+    NsiIpInterfaceType0AdvertisingEnabled = FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertisingEnabled), // BOOLEAN AdvertisingEnabled.
+    NsiIpInterfaceType0ForwardingEnabled = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ForwardingEnabled), // BOOLEAN ForwardingEnabled.
+    NsiIpInterfaceType0WeakHostSend = FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostSend), // BOOLEAN WeakHostSend.
+    NsiIpInterfaceType0WeakHostReceive = FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostReceive), // BOOLEAN WeakHostReceive.
+    NsiIpInterfaceType0UseNeighborUnreachabilityDetection = FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseNeighborUnreachabilityDetection), // BOOLEAN UseNeighborUnreachabilityDetection.
+    NsiIpInterfaceType0UseAutomaticMetric = FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseAutomaticMetric), // BOOLEAN UseAutomaticMetric.
+    NsiIpInterfaceType0ManagedAddressConfigurationSupported = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ManagedAddressConfigurationSupported), // BOOLEAN ManagedAddressConfigurationSupported.
+    NsiIpInterfaceType0OtherStatefulConfigurationSupported = FIELD_OFFSET(NSI_IP_INTERFACE_RW, OtherStatefulConfigurationSupported), // BOOLEAN OtherStatefulConfigurationSupported.
+    NsiIpInterfaceType0AdvertiseDefaultRoute = FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertiseDefaultRoute), // BOOLEAN AdvertiseDefaultRoute.
+    NsiIpInterfaceType0RouterDiscoveryBehavior = FIELD_OFFSET(NSI_IP_INTERFACE_RW, RouterDiscoveryBehavior), // NL_ROUTER_DISCOVERY_BEHAVIOR RouterDiscoveryBehavior.
+    NsiIpInterfaceType0Metric = FIELD_OFFSET(NSI_IP_INTERFACE_RW, Metric), // ULONG Metric.
+    NsiIpInterfaceType0BaseReachableTime = FIELD_OFFSET(NSI_IP_INTERFACE_RW, BaseReachableTime), // ULONG BaseReachableTime.
+    NsiIpInterfaceType0RetransmitTime = FIELD_OFFSET(NSI_IP_INTERFACE_RW, RetransmitTime), // ULONG RetransmitTime.
+    NsiIpInterfaceType0PathMtuDiscoveryTimeout = FIELD_OFFSET(NSI_IP_INTERFACE_RW, PathMtuDiscoveryTimeout), // ULONG PathMtuDiscoveryTimeout.
+    NsiIpInterfaceType0DadTransmits = FIELD_OFFSET(NSI_IP_INTERFACE_RW, DadTransmits), // ULONG DadTransmits.
+    NsiIpInterfaceType0LinkLocalAddressBehavior = FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressBehavior), // NL_LINK_LOCAL_ADDRESS_BEHAVIOR LinkLocalAddressBehavior.
+    NsiIpInterfaceType0LinkLocalAddressTimeout = FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressTimeout), // ULONG LinkLocalAddressTimeout.
+    NsiIpInterfaceType0ZoneIndices = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices), // ULONG ZoneIndices[ScopeLevelCount] (0x40 bytes), indexed by SCOPE_LEVEL; the entry for level L is at 0x038 + 4 * L.
+    NsiIpInterfaceType0ZoneIndexInterface = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelInterface * sizeof(ULONG), // ZoneIndices[ScopeLevelInterface].
+    NsiIpInterfaceType0ZoneIndexLink = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelLink * sizeof(ULONG), // ZoneIndices[ScopeLevelLink].
+    NsiIpInterfaceType0ZoneIndexSubnet = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelSubnet * sizeof(ULONG), // ZoneIndices[ScopeLevelSubnet].
+    NsiIpInterfaceType0ZoneIndexAdmin = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelAdmin * sizeof(ULONG), // ZoneIndices[ScopeLevelAdmin].
+    NsiIpInterfaceType0ZoneIndexSite = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelSite * sizeof(ULONG), // ZoneIndices[ScopeLevelSite].
+    NsiIpInterfaceType0ZoneIndexOrganization = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelOrganization * sizeof(ULONG), // ZoneIndices[ScopeLevelOrganization].
+    NsiIpInterfaceType0ZoneIndexGlobal = FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelGlobal * sizeof(ULONG), // ZoneIndices[ScopeLevelGlobal].
+    NsiIpInterfaceType0NlMtu = FIELD_OFFSET(NSI_IP_INTERFACE_RW, NlMtu), // ULONG NlMtu.
+    NsiIpInterfaceType0SitePrefixLength = FIELD_OFFSET(NSI_IP_INTERFACE_RW, SitePrefixLength), // ULONG SitePrefixLength.
+    NsiIpInterfaceType0DisableDefaultRoutes = FIELD_OFFSET(NSI_IP_INTERFACE_RW, DisableDefaultRoutes), // BOOLEAN DisableDefaultRoutes.
 
-    NsiIpInterfaceType1InterfaceIndex = 0x000,                          // NET_IFINDEX InterfaceIndex.
-    NsiIpInterfaceType1CompartmentId = 0x004,                           // NET_IF_COMPARTMENT_ID CompartmentId.
-    NsiIpInterfaceType1SupportsWakeUpPatterns = 0x008,                  // BOOLEAN SupportsWakeUpPatterns.
-    NsiIpInterfaceType1ReachableTime = 0x00C,                           // ULONG ReachableTime.
-    NsiIpInterfaceType1Connected = 0x010,                               // LOGICAL Connected.
-    NsiIpInterfaceType1TimerRemaining = 0x014,                          // ULONG TimerRemaining.
-    NsiIpInterfaceType1FlInterfaceContext = 0x018,                      // ULONG64 FlInterfaceContext (0 for user-mode callers).
-    NsiIpInterfaceType1TransmitOffload = 0x020,                         // NL_INTERFACE_OFFLOAD_ROD TransmitOffload (1 byte).
-    NsiIpInterfaceType1ReceiveOffload = 0x021,                          // NL_INTERFACE_OFFLOAD_ROD ReceiveOffload (1 byte).
-    NsiIpInterfaceType1InboundBandwidthInformation = 0x028,             // NL_BANDWIDTH_INFORMATION InboundBandwidthInformation.
-    NsiIpInterfaceType1OutboundBandwidthInformation = 0x040,            // NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation.
+    NsiIpInterfaceType1InterfaceIndex = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InterfaceIndex), // NET_IFINDEX InterfaceIndex.
+    NsiIpInterfaceType1CompartmentId = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, CompartmentId), // NET_IF_COMPARTMENT_ID CompartmentId.
+    NsiIpInterfaceType1SupportsWakeUpPatterns = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, SupportsWakeUpPatterns), // BOOLEAN SupportsWakeUpPatterns.
+    NsiIpInterfaceType1ReachableTime = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReachableTime), // ULONG ReachableTime.
+    NsiIpInterfaceType1Connected = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, Connected), // LOGICAL Connected.
+    NsiIpInterfaceType1TimerRemaining = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TimerRemaining), // ULONG TimerRemaining.
+    NsiIpInterfaceType1FlInterfaceContext = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, FlInterfaceContext), // ULONG64 FlInterfaceContext (0 for user-mode callers).
+    NsiIpInterfaceType1TransmitOffload = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TransmitOffload), // NL_INTERFACE_OFFLOAD_ROD TransmitOffload (1 byte).
+    NsiIpInterfaceType1ReceiveOffload = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReceiveOffload), // NL_INTERFACE_OFFLOAD_ROD ReceiveOffload (1 byte).
+    NsiIpInterfaceType1InboundBandwidthInformation = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InboundBandwidthInformation), // NL_BANDWIDTH_INFORMATION InboundBandwidthInformation.
+    NsiIpInterfaceType1OutboundBandwidthInformation = FIELD_OFFSET(NSI_IP_INTERFACE_ROD, OutboundBandwidthInformation), // NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation.
 
-    NsiIpInterfaceType2SupportsNeighborDiscovery = 0x000,               // BOOLEAN SupportsNeighborDiscovery.
-    NsiIpInterfaceType2SupportsRouterDiscovery = 0x001                  // BOOLEAN SupportsRouterDiscovery.
+    NsiIpInterfaceType2SupportsNeighborDiscovery = FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsNeighborDiscovery), // BOOLEAN SupportsNeighborDiscovery.
+    NsiIpInterfaceType2SupportsRouterDiscovery = FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsRouterDiscovery) // BOOLEAN SupportsRouterDiscovery.
 } NSI_IP_INTERFACE_PARAMETER_ID;
+
+/**
+ * Read-only static result for NsiNdisObjectCompartmentGuid.
+ */
+typedef struct _NDIS_NSI_COMPARTMENT_GUID_ROS
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;
+} NDIS_NSI_COMPARTMENT_GUID_ROS, *PNDIS_NSI_COMPARTMENT_GUID_ROS;
+
+static_assert(sizeof(NDIS_NSI_COMPARTMENT_GUID_ROS) == 0x4, "NDIS_NSI_COMPARTMENT_GUID_ROS size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_GUID_ROS, CompartmentId) == 0x000, "NDIS_NSI_COMPARTMENT_GUID_ROS.CompartmentId offset mismatch");
 
 /**
  * The NSI_NDIS_COMPARTMENT_GUID_PARAMETER_ID values are byte offsets for NsiNdisObjectCompartmentGuid (key: GUID, the
@@ -711,8 +1138,59 @@ typedef enum _NSI_IP_INTERFACE_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_COMPARTMENT_GUID_PARAMETER_ID
 {
-    NsiNdisCompartmentGuidType2Id = 0x000           // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
+    NsiNdisCompartmentGuidType2Id = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_GUID_ROS, CompartmentId) // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
 } NSI_NDIS_COMPARTMENT_GUID_PARAMETER_ID;
+
+/**
+ * The NDIS_NSI_COMPARTMENT_RW structure is the read/write parameter block of an NDIS network compartment
+ * (NPI_MS_NDIS_MODULEID, NdisNsiObjectCompartment). Callers fill the header, CompartmentGuid, CompartmentName and Flags to
+ * create a compartment; ndis.sys creates the compartment's network and software loopback interface, fills the loopback and
+ * network fields, keeps a copy in the compartment block and returns that copy from enumeration.
+ * \remarks Setting compartment parameters requires a 0x668-byte input.
+ * Persisted records with Revision < 3 or Size < 0x664 are upgraded during compartment initialization.
+ */
+typedef struct _NDIS_NSI_COMPARTMENT_RW
+{
+    NDIS_OBJECT_HEADER Header;                          // Type = NDIS_OBJECT_TYPE_NSI_COMPARTMENT_RW_STRUCT, Revision = NDIS_NSI_COMPARTMENT_RW_REVISION_3, Size = sizeof(NDIS_NSI_COMPARTMENT_RW).
+    ULONG Reserved;                                     // alignment padding; nothing reads or writes it
+    NET_LUID LoopbackInterfaceLuid;                     // [out] LUID of the compartment's software loopback interface (IfType IF_TYPE_SOFTWARE_LOOPBACK).
+    NET_IF_NETWORK_GUID NetworkGuid;                    // [out] GUID of the network ndis.sys creates for the compartment; the loopback interface joins it.
+    GUID LoopbackInterfaceGuid;                         // [out] Interface GUID generated for the loopback interface.
+    IF_COUNTED_STRING LoopbackInterfaceAlias;           // [out] Loopback friendly name (ifAlias), suffixed with the compartment ID.
+    IF_COUNTED_STRING LoopbackInterfaceDescription;     // [out] Loopback description (ifDescr), suffixed with the compartment ID.
+    GUID CompartmentGuid;                               // [in] Identifies the compartment; ConvertCompartmentGuidToId looks it up.
+    IF_COUNTED_STRING CompartmentName;                  // [in] Length is in bytes; the default compartment is named "Default Compartment".
+    LOGICAL SystemCompartment;                          // [out] 1 for ndis.sys compartments (the default compartment and migrated persisted records), 0 for iphlpapi compartments // enumeration only; ndis.sys never tests it.
+    union
+    {
+        ULONG Flags;                                    // [in] NDIS_COMPARTMENT_FLAGS (Revision >= 2).
+        struct
+        {
+            ULONG NonPersistent : 1;
+            ULONG NotEnumerable : 1;
+            ULONG OwnNamespace : 1;
+            ULONG ReservedFlags : 29;
+        } FlagsBits;
+    } DUMMYUNIONNAME;
+    GUID NamespaceGuid;                                 // [in] Namespace the compartment belongs to; replaced with CompartmentGuid when NdisCompartmentFlagOwnNamespace is set, otherwise inherited from the default compartment.
+} NDIS_NSI_COMPARTMENT_RW, *PNDIS_NSI_COMPARTMENT_RW;
+
+static_assert(sizeof(NDIS_NSI_COMPARTMENT_RW) == 0x668, "NDIS_NSI_COMPARTMENT_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceLuid) == 0x008, "NDIS_NSI_COMPARTMENT_RW loopback LUID offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NetworkGuid) == 0x010, "NDIS_NSI_COMPARTMENT_RW network GUID offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceGuid) == 0x020, "NDIS_NSI_COMPARTMENT_RW loopback GUID offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceAlias) == 0x030, "NDIS_NSI_COMPARTMENT_RW loopback alias offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceDescription) == 0x234, "NDIS_NSI_COMPARTMENT_RW loopback description offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentGuid) == 0x438, "NDIS_NSI_COMPARTMENT_RW compartment GUID offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentName) == 0x448, "NDIS_NSI_COMPARTMENT_RW name offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, SystemCompartment) == 0x64C, "NDIS_NSI_COMPARTMENT_RW system compartment offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Flags) == 0x650, "NDIS_NSI_COMPARTMENT_RW flags offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NamespaceGuid) == 0x654, "NDIS_NSI_COMPARTMENT_RW namespace GUID offset mismatch");
+static_assert(NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_1 == 0x448, "NDIS_NSI_COMPARTMENT_RW revision 1 size mismatch");
+static_assert(NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_3 == 0x664, "NDIS_NSI_COMPARTMENT_RW revision 3 size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Flags) == 0x650, "NDIS_NSI_COMPARTMENT_RW.Flags offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, FlagsBits) == 0x650, "NDIS_NSI_COMPARTMENT_RW.FlagsBits offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Header) == 0x000, "NDIS_NSI_COMPARTMENT_RW.Header offset mismatch");
 
 /**
  * The NSI_NDIS_COMPARTMENT_PARAMETER_ID values are byte offsets into NDIS_NSI_COMPARTMENT_RW (NsiNdisObjectCompartment,
@@ -731,17 +1209,30 @@ typedef enum _NSI_NDIS_COMPARTMENT_GUID_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_COMPARTMENT_PARAMETER_ID
 {
-    NsiNdisCompartmentType0Header = 0x000,                          // NDIS_OBJECT_HEADER Header (4 bytes).
-    NsiNdisCompartmentType0LoopbackInterfaceLuid = 0x008,           // NET_LUID LoopbackInterfaceLuid (8 bytes).
-    NsiNdisCompartmentType0NetworkGuid = 0x010,                     // NET_IF_NETWORK_GUID NetworkGuid (16 bytes).
-    NsiNdisCompartmentType0LoopbackInterfaceGuid = 0x020,           // GUID LoopbackInterfaceGuid (16 bytes).
-    NsiNdisCompartmentType0LoopbackInterfaceAlias = 0x030,          // IF_COUNTED_STRING LoopbackInterfaceAlias (0x204 bytes).
-    NsiNdisCompartmentType0LoopbackInterfaceDescription = 0x234,    // IF_COUNTED_STRING LoopbackInterfaceDescription (0x204 bytes).
-    NsiNdisCompartmentType0CompartmentGuid = 0x438,                 // GUID CompartmentGuid (16 bytes).
-    NsiNdisCompartmentType0CompartmentName = 0x448,                 // IF_COUNTED_STRING CompartmentName (0x204 bytes); a continued read skips SystemCompartment.
-    NsiNdisCompartmentType0Flags = 0x650,                           // ULONG Flags (4 bytes).
-    NsiNdisCompartmentType0NamespaceGuid = 0x654                    // GUID NamespaceGuid (16 bytes); last field.
+    NsiNdisCompartmentType0Header = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Header), // NDIS_OBJECT_HEADER Header (4 bytes).
+    NsiNdisCompartmentType0LoopbackInterfaceLuid = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceLuid), // NET_LUID LoopbackInterfaceLuid (8 bytes).
+    NsiNdisCompartmentType0NetworkGuid = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NetworkGuid), // NET_IF_NETWORK_GUID NetworkGuid (16 bytes).
+    NsiNdisCompartmentType0LoopbackInterfaceGuid = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceGuid), // GUID LoopbackInterfaceGuid (16 bytes).
+    NsiNdisCompartmentType0LoopbackInterfaceAlias = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceAlias), // IF_COUNTED_STRING LoopbackInterfaceAlias (0x204 bytes).
+    NsiNdisCompartmentType0LoopbackInterfaceDescription = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceDescription), // IF_COUNTED_STRING LoopbackInterfaceDescription (0x204 bytes).
+    NsiNdisCompartmentType0CompartmentGuid = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentGuid), // GUID CompartmentGuid (16 bytes).
+    NsiNdisCompartmentType0CompartmentName = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentName), // IF_COUNTED_STRING CompartmentName (0x204 bytes); a continued read skips SystemCompartment.
+    NsiNdisCompartmentType0Flags = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Flags), // ULONG Flags (4 bytes).
+    NsiNdisCompartmentType0NamespaceGuid = FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NamespaceGuid) // GUID NamespaceGuid (16 bytes); last field.
 } NSI_NDIS_COMPARTMENT_PARAMETER_ID;
+
+/**
+ * Read/write parameter block for NsiNdisObjectCurrentThreadCompartment.
+ */
+typedef struct _NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;
+    NET_IF_COMPARTMENT_SCOPE CompartmentScope;
+} NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW, *PNDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW;
+
+static_assert(sizeof(NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW) == 0x8, "NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW, CompartmentId) == 0x000, "NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW.CompartmentId offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW, CompartmentScope) == 0x004, "NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW.CompartmentScope offset mismatch");
 
 /**
  * The NSI_NDIS_CURRENT_THREAD_COMPARTMENT_PARAMETER_ID values are byte offsets for NsiNdisObjectCurrentThreadCompartment
@@ -759,9 +1250,20 @@ typedef enum _NSI_NDIS_COMPARTMENT_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_CURRENT_THREAD_COMPARTMENT_PARAMETER_ID
 {
-    NsiNdisCurrentThreadCompartmentType0Id = 0x000,     // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
-    NsiNdisCurrentThreadCompartmentType0Scope = 0x004   // NET_IF_COMPARTMENT_SCOPE CompartmentScope (4 bytes).
+    NsiNdisCurrentThreadCompartmentType0Id = FIELD_OFFSET(NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW, CompartmentId), // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
+    NsiNdisCurrentThreadCompartmentType0Scope = FIELD_OFFSET(NDIS_NSI_CURRENT_THREAD_COMPARTMENT_RW, CompartmentScope) // NET_IF_COMPARTMENT_SCOPE CompartmentScope (4 bytes).
 } NSI_NDIS_CURRENT_THREAD_COMPARTMENT_PARAMETER_ID;
+
+/**
+ * Read-only static result for NsiNdisObjectInterfaceIndex.
+ */
+typedef struct _NDIS_NSI_INTERFACE_INDEX_ROS
+{
+    NET_LUID InterfaceLuid;
+} NDIS_NSI_INTERFACE_INDEX_ROS, *PNDIS_NSI_INTERFACE_INDEX_ROS;
+
+static_assert(sizeof(NDIS_NSI_INTERFACE_INDEX_ROS) == 0x8, "NDIS_NSI_INTERFACE_INDEX_ROS size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INDEX_ROS, InterfaceLuid) == 0x000, "NDIS_NSI_INTERFACE_INDEX_ROS.InterfaceLuid offset mismatch");
 
 /**
  * The NSI_NDIS_INTERFACE_INDEX_PARAMETER_ID values are byte offsets for NsiNdisObjectInterfaceIndex (key: NET_IFINDEX).
@@ -773,7 +1275,7 @@ typedef enum _NSI_NDIS_CURRENT_THREAD_COMPARTMENT_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_INTERFACE_INDEX_PARAMETER_ID
 {
-    NsiNdisInterfaceIndexToLuid = 0x000                 // NET_LUID InterfaceLuid (8 bytes).
+    NsiNdisInterfaceIndexToLuid = FIELD_OFFSET(NDIS_NSI_INTERFACE_INDEX_ROS, InterfaceLuid) // NET_LUID InterfaceLuid (8 bytes).
 } NSI_NDIS_INTERFACE_INDEX_PARAMETER_ID;
 
 //
@@ -786,19 +1288,59 @@ typedef enum _NSI_NDIS_INTERFACE_INDEX_PARAMETER_ID
 //
 
 /**
+ * The NDIS_NSI_INTERFACE_PURPOSE values describe why an interface exists (NDIS_NSI_INTERFACE_INFORMATION_RW.ifPurpose).
+ */
+typedef enum _NDIS_NSI_INTERFACE_PURPOSE
+{
+    NDIS_NSI_INTERFACE_PURPOSE_DEFAULT = 0,                     // Default interface purpose.
+    NDIS_NSI_INTERFACE_PURPOSE_INTERNAL_VSWITCH_NIC = 1,        // Host vNIC of a Hyper-V virtual switch.
+    NDIS_NSI_INTERFACE_PURPOSE_SECONDARY_OR_ONDEMAND = 2,       // Secondary or on-demand interface.
+    NDIS_NSI_INTERFACE_PURPOSE_IN_DISCONNECTED_STANDBY = 3,     // Interface in disconnected standby.
+    NDIS_NSI_INTERFACE_PURPOSE_IN_FAILOVER = 4,                 // Interface in failover.
+    NDIS_NSI_INTERFACE_PURPOSE_MAX = 5                          // Upper bound of the interface purpose values.
+} NDIS_NSI_INTERFACE_PURPOSE;
+
+/**
+ * The NDIS_NSI_INTERFACE_INFORMATION_RW structure is the read/write parameter block of an NDIS interface
+ * (NPI_MS_NDIS_MODULEID, NsiNdisObjectInterface; key: NET_LUID).
+ */
+typedef struct _NDIS_NSI_INTERFACE_INFORMATION_RW
+{
+    NET_IF_NETWORK_GUID NetworkGuid;        // Network the interface is connected to.
+    NET_IF_ADMIN_STATUS ifAdminStatus;      // Administrative status of the interface (MIB_IF_ROW2.InterfaceAdminStatus).
+    IF_COUNTED_STRING ifAlias;              // Friendly name; Length is in bytes.
+    IF_PHYSICAL_ADDRESS ifPhysAddress;      // Current physical address (read-only; ndis.sys rejects a set that changes it).
+    IF_COUNTED_STRING ifL2NetworkInfo;      // Layer-2 network description.
+    NDIS_NSI_INTERFACE_PURPOSE ifPurpose;   // Purpose of the interface.
+} NDIS_NSI_INTERFACE_INFORMATION_RW, *PNDIS_NSI_INTERFACE_INFORMATION_RW;
+
+static_assert(sizeof(NDIS_NSI_INTERFACE_INFORMATION_RW) == 0x444, "NDIS_NSI_INTERFACE_INFORMATION_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifPhysAddress) == 0x218, "NDIS_NSI_INTERFACE_INFORMATION_RW.ifPhysAddress offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifL2NetworkInfo) == 0x23A, "NDIS_NSI_INTERFACE_INFORMATION_RW.ifL2NetworkInfo offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifPurpose) == 0x440, "NDIS_NSI_INTERFACE_INFORMATION_RW.ifPurpose offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, NetworkGuid) == 0x000, "NDIS_NSI_INTERFACE_INFORMATION_RW.NetworkGuid offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifAdminStatus) == 0x010, "NDIS_NSI_INTERFACE_INFORMATION_RW.ifAdminStatus offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifAlias) == 0x014, "NDIS_NSI_INTERFACE_INFORMATION_RW.ifAlias offset mismatch");
+
+/**
  * The NSI_NDIS_INTERFACE_RW_PARAMETER_ID values are byte offsets into NDIS_NSI_INTERFACE_INFORMATION_RW
  * (NsiNdisObjectInterface, read/write block; ndisNsiGetInterfaceRwInformation). NsiNdisIfType0Alias is ifAlias
  * (ConvertInterfaceLuidToAlias).
  */
 typedef enum _NSI_NDIS_INTERFACE_RW_PARAMETER_ID
 {
-    NsiNdisIfType0NetworkGuid = 0x000,                  // NET_IF_NETWORK_GUID NetworkGuid (16 bytes).
-    NsiNdisIfType0AdminStatus = 0x010,                  // NET_IF_ADMIN_STATUS ifAdminStatus (4 bytes); always provider OID_GEN_ADMIN_STATUS.
-    NsiNdisIfType0Alias = 0x014,                        // IF_COUNTED_STRING ifAlias (0x204 bytes); provider OID_GEN_ALIAS. Filter interfaces get a generated "<miniport>-<filter>-<suffix>" alias.
-    NsiNdisIfType0PhysAddress = 0x218,                  // IF_PHYSICAL_ADDRESS ifPhysAddress (0x22 bytes); provider OID_802_3_CURRENT_ADDRESS.
-    NsiNdisIfType0L2NetworkInfo = 0x23A,                // IF_COUNTED_STRING ifL2NetworkInfo (0x204 bytes); zeroed when not set.
-    NsiNdisIfType0Purpose = 0x440                       // NDIS_NSI_INTERFACE_PURPOSE ifPurpose (4 bytes); last field.
+    NsiNdisIfType0NetworkGuid = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, NetworkGuid), // NET_IF_NETWORK_GUID NetworkGuid (16 bytes).
+    NsiNdisIfType0AdminStatus = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifAdminStatus), // NET_IF_ADMIN_STATUS ifAdminStatus (4 bytes); always provider OID_GEN_ADMIN_STATUS.
+    NsiNdisIfType0Alias = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifAlias), // IF_COUNTED_STRING ifAlias (0x204 bytes); provider OID_GEN_ALIAS. Filter interfaces get a generated "<miniport>-<filter>-<suffix>" alias.
+    NsiNdisIfType0PhysAddress = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifPhysAddress), // IF_PHYSICAL_ADDRESS ifPhysAddress (0x22 bytes); provider OID_802_3_CURRENT_ADDRESS.
+    NsiNdisIfType0L2NetworkInfo = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifL2NetworkInfo), // IF_COUNTED_STRING ifL2NetworkInfo (0x204 bytes); zeroed when not set.
+    NsiNdisIfType0Purpose = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifPurpose) // NDIS_NSI_INTERFACE_PURPOSE ifPurpose (4 bytes); last field.
 } NSI_NDIS_INTERFACE_RW_PARAMETER_ID;
+
+/**
+ * The read-only dynamic parameter block of NsiNdisObjectInterface is the public NDIS_INTERFACE_INFORMATION (ifdef.h).
+ */
+typedef NDIS_INTERFACE_INFORMATION NDIS_NSI_INTERFACE_INFORMATION_ROD, *PNDIS_NSI_INTERFACE_INFORMATION_ROD;
 
 /**
  * The NSI_NDIS_INTERFACE_DYNAMIC_PARAMETER_ID values are byte offsets into NDIS_NSI_INTERFACE_INFORMATION_ROD
@@ -808,39 +1350,179 @@ typedef enum _NSI_NDIS_INTERFACE_RW_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_INTERFACE_DYNAMIC_PARAMETER_ID
 {
-    NsiNdisIfType1OperStatus = 0x000,                   // NET_IF_OPER_STATUS ifOperStatus (4 bytes); provider OID.
-    NsiNdisIfType1OperStatusFlags = 0x004,              // ULONG ifOperStatusFlags (4 bytes).
-    NsiNdisIfType1MediaConnectState = 0x008,            // NET_IF_MEDIA_CONNECT_STATE MediaConnectState (4 bytes).
-    NsiNdisIfType1MediaDuplexState = 0x00C,             // NET_IF_MEDIA_DUPLEX_STATE MediaDuplexState (4 bytes).
-    NsiNdisIfType1Mtu = 0x010,                          // ULONG ifMtu (4 bytes); always provider OID.
-    NsiNdisIfType1PromiscuousMode = 0x014,              // BOOLEAN ifPromiscuousMode (1 byte).
-    NsiNdisIfType1DeviceWakeUpEnable = 0x015,           // BOOLEAN ifDeviceWakeUpEnable (1 byte).
-    NsiNdisIfType1XmitLinkSpeed = 0x018,                // ULONG64 XmitLinkSpeed (8 bytes).
-    NsiNdisIfType1RcvLinkSpeed = 0x020,                 // ULONG64 RcvLinkSpeed (8 bytes).
-    NsiNdisIfType1LastChange = 0x028,                   // ULONG64 ifLastChange (8 bytes); provider OID.
-    NsiNdisIfType1CounterDiscontinuityTime = 0x030,     // ULONG64 ifCounterDiscontinuityTime (8 bytes); provider OID.
-    NsiNdisIfType1InUnknownProtos = 0x038,              // ULONG64 ifInUnknownProtos (8 bytes); provider OID.
-    NsiNdisIfType1InDiscards = 0x040,                   // ULONG64 ifInDiscards (8 bytes); provider OID.
-    NsiNdisIfType1InErrors = 0x048,                     // ULONG64 ifInErrors (8 bytes); provider OID.
-    NsiNdisIfType1HCInOctets = 0x050,                   // ULONG64 ifHCInOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCInUcastPkts = 0x058,                // ULONG64 ifHCInUcastPkts (8 bytes); provider OID.
-    NsiNdisIfType1HCInMulticastPkts = 0x060,            // ULONG64 ifHCInMulticastPkts (8 bytes); provider OID.
-    NsiNdisIfType1HCInBroadcastPkts = 0x068,            // ULONG64 ifHCInBroadcastPkts (8 bytes); provider OID.
-    NsiNdisIfType1HCOutOctets = 0x070,                  // ULONG64 ifHCOutOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCOutUcastPkts = 0x078,               // ULONG64 ifHCOutUcastPkts (8 bytes); provider OID.
-    NsiNdisIfType1HCOutMulticastPkts = 0x080,           // ULONG64 ifHCOutMulticastPkts (8 bytes); provider OID.
-    NsiNdisIfType1HCOutBroadcastPkts = 0x088,           // ULONG64 ifHCOutBroadcastPkts (8 bytes); provider OID.
-    NsiNdisIfType1OutErrors = 0x090,                    // ULONG64 ifOutErrors (8 bytes); provider OID.
-    NsiNdisIfType1OutDiscards = 0x098,                  // ULONG64 ifOutDiscards (8 bytes); provider OID.
-    NsiNdisIfType1HCInUcastOctets = 0x0A0,              // ULONG64 ifHCInUcastOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCInMulticastOctets = 0x0A8,          // ULONG64 ifHCInMulticastOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCInBroadcastOctets = 0x0B0,          // ULONG64 ifHCInBroadcastOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCOutUcastOctets = 0x0B8,             // ULONG64 ifHCOutUcastOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCOutMulticastOctets = 0x0C0,         // ULONG64 ifHCOutMulticastOctets (8 bytes); provider OID.
-    NsiNdisIfType1HCOutBroadcastOctets = 0x0C8,         // ULONG64 ifHCOutBroadcastOctets (8 bytes); provider OID.
-    NsiNdisIfType1CompartmentId = 0x0D0,                // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
-    NsiNdisIfType1SupportedStatistics = 0x0D4           // ULONG SupportedStatistics (4 bytes); last field.
+    NsiNdisIfType1OperStatus = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOperStatus), // NET_IF_OPER_STATUS ifOperStatus (4 bytes); provider OID.
+    NsiNdisIfType1OperStatusFlags = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOperStatusFlags), // ULONG ifOperStatusFlags (4 bytes).
+    NsiNdisIfType1MediaConnectState = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, MediaConnectState), // NET_IF_MEDIA_CONNECT_STATE MediaConnectState (4 bytes).
+    NsiNdisIfType1MediaDuplexState = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, MediaDuplexState), // NET_IF_MEDIA_DUPLEX_STATE MediaDuplexState (4 bytes).
+    NsiNdisIfType1Mtu = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifMtu), // ULONG ifMtu (4 bytes); always provider OID.
+    NsiNdisIfType1PromiscuousMode = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifPromiscuousMode), // BOOLEAN ifPromiscuousMode (1 byte).
+    NsiNdisIfType1DeviceWakeUpEnable = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifDeviceWakeUpEnable), // BOOLEAN ifDeviceWakeUpEnable (1 byte).
+    NsiNdisIfType1XmitLinkSpeed = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, XmitLinkSpeed), // ULONG64 XmitLinkSpeed (8 bytes).
+    NsiNdisIfType1RcvLinkSpeed = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, RcvLinkSpeed), // ULONG64 RcvLinkSpeed (8 bytes).
+    NsiNdisIfType1LastChange = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifLastChange), // ULONG64 ifLastChange (8 bytes); provider OID.
+    NsiNdisIfType1CounterDiscontinuityTime = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifCounterDiscontinuityTime), // ULONG64 ifCounterDiscontinuityTime (8 bytes); provider OID.
+    NsiNdisIfType1InUnknownProtos = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifInUnknownProtos), // ULONG64 ifInUnknownProtos (8 bytes); provider OID.
+    NsiNdisIfType1InDiscards = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifInDiscards), // ULONG64 ifInDiscards (8 bytes); provider OID.
+    NsiNdisIfType1InErrors = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifInErrors), // ULONG64 ifInErrors (8 bytes); provider OID.
+    NsiNdisIfType1HCInOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInOctets), // ULONG64 ifHCInOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCInUcastPkts = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInUcastPkts), // ULONG64 ifHCInUcastPkts (8 bytes); provider OID.
+    NsiNdisIfType1HCInMulticastPkts = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInMulticastPkts), // ULONG64 ifHCInMulticastPkts (8 bytes); provider OID.
+    NsiNdisIfType1HCInBroadcastPkts = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInBroadcastPkts), // ULONG64 ifHCInBroadcastPkts (8 bytes); provider OID.
+    NsiNdisIfType1HCOutOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutOctets), // ULONG64 ifHCOutOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCOutUcastPkts = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutUcastPkts), // ULONG64 ifHCOutUcastPkts (8 bytes); provider OID.
+    NsiNdisIfType1HCOutMulticastPkts = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutMulticastPkts), // ULONG64 ifHCOutMulticastPkts (8 bytes); provider OID.
+    NsiNdisIfType1HCOutBroadcastPkts = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutBroadcastPkts), // ULONG64 ifHCOutBroadcastPkts (8 bytes); provider OID.
+    NsiNdisIfType1OutErrors = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOutErrors), // ULONG64 ifOutErrors (8 bytes); provider OID.
+    NsiNdisIfType1OutDiscards = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOutDiscards), // ULONG64 ifOutDiscards (8 bytes); provider OID.
+    NsiNdisIfType1HCInUcastOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInUcastOctets), // ULONG64 ifHCInUcastOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCInMulticastOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInMulticastOctets), // ULONG64 ifHCInMulticastOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCInBroadcastOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInBroadcastOctets), // ULONG64 ifHCInBroadcastOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCOutUcastOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutUcastOctets), // ULONG64 ifHCOutUcastOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCOutMulticastOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutMulticastOctets), // ULONG64 ifHCOutMulticastOctets (8 bytes); provider OID.
+    NsiNdisIfType1HCOutBroadcastOctets = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutBroadcastOctets), // ULONG64 ifHCOutBroadcastOctets (8 bytes); provider OID.
+    NsiNdisIfType1CompartmentId = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, CompartmentId), // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
+    NsiNdisIfType1SupportedStatistics = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, SupportedStatistics) // ULONG SupportedStatistics (4 bytes); last field.
 } NSI_NDIS_INTERFACE_DYNAMIC_PARAMETER_ID;
+
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOperStatus) == 0x000, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifOperStatus offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOperStatusFlags) == 0x004, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifOperStatusFlags offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, MediaConnectState) == 0x008, "NDIS_NSI_INTERFACE_INFORMATION_ROD.MediaConnectState offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, MediaDuplexState) == 0x00C, "NDIS_NSI_INTERFACE_INFORMATION_ROD.MediaDuplexState offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifMtu) == 0x010, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifMtu offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifPromiscuousMode) == 0x014, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifPromiscuousMode offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifDeviceWakeUpEnable) == 0x015, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifDeviceWakeUpEnable offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, XmitLinkSpeed) == 0x018, "NDIS_NSI_INTERFACE_INFORMATION_ROD.XmitLinkSpeed offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, RcvLinkSpeed) == 0x020, "NDIS_NSI_INTERFACE_INFORMATION_ROD.RcvLinkSpeed offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifLastChange) == 0x028, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifLastChange offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifCounterDiscontinuityTime) == 0x030, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifCounterDiscontinuityTime offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifInUnknownProtos) == 0x038, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifInUnknownProtos offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifInDiscards) == 0x040, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifInDiscards offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifInErrors) == 0x048, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifInErrors offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInOctets) == 0x050, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInUcastPkts) == 0x058, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInUcastPkts offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInMulticastPkts) == 0x060, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInMulticastPkts offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInBroadcastPkts) == 0x068, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInBroadcastPkts offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutOctets) == 0x070, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutUcastPkts) == 0x078, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutUcastPkts offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutMulticastPkts) == 0x080, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutMulticastPkts offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutBroadcastPkts) == 0x088, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutBroadcastPkts offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOutErrors) == 0x090, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifOutErrors offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifOutDiscards) == 0x098, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifOutDiscards offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInUcastOctets) == 0x0A0, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInUcastOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInMulticastOctets) == 0x0A8, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInMulticastOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCInBroadcastOctets) == 0x0B0, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCInBroadcastOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutUcastOctets) == 0x0B8, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutUcastOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutMulticastOctets) == 0x0C0, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutMulticastOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, ifHCOutBroadcastOctets) == 0x0C8, "NDIS_NSI_INTERFACE_INFORMATION_ROD.ifHCOutBroadcastOctets offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, CompartmentId) == 0x0D0, "NDIS_NSI_INTERFACE_INFORMATION_ROD.CompartmentId offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, SupportedStatistics) == 0x0D4, "NDIS_NSI_INTERFACE_INFORMATION_ROD.SupportedStatistics offset mismatch");
+
+/**
+ * The NDIS_NSI_INTERFACE_INFORMATION_ROS structure is the read-only static parameter block of NsiNdisObjectInterface.
+ */
+typedef struct _NDIS_NSI_INTERFACE_INFORMATION_ROS
+{
+    NET_IFINDEX ifIndex;                        // Index of the interface (MIB_IF_ROW2.InterfaceIndex).
+    IF_COUNTED_STRING ifDescription;            // Description; Length is in bytes.
+    NET_IFTYPE ifType;                          // IFTYPE (IF_TYPE_*)
+    USHORT Reserved;                            // alignment padding; nothing reads or writes it
+    NET_IF_ACCESS_TYPE AccessType;              // Access type of the interface (MIB_IF_ROW2.AccessType).
+    NET_IF_DIRECTION_TYPE DirectionType;        // Direction of the interface (MIB_IF_ROW2.TransmitLinkSpeed direction).
+    NET_IF_CONNECTION_TYPE ConnectionType;      // Connection type of the interface (MIB_IF_ROW2.ConnectionType).
+    GUID InterfaceGuid;                         // GUID of the interface (MIB_IF_ROW2.InterfaceGuid).
+    BOOLEAN ifConnectorPresent;                 // Non-zero if a connector is present.
+    UCHAR Reserved1;                            // alignment padding; nothing reads or writes it
+    IF_PHYSICAL_ADDRESS PermanentPhysAddress;   // Permanent physical address of the interface (MIB_IF_ROW2.PermanentPhysicalAddress).
+    union
+    {
+        ULONG ifFlags;                          // NET_IF_INTERFACE_FLAGS
+        struct
+        {
+            ULONG HardwareInterface : 1;
+            ULONG FilterInterface : 1;
+            ULONG ReservedFlags1 : 3;
+            ULONG NdisWdm : 1;
+            ULONG EndPointInterface : 1;
+            ULONG ReservedFlags2 : 1;
+            ULONG AoAcCapable : 1;
+            ULONG ReservedFlags3 : 23;
+        } FlagsBits;
+    } DUMMYUNIONNAME;
+    NDIS_MEDIUM MediaType;                      // NDIS media type of the interface.
+    NDIS_PHYSICAL_MEDIUM PhysicalMediumType;    // NDIS physical medium type of the interface.
+} NDIS_NSI_INTERFACE_INFORMATION_ROS, *PNDIS_NSI_INTERFACE_INFORMATION_ROS;
+
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifIndex) == 0x000, "NDIS_NSI_INTERFACE_INFORMATION_ROS.ifIndex offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifDescription) == 0x004, "NDIS_NSI_INTERFACE_INFORMATION_ROS.ifDescription offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, AccessType) == 0x20C, "NDIS_NSI_INTERFACE_INFORMATION_ROS.AccessType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, DirectionType) == 0x210, "NDIS_NSI_INTERFACE_INFORMATION_ROS.DirectionType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ConnectionType) == 0x214, "NDIS_NSI_INTERFACE_INFORMATION_ROS.ConnectionType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, InterfaceGuid) == 0x218, "NDIS_NSI_INTERFACE_INFORMATION_ROS.InterfaceGuid offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifConnectorPresent) == 0x228, "NDIS_NSI_INTERFACE_INFORMATION_ROS.ifConnectorPresent offset mismatch");
+static_assert(sizeof(NDIS_NSI_INTERFACE_INFORMATION_ROS) == 0x258, "NDIS_NSI_INTERFACE_INFORMATION_ROS size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, PermanentPhysAddress) == 0x22A, "NDIS_NSI_INTERFACE_INFORMATION_ROS.PermanentPhysAddress offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifFlags) == 0x24C, "NDIS_NSI_INTERFACE_INFORMATION_ROS.ifFlags offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifType) == 0x208, "NDIS_NSI_INTERFACE_INFORMATION_ROS.ifType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, MediaType) == 0x250, "NDIS_NSI_INTERFACE_INFORMATION_ROS.MediaType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, PhysicalMediumType) == 0x254, "NDIS_NSI_INTERFACE_INFORMATION_ROS.PhysicalMediumType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, FlagsBits) == 0x24C, "NDIS_NSI_INTERFACE_INFORMATION_ROS.FlagsBits offset mismatch");
+
+/**
+ * The NDIS_NSI_INTERFACE_ENUM_ROD structure is the read-only dynamic row of NsiNdisObjectInterfaceWithoutStatistics
+ * (key: NET_LUID); it omits the statistics that make NsiNdisObjectInterface expensive to enumerate.
+ */
+typedef struct _NDIS_NSI_INTERFACE_ENUM_ROD
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment of the interface.
+    NET_IF_NETWORK_GUID NetworkGuid;        // Network GUID of the interface (MIB_IF_ROW2.NetworkGuid).
+    IF_COUNTED_STRING ifAlias;              // Friendly name; Length is in bytes.
+    NET_IF_OPER_STATUS ifOperStatus;        // Operational status of the interface (MIB_IF_ROW2.OperStatus).
+    union
+    {
+        ULONG ifOperStatusFlags;            // NET_IF_OPER_STATUS_* reason bits
+        struct
+        {
+            ULONG DownNotAuthenticated : 1;
+            ULONG DownNotMediaConnected : 1;
+            ULONG DormantPaused : 1;
+            ULONG DormantLowPower : 1;
+            ULONG ReservedFlags : 28;
+        } OperStatusFlagsBits;
+    } DUMMYUNIONNAME;
+    ULONG ifMtu;                            // MTU of the interface in bytes (MIB_IF_ROW2.Mtu).
+    IF_PHYSICAL_ADDRESS ifPhysAddress;      // Physical address of the interface (MIB_IF_ROW2.PhysicalAddress).
+    IF_PHYSICAL_ADDRESS PermanentPhysAddress; // Permanent physical address of the interface (MIB_IF_ROW2.PermanentPhysicalAddress).
+    NET_IF_ADMIN_STATUS ifAdminStatus;      // Administrative status of the interface (MIB_IF_ROW2.InterfaceAdminStatus).
+    ULONG Reserved;                         // alignment padding; nothing reads or writes it
+    ULONG64 XmitLinkSpeed;                  // bits per second
+    ULONG64 RcvLinkSpeed;                   // bits per second
+    BOOLEAN ifPromiscuousMode;              // Non-zero if the interface is in promiscuous mode.
+    BOOLEAN ifDeviceWakeUpEnable;           // Non-zero if the device can wake the system.
+    BOOLEAN ifHideInterfaceInUi;            // Non-zero to hide the interface in the UI.
+    UCHAR Reserved1;                        // alignment padding; nothing reads or writes it
+    NET_IF_MEDIA_CONNECT_STATE MediaConnectState; // Media connect state of the interface.
+    NET_IF_MEDIA_DUPLEX_STATE MediaDuplexState; // Media duplex state of the interface.
+    ULONG Reserved2;                        // alignment padding; nothing reads or writes it
+} NDIS_NSI_INTERFACE_ENUM_ROD, *PNDIS_NSI_INTERFACE_ENUM_ROD;
+
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, CompartmentId) == 0x000, "NDIS_NSI_INTERFACE_ENUM_ROD.CompartmentId offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, NetworkGuid) == 0x004, "NDIS_NSI_INTERFACE_ENUM_ROD.NetworkGuid offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAlias) == 0x014, "NDIS_NSI_INTERFACE_ENUM_ROD.ifAlias offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, PermanentPhysAddress) == 0x246, "NDIS_NSI_INTERFACE_ENUM_ROD.PermanentPhysAddress offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, RcvLinkSpeed) == 0x278, "NDIS_NSI_INTERFACE_ENUM_ROD.RcvLinkSpeed offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPromiscuousMode) == 0x280, "NDIS_NSI_INTERFACE_ENUM_ROD.ifPromiscuousMode offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifDeviceWakeUpEnable) == 0x281, "NDIS_NSI_INTERFACE_ENUM_ROD.ifDeviceWakeUpEnable offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifHideInterfaceInUi) == 0x282, "NDIS_NSI_INTERFACE_ENUM_ROD.ifHideInterfaceInUi offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaDuplexState) == 0x288, "NDIS_NSI_INTERFACE_ENUM_ROD.MediaDuplexState offset mismatch");
+static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_ROD) == 0x290, "NDIS_NSI_INTERFACE_ENUM_ROD size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatus) == 0x218, "NDIS_NSI_INTERFACE_ENUM_ROD.ifOperStatus offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPhysAddress) == 0x224, "NDIS_NSI_INTERFACE_ENUM_ROD.ifPhysAddress offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAdminStatus) == 0x268, "NDIS_NSI_INTERFACE_ENUM_ROD.ifAdminStatus offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, XmitLinkSpeed) == 0x270, "NDIS_NSI_INTERFACE_ENUM_ROD.XmitLinkSpeed offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaConnectState) == 0x284, "NDIS_NSI_INTERFACE_ENUM_ROD.MediaConnectState offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, OperStatusFlagsBits) == FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatusFlags), "NDIS_NSI_INTERFACE_ENUM_ROD.OperStatusFlagsBits offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatusFlags) == 0x21C, "NDIS_NSI_INTERFACE_ENUM_ROD.ifOperStatusFlags offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifMtu) == 0x220, "NDIS_NSI_INTERFACE_ENUM_ROD.ifMtu offset mismatch");
 
 /**
  * The NSI_NDIS_INTERFACE_STATIC_PARAMETER_ID values are byte offsets into NDIS_NSI_INTERFACE_INFORMATION_ROS
@@ -849,18 +1531,21 @@ typedef enum _NSI_NDIS_INTERFACE_DYNAMIC_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_INTERFACE_STATIC_PARAMETER_ID
 {
-    NsiNdisInterfaceLuidToIndex = 0x000,                // NET_IFINDEX ifIndex (4 bytes).
-    NsiNdisInterfaceLuidToDescription = 0x004,          // IF_COUNTED_STRING ifDescr (0x204 bytes).
-    NsiNdisInterfaceLuidToType = 0x208,                 // NET_IFTYPE ifType (2 bytes).
-    NsiNdisInterfaceLuidToAccessType = 0x20C,           // NET_IF_ACCESS_TYPE AccessType (4 bytes).
-    NsiNdisInterfaceLuidToDirectionType = 0x210,        // NET_IF_DIRECTION_TYPE DirectionType (4 bytes).
-    NsiNdisInterfaceLuidToConnectionType = 0x214,       // NET_IF_CONNECTION_TYPE ConnectionType (4 bytes).
-    NsiNdisInterfaceLuidToGuid = 0x218,                 // GUID InterfaceGuid (16 bytes).
-    NsiNdisInterfaceLuidToConnectorPresent = 0x228,     // BOOLEAN ifConnectorPresent (1 byte).
-    NsiNdisInterfaceLuidToPermanentPhysAddress = 0x22A, // IF_PHYSICAL_ADDRESS PermanentPhysAddress (0x22 bytes); for non-NDIS providers it is queried from the provider (OID_802_3_PERMANENT_ADDRESS).
-    NsiNdisInterfaceLuidToFlags = 0x24C,                // ULONG ifFlags (4 bytes).
-    NsiNdisInterfaceLuidToMediaType = 0x250,            // NDIS_MEDIUM MediaType (4 bytes).
-    NsiNdisInterfaceLuidToPhysicalMediumType = 0x254    // NDIS_PHYSICAL_MEDIUM PhysicalMediumType (4 bytes); last field, the walk stops here.
+    NsiNdisInterfaceLuidToIndex = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifIndex), // NET_IFINDEX ifIndex (4 bytes).
+    NsiNdisInterfaceLuidToDescription = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifDescription), // IF_COUNTED_STRING ifDescription (0x204 bytes).
+    // 0x005-0x207 are within ifDescription.
+    NsiNdisInterfaceLuidToType = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifType), // NET_IFTYPE ifType (2 bytes).
+    // 0x20A-0x20B are alignment padding.
+    NsiNdisInterfaceLuidToAccessType = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, AccessType), // NET_IF_ACCESS_TYPE AccessType (4 bytes).
+    NsiNdisInterfaceLuidToDirectionType = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, DirectionType), // NET_IF_DIRECTION_TYPE DirectionType (4 bytes).
+    NsiNdisInterfaceLuidToConnectionType = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ConnectionType), // NET_IF_CONNECTION_TYPE ConnectionType (4 bytes).
+    NsiNdisInterfaceLuidToGuid = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, InterfaceGuid), // GUID InterfaceGuid (16 bytes).
+    NsiNdisInterfaceLuidToConnectorPresent = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifConnectorPresent), // BOOLEAN ifConnectorPresent (1 byte).
+    // 0x229 is alignment padding.
+    NsiNdisInterfaceLuidToPermanentPhysAddress = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, PermanentPhysAddress), // IF_PHYSICAL_ADDRESS PermanentPhysAddress (0x22 bytes); for non-NDIS providers it is queried from the provider (OID_802_3_PERMANENT_ADDRESS).
+    NsiNdisInterfaceLuidToFlags = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifFlags), // ULONG ifFlags (4 bytes).
+    NsiNdisInterfaceLuidToMediaType = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, MediaType), // NDIS_MEDIUM MediaType (4 bytes).
+    NsiNdisInterfaceLuidToPhysicalMediumType = FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, PhysicalMediumType) // NDIS_PHYSICAL_MEDIUM PhysicalMediumType (4 bytes); last field, the walk stops here.
 } NSI_NDIS_INTERFACE_STATIC_PARAMETER_ID;
 
 /**
@@ -869,23 +1554,74 @@ typedef enum _NSI_NDIS_INTERFACE_STATIC_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_INTERFACE_ENUM_DYNAMIC_PARAMETER_ID
 {
-    NsiNdisIfEnumRodCompartmentId = 0x000,              // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
-    NsiNdisIfEnumRodNetworkGuid = 0x004,                // NET_IF_NETWORK_GUID NetworkGuid (16 bytes).
-    NsiNdisIfEnumRodAlias = 0x014,                      // IF_COUNTED_STRING ifAlias (0x204 bytes); provider OID_GEN_ALIAS.
-    NsiNdisIfEnumRodOperStatus = 0x218,                 // NET_IF_OPER_STATUS ifOperStatus (4 bytes); always provider OID.
-    NsiNdisIfEnumRodOperStatusFlags = 0x21C,            // ULONG ifOperStatusFlags (4 bytes).
-    NsiNdisIfEnumRodMtu = 0x220,                        // ULONG ifMtu (4 bytes); always provider OID.
-    NsiNdisIfEnumRodPhysAddress = 0x224,                // IF_PHYSICAL_ADDRESS ifPhysAddress (0x22 bytes); provider OID_802_3_CURRENT_ADDRESS.
-    NsiNdisIfEnumRodPermanentPhysAddress = 0x246,       // IF_PHYSICAL_ADDRESS PermanentPhysAddress (0x22 bytes); provider OID_802_3_PERMANENT_ADDRESS.
-    NsiNdisIfEnumRodAdminStatus = 0x268,                // NET_IF_ADMIN_STATUS ifAdminStatus (4 bytes); always provider OID_GEN_ADMIN_STATUS.
-    NsiNdisIfEnumRodXmitLinkSpeed = 0x270,              // ULONG64 XmitLinkSpeed (8 bytes).
-    NsiNdisIfEnumRodRcvLinkSpeed = 0x278,               // ULONG64 RcvLinkSpeed (8 bytes).
-    NsiNdisIfEnumRodPromiscuousMode = 0x280,            // BOOLEAN ifPromiscuousMode (1 byte).
-    NsiNdisIfEnumRodDeviceWakeUpEnable = 0x281,         // BOOLEAN ifDeviceWakeUpEnable (1 byte).
-    NsiNdisIfEnumRodHideInterfaceInUi = 0x282,          // BOOLEAN ifHideInterfaceInUi (1 byte).
-    NsiNdisIfEnumRodMediaConnectState = 0x284,          // NET_IF_MEDIA_CONNECT_STATE MediaConnectState (4 bytes).
-    NsiNdisIfEnumRodMediaDuplexState = 0x288            // NET_IF_MEDIA_DUPLEX_STATE MediaDuplexState (4 bytes); last field.
+    NsiNdisIfEnumRodCompartmentId = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, CompartmentId), // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
+    NsiNdisIfEnumRodNetworkGuid = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, NetworkGuid), // NET_IF_NETWORK_GUID NetworkGuid (16 bytes).
+    NsiNdisIfEnumRodAlias = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAlias), // IF_COUNTED_STRING ifAlias (0x204 bytes); provider OID_GEN_ALIAS.
+    // 0x015-0x217 are within ifAlias.
+    NsiNdisIfEnumRodOperStatus = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatus), // NET_IF_OPER_STATUS ifOperStatus (4 bytes); always provider OID.
+    NsiNdisIfEnumRodOperStatusFlags = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatusFlags), // ULONG ifOperStatusFlags (4 bytes).
+    NsiNdisIfEnumRodMtu = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifMtu), // ULONG ifMtu (4 bytes); always provider OID.
+    NsiNdisIfEnumRodPhysAddress = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPhysAddress), // IF_PHYSICAL_ADDRESS ifPhysAddress (0x22 bytes); provider OID_802_3_CURRENT_ADDRESS.
+    NsiNdisIfEnumRodPermanentPhysAddress = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, PermanentPhysAddress), // IF_PHYSICAL_ADDRESS PermanentPhysAddress (0x22 bytes); provider OID_802_3_PERMANENT_ADDRESS.
+    NsiNdisIfEnumRodAdminStatus = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAdminStatus), // NET_IF_ADMIN_STATUS ifAdminStatus (4 bytes); always provider OID_GEN_ADMIN_STATUS.
+    // 0x26C-0x26F are alignment padding.
+    NsiNdisIfEnumRodXmitLinkSpeed = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, XmitLinkSpeed), // ULONG64 XmitLinkSpeed (8 bytes).
+    NsiNdisIfEnumRodRcvLinkSpeed = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, RcvLinkSpeed), // ULONG64 RcvLinkSpeed (8 bytes).
+    NsiNdisIfEnumRodPromiscuousMode = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPromiscuousMode), // BOOLEAN ifPromiscuousMode (1 byte).
+    NsiNdisIfEnumRodDeviceWakeUpEnable = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifDeviceWakeUpEnable), // BOOLEAN ifDeviceWakeUpEnable (1 byte).
+    NsiNdisIfEnumRodHideInterfaceInUi = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifHideInterfaceInUi), // BOOLEAN ifHideInterfaceInUi (1 byte).
+    // 0x283 is alignment padding.
+    NsiNdisIfEnumRodMediaConnectState = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaConnectState), // NET_IF_MEDIA_CONNECT_STATE MediaConnectState (4 bytes).
+    NsiNdisIfEnumRodMediaDuplexState = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaDuplexState) // NET_IF_MEDIA_DUPLEX_STATE MediaDuplexState (4 bytes); last field.
 } NSI_NDIS_INTERFACE_ENUM_DYNAMIC_PARAMETER_ID;
+
+/**
+ * The NDIS_NSI_INTERFACE_ENUM_ROS structure is the read-only static row of NsiNdisObjectInterfaceWithoutStatistics.
+ */
+typedef struct _NDIS_NSI_INTERFACE_ENUM_ROS
+{
+    NET_IFINDEX ifIndex;                    // Index of the interface (MIB_IF_ROW2.InterfaceIndex).
+    IF_COUNTED_STRING ifDescription;        // Description; Length is in bytes.
+    NET_IFTYPE ifType;                      // IFTYPE (IF_TYPE_*)
+    USHORT Reserved;                        // alignment padding; nothing reads or writes it
+    NET_IF_ACCESS_TYPE AccessType;          // Access type of the interface (MIB_IF_ROW2.AccessType).
+    NET_IF_DIRECTION_TYPE DirectionType;    // Direction of the interface.
+    NET_IF_CONNECTION_TYPE ConnectionType;  // Connection type of the interface (MIB_IF_ROW2.ConnectionType).
+    GUID InterfaceGuid;                     // GUID of the interface (MIB_IF_ROW2.InterfaceGuid).
+    BOOLEAN ifConnectorPresent;             // Non-zero if a connector is present.
+    UCHAR Reserved1[3];                     // alignment padding; nothing reads or writes it
+    union
+    {
+        ULONG ifFlags;                      // NET_IF_INTERFACE_FLAGS
+        struct
+        {
+            ULONG HardwareInterface : 1;
+            ULONG FilterInterface : 1;
+            ULONG ReservedFlags1 : 3;
+            ULONG NdisWdm : 1;
+            ULONG EndPointInterface : 1;
+            ULONG ReservedFlags2 : 1;
+            ULONG AoAcCapable : 1;
+            ULONG ReservedFlags3 : 23;
+        } FlagsBits;
+    } DUMMYUNIONNAME;
+    NDIS_MEDIUM MediaType;                  // NDIS media type of the interface.
+    NDIS_PHYSICAL_MEDIUM PhysicalMediumType; // NDIS physical medium type of the interface.
+} NDIS_NSI_INTERFACE_ENUM_ROS, *PNDIS_NSI_INTERFACE_ENUM_ROS;
+
+static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_ROS) == 0x238, "NDIS_NSI_INTERFACE_ENUM_ROS size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifIndex) == 0x000, "NDIS_NSI_INTERFACE_ENUM_ROS.ifIndex offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifDescription) == 0x004, "NDIS_NSI_INTERFACE_ENUM_ROS.ifDescription offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, AccessType) == 0x20C, "NDIS_NSI_INTERFACE_ENUM_ROS.AccessType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, DirectionType) == 0x210, "NDIS_NSI_INTERFACE_ENUM_ROS.DirectionType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ConnectionType) == 0x214, "NDIS_NSI_INTERFACE_ENUM_ROS.ConnectionType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifConnectorPresent) == 0x228, "NDIS_NSI_INTERFACE_ENUM_ROS.ifConnectorPresent offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifType) == 0x208, "NDIS_NSI_INTERFACE_ENUM_ROS.ifType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, InterfaceGuid) == 0x218, "NDIS_NSI_INTERFACE_ENUM_ROS.InterfaceGuid offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifFlags) == 0x22C, "NDIS_NSI_INTERFACE_ENUM_ROS.ifFlags offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, MediaType) == 0x230, "NDIS_NSI_INTERFACE_ENUM_ROS.MediaType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, PhysicalMediumType) == 0x234, "NDIS_NSI_INTERFACE_ENUM_ROS.PhysicalMediumType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, FlagsBits) == 0x22C, "NDIS_NSI_INTERFACE_ENUM_ROS.FlagsBits offset mismatch");
 
 /**
  * The NSI_NDIS_INTERFACE_ENUM_STATIC_PARAMETER_ID values are byte offsets into NDIS_NSI_INTERFACE_ENUM_ROS
@@ -893,18 +1629,29 @@ typedef enum _NSI_NDIS_INTERFACE_ENUM_DYNAMIC_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_INTERFACE_ENUM_STATIC_PARAMETER_ID
 {
-    NsiNdisIfEnumRosIndex = 0x000,                      // NET_IFINDEX ifIndex (4 bytes).
-    NsiNdisIfEnumRosDescription = 0x004,                // IF_COUNTED_STRING ifDescr (0x204 bytes).
-    NsiNdisIfEnumRosType = 0x208,                       // NET_IFTYPE ifType (2 bytes).
-    NsiNdisIfEnumRosAccessType = 0x20C,                 // NET_IF_ACCESS_TYPE AccessType (4 bytes).
-    NsiNdisIfEnumRosDirectionType = 0x210,              // NET_IF_DIRECTION_TYPE DirectionType (4 bytes).
-    NsiNdisIfEnumRosConnectionType = 0x214,             // NET_IF_CONNECTION_TYPE ConnectionType (4 bytes).
-    NsiNdisIfEnumRosGuid = 0x218,                       // GUID InterfaceGuid (16 bytes).
-    NsiNdisIfEnumRosConnectorPresent = 0x228,           // BOOLEAN ifConnectorPresent (1 byte).
-    NsiNdisIfEnumRosFlags = 0x22C,                      // ULONG ifFlags (4 bytes).
-    NsiNdisIfEnumRosMediaType = 0x230,                  // NDIS_MEDIUM MediaType (4 bytes).
-    NsiNdisIfEnumRosPhysicalMediumType = 0x234          // NDIS_PHYSICAL_MEDIUM PhysicalMediumType (4 bytes); last field.
+    NsiNdisIfEnumRosIndex = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifIndex), // NET_IFINDEX ifIndex (4 bytes).
+    NsiNdisIfEnumRosDescription = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifDescription), // IF_COUNTED_STRING ifDescription (0x204 bytes).
+    NsiNdisIfEnumRosType = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifType), // NET_IFTYPE ifType (2 bytes).
+    NsiNdisIfEnumRosAccessType = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, AccessType), // NET_IF_ACCESS_TYPE AccessType (4 bytes).
+    NsiNdisIfEnumRosDirectionType = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, DirectionType), // NET_IF_DIRECTION_TYPE DirectionType (4 bytes).
+    NsiNdisIfEnumRosConnectionType = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ConnectionType), // NET_IF_CONNECTION_TYPE ConnectionType (4 bytes).
+    NsiNdisIfEnumRosGuid = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, InterfaceGuid), // GUID InterfaceGuid (16 bytes).
+    NsiNdisIfEnumRosConnectorPresent = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifConnectorPresent), // BOOLEAN ifConnectorPresent (1 byte).
+    NsiNdisIfEnumRosFlags = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifFlags), // ULONG ifFlags (4 bytes).
+    NsiNdisIfEnumRosMediaType = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, MediaType), // NDIS_MEDIUM MediaType (4 bytes).
+    NsiNdisIfEnumRosPhysicalMediumType = FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, PhysicalMediumType) // NDIS_PHYSICAL_MEDIUM PhysicalMediumType (4 bytes); last field.
 } NSI_NDIS_INTERFACE_ENUM_STATIC_PARAMETER_ID;
+
+/**
+ * The NDIS_NSI_JOB_COMPARTMENT_RW structure is the read/write parameter block of NsiNdisObjectJobCompartment.
+ */
+typedef struct _NDIS_NSI_JOB_COMPARTMENT_RW
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;    // NdisGetJobObjectCompartmentId.
+} NDIS_NSI_JOB_COMPARTMENT_RW, *PNDIS_NSI_JOB_COMPARTMENT_RW;
+
+static_assert(sizeof(NDIS_NSI_JOB_COMPARTMENT_RW) == 0x04, "NDIS_NSI_JOB_COMPARTMENT_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_JOB_COMPARTMENT_RW, CompartmentId) == 0x000, "NDIS_NSI_JOB_COMPARTMENT_RW.CompartmentId offset mismatch");
 
 /**
  * The NSI_NDIS_JOB_COMPARTMENT_PARAMETER_ID values are byte offsets into NDIS_NSI_JOB_COMPARTMENT_RW
@@ -919,8 +1666,19 @@ typedef enum _NSI_NDIS_INTERFACE_ENUM_STATIC_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_JOB_COMPARTMENT_PARAMETER_ID
 {
-    NsiNdisJobCompartmentType0Id = 0x000                // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
+    NsiNdisJobCompartmentType0Id = FIELD_OFFSET(NDIS_NSI_JOB_COMPARTMENT_RW, CompartmentId) // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
 } NSI_NDIS_JOB_COMPARTMENT_PARAMETER_ID;
+
+/**
+ * The NDIS_NSI_SESSION_COMPARTMENT_RW structure is the read/write parameter block of NsiNdisObjectSessionCompartment.
+ */
+typedef struct _NDIS_NSI_SESSION_COMPARTMENT_RW
+{
+    NET_IF_COMPARTMENT_ID CompartmentId;    // NdisGetSessionCompartmentId.
+} NDIS_NSI_SESSION_COMPARTMENT_RW, *PNDIS_NSI_SESSION_COMPARTMENT_RW;
+
+static_assert(sizeof(NDIS_NSI_SESSION_COMPARTMENT_RW) == 0x04, "NDIS_NSI_SESSION_COMPARTMENT_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_SESSION_COMPARTMENT_RW, CompartmentId) == 0x000, "NDIS_NSI_SESSION_COMPARTMENT_RW.CompartmentId offset mismatch");
 
 /**
  * The NSI_NDIS_SESSION_COMPARTMENT_PARAMETER_ID values are byte offsets into NDIS_NSI_SESSION_COMPARTMENT_RW
@@ -935,7 +1693,7 @@ typedef enum _NSI_NDIS_JOB_COMPARTMENT_PARAMETER_ID
  */
 typedef enum _NSI_NDIS_SESSION_COMPARTMENT_PARAMETER_ID
 {
-    NsiNdisSessionCompartmentType0Id = 0x000            // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
+    NsiNdisSessionCompartmentType0Id = FIELD_OFFSET(NDIS_NSI_SESSION_COMPARTMENT_RW, CompartmentId) // NET_IF_COMPARTMENT_ID CompartmentId (4 bytes).
 } NSI_NDIS_SESSION_COMPARTMENT_PARAMETER_ID;
 
 //
@@ -1002,142 +1760,106 @@ typedef struct _NSI_SET_TCP_ENTRY
     } DUMMYUNIONNAME2;
 } NSI_SET_TCP_ENTRY, *PNSI_SET_TCP_ENTRY;
 
-/**
- * The NSI_IP_INTERFACE_RW structure is the read/write row of an IP interface (NPI_MS_IPV4_MODULEID or
- * NPI_MS_IPV6_MODULEID, NsiIpObjectIpInterface; key: NET_LUID). The fields used by GetIpInterfaceEntry and
- * GetIpInterfaceTable map to MIB_IPINTERFACE_ROW.
- */
-typedef struct _NSI_IP_INTERFACE_RW
-{
-    BOOLEAN AdvertisingEnabled;
-    BOOLEAN ForwardingEnabled;
-    UCHAR Reserved2;
-    BOOLEAN WeakHostSend;
-    BOOLEAN WeakHostReceive;
-    BOOLEAN UseNeighborUnreachabilityDetection;
-    BOOLEAN UseAutomaticMetric;
-    UCHAR Reserved7[3];
-    BOOLEAN ManagedAddressConfigurationSupported;
-    BOOLEAN OtherStatefulConfigurationSupported;
-    BOOLEAN AdvertiseDefaultRoute;
-    UCHAR ReservedD[7];
-    NL_ROUTER_DISCOVERY_BEHAVIOR RouterDiscoveryBehavior;
-    ULONG Reserved18;
-    ULONG Metric;
-    ULONG BaseReachableTime;
-    ULONG RetransmitTime;
-    ULONG PathMtuDiscoveryTimeout;
-    ULONG DadTransmits;
-    NL_LINK_LOCAL_ADDRESS_BEHAVIOR LinkLocalAddressBehavior;
-    ULONG LinkLocalAddressTimeout;
-    ULONG ZoneIndices[ScopeLevelCount];
-    ULONG NlMtu;
-    ULONG SitePrefixLength;
-    UCHAR Reserved80[0x18];
-    BOOLEAN DisableDefaultRoutes;
-    UCHAR Reserved99[0x57];
-} NSI_IP_INTERFACE_RW, *PNSI_IP_INTERFACE_RW;
+static_assert(sizeof(NSI_SET_TCP_ENTRY) == 56, "NSI_SET_TCP_ENTRY size mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6), "NSI_SET_TCP_ENTRY.RemoteAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6), "NSI_SET_TCP_ENTRY.LocalAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6Value) == 0x8, "NSI_SET_TCP_ENTRY.LocalAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6Value) == 0x24, "NSI_SET_TCP_ENTRY.RemoteAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4Value) == 32, "NSI_SET_TCP_ENTRY.RemoteAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4), "NSI_SET_TCP_ENTRY.RemoteAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4Value) == 4, "NSI_SET_TCP_ENTRY.LocalAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4), "NSI_SET_TCP_ENTRY.LocalAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalFamily) == 0, "NSI_SET_TCP_ENTRY.LocalFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalPort) == 2, "NSI_SET_TCP_ENTRY.LocalPort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4) == 4, "NSI_SET_TCP_ENTRY.LocalAddressIPv4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6) == 8, "NSI_SET_TCP_ENTRY.LocalAddressIPv6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalScopeID) == 24, "NSI_SET_TCP_ENTRY.LocalScopeID offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteFamily) == 28, "NSI_SET_TCP_ENTRY.RemoteFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemotePort) == 30, "NSI_SET_TCP_ENTRY.RemotePort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4) == 32, "NSI_SET_TCP_ENTRY.RemoteAddressIPv4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6) == 36, "NSI_SET_TCP_ENTRY.RemoteAddressIPv6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteScopeID) == 52, "NSI_SET_TCP_ENTRY.RemoteScopeID offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalSockaddr) == 0, "NSI_SET_TCP_ENTRY.LocalSockaddr offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalTcpEntryIpV4) == 0, "NSI_SET_TCP_ENTRY.LocalTcpEntryIpV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalTcpEntryIpV6) == 0, "NSI_SET_TCP_ENTRY.LocalTcpEntryIpV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteSockaddr) == 28, "NSI_SET_TCP_ENTRY.RemoteSockaddr offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteTcpEntryIpV4) == 28, "NSI_SET_TCP_ENTRY.RemoteTcpEntryIpV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteTcpEntryIpV6) == 28, "NSI_SET_TCP_ENTRY.RemoteTcpEntryIpV6 offset mismatch");
 
 /**
- * The NSI_IP_INTERFACE_ROD structure is the read-only dynamic row of an IP interface (NPI_MS_IPV4_MODULEID or
- * NPI_MS_IPV6_MODULEID, NsiIpObjectIpInterface; key: NET_LUID). IP Helper reads it for GetIpInterfaceEntry and
- * GetIpInterfaceTable (MIB_IPINTERFACE_ROW) and for GetIpNetworkConnectionBandwidthEstimates.
+ * Optional tail accepted after NSI_IP_INTERFACE_RW by tcpip!IppCommitSetAllInterfaceParameters when the
+ * CLAT_DHCP_Option108 feature is enabled. The handler reads this tail only when the RW buffer is at least 0xF8 bytes;
+ * 0xFF leaves the setting unchanged, while 0 or 1 updates the interface's internal bit 0x40.
  */
-typedef struct _NSI_IP_INTERFACE_ROD
+typedef struct _NSI_IP_INTERFACE_RW_EXTENSION
 {
-    NET_IFINDEX InterfaceIndex;             // IP interface index.
-    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment that owns the interface.
-    BOOLEAN SupportsWakeUpPatterns;         // MIB_IPINTERFACE_ROW.SupportsWakeUpPatterns.
-    UCHAR Reserved1[3];                     // alignment padding; nothing reads or writes it
-    ULONG ReachableTime;                    // MIB_IPINTERFACE_ROW.ReachableTime (milliseconds).
-    LOGICAL Connected;                      // Non-zero when the interface is connected (MIB_IPINTERFACE_ROW.Connected).
-    ULONG TimerRemaining;                   // Best-effort name: milliseconds until the interface's periodic timer fires
-                                            //      (tcpip converts the remaining ticks with 500 ms per tick).
-    union
-    {
-        ULONG64 FlInterfaceContext;         // Kernel address; tcpip returns 0 to user-mode callers.
-        PVOID64 FlInterfaceContextPointer;
-    } DUMMYUNIONNAME3;
-    union
-    {
-        UCHAR TransmitOffload;                             // MIB_IPINTERFACE_ROW.TransmitOffload (NL_INTERFACE_OFFLOAD_ROD bits).
-        NL_INTERFACE_OFFLOAD_ROD TransmitOffloadFlags;
-    } DUMMYUNIONNAME;
-    union
-    {
-        UCHAR ReceiveOffload;                              // MIB_IPINTERFACE_ROW.ReceiveOffload (NL_INTERFACE_OFFLOAD_ROD bits).
-        NL_INTERFACE_OFFLOAD_ROD ReceiveOffloadFlags;
-    } DUMMYUNIONNAME2;
-    UCHAR Reserved2[6];
-    NL_BANDWIDTH_INFORMATION InboundBandwidthInformation;  // MIB_IP_NETWORK_CONNECTION_BANDWIDTH_ESTIMATES.InboundBandwidthInformation.
-    NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation; // MIB_IP_NETWORK_CONNECTION_BANDWIDTH_ESTIMATES.OutboundBandwidthInformation.
-} NSI_IP_INTERFACE_ROD, *PNSI_IP_INTERFACE_ROD;
+    BOOLEAN DhcpOption108Enabled;                            // Optional SetAll input at overall RW offset 0xF0.
+    UCHAR Reserved01[7];
+} NSI_IP_INTERFACE_RW_EXTENSION, *PNSI_IP_INTERFACE_RW_EXTENSION;
 
-/**
- * The NSI_IP_INTERFACE_ROS structure is the read-only static row of an IP interface.
- */
-typedef struct _NSI_IP_INTERFACE_ROS
-{
-    BOOLEAN SupportsNeighborDiscovery;
-    BOOLEAN SupportsRouterDiscovery;
-    UCHAR Reserved[0x1e];
-} NSI_IP_INTERFACE_ROS, *PNSI_IP_INTERFACE_ROS;
+static_assert(sizeof(NSI_IP_INTERFACE_RW_EXTENSION) == 8, "NSI_IP_INTERFACE_RW_EXTENSION size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW_EXTENSION, DhcpOption108Enabled) == 0, "NSI_IP_INTERFACE_RW_EXTENSION.DhcpOption108Enabled offset mismatch");
+static_assert(sizeof(NSI_IP_INTERFACE_RW) + FIELD_OFFSET(NSI_IP_INTERFACE_RW_EXTENSION, DhcpOption108Enabled) == 0xF0, "NSI_IP_INTERFACE_RW_EXTENSION.DhcpOption108Enabled overall offset mismatch");
+static_assert(sizeof(NSI_IP_INTERFACE_RW) + sizeof(NSI_IP_INTERFACE_RW_EXTENSION) == 0xF8, "NSI_IP_INTERFACE_RW extended size mismatch");
 
 /**
  * The NETIO_TCP_STATS_DYNAMIC structure is the read-only dynamic parameter block of the TCP global object
  * (NPI_MS_TCP_MODULEID, NsiTcpObjectGlobal; key: ADDRESS_FAMILY). Tcpip sums its per-processor TCP statistics into it.
- * \remarks The field names are tcpip's own: they come from the TraceLogging event "TcpGlobalRoParameters", which
- *          tcpip!TcpTraceConnectionSummary fills from the same per-processor blocks with this exact 0x68-byte layout.
- * TcpGetAllGlobalParameters fills this block only when the buffer holds at least 104 bytes.
+ * \remarks The field names from the "TcpGlobalRoParameters" event, which tcpip!TcpTraceConnectionSummary fills from the
+ * same per-processor blocks TcpGetAllGlobalParameters fills this block only when the buffer holds at least 104 bytes.
  */
 typedef struct _NETIO_TCP_STATS_DYNAMIC
 {
-    ULONG ActiveOpens;              // MIB_TCPSTATS2.dwActiveOpens
-    ULONG PassiveOpens;             // MIB_TCPSTATS2.dwPassiveOpens
-    ULONG AttemptFails;             // MIB_TCPSTATS2.dwAttemptFails
-    ULONG EstabResets;              // MIB_TCPSTATS2.dwEstabResets
-    ULONG CurrEstab;                // MIB_TCPSTATS2.dwCurrEstab
-    ULONG TimeWaitCollisions;       // Connection attempts whose 4-tuple collided with a TIME_WAIT TCB (perf counter
-                                    //      "TCPIP Extended Performance Diagnostics\TWTCB collisions").
-    ULONG64 InSegs;                 // MIB_TCPSTATS2.dw64InSegs
-    ULONG64 OutSegs;                // MIB_TCPSTATS2.dw64OutSegs
-    ULONG RetransSegs;              // MIB_TCPSTATS2.dwRetransSegs
-    ULONG OutRsts;                  // MIB_TCPSTATS2.dwOutRsts
-    ULONG InErrs;                   // MIB_TCPSTATS2.dwInErrs
-    ULONG NumConns;                 // MIB_TCPSTATS2.dwNumConns (TcpListenerCount plus the per-processor connection counts)
-    ULONG64 BytesBuffered;          // Bytes of received data queued in TCB receive buffers (TcpDeliverInput adds,
-                                    //      TcpFlushTcbInput subtracts). tcpip's NSI handler leaves it 0; only the
-                                    //      TcpGlobalRoParameters telemetry event reports it.
-    ULONG64 SendAvailable;          // Bytes of application send data queued on TCBs (TcpEnqueueTcbSend adds,
-                                    //      TcpDequeueTcbSend subtracts). Left 0 by the NSI handler, like BytesBuffered.
-    ULONG SilentModeRcvDrops;       // Received segments discarded silently by TcpDiscardReceive (silent-drop flag set).
-                                    //      Left 0 by the NSI handler.
-    ULONG SilentModeOutRstDrops;    // Of those, non-RST segments whose RST reply was suppressed. Left 0 by the NSI handler.
-    ULONG FastopenActiveOpens;      // Client connections whose TCP Fast Open (RFC 7413) SYN data was accepted by the
-                                    //      peer (TcpTcbCarefulDatagram, Fast Open state 7).
-    ULONG FastopenPassiveOpens;     // Server connections that accepted data in the SYN with a valid Fast Open cookie
-                                    //      (TcpHandleServerSideFastopenOption, Fast Open state 1).
-    ULONG FastopenAttemptsFailed;   // Fast Open attempts that fell back to a normal handshake: cookie rejected, SYN
-                                    //      data not acknowledged, or SYN retransmitted (Fast Open states 14, 15, 16, 18).
-    ULONG FirstSynRexmits;          // Connections whose SYN was retransmitted at least once (first SYN RTO, TcpRtoTimeout).
-    ULONG FirstSynRexmitsWithFastopen; // Subset of FirstSynRexmits for connections attempting Fast Open.
-    ULONG Reserved;                 // alignment padding; nothing reads or writes it
+    ULONG ActiveOpens;                  // MIB_TCPSTATS2.dwActiveOpens
+    ULONG PassiveOpens;                 // MIB_TCPSTATS2.dwPassiveOpens
+    ULONG AttemptFails;                 // MIB_TCPSTATS2.dwAttemptFails
+    ULONG EstabResets;                  // MIB_TCPSTATS2.dwEstabResets
+    ULONG CurrEstab;                    // MIB_TCPSTATS2.dwCurrEstab
+    ULONG TimeWaitCollisions;           // Connection attempts whose 4-tuple collided with a TIME_WAIT TCB ("TCPIP Extended Performance Diagnostics\TWTCB collisions").
+    ULONG64 InSegs;                     // MIB_TCPSTATS2.dw64InSegs
+    ULONG64 OutSegs;                    // MIB_TCPSTATS2.dw64OutSegs
+    ULONG RetransSegs;                  // MIB_TCPSTATS2.dwRetransSegs
+    ULONG OutRsts;                      // MIB_TCPSTATS2.dwOutRsts
+    ULONG InErrs;                       // MIB_TCPSTATS2.dwInErrs
+    ULONG NumConns;                     // MIB_TCPSTATS2.dwNumConns (TcpListenerCount plus the per-processor connection counts)
+    ULONG64 BytesBuffered;              // Bytes of received data queued in TCB receive buffers (TcpDeliverInput adds, TcpFlushTcbInput subtracts). tcpip's NSI handler leaves it 0; only the telemetry event reports it.
+    ULONG64 SendAvailable;              // Bytes of application send data queued on TCBs (TcpEnqueueTcbSend adds, TcpDequeueTcbSend subtracts). Left 0 by the NSI handler, like BytesBuffered.
+    ULONG SilentModeRcvDrops;           // Received segments discarded silently by TcpDiscardReceive (silent-drop flag set). Left 0 by the NSI handler.
+    ULONG SilentModeOutRstDrops;        // Of those, non-RST segments whose RST reply was suppressed. Left 0 by the NSI handler.
+    ULONG FastopenActiveOpens;          // Client connections whose TCP Fast Open (RFC 7413) SYN data was accepted by the peer (TcpTcbCarefulDatagram, Fast Open state 7).
+    ULONG FastopenPassiveOpens;         // Server connections that accepted data in the SYN with a valid Fast Open cookie (TcpHandleServerSideFastopenOption, Fast Open state 1).
+    ULONG FastopenAttemptsFailed;       // Fast Open attempts that fell back to a normal handshake: cookie rejected, SYN data not acknowledged, or SYN retransmitted (Fast Open states 14, 15, 16, 18).
+    ULONG FirstSynRexmits;              // Connections whose SYN was retransmitted at least once (first SYN RTO, TcpRtoTimeout).
+    ULONG FirstSynRexmitsWithFastopen;  // Subset of FirstSynRexmits for connections attempting Fast Open.
+    ULONG Reserved;                     // alignment padding; nothing reads or writes it
 } NETIO_TCP_STATS_DYNAMIC, *PNETIO_TCP_STATS_DYNAMIC;
+
+static_assert(sizeof(NETIO_TCP_STATS_DYNAMIC) == 104, "NETIO_TCP_STATS_DYNAMIC size mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, BytesBuffered) == 0x38, "NETIO_TCP_STATS_DYNAMIC.BytesBuffered offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, FastopenActiveOpens) == 0x50, "NETIO_TCP_STATS_DYNAMIC.FastopenActiveOpens offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, FirstSynRexmitsWithFastopen) == 0x60, "NETIO_TCP_STATS_DYNAMIC.FirstSynRexmitsWithFastopen offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, InSegs) == 0x18, "NETIO_TCP_STATS_DYNAMIC.InSegs offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, OutSegs) == 0x20, "NETIO_TCP_STATS_DYNAMIC.OutSegs offset mismatch");
 
 /**
  * The NSI_TCP_GLOBAL_HEADER structure is the shared 16-byte RTO and connection-limit prefix of TCP statistics.
  */
 typedef struct _NSI_TCP_GLOBAL_HEADER
 {
-    TCP_RTO_ALGORITHM RtoAlgorithm;
-    ULONG RtoMin;
-    ULONG RtoMax;
-    ULONG MaxConn;
+    TCP_RTO_ALGORITHM RtoAlgorithm;     // Retransmission timeout algorithm (MIB_TCPSTATS.RtoAlgorithm).
+    ULONG RtoMin;                       // Minimum retransmission timeout in milliseconds (MIB_TCPSTATS.RtoMin).
+    ULONG RtoMax;                       // Maximum retransmission timeout in milliseconds (MIB_TCPSTATS.RtoMax).
+    ULONG MaxConn;                      // Maximum number of TCP connections (MIB_TCPSTATS.MaxConn).
 } NSI_TCP_GLOBAL_HEADER, *PNSI_TCP_GLOBAL_HEADER;
 
+static_assert(sizeof(NSI_TCP_GLOBAL_HEADER) == 0x10, "NSI_TCP_GLOBAL_HEADER size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoAlgorithm) == 0 * sizeof(ULONG), "NSI_TCP_GLOBAL_HEADER.RtoAlgorithm offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMin) == 1 * sizeof(ULONG), "NSI_TCP_GLOBAL_HEADER.RtoMin offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMax) == 2 * sizeof(ULONG), "NSI_TCP_GLOBAL_HEADER.RtoMax offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, MaxConn) == 3 * sizeof(ULONG), "NSI_TCP_GLOBAL_HEADER.MaxConn offset mismatch");
+
 /**
- * The NSI_TCP_GLOBAL_ROS structure is the read-only static parameter block of the TCP global object
- * (NPI_MS_TCP_MODULEID, NsiTcpObjectGlobal).
+ * The NSI_TCP_GLOBAL_ROS structure is the read-only static parameter block of the TCP global object (NPI_MS_TCP_MODULEID, NsiTcpObjectGlobal).
  * \remarks TcpGetAllGlobalParameters requires at least sizeof(NSI_TCP_GLOBAL_ROS) (20) bytes; GetTcpStatisticsEx2 copies the first 16 bytes.
  */
 typedef struct _NSI_TCP_GLOBAL_ROS
@@ -1158,6 +1880,15 @@ typedef struct _NSI_TCP_GLOBAL_ROS
                                                 //      next higher receive-window scale. TcpUpdateGlobalParameters writes it.
     UCHAR Reserved[3];                          // alignment padding; nothing reads or writes it
 } NSI_TCP_GLOBAL_ROS, *PNSI_TCP_GLOBAL_ROS;
+
+static_assert(sizeof(NSI_TCP_GLOBAL_ROS) == 20, "NSI_TCP_GLOBAL_ROS size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, GlobalParameters) == 0, "NSI_TCP_GLOBAL_ROS.GlobalParameters offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, AutoTuningLevelLocalSet) == 0x10, "NSI_TCP_GLOBAL_ROS.AutoTuningLevelLocalSet offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoAlgorithm) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoAlgorithm), "NSI_TCP_GLOBAL_ROS.RtoAlgorithm offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoMin) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMin), "NSI_TCP_GLOBAL_ROS.RtoMin offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoMax) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMax), "NSI_TCP_GLOBAL_ROS.RtoMax offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, MaxConn) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, MaxConn), "NSI_TCP_GLOBAL_ROS.MaxConn offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoAlgorithm) == 0x0, "NSI_TCP_GLOBAL_ROS.RtoAlgorithm offset mismatch");
 
 /**
  * The NSI_TCP_GLOBAL_RW structure is the read/write parameter block of the TCP global object (NPI_MS_TCP_MODULEID,
@@ -1193,6 +1924,10 @@ typedef struct _NSI_TCP_GLOBAL_RW
                                         //      TcpPacingRate override is set. Default 0. Not in tcpip's ETW events (best-effort name).
 } NSI_TCP_GLOBAL_RW, *PNSI_TCP_GLOBAL_RW;
 
+static_assert(sizeof(NSI_TCP_GLOBAL_RW) == 48, "NSI_TCP_GLOBAL_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_RW, AutoTuningLevelLocal) == 0x20, "NSI_TCP_GLOBAL_RW.AutoTuningLevelLocal offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_RW, PacingProfile) == 0x2C, "NSI_TCP_GLOBAL_RW.PacingProfile offset mismatch");
+
 /**
  * The NETIO_UDP_STATS_DYNAMIC structure is the read-only dynamic parameter block of the UDP global object
  * (NPI_MS_UDP_MODULEID, NsiUdpObjectGlobal; key: ADDRESS_FAMILY). Tcpip sums its per-processor UDP statistics into it.
@@ -1210,6 +1945,15 @@ typedef struct _NETIO_UDP_STATS_DYNAMIC
     ULONG64 HwSegments;                 // Datagrams the adapter produced through UDP segmentation offload (USO).
 } NETIO_UDP_STATS_DYNAMIC, *PNETIO_UDP_STATS_DYNAMIC;
 
+static_assert(sizeof(NETIO_UDP_STATS_DYNAMIC) == 48, "NETIO_UDP_STATS_DYNAMIC size mismatch");
+static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dw64InDatagrams) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, InDatagrams), "MIB_UDPSTATS2.dw64InDatagrams offset mismatch");
+static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwNoPorts) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, NoPorts), "MIB_UDPSTATS2.dwNoPorts offset mismatch");
+static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwInErrors) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, InErrors), "MIB_UDPSTATS2.dwInErrors offset mismatch");
+static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dw64OutDatagrams) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, OutDatagrams), "MIB_UDPSTATS2.dw64OutDatagrams offset mismatch");
+static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwNumAddrs) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, NumAddrs), "MIB_UDPSTATS2.dwNumAddrs offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, InDatagrams) == 0x0, "NETIO_UDP_STATS_DYNAMIC.InDatagrams offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, OutDatagrams) == 0x10, "NETIO_UDP_STATS_DYNAMIC.OutDatagrams offset mismatch");
+
 /**
  * The NSI_UDP_GLOBAL_RW structure is the read/write parameter block of the UDP global object (NPI_MS_UDP_MODULEID,
  * NsiUdpObjectGlobal; key: ADDRESS_FAMILY). These are the "netsh interface udp set global" settings. On a set, 0xFF leaves a
@@ -1221,6 +1965,28 @@ typedef struct _NSI_UDP_GLOBAL_RW
     BOOLEAN DisableUso;             // UDP segmentation offload. UdpUpdateUsoDisabledMask applies it.
 } NSI_UDP_GLOBAL_RW, *PNSI_UDP_GLOBAL_RW;
 
+static_assert(sizeof(NSI_UDP_GLOBAL_RW) == 2, "NSI_UDP_GLOBAL_RW size mismatch");
+
+/**
+ * The NSI_UDP_URO_STATS_ROD structure is the read-only dynamic parameter block for NsiUdpObjectUroStats.
+ * UdpOffloadUroGetAllStats selects entries by NET_LUID. UdpOffloadIsUroAllowed computes DisableReasons.
+ * The mask includes 0x08 for an incompatible URO callout, 0x10 for missing hardware support, 0x40 for IPsec,
+ * and 0x80 when the global IPv4 URO setting disables it. The global IPv6 setting reaches the 0x400 fallback
+ * when no higher-priority global reason is selected.
+ */
+typedef struct _NSI_UDP_URO_STATS_ROD
+{
+    UCHAR HardwareSupported; // UDP RSC capability from OID_TCP_OFFLOAD_HARDWARE_CAPABILITIES.
+    UCHAR Enabled;           // Current UDP RSC configuration of the first matching entry.
+    UCHAR Reserved[2];       // Unwritten by UdpOffloadUroGetAllStats.
+    ULONG DisableReasons;    // Bitwise OR of the disable-reason masks for all matching entries.
+} NSI_UDP_URO_STATS_ROD, *PNSI_UDP_URO_STATS_ROD;
+
+static_assert(sizeof(NSI_UDP_URO_STATS_ROD) == 8, "NSI_UDP_URO_STATS_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_URO_STATS_ROD, Enabled) == 0x1, "NSI_UDP_URO_STATS_ROD.Enabled offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_URO_STATS_ROD, Reserved) == 0x2, "NSI_UDP_URO_STATS_ROD.Reserved offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_URO_STATS_ROD, DisableReasons) == 0x4, "NSI_UDP_URO_STATS_ROD.DisableReasons offset mismatch");
+
 /**
  * The ICMP_ECHO_REQUEST_CONTEXT structure tracks one outstanding echo request on an ICMP handle until the
  * completion notification arrives. It holds the caller's completion mechanism (event, or APC routine and context run on a
@@ -1229,14 +1995,20 @@ typedef struct _NSI_UDP_GLOBAL_RW
  */
 typedef struct _ICMP_ECHO_REQUEST_CONTEXT
 {
-    HANDLE EventHandle;
-    HANDLE ThreadHandle;
-    PIO_APC_ROUTINE ApcRoutine;
-    PVOID ApcContext;
-    PVOID ReplyBuffer;
-    IO_STATUS_BLOCK IoStatusBlock;
-    LIST_ENTRY Link;
+    HANDLE EventHandle;                 // Event signaled when the echo request completes.
+    HANDLE ThreadHandle;                // Thread that submitted the echo request.
+    PIO_APC_ROUTINE ApcRoutine;         // APC routine called on completion (asynchronous requests).
+    PVOID ApcContext;                   // Context passed to ApcRoutine.
+    PVOID ReplyBuffer;                  // Buffer that receives the echo reply.
+    IO_STATUS_BLOCK IoStatusBlock;      // Status of the completed echo request.
+    LIST_ENTRY Link;                    // Link in the handle's request list.
 } ICMP_ECHO_REQUEST_CONTEXT, *PICMP_ECHO_REQUEST_CONTEXT;
+
+#ifdef _WIN64
+static_assert(sizeof(ICMP_ECHO_REQUEST_CONTEXT) == 72, "ICMP_ECHO_REQUEST_CONTEXT size mismatch");
+#else
+static_assert(sizeof(ICMP_ECHO_REQUEST_CONTEXT) == 36, "ICMP_ECHO_REQUEST_CONTEXT size mismatch");
+#endif
 
 /**
  * The ICMP_HANDLE_INTERNAL structure is the object behind an ICMP handle (IcmpCreateFile/Icmp6CreateFile). It records
@@ -1246,15 +2018,24 @@ typedef struct _ICMP_ECHO_REQUEST_CONTEXT
  */
 typedef struct _ICMP_HANDLE_INTERNAL
 {
-    ULONG ProcessId;
-    BOOLEAN IsIpv4;
-    UCHAR Reserved0[3];              // alignment padding; nothing reads or writes it
+    ULONG ProcessId;                    // Process that opened the ICMP handle.
+    BOOLEAN IsIpv4;                     // Non-zero for an IPv4 handle, zero for IPv6.
+    UCHAR Reserved0[3];                 // alignment padding; nothing reads or writes it
     CONST NPI_MODULEID* ModuleId;
-    RTL_CRITICAL_SECTION Lock;
-    LONG ActiveRequestCount;
-    ULONG Reserved1;                // alignment padding; nothing reads or writes it
-    LIST_ENTRY RequestList;
+    RTL_CRITICAL_SECTION Lock;          // Lock that protects the handle state and its request list.
+    LONG ActiveRequestCount;            // Number of echo requests in progress on the handle.
+    ULONG Reserved1;                    // alignment padding; nothing reads or writes it
+    LIST_ENTRY RequestList;             // Echo requests in progress on the handle.
 } ICMP_HANDLE_INTERNAL, *PICMP_HANDLE_INTERNAL;
+
+static_assert(FIELD_OFFSET(ICMP_HANDLE_INTERNAL, Reserved0) == 0x5, "ICMP_HANDLE_INTERNAL.Reserved0 offset mismatch");
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(ICMP_HANDLE_INTERNAL, Lock) == 0x10, "ICMP_HANDLE_INTERNAL.Lock offset mismatch");
+static_assert(sizeof(ICMP_HANDLE_INTERNAL) == 0x50, "ICMP_HANDLE_INTERNAL size mismatch");
+#else
+static_assert(FIELD_OFFSET(ICMP_HANDLE_INTERNAL, Lock) == 0xC, "ICMP_HANDLE_INTERNAL.Lock offset mismatch");
+static_assert(sizeof(ICMP_HANDLE_INTERNAL) == 0x34, "ICMP_HANDLE_INTERNAL size mismatch");
+#endif
 
 /**
  * The ICMP_NOTIFICATION_HEADER structure starts every echo-completion notification tcpip.sys sends through the ICMP NSI
@@ -1263,19 +2044,42 @@ typedef struct _ICMP_HANDLE_INTERNAL
  */
 typedef struct _ICMP_NOTIFICATION_HEADER
 {
-    NTSTATUS Status;
-    LOGICAL HasIcmpError;
-    ULONG IcmpType;
-    ULONG IcmpCode;
+    NTSTATUS Status;                    // Completion status of the echo request.
+    LOGICAL HasIcmpError;               // Non-zero if an ICMP error was received instead of an echo reply.
+    ULONG IcmpType;                     // ICMP message type of the reply or error.
+    ULONG IcmpCode;                     // ICMP message code of the reply or error.
 } ICMP_NOTIFICATION_HEADER, *PICMP_NOTIFICATION_HEADER;
+
+static_assert(sizeof(ICMP_NOTIFICATION_HEADER) == 0x10, "ICMP_NOTIFICATION_HEADER size mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_HEADER, HasIcmpError) == 0x4, "ICMP_NOTIFICATION_HEADER.HasIcmpError offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_HEADER, Status) == 0x0, "ICMP_NOTIFICATION_HEADER.Status offset mismatch");
+
+/**
+ * The ICMP_NOTIFICATION_FLAGS union is the one-byte flags field of ICMP_NOTIFICATION_V4 (tcpip writes it at offset 0x20).
+ */
+typedef union _ICMP_NOTIFICATION_FLAGS
+{
+    BOOLEAN Flags;                      // IP_FLAG_REVERSE/IP_FLAG_DF; copied to ICMP_ECHO_REPLY.Options.Flags.
+    struct
+    {
+        BOOLEAN Reverse : 1;
+        BOOLEAN DontFragment : 1;
+        BOOLEAN ReservedFlags : 6;
+    } DUMMYSTRUCTNAME;
+} ICMP_NOTIFICATION_FLAGS, *PICMP_NOTIFICATION_FLAGS;
+
+static_assert(sizeof(ICMP_NOTIFICATION_FLAGS) == 1, "ICMP_NOTIFICATION_FLAGS size mismatch");
 
 /**
  * The ICMP_NOTIFICATION_V4 structure is the IPv4 echo-completion notification. IP Helper converts it into an
  * ICMP_ECHO_REPLY followed by the echo data and IP options.
+ * Layout (x64 and x86, verified against tcpip.sys IppNotifyEchoRequestChange, which copies 36 bytes from the echo
+ * request object): DataLength at 0x10, Ttl at 0x14, Tos at 0x15, RoundTripTime at 0x18, Address at 0x1C,
+ * Flags at 0x20 (one byte; the DF and reverse bits are set individually), OptionsSize at 0x21. Size 36 bytes.
  */
 typedef struct _ICMP_NOTIFICATION_V4
 {
-    ICMP_NOTIFICATION_HEADER Header;
+    ICMP_NOTIFICATION_HEADER Header;    // Header common to IPv4 and IPv6 notifications.
     ULONG DataLength;                   // Bytes of echo data in the reply (tcpip writes a ULONG; IP Helper reads the low USHORT).
     UCHAR Ttl;                          // TTL of the reply (copied to ICMP_ECHO_REPLY.Options.Ttl)
     UCHAR Tos;                          // TOS of the reply (copied to ICMP_ECHO_REPLY.Options.Tos)
@@ -1285,19 +2089,20 @@ typedef struct _ICMP_NOTIFICATION_V4
     {
         IPAddr Address;                 // replying address
         IN_ADDR AddressV4;
-    } DUMMYUNIONNAME3;
-    union
-    {
-        UCHAR Flags;                    // IP_FLAG_REVERSE/IP_FLAG_DF; copied to ICMP_ECHO_REPLY.Options.Flags.
-        struct
-        {
-            UCHAR Reverse : 1;
-            UCHAR DontFragment : 1;
-            UCHAR ReservedFlags : 6;
-        } FlagsBits;
-    } DUMMYUNIONNAME4;
-    UCHAR OptionsSize;
+    } DUMMYUNIONNAME;
+    ICMP_NOTIFICATION_FLAGS Flags;      // IP flags of the reply (reverse and DF bits).
+    UCHAR OptionsSize;                  // Length of the IP options that follow the notification.
 } ICMP_NOTIFICATION_V4, *PICMP_NOTIFICATION_V4;
+
+static_assert(sizeof(ICMP_NOTIFICATION_V4) == 0x24, "ICMP_NOTIFICATION_V4 size mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, DataLength) == 0x10, "Unexpected IPv4 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Ttl) == 0x14, "Unexpected IPv4 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, RoundTripTime) == 0x18, "Unexpected IPv4 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Address) == 0x1C, "Unexpected IPv4 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Flags) == 0x20, "Unexpected IPv4 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, OptionsSize) == 0x21, "Unexpected IPv4 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Reserved) == 0x16, "ICMP_NOTIFICATION_V4.Reserved offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, AddressV4) == FIELD_OFFSET(ICMP_NOTIFICATION_V4, Address), "ICMP_NOTIFICATION_V4.AddressV4 offset mismatch");
 
 /**
  * The ICMP_NOTIFICATION_V6 structure is the IPv6 echo-completion notification. IP Helper converts it into an
@@ -1305,7 +2110,7 @@ typedef struct _ICMP_NOTIFICATION_V4
  */
 typedef struct _ICMP_NOTIFICATION_V6
 {
-    ICMP_NOTIFICATION_HEADER Header;
+    ICMP_NOTIFICATION_HEADER Header;    // Header common to IPv4 and IPv6 notifications.
     ULONG DataLength;                   // Bytes of echo data in the reply.
     UCHAR HopLimit;                     // Hop limit of the reply's IPv6 header; IP Helper does not report it.
     UCHAR TrafficClass;                 // Traffic class of the reply's IPv6 header; IP Helper does not report it.
@@ -1316,8 +2121,19 @@ typedef struct _ICMP_NOTIFICATION_V6
         IN6_ADDR Address;               // replying address
         IPv6Addr AddressValue;
     } DUMMYUNIONNAME;
-    SCOPE_ID ScopeId;
+    SCOPE_ID ScopeId;                   // Scope of the replying address.
 } ICMP_NOTIFICATION_V6, *PICMP_NOTIFICATION_V6;
+
+static_assert(sizeof(ICMP_NOTIFICATION_V6) == 0x30, "ICMP_NOTIFICATION_V6 size mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, DataLength) == 0x10, "Unexpected IPv6 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, RoundTripTime) == 0x18, "Unexpected IPv6 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, Address) == 0x1C, "Unexpected IPv6 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, ScopeId) == 0x2C, "Unexpected IPv6 notification layout");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, HopLimit) == 0x14, "ICMP_NOTIFICATION_V6.HopLimit offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, Reserved) == 0x16, "ICMP_NOTIFICATION_V6.Reserved offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, AddressValue) == FIELD_OFFSET(ICMP_NOTIFICATION_V6, Address), "ICMP_NOTIFICATION_V6.AddressValue offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, AddressValue) == 0x1C, "ICMP_NOTIFICATION_V6.AddressValue offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, ScopeId) == 0x2C, "ICMP_NOTIFICATION_V6.ScopeId offset mismatch");
 
 /**
  * The ICMP_NOTIFICATION_MESSAGE structure is the parameter-data argument of the ICMP NSI change-notification callback.
@@ -1326,8 +2142,7 @@ typedef struct _ICMP_NOTIFICATION_V6
  */
 typedef struct _ICMP_NOTIFICATION_MESSAGE
 {
-    ULONG NotificationDataLength;   // Best-effort name: length half of the RPC counted buffer winnsi.dll unmarshals
-                                    // NotificationData into (NsiWorkerThread);
+    ULONG NotificationDataLength;   // Best-effort name: length half of the RPC counted buffer winnsi.dll unmarshals NotificationData into (NsiWorkerThread);
     union
     {
         PVOID Pointer;
@@ -1337,6 +2152,8 @@ typedef struct _ICMP_NOTIFICATION_MESSAGE
     } NotificationData;
 } ICMP_NOTIFICATION_MESSAGE, *PICMP_NOTIFICATION_MESSAGE;
 
+static_assert(sizeof(ICMP_NOTIFICATION_MESSAGE) == sizeof(PVOID) * 2, "Unexpected notification message layout");
+
 /**
  * The ICMP_REQUEST_RW structure is the NSI key of an echo request (NsiSetAllParameters with
  * NsiIcmpSetActionSubmitEchoRequest/CompleteEchoRequest). Tcpip.sys stores it with the request and returns it in the
@@ -1344,12 +2161,17 @@ typedef struct _ICMP_NOTIFICATION_MESSAGE
  */
 typedef struct _ICMP_REQUEST_RW
 {
-    PICMP_HANDLE_INTERNAL Handle;
-    ULONG ProcessId;
-    ULONG Reserved;                 // alignment padding; nothing reads or writes it
-    PVOID ReplyBuffer;
-    PICMP_ECHO_REQUEST_CONTEXT RequestContext;
+    PICMP_HANDLE_INTERNAL Handle;       // Internal handle of the ICMP echo request.
+    ULONG ProcessId;                    // Process that submitted the request.
+    PVOID ReplyBuffer;                  // Buffer that receives the echo reply.
+    PICMP_ECHO_REQUEST_CONTEXT RequestContext; // Context of the echo request.
 } ICMP_REQUEST_RW, *PICMP_REQUEST_RW;
+
+#ifdef _WIN64
+static_assert(sizeof(ICMP_REQUEST_RW) == 32, "ICMP_REQUEST_RW size mismatch");
+#else
+static_assert(sizeof(ICMP_REQUEST_RW) == 16, "ICMP_REQUEST_RW size mismatch");
+#endif
 
 /**
  * The ICMP_REQUEST_V4 structure is the buffer System Informer submits to send an IPv4 echo request: the
@@ -1358,19 +2180,19 @@ typedef struct _ICMP_REQUEST_RW
  */
 typedef struct _ICMP_REQUEST_V4
 {
-    ICMP_REQUEST_RW ReadWrite;      // NSI key of the echo request
-    ULONG RequestSize;              // (the read/write block tcpip!Ipv4SetEchoRequestCreate reads starts here)
-    ULONG ReplySize;
-    PVOID RequestData;
-    PVOID ReplyBuffer;
-    ULONG ReplyHeaderSize;
-    ULONG Timeout;
-    PUCHAR OptionsData;
-    USHORT OptionsSize;
+    ICMP_REQUEST_RW ReadWrite;          // NSI key of the echo request
+    ULONG RequestSize;                  // (the read/write block tcpip!Ipv4SetEchoRequestCreate reads starts here)
+    ULONG ReplySize;                    // Size of ReplyBuffer in bytes.
+    PVOID RequestData;                  // Echo data sent in the request.
+    PVOID ReplyBuffer;                  // Buffer that receives the echo reply.
+    ULONG ReplyHeaderSize;              // Bytes of ICMP_ECHO_REPLY header written before the echo data (must not exceed ReplySize).
+    ULONG Timeout;                      // Timeout in milliseconds.
+    PUCHAR OptionsData;                 // IP options sent with the request.
+    USHORT OptionsSize;                 // Length of OptionsData in bytes.
     UCHAR Reserved0[2];                 // alignment padding; nothing reads or writes it
     SCOPE_ID SourceScopeId;             // Scope of SourceAddress; tcpip uses it only when SourceAddress != 0.
     SCOPE_ID DestinationScopeId;        // Scope of DestinationAddress.
-    UCHAR Ttl;
+    UCHAR Ttl;                          // Time to live of the request.
     BOOLEAN Reverse;                    // IP_FLAG_REVERSE
     UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
     BOOLEAN DontFragment;               // IP_FLAG_DF
@@ -1385,29 +2207,50 @@ typedef struct _ICMP_REQUEST_V4
         IPAddr DestinationAddress;
         IN_ADDR DestinationAddressV4;
     } DUMMYUNIONNAME6;
-    ULONG Reserved3;                // alignment padding; nothing reads or writes it
+    ULONG Reserved3;                    // alignment padding; nothing reads or writes it
 } ICMP_REQUEST_V4, *PICMP_REQUEST_V4;
+
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceAddressV4) == FIELD_OFFSET(ICMP_REQUEST_V4, SourceAddress), "ICMP_REQUEST_V4.SourceAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, DestinationAddressV4) == FIELD_OFFSET(ICMP_REQUEST_V4, DestinationAddress), "ICMP_REQUEST_V4.DestinationAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceScopeId) == FIELD_OFFSET(ICMP_REQUEST_V4, OptionsSize) + sizeof(USHORT) + 2, "ICMP_REQUEST_V4.SourceScopeId offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, DestinationScopeId) == FIELD_OFFSET(ICMP_REQUEST_V4, SourceScopeId) + sizeof(SCOPE_ID), "ICMP_REQUEST_V4.DestinationScopeId offset mismatch");
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceScopeId) == 0x4C, "ICMP_REQUEST_V4.SourceScopeId offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, DontFragment) == 0x58, "ICMP_REQUEST_V4.DontFragment offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceAddress) == 0x5C, "ICMP_REQUEST_V4.SourceAddress offset mismatch");
+static_assert(sizeof(ICMP_REQUEST_V4) == 0x68, "ICMP_REQUEST_V4 size mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reverse) == 0x55, "ICMP_REQUEST_V4.Reverse offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved0) == 0x4A, "ICMP_REQUEST_V4.Reserved0 offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved1) == 0x56, "ICMP_REQUEST_V4.Reserved1 offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved2) == 0x59, "ICMP_REQUEST_V4.Reserved2 offset mismatch");
+#else
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reverse) == 0x39, "ICMP_REQUEST_V4.Reverse offset mismatch");
+static_assert(sizeof(ICMP_REQUEST_V4) == 0x4C, "ICMP_REQUEST_V4 size mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved0) == 0x2E, "ICMP_REQUEST_V4.Reserved0 offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved1) == 0x3A, "ICMP_REQUEST_V4.Reserved1 offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved2) == 0x3D, "ICMP_REQUEST_V4.Reserved2 offset mismatch");
+#endif
 
 /**
  * The ICMP_REQUEST_V6 structure is the IPv6 counterpart of ICMP_REQUEST_V4 (Icmp6SendEcho2).
  */
 typedef struct _ICMP_REQUEST_V6
 {
-    ICMP_REQUEST_RW ReadWrite;
-    ULONG RequestSize;
-    ULONG ReplySize;
-    PVOID RequestData;
-    PVOID ReplyBuffer;
-    ULONG ReplyHeaderSize;
-    ULONG Timeout;
-    PUCHAR OptionsData;
-    USHORT OptionsSize;
-    UCHAR Reserved1[2];             // alignment padding; nothing reads or writes it
-    SCOPE_ID SourceScopeId;
-    SCOPE_ID DestinationScopeId;
-    UCHAR Ttl;
-    BOOLEAN Reverse;
-    UCHAR Reserved2[2];             // alignment padding; nothing reads or writes it
+    ICMP_REQUEST_RW ReadWrite;          // NSI key of the echo request.
+    ULONG RequestSize;                  // Size of RequestData in bytes.
+    ULONG ReplySize;                    // Size of ReplyBuffer in bytes.
+    PVOID RequestData;                  // Echo data sent in the request.
+    PVOID ReplyBuffer;                  // Buffer that receives the echo reply.
+    ULONG ReplyHeaderSize;              // Bytes of ICMP_ECHO_REPLY header written before the echo data.
+    ULONG Timeout;                      // Timeout in milliseconds.
+    PUCHAR OptionsData;                 // IPv6 options sent with the request.
+    USHORT OptionsSize;                 // Length of OptionsData in bytes.
+    UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
+    SCOPE_ID SourceScopeId;             // Scope of SourceAddress.
+    SCOPE_ID DestinationScopeId;        // Scope of DestinationAddress.
+    UCHAR Ttl;                          // Hop limit of the request.
+    BOOLEAN Reverse;                    // IP_FLAG_REVERSE.
+    UCHAR Reserved2[2];                 // alignment padding; nothing reads or writes it
     union
     {
         IN6_ADDR SourceAddress;
@@ -1419,6 +2262,23 @@ typedef struct _ICMP_REQUEST_V6
         IPv6Addr DestinationAddressValue;
     } DUMMYUNIONNAME2;
 } ICMP_REQUEST_V6, *PICMP_REQUEST_V6;
+
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddressValue) == FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddress), "ICMP_REQUEST_V6.DestinationAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddressValue) == FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddress), "ICMP_REQUEST_V6.SourceAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceScopeId) == FIELD_OFFSET(ICMP_REQUEST_V6, OptionsSize) + sizeof(USHORT) + 2, "ICMP_REQUEST_V6.SourceScopeId offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationScopeId) == FIELD_OFFSET(ICMP_REQUEST_V6, SourceScopeId) + sizeof(SCOPE_ID), "ICMP_REQUEST_V6.DestinationScopeId offset mismatch");
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddress) == 0x58, "ICMP_REQUEST_V6.SourceAddress offset mismatch");
+static_assert(sizeof(ICMP_REQUEST_V6) == 0x78, "ICMP_REQUEST_V6 size mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, Reverse) == 0x55, "ICMP_REQUEST_V6.Reverse offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddressValue) == 0x58, "ICMP_REQUEST_V6.SourceAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddressValue) == 0x68, "ICMP_REQUEST_V6.DestinationAddressValue offset mismatch");
+#else
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, Reverse) == 0x39, "ICMP_REQUEST_V6.Reverse offset mismatch");
+static_assert(sizeof(ICMP_REQUEST_V6) == 0x5C, "ICMP_REQUEST_V6 size mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddressValue) == 0x3C, "ICMP_REQUEST_V6.SourceAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddressValue) == 0x4C, "ICMP_REQUEST_V6.DestinationAddressValue offset mismatch");
+#endif
 
 /**
  * The NSI_COUNTED_WCHAR_PARAMETER structure is a counted Unicode string as NSI providers return it for single string
@@ -1439,6 +2299,15 @@ typedef struct _NSI_COUNTED_WCHAR_PARAMETER
     } DUMMYUNIONNAME;
 } NSI_COUNTED_WCHAR_PARAMETER, *PNSI_COUNTED_WCHAR_PARAMETER;
 
+static_assert(sizeof(NSI_COUNTED_WCHAR_PARAMETER) == 516, "NSI counted string size mismatch");
+static_assert(sizeof(NSI_COUNTED_WCHAR_PARAMETER) == sizeof(IF_COUNTED_STRING), "NSI_COUNTED_WCHAR_PARAMETER size mismatch");
+static_assert(__alignof(NSI_COUNTED_WCHAR_PARAMETER) == __alignof(IF_COUNTED_STRING), "NSI_COUNTED_WCHAR_PARAMETER alignment mismatch");
+static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, CountedString) == 0, "NSI_COUNTED_WCHAR_PARAMETER.CountedString offset mismatch");
+static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Length) == FIELD_OFFSET(IF_COUNTED_STRING, Length), "NSI_COUNTED_WCHAR_PARAMETER.Length offset mismatch");
+static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Buffer) == FIELD_OFFSET(IF_COUNTED_STRING, String), "NSI_COUNTED_WCHAR_PARAMETER.Buffer offset mismatch");
+static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Length) == 0x0, "NSI_COUNTED_WCHAR_PARAMETER.Length offset mismatch");
+static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Buffer) == 0x2, "NSI_COUNTED_WCHAR_PARAMETER.Buffer offset mismatch");
+
 /**
  * The NET_IF_INTERFACE_FLAGS bits are stored in NDIS_NSI_INTERFACE_INFORMATION_ROS.ifFlags and NDIS_NSI_INTERFACE_ENUM_ROS.ifFlags
  * (ndis.sys NDIS_IF_BLOCK ifFlags). IP Helper
@@ -1458,6 +2327,80 @@ typedef enum _NET_IF_INTERFACE_FLAGS
 
 typedef NSI_COUNTED_WCHAR_PARAMETER NSI_STRING_256, *PNSI_STRING_256;
 
+//
+// NSI provider handle values.
+//
+// In user mode, set ModuleHandle to NSI_MODULE_HANDLE_BY_ID (0) and supply
+// the provider's NPI_MODULEID in ModuleId (for example, NPI_MS_TCP_MODULEID).
+// netio.sys resolves the provider at runtime. IP Helper also uses this form
+// when calling NsiRequestChangeNotification.
+//
+// NsiGetModuleHandle returns the numeric handle in kernel mode. There is no
+// documented user-mode equivalent. Use ModuleId to avoid depending on the
+// numeric handle assignments of a particular Windows build.
+//
+#define NSI_MODULE_HANDLE_BY_ID 0x00
+#define NSI_MODULE_HANDLE_NSI 0x01
+#define NSI_MODULE_HANDLE_NMR 0x02
+#define NSI_MODULE_HANDLE_RSS 0x03
+#define NSI_MODULE_HANDLE_TCP 0x04
+#define NSI_MODULE_HANDLE_UDP 0x05
+#define NSI_MODULE_HANDLE_RAW 0x06
+#define NSI_MODULE_HANDLE_IPV4 0x07
+#define NSI_MODULE_HANDLE_IPV6 0x08
+#define NSI_MODULE_HANDLE_NDIS 0x09
+#define NSI_MODULE_HANDLE_FL48 0x0A
+#define NSI_MODULE_HANDLE_FL68 0x0B
+#define NSI_MODULE_HANDLE_FL6T 0x0C
+#define NSI_MODULE_HANDLE_FL_RDMA 0x0D
+#define NSI_MODULE_HANDLE_TCPIP 0x0E
+#define NSI_MODULE_HANDLE_TDX 0x0F
+#define NSI_MODULE_HANDLE_AFD 0x10
+#define NSI_MODULE_HANDLE_WINNAT 0x11
+
+typedef enum _NSI_MODULE_HANDLE
+{
+    NsiModuleHandleById = NSI_MODULE_HANDLE_BY_ID,
+    NsiModuleHandleNsi = NSI_MODULE_HANDLE_NSI,
+    NsiModuleHandleNmr = NSI_MODULE_HANDLE_NMR,
+    NsiModuleHandleRss = NSI_MODULE_HANDLE_RSS,
+    NsiModuleHandleTcp = NSI_MODULE_HANDLE_TCP,
+    NsiModuleHandleUdp = NSI_MODULE_HANDLE_UDP,
+    NsiModuleHandleRaw = NSI_MODULE_HANDLE_RAW,
+    NsiModuleHandleIpv4 = NSI_MODULE_HANDLE_IPV4,
+    NsiModuleHandleIpv6 = NSI_MODULE_HANDLE_IPV6,
+    NsiModuleHandleNdis = NSI_MODULE_HANDLE_NDIS,
+    NsiModuleHandleFl48 = NSI_MODULE_HANDLE_FL48,
+    NsiModuleHandleFl68 = NSI_MODULE_HANDLE_FL68,
+    NsiModuleHandleFl6t = NSI_MODULE_HANDLE_FL6T,
+    NsiModuleHandleFlRdma = NSI_MODULE_HANDLE_FL_RDMA,
+    NsiModuleHandleTcpip = NSI_MODULE_HANDLE_TCPIP,
+    NsiModuleHandleTdx = NSI_MODULE_HANDLE_TDX,
+    NsiModuleHandleAfd = NSI_MODULE_HANDLE_AFD,
+    NsiModuleHandleWinNat = NSI_MODULE_HANDLE_WINNAT
+} NSI_MODULE_HANDLE, *PNSI_MODULE_HANDLE;
+
+typedef struct _NSI_REQUEST_HEADER
+{
+    ULONG ModuleHandle;             // NSI_MODULE_HANDLE_BY_ID selects the module by ModuleId.
+#ifdef _WIN64
+    ULONG Padding;                  // x64 alignment padding; nothing reads or writes it
+#endif
+    PNPI_MODULEID ModuleId;         // Module identifier (NPI module ID) of the object.
+    NSI_OBJECT_ID ObjectId;         // Object index within the module.
+} NSI_REQUEST_HEADER, *PNSI_REQUEST_HEADER;
+
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle) == 0, "NSI_REQUEST_HEADER.ModuleHandle offset mismatch");
+static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId) == 8, "NSI_REQUEST_HEADER.ModuleId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId) == 0x10, "NSI_REQUEST_HEADER.ObjectId offset mismatch");
+static_assert(sizeof(NSI_REQUEST_HEADER) == 0x18, "NSI_REQUEST_HEADER size mismatch");
+#else
+static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId) == 4, "NSI_REQUEST_HEADER.ModuleId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId) == 8, "NSI_REQUEST_HEADER.ObjectId offset mismatch");
+static_assert(sizeof(NSI_REQUEST_HEADER) == 0xC, "NSI_REQUEST_HEADER size mismatch");
+#endif
+
 /**
  * The NSI_OBJECT_SECURITY_REQUEST structure selects an NSI information object and supplies its security descriptor.
  * NsiGetObjectSecurity writes SecurityDescriptorLength and, when the buffer is large enough, SecurityDescriptor.
@@ -1465,18 +2408,16 @@ typedef NSI_COUNTED_WCHAR_PARAMETER NSI_STRING_256, *PNSI_STRING_256;
  */
 typedef struct _NSI_OBJECT_SECURITY_REQUEST
 {
-    ULONG ModuleHandle;             // 0 = look the module up by ModuleId
-    PNPI_MODULEID ModuleId;
-    NSI_OBJECT_ID ObjectId;
+    NSI_REQUEST_HEADER Header;                  // Module and object identity of the information object.
 #ifdef _WIN64
-    ULONG Padding;                  // alignment padding in the x64 IOCTL buffer
+    ULONG Padding;
 #endif
-    SECURITY_INFORMATION SecurityInformation;
-    PSECURITY_DESCRIPTOR SecurityDescriptor;
-    ULONG SecurityDescriptorLength;
+    SECURITY_INFORMATION SecurityInformation;   // Security information flags (owner, group, DACL, or SACL).
+    PSECURITY_DESCRIPTOR SecurityDescriptor;    // Buffer holding the security descriptor.
+    ULONG SecurityDescriptorLength;             // Length of the security descriptor in bytes.
 } NSI_OBJECT_SECURITY_REQUEST, *PNSI_OBJECT_SECURITY_REQUEST;
 
-static_assert(sizeof(NSI_OBJECT_SECURITY_REQUEST) == 6 * sizeof(PVOID));
+static_assert(sizeof(NSI_OBJECT_SECURITY_REQUEST) == 6 * sizeof(PVOID), "NSI_OBJECT_SECURITY_REQUEST size mismatch");
 
 /**
  * The NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST structure is the input of NsiDeregisterChangeNotificationEx. It
@@ -1484,32 +2425,22 @@ static_assert(sizeof(NSI_OBJECT_SECURITY_REQUEST) == 6 * sizeof(PVOID));
  */
 typedef struct _NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST
 {
-    ULONG ModuleHandle;             // 0 = look the module up by ModuleId
-    ULONG Reserved04;               // alignment padding; nothing reads or writes it
-    PNPI_MODULEID ModuleId;
-    NSI_OBJECT_ID ObjectId;
-    ULONG Reserved14;               // alignment padding; nothing reads or writes it
-    HANDLE NotificationHandle;
-    ULONG ProcessId;
-    ULONG Reserved24;               // alignment padding; nothing reads or writes it
+    NSI_REQUEST_HEADER Header;          // Module and object identity of the notification.
+    HANDLE NotificationHandle;          // Handle returned by the registration.
+    ULONG ProcessId;                    // Process that registered the notification.
 } NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST, *PNSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x28, "NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST size mismatch");
+static_assert(FIELD_OFFSET(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x18, "NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST.NotificationHandle offset mismatch");
+#else
+static_assert(sizeof(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x14, "NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST size mismatch");
+static_assert(FIELD_OFFSET(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0xC, "NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST.NotificationHandle offset mismatch");
+#endif
 
 /**
  * The NSI_REQUEST_HEADER structure is the common identity prefix of extended NSI requests.
- * Four-byte packing excludes tail padding on x86; the containing requests retain their original alignment.
  */
-#include <pshpack4.h>
-typedef struct _NSI_REQUEST_HEADER
-{
-    ULONGLONG MustBeZero;           // Must be zero.
-    ULONG ModuleHandle;             // 0 selects the module by ModuleId.
-    ULONG Reserved0C;
-    PNPI_MODULEID ModuleId;
-    NSI_OBJECT_ID ObjectId;
-    ULONG Reserved1C;
-} NSI_REQUEST_HEADER, *PNSI_REQUEST_HEADER;
-#include <poppack.h>
-
 /**
  * The NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX structure is the input of NsiEnumerateObjectsAllParametersEx. It
  * describes up to four parallel tables (key, read/write, read-only dynamic, read-only static) that the provider fills with
@@ -1517,36 +2448,40 @@ typedef struct _NSI_REQUEST_HEADER
  */
 typedef struct _NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX
 {
-    union
-    {
-        NSI_REQUEST_HEADER RequestHeader;
-        struct
-        {
-            ULONGLONG MustBeZero;           // netio.sys fails the request with STATUS_NOT_IMPLEMENTED unless 0 (winnsi.dll: ERROR_CALL_NOT_IMPLEMENTED)
-            ULONG ModuleHandle;             // 0 = look the module up by ModuleId
-            ULONG Reserved0C;               // alignment padding; nothing reads or writes it
-            PNPI_MODULEID ModuleId;
-            NSI_OBJECT_ID ObjectId;
-            ULONG Reserved1C;               // alignment padding; nothing reads or writes it
-            NSI_STORE Store;                // NsiPersistent, NsiActive or NsiCurrent (NsiBoth is rejected)
-            NSI_GET_ACTION Action;          // NsiGetFirst or NsiGetNext only
-            PVOID KeyTable;
-            ULONG KeyEntrySize;
-            ULONG Reserved34;               // alignment padding; nothing reads or writes it
-            PVOID ReadWriteTable;
-            ULONG ReadWriteEntrySize;
-            ULONG Reserved44;               // alignment padding; nothing reads or writes it
-            PVOID DynamicTable;
-            ULONG DynamicEntrySize;
-            ULONG Reserved54;               // alignment padding; nothing reads or writes it
-            PVOID StaticTable;
-            ULONG StaticEntrySize;
-            ULONG Reserved64;               // alignment padding; nothing reads or writes it
-            ULONG Count;
-            ULONG Reserved6C;               // alignment padding; nothing reads or writes it
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
+    ULONG_PTR MustBeZero;               // Must be zero.
+    NSI_REQUEST_HEADER RequestHeader;   // Module and object identity of the request.
+    NSI_STORE Store;                    // NsiPersistent, NsiActive or NsiCurrent (NsiBoth is rejected)
+    NSI_GET_ACTION Action;              // NsiGetFirst or NsiGetNext only
+    PVOID KeyTable;                     // Table that receives the object keys.
+    ULONG KeyEntrySize;                 // Size of one KeyTable entry in bytes.
+    PVOID ReadWriteTable;               // Table that receives the read/write rows.
+    ULONG ReadWriteEntrySize;           // Size of one ReadWriteTable entry in bytes.
+    PVOID DynamicTable;                 // Table that receives the read-only dynamic rows.
+    ULONG DynamicEntrySize;             // Size of one DynamicTable entry in bytes.
+    PVOID StaticTable;                  // Table that receives the read-only static rows.
+    ULONG StaticEntrySize;              // Size of one StaticTable entry in bytes.
+#ifdef _WIN64
+    ULONG Reserved64;                   // alignment padding (x64 only); nothing reads or writes it
+#endif
+    ULONG Count;
+#ifdef _WIN64
+    ULONG Reserved6C;                   // alignment padding (x64 only); nothing reads or writes it
+#endif
 } NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, *PNSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX;
+
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, MustBeZero) == 0, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.MustBeZero offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, RequestHeader) == sizeof(ULONG_PTR), "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.RequestHeader offset mismatch");
+#ifdef _WIN64
+static_assert(sizeof(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX) == 0x70, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX size mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Store) == 0x20, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.Store offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Action) == 0x24, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.Action offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, KeyTable) == 0x28, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.KeyTable offset mismatch");
+#else
+static_assert(sizeof(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX) == 0x3C, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX size mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Store) == 0x10, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.Store offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Action) == 0x14, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.Action offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, KeyTable) == 0x18, "NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX.KeyTable offset mismatch");
+#endif
 
 // GetPerTcpConnectionEStats/SetPerTcpConnectionEStats block versions for the tcpestats.h structures; only v0 exists.
 #define NSI_ESTATS_SYN_OPTS_ROS_VERSION 0   // TCP_ESTATS_SYN_OPTS_ROS_v0
@@ -1561,21 +2496,23 @@ typedef struct _NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX
  */
 typedef struct _NSI_ESTATS_REC_ROD_INTERNAL
 {
-    ULONG CurRwinSent;
-    ULONG MaxRwinSent;
-    ULONG MinRwinSent;
-    ULONG LimRwin;
-    ULONG DupAckEpisodes;
-    ULONG DupAcksOut;
-    ULONG CeRcvd;
-    ULONG EcnSent;
-    ULONG EcnNoncesRcvd;
-    ULONG CurReasmQueue;
-    ULONG MaxReasmQueue;
-    ULONG CurAppRQueue;
-    ULONG MaxAppRQueue;
-    ULONG WinScaleSent;
+    ULONG CurRwinSent;                  // Current receive window sent (TCP_ESTATS_REC_ROD.CurRwinSent).
+    ULONG MaxRwinSent;                  // Maximum receive window sent (TCP_ESTATS_REC_ROD.MaxRwinSent).
+    ULONG MinRwinSent;                  // Minimum receive window sent (TCP_ESTATS_REC_ROD.MinRwinSent).
+    ULONG LimRwin;                      // Receive window limit (TCP_ESTATS_REC_ROD.LimRwin).
+    ULONG DupAckEpisodes;               // Duplicate ACK episodes (TCP_ESTATS_REC_ROD.DupAckEpisodes).
+    ULONG DupAcksOut;                   // Duplicate ACKs sent (TCP_ESTATS_REC_ROD.DupAcksOut).
+    ULONG CeRcvd;                       // Segments received with the ECN CE mark (TCP_ESTATS_REC_ROD.CeRcvd).
+    ULONG EcnSent;                      // ECN-capable segments sent (TCP_ESTATS_REC_ROD.EcnSent).
+    ULONG EcnNoncesRcvd;                // ECN nonces received (TCP_ESTATS_REC_ROD.EcnNoncesRcvd).
+    ULONG CurReasmQueue;                // Current reassembly queue length (TCP_ESTATS_REC_ROD.CurReasmQueue).
+    ULONG MaxReasmQueue;                // Maximum reassembly queue length (TCP_ESTATS_REC_ROD.MaxReasmQueue).
+    ULONG CurAppRQueue;                 // Current application receive queue length (TCP_ESTATS_REC_ROD.CurAppRQueue).
+    ULONG MaxAppRQueue;                 // Maximum application receive queue length (TCP_ESTATS_REC_ROD.MaxAppRQueue).
+    ULONG WinScaleSent;                 // Window scale factor sent (TCP_ESTATS_REC_ROD.WinScaleSent).
 } NSI_ESTATS_REC_ROD_INTERNAL, *PNSI_ESTATS_REC_ROD_INTERNAL;
+
+static_assert(sizeof(NSI_ESTATS_REC_ROD_INTERNAL) == 56, "Unexpected internal REC ROD size");
 
 #define NSI_ESTATS_SND_CONG_RW_VERSION 0
 
@@ -1585,8 +2522,10 @@ typedef struct _NSI_ESTATS_REC_ROD_INTERNAL
  */
 typedef struct _NSI_ESTATS_SND_CONG_RW_v0
 {
-    BOOLEAN EnableCollection;
+    BOOLEAN EnableCollection;           // Non-zero to enable collection of the ESTATS counters.
 } NSI_ESTATS_SND_CONG_RW_v0, *PNSI_ESTATS_SND_CONG_RW_v0;
+
+static_assert(sizeof(NSI_ESTATS_SND_CONG_RW_v0) == 1, "Unexpected SND_CONG RW size");
 
 /**
  * The NSI_ESTATS_TCP_KEY structure is the key that selects a TCP connection for the extended statistics (ESTATS)
@@ -1641,6 +2580,32 @@ typedef struct _NSI_ESTATS_TCP_KEY
     } DUMMYUNIONNAME2;
 } NSI_ESTATS_TCP_KEY, *PNSI_ESTATS_TCP_KEY;
 
+static_assert(sizeof(NSI_ESTATS_TCP_KEY) == 56, "NSI_ESTATS_TCP_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6), "NSI_ESTATS_TCP_KEY.RemoteAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6), "NSI_ESTATS_TCP_KEY.LocalAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6Value) == 0x8, "NSI_ESTATS_TCP_KEY.LocalAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6Value) == 0x24, "NSI_ESTATS_TCP_KEY.RemoteAddressIPv6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4Value) == 32, "NSI_ESTATS_TCP_KEY.RemoteAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4), "NSI_ESTATS_TCP_KEY.RemoteAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4Value) == 4, "NSI_ESTATS_TCP_KEY.LocalAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4), "NSI_ESTATS_TCP_KEY.LocalAddressIPv4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, AddressFamily) == 0, "NSI_ESTATS_TCP_KEY.AddressFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalPort) == 2, "NSI_ESTATS_TCP_KEY.LocalPort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4) == 4, "NSI_ESTATS_TCP_KEY.LocalAddressIPv4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6) == 8, "NSI_ESTATS_TCP_KEY.LocalAddressIPv6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalScopeId) == 24, "NSI_ESTATS_TCP_KEY.LocalScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressFamily) == 28, "NSI_ESTATS_TCP_KEY.RemoteAddressFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemotePort) == 30, "NSI_ESTATS_TCP_KEY.RemotePort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4) == 32, "NSI_ESTATS_TCP_KEY.RemoteAddressIPv4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6) == 36, "NSI_ESTATS_TCP_KEY.RemoteAddressIPv6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteScopeId) == 52, "NSI_ESTATS_TCP_KEY.RemoteScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalSockaddr) == 0, "NSI_ESTATS_TCP_KEY.LocalSockaddr offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalSockaddrV4) == 0, "NSI_ESTATS_TCP_KEY.LocalSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalSockaddrV6) == 0, "NSI_ESTATS_TCP_KEY.LocalSockaddrV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteSockaddr) == 28, "NSI_ESTATS_TCP_KEY.RemoteSockaddr offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteSockaddrV4) == 28, "NSI_ESTATS_TCP_KEY.RemoteSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteSockaddrV6) == 28, "NSI_ESTATS_TCP_KEY.RemoteSockaddrV6 offset mismatch");
+
 /**
  * The NSI_ESTATS_TCP_KEY_V4 structure is the AF_INET view of NSI_ESTATS_TCP_KEY. System Informer fills it from a
  * MIB_TCPROW to query the extended statistics of an IPv4 connection.
@@ -1679,6 +2644,21 @@ typedef struct _NSI_ESTATS_TCP_KEY_V4
     } DUMMYUNIONNAME2;
 } NSI_ESTATS_TCP_KEY_V4, *PNSI_ESTATS_TCP_KEY_V4;
 
+static_assert(sizeof(NSI_ESTATS_TCP_KEY_V4) == 0x38, "NSI_ESTATS_TCP_KEY_V4 size mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddressFamily) == 0x1C, "NSI_ESTATS_TCP_KEY_V4.RemoteAddressFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalAddressV4) == 4, "NSI_ESTATS_TCP_KEY_V4.LocalAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddressV4) == 32, "NSI_ESTATS_TCP_KEY_V4.RemoteAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, AddressFamily) == 0, "NSI_ESTATS_TCP_KEY_V4.AddressFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalPort) == 2, "NSI_ESTATS_TCP_KEY_V4.LocalPort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalAddress) == 4, "NSI_ESTATS_TCP_KEY_V4.LocalAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, Reserved08) == 8, "NSI_ESTATS_TCP_KEY_V4.Reserved08 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddressFamily) == 28, "NSI_ESTATS_TCP_KEY_V4.RemoteAddressFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemotePort) == 30, "NSI_ESTATS_TCP_KEY_V4.RemotePort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddress) == 32, "NSI_ESTATS_TCP_KEY_V4.RemoteAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, Reserved24) == 36, "NSI_ESTATS_TCP_KEY_V4.Reserved24 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalSockaddrV4) == 0, "NSI_ESTATS_TCP_KEY_V4.LocalSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteSockaddrV4) == 28, "NSI_ESTATS_TCP_KEY_V4.RemoteSockaddrV4 offset mismatch");
+
 /**
  * The NSI_EX_REQUEST_COMMON structure is the header shared by the *Ex request blocks that nsi.dll passes to netio.sys
  * (NsiGetParameterEx, NsiGetAllParametersEx, NsiSetParameterEx, NsiSetAllParametersEx). It selects the module, object and
@@ -1686,122 +2666,148 @@ typedef struct _NSI_ESTATS_TCP_KEY_V4
  */
 typedef struct _NSI_EX_REQUEST_COMMON
 {
+    ULONG_PTR MustBeZero;               // Must be zero.
+    NSI_REQUEST_HEADER RequestHeader;   // Module and object identity of the request.
+    NSI_STORE Store;                    // Store the request reads or writes (persistent, active, or current).
     union
     {
-        NSI_REQUEST_HEADER RequestHeader;
-        struct
-        {
-            ULONGLONG MustBeZero;           // netio.sys fails the request with STATUS_NOT_IMPLEMENTED unless 0 (winnsi.dll: ERROR_CALL_NOT_IMPLEMENTED)
-            ULONG ModuleHandle;             // module handle (see NsiRequestChangeNotification); 0 = look the module up by ModuleId
-            ULONG Reserved0C;               // alignment padding; nothing reads or writes it
-            PNPI_MODULEID ModuleId;
-            NSI_OBJECT_ID ObjectId;
-            ULONG Reserved1C;               // alignment padding; nothing reads or writes it
-            NSI_STORE Store;
-            union                           // 0x24
-            {
-                NSI_GET_ACTION GetAction;   // get/enumerate requests
-                NSI_SET_ACTION SetAction;   // set requests
-            };
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
+        NSI_GET_ACTION GetAction;       // get/enumerate requests
+        NSI_SET_ACTION SetAction;       // set requests
+    } DUMMYUNIONNAME2;
 } NSI_EX_REQUEST_COMMON, *PNSI_EX_REQUEST_COMMON;
+
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, MustBeZero) == 0, "NSI_EX_REQUEST_COMMON.MustBeZero offset mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, RequestHeader) == sizeof(ULONG_PTR), "NSI_EX_REQUEST_COMMON.RequestHeader offset mismatch");
+#ifdef _WIN64
+static_assert(sizeof(NSI_EX_REQUEST_COMMON) == 0x28, "NSI_EX_REQUEST_COMMON size mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, Store) == 0x20, "NSI_EX_REQUEST_COMMON.Store offset mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, GetAction) == 0x24, "NSI_EX_REQUEST_COMMON.GetAction offset mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, SetAction) == 0x24, "NSI_EX_REQUEST_COMMON.SetAction offset mismatch");
+#else
+static_assert(sizeof(NSI_EX_REQUEST_COMMON) == 0x18, "NSI_EX_REQUEST_COMMON size mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, Store) == 0x10, "NSI_EX_REQUEST_COMMON.Store offset mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, GetAction) == 0x14, "NSI_EX_REQUEST_COMMON.GetAction offset mismatch");
+static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, SetAction) == 0x14, "NSI_EX_REQUEST_COMMON.SetAction offset mismatch");
+#endif
 
 /**
  * The NSI_PERSISTENT_GET_REQUEST structure is the IOCTL request for persistent parameter data and its mask.
  */
 typedef struct _NSI_PERSISTENT_GET_REQUEST
 {
-    union
-    {
-        NSI_REQUEST_HEADER RequestHeader;
-        struct
-        {
-            ULONGLONG MustBeZero;
-            ULONG ModuleHandle;
-            ULONG Reserved0C;
-            PNPI_MODULEID ModuleId;
-            NSI_OBJECT_ID ObjectId;
-            ULONG Reserved1C;
-            PVOID Key;
-            ULONG KeySize;
-            ULONG Reserved2C;
-            PVOID ParameterData;
-            PVOID ParameterMask;
-            ULONG ParameterDataSize;
-            ULONG Reserved44;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
+    ULONG_PTR MustBeZero;               // Must be zero.
+    NSI_REQUEST_HEADER RequestHeader;   // Module and object identity of the request.
+    PVOID Key;                          // Key of the persistent setting.
+    ULONG KeySize;                      // Size of Key in bytes.
+    PVOID ParameterData;                // Buffer that receives the parameter data.
+    PVOID ParameterMask;                // Buffer that receives the parameter mask.
+    ULONG ParameterDataSize;            // Size of ParameterData in bytes.
+
+#ifdef _WIN64
+    ULONG Reserved44;
+#endif
+
 } NSI_PERSISTENT_GET_REQUEST, *PNSI_PERSISTENT_GET_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_PERSISTENT_GET_REQUEST) == 0x48, "NSI_PERSISTENT_GET_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_PERSISTENT_GET_REQUEST) == 0x24, "NSI_PERSISTENT_GET_REQUEST size mismatch");
+#endif
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, MustBeZero) == 0, "NSI_PERSISTENT_GET_REQUEST.MustBeZero offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, RequestHeader) == sizeof(ULONG_PTR), "NSI_PERSISTENT_GET_REQUEST.RequestHeader offset mismatch");
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, Key) == 0x20, "NSI_PERSISTENT_GET_REQUEST.Key offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, KeySize) == 0x28, "NSI_PERSISTENT_GET_REQUEST.KeySize offset mismatch");
+#else
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, Key) == 0x10, "NSI_PERSISTENT_GET_REQUEST.Key offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, KeySize) == 0x14, "NSI_PERSISTENT_GET_REQUEST.KeySize offset mismatch");
+#endif
 
 /**
  * The NSI_PERSISTENT_SET_REQUEST structure is the IOCTL request to change persistent parameter data and its mask.
  */
 typedef struct _NSI_PERSISTENT_SET_REQUEST
 {
-    union
-    {
-        NSI_REQUEST_HEADER RequestHeader;
-        struct
-        {
-            ULONGLONG MustBeZero;
-            ULONG ModuleHandle;
-            ULONG Reserved0C;
-            PNPI_MODULEID ModuleId;
-            NSI_OBJECT_ID ObjectId;
-            ULONG Reserved1C;
-            NSI_SET_ACTION Action;
-            ULONG Reserved24;
-            PVOID Key;
-            ULONG KeySize;
-            ULONG Reserved34;
-            PVOID ParameterData;
-            PVOID ParameterMask;
-            ULONG ParameterDataSize;
-            ULONG Reserved4C;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
+    ULONG_PTR MustBeZero;               // Must be zero.
+    NSI_REQUEST_HEADER RequestHeader;   // Module and object identity of the request.
+    NSI_SET_ACTION Action;              // Set action (set, create, or delete).
+    PVOID Key;                          // Key of the persistent setting.
+    ULONG KeySize;                      // Size of Key in bytes.
+    PVOID ParameterData;                // Parameter data to write.
+    PVOID ParameterMask;                // Parameter mask to apply.
+    ULONG ParameterDataSize;            // Size of ParameterData in bytes.
+
+#ifdef _WIN64
+    ULONG Reserved4C;
+#endif
+
 } NSI_PERSISTENT_SET_REQUEST, *PNSI_PERSISTENT_SET_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_PERSISTENT_SET_REQUEST) == 0x50, "NSI_PERSISTENT_SET_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_PERSISTENT_SET_REQUEST) == 0x28, "NSI_PERSISTENT_SET_REQUEST size mismatch");
+#endif
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, MustBeZero) == 0, "NSI_PERSISTENT_SET_REQUEST.MustBeZero offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, RequestHeader) == sizeof(ULONG_PTR), "NSI_PERSISTENT_SET_REQUEST.RequestHeader offset mismatch");
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Action) == 0x20, "NSI_PERSISTENT_SET_REQUEST.Action offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Key) == 0x28, "NSI_PERSISTENT_SET_REQUEST.Key offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, KeySize) == 0x30, "NSI_PERSISTENT_SET_REQUEST.KeySize offset mismatch");
+#else
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Action) == 0x10, "NSI_PERSISTENT_SET_REQUEST.Action offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Key) == 0x14, "NSI_PERSISTENT_SET_REQUEST.Key offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, KeySize) == 0x18, "NSI_PERSISTENT_SET_REQUEST.KeySize offset mismatch");
+#endif
 
 /**
  * The NSI_PERSISTENT_ENUMERATE_REQUEST structure is the IOCTL request to enumerate persistent parameter data and masks.
  */
 typedef struct _NSI_PERSISTENT_ENUMERATE_REQUEST
 {
-    union
-    {
-        NSI_REQUEST_HEADER RequestHeader;
-        struct
-        {
-            ULONGLONG MustBeZero;
-            ULONG ModuleHandle;
-            ULONG Reserved0C;
-            PNPI_MODULEID ModuleId;
-            NSI_OBJECT_ID ObjectId;
-            ULONG Reserved1C;
-            NSI_GET_ACTION Action;
-            ULONG Reserved24;
-            PVOID KeyTable;
-            ULONG KeyEntrySize;
-            ULONG Reserved34;
-            PVOID ParameterDataTable;
-            PVOID ParameterMaskTable;
-            ULONG ParameterDataEntrySize;
-            ULONG Reserved4C;
-            ULONG Count;
-            ULONG Reserved54;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
+    ULONG_PTR MustBeZero;               // Must be zero.
+    NSI_REQUEST_HEADER RequestHeader;   // Module and object identity of the request.
+    NSI_GET_ACTION Action;              // Get action (first or next).
+    PVOID KeyTable;                     // Table that receives the setting keys.
+    ULONG KeyEntrySize;                 // Size of one KeyTable entry in bytes.
+    PVOID ParameterDataTable;           // Table that receives the parameter data.
+    PVOID ParameterMaskTable;           // Table that receives the parameter masks.
+    ULONG ParameterDataEntrySize;       // Size of one ParameterDataTable entry in bytes.
+#ifdef _WIN64
+    ULONG Reserved4C;
+#endif
+    ULONG Count;                        // Rows the tables hold on input; rows returned on output.
+#ifdef _WIN64
+    ULONG Reserved54;
+#endif
 } NSI_PERSISTENT_ENUMERATE_REQUEST, *PNSI_PERSISTENT_ENUMERATE_REQUEST;
 
-#if defined(_WIN64)
-static_assert(sizeof(NSI_PERSISTENT_GET_REQUEST) == 0x48);
-static_assert(sizeof(NSI_PERSISTENT_SET_REQUEST) == 0x50);
-static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x58);
+#ifdef _WIN64
+static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x58, "NSI_PERSISTENT_ENUMERATE_REQUEST size mismatch");
 #else
-static_assert(sizeof(NSI_PERSISTENT_GET_REQUEST) == 0x38);
-static_assert(sizeof(NSI_PERSISTENT_SET_REQUEST) == 0x40);
-static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x48);
+static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x2C, "NSI_PERSISTENT_ENUMERATE_REQUEST size mismatch");
+#endif
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, MustBeZero) == 0, "NSI_PERSISTENT_ENUMERATE_REQUEST.MustBeZero offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, RequestHeader) == sizeof(ULONG_PTR), "NSI_PERSISTENT_ENUMERATE_REQUEST.RequestHeader offset mismatch");
+#ifdef _WIN64
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Action) == 0x20, "NSI_PERSISTENT_ENUMERATE_REQUEST.Action offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyTable) == 0x28, "NSI_PERSISTENT_ENUMERATE_REQUEST.KeyTable offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyEntrySize) == 0x30, "NSI_PERSISTENT_ENUMERATE_REQUEST.KeyEntrySize offset mismatch");
+#else
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Action) == 0x10, "NSI_PERSISTENT_ENUMERATE_REQUEST.Action offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyTable) == 0x14, "NSI_PERSISTENT_ENUMERATE_REQUEST.KeyTable offset mismatch");
+static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyEntrySize) == 0x18, "NSI_PERSISTENT_ENUMERATE_REQUEST.KeyEntrySize offset mismatch");
+#endif
+
+#if defined(_WIN64)
+static_assert(sizeof(NSI_PERSISTENT_GET_REQUEST) == 0x48, "NSI_PERSISTENT_GET_REQUEST size mismatch");
+static_assert(sizeof(NSI_PERSISTENT_SET_REQUEST) == 0x50, "NSI_PERSISTENT_SET_REQUEST size mismatch");
+static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x58, "NSI_PERSISTENT_ENUMERATE_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_PERSISTENT_GET_REQUEST) == 0x24, "NSI_PERSISTENT_GET_REQUEST size mismatch");
+static_assert(sizeof(NSI_PERSISTENT_SET_REQUEST) == 0x28, "NSI_PERSISTENT_SET_REQUEST size mismatch");
+static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x2C, "NSI_PERSISTENT_ENUMERATE_REQUEST size mismatch");
 #endif
 
 /**
@@ -1812,20 +2818,25 @@ static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x48);
  */
 typedef struct _NSI_GET_ALL_PARAMETERS_EX_REQUEST
 {
-    NSI_EX_REQUEST_COMMON Header;
-    PVOID Key;
-    ULONG KeySize;
-    ULONG Reserved34;               // alignment padding; nothing reads or writes it
-    PVOID ReadWriteBuffer;
-    ULONG ReadWriteBufferSize;
-    ULONG Reserved44;               // alignment padding; nothing reads or writes it
-    PVOID DynamicBuffer;
-    ULONG DynamicBufferSize;
-    ULONG Reserved54;               // alignment padding; nothing reads or writes it
-    PVOID StaticBuffer;
-    ULONG StaticBufferSize;
-    ULONG Reserved64;               // alignment padding; nothing reads or writes it
+    NSI_EX_REQUEST_COMMON Header;       // Common request header (module, object, store, and action).
+    PVOID Key;                          // Key of the object.
+    ULONG KeySize;                      // Size of Key in bytes.
+    PVOID ReadWriteBuffer;              // Buffer that receives the read/write block.
+    ULONG ReadWriteBufferSize;          // Size of ReadWriteBuffer in bytes.
+    PVOID DynamicBuffer;                // Buffer that receives the read-only dynamic block.
+    ULONG DynamicBufferSize;            // Size of DynamicBuffer in bytes.
+    PVOID StaticBuffer;                 // Buffer that receives the read-only static block.
+    ULONG StaticBufferSize;             // Size of StaticBuffer in bytes.
+#ifdef _WIN64
+    ULONG Reserved64;                   // alignment padding (x64 only); nothing reads or writes it
+#endif
 } NSI_GET_ALL_PARAMETERS_EX_REQUEST, *PNSI_GET_ALL_PARAMETERS_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_GET_ALL_PARAMETERS_EX_REQUEST) == 0x68, "NSI_GET_ALL_PARAMETERS_EX_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_GET_ALL_PARAMETERS_EX_REQUEST) == 0x38, "NSI_GET_ALL_PARAMETERS_EX_REQUEST size mismatch");
+#endif
 
 /**
  * The NSI_GET_PARAMETER_EX_REQUEST structure is the input of NsiGetParameterEx. It reads BufferLength bytes at
@@ -1833,16 +2844,23 @@ typedef struct _NSI_GET_ALL_PARAMETERS_EX_REQUEST
  */
 typedef struct _NSI_GET_PARAMETER_EX_REQUEST
 {
-    NSI_EX_REQUEST_COMMON Header;
-    PVOID Key;
-    ULONG KeySize;
-    ULONG Reserved34;               // alignment padding; nothing reads or writes it
-    NSI_PARAMETER_TYPE ParameterType;
-    ULONG Reserved3C;               // alignment padding; nothing reads or writes it
-    PVOID Buffer;
-    ULONG BufferLength;             // in: size of Buffer (also used as the IOCTL output length); out: bytes returned
-    ULONG ParameterOffset;          // byte offset of the field within the ParameterType row
+    NSI_EX_REQUEST_COMMON Header;       // Common request header (module, object, store, and action).
+    PVOID Key;                          // Key of the object.
+    ULONG KeySize;                      // Size of Key in bytes.
+#ifdef _WIN64
+    ULONG Reserved34;                   // alignment padding (x64 only); nothing reads or writes it
+#endif
+    NSI_PARAMETER_TYPE ParameterType;   // Parameter block to read (read/write, read-only dynamic, or read-only static).
+    PVOID Buffer;                       // Buffer that receives the parameter bytes.
+    ULONG BufferLength;                 // in: size of Buffer (also used as the IOCTL output length); out: bytes returned
+    ULONG ParameterOffset;              // byte offset of the field within the ParameterType row
 } NSI_GET_PARAMETER_EX_REQUEST, *PNSI_GET_PARAMETER_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_GET_PARAMETER_EX_REQUEST) == 0x50, "NSI_GET_PARAMETER_EX_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_GET_PARAMETER_EX_REQUEST) == 0x30, "NSI_GET_PARAMETER_EX_REQUEST size mismatch");
+#endif
 
 /**
  * The MIB_IP_ANYCAST_KEY_ROW_V4 structure is the key of an IPv4 anycast address (NPI_MS_IPV4_MODULEID,
@@ -1850,7 +2868,7 @@ typedef struct _NSI_GET_PARAMETER_EX_REQUEST
  */
 typedef struct _MIB_IP_ANYCAST_KEY_ROW_V4
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;             // Interface that owns the anycast address.
     union
     {
         IN_ADDR Address;
@@ -1859,13 +2877,16 @@ typedef struct _MIB_IP_ANYCAST_KEY_ROW_V4
     UCHAR Reserved[4];              // alignment padding; nothing reads or writes it
 } MIB_IP_ANYCAST_KEY_ROW_V4, *PMIB_IP_ANYCAST_KEY_ROW_V4;
 
+static_assert(sizeof(MIB_IP_ANYCAST_KEY_ROW_V4) == 0x10, "MIB_IP_ANYCAST_KEY_ROW_V4 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V4, Address), "MIB_IP_ANYCAST_KEY_ROW_V4.AddressValue offset mismatch");
+
 /**
  * The MIB_IP_ANYCAST_KEY_ROW_V6 structure is the key of an IPv6 anycast address (NPI_MS_IPV6_MODULEID,
  * NsiIpObjectAnycastAddress).
  */
 typedef struct _MIB_IP_ANYCAST_KEY_ROW_V6
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;             // Interface that owns the anycast address.
     union
     {
         IN6_ADDR Address;
@@ -1873,19 +2894,28 @@ typedef struct _MIB_IP_ANYCAST_KEY_ROW_V6
     } DUMMYUNIONNAME;
 } MIB_IP_ANYCAST_KEY_ROW_V6, *PMIB_IP_ANYCAST_KEY_ROW_V6;
 
+static_assert(sizeof(MIB_IP_ANYCAST_KEY_ROW_V6) == 0x18, "MIB_IP_ANYCAST_KEY_ROW_V6 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V6, AddressValue) == FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V6, Address), "MIB_IP_ANYCAST_KEY_ROW_V6.AddressValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V6, AddressValue) == 0x8, "MIB_IP_ANYCAST_KEY_ROW_V6.AddressValue offset mismatch");
+
 /**
  * The MIB_IP_NEIGHBOR_DYNAMIC_ROW structure is the read-only dynamic row of a neighbor (NsiIpObjectNeighbor), that is an
  * ARP (IPv4) or neighbor discovery (IPv6) cache entry. IP Helper converts it to MIB_IPNET_ROW2.
  */
 typedef struct _MIB_IP_NEIGHBOR_DYNAMIC_ROW
 {
-    NL_NEIGHBOR_STATE State;
-    ULONG ReachabilityTime;         // MIB_IPNET_ROW2.ReachabilityTime (LastReachable/LastUnreachable)
-    BOOLEAN IsRouter;               // MIB_IPNET_ROW2.IsRouter
-    BOOLEAN IsUnreachable;          // MIB_IPNET_ROW2.IsUnreachable
-    USHORT PhysicalAddressLength;
-    NET_IF_COMPARTMENT_ID CompartmentId;
+    NL_NEIGHBOR_STATE State;                // Neighbor reachability state (MIB_IPNET_ROW2.State).
+    ULONG ReachabilityTime;                 // MIB_IPNET_ROW2.ReachabilityTime (LastReachable/LastUnreachable)
+    BOOLEAN IsRouter;                       // MIB_IPNET_ROW2.IsRouter
+    BOOLEAN IsUnreachable;                  // MIB_IPNET_ROW2.IsUnreachable
+    USHORT PhysicalAddressLength;           // Length in bytes of the neighbor physical address (MIB_IPNET_ROW2.PhysicalAddressLength).
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment that owns the neighbor entry.
 } MIB_IP_NEIGHBOR_DYNAMIC_ROW, *PMIB_IP_NEIGHBOR_DYNAMIC_ROW;
+
+static_assert(sizeof(MIB_IP_NEIGHBOR_DYNAMIC_ROW) == 0x10, "MIB_IP_NEIGHBOR_DYNAMIC_ROW size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_DYNAMIC_ROW, PhysicalAddressLength) == 0x0A, "MIB_IP_NEIGHBOR_DYNAMIC_ROW address length offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_DYNAMIC_ROW, CompartmentId) == 0x0C, "MIB_IP_NEIGHBOR_DYNAMIC_ROW compartment offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_DYNAMIC_ROW, IsUnreachable) == 0x09, "MIB_IP_NEIGHBOR_DYNAMIC_ROW.IsUnreachable offset mismatch");
 
 /**
  * The MIB_IP_NEIGHBOR_KEY_ROW_V4 structure is the key of an IPv4 neighbor (NPI_MS_IPV4_MODULEID, NsiIpObjectNeighbor).
@@ -1903,6 +2933,10 @@ typedef struct _MIB_IP_NEIGHBOR_KEY_ROW_V4
     UCHAR Reserved[4];              // alignment padding; nothing reads or writes it
 } MIB_IP_NEIGHBOR_KEY_ROW_V4, *PMIB_IP_NEIGHBOR_KEY_ROW_V4;
 
+static_assert(sizeof(MIB_IP_NEIGHBOR_KEY_ROW_V4) == 0x18, "MIB_IP_NEIGHBOR_KEY_ROW_V4 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V4, Address) == 0x10, "MIB_IP_NEIGHBOR_KEY_ROW_V4.Address offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V4, Address), "MIB_IP_NEIGHBOR_KEY_ROW_V4.AddressValue offset mismatch");
+
 /**
  * The MIB_IP_NEIGHBOR_KEY_ROW_V6 structure is the key of an IPv6 neighbor (NPI_MS_IPV6_MODULEID, NsiIpObjectNeighbor).
  */
@@ -1917,124 +2951,91 @@ typedef struct _MIB_IP_NEIGHBOR_KEY_ROW_V6
     } DUMMYUNIONNAME;
 } MIB_IP_NEIGHBOR_KEY_ROW_V6, *PMIB_IP_NEIGHBOR_KEY_ROW_V6;
 
+static_assert(sizeof(MIB_IP_NEIGHBOR_KEY_ROW_V6) == 0x20, "MIB_IP_NEIGHBOR_KEY_ROW_V6 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V6, AddressValue) == FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V6, Address), "MIB_IP_NEIGHBOR_KEY_ROW_V6.AddressValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V6, AddressValue) == 0x10, "MIB_IP_NEIGHBOR_KEY_ROW_V6.AddressValue offset mismatch");
+
 /**
  * The MIB_IP_NEIGHBOR_RW_ROW structure is the read/write row of a neighbor (NsiIpObjectNeighbor): its link-layer
  * address. The valid length is MIB_IP_NEIGHBOR_DYNAMIC_ROW.PhysicalAddressLength. CreateIpNetEntry2/SetIpNetEntry2 write it.
  */
 typedef struct _MIB_IP_NEIGHBOR_RW_ROW
 {
-    UCHAR PhysicalAddress[IF_MAX_PHYS_ADDRESS_LENGTH];
+    UCHAR PhysicalAddress[IF_MAX_PHYS_ADDRESS_LENGTH]; // Physical (link-layer) address of the neighbor (MIB_IPNET_ROW2.PhysicalAddress).
 } MIB_IP_NEIGHBOR_RW_ROW, *PMIB_IP_NEIGHBOR_RW_ROW;
+
+static_assert(sizeof(MIB_IP_NEIGHBOR_RW_ROW) == 0x20, "MIB_IP_NEIGHBOR_RW_ROW size mismatch");
 
 /**
  * The MIB_IP_NEIGHBOR_STATIC_ROW structure is the read-only static row of a neighbor (NsiIpObjectNeighbor).
  */
 typedef struct _MIB_IP_NEIGHBOR_STATIC_ROW
 {
-    NET_IFINDEX InterfaceIndex;     // IP interface index (tcpip!IppFillNeighborParametersUnderLock; MIB_IPNET_ROW2.InterfaceIndex).
+    NET_IFINDEX InterfaceIndex;             // IP interface index (tcpip!IppFillNeighborParametersUnderLock; MIB_IPNET_ROW2.InterfaceIndex).
 } MIB_IP_NEIGHBOR_STATIC_ROW, *PMIB_IP_NEIGHBOR_STATIC_ROW;
+
+static_assert(sizeof(MIB_IP_NEIGHBOR_STATIC_ROW) == 4, "MIB_IP_NEIGHBOR_STATIC_ROW size mismatch");
 
 /**
  * The MIB_IP_ROUTE_DYNAMIC_ROW_V4 structure is the read-only dynamic row of an IPv4 route (NsiIpObjectRoute). Age is
- * MIB_IPFORWARD_ROW2.Age (seconds since the route was added); the rest is provider state IP Helper does not expose.
+ * MIB_IPFORWARD_ROW2.Age (seconds since the route was added); tcpip copies route object dwords at +0x8C, +0x90, and
+ * +0x94 into the first three InternalState dwords (IppFillUnicastRouteData). The first dword is the route's active-path
+ * count (IppSetRouteInPath). The third dword (route +0x94) counts suspect-path reports in
+ * IpNlpSuspectPathReachability and may be decremented when a path detaches in DGD state 0. The second dword
+ * (route +0x90) participates with the active-path and suspect-path counts in the DGD threshold ratio, and increments when a
+ * qualifying suspect path detaches in IppSetRouteInPath. IpNlpSuspectPathReachability clears both counters together.
+ * IppGetRouteState observes states 0, 1, and 2; states 1 and 2 age into one another
+ * using configurable timeouts, while forward-reachability confirmation resets the state to 0. The public meanings of
+ * states 1/2 are not established. The family-sized first-hop address follows the counters.
  */
 typedef struct _MIB_IP_ROUTE_DYNAMIC_ROW_V4
 {
-    ULONG Age;
-    UCHAR InternalState[16];
+    ULONG Age;                              // Age of the route in seconds.
+    union
+    {
+        UCHAR InternalState[16];
+        struct
+        {
+            ULONG ActivePathCount;
+            ULONG DetachedSuspectPathCount;    // Qualifying suspect paths retained in the DGD threshold calculation.
+            ULONG SuspectPathCount;
+            IN_ADDR FirstHopAddress;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
 } MIB_IP_ROUTE_DYNAMIC_ROW_V4, *PMIB_IP_ROUTE_DYNAMIC_ROW_V4;
+
+static_assert(sizeof(MIB_IP_ROUTE_DYNAMIC_ROW_V4) == 0x14, "NSI_IP_ROUTE_DYNAMIC_ROW_V4 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V4, InternalState) == 0x4, "MIB_IP_ROUTE_DYNAMIC_ROW_V4.InternalState offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V4, ActivePathCount) == 0x4, "MIB_IP_ROUTE_DYNAMIC_ROW_V4.ActivePathCount offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V4, DetachedSuspectPathCount) == 0x8, "MIB_IP_ROUTE_DYNAMIC_ROW_V4.DetachedSuspectPathCount offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V4, SuspectPathCount) == 0xC, "MIB_IP_ROUTE_DYNAMIC_ROW_V4.SuspectPathCount offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V4, FirstHopAddress) == 0x10, "MIB_IP_ROUTE_DYNAMIC_ROW_V4.FirstHopAddress offset mismatch");
 
 /**
  * The MIB_IP_ROUTE_DYNAMIC_ROW_V6 structure is the IPv6 counterpart of MIB_IP_ROUTE_DYNAMIC_ROW_V4.
  */
 typedef struct _MIB_IP_ROUTE_DYNAMIC_ROW_V6
 {
-    ULONG Age;
-    UCHAR InternalState[28];
+    ULONG Age;                              // Age of the route in seconds.
+    union
+    {
+        UCHAR InternalState[28];
+        struct
+        {
+            ULONG ActivePathCount;
+            ULONG DetachedSuspectPathCount;    // Qualifying suspect paths retained in the DGD threshold calculation.
+            ULONG SuspectPathCount;
+            IN6_ADDR FirstHopAddress;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
 } MIB_IP_ROUTE_DYNAMIC_ROW_V6, *PMIB_IP_ROUTE_DYNAMIC_ROW_V6;
 
-/**
- * The MIB_IP_ROUTE_KEY_ROW_V4 structure is the key of an IPv4 unicast route (NPI_MS_IPV4_MODULEID, NsiIpObjectRoute).
- */
-typedef struct _MIB_IP_ROUTE_KEY_ROW_V4
-{
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    union
-    {
-        IN_ADDR DestinationPrefix;
-        IPAddr DestinationPrefixValue;
-    } DUMMYUNIONNAME;
-    UCHAR DestinationPrefixLength;
-    UCHAR Reserved1[3];                     // alignment padding; nothing reads or writes it
-    union
-    {
-        IN_ADDR SourcePrefix;                   // Source-specific route prefix (0.0.0.0/0 for ordinary routes).
-        IPAddr SourcePrefixValue;
-    } DUMMYUNIONNAME2;
-    UCHAR SourcePrefixLength;
-    UCHAR Reserved2[7];                     // alignment padding; nothing reads or writes it
-    NET_LUID InterfaceLuid;
-    NET_LUID SubInterfaceLuid;              // Sub-interface of the next hop.
-    union
-    {
-        IN_ADDR NextHop;
-        IPAddr NextHopValue;
-    } DUMMYUNIONNAME3;
-    ULONG Reserved3;                        // alignment padding; nothing reads or writes it
-} MIB_IP_ROUTE_KEY_ROW_V4, *PMIB_IP_ROUTE_KEY_ROW_V4;
-
-/**
- * The MIB_IP_ROUTE_KEY_ROW_V6 structure is the key of an IPv6 unicast route (NPI_MS_IPV6_MODULEID, NsiIpObjectRoute).
- */
-typedef struct _MIB_IP_ROUTE_KEY_ROW_V6
-{
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    union
-    {
-        IN6_ADDR DestinationPrefix;
-        IPv6Addr DestinationPrefixValue;
-    } DUMMYUNIONNAME;
-    UCHAR DestinationPrefixLength;
-    UCHAR Reserved1;                        // alignment padding; nothing reads or writes it
-    union
-    {
-        IN6_ADDR SourcePrefix;                  // Source-specific route prefix (::/0 for ordinary routes).
-        IPv6Addr SourcePrefixValue;
-    } DUMMYUNIONNAME2;
-    UCHAR SourcePrefixLength;
-    UCHAR Reserved2;                        // alignment padding; nothing reads or writes it
-    NET_LUID InterfaceLuid;
-    NET_LUID SubInterfaceLuid;              // Sub-interface of the next hop.
-    union
-    {
-        IN6_ADDR NextHop;
-        IPv6Addr NextHopValue;
-    } DUMMYUNIONNAME3;
-} MIB_IP_ROUTE_KEY_ROW_V6, *PMIB_IP_ROUTE_KEY_ROW_V6;
-
-/**
- * The MIB_IP_ROUTE_RW_ROW structure is the read/write parameter block of a unicast route (NsiIpObjectRoute). IP Helper
- * converts it to and from MIB_IPFORWARD_ROW2. On a set, 0xFF (BOOLEAN) or 0xFFFFFFFF (ULONG) leaves a field unchanged.
- */
-typedef struct _MIB_IP_ROUTE_RW_ROW
-{
-    UCHAR SitePrefixLength;                 // MIB_IPFORWARD_ROW2.SitePrefixLength
-    UCHAR Reserved[3];                      // alignment padding; nothing reads it (IP Helper fills it with 0xFF on a set)
-    ULONG ValidLifetime;                    // seconds
-    ULONG PreferredLifetime;                // seconds
-    ULONG Metric;
-    NL_ROUTE_PROTOCOL Protocol;
-    BOOLEAN Loopback;
-    BOOLEAN AutoconfigureAddress;           // Advertised as the A flag of the router advertisement prefix option.
-    BOOLEAN Publish;                        // Advertised in router advertisements.
-    BOOLEAN Immortal;
-    BOOLEAN AdvertiseDefaultValidLifetime;  // Router advertisements carry the default 30-day valid lifetime instead of
-                                            //      the route's remaining lifetime (set by default on new routes).
-    BOOLEAN AdvertiseDefaultPreferredLifetime; // Same for the 7-day preferred lifetime (set by default on new routes).
-    BOOLEAN OnLink;                         // Route without a gateway; advertised as the L (on-link) flag.
-    UCHAR Reserved2;                        // alignment padding; nothing reads or writes it
-    ULONG DgdState;                         // Dead-gateway-detection state (tcpip!IppUpdateRouteDgdState).
-} MIB_IP_ROUTE_RW_ROW, *PMIB_IP_ROUTE_RW_ROW;
+static_assert(sizeof(MIB_IP_ROUTE_DYNAMIC_ROW_V6) == 0x20, "MIB_IP_ROUTE_DYNAMIC_ROW_V6 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V6, InternalState) == 0x4, "MIB_IP_ROUTE_DYNAMIC_ROW_V6.InternalState offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V6, ActivePathCount) == 0x4, "MIB_IP_ROUTE_DYNAMIC_ROW_V6.ActivePathCount offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V6, DetachedSuspectPathCount) == 0x8, "MIB_IP_ROUTE_DYNAMIC_ROW_V6.DetachedSuspectPathCount offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V6, SuspectPathCount) == 0xC, "MIB_IP_ROUTE_DYNAMIC_ROW_V6.SuspectPathCount offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V6, FirstHopAddress) == 0x10, "MIB_IP_ROUTE_DYNAMIC_ROW_V6.FirstHopAddress offset mismatch");
 
 /**
  * The MIB_IP_ROUTE_STATIC_ROW structure is the read-only static row of a unicast route (NsiIpObjectRoute).
@@ -2045,6 +3046,8 @@ typedef struct _MIB_IP_ROUTE_STATIC_ROW
     NET_IFINDEX InterfaceIndex;     // MIB_IPFORWARD_ROW2.InterfaceIndex
 } MIB_IP_ROUTE_STATIC_ROW, *PMIB_IP_ROUTE_STATIC_ROW;
 
+static_assert(sizeof(MIB_IP_ROUTE_STATIC_ROW) == 8, "MIB_IP_ROUTE_STATIC_ROW size mismatch");
+
 /**
  * The MIB_IP_UNICAST_DYNAMIC_ROW structure is the read-only dynamic row of a unicast address
  * (NsiIpObjectUnicastAddress): the address scope and duplicate address detection state (MIB_UNICASTIPADDRESS_ROW
@@ -2052,9 +3055,11 @@ typedef struct _MIB_IP_ROUTE_STATIC_ROW
  */
 typedef struct _MIB_IP_UNICAST_DYNAMIC_ROW
 {
-    SCOPE_ID ScopeId;
-    NL_DAD_STATE DadState;
+    SCOPE_ID ScopeId;                   // Scope of the unicast address.
+    NL_DAD_STATE DadState;              // Duplicate address detection state (MIB_UNICASTIPADDRESS_ROW.DadState).
 } MIB_IP_UNICAST_DYNAMIC_ROW, *PMIB_IP_UNICAST_DYNAMIC_ROW;
+
+static_assert(sizeof(MIB_IP_UNICAST_DYNAMIC_ROW) == 8, "MIB_IP_UNICAST_DYNAMIC_ROW size mismatch");
 
 /**
  * The MIB_IP_UNICAST_RW_ROW structure is the read/write parameter block of a unicast address
@@ -2062,19 +3067,22 @@ typedef struct _MIB_IP_UNICAST_DYNAMIC_ROW
  */
 typedef struct _MIB_IP_UNICAST_RW_ROW
 {
-    ULONG PreferredLifetime;
-    ULONG ValidLifetime;
-    NL_PREFIX_ORIGIN PrefixOrigin;
-    NL_SUFFIX_ORIGIN SuffixOrigin;
-    UCHAR OnLinkPrefixLength;
-    BOOLEAN SkipAsSource;
-    USHORT Reserved;                // alignment padding; nothing reads or writes it
-    ULONG SourcePreference;         // Best-effort name: stored in the address; changing it invalidates the destination
-                                    //      cache, so it influences source address selection. IP Helper does not expose it.
-    BOOLEAN SkipAsSourceOverride;   // Best-effort name: address flag 0x80; tcpip changes it only while SkipAsSource is set.
-    BOOLEAN SkipDad;                // Create only: the new address starts in IpDadStatePreferred without duplicate address detection.
-    UCHAR Reserved2[2];             // alignment padding; nothing reads or writes it
+    ULONG PreferredLifetime;            // Seconds until the address stops being preferred (MIB_UNICASTIPADDRESS_ROW.PreferredLifetime).
+    ULONG ValidLifetime;                // Seconds until the address becomes invalid (MIB_UNICASTIPADDRESS_ROW.ValidLifetime).
+    NL_PREFIX_ORIGIN PrefixOrigin;      // How the prefix was learned: manual, well-known, DHCP, router advertisement, or other.
+    NL_SUFFIX_ORIGIN SuffixOrigin;      // How the interface identifier was created: manual, well-known, DHCP, link layer, random, or other.
+    UCHAR OnLinkPrefixLength;           // Length in bits of the on-link prefix (MIB_UNICASTIPADDRESS_ROW.OnLinkPrefixLength).
+    BOOLEAN SkipAsSource;               // Non-zero excludes the address from source address selection (MIB_UNICASTIPADDRESS_ROW.SkipAsSource).
+    USHORT Reserved;                    // alignment padding; nothing reads or writes it
+    ULONG SourcePreference;             // Best-effort name: stored in the address; changing it invalidates the destination cache, so it influences source address selection. IP Helper does not expose it.
+    BOOLEAN SkipAsSourceOverride;       // Best-effort name: address flag 0x80; tcpip changes it only while SkipAsSource is set.
+    BOOLEAN SkipDad;                    // Create only: the new address starts in IpDadStatePreferred without duplicate address detection.
+    UCHAR Reserved2[2];                 // alignment padding; nothing reads or writes it
 } MIB_IP_UNICAST_RW_ROW, *PMIB_IP_UNICAST_RW_ROW;
+
+static_assert(sizeof(MIB_IP_UNICAST_RW_ROW) == 0x1C, "MIB_IP_UNICAST_RW_ROW size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_UNICAST_RW_ROW, SourcePreference) == 0x14, "MIB_IP_UNICAST_RW_ROW.SourcePreference offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_UNICAST_RW_ROW, SkipDad) == 0x19, "MIB_IP_UNICAST_RW_ROW.SkipDad offset mismatch");
 
 /**
  * The MIB_IP_UNICAST_KEY_ROW_V4 structure is the key of an IPv4 unicast address (NPI_MS_IPV4_MODULEID,
@@ -2082,7 +3090,7 @@ typedef struct _MIB_IP_UNICAST_RW_ROW
  */
 typedef struct _MIB_IP_UNICAST_KEY_ROW_V4
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;             // Interface that owns the address.
     union
     {
         IN_ADDR Address;
@@ -2091,13 +3099,16 @@ typedef struct _MIB_IP_UNICAST_KEY_ROW_V4
     UCHAR Reserved[4];
 } MIB_IP_UNICAST_KEY_ROW_V4, *PMIB_IP_UNICAST_KEY_ROW_V4;
 
+static_assert(sizeof(MIB_IP_UNICAST_KEY_ROW_V4) == 0x10, "MIB_IP_UNICAST_KEY_ROW_V4 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V4, Address), "MIB_IP_UNICAST_KEY_ROW_V4.AddressValue offset mismatch");
+
 /**
  * The MIB_IP_UNICAST_KEY_ROW_V6 structure is the key of an IPv6 unicast address (NPI_MS_IPV6_MODULEID,
  * NsiIpObjectUnicastAddress).
  */
 typedef struct _MIB_IP_UNICAST_KEY_ROW_V6
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;             // Interface that owns the address.
     union
     {
         IN6_ADDR Address;
@@ -2105,14 +3116,21 @@ typedef struct _MIB_IP_UNICAST_KEY_ROW_V6
     } DUMMYUNIONNAME;
 } MIB_IP_UNICAST_KEY_ROW_V6, *PMIB_IP_UNICAST_KEY_ROW_V6;
 
+static_assert(sizeof(MIB_IP_UNICAST_KEY_ROW_V6) == 0x18, "MIB_IP_UNICAST_KEY_ROW_V6 size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V6, AddressValue) == FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V6, Address), "MIB_IP_UNICAST_KEY_ROW_V6.AddressValue offset mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V6, AddressValue) == 0x8, "MIB_IP_UNICAST_KEY_ROW_V6.AddressValue offset mismatch");
+
 /**
  * The MIB_IP_UNICAST_STATIC_ROW structure is the read-only static row of a unicast address: the time the address was
  * created (MIB_UNICASTIPADDRESS_ROW.CreationTimeStamp).
  */
 typedef struct _MIB_IP_UNICAST_STATIC_ROW
 {
-    LARGE_INTEGER CreationTimestamp;
+    LARGE_INTEGER CreationTimestamp;    // Time the address was created (100-nanosecond units).
 } MIB_IP_UNICAST_STATIC_ROW, *PMIB_IP_UNICAST_STATIC_ROW;
+
+static_assert(sizeof(MIB_IP_UNICAST_STATIC_ROW) == 8, "MIB_IP_UNICAST_STATIC_ROW size mismatch");
+static_assert(FIELD_OFFSET(MIB_IP_UNICAST_STATIC_ROW, CreationTimestamp) == 0, "MIB_IP_UNICAST_STATIC_ROW.CreationTimestamp offset mismatch");
 
 /**
  * The MIB_NDIS_COMPARTMENT_KEY_ROW structure is the key of an NDIS network compartment (NPI_MS_NDIS_MODULEID,
@@ -2123,40 +3141,7 @@ typedef struct _MIB_NDIS_COMPARTMENT_KEY_ROW
     NET_IF_COMPARTMENT_ID CompartmentId;
 } MIB_NDIS_COMPARTMENT_KEY_ROW, *PMIB_NDIS_COMPARTMENT_KEY_ROW;
 
-// Prefer the SDK declaration (ndis/objectheader.h, included by ntddndis.h) so that header can be included in either
-// order. Keep the definition below for SDKs that do not provide it.
-#if defined(__has_include)
-#if __has_include(<ndis/objectheader.h>)
-#include <ndis/objectheader.h>
-#define PHNT_NDIS_OBJECT_HEADER_DEFINED
-#endif
-#endif
-
-#ifndef PHNT_NDIS_OBJECT_HEADER_DEFINED
-#define PHNT_NDIS_OBJECT_HEADER_DEFINED
-/**
- * The NDIS_OBJECT_HEADER structure identifies the type, revision and size of a versioned NDIS structure. NDIS validates
- * all three before it reads the rest of the structure, which lets a newer driver accept older callers' layouts.
- *
- * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/objectheader/ns-objectheader-ndis_object_header
- */
-typedef struct _NDIS_OBJECT_HEADER
-{
-    UCHAR Type;                     // NDIS_OBJECT_TYPE_* value that identifies the structure.
-    UCHAR Revision;                 // Structure revision; higher revisions append fields.
-    USHORT Size;                    // Size in bytes of the structure, including this header.
-} NDIS_OBJECT_HEADER, *PNDIS_OBJECT_HEADER;
-#endif
-
-#ifndef NDIS_OBJECT_TYPE_NSI_COMPARTMENT_RW_STRUCT
-#define NDIS_OBJECT_TYPE_NSI_COMPARTMENT_RW_STRUCT 0xAD // ntddndis.h
-#endif
-
-#define NDIS_NSI_COMPARTMENT_RW_REVISION_1 1 // through CompartmentGuid
-#define NDIS_NSI_COMPARTMENT_RW_REVISION_3 3 // through NamespaceGuid (current; written by iphlpapi.dll!CreateCompartment)
-
-#define NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_1 RTL_SIZEOF_THROUGH_FIELD(NDIS_NSI_COMPARTMENT_RW, CompartmentGuid)
-#define NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_3 RTL_SIZEOF_THROUGH_FIELD(NDIS_NSI_COMPARTMENT_RW, NamespaceGuid)
+static_assert(sizeof(MIB_NDIS_COMPARTMENT_KEY_ROW) == 4, "MIB_NDIS_COMPARTMENT_KEY_ROW size mismatch");
 
 /**
  * The NDIS_COMPARTMENT_FLAGS bits are stored in NDIS_NSI_COMPARTMENT_RW.Flags when a compartment is created through
@@ -2171,39 +3156,6 @@ typedef enum _NDIS_COMPARTMENT_FLAGS
 } NDIS_COMPARTMENT_FLAGS;
 
 /**
- * The NDIS_NSI_COMPARTMENT_RW structure is the read/write parameter block of an NDIS network compartment
- * (NPI_MS_NDIS_MODULEID, NdisNsiObjectCompartment). Callers fill the header, CompartmentGuid, CompartmentName and Flags to
- * create a compartment; ndis.sys creates the compartment's network and software loopback interface, fills the loopback and
- * network fields, keeps a copy in the compartment block and returns that copy from enumeration.
- * \remarks Setting compartment parameters requires a 0x668-byte input. Persisted records with Revision < 3 or Size < 0x664 are upgraded during compartment initialization.
- */
-typedef struct _NDIS_NSI_COMPARTMENT_RW
-{
-    NDIS_OBJECT_HEADER Header;                          // Type = NDIS_OBJECT_TYPE_NSI_COMPARTMENT_RW_STRUCT, Revision = NDIS_NSI_COMPARTMENT_RW_REVISION_3, Size = sizeof(NDIS_NSI_COMPARTMENT_RW).
-    ULONG Reserved;                                     // alignment padding; nothing reads or writes it
-    NET_LUID LoopbackInterfaceLuid;                     // [out] LUID of the compartment's software loopback interface (IfType IF_TYPE_SOFTWARE_LOOPBACK).
-    NET_IF_NETWORK_GUID NetworkGuid;                    // [out] GUID of the network ndis.sys creates for the compartment; the loopback interface joins it.
-    GUID LoopbackInterfaceGuid;                         // [out] Interface GUID generated for the loopback interface.
-    IF_COUNTED_STRING LoopbackInterfaceAlias;           // [out] Loopback friendly name (ifAlias), suffixed with the compartment ID.
-    IF_COUNTED_STRING LoopbackInterfaceDescription;     // [out] Loopback description (ifDescr), suffixed with the compartment ID.
-    GUID CompartmentGuid;                               // [in] Identifies the compartment; ConvertCompartmentGuidToId looks it up.
-    IF_COUNTED_STRING CompartmentName;                  // [in] Length is in bytes; the default compartment is named "Default Compartment".
-    LOGICAL SystemCompartment;                          // [out] 1 for ndis.sys compartments (the default compartment and migrated persisted records), 0 for iphlpapi compartments // enumeration only; ndis.sys never tests it.
-    union
-    {
-        ULONG Flags;                                    // [in] NDIS_COMPARTMENT_FLAGS (Revision >= 2).
-        struct
-        {
-            ULONG NonPersistent : 1;
-            ULONG NotEnumerable : 1;
-            ULONG OwnNamespace : 1;
-            ULONG ReservedFlags : 29;
-        } FlagsBits;
-    } DUMMYUNIONNAME;
-    GUID NamespaceGuid;                             // [in] Namespace the compartment belongs to; replaced with CompartmentGuid when NdisCompartmentFlagOwnNamespace is set, otherwise inherited from the default compartment.
-} NDIS_NSI_COMPARTMENT_RW, *PNDIS_NSI_COMPARTMENT_RW;
-
-/**
  * The MIB_NDIS_IFSTACK_KEY_ROW structure is the key of an interface stack entry (NPI_MS_NDIS_MODULEID,
  * NsiNdisObjectIfStack): one higher/lower layer relationship between two interfaces, for example a filter or a LBFO team
  * above a physical adapter. IP Helper returns it as MIB_IFSTACK_ROW (GetIfStackTable).
@@ -2214,144 +3166,7 @@ typedef struct _MIB_NDIS_IFSTACK_KEY_ROW
     NET_IFINDEX LowerLayerInterfaceIndex;
 } MIB_NDIS_IFSTACK_KEY_ROW, *PMIB_NDIS_IFSTACK_KEY_ROW;
 
-/**
- * The NDIS_NSI_INTERFACE_PURPOSE values describe why an interface exists (NDIS_NSI_INTERFACE_INFORMATION_RW.ifPurpose).
- */
-typedef enum _NDIS_NSI_INTERFACE_PURPOSE
-{
-    NDIS_NSI_INTERFACE_PURPOSE_DEFAULT = 0,                     // Default interface purpose.
-    NDIS_NSI_INTERFACE_PURPOSE_INTERNAL_VSWITCH_NIC = 1,        // Host vNIC of a Hyper-V virtual switch.
-    NDIS_NSI_INTERFACE_PURPOSE_SECONDARY_OR_ONDEMAND = 2,       // Secondary or on-demand interface.
-    NDIS_NSI_INTERFACE_PURPOSE_IN_DISCONNECTED_STANDBY = 3,     // Interface in disconnected standby.
-    NDIS_NSI_INTERFACE_PURPOSE_IN_FAILOVER = 4,                 // Interface in failover.
-    NDIS_NSI_INTERFACE_PURPOSE_MAX = 5                          // Upper bound of the interface purpose values.
-} NDIS_NSI_INTERFACE_PURPOSE;
-
-/**
- * The NDIS_NSI_INTERFACE_INFORMATION_RW structure is the read/write parameter block of an NDIS interface
- * (NPI_MS_NDIS_MODULEID, NsiNdisObjectInterface; key: NET_LUID).
- */
-typedef struct _NDIS_NSI_INTERFACE_INFORMATION_RW
-{
-    NET_IF_NETWORK_GUID NetworkGuid;        // Network the interface is connected to.
-    NET_IF_ADMIN_STATUS ifAdminStatus;
-    IF_COUNTED_STRING ifAlias;              // Friendly name; Length is in bytes.
-    IF_PHYSICAL_ADDRESS ifPhysAddress;      // Current physical address (read-only; ndis.sys rejects a set that changes it).
-    IF_COUNTED_STRING ifL2NetworkInfo;      // Layer-2 network description.
-    NDIS_NSI_INTERFACE_PURPOSE ifPurpose;
-} NDIS_NSI_INTERFACE_INFORMATION_RW, *PNDIS_NSI_INTERFACE_INFORMATION_RW;
-
-/**
- * The read-only dynamic parameter block of NsiNdisObjectInterface is the public NDIS_INTERFACE_INFORMATION (ifdef.h).
- */
-typedef NDIS_INTERFACE_INFORMATION NDIS_NSI_INTERFACE_INFORMATION_ROD, *PNDIS_NSI_INTERFACE_INFORMATION_ROD;
-
-/**
- * The NDIS_NSI_INTERFACE_INFORMATION_ROS structure is the read-only static parameter block of NsiNdisObjectInterface.
- */
-typedef struct _NDIS_NSI_INTERFACE_INFORMATION_ROS
-{
-    NET_IFINDEX ifIndex;
-    IF_COUNTED_STRING ifDescr;                  // Description; Length is in bytes.
-    NET_IFTYPE ifType;                              // IFTYPE (IF_TYPE_*)
-    USHORT Reserved;                            // alignment padding; nothing reads or writes it
-    NET_IF_ACCESS_TYPE AccessType;
-    NET_IF_DIRECTION_TYPE DirectionType;
-    NET_IF_CONNECTION_TYPE ConnectionType;
-    GUID InterfaceGuid;
-    BOOLEAN ifConnectorPresent;
-    UCHAR Reserved1;                            // alignment padding; nothing reads or writes it
-    IF_PHYSICAL_ADDRESS PermanentPhysAddress;
-    union
-    {
-        ULONG ifFlags;                          // NET_IF_INTERFACE_FLAGS
-        struct
-        {
-            ULONG HardwareInterface : 1;
-            ULONG FilterInterface : 1;
-            ULONG ReservedFlags1 : 3;
-            ULONG NdisWdm : 1;
-            ULONG EndPointInterface : 1;
-            ULONG ReservedFlags2 : 1;
-            ULONG AoAcCapable : 1;
-            ULONG ReservedFlags3 : 23;
-        } FlagsBits;
-    } DUMMYUNIONNAME;
-    NDIS_MEDIUM MediaType;
-    NDIS_PHYSICAL_MEDIUM PhysicalMediumType;
-} NDIS_NSI_INTERFACE_INFORMATION_ROS, *PNDIS_NSI_INTERFACE_INFORMATION_ROS;
-
-/**
- * The NDIS_NSI_INTERFACE_ENUM_ROD structure is the read-only dynamic row of NsiNdisObjectInterfaceWithoutStatistics
- * (key: NET_LUID); it omits the statistics that make NsiNdisObjectInterface expensive to enumerate.
- */
-typedef struct _NDIS_NSI_INTERFACE_ENUM_ROD
-{
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    NET_IF_NETWORK_GUID NetworkGuid;
-    IF_COUNTED_STRING ifAlias;              // Friendly name; Length is in bytes.
-    NET_IF_OPER_STATUS ifOperStatus;
-    union
-    {
-        ULONG ifOperStatusFlags;            // NET_IF_OPER_STATUS_* reason bits
-        struct
-        {
-            ULONG DownNotAuthenticated : 1;
-            ULONG DownNotMediaConnected : 1;
-            ULONG DormantPaused : 1;
-            ULONG DormantLowPower : 1;
-            ULONG ReservedFlags : 28;
-        } OperStatusFlagsBits;
-    } DUMMYUNIONNAME;
-    ULONG ifMtu;
-    IF_PHYSICAL_ADDRESS ifPhysAddress;
-    IF_PHYSICAL_ADDRESS PermanentPhysAddress;
-    NET_IF_ADMIN_STATUS ifAdminStatus;
-    ULONG Reserved;                         // alignment padding; nothing reads or writes it
-    ULONG64 XmitLinkSpeed;                  // bits per second
-    ULONG64 RcvLinkSpeed;                   // bits per second
-    BOOLEAN ifPromiscuousMode;
-    BOOLEAN ifDeviceWakeUpEnable;
-    BOOLEAN ifHideInterfaceInUi;
-    UCHAR Reserved1;                        // alignment padding; nothing reads or writes it
-    NET_IF_MEDIA_CONNECT_STATE MediaConnectState;
-    NET_IF_MEDIA_DUPLEX_STATE MediaDuplexState;
-    ULONG Reserved2;                        // alignment padding; nothing reads or writes it
-} NDIS_NSI_INTERFACE_ENUM_ROD, *PNDIS_NSI_INTERFACE_ENUM_ROD;
-
-/**
- * The NDIS_NSI_INTERFACE_ENUM_ROS structure is the read-only static row of NsiNdisObjectInterfaceWithoutStatistics.
- */
-typedef struct _NDIS_NSI_INTERFACE_ENUM_ROS
-{
-    NET_IFINDEX ifIndex;
-    IF_COUNTED_STRING ifDescr;                   // Description; Length is in bytes.
-    NET_IFTYPE ifType;                               // IFTYPE (IF_TYPE_*)
-    USHORT Reserved;                             // alignment padding; nothing reads or writes it
-    NET_IF_ACCESS_TYPE AccessType;
-    NET_IF_DIRECTION_TYPE DirectionType;
-    NET_IF_CONNECTION_TYPE ConnectionType;
-    GUID InterfaceGuid;
-    BOOLEAN ifConnectorPresent;
-    UCHAR Reserved1[3];                          // alignment padding; nothing reads or writes it
-    union
-    {
-        ULONG ifFlags;                           // NET_IF_INTERFACE_FLAGS
-        struct
-        {
-            ULONG HardwareInterface : 1;
-            ULONG FilterInterface : 1;
-            ULONG ReservedFlags1 : 3;
-            ULONG NdisWdm : 1;
-            ULONG EndPointInterface : 1;
-            ULONG ReservedFlags2 : 1;
-            ULONG AoAcCapable : 1;
-            ULONG ReservedFlags3 : 23;
-        } FlagsBits;
-    } DUMMYUNIONNAME;
-    NDIS_MEDIUM MediaType;
-    NDIS_PHYSICAL_MEDIUM PhysicalMediumType;
-} NDIS_NSI_INTERFACE_ENUM_ROS, *PNDIS_NSI_INTERFACE_ENUM_ROS;
+static_assert(sizeof(MIB_NDIS_IFSTACK_KEY_ROW) == 8, "MIB_NDIS_IFSTACK_KEY_ROW size mismatch");
 
 #ifndef NDIS_OBJECT_TYPE_NSI_NETWORK_RW_STRUCT
 #define NDIS_OBJECT_TYPE_NSI_NETWORK_RW_STRUCT 0xAC // ntddndis.h
@@ -2370,9 +3185,12 @@ typedef struct _NDIS_NSI_NETWORK_RW
 {
     NDIS_OBJECT_HEADER Header;              // Type = NDIS_OBJECT_TYPE_NSI_NETWORK_RW_STRUCT, Revision = NDIS_NSI_NETWORK_RW_REVISION_1, Size = sizeof(NDIS_NSI_NETWORK_RW).
     NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment the network belongs to.
-    ULONG SiteId;
+    ULONG SiteId;                           // Site identifier of the network.
     IF_COUNTED_STRING NetworkName;          // Length is in bytes.
 } NDIS_NSI_NETWORK_RW, *PNDIS_NSI_NETWORK_RW;
+
+static_assert(sizeof(NDIS_NSI_NETWORK_RW) == 0x210, "NDIS_NSI_NETWORK_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_NETWORK_RW, NetworkName) == 0x0C, "NDIS_NSI_NETWORK_RW.NetworkName offset mismatch");
 
 /**
  * The NDIS_NSI_SESSION_COMPARTMENT_KEY structure is the key of NsiNdisObjectSessionCompartment (NPI_MS_NDIS_MODULEID).
@@ -2382,13 +3200,7 @@ typedef struct _NDIS_NSI_SESSION_COMPARTMENT_KEY
     ULONG SessionId;                        // Logon session ID.
 } NDIS_NSI_SESSION_COMPARTMENT_KEY, *PNDIS_NSI_SESSION_COMPARTMENT_KEY;
 
-/**
- * The NDIS_NSI_SESSION_COMPARTMENT_RW structure is the read/write parameter block of NsiNdisObjectSessionCompartment.
- */
-typedef struct _NDIS_NSI_SESSION_COMPARTMENT_RW
-{
-    NET_IF_COMPARTMENT_ID CompartmentId;    // NdisGetSessionCompartmentId.
-} NDIS_NSI_SESSION_COMPARTMENT_RW, *PNDIS_NSI_SESSION_COMPARTMENT_RW;
+static_assert(sizeof(NDIS_NSI_SESSION_COMPARTMENT_KEY) == 0x04, "NDIS_NSI_SESSION_COMPARTMENT_KEY size mismatch");
 
 /**
  * The NDIS_NSI_JOB_COMPARTMENT_KEY structure is the key of NsiNdisObjectJobCompartment (NPI_MS_NDIS_MODULEID).
@@ -2398,13 +3210,7 @@ typedef struct _NDIS_NSI_JOB_COMPARTMENT_KEY
     HANDLE JobHandle;                       // Job object handle in the caller's handle table; requires JOB_OBJECT_QUERY.
 } NDIS_NSI_JOB_COMPARTMENT_KEY, *PNDIS_NSI_JOB_COMPARTMENT_KEY;
 
-/**
- * The NDIS_NSI_JOB_COMPARTMENT_RW structure is the read/write parameter block of NsiNdisObjectJobCompartment.
- */
-typedef struct _NDIS_NSI_JOB_COMPARTMENT_RW
-{
-    NET_IF_COMPARTMENT_ID CompartmentId;    // NdisGetJobObjectCompartmentId.
-} NDIS_NSI_JOB_COMPARTMENT_RW, *PNDIS_NSI_JOB_COMPARTMENT_RW;
+static_assert(sizeof(NDIS_NSI_JOB_COMPARTMENT_KEY) == sizeof(HANDLE), "NDIS_NSI_JOB_COMPARTMENT_KEY size mismatch");
 
 /**
  * The NDIS_NSI_TIMESTAMP_ROD structure is the read-only dynamic parameter block of NsiNdisObjectTimestampConfigChange
@@ -2415,6 +3221,8 @@ typedef struct _NDIS_NSI_TIMESTAMP_ROD
     ULONG TimestampFlags;                   // The miniport's timestamping capability/configuration flags (0 if no miniport).
 } NDIS_NSI_TIMESTAMP_ROD, *PNDIS_NSI_TIMESTAMP_ROD;
 
+static_assert(sizeof(NDIS_NSI_TIMESTAMP_ROD) == 0x04, "NDIS_NSI_TIMESTAMP_ROD size mismatch");
+
 /**
  * The NDIS_NSI_INTERFACE_RAW_KEY structure is the key of NsiNdisObjectInterfaceRaw (NPI_MS_NDIS_MODULEID).
  * NsiNdisObjectInterfaceRaw is served by the same handlers as NsiNdisObjectInterface (get only, no enumeration),
@@ -2422,8 +3230,10 @@ typedef struct _NDIS_NSI_TIMESTAMP_ROD
  */
 typedef struct _NDIS_NSI_INTERFACE_RAW_KEY
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;             // LUID of the interface.
 } NDIS_NSI_INTERFACE_RAW_KEY, *PNDIS_NSI_INTERFACE_RAW_KEY;
+
+static_assert(sizeof(NDIS_NSI_INTERFACE_RAW_KEY) == 0x08, "NDIS_NSI_INTERFACE_RAW_KEY size mismatch");
 
 typedef NDIS_NSI_INTERFACE_INFORMATION_RW NDIS_NSI_INTERFACE_RAW_RW, *PNDIS_NSI_INTERFACE_RAW_RW;
 typedef NDIS_NSI_INTERFACE_INFORMATION_ROD NDIS_NSI_INTERFACE_RAW_ROD, *PNDIS_NSI_INTERFACE_RAW_ROD;
@@ -2437,8 +3247,10 @@ typedef NDIS_NSI_INTERFACE_INFORMATION_ROS NDIS_NSI_INTERFACE_RAW_ROS, *PNDIS_NS
  */
 typedef struct _NDIS_NSI_INTERFACE_ENUM_RAW_KEY
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;             // LUID of the interface.
 } NDIS_NSI_INTERFACE_ENUM_RAW_KEY, *PNDIS_NSI_INTERFACE_ENUM_RAW_KEY;
+
+static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_RAW_KEY) == 0x08, "NDIS_NSI_INTERFACE_ENUM_RAW_KEY size mismatch");
 
 typedef NDIS_NSI_INTERFACE_ENUM_ROD NDIS_NSI_INTERFACE_ENUM_RAW_ROD, *PNDIS_NSI_INTERFACE_ENUM_RAW_ROD;
 typedef NDIS_NSI_INTERFACE_ENUM_ROS NDIS_NSI_INTERFACE_ENUM_RAW_ROS, *PNDIS_NSI_INTERFACE_ENUM_RAW_ROS;
@@ -2447,20 +3259,28 @@ typedef NDIS_NSI_INTERFACE_ENUM_ROS NDIS_NSI_INTERFACE_ENUM_RAW_ROS, *PNDIS_NSI_
  * The NDIS_NSI_INTERFACE_PERSIST_RW structure is the read/write parameter block of NsiNdisObjectInterfacePersisted
  * (NPI_MS_NDIS_MODULEID; key: NET_LUID). The object is registered without provider handlers; it exists only in the NSI
  * persistent store, which ndis.sys updates with NsiSetParameterEx (ndisIfUpdatePersistedInterfaceInfo) when an
- * interface's alias, description, media type or physical addresses change.
+ * interface's alias, description, media type or physical addresses change. The inspected update paths persist these
+ * properties separately; they do not write Reserved or Reserved1, whose contents remain unverified.
  */
 typedef struct _NDIS_NSI_INTERFACE_PERSIST_RW
 {
-    NDIS_OBJECT_HEADER Header;              // Presumed Type = NDIS_OBJECT_TYPE_NSI_INTERFACE_PERSIST_RW_STRUCT; ndis.sys never writes it.
-    IF_COUNTED_STRING ifAlias;              // Friendly name; Length is in bytes (ndisIfAliasChange).
-    IF_COUNTED_STRING ifDescr;              // Description; Length is in bytes (ndisIfSetIfDescr, ndisIfUpdateInterfaceOnAddDevice).
-    UCHAR Reserved[0x28];                   // Not written by ndis.sys.
-    NDIS_MEDIUM MediaType;                  // ndisIfUpdateInterfaceOnInitialize.
-    NDIS_PHYSICAL_MEDIUM PhysicalMediumType;
-    ULONG Reserved1;                        // Not written by ndis.sys.
-    IF_PHYSICAL_ADDRESS ifPhysAddress;      // ndisIfUpdateInterfaceOnInitialize.
-    IF_PHYSICAL_ADDRESS PermanentPhysAddress;
+    NDIS_OBJECT_HEADER Header;                  // SDK identifies Type as NDIS_OBJECT_TYPE_NSI_INTERFACE_PERSIST_RW_STRUCT (0xAE); inspected ndis.sys persistence writers do not write it.
+    IF_COUNTED_STRING ifAlias;                  // Friendly name; Length is in bytes (ndisIfAliasChange).
+    IF_COUNTED_STRING ifDescr;                  // Description; Length is in bytes (ndisIfSetIfDescr, ndisIfUpdateInterfaceOnAddDevice).
+    UCHAR Reserved[0x28];                       // Not written by ndis.sys.
+    NDIS_MEDIUM MediaType;                      // ndisIfUpdateInterfaceOnInitialize.
+    NDIS_PHYSICAL_MEDIUM PhysicalMediumType;    // NDIS physical medium type of the interface.
+    ULONG Reserved1;                            // Not written by ndis.sys.
+    IF_PHYSICAL_ADDRESS ifPhysAddress;          // ndisIfUpdateInterfaceOnInitialize.
+    IF_PHYSICAL_ADDRESS PermanentPhysAddress;   // Permanent physical address of the interface.
 } NDIS_NSI_INTERFACE_PERSIST_RW, *PNDIS_NSI_INTERFACE_PERSIST_RW;
+
+static_assert(sizeof(NDIS_NSI_INTERFACE_PERSIST_RW) == 0x484, "NDIS_NSI_INTERFACE_PERSIST_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, ifAlias) == 0x004, "NDIS_NSI_INTERFACE_PERSIST_RW.ifAlias offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, ifDescr) == 0x208, "NDIS_NSI_INTERFACE_PERSIST_RW.ifDescr offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, MediaType) == 0x434, "NDIS_NSI_INTERFACE_PERSIST_RW.MediaType offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, ifPhysAddress) == 0x440, "NDIS_NSI_INTERFACE_PERSIST_RW.ifPhysAddress offset mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, PermanentPhysAddress) == 0x462, "NDIS_NSI_INTERFACE_PERSIST_RW.PermanentPhysAddress offset mismatch");
 
 /**
  * The NDIS_NSI_RCV_ADDRESS_KEY structure is the key of NsiNdisObjectInterfaceReceiveAddress (NPI_MS_NDIS_MODULEID): one
@@ -2472,9 +3292,11 @@ typedef struct _NDIS_NSI_INTERFACE_PERSIST_RW
  */
 typedef struct _NDIS_NSI_RCV_ADDRESS_KEY
 {
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;                 // LUID of the interface that receives the address.
     UCHAR Address[32];                      // Link-layer address; the valid length is NDIS_NSI_RCV_ADDRESS_ROD.AddressLength.
 } NDIS_NSI_RCV_ADDRESS_KEY, *PNDIS_NSI_RCV_ADDRESS_KEY;
+
+static_assert(sizeof(NDIS_NSI_RCV_ADDRESS_KEY) == 0x28, "NDIS_NSI_RCV_ADDRESS_KEY size mismatch");
 
 /**
  * The NDIS_NSI_RCV_ADDRESS_ROD structure is the read-only dynamic block of NsiNdisObjectInterfaceReceiveAddress
@@ -2487,6 +3309,8 @@ typedef struct _NDIS_NSI_RCV_ADDRESS_ROD
     USHORT Reserved;                        // Not returned (the parameter walk stops after AddressLength).
 } NDIS_NSI_RCV_ADDRESS_ROD, *PNDIS_NSI_RCV_ADDRESS_ROD;
 
+static_assert(sizeof(NDIS_NSI_RCV_ADDRESS_ROD) == 0x8, "NDIS_NSI_RCV_ADDRESS_ROD size mismatch");
+
 /**
  * The NDIS_NSI_PERSISTENT_ISOLATION_KEY structure is the key of NsiNdisObjectPersistentIsolation. The object has no
  * provider handlers; it exists only in the NSI persistent store. tcpip.sys reads it with
@@ -2496,10 +3320,12 @@ typedef struct _NDIS_NSI_RCV_ADDRESS_ROD
  */
 typedef struct _NDIS_NSI_PERSISTENT_ISOLATION_KEY
 {
-    NET_LUID InterfaceLuid;                 // Virtual interface the record belongs to.
-    ULONG Value08;                          // Virtual interface value (+0x38); meaning unknown.
+    NET_LUID InterfaceLuid;                 // Parent framing-layer interface LUID.
+    ULONG VirtualInterfaceId;                // Same ID as in NSI_FL_VIRTUAL_INTERFACE_KEY.
     ULONG Reserved;
 } NDIS_NSI_PERSISTENT_ISOLATION_KEY, *PNDIS_NSI_PERSISTENT_ISOLATION_KEY;
+
+static_assert(sizeof(NDIS_NSI_PERSISTENT_ISOLATION_KEY) == 0x10, "NDIS_NSI_PERSISTENT_ISOLATION_KEY size mismatch");
 
 /**
  * The NDIS_NSI_PERSISTENT_ISOLATION_RW structure is the read/write block of NsiNdisObjectPersistentIsolation. For each
@@ -2509,15 +3335,12 @@ typedef struct _NDIS_NSI_PERSISTENT_ISOLATION_KEY
 typedef struct _NDIS_NSI_PERSISTENT_ISOLATION_RW
 {
     UCHAR Reserved00[8];                    // Not read by tcpip.sys.
-    NET_LUID IsolatedInterfaceLuid;
+    NET_LUID IsolatedInterfaceLuid;         // LUID of the isolated interface.
     UCHAR Reserved10[16];                   // Not read by tcpip.sys.
 } NDIS_NSI_PERSISTENT_ISOLATION_RW, *PNDIS_NSI_PERSISTENT_ISOLATION_RW;
 
-static_assert(sizeof(NDIS_NSI_RCV_ADDRESS_KEY) == 0x28);
-static_assert(sizeof(NDIS_NSI_RCV_ADDRESS_ROD) == 0x8);
-static_assert(sizeof(NDIS_NSI_PERSISTENT_ISOLATION_KEY) == 0x10);
-static_assert(sizeof(NDIS_NSI_PERSISTENT_ISOLATION_RW) == 0x20);
-static_assert(FIELD_OFFSET(NDIS_NSI_PERSISTENT_ISOLATION_RW, IsolatedInterfaceLuid) == 0x8);
+static_assert(sizeof(NDIS_NSI_PERSISTENT_ISOLATION_RW) == 0x20, "NDIS_NSI_PERSISTENT_ISOLATION_RW size mismatch");
+static_assert(FIELD_OFFSET(NDIS_NSI_PERSISTENT_ISOLATION_RW, IsolatedInterfaceLuid) == 0x8, "NDIS_NSI_PERSISTENT_ISOLATION_RW.IsolatedInterfaceLuid offset mismatch");
 
 /**
  * The NSI_NEIGHBOR_IPV4_ROW structure is a System Informer-defined row (not a Windows structure). netsup.c builds it
@@ -2530,26 +3353,31 @@ typedef struct _NSI_NEIGHBOR_IPV4_ROW
         IN_ADDR Address;
         IPAddr AddressValue;
     } DUMMYUNIONNAME;
-    NET_LUID InterfaceLuid;
-    NET_IFINDEX InterfaceIndex;
-    UCHAR PhysicalAddress[IF_MAX_PHYS_ADDRESS_LENGTH];
-    ULONG PhysicalAddressLength;
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    NL_NEIGHBOR_STATE State;
+    NET_LUID InterfaceLuid;                 // Interface the neighbor is on (MIB_IPNET_ROW2.InterfaceLuid).
+    NET_IFINDEX InterfaceIndex;             // Index of the interface the neighbor is on (MIB_IPNET_ROW2.InterfaceIndex).
+    UCHAR PhysicalAddress[IF_MAX_PHYS_ADDRESS_LENGTH]; // Physical (link-layer) address of the neighbor (MIB_IPNET_ROW2.PhysicalAddress).
+    ULONG PhysicalAddressLength;            // Length in bytes of PhysicalAddress (MIB_IPNET_ROW2.PhysicalAddressLength).
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment that owns the neighbor entry.
+    NL_NEIGHBOR_STATE State;                // Reachability state of the neighbor (MIB_IPNET_ROW2.State).
     BOOLEAN IsRouter : 1;
     BOOLEAN IsUnreachable : 1;
     UCHAR FlagsReserved : 6;
 } NSI_NEIGHBOR_IPV4_ROW, *PNSI_NEIGHBOR_IPV4_ROW;
+
+static_assert(sizeof(NSI_NEIGHBOR_IPV4_ROW) == 0x48, "NSI_NEIGHBOR_IPV4_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV4_ROW, AddressValue) == FIELD_OFFSET(NSI_NEIGHBOR_IPV4_ROW, Address), "NSI_NEIGHBOR_IPV4_ROW.AddressValue offset mismatch");
 
 /**
  * The NSI_NEIGHBOR_IPV4_TABLE structure is a System Informer-defined table of NSI_NEIGHBOR_IPV4_ROW entries (not a Windows structure).
  */
 typedef struct _NSI_NEIGHBOR_IPV4_TABLE
 {
-    ULONG Count;
+    ULONG Count;                        // Number of entries in Entries.
     ULONG Reserved;
-    NSI_NEIGHBOR_IPV4_ROW Entries[ANYSIZE_ARRAY];
+    NSI_NEIGHBOR_IPV4_ROW Entries[ANYSIZE_ARRAY]; // Neighbor entries.
 } NSI_NEIGHBOR_IPV4_TABLE, *PNSI_NEIGHBOR_IPV4_TABLE;
+
+static_assert(sizeof(NSI_NEIGHBOR_IPV4_TABLE) == 80, "NSI_NEIGHBOR_IPV4_TABLE size mismatch");
 
 /**
  * The NSI_NEIGHBOR_IPV6_ROW structure is the System Informer-defined IPv6 counterpart of NSI_NEIGHBOR_IPV4_ROW.
@@ -2561,16 +3389,20 @@ typedef struct _NSI_NEIGHBOR_IPV6_ROW
         IN6_ADDR Address;
         IPv6Addr AddressValue;
     } DUMMYUNIONNAME;
-    NET_LUID InterfaceLuid;
-    NET_IFINDEX InterfaceIndex;
-    UCHAR PhysicalAddress[IF_MAX_PHYS_ADDRESS_LENGTH];
-    ULONG PhysicalAddressLength;
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    NL_NEIGHBOR_STATE State;
+    NET_LUID InterfaceLuid;                 // Interface the neighbor is on (MIB_IPNET_ROW2.InterfaceLuid).
+    NET_IFINDEX InterfaceIndex;             // Index of the interface the neighbor is on (MIB_IPNET_ROW2.InterfaceIndex).
+    UCHAR PhysicalAddress[IF_MAX_PHYS_ADDRESS_LENGTH]; // Physical (link-layer) address of the neighbor (MIB_IPNET_ROW2.PhysicalAddress).
+    ULONG PhysicalAddressLength;            // Length in bytes of PhysicalAddress (MIB_IPNET_ROW2.PhysicalAddressLength).
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment that owns the neighbor entry.
+    NL_NEIGHBOR_STATE State;                // Reachability state of the neighbor (MIB_IPNET_ROW2.State).
     BOOLEAN IsRouter : 1;
     BOOLEAN IsUnreachable : 1;
     UCHAR FlagsReserved : 6;
 } NSI_NEIGHBOR_IPV6_ROW, *PNSI_NEIGHBOR_IPV6_ROW;
+
+static_assert(sizeof(NSI_NEIGHBOR_IPV6_ROW) == 0x50, "NSI_NEIGHBOR_IPV6_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, AddressValue) == FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, Address), "NSI_NEIGHBOR_IPV6_ROW.AddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, AddressValue) == 0x0, "NSI_NEIGHBOR_IPV6_ROW.AddressValue offset mismatch");
 
 /**
  * The NSI_NEIGHBOR_IPV6_TABLE structure is a System Informer-defined table of NSI_NEIGHBOR_IPV6_ROW entries (not a
@@ -2578,37 +3410,59 @@ typedef struct _NSI_NEIGHBOR_IPV6_ROW
  */
 typedef struct _NSI_NEIGHBOR_IPV6_TABLE
 {
-    ULONG Count;
+    ULONG Count;                        // Number of entries in Entries.
     ULONG Reserved;
-    NSI_NEIGHBOR_IPV6_ROW Entries[ANYSIZE_ARRAY];
+    NSI_NEIGHBOR_IPV6_ROW Entries[ANYSIZE_ARRAY]; // Neighbor entries.
 } NSI_NEIGHBOR_IPV6_TABLE, *PNSI_NEIGHBOR_IPV6_TABLE;
+
+static_assert(sizeof(NSI_NEIGHBOR_IPV6_TABLE) == 88, "NSI_NEIGHBOR_IPV6_TABLE size mismatch");
 
 typedef union _NSI_IP_ADDRESS_KEY
 {
-    MIB_IP_UNICAST_KEY_ROW_V4 V4;
-    MIB_IP_UNICAST_KEY_ROW_V6 V6;
+    MIB_IP_UNICAST_KEY_ROW_V4 V4;       // Key for an IPv4 unicast address.
+    MIB_IP_UNICAST_KEY_ROW_V6 V6;       // Key for an IPv6 unicast address.
 } NSI_IP_ADDRESS_KEY, *PNSI_IP_ADDRESS_KEY;
+
+static_assert(sizeof(NSI_IP_ADDRESS_KEY) == 24, "NSI_IP_ADDRESS_KEY size mismatch");
 
 typedef struct _NSI_UNICAST_TABLE
 {
-    PVOID Keys;
-    PMIB_IP_UNICAST_RW_ROW ReadWrite;
-    PMIB_IP_UNICAST_DYNAMIC_ROW Dynamic;
-    ULONG Count;
+    PVOID Keys;                             // Table of unicast address keys.
+    PMIB_IP_UNICAST_RW_ROW ReadWrite;       // Table of read/write unicast address rows.
+    PMIB_IP_UNICAST_DYNAMIC_ROW Dynamic;    // Table of read-only dynamic unicast address rows.
+    ULONG Count;                            // Number of rows in the tables.
 } NSI_UNICAST_TABLE, *PNSI_UNICAST_TABLE;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_UNICAST_TABLE) == 32, "NSI_UNICAST_TABLE size mismatch");
+#else
+static_assert(sizeof(NSI_UNICAST_TABLE) == 16, "NSI_UNICAST_TABLE size mismatch");
+#endif
 
 typedef struct _NSI_CHANGE_DATA
 {
     PVOID Reserved;
-    PVOID Data;
+    PVOID Data;                         // Changed data passed to the change callback.
 } NSI_CHANGE_DATA, *PNSI_CHANGE_DATA;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_CHANGE_DATA) == 16, "NSI_CHANGE_DATA size mismatch");
+#else
+static_assert(sizeof(NSI_CHANGE_DATA) == 8, "NSI_CHANGE_DATA size mismatch");
+#endif
 
 // Second argument of the NSI RPC change callback for keyed objects (iphlpapi!NetioInterfaceChangeCallBack).
 typedef struct _NSI_CHANGE_KEY
 {
-    PVOID Key;
-    ULONG KeyLength;
+    PVOID Key;                          // Key of the changed object.
+    ULONG KeyLength;                    // Length of Key in bytes.
 } NSI_CHANGE_KEY, *PNSI_CHANGE_KEY;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_CHANGE_KEY) == 16, "NSI_CHANGE_KEY size mismatch");
+#else
+static_assert(sizeof(NSI_CHANGE_KEY) == 8, "NSI_CHANGE_KEY size mismatch");
+#endif
 
 /**
  * The NSI change notification callback. It is called with the CallerContext passed at registration, the key and
@@ -2620,12 +3474,14 @@ typedef struct _NSI_CHANGE_KEY
  * \param[in] NotificationType The kind of change.
  * \return A Win32 error code. ERROR_SUCCESS on success.
  */
-typedef ULONG (NTAPI *PNSI_CHANGE_CALLBACK)(
+typedef _Function_class_(NSI_CHANGE_CALLBACK)
+ULONG NTAPI NSI_CHANGE_CALLBACK(
     _In_opt_ PVOID CallerContext,
     _In_opt_ PVOID ObjectKey,
     _In_opt_ PVOID ObjectParameter,
     _In_ MIB_NOTIFICATION_TYPE NotificationType
     );
+typedef NSI_CHANGE_CALLBACK *PNSI_CHANGE_CALLBACK;
 
 /**
  * The NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST structure is the input of NsiRegisterChangeNotificationEx. Netio.sys
@@ -2635,21 +3491,24 @@ typedef ULONG (NTAPI *PNSI_CHANGE_CALLBACK)(
  */
 typedef struct _NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST
 {
-    ULONG ModuleHandle;             // 0 = look the module up by ModuleId
-    ULONG Reserved04;               // alignment padding; nothing reads or writes it
-    PNPI_MODULEID ModuleId;
-    NSI_OBJECT_ID ObjectId;
-    ULONG Reserved14;               // alignment padding; nothing reads or writes it
-    PNSI_CHANGE_CALLBACK ChangeCallback;
-    BOOLEAN NotifyCurrent;
-    UCHAR Reserved21[7];            // alignment padding; nothing reads or writes it
-    PVOID CallerContext;
-    ULONG ScopeOrCompartment0;
-    ULONG ScopeOrCompartment1;
-    ULONG ProcessId;
-    ULONG Reserved3C;               // alignment padding; nothing reads or writes it
-    _Outptr_result_maybenull_ PHANDLE NotificationHandle;
+    NSI_REQUEST_HEADER Header;              // Module and object identity of the notification.
+    PNSI_CHANGE_CALLBACK ChangeCallback;    // Callback (must be NULL over the device interface).
+    BOOLEAN NotifyCurrent;                  // Non-zero to call the callback for the current objects.
+    PVOID CallerContext;                    // Caller context passed to the callback.
+    ULONG ScopeOrCompartment0;              // Scope or compartment filter (low part).
+    ULONG ScopeOrCompartment1;              // Scope or compartment filter (high part).
+    ULONG ProcessId;                        // Process that registered the notification.
+    _Outptr_result_maybenull_ PHANDLE NotificationHandle; // Receives the notification handle.
 } NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST, *PNSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x48, "NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST size mismatch");
+static_assert(FIELD_OFFSET(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x40, "NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST.NotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST, ChangeCallback) == 0x18, "NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST.ChangeCallback offset mismatch");
+#else
+static_assert(sizeof(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x28, "NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST size mismatch");
+static_assert(FIELD_OFFSET(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x24, "NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST.NotificationHandle offset mismatch");
+#endif
 
 /**
  * The NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST structure is the input of NsiRequestChangeNotificationEx: a one-shot
@@ -2657,12 +3516,16 @@ typedef struct _NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST
  */
 typedef struct _NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST
 {
-    ULONG ModuleHandle;             // 0 = look the module up by ModuleId
-    PNPI_MODULEID ModuleId;
-    NSI_OBJECT_ID ObjectIndex;
-    LPOVERLAPPED Overlapped;
-    PHANDLE NotificationHandle;
+    NSI_REQUEST_HEADER Header;          // Module and object identity of the notification.
+    LPOVERLAPPED Overlapped;            // OVERLAPPED structure completed when the object changes.
+    PHANDLE NotificationHandle;         // Receives the notification handle.
 } NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST, *PNSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST) == 0x28, "NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST) == 0x14, "NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST size mismatch");
+#endif
 
 /**
  * The NSI_SET_ALL_PARAMETERS_EX_REQUEST structure is the input of NsiSetAllParametersEx. It writes the whole
@@ -2670,14 +3533,21 @@ typedef struct _NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST
  */
 typedef struct _NSI_SET_ALL_PARAMETERS_EX_REQUEST
 {
-    NSI_EX_REQUEST_COMMON Header;   // (Header.SetAction = NSI_SET_ACTION)
-    PVOID Key;
-    ULONG KeySize;
-    ULONG Reserved34;               // alignment padding; nothing reads or writes it
-    PVOID ReadWriteBuffer;
-    ULONG ReadWriteBufferSize;
-    ULONG Reserved44;               // alignment padding; nothing reads or writes it
+    NSI_EX_REQUEST_COMMON Header;       // (Header.SetAction = NSI_SET_ACTION)
+    PVOID Key;                          // Key of the object.
+    ULONG KeySize;                      // Size of Key in bytes.
+    PVOID ReadWriteBuffer;              // Read/write block to write.
+    ULONG ReadWriteBufferSize;          // Size of ReadWriteBuffer in bytes.
+#ifdef _WIN64
+    ULONG Reserved44;                   // alignment padding (x64 only); nothing reads or writes it
+#endif
 } NSI_SET_ALL_PARAMETERS_EX_REQUEST, *PNSI_SET_ALL_PARAMETERS_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_SET_ALL_PARAMETERS_EX_REQUEST) == 0x48, "NSI_SET_ALL_PARAMETERS_EX_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_SET_ALL_PARAMETERS_EX_REQUEST) == 0x28, "NSI_SET_ALL_PARAMETERS_EX_REQUEST size mismatch");
+#endif
 
 /**
  * The NSI_SET_PARAMETER_EX_REQUEST structure is the input of NsiSetParameterEx. It writes ParameterBufferSize bytes at
@@ -2685,16 +3555,23 @@ typedef struct _NSI_SET_ALL_PARAMETERS_EX_REQUEST
  */
 typedef struct _NSI_SET_PARAMETER_EX_REQUEST
 {
-    NSI_EX_REQUEST_COMMON Header;   // (Header.SetAction = NSI_SET_ACTION)
-    PVOID Key;
-    ULONG KeySize;
-    ULONG Reserved34;               // alignment padding; nothing reads or writes it
-    NSI_PARAMETER_TYPE ParameterType;
-    ULONG Reserved3C;               // alignment padding; nothing reads or writes it
-    PVOID ParameterBuffer;
-    ULONG ParameterBufferSize;      // in: size of ParameterBuffer; out: overwritten with the IOCTL bytes-returned count
-    ULONG ParameterOffset;          // byte offset of the field within the ParameterType row
+    NSI_EX_REQUEST_COMMON Header;       // (Header.SetAction = NSI_SET_ACTION)
+    PVOID Key;                          // Key of the object.
+    ULONG KeySize;                      // Size of Key in bytes.
+#ifdef _WIN64
+    ULONG Reserved34;                   // alignment padding (x64 only); nothing reads or writes it
+#endif
+    NSI_PARAMETER_TYPE ParameterType;   // Parameter block to write (read/write only).
+    PVOID ParameterBuffer;              // Buffer holding the parameter bytes to write.
+    ULONG ParameterBufferSize;          // in: size of ParameterBuffer; out: overwritten with the IOCTL bytes-returned count
+    ULONG ParameterOffset;              // byte offset of the field within the ParameterType row
 } NSI_SET_PARAMETER_EX_REQUEST, *PNSI_SET_PARAMETER_EX_REQUEST;
+
+#ifdef _WIN64
+static_assert(sizeof(NSI_SET_PARAMETER_EX_REQUEST) == 0x50, "NSI_SET_PARAMETER_EX_REQUEST size mismatch");
+#else
+static_assert(sizeof(NSI_SET_PARAMETER_EX_REQUEST) == 0x30, "NSI_SET_PARAMETER_EX_REQUEST size mismatch");
+#endif
 
 /**
  * The NSI_TCP_IPV4_ROW structure is a System Informer-defined row (not a Windows structure). netsup.c builds it from the
@@ -2702,38 +3579,45 @@ typedef struct _NSI_SET_PARAMETER_EX_REQUEST
  */
 typedef struct _NSI_TCP_IPV4_ROW
 {
-    MIB_TCP_STATE State;
+    MIB_TCP_STATE State;                // TCP connection state (MIB_TCPROW.State).
     union
     {
         IN_ADDR LocalAddress;
         IPAddr LocalAddressValue;
     } DUMMYUNIONNAME;
-    USHORT LocalPort;
-    UCHAR Reserved1[2];             // alignment padding; nothing reads or writes it
+    USHORT LocalPort;                   // Local port in network byte order.
+    UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
     union
     {
         IN_ADDR RemoteAddress;
         IPAddr RemoteAddressValue;
     } DUMMYUNIONNAME2;
-    USHORT RemotePort;
-    UCHAR Reserved2[2];             // alignment padding; nothing reads or writes it
-    NSI_TCP_APPLIED_SETTING AppliedSetting;
-    ULONG OwningPid;
-    UCHAR Reserved3[4];             // alignment padding; nothing reads or writes it
-    LARGE_INTEGER CreateTimestamp;
-    TCP_CONNECTION_OFFLOAD_STATE OffloadState;
-    UCHAR Reserved4[4];             // alignment padding; nothing reads or writes it
+    USHORT RemotePort;                  // Remote port in network byte order.
+    UCHAR Reserved2[2];                 // alignment padding; nothing reads or writes it
+    NSI_TCP_APPLIED_SETTING AppliedSetting; // TCP setting applied to the connection.
+    ULONG OwningPid;                    // Process that owns the connection.
+    UCHAR Reserved3[4];                 // alignment padding; nothing reads or writes it
+    LARGE_INTEGER CreateTimestamp;      // Time the connection was created.
+    TCP_CONNECTION_OFFLOAD_STATE OffloadState; // Connection offload state (MIB_TCP_ROW2.OffloadState).
+    UCHAR Reserved4[4];                 // alignment padding; nothing reads or writes it
 } NSI_TCP_IPV4_ROW, *PNSI_TCP_IPV4_ROW;
+
+static_assert(sizeof(NSI_TCP_IPV4_ROW) == 48, "NSI_TCP_IPV4_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV4_ROW, RemoteAddressValue) == FIELD_OFFSET(NSI_TCP_IPV4_ROW, RemoteAddress), "NSI_TCP_IPV4_ROW.RemoteAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV4_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_TCP_IPV4_ROW, LocalAddress), "NSI_TCP_IPV4_ROW.LocalAddressValue offset mismatch");
 
 /**
  * The NSI_TCP_IPV4_TABLE structure is a System Informer-defined table of NSI_TCP_IPV4_ROW entries (not a Windows structure).
  */
 typedef struct _NSI_TCP_IPV4_TABLE
 {
-    ULONG Count;
+    ULONG Count;                        // Number of entries in Entries.
     ULONG Reserved;
-    NSI_TCP_IPV4_ROW Entries[ANYSIZE_ARRAY];
+    NSI_TCP_IPV4_ROW Entries[ANYSIZE_ARRAY]; // TCP connection entries.
 } NSI_TCP_IPV4_TABLE, *PNSI_TCP_IPV4_TABLE;
+
+static_assert(sizeof(NSI_TCP_IPV4_TABLE) == 56, "NSI_TCP_IPV4_TABLE size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV4_TABLE, Entries) == 8, "NSI_TCP_IPV4_TABLE header mismatch");
 
 /**
  * The NSI_TCP_IPV6_ROW structure is the System Informer-defined IPv6 counterpart of NSI_TCP_IPV4_ROW.
@@ -2745,35 +3629,44 @@ typedef struct _NSI_TCP_IPV6_ROW
         IN6_ADDR LocalAddress;
         IPv6Addr LocalAddressValue;
     } DUMMYUNIONNAME;
-    SCOPE_ID LocalScopeId;
-    USHORT LocalPort;
-    UCHAR Reserved1[2];             // alignment padding; nothing reads or writes it
+    SCOPE_ID LocalScopeId;              // Scope of the local address (MIB_TCP6ROW2.LocalScopeId).
+    USHORT LocalPort;                   // Local port in network byte order.
+    UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
     union
     {
         IN6_ADDR RemoteAddress;
         IPv6Addr RemoteAddressValue;
     } DUMMYUNIONNAME2;
-    SCOPE_ID RemoteScopeId;
-    USHORT RemotePort;
-    UCHAR Reserved2[2];             // alignment padding; nothing reads or writes it
-    MIB_TCP_STATE State;
-    NSI_TCP_APPLIED_SETTING AppliedSetting;
-    ULONG OwningPid;
-    UCHAR Reserved3[4];             // alignment padding; nothing reads or writes it
-    LARGE_INTEGER CreateTimestamp;
-    TCP_CONNECTION_OFFLOAD_STATE OffloadState;
-    UCHAR Reserved4[4];             // alignment padding; nothing reads or writes it
+    SCOPE_ID RemoteScopeId;             // Scope of the remote address (MIB_TCP6ROW2.RemoteScopeId).
+    USHORT RemotePort;                  // Remote port in network byte order.
+    UCHAR Reserved2[2];                 // alignment padding; nothing reads or writes it
+    MIB_TCP_STATE State;                // TCP connection state (MIB_TCP6ROW.State).
+    NSI_TCP_APPLIED_SETTING AppliedSetting; // TCP setting applied to the connection.
+    ULONG OwningPid;                    // Process that owns the connection.
+    UCHAR Reserved3[4];                 // alignment padding; nothing reads or writes it
+    LARGE_INTEGER CreateTimestamp;      // Time the connection was created.
+    TCP_CONNECTION_OFFLOAD_STATE OffloadState; // Connection offload state (MIB_TCP_ROW2.OffloadState).
+    UCHAR Reserved4[4];                 // alignment padding; nothing reads or writes it
 } NSI_TCP_IPV6_ROW, *PNSI_TCP_IPV6_ROW;
+
+static_assert(sizeof(NSI_TCP_IPV6_ROW) == 80, "NSI_TCP_IPV6_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, RemoteAddressValue) == FIELD_OFFSET(NSI_TCP_IPV6_ROW, RemoteAddress), "NSI_TCP_IPV6_ROW.RemoteAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_TCP_IPV6_ROW, LocalAddress), "NSI_TCP_IPV6_ROW.LocalAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, LocalAddressValue) == 0x0, "NSI_TCP_IPV6_ROW.LocalAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, RemoteAddressValue) == 0x18, "NSI_TCP_IPV6_ROW.RemoteAddressValue offset mismatch");
 
 /**
  * The NSI_TCP_IPV6_TABLE structure is a System Informer-defined table of NSI_TCP_IPV6_ROW entries (not a Windows structure).
  */
 typedef struct _NSI_TCP_IPV6_TABLE
 {
-    ULONG Count;
-    ULONG Reserved;                 // alignment padding; nothing reads or writes it
-    NSI_TCP_IPV6_ROW Entries[ANYSIZE_ARRAY];
+    ULONG Count;                        // Number of entries in Entries.
+    ULONG Reserved;                     // alignment padding; nothing reads or writes it
+    NSI_TCP_IPV6_ROW Entries[ANYSIZE_ARRAY]; // TCP connection entries.
 } NSI_TCP_IPV6_TABLE, *PNSI_TCP_IPV6_TABLE;
+
+static_assert(sizeof(NSI_TCP_IPV6_TABLE) == 88, "NSI_TCP_IPV6_TABLE size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_IPV6_TABLE, Entries) == 8, "NSI_TCP_IPV6_TABLE header mismatch");
 
 /**
  * The NSI_TCP_KEY_ROW structure is the key row of a TCP endpoint returned by the TCP connection and listener
@@ -2828,6 +3721,32 @@ typedef struct _NSI_TCP_KEY_ROW
     } DUMMYUNIONNAME;
 } NSI_TCP_KEY_ROW, *PNSI_TCP_KEY_ROW;
 
+static_assert(sizeof(NSI_TCP_KEY_ROW) == 56, "NSI_TCP_KEY_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6), "NSI_TCP_KEY_ROW.RemoteAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6), "NSI_TCP_KEY_ROW.LocalAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6Value) == 0x8, "NSI_TCP_KEY_ROW.LocalAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6Value) == 0x24, "NSI_TCP_KEY_ROW.RemoteAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4Value) == 32, "NSI_TCP_KEY_ROW.RemoteAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4), "NSI_TCP_KEY_ROW.RemoteAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4Value) == 4, "NSI_TCP_KEY_ROW.LocalAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4), "NSI_TCP_KEY_ROW.LocalAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalFamily) == 0, "NSI_TCP_KEY_ROW.LocalFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalPort) == 2, "NSI_TCP_KEY_ROW.LocalPort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4) == 4, "NSI_TCP_KEY_ROW.LocalAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6) == 8, "NSI_TCP_KEY_ROW.LocalAddressV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalScopeId) == 24, "NSI_TCP_KEY_ROW.LocalScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteFamily) == 28, "NSI_TCP_KEY_ROW.RemoteFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemotePort) == 30, "NSI_TCP_KEY_ROW.RemotePort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4) == 32, "NSI_TCP_KEY_ROW.RemoteAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6) == 36, "NSI_TCP_KEY_ROW.RemoteAddressV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteScopeId) == 52, "NSI_TCP_KEY_ROW.RemoteScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddress) == 0, "NSI_TCP_KEY_ROW.LocalAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddress) == 28, "NSI_TCP_KEY_ROW.RemoteAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalSockaddrV4) == 0, "NSI_TCP_KEY_ROW.LocalSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalSockaddrV6) == 0, "NSI_TCP_KEY_ROW.LocalSockaddrV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteSockaddrV4) == 28, "NSI_TCP_KEY_ROW.RemoteSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteSockaddrV6) == 28, "NSI_TCP_KEY_ROW.RemoteSockaddrV6 offset mismatch");
+
 /**
  * The NSI_TCP_OWNER_ROW structure is the read-only static row returned for each TCP endpoint by the TCP connection
  * enumerations. It reports the owning process and the TCP options that were negotiated during the handshake.
@@ -2836,16 +3755,22 @@ typedef struct _NSI_TCP_KEY_ROW
  */
 typedef struct _NSI_TCP_OWNER_ROW
 {
-    BOOLEAN SackEnabled;            // SACK-permitted was negotiated (RFC 2018); the TCB emits SACK blocks.
-    BOOLEAN TimestampsEnabled;      // TCP timestamps were negotiated (RFC 7323); also set by the TCP_TIMESTAMPS socket option.
-    BOOLEAN EcnEnabled;             // ECN was negotiated (RFC 3168); the TCB sets ECE/CWR on outgoing segments.
-    BOOLEAN DualMode;               // listener: IPv6 wildcard socket that also accepts IPv4 (IP Helper lists it as 0.0.0.0 in the IPv4 table)
-    ULONG SendWindowScale;          // Window-scale shift advertised by the peer (0-14); applied to the peer's receive window.
-    ULONG ReceiveWindowScale;       // Window-scale shift this host advertised; applied to the local receive window.
-    ULONG OwningPid;
-    LARGE_INTEGER CreateTimestamp;
-    ULONGLONG OwningModuleInfo;
+    BOOLEAN SackEnabled;                // SACK-permitted was negotiated (RFC 2018); the TCB emits SACK blocks.
+    BOOLEAN TimestampsEnabled;          // TCP timestamps were negotiated (RFC 7323); also set by the TCP_TIMESTAMPS socket option.
+    BOOLEAN EcnEnabled;                 // ECN was negotiated (RFC 3168); the TCB sets ECE/CWR on outgoing segments.
+    BOOLEAN DualMode;                   // listener: IPv6 wildcard socket that also accepts IPv4 (IP Helper lists it as 0.0.0.0 in the IPv4 table)
+    ULONG SendWindowScale;              // Window-scale shift advertised by the peer (0-14); applied to the peer's receive window.
+    ULONG ReceiveWindowScale;           // Window-scale shift this host advertised; applied to the local receive window.
+    ULONG OwningPid;                    // Process that owns the connection.
+    LARGE_INTEGER CreateTimestamp;      // Time the connection was created.
+    ULONGLONG OwningModuleInfo;         // Module information of the owning process.
 } NSI_TCP_OWNER_ROW, *PNSI_TCP_OWNER_ROW;
+
+static_assert(sizeof(NSI_TCP_OWNER_ROW) == 32, "NSI_TCP_OWNER_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, DualMode) == 3, "NSI_TCP_OWNER_ROW.DualMode offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, SendWindowScale) == 4, "NSI_TCP_OWNER_ROW.SendWindowScale offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, ReceiveWindowScale) == 8, "NSI_TCP_OWNER_ROW.ReceiveWindowScale offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, OwningPid) == 12, "NSI_TCP_OWNER_ROW.OwningPid offset mismatch");
 
 /**
  * The NSI_TCP_STATUS_ROW structure is the read-only dynamic row returned for each TCP endpoint by the TCP connection
@@ -2853,15 +3778,20 @@ typedef struct _NSI_TCP_OWNER_ROW
  */
 typedef struct _NSI_TCP_STATUS_ROW
 {
-    MIB_TCP_STATE State;
+    MIB_TCP_STATE State;                    // TCP connection state.
     BOOLEAN NagleEnabled;                   // TRUE unless TCP_NODELAY is set on the endpoint (always FALSE for SYN_RCVD and TIME_WAIT entries).
     UCHAR Reserved1[3];                     // alignment padding; nothing reads or writes it
-    TCP_CONNECTION_OFFLOAD_STATE OffloadState;
+    TCP_CONNECTION_OFFLOAD_STATE OffloadState; // Connection offload state.
     NSI_TCP_APPLIED_SETTING AppliedSetting; // listeners report 6, which has no NSI_TCP_APPLIED_SETTING name.
     ULONG ConnectionDuration;               // Milliseconds since the TCB was created (enumeration only; a single-object get leaves it 0).
-    UCHAR QosFlowTag;
+    UCHAR QosFlowTag;                       // QoS flow tag of the connection.
     UCHAR Reserved2[3];                     // alignment padding; nothing reads or writes it
 } NSI_TCP_STATUS_ROW, *PNSI_TCP_STATUS_ROW;
+
+static_assert(sizeof(NSI_TCP_STATUS_ROW) == 24, "NSI_TCP_STATUS_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_STATUS_ROW, NagleEnabled) == 4, "NSI_TCP_STATUS_ROW.NagleEnabled offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_STATUS_ROW, AppliedSetting) == 12, "NSI_TCP_STATUS_ROW.AppliedSetting offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_STATUS_ROW, QosFlowTag) == 20, "NSI_TCP_STATUS_ROW.QosFlowTag offset mismatch");
 
 /**
  * The NSI_UDP_IPV4_ROW structure is a System Informer-defined row (not a Windows structure). netsup.c builds it from the
@@ -2874,22 +3804,28 @@ typedef struct _NSI_UDP_IPV4_ROW
         IN_ADDR LocalAddress;
         IPAddr LocalAddressValue;
     } DUMMYUNIONNAME;
-    USHORT LocalPort;
-    UCHAR Reserved1[2];             // alignment padding; nothing reads or writes it
-    ULONG OwningPid;
-    UCHAR Reserved2[4];             // alignment padding; nothing reads or writes it
-    LARGE_INTEGER CreateTimestamp;
+    USHORT LocalPort;                   // Local port in network byte order.
+    UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
+    ULONG OwningPid;                    // Process that owns the endpoint.
+    UCHAR Reserved2[4];                 // alignment padding; nothing reads or writes it
+    LARGE_INTEGER CreateTimestamp;      // Time the endpoint was created.
 } NSI_UDP_IPV4_ROW, *PNSI_UDP_IPV4_ROW;
+
+static_assert(sizeof(NSI_UDP_IPV4_ROW) == 24, "NSI_UDP_IPV4_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_IPV4_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_UDP_IPV4_ROW, LocalAddress), "NSI_UDP_IPV4_ROW.LocalAddressValue offset mismatch");
 
 /**
  * The NSI_UDP_IPV4_TABLE structure is a System Informer-defined table of NSI_UDP_IPV4_ROW entries (not a Windows structure).
  */
 typedef struct _NSI_UDP_IPV4_TABLE
 {
-    ULONG Count;
-    ULONG Reserved;                 // alignment padding; nothing reads or writes it
-    NSI_UDP_IPV4_ROW Entries[ANYSIZE_ARRAY];
+    ULONG Count;                        // Number of entries in Entries.
+    ULONG Reserved;                     // alignment padding; nothing reads or writes it
+    NSI_UDP_IPV4_ROW Entries[ANYSIZE_ARRAY]; // UDP endpoint entries.
 } NSI_UDP_IPV4_TABLE, *PNSI_UDP_IPV4_TABLE;
+
+static_assert(sizeof(NSI_UDP_IPV4_TABLE) == 32, "NSI_UDP_IPV4_TABLE size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_IPV4_TABLE, Entries) == 8, "NSI_UDP_IPV4_TABLE header mismatch");
 
 /**
  * The NSI_UDP_IPV6_ROW structure is the System Informer-defined IPv6 counterpart of NSI_UDP_IPV4_ROW.
@@ -2901,23 +3837,30 @@ typedef struct _NSI_UDP_IPV6_ROW
         IN6_ADDR LocalAddress;
         IPv6Addr LocalAddressValue;
     } DUMMYUNIONNAME;
-    SCOPE_ID LocalScopeId;
-    USHORT LocalPort;
-    UCHAR Reserved1[2];             // alignment padding; nothing reads or writes it
-    ULONG OwningPid;
-    UCHAR Reserved2[4];             // alignment padding; nothing reads or writes it
-    LARGE_INTEGER CreateTimestamp;
+    SCOPE_ID LocalScopeId;              // Scope of the local address.
+    USHORT LocalPort;                   // Local port in network byte order.
+    UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
+    ULONG OwningPid;                    // Process that owns the endpoint.
+    UCHAR Reserved2[4];                 // alignment padding; nothing reads or writes it
+    LARGE_INTEGER CreateTimestamp;      // Time the endpoint was created.
 } NSI_UDP_IPV6_ROW, *PNSI_UDP_IPV6_ROW;
+
+static_assert(sizeof(NSI_UDP_IPV6_ROW) == 40, "NSI_UDP_IPV6_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_IPV6_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_UDP_IPV6_ROW, LocalAddress), "NSI_UDP_IPV6_ROW.LocalAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_IPV6_ROW, LocalAddressValue) == 0x0, "NSI_UDP_IPV6_ROW.LocalAddressValue offset mismatch");
 
 /**
  * The NSI_UDP_IPV6_TABLE structure is a System Informer-defined table of NSI_UDP_IPV6_ROW entries (not a Windows structure).
  */
 typedef struct _NSI_UDP_IPV6_TABLE
 {
-    ULONG Count;
+    ULONG Count;                            // Number of entries in Entries.
     ULONG Reserved;
-    NSI_UDP_IPV6_ROW Entries[ANYSIZE_ARRAY];
+    NSI_UDP_IPV6_ROW Entries[ANYSIZE_ARRAY]; // UDP endpoint entries.
 } NSI_UDP_IPV6_TABLE, *PNSI_UDP_IPV6_TABLE;
+
+static_assert(sizeof(NSI_UDP_IPV6_TABLE) == 48, "NSI_UDP_IPV6_TABLE size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_IPV6_TABLE, Entries) == 8, "NSI_UDP_IPV6_TABLE header mismatch");
 
 /**
  * The NSI_UDP_KEY_ROW structure is the key row of a UDP endpoint returned by the UDP endpoint enumeration
@@ -2939,7 +3882,7 @@ typedef struct _NSI_UDP_KEY_ROW
             {
                 IN_ADDR LocalAddressV4;
                 IPAddr LocalAddressV4Value;
-            } DUMMYUNIONNAME3;
+            } DUMMYUNIONNAME;
             union
             {
                 IN6_ADDR LocalAddressV6;
@@ -2949,6 +3892,20 @@ typedef struct _NSI_UDP_KEY_ROW
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
 } NSI_UDP_KEY_ROW, *PNSI_UDP_KEY_ROW;
+
+static_assert(sizeof(NSI_UDP_KEY_ROW) == 28, "NSI_UDP_KEY_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6Value) == FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6), "NSI_UDP_KEY_ROW.LocalAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6Value) == 0x8, "NSI_UDP_KEY_ROW.LocalAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4Value) == 4, "NSI_UDP_KEY_ROW.LocalAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4Value) == FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4), "NSI_UDP_KEY_ROW.LocalAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, AddressFamily) == 0, "NSI_UDP_KEY_ROW.AddressFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalPort) == 2, "NSI_UDP_KEY_ROW.LocalPort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4) == 4, "NSI_UDP_KEY_ROW.LocalAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6) == 8, "NSI_UDP_KEY_ROW.LocalAddressV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalScopeId) == 24, "NSI_UDP_KEY_ROW.LocalScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalSockaddr) == 0, "NSI_UDP_KEY_ROW.LocalSockaddr offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalSockaddrV4) == 0, "NSI_UDP_KEY_ROW.LocalSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalSockaddrV6) == 0, "NSI_UDP_KEY_ROW.LocalSockaddrV6 offset mismatch");
 
 /**
  * The NSI_UDP_OWNER_FLAGS bits are stored in NSI_UDP_OWNER_ROW.Flags; IP Helper copies them into MIB_UDPROW_OWNER_MODULE.dwFlags.
@@ -2964,22 +3921,26 @@ typedef enum _NSI_UDP_OWNER_FLAGS
  */
 typedef struct _NSI_UDP_OWNER_ROW
 {
-    ULONG OwningPid;
-    BOOLEAN DualMode;               // IPv6 wildcard socket that also accepts IPv4 (IP Helper lists it as 0.0.0.0 in the IPv4 table)
-    UCHAR Reserved05[3];            // alignment padding; nothing reads or writes it
-    LARGE_INTEGER CreateTimestamp;
+    ULONG OwningPid;                    // Process that owns the endpoint.
+    BOOLEAN DualMode;                   // IPv6 wildcard socket that also accepts IPv4 (IP Helper lists it as 0.0.0.0 in the IPv4 table)
+    UCHAR Reserved05[3];                // alignment padding; nothing reads or writes it
+    LARGE_INTEGER CreateTimestamp;      // Time the endpoint was created.
     union
     {
-        ULONG Flags;                // NSI_UDP_OWNER_FLAGS
+        ULONG Flags;                    // NSI_UDP_OWNER_FLAGS
         struct
         {
             ULONG SpecificPortBind : 1;
             ULONG ReservedFlags : 31;   // unused bits; tcpip writes the whole ULONG (0 or SpecificPortBind) and nothing reads them
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
-    ULONG Reserved;                 // alignment padding; nothing reads or writes it
-    ULONGLONG OwningModuleInfo;
+    ULONG Reserved;                     // alignment padding; nothing reads or writes it
+    ULONGLONG OwningModuleInfo;         // Module information of the owning process.
 } NSI_UDP_OWNER_ROW, *PNSI_UDP_OWNER_ROW;
+
+static_assert(sizeof(NSI_UDP_OWNER_ROW) == 32, "NSI_UDP_OWNER_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_OWNER_ROW, DualMode) == 4, "NSI_UDP_OWNER_ROW.DualMode offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_OWNER_ROW, Flags) == 16, "NSI_UDP_OWNER_ROW.Flags offset mismatch");
 
 /**
  * The NSI_UDP_STATUS_ROW structure is the read-only dynamic row of a UDP endpoint.
@@ -3000,7 +3961,7 @@ typedef struct _NSI_UDP_STATUS_ROW
             {
                 IN_ADDR RemoteAddressV4;
                 IPAddr RemoteAddressV4Value;
-            } DUMMYUNIONNAME3;
+            } DUMMYUNIONNAME;
             union
             {
                 IN6_ADDR RemoteAddressV6;
@@ -3012,17 +3973,34 @@ typedef struct _NSI_UDP_STATUS_ROW
     ULONG TrafficClass; // NDIS_QOS_MAXIMUM_TRAFFIC_CLASSES
 } NSI_UDP_STATUS_ROW, *PNSI_UDP_STATUS_ROW;
 
+static_assert(sizeof(NSI_UDP_STATUS_ROW) == 32, "NSI_UDP_STATUS_ROW size mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6Value) == FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6), "NSI_UDP_STATUS_ROW.RemoteAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6Value) == 0x8, "NSI_UDP_STATUS_ROW.RemoteAddressV6Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4Value) == 4, "NSI_UDP_STATUS_ROW.RemoteAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4Value) == FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4), "NSI_UDP_STATUS_ROW.RemoteAddressV4Value offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteFamily) == 0, "NSI_UDP_STATUS_ROW.RemoteFamily offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemotePort) == 2, "NSI_UDP_STATUS_ROW.RemotePort offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4) == 4, "NSI_UDP_STATUS_ROW.RemoteAddressV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6) == 8, "NSI_UDP_STATUS_ROW.RemoteAddressV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteScopeId) == 24, "NSI_UDP_STATUS_ROW.RemoteScopeId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteSockaddrV4) == 0, "NSI_UDP_STATUS_ROW.RemoteSockaddrV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteSockaddrV6) == 0, "NSI_UDP_STATUS_ROW.RemoteSockaddrV6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddress) == 0, "NSI_UDP_STATUS_ROW.RemoteAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, TrafficClass) == 28, "NSI_UDP_STATUS_ROW.TrafficClass offset mismatch");
+
 /**
  * The NETIO_RECOVERED_128 union is a 16-byte untyped block. It is used where only the size of a value is known, so the
  * bytes can be copied and without assuming a layout.
  */
 typedef union _NETIO_RECOVERED_128
 {
-    UCHAR Byte[16];
-    USHORT Word[8];
-    ULONG Dword[4];
-    ULONGLONG Qword[2];
+    UCHAR Byte[16];                     // The 16 bytes viewed as bytes.
+    USHORT Word[8];                     // The 16 bytes viewed as 16-bit words.
+    ULONG Dword[4];                     // The 16 bytes viewed as 32-bit values.
+    ULONGLONG Qword[2];                 // The 16 bytes viewed as 64-bit values.
 } NETIO_RECOVERED_128, *PNETIO_RECOVERED_128;
+
+static_assert(sizeof(NETIO_RECOVERED_128) == 16, "NETIO_RECOVERED_128 size mismatch");
 
 /**
  * The NETIO_TCP_STATISTICS_EX2 structure is a System Informer-defined output of PhGetTcpStatisticsEx2:
@@ -3036,19 +4014,27 @@ typedef struct _NETIO_TCP_STATISTICS_EX2
         NETIO_RECOVERED_128 Header;
         NSI_TCP_GLOBAL_HEADER GlobalParameters;
     } DUMMYUNIONNAME;
-    ULONG ActiveOpens;
-    ULONG PassiveOpens;
-    ULONG AttemptFails;
-    ULONG EstabResets;
-    ULONG CurrEstab;
-    ULONG Reserved24;               // alignment padding; nothing reads or writes it
-    ULONG64 InSegs;
-    ULONG64 OutSegs;
-    ULONG RetransSegs;
-    ULONG OutRsts;
-    ULONG InErrs;
-    ULONG NumConns;
+    ULONG ActiveOpens;                  // Connections opened actively (MIB_TCPSTATS.dwActiveOpens).
+    ULONG PassiveOpens;                 // Connections opened passively (MIB_TCPSTATS.dwPassiveOpens).
+    ULONG AttemptFails;                 // Failed connection attempts (MIB_TCPSTATS.dwAttemptFails).
+    ULONG EstabResets;                  // Resets of established connections (MIB_TCPSTATS.dwEstabResets).
+    ULONG CurrEstab;                    // Currently established connections (MIB_TCPSTATS.dwCurrEstab).
+    ULONG Reserved24;                   // alignment padding; nothing reads or writes it
+    ULONG64 InSegs;                     // Segments received (MIB_TCPSTATS2.InSegs).
+    ULONG64 OutSegs;                    // Segments sent (MIB_TCPSTATS2.OutSegs).
+    ULONG RetransSegs;                  // Segments retransmitted (MIB_TCPSTATS.dwRetransSegs).
+    ULONG OutRsts;                      // Reset segments sent (MIB_TCPSTATS.dwOutRsts).
+    ULONG InErrs;                       // Segments received with errors (MIB_TCPSTATS.dwInErrs).
+    ULONG NumConns;                     // Number of connections (MIB_TCPSTATS.dwNumConns).
 } NETIO_TCP_STATISTICS_EX2, *PNETIO_TCP_STATISTICS_EX2;
+
+static_assert(sizeof(NETIO_TCP_STATISTICS_EX2) == 72, "NETIO_TCP_STATISTICS_EX2 size mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, Header) == 0, "NETIO_TCP_STATISTICS_EX2.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, GlobalParameters) == 0, "NETIO_TCP_STATISTICS_EX2.GlobalParameters offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, OutRsts) == 0x3C, "NETIO_TCP_STATISTICS_EX2.OutRsts offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, InErrs) == 0x40, "NETIO_TCP_STATISTICS_EX2.InErrs offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, InSegs) == 0x28, "NETIO_TCP_STATISTICS_EX2.InSegs offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, OutSegs) == 0x30, "NETIO_TCP_STATISTICS_EX2.OutSegs offset mismatch");
 
 /**
  * The NETIO_UDP_STATISTICS_EX2 structure is a 32-byte UDP statistics buffer with an SDK MIB_UDPSTATS2 view
@@ -3067,6 +4053,12 @@ typedef struct _NETIO_UDP_STATISTICS_EX2
     } DUMMYUNIONNAME;
 } NETIO_UDP_STATISTICS_EX2, *PNETIO_UDP_STATISTICS_EX2;
 
+static_assert(sizeof(NETIO_UDP_STATISTICS_EX2) == 32, "NETIO_UDP_STATISTICS_EX2 size mismatch");
+static_assert(__alignof(NETIO_UDP_STATISTICS_EX2) == __alignof(MIB_UDPSTATS2), "NETIO_UDP_STATISTICS_EX2 alignment mismatch");
+static_assert(FIELD_OFFSET(NETIO_UDP_STATISTICS_EX2, NativeStatistics) == 0, "NETIO_UDP_STATISTICS_EX2.NativeStatistics offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_UDP_STATISTICS_EX2, Header) == 0, "NETIO_UDP_STATISTICS_EX2.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_UDP_STATISTICS_EX2, Dynamic) == 0x10, "NETIO_UDP_STATISTICS_EX2.Dynamic offset mismatch");
+
 /**
  * The NETIO_CONNECTIVITY_HINT structure is the network connectivity hint passed to
  * PNET_NETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK. It has the layout of NL_NETWORK_CONNECTIVITY_HINT
@@ -3080,10 +4072,12 @@ typedef NL_NETWORK_CONNECTIVITY_HINT NETIO_CONNECTIVITY_HINT, *PNETIO_CONNECTIVI
  */
 typedef struct _NETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP
 {
-    ULONG64 SystemTimestamp1;
-    ULONG64 HardwareClockTimestamp;
-    ULONG64 SystemTimestamp2;
+    ULONG64 SystemTimestamp1;           // System time before the hardware clock read.
+    ULONG64 HardwareClockTimestamp;     // Hardware clock value.
+    ULONG64 SystemTimestamp2;           // System time after the hardware clock read.
 } NETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP, *PNETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP;
+
+static_assert(sizeof(NETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP) == 24, "NETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP size mismatch");
 
 #define NETIO_NDIS_CROSSTIMESTAMP_REQUEST_TYPE 0xB9
 #define NETIO_NDIS_CROSSTIMESTAMP_REQUEST_REVISION 1
@@ -3096,24 +4090,27 @@ typedef struct _NETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP
  * The NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA structure is the NDIS_HARDWARE_CROSSTIMESTAMP payload returned for
  * OID_TIMESTAMP_GET_CROSSTIMESTAMP. Its timestamp fields begin eight bytes after the payload header.
  */
-#include <pshpack4.h>
 typedef struct _NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA
 {
-    union
-    {
-        NDIS_OBJECT_HEADER Header;
-        struct
-        {
-            UCHAR Type;
-            UCHAR Revision;
-            USHORT Size;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-    ULONG Flags;
-    ULONG64 SystemTimestamp1;
-    ULONG64 HardwareClockTimestamp;
-    ULONG64 SystemTimestamp2;
+    NDIS_OBJECT_HEADER Header;
+    ULONG Flags;                        // Flags of the cross-timestamp data.
+    ULONG SystemTimestamp1Low;          // System time before the hardware clock read (low 32 bits).
+    ULONG SystemTimestamp1High;         // System time before the hardware clock read (high 32 bits).
+    ULONG HardwareClockTimestampLow;    // Hardware clock value (low 32 bits).
+    ULONG HardwareClockTimestampHigh;   // Hardware clock value (high 32 bits).
+    ULONG SystemTimestamp2Low;          // System time after the hardware clock read (low 32 bits).
+    ULONG SystemTimestamp2High;         // System time after the hardware clock read (high 32 bits).
 } NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, *PNETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA;
+
+static_assert(__alignof(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA) == 4, "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA alignment mismatch");
+static_assert(sizeof(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA) == 32, "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA size mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, SystemTimestamp1Low) == 0x08, "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.SystemTimestamp1Low offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, HardwareClockTimestampLow) == 0x10, "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.HardwareClockTimestampLow offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, SystemTimestamp2Low) == 0x18, "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.SystemTimestamp2Low offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Header) == 0, "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Header.Type) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Type), "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.Header.Type offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Header.Revision) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Revision), "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.Header.Revision offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Header.Size) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Size), "NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA.Header.Size offset mismatch");
 
 /**
  * The NETIO_NDIS_REQUEST_HEADER structure is the shared 0x2C-byte prefix of NETIO NDIS timestamp requests.
@@ -3121,14 +4118,24 @@ typedef struct _NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA
  */
 typedef struct _NETIO_NDIS_REQUEST_HEADER
 {
-    NDIS_OBJECT_HEADER Header;
+    NDIS_OBJECT_HEADER Header;          // NDIS object header.
     ULONG Reserved04[2];
-    NDIS_OID Oid;
+    NDIS_OID Oid;                       // NDIS object identifier of the request.
     UCHAR Reserved10[20];
-    NDIS_STATUS Status;
-    USHORT DataOffset;
+    NDIS_STATUS Status;                 // Status of the NDIS request.
+    USHORT DataOffset;                  // Offset of the data in the request buffer.
     USHORT Reserved2A;
 } NETIO_NDIS_REQUEST_HEADER, *PNETIO_NDIS_REQUEST_HEADER;
+
+static_assert(__alignof(NETIO_NDIS_REQUEST_HEADER) == 4, "NETIO_NDIS_REQUEST_HEADER alignment mismatch");
+static_assert(sizeof(NETIO_NDIS_REQUEST_HEADER) == 44, "NETIO_NDIS_REQUEST_HEADER size mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Header) == 0, "NETIO_NDIS_REQUEST_HEADER.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved04) == 4, "NETIO_NDIS_REQUEST_HEADER.Reserved04 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Oid) == 12, "NETIO_NDIS_REQUEST_HEADER.Oid offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved10) == 16, "NETIO_NDIS_REQUEST_HEADER.Reserved10 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Status) == 36, "NETIO_NDIS_REQUEST_HEADER.Status offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, DataOffset) == 40, "NETIO_NDIS_REQUEST_HEADER.DataOffset offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved2A) == 42, "NETIO_NDIS_REQUEST_HEADER.Reserved2A offset mismatch");
 
 /**
  * The NETIO_NDIS_CROSSTIMESTAMP_REQUEST structure is the in/out buffer used by IP Helper's hardware cross timestamp
@@ -3150,26 +4157,32 @@ typedef struct _NETIO_NDIS_CROSSTIMESTAMP_REQUEST
             USHORT Reserved2A;
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
-    NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA Data;
+    NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA Data; // Cross-timestamp data returned by the request.
 #if defined(_WIN64)
     ULONG Reserved4C;
 #endif
 } NETIO_NDIS_CROSSTIMESTAMP_REQUEST, *PNETIO_NDIS_CROSSTIMESTAMP_REQUEST;
-#include <poppack.h>
 
-static_assert(sizeof(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA) == 0x20);
-static_assert(sizeof(NETIO_INTERFACE_HARDWARE_CROSSTIMESTAMP) == 0x18);
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, SystemTimestamp1) == 0x08);
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, HardwareClockTimestamp) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, SystemTimestamp2) == 0x18);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Oid) == 0x0C);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Status) == 0x24);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, DataOffset) == 0x28);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Data) == 0x2C);
+static_assert(__alignof(NETIO_NDIS_CROSSTIMESTAMP_REQUEST) == 4, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST alignment mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Oid) == 0x0C, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Oid offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Status) == 0x24, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Status offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, DataOffset) == 0x28, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.DataOffset offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Data) == 0x2C, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Data offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Header) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Header), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Reserved04) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved04), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Reserved04 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Oid) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Oid), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Oid offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Reserved10) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved10), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Reserved10 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Status) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Status), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Status offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, DataOffset) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, DataOffset), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.DataOffset offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Reserved2A) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved2A), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Reserved2A offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, RequestHeader) == 0, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.RequestHeader offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Data) == sizeof(NETIO_NDIS_REQUEST_HEADER), "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Data offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Header) == 0, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST.Header offset mismatch");
+
 #if defined(_WIN64)
-static_assert(sizeof(NETIO_NDIS_CROSSTIMESTAMP_REQUEST) == 0x50);
+static_assert(sizeof(NETIO_NDIS_CROSSTIMESTAMP_REQUEST) == 0x50, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST size mismatch");
 #else
-static_assert(sizeof(NETIO_NDIS_CROSSTIMESTAMP_REQUEST) == 0x4C);
+static_assert(sizeof(NETIO_NDIS_CROSSTIMESTAMP_REQUEST) == 0x4C, "NETIO_NDIS_CROSSTIMESTAMP_REQUEST size mismatch");
 #endif
 
 /**
@@ -3177,32 +4190,36 @@ static_assert(sizeof(NETIO_NDIS_CROSSTIMESTAMP_REQUEST) == 0x4C);
  * OID_TIMESTAMP_CAPABILITY and OID_TIMESTAMP_CURRENT_CONFIG. TimestampFlags holds eleven hardware flags followed by
  * three software flags (NDIS_TIMESTAMP_CAPABILITY_FLAGS).
  */
-#include <pshpack4.h>
 typedef struct _NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA
 {
-    union
-    {
-        NDIS_OBJECT_HEADER Header;
-        struct
-        {
-            UCHAR Type;
-            UCHAR Revision;
-            USHORT Size;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-    ULONG Reserved04;               // alignment padding; nothing reads or writes it
-    ULONG64 HardwareClockFrequencyHz;
-    BOOLEAN CrossTimestamp;
-    UCHAR Reserved11[7];            // alignment padding; nothing reads or writes it
-    ULONG64 Reserved1;
-    ULONG64 Reserved2;
+    NDIS_OBJECT_HEADER Header;
+    ULONG Reserved04;                   // alignment padding; nothing reads or writes it
+    ULONG HardwareClockFrequencyHzLow;  // Frequency of the hardware clock in hertz (low 32 bits).
+    ULONG HardwareClockFrequencyHzHigh; // Frequency of the hardware clock in hertz (high 32 bits).
+    BOOLEAN CrossTimestamp;             // Non-zero if cross timestamps are supported.
+    UCHAR Reserved11[7];                // alignment padding; nothing reads or writes it
+    ULONG Reserved1[2];                 // NDIS_TIMESTAMP_CAPABILITIES.Reserved1.
+    ULONG Reserved2[2];                 // NDIS_TIMESTAMP_CAPABILITIES.Reserved2.
     union
     {
         BOOLEAN TimestampFlags[14];
         NDIS_TIMESTAMP_CAPABILITY_FLAGS TimestampFlagsInfo;
     } DUMMYUNIONNAME2;
-    UCHAR Reserved36[2];            // alignment padding; nothing reads or writes it
+    UCHAR Reserved36[2];                // alignment padding; nothing reads or writes it
 } NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, *PNETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA;
+
+static_assert(__alignof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA) == 4, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA alignment mismatch");
+static_assert(sizeof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA) == 56, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA size mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, HardwareClockFrequencyHzLow) == 0x08, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.HardwareClockFrequencyHzLow offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, CrossTimestamp) == 0x10, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.CrossTimestamp offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Reserved1) == 0x18, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.Reserved1 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Reserved2) == 0x20, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.Reserved2 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, TimestampFlags) == 0x28, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.TimestampFlags offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Header) == 0, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Header.Type) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Type), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.Header.Type offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Header.Revision) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Revision), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.Header.Revision offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Header.Size) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Size), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.Header.Size offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, TimestampFlagsInfo) == 0x28, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA.TimestampFlagsInfo offset mismatch");
 
 #define NETIO_NDIS_TIMESTAMP_HARDWARE_FLAG_COUNT 11
 #define NETIO_NDIS_TIMESTAMP_SOFTWARE_FLAG_COUNT 3
@@ -3228,31 +4245,40 @@ typedef struct _NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST
             USHORT Reserved2A;
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
-    NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA Data;
+    NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA Data; // Timestamp capabilities returned by the request.
 #if defined(_WIN64)
     ULONG Reserved64;
 #endif
 } NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, *PNETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST;
-#include <poppack.h>
 
-static_assert(sizeof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA) == 0x38);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, HardwareClockFrequencyHz) == 0x08);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, CrossTimestamp) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, TimestampFlags) == 0x28);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Oid) == 0x0C);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Status) == 0x24);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, DataOffset) == 0x28);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Data) == 0x2C);
+static_assert(__alignof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST) == 4, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST alignment mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Oid) == 0x0C, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Oid offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Status) == 0x24, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Status offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, DataOffset) == 0x28, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.DataOffset offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Data) == 0x2C, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Data offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Header) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Header), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Header offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Reserved04) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved04), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Reserved04 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Oid) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Oid), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Oid offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Reserved10) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved10), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Reserved10 offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Status) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Status), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Status offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, DataOffset) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, DataOffset), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.DataOffset offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Reserved2A) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved2A), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Reserved2A offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, RequestHeader) == 0, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.RequestHeader offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Data) == sizeof(NETIO_NDIS_REQUEST_HEADER), "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Data offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Header) == 0, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST.Header offset mismatch");
+
 #if defined(_WIN64)
-static_assert(sizeof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST) == 0x68);
+static_assert(sizeof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST) == 0x68, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST size mismatch");
 #else
-static_assert(sizeof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST) == 0x64);
+static_assert(sizeof(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST) == 0x64, "NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST size mismatch");
 #endif
 
-typedef VOID (NTAPI *PNET_NETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK)(
+typedef _Function_class_(NET_NETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK)
+VOID NTAPI NET_NETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK(
     _In_opt_ PVOID CallerContext,
     _In_ PNETIO_CONNECTIVITY_HINT ConnectivityHint
     );
+typedef NET_NETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK *PNET_NETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK;
 
 /**
  * The NETIO_CHANGE_CALLBACK_CONTEXT structure is the per-module context IP Helper passes to NsiRpcRegisterChangeNotification
@@ -3268,8 +4294,19 @@ typedef struct _NETIO_CHANGE_CALLBACK_CONTEXT
         PIPINTERFACE_CHANGE_CALLBACK InterfaceCallback;
         PIPFORWARD_CHANGE_CALLBACK RouteCallback;
     } DUMMYUNIONNAME;
-    PVOID CallerContext;
+    PVOID CallerContext;                // Caller context passed to the callback.
 } NETIO_CHANGE_CALLBACK_CONTEXT, *PNETIO_CHANGE_CALLBACK_CONTEXT;
+
+static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, InterfaceCallback) == FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, Callback), "NETIO_CHANGE_CALLBACK_CONTEXT.InterfaceCallback offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, RouteCallback) == FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, Callback), "NETIO_CHANGE_CALLBACK_CONTEXT.RouteCallback offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, Callback) == 0x8, "NETIO_CHANGE_CALLBACK_CONTEXT.Callback offset mismatch");
+#ifdef _WIN64
+static_assert(sizeof(NETIO_CHANGE_CALLBACK_CONTEXT) == 0x18, "NETIO_CHANGE_CALLBACK_CONTEXT size mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, CallerContext) == 0x10, "NETIO_CHANGE_CALLBACK_CONTEXT.CallerContext offset mismatch");
+#else
+static_assert(sizeof(NETIO_CHANGE_CALLBACK_CONTEXT) == 0x10, "NETIO_CHANGE_CALLBACK_CONTEXT size mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, CallerContext) == 0xC, "NETIO_CHANGE_CALLBACK_CONTEXT.CallerContext offset mismatch");
+#endif
 
 /**
  * The NETIO_CHANGE_REGISTRATION_HEADER structure starts every notification handle returned by the IP Helper Notify*Change
@@ -3289,6 +4326,24 @@ typedef struct _NETIO_CHANGE_REGISTRATION_HEADER
     PVOID Ipv6CallbackContext;                  // Context registered with the IPv6 module.
 } NETIO_CHANGE_REGISTRATION_HEADER, *PNETIO_CHANGE_REGISTRATION_HEADER;
 
+#ifdef _WIN64
+static_assert(sizeof(NETIO_CHANGE_REGISTRATION_HEADER) == 72, "NETIO_CHANGE_REGISTRATION_HEADER size mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv4NotificationHandle) == 0x10, "NETIO_CHANGE_REGISTRATION_HEADER.Ipv4NotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv6NotificationHandle) == 0x18, "NETIO_CHANGE_REGISTRATION_HEADER.Ipv6NotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, TeredoNotificationHandle) == 0x20, "NETIO_CHANGE_REGISTRATION_HEADER.TeredoNotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, NdisNotificationHandle) == 0x28, "NETIO_CHANGE_REGISTRATION_HEADER.NdisNotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ConnectivityHintRegistration) == 0x30, "NETIO_CHANGE_REGISTRATION_HEADER.ConnectivityHintRegistration offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ObjectId) == 0x8, "NETIO_CHANGE_REGISTRATION_HEADER.ObjectId offset mismatch");
+#else
+static_assert(sizeof(NETIO_CHANGE_REGISTRATION_HEADER) == 40, "NETIO_CHANGE_REGISTRATION_HEADER size mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv4NotificationHandle) == 0xC, "NETIO_CHANGE_REGISTRATION_HEADER.Ipv4NotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv6NotificationHandle) == 0x10, "NETIO_CHANGE_REGISTRATION_HEADER.Ipv6NotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, TeredoNotificationHandle) == 0x14, "NETIO_CHANGE_REGISTRATION_HEADER.TeredoNotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, NdisNotificationHandle) == 0x18, "NETIO_CHANGE_REGISTRATION_HEADER.NdisNotificationHandle offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ConnectivityHintRegistration) == 0x1C, "NETIO_CHANGE_REGISTRATION_HEADER.ConnectivityHintRegistration offset mismatch");
+static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ObjectId) == 0x4, "NETIO_CHANGE_REGISTRATION_HEADER.ObjectId offset mismatch");
+#endif
+
 /**
  * The NETIO_COMPARTMENT_CHANGE_ROW structure is the row IP Helper passes to a NotifyCompartmentChange callback.
  */
@@ -3299,17 +4354,25 @@ typedef struct _NETIO_COMPARTMENT_CHANGE_ROW
     UCHAR Reserved[0x208];                  // nothing reads or writes it (IP Helper zeroes the row and never fills this part)
 } NETIO_COMPARTMENT_CHANGE_ROW, *PNETIO_COMPARTMENT_CHANGE_ROW;
 
+static_assert(sizeof(NETIO_COMPARTMENT_CHANGE_ROW) == 540, "NETIO_COMPARTMENT_CHANGE_ROW size mismatch");
+
 /**
  * The NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION structure is the 0x278-byte notification handle IP Helper's
  * NotifyCompartmentChange allocates. NetioCompartmentChangeCallBack fills Row and calls Callback(CallerContext, &Row, Type).
  */
 typedef struct _NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION
 {
-    NETIO_CHANGE_REGISTRATION_HEADER Header; // ObjectId = NsiNdisObjectCompartment; Ipv4CallbackContext = &Callback
-    PVOID Callback;
-    PVOID CallerContext;
-    NETIO_COMPARTMENT_CHANGE_ROW Row;
+    NETIO_CHANGE_REGISTRATION_HEADER Header;    // ObjectId = NsiNdisObjectCompartment; Ipv4CallbackContext = &Callback
+    PVOID Callback;                             // Callback invoked on compartment changes.
+    PVOID CallerContext;                        // Caller context passed to the callback.
+    NETIO_COMPARTMENT_CHANGE_ROW Row;           // Compartment that changed.
 } NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION, *PNETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION;
+
+#ifdef _WIN64
+static_assert(sizeof(NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION) == 632, "NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION size mismatch");
+#else
+static_assert(sizeof(NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION) == 588, "NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION size mismatch");
+#endif
 
 /**
  * The NETIO_IP_INTERFACE_CHANGE_REGISTRATION structure is the 0x1C8-byte notification handle NotifyIpInterfaceChange
@@ -3321,8 +4384,14 @@ typedef struct _NETIO_IP_INTERFACE_CHANGE_REGISTRATION
     NETIO_CHANGE_CALLBACK_CONTEXT Ipv4Callback;     // Header.Ipv4CallbackContext points here.
     MIB_IPINTERFACE_ROW Ipv4Row;                    // Row filled before the IPv4 callback is called.
     NETIO_CHANGE_CALLBACK_CONTEXT Ipv6Callback;     // Header.Ipv6CallbackContext points here.
-    MIB_IPINTERFACE_ROW Ipv6Row;
+    MIB_IPINTERFACE_ROW Ipv6Row;                    // IPv6 interface row for the change.
 } NETIO_IP_INTERFACE_CHANGE_REGISTRATION, *PNETIO_IP_INTERFACE_CHANGE_REGISTRATION;
+
+#ifdef _WIN64
+static_assert(sizeof(NETIO_IP_INTERFACE_CHANGE_REGISTRATION) == 456, "NETIO_IP_INTERFACE_CHANGE_REGISTRATION size mismatch");
+#else
+static_assert(sizeof(NETIO_IP_INTERFACE_CHANGE_REGISTRATION) == 408, "NETIO_IP_INTERFACE_CHANGE_REGISTRATION size mismatch");
+#endif
 
 /**
  * The NETIO_ROUTE_CHANGE_REGISTRATION structure is the 0x148-byte notification handle NotifyRouteChange2 allocates,
@@ -3334,8 +4403,14 @@ typedef struct _NETIO_ROUTE_CHANGE_REGISTRATION
     NETIO_CHANGE_CALLBACK_CONTEXT Ipv4Callback; // Header.Ipv4CallbackContext points here.
     MIB_IPFORWARD_ROW2 Ipv4Row;                 // Row NetioRouteChangeCallBack fills before calling the IPv4 callback.
     NETIO_CHANGE_CALLBACK_CONTEXT Ipv6Callback; // Header.Ipv6CallbackContext points here.
-    MIB_IPFORWARD_ROW2 Ipv6Row;
+    MIB_IPFORWARD_ROW2 Ipv6Row;                 // IPv6 route row for the change.
 } NETIO_ROUTE_CHANGE_REGISTRATION, *PNETIO_ROUTE_CHANGE_REGISTRATION;
+
+#ifdef _WIN64
+static_assert(sizeof(NETIO_ROUTE_CHANGE_REGISTRATION) == 328, "NETIO_ROUTE_CHANGE_REGISTRATION size mismatch");
+#else
+static_assert(sizeof(NETIO_ROUTE_CHANGE_REGISTRATION) == 280, "NETIO_ROUTE_CHANGE_REGISTRATION size mismatch");
+#endif
 
 /**
  * The NETIO_TEREDO_PORT_CHANGE_REGISTRATION structure is the 0x58-byte notification handle NotifyTeredoPortChange
@@ -3343,90 +4418,16 @@ typedef struct _NETIO_ROUTE_CHANGE_REGISTRATION
  */
 typedef struct _NETIO_TEREDO_PORT_CHANGE_REGISTRATION
 {
-    NETIO_CHANGE_REGISTRATION_HEADER Header; // ObjectId = 3 (NPI_MS_FL6T_MODULEID); Ipv4CallbackContext = &Callback
-    PTEREDO_PORT_CHANGE_CALLBACK Callback;
-    PVOID CallerContext;
+    NETIO_CHANGE_REGISTRATION_HEADER Header;    // ObjectId = 3 (NPI_MS_FL6T_MODULEID); Ipv4CallbackContext = &Callback
+    PTEREDO_PORT_CHANGE_CALLBACK Callback;      // Callback invoked on Teredo port changes.
+    PVOID CallerContext;                        // Caller context passed to the callback.
 } NETIO_TEREDO_PORT_CHANGE_REGISTRATION, *PNETIO_TEREDO_PORT_CHANGE_REGISTRATION;
 
-/**
- * The TCP_KEY_ROW structure is the IPv6 view of NSI_TCP_KEY_ROW (two SOCKADDR_INET values).
- */
-typedef struct _TCP_KEY_ROW
-{
-    union
-    {
-        SOCKADDR_INET LocalSockaddr;
-        SOCKADDR_IN LocalSockaddrV4;
-        SOCKADDR_IN6 LocalSockaddrV6;
-        struct
-        {
-            ADDRESS_FAMILY Family;              // Local address family.
-            USHORT LocalPort;
-            union
-            {
-                IN_ADDR LocalAddressV4;         // AF_INET: the IPv4 address (SOCKADDR_IN.sin_addr); AF_INET6: sin6_flowinfo (0).
-                IPAddr LocalAddressV4Value;
-            } DUMMYUNIONNAME3;
-            union
-            {
-                IN6_ADDR LocalAddress;
-                IPv6Addr LocalAddressValue;
-            } DUMMYUNIONNAME2;
-            SCOPE_ID LocalScopeId;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-    union
-    {
-        SOCKADDR_INET RemoteSockaddr;
-        SOCKADDR_IN RemoteSockaddrV4;
-        SOCKADDR_IN6 RemoteSockaddrV6;
-        struct
-        {
-            ADDRESS_FAMILY RemoteFamily;        // Remote address family.
-            USHORT RemotePort;
-            union
-            {
-                IN_ADDR RemoteAddressV4;        // AF_INET: the IPv4 address; AF_INET6: sin6_flowinfo (0).
-                IPAddr RemoteAddressV4Value;
-            } DUMMYUNIONNAME4;
-            union
-            {
-                IN6_ADDR RemoteAddress;
-                IPv6Addr RemoteAddressValue;
-            } DUMMYUNIONNAME5;
-            SCOPE_ID RemoteScopeId;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-} TCP_KEY_ROW, *PTCP_KEY_ROW;
-
-/**
- * The UDP_KEY_ROW structure is the IPv6 view of NSI_UDP_KEY_ROW (a SOCKADDR_INET value).
- */
-typedef struct _UDP_KEY_ROW
-{
-    union
-    {
-        SOCKADDR_INET LocalSockaddr;
-        SOCKADDR_IN LocalSockaddrV4;
-        SOCKADDR_IN6 LocalSockaddrV6;
-        struct
-        {
-            ADDRESS_FAMILY Family;
-            USHORT Port;
-            union
-            {
-                IN_ADDR AddressV4;              // AF_INET: the IPv4 address (tcpip!UdpEnumerateEndpoints); AF_INET6: 0.
-                IPAddr AddressV4Value;
-            } DUMMYUNIONNAME3;
-            union
-            {
-                IN6_ADDR Address;
-                IPv6Addr AddressValue;
-            } DUMMYUNIONNAME2;
-            SCOPE_ID ScopeId;
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-} UDP_KEY_ROW, *PUDP_KEY_ROW;
+#ifdef _WIN64
+static_assert(sizeof(NETIO_TEREDO_PORT_CHANGE_REGISTRATION) == 88, "NETIO_TEREDO_PORT_CHANGE_REGISTRATION size mismatch");
+#else
+static_assert(sizeof(NETIO_TEREDO_PORT_CHANGE_REGISTRATION) == 48, "NETIO_TEREDO_PORT_CHANGE_REGISTRATION size mismatch");
+#endif
 
 /**
  * The NSI_FL_VIRTUAL_INTERFACE_KEY structure is the key of a framing-layer virtual interface (NPI_MS_FL48_MODULEID or
@@ -3434,11 +4435,14 @@ typedef struct _UDP_KEY_ROW
  */
 typedef struct _NSI_FL_VIRTUAL_INTERFACE_KEY
 {
-    NET_LUID InterfaceLuid;                 // Framing-layer (physical) interface.
-    GUID CompartmentGuid;                   // Get: compartment of the virtual interface; create: compartment to put it in.
-    ULONG VirtualInterfaceId;               // 0 selects the interface's default client interface.
-    NET_FL_ISOLATION_MODE IsolationMode;                    // 0..2 (get: from the NDIS isolation mode; set: values above 2 are rejected).
+    NET_LUID InterfaceLuid;                     // Framing-layer (physical) interface.
+    GUID CompartmentGuid;                       // Get: compartment of the virtual interface; create: compartment to put it in.
+    ULONG VirtualInterfaceId;                   // 0 selects the interface's default client interface.
+    NET_FL_ISOLATION_MODE IsolationMode;        // 0..2 (get: from the NDIS isolation mode; set: values above 2 are rejected).
 } NSI_FL_VIRTUAL_INTERFACE_KEY, *PNSI_FL_VIRTUAL_INTERFACE_KEY;
+
+static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_KEY) == 32, "NSI_FL_VIRTUAL_INTERFACE_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_KEY, IsolationMode) == 0x1C, "NSI_FL_VIRTUAL_INTERFACE_KEY.IsolationMode offset mismatch");
 
 /**
  * The NSI_FL_VIRTUAL_INTERFACE_RW structure is the read/write block of a framing-layer virtual interface
@@ -3446,8 +4450,10 @@ typedef struct _NSI_FL_VIRTUAL_INTERFACE_KEY
  */
 typedef struct _NSI_FL_VIRTUAL_INTERFACE_RW
 {
-    BOOLEAN ClientInterfaceFlag;            // Best-effort name: flag 0x02 of the client interface; 0xFF leaves it unchanged on a set.
+    BOOLEAN AllowLocalNd;                   // MIB_FL_VIRTUAL_INTERFACE_ROW.AllowLocalNd; SetAll maps 0/1 to client-interface state bit 0x02, or 0xFF to leave it unchanged.
 } NSI_FL_VIRTUAL_INTERFACE_RW, *PNSI_FL_VIRTUAL_INTERFACE_RW;
+
+static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_RW) == 1, "NSI_FL_VIRTUAL_INTERFACE_RW size mismatch");
 
 /**
  * The NSI_FL_VIRTUAL_INTERFACE_ROD structure is the read-only dynamic block of a framing-layer virtual interface: its
@@ -3458,17 +4464,17 @@ typedef struct _NSI_FL_VIRTUAL_INTERFACE_ROD
     NET_IFINDEX VirtualInterfaceIndex;      // Best-effort name: index FlIfCreateVirtualInterface returned for the virtual interface.
     union
     {
-        ULONG Counters32[2]; // Per-processor client interface statistics.
+        ULONG Counters32[2];                // Per-processor client interface statistics.
         struct
         {
             ULONG AttachedFlsnpiClients;
             ULONG FlsnpiClientConfigErrors;
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
-    ULONG Reserved;             // alignment padding; nothing reads or writes it
+    ULONG Reserved;                         // alignment padding; nothing reads or writes it
     union
     {
-        ULONG64 Counters64[15]; // Per-processor client interface statistics.
+        ULONG64 Counters64[15];             // Per-processor client interface statistics.
         struct
         {
             ULONG64 FlsnpiClientInjectErrors;
@@ -3490,6 +4496,29 @@ typedef struct _NSI_FL_VIRTUAL_INTERFACE_ROD
     } DUMMYUNIONNAME2;
 } NSI_FL_VIRTUAL_INTERFACE_ROD, *PNSI_FL_VIRTUAL_INTERFACE_ROD;
 
+static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_ROD) == 136, "NSI_FL_VIRTUAL_INTERFACE_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters32) == 4, "NSI_FL_VIRTUAL_INTERFACE_ROD.Counters32 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Reserved) == 0x0C, "NSI_FL_VIRTUAL_INTERFACE_ROD.Reserved offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) == 0x10, "NSI_FL_VIRTUAL_INTERFACE_ROD.Counters64 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, AttachedFlsnpiClients) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters32) + 0 * sizeof(ULONG), "NSI_FL_VIRTUAL_INTERFACE_ROD.AttachedFlsnpiClients offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, FlsnpiClientConfigErrors) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters32) + 1 * sizeof(ULONG), "NSI_FL_VIRTUAL_INTERFACE_ROD.FlsnpiClientConfigErrors offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, FlsnpiClientInjectErrors) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 0 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.FlsnpiClientInjectErrors offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, FlsnpiClientCloneErrors) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 1 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.FlsnpiClientCloneErrors offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiIndicatedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 2 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.InFlsnpiIndicatedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientReturnedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 3 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.InFlsnpiClientReturnedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientSilentlyDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 4 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.InFlsnpiClientSilentlyDroppedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 5 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.InFlsnpiClientDroppedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientInjectedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 6 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.InFlsnpiClientInjectedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientClonedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 7 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.InFlsnpiClientClonedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiIndicatedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 8 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiIndicatedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientReturnedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 9 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiClientReturnedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 10 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiClientDroppedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientSilentlyDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 11 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiClientSilentlyDroppedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientInjectedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 12 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiClientInjectedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientClonedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 13 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiClientClonedPackets offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientClonedPacketsForNbSplit) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 14 * sizeof(ULONG64), "NSI_FL_VIRTUAL_INTERFACE_ROD.OutFlsnpiClientClonedPacketsForNbSplit offset mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, VirtualInterfaceIndex) == 0x0, "NSI_FL_VIRTUAL_INTERFACE_ROD.VirtualInterfaceIndex offset mismatch");
+
 /**
  * The NSI_FL_VIRTUAL_INTERFACE_ROS structure is the read-only static block of a framing-layer virtual interface.
  */
@@ -3500,6 +4529,9 @@ typedef struct _NSI_FL_VIRTUAL_INTERFACE_ROS
     ULONG Reserved;                                                     // alignment padding; nothing reads or writes it
 } NSI_FL_VIRTUAL_INTERFACE_ROS, *PNSI_FL_VIRTUAL_INTERFACE_ROS;
 
+static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_ROS) == 16, "NSI_FL_VIRTUAL_INTERFACE_ROS size mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROS, VirtualInterfaceType) == 0x8, "NSI_FL_VIRTUAL_INTERFACE_ROS.VirtualInterfaceType offset mismatch");
+
 /**
  * The NSI_FL_GLOBAL_RW structure is the read/write block of NsiFlObjectGlobal (no key; tcpip!FlGetAllGlobalParameters).
  * The values exist only when the framing-layer module has an optional callback registered; otherwise GetAll returns zeros
@@ -3507,18 +4539,23 @@ typedef struct _NSI_FL_VIRTUAL_INTERFACE_ROS
  */
 typedef struct _NSI_FL_GLOBAL_RW
 {
-    UCHAR Value[2];                         // Meaning unknown.
+    UCHAR PacketCoalescingEnabled;          // Bit 0 controls the interface packet-coalescing filter enable flag.
+    UCHAR PacketCoalescingMediaMask;        // Bit 0 bypasses the physical-medium check for eligible adapters.
 } NSI_FL_GLOBAL_RW, *PNSI_FL_GLOBAL_RW;
+
+static_assert(sizeof(NSI_FL_GLOBAL_RW) == 2, "NSI_FL_GLOBAL_RW size mismatch");
 
 /**
  * The NSI_FL_GLOBAL_ROD structure is the read-only dynamic block of NsiFlObjectGlobal.
  */
 typedef struct _NSI_FL_GLOBAL_ROD
 {
-    ULONG Value00;                          // Copied from the framing-layer module (+0x1C8); meaning unknown.
-    UCHAR Value04;                          // Copied from the framing-layer module (+0x178); meaning unknown.
+    ULONG InterfaceCount;                   // Number of entries in the framing-layer provider interface set.
+    UCHAR BindsComplete;                    // Set on the provider-wide NetEventBindsComplete notification.
     UCHAR Reserved[3];
 } NSI_FL_GLOBAL_ROD, *PNSI_FL_GLOBAL_ROD;
+
+static_assert(sizeof(NSI_FL_GLOBAL_ROD) == 8, "NSI_FL_GLOBAL_ROD size mismatch");
 
 /**
  * The NSI_FL_INTERFACE_RW structure is the read/write block of NsiFlObjectInterface (key: NET_LUID;
@@ -3527,8 +4564,28 @@ typedef struct _NSI_FL_GLOBAL_ROD
  */
 typedef struct _NSI_FL_INTERFACE_RW
 {
-    UCHAR Address[32];                      // Most likely the link-layer address.
+    UCHAR Address[32];                      // GetAll copies the framing interface address, up to its reported address length (maximum 32 bytes).
 } NSI_FL_INTERFACE_RW, *PNSI_FL_INTERFACE_RW;
+
+static_assert(sizeof(NSI_FL_INTERFACE_RW) == 0x20, "NSI_FL_INTERFACE_RW size mismatch");
+
+/**
+ * The NSI_WOL_PATTERN_DATA is the 0x98-byte pattern payload shared by the framing-layer and IP wake-pattern keys.
+ * FlpSetWolPattern treats it as a 128-bit mask, 128-byte pattern buffer, one-byte active pattern length, and NDIS pattern ID.
+ */
+typedef struct _NSI_WOL_PATTERN_DATA
+{
+    UCHAR Mask[16];                      // Bitmap selecting significant bytes in Pattern.
+    UCHAR Pattern[128];                  // Pattern bytes.
+    UCHAR PatternSize;                   // Number of active bytes in Pattern (0..128).
+    UCHAR Reserved91[3];
+    ULONG PatternId;                     // NDIS pattern identifier carried into the NDIS WoL pattern.
+} NSI_WOL_PATTERN_DATA, *PNSI_WOL_PATTERN_DATA;
+
+static_assert(sizeof(NSI_WOL_PATTERN_DATA) == 0x98, "NSI_WOL_PATTERN_DATA size mismatch");
+static_assert(FIELD_OFFSET(NSI_WOL_PATTERN_DATA, Pattern) == 0x10, "NSI_WOL_PATTERN_DATA.Pattern offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WOL_PATTERN_DATA, PatternSize) == 0x90, "NSI_WOL_PATTERN_DATA.PatternSize offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WOL_PATTERN_DATA, PatternId) == 0x94, "NSI_WOL_PATTERN_DATA.PatternId offset mismatch");
 
 /**
  * The NSI_FL_WOL_PATTERN_KEY structure is the key of NsiFlObjectWolPattern (SetAll only, tcpip!FlSetAllWolPatternParameters).
@@ -3537,8 +4594,15 @@ typedef struct _NSI_FL_INTERFACE_RW
 typedef struct _NSI_FL_WOL_PATTERN_KEY
 {
     NET_LUID InterfaceLuid;
-    UCHAR Pattern[0x98];
+    union
+    {
+        UCHAR Pattern[0x98];
+        NSI_WOL_PATTERN_DATA PatternData;
+    } DUMMYUNIONNAME;
 } NSI_FL_WOL_PATTERN_KEY, *PNSI_FL_WOL_PATTERN_KEY;
+
+static_assert(sizeof(NSI_FL_WOL_PATTERN_KEY) == 0xA0, "NSI_FL_WOL_PATTERN_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_FL_WOL_PATTERN_KEY, PatternData) == 8, "NSI_FL_WOL_PATTERN_KEY.PatternData offset mismatch");
 
 /**
  * The NSI_FL_NETBT_GLOBAL_TRIAGE_KEY structure is the key of NsiFlObjectNetBTGlobalTriage (NPI_MS_FL48_MODULEID only;
@@ -3550,11 +4614,7 @@ typedef struct _NSI_FL_NETBT_GLOBAL_TRIAGE_KEY
     ULONG64 TriageBlock;                    // Address of NetBT's triage block (kernel callers).
 } NSI_FL_NETBT_GLOBAL_TRIAGE_KEY, *PNSI_FL_NETBT_GLOBAL_TRIAGE_KEY;
 
-static_assert(sizeof(NSI_FL_GLOBAL_RW) == 2);
-static_assert(sizeof(NSI_FL_GLOBAL_ROD) == 8);
-static_assert(sizeof(NSI_FL_INTERFACE_RW) == 0x20);
-static_assert(sizeof(NSI_FL_WOL_PATTERN_KEY) == 0xA0);
-static_assert(sizeof(NSI_FL_NETBT_GLOBAL_TRIAGE_KEY) == 8);
+static_assert(sizeof(NSI_FL_NETBT_GLOBAL_TRIAGE_KEY) == 8, "NSI_FL_NETBT_GLOBAL_TRIAGE_KEY size mismatch");
 
 //
 // Teredo framing layer (NPI_MS_FL6T_MODULEID) object blocks; tcpip!Fl*Teredo*/Fl*Tunnel* handlers.
@@ -3568,6 +4628,8 @@ typedef struct _NSI_FL6T_TUNNEL_RW
     BOOLEAN TriggerClient;                  // tcpip!TeredoTriggerClient.
 } NSI_FL6T_TUNNEL_RW, *PNSI_FL6T_TUNNEL_RW;
 
+static_assert(sizeof(NSI_FL6T_TUNNEL_RW) == 1, "NSI_FL6T_TUNNEL_RW size mismatch");
+
 /**
  * The NSI_FL6T_TUNNEL_ROD structure is the read-only dynamic block of NsiFl6tObjectTunnel.
  */
@@ -3577,16 +4639,21 @@ typedef struct _NSI_FL6T_TUNNEL_ROD
     ULONG Reserved;                         // Not written.
 } NSI_FL6T_TUNNEL_ROD, *PNSI_FL6T_TUNNEL_ROD;
 
+static_assert(sizeof(NSI_FL6T_TUNNEL_ROD) == 8, "NSI_FL6T_TUNNEL_ROD size mismatch");
+
 /**
  * The NSI_FL6T_TEREDO_RW structure is the read/write block of NsiFl6tObjectTeredo (no key).
  */
 typedef struct _NSI_FL6T_TEREDO_RW
 {
     ULONG State;                            // tcpip!Fl6tTeredoStateReadWrite.
-    ULONG Value04;                          // Meaning unknown (possibly an IPv4 address).
-    USHORT Value08;                         // Meaning unknown (possibly a port).
+    ULONG NatType;                          // NAT classification determined during Teredo qualification.
+    UCHAR PortPreserved;                    // Set when the local and global UDP port numbers match.
+    UCHAR ExternalMappingState;             // External port-mapping state from the Teredo client.
     USHORT Reserved;
 } NSI_FL6T_TEREDO_RW, *PNSI_FL6T_TEREDO_RW;
+
+static_assert(sizeof(NSI_FL6T_TEREDO_RW) == 0xC, "NSI_FL6T_TEREDO_RW size mismatch");
 
 /**
  * The NSI_FL6T_CLIENT_PORT_RW structure is the read/write block of NsiFl6tObjectClientPort (no key). GetAll fails with
@@ -3597,6 +4664,8 @@ typedef struct _NSI_FL6T_CLIENT_PORT_RW
     USHORT Port;                            // tcpip!Fl6tTeredoPortReadWrite.
 } NSI_FL6T_CLIENT_PORT_RW, *PNSI_FL6T_CLIENT_PORT_RW;
 
+static_assert(sizeof(NSI_FL6T_CLIENT_PORT_RW) == 2, "NSI_FL6T_CLIENT_PORT_RW size mismatch");
+
 /**
  * The NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW structure is the read/write block of NsiFl6tObjectInterfaceRemoteAddress
  * (key: NET_LUID). GetAll copies the bytes that follow the interface's local address (NSI_FL_INTERFACE_RW), up to the
@@ -3604,8 +4673,10 @@ typedef struct _NSI_FL6T_CLIENT_PORT_RW
  */
 typedef struct _NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW
 {
-    UCHAR RemoteAddress[32];                // Most likely the tunnel's remote address.
+    UCHAR RemoteAddress[32];                // GetAll copies the address bytes following the framing interface's local address, up to that address length (maximum 32 bytes).
 } NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW, *PNSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW;
+
+static_assert(sizeof(NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW) == 0x20, "NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW size mismatch");
 
 /**
  * The NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW structure is the read/write block of
@@ -3614,8 +4685,15 @@ typedef struct _NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW
  */
 typedef struct _NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW
 {
-    UCHAR Data[0x14];                       // OID payload; layout unknown.
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Network compartment that owns the tunnel association.
+    NET_IFINDEX PhysicalInterfaceIndex;    // Index of the physical IPv4 interface.
+    IN_ADDR LocalAddress;                  // Local IPv4 address in network byte order.
+    BOOLEAN Remove;                        // Set when removing the association.
+    UCHAR Reserved0D[3];                   // IP Helper writes zeros.
+    LONG AddressPreference;                // Address preference passed by IP Helper, or -1 on initial association.
 } NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW, *PNSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW;
+
+static_assert(sizeof(NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW) == 0x14, "NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW size mismatch");
 
 /**
  * The NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW structure is the read/write block of NsiFl6tObjectTunnelPotentialRouter
@@ -3624,26 +4702,23 @@ typedef struct _NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW
  */
 typedef struct _NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW
 {
-    ULONG Value;                            // OID payload; meaning unknown (possibly an IPv4 address).
+    IN_ADDR RouterAddress;                  // IPv4 address of the ISATAP potential router, in network byte order.
 } NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW, *PNSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW;
+
+static_assert(sizeof(NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW) == 4, "NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW size mismatch");
 
 /**
  * The NSI_FL6T_TEREDO_SHUNT_RW structure is the read/write block of NsiFl6tObjectTeredoShunt (no key).
  */
 typedef struct _NSI_FL6T_TEREDO_SHUNT_RW
 {
-    BOOLEAN Enabled;                        // tcpip!Fl6tTeredoShuntReadWrite.
+    BOOLEAN Enabled;                        // The only field consumed by FlSetAllTeredoShuntParameters.
     UCHAR Reserved[7];
-    ULONG64 Value08;                        // Meaning unknown.
-    ULONG64 Value10;                        // Meaning unknown.
+    ULONG64 ReceiveCount;                   // One per NET_BUFFER_LIST processed by Fl6tpShuntReceiveNetBufferList.
+    ULONG64 SendCount;                      // Incremented by Fl6tpTeredoShuntSendPackets on the shunted send path.
 } NSI_FL6T_TEREDO_SHUNT_RW, *PNSI_FL6T_TEREDO_SHUNT_RW;
 
-static_assert(sizeof(NSI_FL6T_TUNNEL_ROD) == 8);
-static_assert(sizeof(NSI_FL6T_TEREDO_RW) == 0xC);
-static_assert(sizeof(NSI_FL6T_INTERFACE_REMOTE_ADDRESS_RW) == 0x20);
-static_assert(sizeof(NSI_FL6T_TUNNEL_PHYSICAL_INTERFACE_ASSOCIATION_RW) == 0x14);
-static_assert(sizeof(NSI_FL6T_TUNNEL_POTENTIAL_ROUTER_RW) == 4);
-static_assert(sizeof(NSI_FL6T_TEREDO_SHUNT_RW) == 0x18);
+static_assert(sizeof(NSI_FL6T_TEREDO_SHUNT_RW) == 0x18, "NSI_FL6T_TEREDO_SHUNT_RW size mismatch");
 
 //
 // tcpip RDMA framing-layer provider (tcpip!FlRdmaNsi*).
@@ -3657,13 +4732,17 @@ typedef struct _NSI_FL_RDMA_INTERFACE_ROD
     BOOLEAN NdkOperational;                 // TRUE when the interface's NDK state flags allow RDMA.
 } NSI_FL_RDMA_INTERFACE_ROD, *PNSI_FL_RDMA_INTERFACE_ROD;
 
+static_assert(sizeof(NSI_FL_RDMA_INTERFACE_ROD) == 1, "NSI_FL_RDMA_INTERFACE_ROD size mismatch");
+
 /**
  * The NSI_FL_RDMA_INTERFACE_ROS structure is the read-only static block of NsiFlRdmaObjectInterface.
  */
 typedef struct _NSI_FL_RDMA_INTERFACE_ROS
 {
-    ULONG64 Value;                          // Copied from the framing-layer interface (+0x440); meaning unknown.
+    NET_LUID InterfaceLuid;                 // LUID copied from the framing-layer interface.
 } NSI_FL_RDMA_INTERFACE_ROS, *PNSI_FL_RDMA_INTERFACE_ROS;
+
+static_assert(sizeof(NSI_FL_RDMA_INTERFACE_ROS) == 8, "NSI_FL_RDMA_INTERFACE_ROS size mismatch");
 
 /**
  * The NSI_FL_RDMA_GLOBAL_RW structure is the read/write block of NsiFlRdmaObjectGlobal (no key).
@@ -3673,16 +4752,19 @@ typedef struct _NSI_FL_RDMA_GLOBAL_RW
     BOOLEAN NdkEnabled;                     // !FlRdmaIsGlobalNDKDisabled().
 } NSI_FL_RDMA_GLOBAL_RW, *PNSI_FL_RDMA_GLOBAL_RW;
 
+static_assert(sizeof(NSI_FL_RDMA_GLOBAL_RW) == 1, "NSI_FL_RDMA_GLOBAL_RW size mismatch");
+
 /**
  * The NSI_FL_RDMA_LOCAL_ENDPOINT_KEY structure is the key of NsiFlRdmaObjectLocalEndpoint (enumeration only,
  * tcpip!FlRdmaNsiEnumerateNdkItemsCommon).
  */
-#include <pshpack4.h>
 typedef struct _NSI_FL_RDMA_LOCAL_ENDPOINT_KEY
 {
     NET_IFINDEX InterfaceIndex;
     SOCKADDR_INET LocalAddress;
 } NSI_FL_RDMA_LOCAL_ENDPOINT_KEY, *PNSI_FL_RDMA_LOCAL_ENDPOINT_KEY;
+
+static_assert(sizeof(NSI_FL_RDMA_LOCAL_ENDPOINT_KEY) == 0x20, "NSI_FL_RDMA_LOCAL_ENDPOINT_KEY size mismatch");
 
 /**
  * The NSI_FL_RDMA_CONNECTION_KEY structure is the key of NsiFlRdmaObjectConnection (enumeration only).
@@ -3693,7 +4775,8 @@ typedef struct _NSI_FL_RDMA_CONNECTION_KEY
     SOCKADDR_INET LocalAddress;
     SOCKADDR_INET RemoteAddress;
 } NSI_FL_RDMA_CONNECTION_KEY, *PNSI_FL_RDMA_CONNECTION_KEY;
-#include <poppack.h>
+
+static_assert(sizeof(NSI_FL_RDMA_CONNECTION_KEY) == 0x3C, "NSI_FL_RDMA_CONNECTION_KEY size mismatch");
 
 /**
  * The NSI_FL_RDMA_ENDPOINT_ROS structure is the read-only static block of NsiFlRdmaObjectConnection and
@@ -3701,17 +4784,14 @@ typedef struct _NSI_FL_RDMA_CONNECTION_KEY
  */
 typedef struct _NSI_FL_RDMA_ENDPOINT_ROS
 {
-    UCHAR Reserved00;                       // Not written.
-    UCHAR Value01;                          // Meaning unknown.
-    UCHAR Value02;                          // Meaning unknown.
+    BOOLEAN HasMappedTcpRow;                // A corresponding TCP address row immediately follows.
+    BOOLEAN UserModeOwner;                  // Copied from the NDK entry. Unwritten on the mapped TCP row.
+    BOOLEAN Listener;                       // Written for NDK local endpoints. Unwritten for connections and mapped TCP rows.
     UCHAR Reserved03;                       // Not written.
-    ULONG Value04;                          // Meaning unknown.
+    ULONG OwnerPid;                         // Process ID from the NDK entry. Unwritten on the mapped TCP row.
 } NSI_FL_RDMA_ENDPOINT_ROS, *PNSI_FL_RDMA_ENDPOINT_ROS;
 
-static_assert(sizeof(NSI_FL_RDMA_INTERFACE_ROS) == 8);
-static_assert(sizeof(NSI_FL_RDMA_LOCAL_ENDPOINT_KEY) == 0x20);
-static_assert(sizeof(NSI_FL_RDMA_CONNECTION_KEY) == 0x3C);
-static_assert(sizeof(NSI_FL_RDMA_ENDPOINT_ROS) == 8);
+static_assert(sizeof(NSI_FL_RDMA_ENDPOINT_ROS) == 8, "NSI_FL_RDMA_ENDPOINT_ROS size mismatch");
 
 /**
  * The read-only dynamic block of NsiRawObjectGlobal (key: ADDRESS_FAMILY; tcpip!RawGetAllGlobalParameters) has the
@@ -3725,10 +4805,10 @@ typedef MIB_UDPSTATS2 NSI_RAW_GLOBAL_ROD, *PNSI_RAW_GLOBAL_ROD;
  */
 typedef struct _NSI_RSS_INTERFACE_ROD
 {
-    BOOLEAN Value;                          // Flag 0x40 of the RSS binding; meaning unknown.
+    BOOLEAN RssEnabled;                     // At least one adapter in the interface binding has RSS enabled.
 } NSI_RSS_INTERFACE_ROD, *PNSI_RSS_INTERFACE_ROD;
 
-static_assert(sizeof(NSI_RAW_GLOBAL_ROD) == 0x20);
+static_assert(sizeof(NSI_RSS_INTERFACE_ROD) == 1, "NSI_RSS_INTERFACE_ROD size mismatch");
 
 //
 // TCP module (NPI_MS_TCP_MODULEID) object blocks not covered elsewhere.
@@ -3742,10 +4822,12 @@ static_assert(sizeof(NSI_RAW_GLOBAL_ROD) == 0x20);
  */
 typedef struct _NSI_TCP_INTERFACE_RW
 {
-    USHORT Value00;                         // 1-255; meaning unknown (stored at OLM interface +0x50).
-    USHORT Value02;                         // 1-600; tcpip stores it multiplied by 100 and divides on read; meaning unknown.
-    USHORT Value04;                         // 0 or 1; meaning unknown.
+    USHORT DelayedAckFrequency;              // 1-255. Overrides the applicable template when explicitly configured.
+    USHORT DelayedAckInterval;               // SetAll scales by 100 before validating the stored value against 1-600.
+    USHORT Value04;                         // OLM initializes this to 0 and stores/returns the NSI value (0 or 1); 0xFFFF leaves it unchanged. NetioRegSyncInterface maps only the other two fields; no OLM runtime consumer was found.
 } NSI_TCP_INTERFACE_RW, *PNSI_TCP_INTERFACE_RW;
+
+static_assert(sizeof(NSI_TCP_INTERFACE_RW) == 6, "NSI_TCP_INTERFACE_RW size mismatch");
 
 /**
  * The NSI_TCP_INTERFACE_ROS structure is the optional read-only static block of NsiTcpObjectInterface: a copy of 16 bytes
@@ -3753,15 +4835,24 @@ typedef struct _NSI_TCP_INTERFACE_RW
  */
 typedef struct _NSI_TCP_INTERFACE_ROS
 {
-    BOOLEAN Value02Configured;              // Set when Value02 was set explicitly.
-    UCHAR Reserved01[3];
-    BOOLEAN Value00Configured;              // Set when Value00 was set explicitly.
-    UCHAR Reserved05[11];                   // Rest of the copied interface data; meaning unknown.
+    BOOLEAN DelayedAckIntervalConfigured;   // Set when DelayedAckInterval was set explicitly.
+    UCHAR Reserved01;
+    USHORT PhysicalMediumType;              // Low 16 bits of the framing interface physical medium type.
+    BOOLEAN DelayedAckFrequencyConfigured;  // Set when DelayedAckFrequency was set explicitly.
+    BOOLEAN PatternCoalescingSupported;      // TcpIsCoalescedPatternRequired checks this before querying NETIO.
+    UCHAR Unknown06[2];                    // Copied from OLM +0x5E..+0x5F. Starts zero in the OLM allocation.
+    ULONG PatternCoalescingValue;           // NETIO requires coalescing when enabled and this value is below its base supported slot count.
+    NET_IFINDEX InterfaceIndex;             // Interface index passed to TCP_INTERFACE_RSC_STATE_CHANGE.
 } NSI_TCP_INTERFACE_ROS, *PNSI_TCP_INTERFACE_ROS;
+
+static_assert(sizeof(NSI_TCP_INTERFACE_ROS) == 0x10, "NSI_TCP_INTERFACE_ROS size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_INTERFACE_ROS, PhysicalMediumType) == 0x02, "NSI_TCP_INTERFACE_ROS.PhysicalMediumType offset mismatch");
 
 /**
  * The NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD structure is the read-only dynamic block of
- * NsiTcpObjectInterfaceConnectionOffload (key: NET_LUID). Current builds always return it zeroed.
+ * NsiTcpObjectInterfaceConnectionOffload (key: NET_LUID). The current getter writes zero to Value00 and Value04, clears
+ * only bits 0-2 of Flags08 and bits 0-3 of Flags0C, and leaves all other bits as supplied in the output buffer. It does not
+ * populate these legacy fields from live connection-offload state.
  */
 typedef struct _NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD
 {
@@ -3771,6 +4862,8 @@ typedef struct _NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD
     UCHAR Reserved09[3];
     ULONG Flags0C;                          // Bits 0-3.
 } NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD, *PNSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD;
+
+static_assert(sizeof(NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD) == 0x10, "NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD size mismatch");
 
 /**
  * The NSI_TCP_SECURITY_RW structure is the read/write block of NsiTcpObjectSecurity (no key): the settings of
@@ -3786,10 +4879,11 @@ typedef struct _NSI_TCP_SECURITY_RW
     ULONG Profiles;                         // 0 disabled, 1 enabled; values above 1 fail.
 } NSI_TCP_SECURITY_RW, *PNSI_TCP_SECURITY_RW;
 
+static_assert(sizeof(NSI_TCP_SECURITY_RW) == 0xC, "NSI_TCP_SECURITY_RW size mismatch");
+
 /**
  * The NSI_TCP_SECURITY_ROD structure is the read-only dynamic block of NsiTcpObjectSecurity: a copy of tcpip!SecurityRod,
- * the counters of the SYN attack and memory pressure protection (MPP) code. Names are inferred from the functions that
- * update each counter.
+ * counters updated by SYN-attack and memory-pressure-protection (MPP) code. The comments identify the observed update routines.
  */
 typedef struct _NSI_TCP_SECURITY_ROD
 {
@@ -3799,9 +4893,30 @@ typedef struct _NSI_TCP_SECURITY_ROD
     ULONG CarefulDatagramDrops;             // TcpSynTcbReceive, TcpTcbCarefulDatagram.
     ULONG Reserved14;
     ULONG64 MppEpisodes;                    // TcpMppStartEpisode.
-    ULONG64 MppEvaluation;                  // Amount added by TcpPartitionStartOrContinueMppEvaluation; meaning unknown.
+    ULONG64 MppAbortedConnections;          // Connections aborted during TcpPartitionStartOrContinueMppEvaluation.
     ULONG64 MppTimeouts;                    // TcpTimerMppTimeoutHandler, TcpMppCheckNewEpisode.
 } NSI_TCP_SECURITY_ROD, *PNSI_TCP_SECURITY_ROD;
+
+static_assert(sizeof(NSI_TCP_SECURITY_ROD) == 0x30, "NSI_TCP_SECURITY_ROD size mismatch");
+
+/**
+ * The NSI_TCP_RSC_FAILURE_REASON values are rendered by netiohlp!NhpGetRscFailureResource. Values not listed here are
+ * also rendered as Unknown.
+ */
+typedef enum _NSI_TCP_RSC_FAILURE_REASON
+{
+    NsiTcpRscFailureReasonNoFailure = 0,                  // "No Failure" (resource 70112).
+    NsiTcpRscFailureReasonUnknown = 1,                    // "Unknown" (resource 70113).
+    NsiTcpRscFailureReasonSystemPolicy = 2,               // "System Policy" (resource 70114).
+    NsiTcpRscFailureReasonNicCapacityReached = 3,         // "NIC Capacity Reached" (resource 70115).
+    NsiTcpRscFailureReasonSystemLowOnMemory = 4,          // "System Low On Memory" (resource 70116).
+    NsiTcpRscFailureReasonWfpDriver = 5,                  // "WFP driver" (resource 70117).
+    NsiTcpRscFailureReasonForwardingEnabled = 7,          // "Forwarding Enabled" (resource 70118).
+    NsiTcpRscFailureReasonHardwareCapability = 8,         // "Hardware capability" (resource 70119).
+    NsiTcpRscFailureReasonNdisFilterOrNicProperty = 9     // "NDIS filter/NIC property" (resource 70120).
+} NSI_TCP_RSC_FAILURE_REASON;
+
+static_assert(sizeof(NSI_TCP_RSC_FAILURE_REASON) == sizeof(ULONG), "NSI_TCP_RSC_FAILURE_REASON size mismatch");
 
 /**
  * The NSI_TCP_RSC_STATS_ROD structure is the read-only dynamic block of NsiTcpObjectRscStats (key: NET_LUID, exactly
@@ -3811,25 +4926,33 @@ typedef struct _NSI_TCP_SECURITY_ROD
  */
 typedef struct _NSI_TCP_RSC_STATS_ROD
 {
-    BOOLEAN IPv4Enabled;
-    BOOLEAN IPv6Enabled;
-    BOOLEAN IPv4OperationalState;
-    BOOLEAN IPv6OperationalState;
-    ULONG Value04;                          // OLM interface +0x6C; meaning unknown.
-    ULONG64 TcpCounter08;                   // Summed over processors (TCP per-processor +0x18); meaning unknown.
-    ULONG64 TcpCounter10;                   // Summed over processors (TCP per-processor +0x20); meaning unknown.
-    ULONG IPv4FailureReason;
-    ULONG IPv6FailureReason;
+    BOOLEAN IPv4Enabled;                    // Non-zero if receive segment coalescing is enabled for IPv4.
+    BOOLEAN IPv6Enabled;                    // Non-zero if receive segment coalescing is enabled for IPv6.
+    BOOLEAN IPv4OperationalState;           // Non-zero if receive segment coalescing is operational for IPv4.
+    BOOLEAN IPv6OperationalState;           // Non-zero if receive segment coalescing is operational for IPv6.
+    ULONG RscConnectionCount;               // Tracks connections counted by OlmIncrementRscConnectionCount.
+    ULONG64 IndicatedScuBytes;              // Total size in bytes of indicated SCUs; sums IPv4 and IPv6 TCP per-processor +0x18 (tcpip!TcpQueryRscPerformanceCounters). netiohlp!NhpTcpShowRscStats passes +0x08 as %9!u! ("Total size of all indicated SCUs").
+    ULONG64 IndicatedScuCount;              // Total SCUs indicated; sums IPv4 and IPv6 TCP per-processor +0x20 (tcpip!TcpQueryRscPerformanceCounters). netiohlp!NhpTcpShowRscStats passes +0x10 as %8!u! ("Total number of SCUs indicated").
+    NSI_TCP_RSC_FAILURE_REASON IPv4FailureReason; // netiohlp maps this code to the localized RSC failure reason.
+    NSI_TCP_RSC_FAILURE_REASON IPv6FailureReason; // netiohlp maps this code to the localized RSC failure reason.
     ULONG64 CoalescedPkts;                  // NDIS_RSC_STATISTICS_INFO.CoalescedPkts.
     ULONG64 CoalescedOctets;                // NDIS_RSC_STATISTICS_INFO.CoalescedOctets.
     ULONG64 CoalesceEvents;                 // NDIS_RSC_STATISTICS_INFO.CoalesceEvents.
     ULONG64 Aborts;                         // NDIS_RSC_STATISTICS_INFO.Aborts.
 } NSI_TCP_RSC_STATS_ROD, *PNSI_TCP_RSC_STATS_ROD;
 
+static_assert(sizeof(NSI_TCP_RSC_STATS_ROD) == 0x40, "NSI_TCP_RSC_STATS_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, IndicatedScuBytes) == 0x08, "NSI_TCP_RSC_STATS_ROD.IndicatedScuBytes offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, IndicatedScuCount) == 0x10, "NSI_TCP_RSC_STATS_ROD.IndicatedScuCount offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, IPv4FailureReason) == 0x18, "NSI_TCP_RSC_STATS_ROD.IPv4FailureReason offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, IPv6FailureReason) == 0x1C, "NSI_TCP_RSC_STATS_ROD.IPv6FailureReason offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, CoalescedPkts) == 0x20, "NSI_TCP_RSC_STATS_ROD.CoalescedPkts offset mismatch");
+
 /**
  * The NSI_TCP_NC_CONTEXT_KEY structure is the key of NsiTcpObjectNcContext (exactly 16 bytes): a netio notification
- * channel context (NCM; likely the keep-alive offload used by push notification channels). Only the process registered
- * with netio's notification channel manager may query it; others get STATUS_ACCESS_DENIED.
+ * channel context (NCM). ncbservice.dll creates/updates this TCP NSI object for its Windows Push Notification Manager
+ * context; the semantics of its opaque client-supplied payloads are not established. Only the process registered with
+ * netio's notification channel manager may query it; others get STATUS_ACCESS_DENIED.
  */
 typedef struct _NSI_TCP_NC_CONTEXT_KEY
 {
@@ -3838,30 +4961,74 @@ typedef struct _NSI_TCP_NC_CONTEXT_KEY
     ULONG64 ContextId;                      // Context within the channel.
 } NSI_TCP_NC_CONTEXT_KEY, *PNSI_TCP_NC_CONTEXT_KEY;
 
+static_assert(sizeof(NSI_TCP_NC_CONTEXT_KEY) == 0x10, "NSI_TCP_NC_CONTEXT_KEY size mismatch");
+
+/**
+ * The NSI_TCP_NC_CONTEXT_RW structure is the read/write block of NsiTcpObjectNcContext.
+ * TcpSetAllNcContextParameters requires at least 0x2C8 bytes for creation and passes the block to
+ * netio!NetioNcmNotificationChannelContextRequest.
+ */
+typedef struct _NSI_TCP_NC_CONTEXT_RW
+{
+    UCHAR ContextData00[0x80];              // First 128 bytes of the 144-byte BiSignalEvent arguments buffer.
+    ULONG ChannelId;                        // Selects the channel; stored as context +0x1C and used in the channel hash.
+    WCHAR ChannelName[260];                 // UTF-16 channel name; hashed and compared during context lookup (up to 260 code units).
+    UCHAR Reserved28C[4];                   // Aligns EventCookie. NETIO create and update skip these bytes.
+    ULONG64 EventCookie;                       // On update, replaces the transport-match cookie and resets the context event if changed.
+    ULONG Value298;                         // Stored at channel +0x228 on creation. Must match when reusing ChannelId.
+    ULONG Value29C;                         // Stored at channel +0x22C on creation. Must match when reusing ChannelId.
+    union
+    {
+        UCHAR ContextData2A0[0x10];
+        GUID EventGuid;                    // A nonzero GUID enables signaling at creation when Flag2C0 bit 0 is clear.
+    } DUMMYUNIONNAME;
+    union
+    {
+        UCHAR ContextData2B0[0x10];
+        GUID ArgumentsClassId;                 // Arguments class GUID passed to BiSignalEvent.
+    } DUMMYUNIONNAME2;
+    UCHAR Flag2C0;                         // Low bit becomes context flag 0x01 and is passed to the transport pattern callback.
+    UCHAR TcpOnly;                          // Nonzero sets context flag 0x40 and rejects UDP transport attachment.
+    UCHAR RequiresHardware;                         // NCB supplies its effective-slot hardware requirement. Sets context flag 0x10 for the transport capability path.
+    UCHAR DetachTransports;                         // Sets context flag 0x20, bypassing plumb for new transports. A zero-to-nonzero update detaches existing transports.
+    ULONG TransportDetachResult;                       // Returned by transport request operation 2 after forced detach or a state-7 plumb exit.
+} NSI_TCP_NC_CONTEXT_RW, *PNSI_TCP_NC_CONTEXT_RW;
+
+static_assert(sizeof(NSI_TCP_NC_CONTEXT_RW) == 0x2C8, "NSI_TCP_NC_CONTEXT_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, ChannelId) == 0x80, "NSI_TCP_NC_CONTEXT_RW.ChannelId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, ChannelName) == 0x84, "NSI_TCP_NC_CONTEXT_RW.ChannelName offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, Value298) == 0x298, "NSI_TCP_NC_CONTEXT_RW.Value298 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, Value29C) == 0x29C, "NSI_TCP_NC_CONTEXT_RW.Value29C offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, EventCookie) == 0x290, "NSI_TCP_NC_CONTEXT_RW.EventCookie offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, Flag2C0) == 0x2C0, "NSI_TCP_NC_CONTEXT_RW.Flag2C0 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, EventGuid) == 0x2A0, "NSI_TCP_NC_CONTEXT_RW.EventGuid offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, ArgumentsClassId) == 0x2B0, "NSI_TCP_NC_CONTEXT_RW.ArgumentsClassId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, RequiresHardware) == 0x2C2, "NSI_TCP_NC_CONTEXT_RW.RequiresHardware offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, DetachTransports) == 0x2C3, "NSI_TCP_NC_CONTEXT_RW.DetachTransports offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_RW, TransportDetachResult) == 0x2C4, "NSI_TCP_NC_CONTEXT_RW.TransportDetachResult offset mismatch");
+
 /**
  * The NSI_TCP_NC_CONTEXT_ROD structure is the read-only dynamic block of NsiTcpObjectNcContext
- * (netio!NetioNcmGetAllNotificationChannelContextParameters). The read/write block (0x2C8 bytes) is consumed by
- * netio!NetioNcmNotificationChannelContextRequest and has not been decoded.
+ * (netio!NetioNcmGetAllNotificationChannelContextParameters).
+ * The three counters at offsets 0x04, 0x08, and 0x0C wrap modulo 16.
  */
 typedef struct _NSI_TCP_NC_CONTEXT_ROD
 {
-    ULONG Value00;                          // Context +0x120; meaning unknown.
-    ULONG Value04;                          // Bits 4-7 of the context flags.
-    ULONG Value08;                          // Bits 8-11 of the context flags.
-    ULONG Value0C;                          // Bits 0-3 of the context's second flags word.
-    USHORT Value10;                         // Context +0x124; meaning unknown.
-    UCHAR Value12;                          // From the first attached transport object, if any; meaning unknown.
-    UCHAR Reserved13;
-    ULONG Value14;                          // Context +0x128; meaning unknown.
+    ULONG AttachedTransportCount;          // Number of transport objects currently attached to this context.
+    ULONG PlumbNotSupportedCount;                          // Bits 4-7 of context +0x12C; NcmPlumbTlObject increments it on STATUS_NOT_SUPPORTED (0xC00000BB).
+    ULONG PlumbLimitReachedCount;            // Bits 8-11 of context +0x12C. Counts state-2 exits at a global or per-interface limit.
+    ULONG PlumbOtherFailureCount;                          // Bits 16-19 of context +0x12C; counts failures that select state 6.
+    USHORT PhysicalMediumType;              // Low 16 bits of the framing interface physical medium type.
+    UCHAR FirstTransportIsTcp;              // TCP supplies 1 and UDP supplies 0. Zero when no object is attached.
+    UCHAR Reserved13;                       // Zeroed by GetAll before context lookup.
+    NET_IFINDEX AttachedInterfaceIndex;     // TCP supplies its interface index and UDP supplies zero. Saved on attachment to an empty context.
 } NSI_TCP_NC_CONTEXT_ROD, *PNSI_TCP_NC_CONTEXT_ROD;
 
-static_assert(sizeof(NSI_TCP_INTERFACE_ROS) == 0x10);
-static_assert(sizeof(NSI_TCP_SECURITY_ROD) == 0x30);
-static_assert(sizeof(NSI_TCP_RSC_STATS_ROD) == 0x40);
-static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, IPv4FailureReason) == 0x18);
-static_assert(FIELD_OFFSET(NSI_TCP_RSC_STATS_ROD, CoalescedPkts) == 0x20);
-static_assert(sizeof(NSI_TCP_NC_CONTEXT_KEY) == 0x10);
-static_assert(sizeof(NSI_TCP_NC_CONTEXT_ROD) == 0x18);
+static_assert(sizeof(NSI_TCP_NC_CONTEXT_ROD) == 0x18, "NSI_TCP_NC_CONTEXT_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_ROD, PhysicalMediumType) == 0x10, "NSI_TCP_NC_CONTEXT_ROD.PhysicalMediumType offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_ROD, PlumbNotSupportedCount) == 0x04, "NSI_TCP_NC_CONTEXT_ROD.PlumbNotSupportedCount offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_ROD, PlumbLimitReachedCount) == 0x08, "NSI_TCP_NC_CONTEXT_ROD.PlumbLimitReachedCount offset mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_NC_CONTEXT_ROD, PlumbOtherFailureCount) == 0x0C, "NSI_TCP_NC_CONTEXT_ROD.PlumbOtherFailureCount offset mismatch");
 
 /**
  * The NSI_TCP_PORT_PROPERTY_KEY structure is the key of NsiTcpObjectPortProperty. GetAll matches it exactly; other
@@ -3870,34 +5037,43 @@ static_assert(sizeof(NSI_TCP_NC_CONTEXT_ROD) == 0x18);
 typedef struct _NSI_TCP_PORT_PROPERTY_KEY
 {
     USHORT StartPort;                       // Network byte order.
-    USHORT NumberOfPorts;
+    USHORT NumberOfPorts;                   // Number of ports in the range.
 } NSI_TCP_PORT_PROPERTY_KEY, *PNSI_TCP_PORT_PROPERTY_KEY;
 
+static_assert(sizeof(NSI_TCP_PORT_PROPERTY_KEY) == 4, "NSI_TCP_PORT_PROPERTY_KEY size mismatch");
+
 /**
- * The NSI_TCP_PORT_PROPERTY_RW structure is the read/write block of NsiTcpObjectPortProperty.
+ * The NSI_TCP_PORT_PROPERTY_RW structure is the read/write block of NsiTcpObjectPortProperty. tcpip!TcpMppIsCandidate
+ * treats an absent range entry as eligible for memory-pressure protection and returns this field's nonzero state for
+ * a matching port; SetAll normalizes the value 2 to 1.
  */
 typedef struct _NSI_TCP_PORT_PROPERTY_RW
 {
-    ULONG Property;                         // Meaning unknown.
+    ULONG MppCandidate;                     // Nonzero keeps matching ports eligible; zero excludes the range. Absent entries are eligible by default.
 } NSI_TCP_PORT_PROPERTY_RW, *PNSI_TCP_PORT_PROPERTY_RW;
+
+static_assert(sizeof(NSI_TCP_PORT_PROPERTY_RW) == 4, "NSI_TCP_PORT_PROPERTY_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_PORT_PROPERTY_RW, MppCandidate) == 0, "NSI_TCP_PORT_PROPERTY_RW.MppCandidate offset mismatch");
 
 /**
  * The NSI_TCP_TEMPLATE_RW structure is the read/write block of NsiTcpObjectTemplate (key: ULONG template index 0-4,
- * NSI_TCP_APPLIED_SETTING; tcpip!TcpGetAllTemplateParameters copies one 20-byte tcpip!TcpTemplates entry).
+ * NSI_TCP_APPLIED_SETTING; tcpip!TcpGetAllTemplateParameters returns the populated fields of one 20-byte tcpip!TcpTemplates entry).
  */
 typedef struct _NSI_TCP_TEMPLATE_RW
 {
-    ULONG Value00;                          // Meaning unknown.
-    ULONG Value04;                          // Meaning unknown.
-    ULONG Value08;                          // Meaning unknown.
-    UCHAR Value0C;                          // Meaning unknown.
-    UCHAR Value0D;                          // Meaning unknown.
-    UCHAR Reserved0E[2];                    // Not written.
-    UCHAR Value10;                          // Meaning unknown.
-    UCHAR Value11;                          // Meaning unknown.
-    UCHAR Value12;                          // Meaning unknown.
-    UCHAR Reserved13;                       // Not written.
+    ULONG MinRto;                           // Minimum retransmission timeout.
+    ULONG InitialCongestionWindow;          // In MSS-sized segments. The TCB multiplies this by its MSS.
+    ULONG DelayedAckTicks;                  // TcpTcbSelectDelAckParameters copies the low 16 bits to the TCB.
+    UCHAR CongestionProvider;               // Selects the congestion-control provider. Zero restores the template default.
+    UCHAR DelayedAckFrequency;              // Copied to the TCB unless the connection overrides it.
+    UCHAR Reserved0E[2];                    // GetAll leaves these bytes untouched. SetAll skips them.
+    UCHAR EnableCwndRestart;                // Enables congestion window restart.
+    UCHAR EnableRack;                       // netiohlp supplemental "rack" setting. SetAll accepts 0 or 1 on Server, or 0xFF for no change; stored and returned, but no operational consumer was found.
+    UCHAR TailLossProbe;                    // Enables Tail Loss Probe.
+    UCHAR Reserved13;                       // GetAll leaves this byte untouched. SetAll skips it.
 } NSI_TCP_TEMPLATE_RW, *PNSI_TCP_TEMPLATE_RW;
+
+static_assert(sizeof(NSI_TCP_TEMPLATE_RW) == 0x14, "NSI_TCP_TEMPLATE_RW size mismatch");
 
 /**
  * The NSI_TCP_DEFAULT_TEMPLATE_RW structure is the read/write block of NsiTcpObjectDefaultTemplate. The key is a ULONG
@@ -3908,61 +5084,41 @@ typedef struct _NSI_TCP_DEFAULT_TEMPLATE_RW
     NSI_TCP_APPLIED_SETTING DefaultTemplate; // tcpip!TcpGlobalDefaultTemplate.
 } NSI_TCP_DEFAULT_TEMPLATE_RW, *PNSI_TCP_DEFAULT_TEMPLATE_RW;
 
+static_assert(sizeof(NSI_TCP_DEFAULT_TEMPLATE_RW) == 4, "NSI_TCP_DEFAULT_TEMPLATE_RW size mismatch");
+
 /**
  * The NSI_TCP_GLOBAL_EX_RW structure is the read/write block of NsiTcpObjectGlobalEx (key: ADDRESS_FAMILY, AF_INET or
  * AF_INET6; tcpip!TcpGetAllGlobalExParameters). The read-only static block, when requested, is 1 byte.
  */
 typedef struct _NSI_TCP_GLOBAL_EX_RW
 {
-    USHORT Value00;                         // Meaning unknown.
+    USHORT InitialRto;                      // Initial retransmission timeout in milliseconds. SetAll accepts 300-3000 or MAXUSHORT for no change.
     USHORT Reserved02;
-    UCHAR Value04;                          // Meaning unknown.
+    UCHAR UseCustomAutomaticTemplates;      // Selects custom Internet and Datacenter templates in automatic mode when set.
     UCHAR Reserved05[3];
-    UCHAR Value08[7];                       // Meaning unknown.
+    UCHAR NonSackRttResiliency;               // Non-SACK RTT resiliency (netsh tag "nonsackrttresiliency"); normalized to Boolean.
+    UCHAR ForceWindowScaling;               // netiohlp's "forcews" heuristic setting; normalized to a Boolean.
+    UCHAR MaximumSynRetransmissions;         // Maximum SYN retransmissions (netsh tag "maxsynretransmissions"); validated as 2-8 or 0xFF.
+    UCHAR FastOpenEnabled;                  // TCP Fast Open (netsh tag "fastopen"); normalized to Boolean and invokes the fallback-flush callback when changed.
+    UCHAR FastOpenFallbackEnabled;           // TCP Fast Open fallback (netsh tag "fastopenfallback"); normalized to Boolean.
+    UCHAR HyStartEnabled;                    // HyStart (netsh tag "hystart"); normalized to Boolean.
+    UCHAR ProportionalRateReductionEnabled;  // Proportional Rate Reduction (netsh tag "prr"); accepts 0, 1, or 0xFF.
     UCHAR Reserved0F;
 } NSI_TCP_GLOBAL_EX_RW, *PNSI_TCP_GLOBAL_EX_RW;
 
-static_assert(sizeof(NSI_TCP_INTERFACE_RW) == 6);
-static_assert(sizeof(NSI_TCP_INTERFACE_CONNECTION_OFFLOAD_ROD) == 0x10);
-static_assert(sizeof(NSI_TCP_SECURITY_RW) == 0xC);
-static_assert(sizeof(NSI_TCP_PORT_PROPERTY_KEY) == 4);
-static_assert(sizeof(NSI_TCP_TEMPLATE_RW) == 0x14);
-static_assert(sizeof(NSI_TCP_GLOBAL_EX_RW) == 0x10);
+static_assert(sizeof(NSI_TCP_GLOBAL_EX_RW) == 0x10, "NSI_TCP_GLOBAL_EX_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_EX_RW, ForceWindowScaling) == 0x09, "NSI_TCP_GLOBAL_EX_RW.ForceWindowScaling offset mismatch");
 
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, CompartmentId) == NsiNdisIfEnumRodCompartmentId);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, NetworkGuid) == NsiNdisIfEnumRodNetworkGuid);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAlias) == NsiNdisIfEnumRodAlias);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatus) == NsiNdisIfEnumRodOperStatus);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatusFlags) == NsiNdisIfEnumRodOperStatusFlags);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifMtu) == NsiNdisIfEnumRodMtu);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPhysAddress) == NsiNdisIfEnumRodPhysAddress);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, PermanentPhysAddress) == NsiNdisIfEnumRodPermanentPhysAddress);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAdminStatus) == NsiNdisIfEnumRodAdminStatus);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, XmitLinkSpeed) == NsiNdisIfEnumRodXmitLinkSpeed);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, RcvLinkSpeed) == NsiNdisIfEnumRodRcvLinkSpeed);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPromiscuousMode) == NsiNdisIfEnumRodPromiscuousMode);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifDeviceWakeUpEnable) == NsiNdisIfEnumRodDeviceWakeUpEnable);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifHideInterfaceInUi) == NsiNdisIfEnumRodHideInterfaceInUi);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaConnectState) == NsiNdisIfEnumRodMediaConnectState);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaDuplexState) == NsiNdisIfEnumRodMediaDuplexState);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifIndex) == NsiNdisIfEnumRosIndex);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifDescr) == NsiNdisIfEnumRosDescription);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifType) == NsiNdisIfEnumRosType);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, AccessType) == NsiNdisIfEnumRosAccessType);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, DirectionType) == NsiNdisIfEnumRosDirectionType);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ConnectionType) == NsiNdisIfEnumRosConnectionType);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, InterfaceGuid) == NsiNdisIfEnumRosGuid);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifConnectorPresent) == NsiNdisIfEnumRosConnectorPresent);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifFlags) == NsiNdisIfEnumRosFlags);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, MediaType) == NsiNdisIfEnumRosMediaType);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, PhysicalMediumType) == NsiNdisIfEnumRosPhysicalMediumType);
+/**
+ * The NSI_TCP_GLOBAL_EX_ROS structure is the one-byte read-only static block of NsiTcpObjectGlobalEx.
+ */
+typedef struct _NSI_TCP_GLOBAL_EX_ROS
+{
+    BOOLEAN InitialRtoConfigured;               // Set when InitialRto is explicitly configured; tcpip returns this state.
+} NSI_TCP_GLOBAL_EX_ROS, *PNSI_TCP_GLOBAL_EX_ROS;
 
-static_assert(sizeof(MIB_FL_VIRTUAL_INTERFACE_ROW) == 0xC0);
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, IfLuid) == 0x08);
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, VirtualIfId) == 0x10);
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, AllowLocalNd) == 0x3C);
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, AttachedFlsnpiClients) == 0x40);
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 0x48);
+static_assert(sizeof(NSI_TCP_GLOBAL_EX_ROS) == 1, "NSI_TCP_GLOBAL_EX_ROS size mismatch");
+static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_EX_ROS, InitialRtoConfigured) == 0, "NSI_TCP_GLOBAL_EX_ROS.InitialRtoConfigured offset mismatch");
 
 /**
  * The NSI_IP_STATISTICS_ROD structure is the read-only dynamic parameter block of the IP global object
@@ -4010,20 +5166,23 @@ typedef struct _NSI_IP_STATISTICS_ROD
     ULONG FragFails;                // MIB_IPSTATS.dwFragFails
     ULONG FragCreates;              // MIB_IPSTATS.dwFragCreates
     ULONG RoutingDiscards;          // MIB_IPSTATS.dwRoutingDiscards
-    ULONG TemporaryRandomTime;      // Seconds. Random offset currently subtracted from the temporary (privacy) address
-                                    //      preferred lifetime; picked in 0..NSI_IP_GLOBAL_RW.MaxTemporaryRandomTime.
+    ULONG TemporaryRandomTime;      // Seconds. Random offset currently subtracted from the temporary (privacy) address preferred lifetime; picked in 0..NSI_IP_GLOBAL_RW.MaxTemporaryRandomTime.
     ULONG InUdpEspPackets;          // UDP-encapsulated ESP packets received (RFC 3948; IppReceiveUdpEspInternal).
     ULONG OutUdpEspPackets;         // UDP-encapsulated ESP packets sent (IppAddUdpEspHeader).
     ULONG Reserved1;                // alignment padding; nothing reads or writes it
 } NSI_IP_STATISTICS_ROD, *PNSI_IP_STATISTICS_ROD;
+
+static_assert(sizeof(NSI_IP_STATISTICS_ROD) == 208, "NSI_IP_STATISTICS_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, InHdrErrors) == 0x80, "NSI_IP_STATISTICS_ROD.InHdrErrors offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, RoutingDiscards) == 0xBC, "NSI_IP_STATISTICS_ROD.RoutingDiscards offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, TemporaryRandomTime) == 0xC0, "NSI_IP_STATISTICS_ROD.TemporaryRandomTime offset mismatch");
 
 /**
  * The NSI_IP_GLOBAL_RW structure is the read/write parameter block of the IP global object (NPI_MS_IPV4_MODULEID or
  * NPI_MS_IPV6_MODULEID, NsiIpObjectGlobal). It holds the "netsh interface ipv4|ipv6 set global" and "set privacy"
  * settings (MSFT_NetIPv4Protocol / MSFT_NetIPv6Protocol in WMI). On a set, 0xFF (BOOLEAN/UCHAR), 0xFFFF (USHORT) or
  * 0xFFFFFFFF (ULONG) leaves a field unchanged. Times are in seconds; tcpip stores them as 500 ms ticks.
- * \remarks  Names in quotes are the netsh
- *          labels/tokens; fields netsh and WMI do not expose have best-effort names from their tcpip readers.
+ * \remarks  Names in quotes are the netsh labels/tokens; fields netsh and WMI do not expose have best-effort names from their tcpip readers.
  */
 typedef struct _NSI_IP_GLOBAL_RW
 {
@@ -4032,29 +5191,22 @@ typedef struct _NSI_IP_GLOBAL_RW
     ULONG MaxTemporaryValidLifetime;            // netsh privacy "maxvalidlifetime". Default 604800.
     ULONG MaxTemporaryPreferredLifetime;        // netsh privacy "maxpreferredlifetime"; at most MaxTemporaryValidLifetime. Default 86400.
     ULONG MaxTemporaryDadAttempts;              // netsh privacy "maxdadattempts" (IppDadFailed, IppRestartDad). Default 3.
-    ULONG TemporaryRegenerateTime;              // netsh privacy "regeneratetime"; TemporaryRegenerateTime + MaxTemporaryRandomTime must be
-                                                //      below MaxTemporaryPreferredLifetime. Default 5.
-    ULONG DefaultHopLimit;                      // "defaultcurhoplimit", 1..255 (stored as a UCHAR). MIB_IPSTATS.dwDefaultTTL when the
-                                                //      compartment has none.
+    ULONG TemporaryRegenerateTime;              // netsh privacy "regeneratetime"; TemporaryRegenerateTime + MaxTemporaryRandomTime must be below MaxTemporaryPreferredLifetime. Default 5.
+    ULONG DefaultHopLimit;                      // "defaultcurhoplimit", 1..255 (stored as a UCHAR). MIB_IPSTATS.dwDefaultTTL when the compartment has none.
     ULONG NeighborCacheLimit;                   // "neighborcachelimit", entries per interface.
     ULONG RouteCacheLimit;                      // "routecachelimit", entries per compartment.
     ULONG ReassemblyLimit;                      // "reassemblylimit", bytes.
     ULONG Reserved28;                           // alignment padding; nothing reads or writes it
     BOOLEAN RetiredSetting2C;                   // Retired setting: IppValidateGlobalRwParameters rejects any value but 0xFF and a get returns 0.
     UCHAR Reserved2D[3];                        // alignment padding; nothing reads or writes it
-    ULONG DeadRouteProbeTimeout;                // Seconds a dead-gateway-detection probe state lasts before the route returns to dead
-                                                //      (IppGetRouteState). Best-effort name.
+    ULONG DeadRouteProbeTimeout;                // Seconds a dead-gateway-detection probe state lasts before the route returns to dead (IppGetRouteState). Best-effort name.
     ULONG DeadRouteTimeout;                     // Seconds a route stays dead before it is probed again (IppGetRouteState). Best-effort name.
-    ULONG PathUnreachabilityWindow;             // Seconds within which PathUnreachabilityThreshold indications must arrive before a
-                                                //      path's route is suspected (IpNlpSuspectPathReachability). Best-effort name.
-    ULONG DeadRouteProbePercent;                // 1..100 (stored as a UCHAR): share of traffic sent to a probed dead route
-                                                //      (IppIsRouteDead). Best-effort name.
-    NL_LINK_LOCAL_ADDRESS_BEHAVIOR DefaultLinkLocalAddressBehavior; // NL_LINK_LOCAL_ADDRESS_BEHAVIOR used for new interfaces whose framing layer
-                                                //      supports it (IpFlcAddInterface). IPv6 accepts only 2 (always on).
+    ULONG PathUnreachabilityWindow;             // Seconds within which PathUnreachabilityThreshold indications must arrive before a path's route is suspected (IpNlpSuspectPathReachability). Best-effort name.
+    ULONG DeadRouteProbePercent;                // 1..100 (stored as a UCHAR): share of traffic sent to a probed dead route (IppIsRouteDead). Best-effort name.
+    NL_LINK_LOCAL_ADDRESS_BEHAVIOR DefaultLinkLocalAddressBehavior; // NL_LINK_LOCAL_ADDRESS_BEHAVIOR used for new interfaces whose framing layer supports it (IpFlcAddInterface). IPv6 accepts only 2 (always on).
     union
     {
-        ULONG LinkLayerSuffixPrefix[4];         // IPv4 only, write-only (a get returns 0). The prefix occupies the first ULONG;
-                                                //      the remaining three ULONGs retain their original storage.
+        ULONG LinkLayerSuffixPrefix[4];         // IPv4 only, write-only (a get returns 0). The prefix occupies the first ULONG; the remaining three ULONGs retain their original storage.
         IPAddr LinkLayerSuffixPrefixV4;
         IN_ADDR LinkLayerSuffixPrefixAddress;   // Unicast prefix for addresses formed from the link-layer suffix.
     } DUMMYUNIONNAME;
@@ -4062,30 +5214,24 @@ typedef struct _NSI_IP_GLOBAL_RW
     ULONG SourceRoutingBehavior;                // "sourceroutingbehavior" (0 = forward, 1 = dontforward, 2 = drop).
     ULONG MldLevel;                             // "mldlevel" (0 = none, 1 = sendonly, 2 = all).
     ULONG MldVersion;                           // "mldversion": 2 = version1 (IPv4 only), 3 = version2, 4 = version3.
-    ULONG DefaultDadTransmits;                  // 0..3: duplicate address detection transmits for new interfaces (IpFlcAddInterface);
-                                                //      0xFFFFFFFF uses the framing layer's value. Server SKUs start at 0.
-    BOOLEAN DefaultForwardingDisabled;          // TRUE when new compartments start with NSI_IP_COMPARTMENT_RW.Forwarding = 0
-                                                //      (IppCreateCompartment). Best-effort name.
+    ULONG DefaultDadTransmits;                  // 0..3: duplicate address detection transmits for new interfaces (IpFlcAddInterface); 0xFFFFFFFF uses the framing layer's value. Server SKUs start at 0.
+    BOOLEAN DefaultForwardingDisabled;          // TRUE when new compartments start with NSI_IP_COMPARTMENT_RW.Forwarding = 0 (IppCreateCompartment). Best-effort name.
     BOOLEAN IcmpRedirects;                      // "icmpredirects"
     BOOLEAN AddressMaskReply;                   // "addressmaskreply"
     BOOLEAN DisableTaskOffload;                 // netsh "taskoffload" shows the inverse.
-    BOOLEAN NeighborUpdateRequiresLinkLayerAddress; // IppUpdateNeighbor applies an unsolicited update only when it carries
-                                                //      a link-layer address. Best-effort name.
+    BOOLEAN NeighborUpdateRequiresLinkLayerAddress; // IppUpdateNeighbor applies an unsolicited update only when it carries a link-layer address. Best-effort name.
     BOOLEAN DisableDhcpMediaSense;              // netsh "dhcpmediasense" shows the inverse (IppSetDhcpOperationalStatus).
     BOOLEAN DisableMediaSenseEventLog;          // netsh "mediasenseeventlog" shows the inverse.
     BOOLEAN MulticastForwarding;                // "multicastforwarding" (default for NSI_IP_COMPARTMENT_RW.MulticastForwarding).
     BOOLEAN GroupForwardedFragments;            // "groupforwardedfragments" (default for the compartment field).
     BOOLEAN RandomizeIdentifiers;               // "randomizeidentifiers"
     UCHAR Reserved72;                           // alignment padding; nothing reads or writes it
-    BOOLEAN DisablePrefixLengthSorting;         // Write-only (a get returns 0): address sorting ignores the common prefix length
-                                                //      (IppFillSortingElement). Best-effort name.
-    BOOLEAN LimitAddressesPerInterface;         // Write-only (a get returns 0): IppFindOrCreateLocalAddress stops creating addresses of
-                                                //      origin 68 on an interface after 100 and logs an event. Best-effort name.
+    BOOLEAN DisablePrefixLengthSorting;         // Write-only (a get returns 0): address sorting ignores the common prefix length (IppFillSortingElement). Best-effort name.
+    BOOLEAN LimitAddressesPerInterface;         // Write-only (a get returns 0): IppFindOrCreateLocalAddress stops creating addresses of origin 68 on an interface after 100 and logs an event. Best-effort name.
     UCHAR Reserved75[3];                        // alignment padding; nothing reads or writes it
     ULONG MinMtu;                               // "minmtu", IPv4 only, 352..576 (stored as a USHORT).
     BOOLEAN DeadGatewayDetection;               // WMI DeadGatewayDetection (IppGetRouteState, IpNlpSuspectPathReachability).
-    UCHAR PathUnreachabilityThreshold;          // Unreachability indications needed within PathUnreachabilityWindow
-                                                //      (IpNlpSuspectPathReachability). Best-effort name.
+    UCHAR PathUnreachabilityThreshold;          // Unreachability indications needed within PathUnreachabilityWindow (IpNlpSuspectPathReachability). Best-effort name.
     UCHAR DeadRouteMaxProbes;                   // Probes sent on a dead route per probe state (IppIsRouteDead). Best-effort name.
     UCHAR Reserved7F;                           // alignment padding; nothing reads or writes it
     BOOLEAN FlowLabel;                          // "flowlabel". IPv4 accepts only 0.
@@ -4098,15 +5244,33 @@ typedef struct _NSI_IP_GLOBAL_RW
     USHORT ReassemblyOutOfOrderLimit;           // "reassemblyoutoforderlimit", fragments.
     BOOLEAN MultipleArpAnnouncements;           // "multiplearpannouncements", IPv4 only.
     UCHAR Reserved8D[3];                        // alignment padding; nothing reads or writes it
-    ULONG SlaacPrivacyLevel;                    // "slaacprivacylevel", 0..2, applied for IPv6 only; when both are set, 1 requires
-                                                //      RandomizeIdentifiers TRUE and 0 requires FALSE.
+    ULONG SlaacPrivacyLevel;                    // "slaacprivacylevel", 0..2, applied for IPv6 only; when both are set, 1 requires RandomizeIdentifiers TRUE and 0 requires FALSE.
     ULONG SlaacMaxDadAttempts;                  // "slaacmaxdadattempts", non-zero.
     BOOLEAN RoutePolicies;                      // "routepolicies"
     BOOLEAN RecursiveReassembly;                // "recursivereassembly", IPv6 only.
     BOOLEAN IcmpJumbograms;                     // "icmpjumbograms", IPv6 only.
-    BOOLEAN ReceiveAddressSetLookup;            // Receive paths look destinations up in the local address set first
-                                                //      (IppDispatchReceivePacketHelper, IpFlcReceivePreValidatedPackets). Best-effort name.
+    BOOLEAN ReceiveAddressSetLookup;            // Receive paths look destinations up in the local address set first (IppDispatchReceivePacketHelper, IpFlcReceivePreValidatedPackets). Best-effort name.
 } NSI_IP_GLOBAL_RW, *PNSI_IP_GLOBAL_RW;
+
+static_assert(sizeof(NSI_IP_GLOBAL_RW) == 156, "NSI_IP_GLOBAL_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DefaultHopLimit) == 0x18, "NSI_IP_GLOBAL_RW.DefaultHopLimit offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DeadRouteProbeTimeout) == 0x30, "NSI_IP_GLOBAL_RW.DeadRouteProbeTimeout offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefixLength) == 0x54, "NSI_IP_GLOBAL_RW.LinkLayerSuffixPrefixLength offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, SourceRoutingBehavior) == 0x58, "NSI_IP_GLOBAL_RW.SourceRoutingBehavior offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DefaultForwardingDisabled) == 0x68, "NSI_IP_GLOBAL_RW.DefaultForwardingDisabled offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, RandomizeIdentifiers) == 0x71, "NSI_IP_GLOBAL_RW.RandomizeIdentifiers offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, MinMtu) == 0x78, "NSI_IP_GLOBAL_RW.MinMtu offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DeadGatewayDetection) == 0x7C, "NSI_IP_GLOBAL_RW.DeadGatewayDetection offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, FlowLabel) == 0x80, "NSI_IP_GLOBAL_RW.FlowLabel offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LoopbackExecutionMode) == 0x84, "NSI_IP_GLOBAL_RW.LoopbackExecutionMode offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, ReassemblyOutOfOrderLimit) == 0x8A, "NSI_IP_GLOBAL_RW.ReassemblyOutOfOrderLimit offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, SlaacPrivacyLevel) == 0x90, "NSI_IP_GLOBAL_RW.SlaacPrivacyLevel offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, RoutePolicies) == 0x98, "NSI_IP_GLOBAL_RW.RoutePolicies offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, ReceiveAddressSetLookup) == 0x9B, "NSI_IP_GLOBAL_RW.ReceiveAddressSetLookup offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefixV4) == FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefix), "NSI_IP_GLOBAL_RW.LinkLayerSuffixPrefixV4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefixAddress) == FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefix), "NSI_IP_GLOBAL_RW.LinkLayerSuffixPrefixAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DefaultLinkLocalAddressBehavior) == 0x40, "NSI_IP_GLOBAL_RW.DefaultLinkLocalAddressBehavior offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefix) == 0x44, "NSI_IP_GLOBAL_RW.LinkLayerSuffixPrefix offset mismatch");
 
 /**
  * The NSI_IP_COMPARTMENT_RW structure is the read/write parameter block of an IP compartment (NPI_MS_IPV4_MODULEID or
@@ -4116,18 +5280,17 @@ typedef struct _NSI_IP_GLOBAL_RW
 typedef struct _NSI_IP_COMPARTMENT_RW
 {
     ULONG Forwarding;               // 0..2; IP Helper reports MIB_IP_FORWARDING only for 1.
-    BOOLEAN CompartmentFlag02;      // Compartment flag 0x02 (meaning not identified).
-    BOOLEAN CompartmentFlag04;      // Compartment flag 0x04 (meaning not identified).
+    BOOLEAN WeakHostSend;           // Compartment flag 0x02. Updates interface WeakHostSend and invalidates destination caches.
+    BOOLEAN WeakHostReceive;        // Compartment flag 0x04. Updates interface WeakHostReceive and sends an interface-change notification.
     UCHAR Reserved[2];              // alignment padding; nothing reads or writes it
-    ULONG DefaultHopLimit;          // 1..255 (stored as a UCHAR). IP Helper falls back to NSI_IP_GLOBAL_RW.DefaultHopLimit
-                                    //      when it reads 0xFFFFFFFF, which tcpip does not return.
-    BOOLEAN MulticastForwarding;    // Compartment flag 0x08: multicast forwarding (IppCreateCompartment seeds it from
-                                    //      NSI_IP_GLOBAL_RW.MulticastForwarding).
+    ULONG DefaultHopLimit;          // 1..255 (stored as a UCHAR). IP Helper falls back to NSI_IP_GLOBAL_RW.DefaultHopLimit when it reads 0xFFFFFFFF, which tcpip does not return.
+    BOOLEAN MulticastForwarding;    // Compartment flag 0x08: multicast forwarding (IppCreateCompartment seeds it from NSI_IP_GLOBAL_RW.MulticastForwarding).
     BOOLEAN GroupForwardedFragments; // Compartment flag 0x10: IppFragmentPackets groups forwarded fragments (IppGroupFragments).
-    BOOLEAN ForwardLayer2Packets;   // Compartment flag 0x20: received packets for other sub-interfaces are forwarded at layer 2
-                                    //      (IppDispatchReceivePacketHelper -> IppForwardLayer2Packets).
+    BOOLEAN ForwardLayer2Packets;   // Compartment flag 0x20: received packets for other sub-interfaces are forwarded at layer 2 (IppDispatchReceivePacketHelper -> IppForwardLayer2Packets).
     UCHAR Reserved1;                // alignment padding; nothing reads or writes it
 } NSI_IP_COMPARTMENT_RW, *PNSI_IP_COMPARTMENT_RW;
+
+static_assert(sizeof(NSI_IP_COMPARTMENT_RW) == 16, "NSI_IP_COMPARTMENT_RW size mismatch");
 
 /**
  * The NSI_IP_COMPARTMENT_ROD structure is the read-only dynamic parameter block of an IP compartment (NsiIpObjectCompartment).
@@ -4136,68 +5299,11 @@ typedef struct _NSI_IP_COMPARTMENT_ROD
 {
     ULONG NumIf;                    // MIB_IPSTATS.dwNumIf
     ULONG NumRoutes;                // MIB_IPSTATS.dwNumRoutes (nodes in the compartment's route table)
-    ULONG NumPaths;                 // Path (destination cache) entries in the compartment (+0x4AC; IppAllocatePathUnderLock,
-                                    //      Ipv4/Ipv6EnumerateAllPaths).
+    ULONG NumPaths;                 // Path (destination cache) entries in the compartment (+0x4AC; IppAllocatePathUnderLock, Ipv4/Ipv6EnumerateAllPaths).
     ULONG NumAddr;                  // MIB_IPSTATS.dwNumAddr
 } NSI_IP_COMPARTMENT_ROD, *PNSI_IP_COMPARTMENT_ROD;
 
-/**
- * The NSI_IP_BEST_ROUTE_ROD_V4 structure is the read-only dynamic parameter block of the IPv4 best-route object
- * (NPI_MS_IPV4_MODULEID, NsiIpObjectBestRoute; key: NSI_IP_BEST_ROUTE_KEY4). Tcpip writes the route key, the route
- * read/write block, the route dynamic and static blocks and the best source address into it, letting later blocks
- * overwrite the tail of earlier ones.
- */
-typedef struct _NSI_IP_BEST_ROUTE_ROD_V4
-{
-    MIB_IP_ROUTE_KEY_ROW_V4 Key;
-    union
-    {
-        MIB_IP_ROUTE_RW_ROW Route;          // DgdState is not returned (overwritten by Age).
-        struct
-        {
-            UCHAR RouteParameters[0x1C];
-            ULONG Age;                      // MIB_IPFORWARD_ROW2.Age
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-    ULONG InternalState;                    // First ULONG of MIB_IP_ROUTE_DYNAMIC_ROW_V4.InternalState.
-    NL_ROUTE_ORIGIN Origin;                 // MIB_IPFORWARD_ROW2.Origin
-    NET_IFINDEX InterfaceIndex;             // MIB_IPFORWARD_ROW2.InterfaceIndex
-    SCOPE_ID SourceScopeId;                 // Scope of the best source address.
-    union
-    {
-        IN_ADDR SourceAddress;              // Best source address (GetBestRoute2 BestSourceAddress).
-        IPAddr SourceAddressValue;
-    } DUMMYUNIONNAME2;
-    ULONG Reserved;                         // alignment padding; nothing reads or writes it
-} NSI_IP_BEST_ROUTE_ROD_V4, *PNSI_IP_BEST_ROUTE_ROD_V4;
-
-/**
- * The NSI_IP_BEST_ROUTE_ROD_V6 structure is the IPv6 counterpart of NSI_IP_BEST_ROUTE_ROD_V4 (key: NSI_IP_BEST_ROUTE_KEY6).
- */
-typedef struct _NSI_IP_BEST_ROUTE_ROD_V6
-{
-    MIB_IP_ROUTE_KEY_ROW_V6 Key;
-    union
-    {
-        MIB_IP_ROUTE_RW_ROW Route;          // DgdState is not returned (overwritten by Age).
-        struct
-        {
-            UCHAR RouteParameters[0x1C];
-            ULONG Age;                      // MIB_IPFORWARD_ROW2.Age
-        } DUMMYSTRUCTNAME;
-    } DUMMYUNIONNAME;
-    ULONG InternalState[3];                 // First ULONGs of MIB_IP_ROUTE_DYNAMIC_ROW_V6.InternalState.
-    ULONG Reserved;                         // alignment padding; nothing reads or writes it
-    NL_ROUTE_ORIGIN Origin;                 // MIB_IPFORWARD_ROW2.Origin
-    NET_IFINDEX InterfaceIndex;             // MIB_IPFORWARD_ROW2.InterfaceIndex
-    SCOPE_ID SourceScopeId;                 // Scope of the best source address.
-    union
-    {
-        IN6_ADDR SourceAddress;             // Best source address (GetBestRoute2 BestSourceAddress).
-        IPv6Addr SourceAddressValue;
-    } DUMMYUNIONNAME2;
-    ULONG Reserved1;                        // alignment padding; nothing reads or writes it
-} NSI_IP_BEST_ROUTE_ROD_V6, *PNSI_IP_BEST_ROUTE_ROD_V6;
+static_assert(sizeof(NSI_IP_COMPARTMENT_ROD) == 16, "NSI_IP_COMPARTMENT_ROD size mismatch");
 
 /**
  * The NSI_IP_PATH_KEY_V4 structure is the key of an IPv4 path (NPI_MS_IPV4_MODULEID, NsiIpObjectPath): the
@@ -4206,9 +5312,9 @@ typedef struct _NSI_IP_BEST_ROUTE_ROD_V6
  */
 typedef struct _NSI_IP_PATH_KEY_V4
 {
-    NET_IF_COMPARTMENT_ID CompartmentId;
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment of the path.
     ULONG Reserved;                         // alignment padding; nothing reads or writes it
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;                 // Interface of the path.
     union
     {
         IN_ADDR Destination;
@@ -4221,14 +5327,18 @@ typedef struct _NSI_IP_PATH_KEY_V4
     } DUMMYUNIONNAME2;
 } NSI_IP_PATH_KEY_V4, *PNSI_IP_PATH_KEY_V4;
 
+static_assert(sizeof(NSI_IP_PATH_KEY_V4) == 24, "NSI_IP_PATH_KEY_V4 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V4, SourceValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V4, Source), "NSI_IP_PATH_KEY_V4.SourceValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V4, DestinationValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V4, Destination), "NSI_IP_PATH_KEY_V4.DestinationValue offset mismatch");
+
 /**
  * The NSI_IP_PATH_KEY_V6 structure is the IPv6 counterpart of NSI_IP_PATH_KEY_V4 (48 bytes).
  */
 typedef struct _NSI_IP_PATH_KEY_V6
 {
-    NET_IF_COMPARTMENT_ID CompartmentId;
+    NET_IF_COMPARTMENT_ID CompartmentId;    // Compartment of the path.
     ULONG Reserved;                         // alignment padding; nothing reads or writes it
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;                 // Interface of the path.
     union
     {
         IN6_ADDR Destination;
@@ -4240,6 +5350,12 @@ typedef struct _NSI_IP_PATH_KEY_V6
         IPv6Addr SourceValue;
     } DUMMYUNIONNAME2;
 } NSI_IP_PATH_KEY_V6, *PNSI_IP_PATH_KEY_V6;
+
+static_assert(sizeof(NSI_IP_PATH_KEY_V6) == 0x30, "NSI_IP_PATH_KEY_V6 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, SourceValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V6, Source), "NSI_IP_PATH_KEY_V6.SourceValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, DestinationValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V6, Destination), "NSI_IP_PATH_KEY_V6.DestinationValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, DestinationValue) == 0x10, "NSI_IP_PATH_KEY_V6.DestinationValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, SourceValue) == 0x20, "NSI_IP_PATH_KEY_V6.SourceValue offset mismatch");
 
 /**
  * The NSI_IP_PATH_ROD_V4 structure is the read-only dynamic row of an IPv4 path (NPI_MS_IPV4_MODULEID, NsiIpObjectPath;
@@ -4254,14 +5370,14 @@ typedef struct _NSI_IP_PATH_ROD_V4
     ULONG RttDeviation;                     // microseconds (MIB_IPPATH_ROW.RttDeviation)
     ULONG ReachabilityTime;                 // milliseconds (MIB_IPPATH_ROW.LastReachable / LastUnreachable)
     BOOLEAN IsReachable;                    // MIB_IPPATH_ROW.IsReachable
-    BOOLEAN PathFlag40;                     // PathFlags & 0x40 (meaning not identified);
+    BOOLEAN ConnectionFailed;              // Set when a connection-failure report still matches the cached next hop.
     UCHAR Reserved[2];                      // alignment padding; nothing reads or writes it
-    NL_BANDWIDTH_INFORMATION InboundBandwidthInformation;
-    NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation;
+    NL_BANDWIDTH_INFORMATION InboundBandwidthInformation; // Inbound bandwidth estimate of the path.
+    NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation; // Outbound bandwidth estimate of the path.
     ULONG64 LinkTransmitSpeed;              // MIB_IPPATH_ROW.LinkTransmitSpeed
     ULONG64 LinkReceiveSpeed;               // MIB_IPPATH_ROW.LinkReceiveSpeed
-    ULONG PathState;                        // Copied from the path (+0x24; meaning not identified);
-    ULONG PathFlags;                        // Copied from the path (+0x28);
+    ULONG PathState;                        // IppAllocatePathUnderLock zero-initializes this value; the inspected path routines only copy it to NSI. No state transitions were identified.
+    ULONG PathFlags;                        // Path validation (IppValidatePathUnderLock) refreshes bits 0-2 from IppFindNextHopAndSource (1 = selected source differs from requested source; 2 = source matches but selected interface differs), sets bit 0x01 if the source address is not preferred (DAD state < 3), and clears bits 0x08/0x10 when clearing or changing the cached next hop. IppUpdatePathMtu sets/clears bit 0x08 when updating PathMtu. Bit 0x20 marks a matching-next-hop black-hole confirmation request; bit 0x40 marks a matching-next-hop connection-failure request.
     union
     {
         IN_ADDR CurrentNextHop;             // MIB_IPPATH_ROW.CurrentNextHop
@@ -4270,31 +5386,39 @@ typedef struct _NSI_IP_PATH_ROD_V4
     ULONG Reserved1;                        // alignment padding; nothing reads or writes it
 } NSI_IP_PATH_ROD_V4, *PNSI_IP_PATH_ROD_V4;
 
+static_assert(sizeof(NSI_IP_PATH_ROD_V4) == 104, "NSI_IP_PATH_ROD_V4 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V4, CurrentNextHop) == 0x60, "NSI_IP_PATH_ROD_V4.CurrentNextHop offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V4, CurrentNextHopValue) == FIELD_OFFSET(NSI_IP_PATH_ROD_V4, CurrentNextHop), "NSI_IP_PATH_ROD_V4.CurrentNextHopValue offset mismatch");
+
 /**
  * The NSI_IP_PATH_ROD_V6 structure is the IPv6 counterpart of NSI_IP_PATH_ROD_V4 (112 bytes).
  */
 typedef struct _NSI_IP_PATH_ROD_V6
 {
-    ULONG PathMtu;
-    ULONG UpperLayerMtu;
-    ULONG RttMean;                          // microseconds
-    ULONG RttDeviation;                     // microseconds
-    ULONG ReachabilityTime;                 // milliseconds
-    BOOLEAN IsReachable;
-    BOOLEAN PathFlag40;
+    ULONG PathMtu;                      // Path MTU in bytes.
+    ULONG UpperLayerMtu;                // MTU available to the upper layer in bytes.
+    ULONG RttMean;                      // microseconds
+    ULONG RttDeviation;                 // microseconds
+    ULONG ReachabilityTime;             // milliseconds
+    BOOLEAN IsReachable;                // Non-zero if the path is reachable.
+    BOOLEAN ConnectionFailed;           // Same path flag as in NSI_IP_PATH_ROD_V4.
     UCHAR Reserved[2];
-    NL_BANDWIDTH_INFORMATION InboundBandwidthInformation;
-    NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation;
-    ULONG64 LinkTransmitSpeed;
-    ULONG64 LinkReceiveSpeed;
-    ULONG PathState;
-    ULONG PathFlags;
+    NL_BANDWIDTH_INFORMATION InboundBandwidthInformation; // Inbound bandwidth estimate of the path.
+    NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation; // Outbound bandwidth estimate of the path.
+    ULONG64 LinkTransmitSpeed;          // Link transmit speed in bits per second.
+    ULONG64 LinkReceiveSpeed;           // Link receive speed in bits per second.
+    ULONG PathState;                    // Same initialized/copied value as in NSI_IP_PATH_ROD_V4.
+    ULONG PathFlags;                    // Same observed bit behavior as NSI_IP_PATH_ROD_V4.PathFlags.
     union
     {
         IN6_ADDR CurrentNextHop;
         IPv6Addr CurrentNextHopValue;
     } DUMMYUNIONNAME;
 } NSI_IP_PATH_ROD_V6, *PNSI_IP_PATH_ROD_V6;
+
+static_assert(sizeof(NSI_IP_PATH_ROD_V6) == 112, "NSI_IP_PATH_ROD_V6 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V6, CurrentNextHopValue) == FIELD_OFFSET(NSI_IP_PATH_ROD_V6, CurrentNextHop), "NSI_IP_PATH_ROD_V6.CurrentNextHopValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V6, CurrentNextHopValue) == 0x60, "NSI_IP_PATH_ROD_V6.CurrentNextHopValue offset mismatch");
 
 /**
  * The NSI_IP_BEST_ROUTE_KEY4 structure is the key of the IPv4 best-route object (NPI_MS_IPV4_MODULEID,
@@ -4303,47 +5427,71 @@ typedef struct _NSI_IP_PATH_ROD_V6
  */
 typedef struct _NSI_IP_BEST_ROUTE_KEY4
 {
-    NET_IF_COMPARTMENT_ID CompartmentId;
+    NET_IF_COMPARTMENT_ID CompartmentId; // Compartment of the lookup.
     union
     {
         IN_ADDR DestinationAddress;
         IPAddr DestinationAddressValue;
     } DUMMYUNIONNAME;
-    SCOPE_ID DestinationScopeId;
+    SCOPE_ID DestinationScopeId;        // Scope of the destination address.
     union
     {
         IN_ADDR SourceAddress;
         IPAddr SourceAddressValue;
     } DUMMYUNIONNAME2;
-    SCOPE_ID SourceScopeId;
-    NET_LUID InterfaceLuid;
+    SCOPE_ID SourceScopeId;             // Scope of the source address.
+    NET_LUID InterfaceLuid;             // Interface of the lookup.
 } NSI_IP_BEST_ROUTE_KEY4, *PNSI_IP_BEST_ROUTE_KEY4;
+
+static_assert(sizeof(NSI_IP_BEST_ROUTE_KEY4) == 32, "IPv4 best-route key size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, SourceAddress), "NSI_IP_BEST_ROUTE_KEY4.SourceAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, DestinationAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, DestinationAddress), "NSI_IP_BEST_ROUTE_KEY4.DestinationAddressValue offset mismatch");
 
 /**
  * The NSI_IP_BEST_ROUTE_KEY6 structure is the IPv6 counterpart of NSI_IP_BEST_ROUTE_KEY4.
  */
 typedef struct _NSI_IP_BEST_ROUTE_KEY6
 {
-    NET_IF_COMPARTMENT_ID CompartmentId;
+    NET_IF_COMPARTMENT_ID CompartmentId; // Compartment of the lookup.
     union
     {
         IN6_ADDR DestinationAddress;
         IPv6Addr DestinationAddressValue;
     } DUMMYUNIONNAME;
-    SCOPE_ID DestinationScopeId;
+    SCOPE_ID DestinationScopeId;        // Scope of the destination address.
     union
     {
         IN6_ADDR SourceAddress;
         IPv6Addr SourceAddressValue;
     } DUMMYUNIONNAME2;
-    SCOPE_ID SourceScopeId;
-    NET_LUID InterfaceLuid;
+    SCOPE_ID SourceScopeId;             // Scope of the source address.
+    NET_LUID InterfaceLuid;             // Interface of the lookup.
 } NSI_IP_BEST_ROUTE_KEY6, *PNSI_IP_BEST_ROUTE_KEY6;
 
-//
-// IP module (NPI_MS_IPV4_MODULEID / NPI_MS_IPV6_MODULEID) object blocks not covered above. Layouts come from the tcpip.sys
-// GetAll/SetAll handlers; field names marked "meaning unknown" record only what the handler copies.
-//
+static_assert(sizeof(NSI_IP_BEST_ROUTE_KEY6) == 56, "IPv6 best-route key size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, SourceAddress), "NSI_IP_BEST_ROUTE_KEY6.SourceAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, DestinationAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, DestinationAddress), "NSI_IP_BEST_ROUTE_KEY6.DestinationAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, DestinationAddressValue) == 0x4, "NSI_IP_BEST_ROUTE_KEY6.DestinationAddressValue offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, SourceAddressValue) == 0x18, "NSI_IP_BEST_ROUTE_KEY6.SourceAddressValue offset mismatch");
+
+/**
+ * The NSI_IP_ECHO_REQUEST_ROD structure is the read-only dynamic block of NsiIpObjectEchoRequest. IPv4 and IPv6 GetAll
+ * copy these 0x1C bytes from the echo request's completion record; tcpip fills them when processing an echo reply or error.
+ */
+typedef struct _NSI_IP_ECHO_REQUEST_ROD
+{
+    ICMP_NOTIFICATION_HEADER Header;    // Completion status, whether the result was an ICMP error, and its type and code.
+    ULONG DataLength;                   // Number of bytes returned in the echo data.
+    UCHAR HopLimit;                     // Reply TTL for IPv4 or Hop Limit for IPv6.
+    UCHAR TrafficClass;                 // Reply TOS for IPv4 or traffic class for IPv6.
+    UCHAR Reserved16[2];                // Alignment bytes copied from the completion record.
+    ULONG RoundTripTime;                // Reply time in milliseconds.
+} NSI_IP_ECHO_REQUEST_ROD, *PNSI_IP_ECHO_REQUEST_ROD;
+
+static_assert(sizeof(NSI_IP_ECHO_REQUEST_ROD) == 0x1C, "NSI_IP_ECHO_REQUEST_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ECHO_REQUEST_ROD, DataLength) == 0x10, "NSI_IP_ECHO_REQUEST_ROD.DataLength offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ECHO_REQUEST_ROD, HopLimit) == 0x14, "NSI_IP_ECHO_REQUEST_ROD.HopLimit offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ECHO_REQUEST_ROD, RoundTripTime) == 0x18, "NSI_IP_ECHO_REQUEST_ROD.RoundTripTime offset mismatch");
 
 /**
  * The NSI_IP_ECHO_SEQUENCE_REQUEST_ROD structure is the read-only dynamic block of NsiIpObjectEchoSequenceRequest (no
@@ -4352,8 +5500,10 @@ typedef struct _NSI_IP_BEST_ROUTE_KEY6
  */
 typedef struct _NSI_IP_ECHO_SEQUENCE_REQUEST_ROD
 {
-    ULONG Sequence;
+    ULONG Sequence;                     // ICMP echo sequence number.
 } NSI_IP_ECHO_SEQUENCE_REQUEST_ROD, *PNSI_IP_ECHO_SEQUENCE_REQUEST_ROD;
+
+static_assert(sizeof(NSI_IP_ECHO_SEQUENCE_REQUEST_ROD) == 0x4, "NSI_IP_ECHO_SEQUENCE_REQUEST_ROD size mismatch");
 
 /**
  * The key of NsiIpObjectMulticastAddress and NsiIpObjectProxyNeighbor has the anycast address key layout.
@@ -4370,17 +5520,19 @@ typedef MIB_IP_ANYCAST_KEY_ROW_V6 NSI_IP_PROXY_NEIGHBOR_KEY_V6, *PNSI_IP_PROXY_N
 typedef struct _NSI_IP_MULTICAST_ADDRESS_ROD
 {
     SCOPE_ID ScopeId;                       // External scope ID of the address.
-    ULONG Value04;                          // Copied from the local multicast address (+0x78); meaning unknown.
-    UCHAR Value08;                          // A per-address value on some interface types (+0x84), otherwise 1; meaning unknown.
+    ULONG ExcludeFilterCount;               // Number of session filters in MCAST_EXCLUDE mode.
+    UCHAR LastReporter;                     // In discovery version 2, set when preparing a report and cleared on hearing a peer report. Otherwise 1.
     UCHAR Reserved[3];
 } NSI_IP_MULTICAST_ADDRESS_ROD, *PNSI_IP_MULTICAST_ADDRESS_ROD;
+
+static_assert(sizeof(NSI_IP_MULTICAST_ADDRESS_ROD) == 0xC, "NSI_IP_MULTICAST_ADDRESS_ROD size mismatch");
 
 /**
  * The NSI_IP_MULTICAST_ADDRESS_ROS structure is the read-only static block of NsiIpObjectMulticastAddress.
  */
 typedef struct _NSI_IP_MULTICAST_ADDRESS_ROS
 {
-    NET_IFINDEX InterfaceIndex;
+    NET_IFINDEX InterfaceIndex;         // Index of the interface that joined the multicast group.
 } NSI_IP_MULTICAST_ADDRESS_ROS, *PNSI_IP_MULTICAST_ADDRESS_ROS;
 
 /**
@@ -4388,43 +5540,53 @@ typedef struct _NSI_IP_MULTICAST_ADDRESS_ROS
  */
 typedef struct _NSI_IP_POTENTIAL_ROUTER_KEY
 {
-    NET_LUID InterfaceLuid;
-    IN6_ADDR Address;
+    NET_LUID InterfaceLuid;             // Interface the potential router is on.
+    IN6_ADDR Address;                   // Address of the potential router.
 } NSI_IP_POTENTIAL_ROUTER_KEY, *PNSI_IP_POTENTIAL_ROUTER_KEY;
+
+static_assert(sizeof(NSI_IP_POTENTIAL_ROUTER_KEY) == 0x18, "NSI_IP_POTENTIAL_ROUTER_KEY size mismatch");
 
 /**
  * The NSI_IP_POTENTIAL_ROUTER_ROD structure is the read-only dynamic block of NsiIpObjectPotentialRouter.
  */
 typedef struct _NSI_IP_POTENTIAL_ROUTER_ROD
 {
-    ULONG Value;                            // Copied from the potential router entry (+0x18); meaning unknown.
+    ULONG RouterDiscoveryState;          // 1 at creation, 5 on receipt of a router advertisement, 0 after solicitation retries expire.
 } NSI_IP_POTENTIAL_ROUTER_ROD, *PNSI_IP_POTENTIAL_ROUTER_ROD;
+
+static_assert(sizeof(NSI_IP_POTENTIAL_ROUTER_ROD) == 4, "NSI_IP_POTENTIAL_ROUTER_ROD size mismatch");
 
 /**
  * The NSI_IP_PREFIX_POLICY_KEY structure is the key of NsiIpObjectPrefixPolicy (IPv6 only; the RFC 6724 policy table).
  */
 typedef struct _NSI_IP_PREFIX_POLICY_KEY
 {
-    IN6_ADDR Prefix;
-    ULONG PrefixLength;
+    IN6_ADDR Prefix;                    // Prefix the policy applies to.
+    ULONG PrefixLength;                 // Length in bits of Prefix.
 } NSI_IP_PREFIX_POLICY_KEY, *PNSI_IP_PREFIX_POLICY_KEY;
+
+static_assert(sizeof(NSI_IP_PREFIX_POLICY_KEY) == 0x14, "NSI_IP_PREFIX_POLICY_KEY size mismatch");
 
 /**
  * The NSI_IP_PREFIX_POLICY_RW structure is the read/write block of NsiIpObjectPrefixPolicy.
  */
 typedef struct _NSI_IP_PREFIX_POLICY_RW
 {
-    ULONG Precedence;
-    ULONG Label;
+    ULONG Precedence;                   // Precedence of the policy.
+    ULONG Label;                        // Label of the policy.
 } NSI_IP_PREFIX_POLICY_RW, *PNSI_IP_PREFIX_POLICY_RW;
+
+static_assert(sizeof(NSI_IP_PREFIX_POLICY_RW) == 0x8, "NSI_IP_PREFIX_POLICY_RW size mismatch");
 
 /**
  * The NSI_IP_PROXY_NEIGHBOR_RW structure is the read/write block of NsiIpObjectProxyNeighbor.
  */
 typedef struct _NSI_IP_PROXY_NEIGHBOR_RW
 {
-    UCHAR Value;                            // Copied from the proxy neighbor entry (+0x10); meaning unknown.
+    UCHAR PrefixLength;                 // Prefix length in bits. SetAll defaults to the full address width if the RW block is absent.
 } NSI_IP_PROXY_NEIGHBOR_RW, *PNSI_IP_PROXY_NEIGHBOR_RW;
+
+static_assert(sizeof(NSI_IP_PROXY_NEIGHBOR_RW) == 1, "NSI_IP_PROXY_NEIGHBOR_RW size mismatch");
 
 /**
  * The NSI_IP_SITE_PREFIX_KEY structure is the key of NsiIpObjectSitePrefix (IPv6 only;
@@ -4432,13 +5594,16 @@ typedef struct _NSI_IP_PROXY_NEIGHBOR_RW
  */
 typedef struct _NSI_IP_SITE_PREFIX_KEY
 {
-    ULONG Value00;                          // Matched against the site prefix entry (+0x38); meaning unknown.
-    ULONG Reserved04;
-    NET_LUID InterfaceLuid;
-    IN6_ADDR Prefix;
-    ULONG PrefixLength;
-    ULONG Reserved24;
+    ULONG PrefixKind;                   // 0 for a site-prefix entry, 1 for a shared autonomous prefix.
+    ULONG Reserved04;                    // Not compared by IppFindSitePrefixEntryUnderSpinLock.
+    NET_LUID InterfaceLuid;             // Interface of the site prefix.
+    IN6_ADDR Prefix;                    // Site prefix.
+    ULONG PrefixLength;                 // Length in bits of Prefix.
+    ULONG Reserved24;                    // Not compared by IppFindSitePrefixEntryUnderSpinLock.
 } NSI_IP_SITE_PREFIX_KEY, *PNSI_IP_SITE_PREFIX_KEY;
+
+static_assert(sizeof(NSI_IP_SITE_PREFIX_KEY) == 0x28, "NSI_IP_SITE_PREFIX_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SITE_PREFIX_KEY, PrefixLength) == 0x20, "NSI_IP_SITE_PREFIX_KEY.PrefixLength offset mismatch");
 
 /**
  * The NSI_IP_SITE_PREFIX_ROD structure is the read-only dynamic block of NsiIpObjectSitePrefix (tcpip!IppFillSitePrefixRod).
@@ -4449,35 +5614,66 @@ typedef struct _NSI_IP_SITE_PREFIX_ROD
     ULONG PreferredLifetime;                // Seconds.
 } NSI_IP_SITE_PREFIX_ROD, *PNSI_IP_SITE_PREFIX_ROD;
 
+static_assert(sizeof(NSI_IP_SITE_PREFIX_ROD) == 0x8, "NSI_IP_SITE_PREFIX_ROD size mismatch");
+
 /**
  * The NSI_IP_SUB_INTERFACE_KEY structure is the key of NsiIpObjectSubInterface.
  */
 typedef struct _NSI_IP_SUB_INTERFACE_KEY
 {
-    NET_LUID InterfaceLuid;
-    NET_LUID SubInterfaceLuid;
+    NET_LUID InterfaceLuid;             // Interface that owns the sub-interface.
+    NET_LUID SubInterfaceLuid;          // Sub-interface.
 } NSI_IP_SUB_INTERFACE_KEY, *PNSI_IP_SUB_INTERFACE_KEY;
+
+static_assert(sizeof(NSI_IP_SUB_INTERFACE_KEY) == 0x10, "NSI_IP_SUB_INTERFACE_KEY size mismatch");
 
 /**
  * The NSI_IP_SUB_INTERFACE_RW structure is the read/write block of NsiIpObjectSubInterface.
  */
 typedef struct _NSI_IP_SUB_INTERFACE_RW
 {
-    ULONG Value;                            // Copied from the sub-interface (+0x5C); meaning unknown.
+    ULONG NlMtu;                            // Network-layer MTU. Reducing it also clamps cached path MTUs.
 } NSI_IP_SUB_INTERFACE_RW, *PNSI_IP_SUB_INTERFACE_RW;
 
+static_assert(sizeof(NSI_IP_SUB_INTERFACE_RW) == 4, "NSI_IP_SUB_INTERFACE_RW size mismatch");
+
 /**
- * The NSI_IP_SUB_INTERFACE_ROD structure is the read-only dynamic block of NsiIpObjectSubInterface: one value followed by
- * counters that tcpip!IpGetAllSubInterfaceParameters sums over the per-processor statistics. The counter meanings are unknown.
+ * The NSI_IP_SUB_INTERFACE_ROD structure is the read-only dynamic block of NsiIpObjectSubInterface.
+ * IpGetAllSubInterfaceParameters returns link status and sums the statistics, counting the shared processor-zero block once.
+ * The six 32-bit totals are summed from each per-processor statistics block at source offsets +0x40 through +0x54
+ * (tcpip!IpGetAllSubInterfaceParameters, 0x1400c3cff-0x1400c3d1d). netiohlp!NhpIpShowSubInterface and its message resource
+ * identify the fields at +0x28, +0x30, and +0x34..+0x3C. IppDiscardReceivedPackets increments the per-processor source at +0x44
+ * (the row's +0x2C) for discard reason 5, which its callers use for undersized IPv4, IPv6, and ESP headers. The same branch
+ * increments the global InTruncatedPkts source counter. The netiohlp formatter omits the sub-interface count.
  */
 typedef struct _NSI_IP_SUB_INTERFACE_ROD
 {
-    ULONG Value;                            // Copied from the sub-interface (+0x60).
+    ULONG LinkStatus;                       // Set by IppSetSubInterfaceLinkStatusUnderLock.
     ULONG Reserved04;
-    ULONG64 Counters08[4];
-    ULONG Counters28[6];
-    ULONG64 Counters40[4];
+    ULONG64 InOctets;                       // Receive-path bytes after subtracting the link header.
+    ULONG64 OutOctets;                      // Transmit-path bytes, adjusted for segmentation.
+    ULONG64 InReceives;                     // Packets counted by the receive path.
+    ULONG64 OutTransmits;                   // Packets counted by the transmit path.
+    ULONG InHeaderErrors;                   // "In Header Errors" in netiohlp.
+    ULONG InTruncatedPkts;                  // Counts receive discards with reason 5 (e.g. short IP/ESP headers and malformed IPv6 option data). Also counted in the global InTruncatedPkts total.
+    ULONG InDiscards;                       // "In Discards" in netiohlp.
+    ULONG FragOks;                          // "Fragment Oks" in netiohlp.
+    ULONG FragFails;                        // "Fragment Fails" in netiohlp.
+    ULONG FragCreates;                      // "Fragment Creates" in netiohlp.
+    ULONG64 LsoSendCount;                   // Large-send offload submissions before segmentation.
+    ULONG64 LsoOutOctets;                   // Octets accounted to large-send offload submissions.
+    ULONG64 UsoSendCount;                   // UDP segmentation offload submissions before segmentation.
+    ULONG64 UsoOutOctets;                   // Octets accounted to UDP segmentation offload submissions.
 } NSI_IP_SUB_INTERFACE_ROD, *PNSI_IP_SUB_INTERFACE_ROD;
+
+static_assert(sizeof(NSI_IP_SUB_INTERFACE_ROD) == 0x60, "NSI_IP_SUB_INTERFACE_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, InHeaderErrors) == 0x28, "NSI_IP_SUB_INTERFACE_ROD.InHeaderErrors offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, InTruncatedPkts) == 0x2C, "NSI_IP_SUB_INTERFACE_ROD.InTruncatedPkts offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, InDiscards) == 0x30, "NSI_IP_SUB_INTERFACE_ROD.InDiscards offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, FragOks) == 0x34, "NSI_IP_SUB_INTERFACE_ROD.FragOks offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, FragFails) == 0x38, "NSI_IP_SUB_INTERFACE_ROD.FragFails offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, FragCreates) == 0x3C, "NSI_IP_SUB_INTERFACE_ROD.FragCreates offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, LsoSendCount) == 0x40, "NSI_IP_SUB_INTERFACE_ROD.LsoSendCount offset mismatch");
 
 /**
  * The NSI_IP_WAKE_UP_PATTERN_KEY structure is the key of NsiIpObjectWakeUpPattern (SetAll only). tcpip passes the whole
@@ -4485,9 +5681,16 @@ typedef struct _NSI_IP_SUB_INTERFACE_ROD
  */
 typedef struct _NSI_IP_WAKE_UP_PATTERN_KEY
 {
-    NET_LUID InterfaceLuid;
-    UCHAR Pattern[0x98];
+    NET_LUID InterfaceLuid;             // Interface the wake-up pattern applies to.
+    union
+    {
+        UCHAR Pattern[0x98];
+        NSI_WOL_PATTERN_DATA PatternData;
+    } DUMMYUNIONNAME;
 } NSI_IP_WAKE_UP_PATTERN_KEY, *PNSI_IP_WAKE_UP_PATTERN_KEY;
+
+static_assert(sizeof(NSI_IP_WAKE_UP_PATTERN_KEY) == 0xA0, "NSI_IP_WAKE_UP_PATTERN_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_WAKE_UP_PATTERN_KEY, PatternData) == 8, "NSI_IP_WAKE_UP_PATTERN_KEY.PatternData offset mismatch");
 
 /**
  * NsiIpObjectResolveNeighbor (ResolveIpNetEntry2) uses the NsiIpObjectNeighbor blocks. A local address resolves to
@@ -4506,9 +5709,23 @@ typedef struct _NSI_IP_SORTED_ADDRESS_KEY
 {
     NET_IF_COMPARTMENT_ID CompartmentId;    // 0 or a compartment accessible by the caller.
     SOCKADDR_IN6 DestinationAddresses[NSI_IP_SORTED_ADDRESS_MAX];
-    ULONG DestinationAddressCount;
-    ULONG Options;
+    ULONG DestinationAddressCount;          // Number of valid entries in DestinationAddresses.
+    ULONG Options;                          // Sort options.
 } NSI_IP_SORTED_ADDRESS_KEY, *PNSI_IP_SORTED_ADDRESS_KEY;
+
+static_assert(sizeof(NSI_IP_SORTED_ADDRESS_KEY) == 0x36BC, "NSI_IP_SORTED_ADDRESS_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SORTED_ADDRESS_KEY, DestinationAddressCount) == 0x36B4, "NSI_IP_SORTED_ADDRESS_KEY.DestinationAddressCount offset mismatch");
+
+/**
+ * The NSI_IP_SORTED_ADDRESS_PAIR structure indexes a source in the output and a destination in the input.
+ */
+typedef struct _NSI_IP_SORTED_ADDRESS_PAIR
+{
+    ULONG SourceIndex;                     // Index into NSI_IP_SORTED_ADDRESS_ROD.SortedAddresses.
+    ULONG DestinationIndex;                // Index into NSI_IP_SORTED_ADDRESS_KEY.DestinationAddresses.
+} NSI_IP_SORTED_ADDRESS_PAIR, *PNSI_IP_SORTED_ADDRESS_PAIR;
+
+static_assert(sizeof(NSI_IP_SORTED_ADDRESS_PAIR) == 8, "NSI_IP_SORTED_ADDRESS_PAIR size mismatch");
 
 /**
  * The NSI_IP_SORTED_ADDRESS_ROD structure is the read-only dynamic block of NsiIpObjectSortedAddress
@@ -4517,30 +5734,39 @@ typedef struct _NSI_IP_SORTED_ADDRESS_KEY
 typedef struct _NSI_IP_SORTED_ADDRESS_ROD
 {
     SOCKADDR_IN6 SortedAddresses[NSI_IP_SORTED_ADDRESS_MAX];
-    ULONG SortedAddressCount;
-    UCHAR SortData[4000];                   // Array the sort writes; layout unknown.
-    ULONG SortDataCount;
+    ULONG SortedAddressCount;           // Number of valid entries in SortedAddresses.
+    NSI_IP_SORTED_ADDRESS_PAIR SortData[NSI_IP_SORTED_ADDRESS_MAX];
+    ULONG SortDataCount;               // Number of valid pairs in SortData.
 } NSI_IP_SORTED_ADDRESS_ROD, *PNSI_IP_SORTED_ADDRESS_ROD;
+
+static_assert(sizeof(NSI_IP_SORTED_ADDRESS_ROD) == 0x4658, "NSI_IP_SORTED_ADDRESS_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SORTED_ADDRESS_ROD, SortData) == 0x36B4, "NSI_IP_SORTED_ADDRESS_ROD.SortData offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_SORTED_ADDRESS_ROD, SortDataCount) == 0x4654, "NSI_IP_SORTED_ADDRESS_ROD.SortDataCount offset mismatch");
 
 /**
  * The NSI_IP_MULTICAST_FORWARDING_KEY_V4/V6 structures are the keys of NsiIpObjectMulticastForwarding (one multicast
- * forwarding entry). The field order is inferred from the 0x10/0x28 key sizes.
+ * forwarding entry). tcpip!IppGetAllMulticastForwardingParameters passes the Group address before the Source address to
+ * IppFindMfeUnderLock for both address families.
  */
 typedef struct _NSI_IP_MULTICAST_FORWARDING_KEY_V4
 {
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    IN_ADDR Group;
-    IN_ADDR Source;
+    NET_IF_COMPARTMENT_ID CompartmentId; // Compartment of the multicast forwarding entry.
+    IN_ADDR Group;                      // Multicast group address.
+    IN_ADDR Source;                     // Source address.
     ULONG Reserved;
 } NSI_IP_MULTICAST_FORWARDING_KEY_V4, *PNSI_IP_MULTICAST_FORWARDING_KEY_V4;
 
+static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_KEY_V4) == 0x10, "NSI_IP_MULTICAST_FORWARDING_KEY_V4 size mismatch");
+
 typedef struct _NSI_IP_MULTICAST_FORWARDING_KEY_V6
 {
-    NET_IF_COMPARTMENT_ID CompartmentId;
-    IN6_ADDR Group;
-    IN6_ADDR Source;
+    NET_IF_COMPARTMENT_ID CompartmentId; // Compartment of the multicast forwarding entry.
+    IN6_ADDR Group;                     // Multicast group address.
+    IN6_ADDR Source;                    // Source address.
     ULONG Reserved;
 } NSI_IP_MULTICAST_FORWARDING_KEY_V6, *PNSI_IP_MULTICAST_FORWARDING_KEY_V6;
+
+static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_KEY_V6) == 0x28, "NSI_IP_MULTICAST_FORWARDING_KEY_V6 size mismatch");
 
 #define NSI_IP_MULTICAST_FORWARDING_MAX_OUT 256
 
@@ -4551,28 +5777,34 @@ typedef struct _NSI_IP_MULTICAST_FORWARDING_KEY_V6
 typedef struct _NSI_IP_MULTICAST_FORWARDING_RW
 {
     NET_IFINDEX IncomingInterfaceIndex;     // Forwarding entry +0x28.
-    ULONG Value04;                          // Forwarding entry +0x58; meaning unknown.
-    ULONG OutgoingInterfaceCount;
+    ULONG TimeoutTicks;                     // Entry timeout in 500 ms ticks. Zero selects the default of 360 ticks.
+    ULONG OutgoingInterfaceCount;           // Number of outgoing interfaces.
     struct
     {
         NET_IFINDEX InterfaceIndex;
-        ULONG Value04;                      // Meaning unknown.
+        NET_IFINDEX SubInterfaceIndex;        // Resolved within InterfaceIndex by IppCommitSetAllMfeParameters.
     } OutgoingInterfaces[NSI_IP_MULTICAST_FORWARDING_MAX_OUT];
 } NSI_IP_MULTICAST_FORWARDING_RW, *PNSI_IP_MULTICAST_FORWARDING_RW;
+
+static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_RW) == 0x80C, "NSI_IP_MULTICAST_FORWARDING_RW size mismatch");
 
 /**
  * The NSI_IP_MULTICAST_FORWARDING_ROD structure is the read-only dynamic block of NsiIpObjectMulticastForwarding.
  */
 typedef struct _NSI_IP_MULTICAST_FORWARDING_ROD
 {
-    NET_IFINDEX IncomingInterfaceIndex;
-    ULONG OutgoingInterfaceCount;
-    ULONG Value08;                          // Forwarding entry +0x8C; meaning unknown.
+    NET_IFINDEX IncomingInterfaceIndex;     // Index of the incoming interface.
+    ULONG OutgoingInterfaceCount;           // Number of outgoing interfaces.
+    ULONG PacketCount;                      // Includes packets dropped for an incoming-interface mismatch.
     ULONG Reserved0C;
-    ULONG64 Value10;                        // Forwarding entry +0x90; meaning unknown.
-    ULONG Value18;                          // Forwarding entry +0x98; meaning unknown.
-    ULONG OutgoingValues[NSI_IP_MULTICAST_FORWARDING_MAX_OUT + 1]; // One per outgoing interface; meaning unknown.
+    ULONG64 OctetCount;                      // Sum of NET_BUFFER data lengths for packets accounted to the entry.
+    ULONG WrongInterfaceCount;              // Packets received on an interface other than IncomingInterfaceIndex.
+    ULONG OutgoingPacketCounts[NSI_IP_MULTICAST_FORWARDING_MAX_OUT]; // One count per outgoing interface, in RW list order.
+    ULONG Reserved41C;                      // Tail alignment. GetAll writes only the counts for the configured interfaces.
 } NSI_IP_MULTICAST_FORWARDING_ROD, *PNSI_IP_MULTICAST_FORWARDING_ROD;
+
+static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_ROD) == 0x420, "NSI_IP_MULTICAST_FORWARDING_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_MULTICAST_FORWARDING_ROD, OutgoingPacketCounts) == 0x1C, "NSI_IP_MULTICAST_FORWARDING_ROD.OutgoingPacketCounts offset mismatch");
 
 /**
  * The NSI_IP_INTERFACE_HOP_ROD structure is the read-only dynamic block of NsiIpObjectInterfaceHop (key: NET_LUID).
@@ -4580,8 +5812,11 @@ typedef struct _NSI_IP_MULTICAST_FORWARDING_ROD
  */
 typedef struct _NSI_IP_INTERFACE_HOP_ROD
 {
-    UCHAR HopValue;                         // (-value) & 0x1F of the tracked interface byte; meaning unknown.
+    UCHAR HopValue;                         // (-minimum) & 0x1F, where minimum tracks nonzero received TTL or Hop Limit low five bits.
+                                            // The getter resets the minimum to 32, which encodes as zero.
 } NSI_IP_INTERFACE_HOP_ROD, *PNSI_IP_INTERFACE_HOP_ROD;
+
+static_assert(sizeof(NSI_IP_INTERFACE_HOP_ROD) == 1, "NSI_IP_INTERFACE_HOP_ROD size mismatch");
 
 /**
  * The NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY structure is the key of NsiIpObjectTunnelPhysicalInterface: a request to find
@@ -4590,16 +5825,33 @@ typedef struct _NSI_IP_INTERFACE_HOP_ROD
  * \remarks DestinationAddress.ss_family must match the module and ProcessId must be the caller's; a duplicate outstanding
  * request fails with STATUS_DUPLICATE_OBJECTID. SourceAddress may be unspecified; otherwise it must have the same family and
  * be a unicast address of this computer. Requests time out after 120 timer ticks.
+ *
+ * IP Helper generates RequestId by incrementing a 64-bit counter and uses it to match outstanding requests.
+ * Both synchronous and asynchronous InternalGetIPPhysicalInterfaceForDestination calls pass the key and ROD to
+ * NsiGetAllParameters with a NULL RW pointer and zero RW length. The action-3 NsiSetAllParameters call also
+ * omits the RW buffer. The provider registers an 8-byte RW block, which its GetAll and SetAll handlers ignore.
+ *
+ * In the real-next-hop inspection path, IppProcessPhysicalInterfaceRequest sets the ROD status to
+ * STATUS_CANT_WAIT if AllowPending is FALSE. Otherwise, it can call IppInspectQueryRealNextHopInterfaceInternal,
+ * which may pend the request.
  */
 typedef struct _NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY
 {
     SOCKADDR_STORAGE DestinationAddress;    // SOCKADDR_IN or SOCKADDR_IN6.
     SOCKADDR_STORAGE SourceAddress;         // SOCKADDR_IN or SOCKADDR_IN6; may be the unspecified address.
     NET_LUID InterfaceLuid;                 // Optional (0); constrains the route lookup to this interface.
-    ULONG64 Reserved108;                    // Not read by the request processing.
+    ULONG64 RequestId;                      // The low DWORD is XORed with ProcessId for hashing. The full value is compared.
     ULONG ProcessId;                        // Must be the calling process ID.
-    ULONG Reserved114;
+    BOOLEAN AllowPending;                   // IP Helper sets this for asynchronous requests.
+    UCHAR Reserved115[3];                   // Zeroed by IP Helper and included in the full-key comparison.
 } NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, *PNSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY;
+
+static_assert(sizeof(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY) == 0x118, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, ProcessId) == 0x110, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY.ProcessId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, SourceAddress) == 0x80, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY.SourceAddress offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, InterfaceLuid) == 0x100, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY.InterfaceLuid offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, RequestId) == 0x108, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY.RequestId offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, AllowPending) == 0x114, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY.AllowPending offset mismatch");
 
 /**
  * The NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD structure is the read-only dynamic block of NsiIpObjectTunnelPhysicalInterface.
@@ -4611,6 +5863,9 @@ typedef struct _NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD
     ULONG Reserved04;
     NET_LUID InterfaceLuid;                 // Interface of the next hop toward DestinationAddress.
 } NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD, *PNSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD;
+
+static_assert(sizeof(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD) == 0x10, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD, InterfaceLuid) == 0x8, "NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD.InterfaceLuid offset mismatch");
 
 /**
  * The read-only dynamic block of NsiIpObjectIcmp (no key; tcpip!IpGetAllIcmpParameters) is a copy of the module's
@@ -4626,10 +5881,11 @@ typedef MIB_ICMP_EX_XPSP1 NSI_IP_ICMP_ROD, *PNSI_IP_ICMP_ROD;
  * The NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4/V6 structures are the notification payload of
  * NsiIpObjectMulticastForwardingChange (no key; change notifications only, tcpip!IppNotifyMfeChange /
  * IppNotifyMfeChangeWorker). The object's notification key is the compartment ID.
- * \remarks NotificationType 0 and 2 carry the start of the packet that triggered the notification; type 1 carries
- * KeyCount NSI_IP_MULTICAST_FORWARDING_KEY entries. With more than NSI_IP_MULTICAST_FORWARDING_CHANGE_KEYS keys the
- * payload grows to 8 + KeyCount * sizeof(key). The meaning of each type is inferred (likely no-cache, deleted entries and
- * wrong-interface).
+ * \remarks NotificationType 0 is emitted when forwarding traffic causes a new multicast forwarding entry to be created;
+ * 1 reports expired forwarding entries being removed; and 2 reports a packet received on the wrong interface for an
+ * existing entry. Types 0 and 2 carry the triggering packet prefix; type 1 carries KeyCount
+ * NSI_IP_MULTICAST_FORWARDING_KEY entries. With more than NSI_IP_MULTICAST_FORWARDING_CHANGE_KEYS keys the payload grows
+ * to 8 + KeyCount * sizeof(key). (tcpip!IppForwardMulticastPackets, IppNotifyMfeChange call sites.)
  */
 typedef struct _NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4
 {
@@ -4651,6 +5907,10 @@ typedef struct _NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4
     } DUMMYUNIONNAME2;
 } NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4, *PNSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4;
 
+static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4) == 0x148, "NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4 size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4, Packet) == 0x10, "NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4.Packet offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4, Keys) == 0x8, "NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4.Keys offset mismatch");
+
 typedef struct _NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6
 {
     ULONG NotificationType;
@@ -4671,23 +5931,45 @@ typedef struct _NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6
     } DUMMYUNIONNAME2;
 } NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6, *PNSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6;
 
+static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6) == 0x328, "NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6 size mismatch");
+
 /**
  * The NSI_IP_FEATURE_FALLBACK_KEY and NSI_IP_FEATURE_FALLBACK_ROD structures are the rows of NsiIpObjectFeatureFallback
  * (IPv6 only; enumeration only, tcpip!IpEnumerateFeatureFallbackParameters).
  */
 typedef struct _NSI_IP_FEATURE_FALLBACK_KEY
 {
-    UCHAR Value[16];                        // 16-byte hash table key (likely an IPv6 address).
+    GUID NetworkId;                         // 16-byte key shared with the IPv6 address-manager persistent table.
     ULONG Reserved;
 } NSI_IP_FEATURE_FALLBACK_KEY, *PNSI_IP_FEATURE_FALLBACK_KEY;
 
+static_assert(sizeof(NSI_IP_FEATURE_FALLBACK_KEY) == 0x14, "NSI_IP_FEATURE_FALLBACK_KEY size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_FEATURE_FALLBACK_KEY, NetworkId) == 0, "NSI_IP_FEATURE_FALLBACK_KEY.NetworkId offset mismatch");
+
+/**
+ * The NSI_IP_FEATURE_FALLBACK_REASON values are rendered by netiohlp!NhIpHandleShowTfoFallback using string ID 5398 + value.
+ */
+typedef enum _NSI_IP_FEATURE_FALLBACK_REASON
+{
+    NsiIpFeatureFallbackReasonNone = 0,
+    NsiIpFeatureFallbackReasonSuddenRttIncrease = 1,
+    NsiIpFeatureFallbackReasonSynTimeout = 2,
+    NsiIpFeatureFallbackReasonReset = 3,
+    NsiIpFeatureFallbackReasonConnectionTimeout = 4,
+    NsiIpFeatureFallbackReasonZeroBytesReceived = 5,
+    NsiIpFeatureFallbackReasonAborted = 6,
+    NsiIpFeatureFallbackReasonSynAckCookieRequest = 7
+} NSI_IP_FEATURE_FALLBACK_REASON;
+
 typedef struct _NSI_IP_FEATURE_FALLBACK_ROD
 {
-    ULONG Value;                            // Meaning unknown.
-    UCHAR Flags;                            // Bits 0 and 1 are set from the entry; meaning unknown.
-    UCHAR Value05;                          // Meaning unknown.
+    ULONG PendingAttemptCount;              // FallbackCheck starts an attempt and FallbackUpdate consumes it.
+    UCHAR Flags;                            // Bit 0 marks a recorded failure value. Bit 1 marks a successful attempt.
+    UCHAR FailureReason;                    // Low byte rendered as a TFO fallback reason (NSI_IP_FEATURE_FALLBACK_REASON).
     USHORT Reserved;
 } NSI_IP_FEATURE_FALLBACK_ROD, *PNSI_IP_FEATURE_FALLBACK_ROD;
+
+static_assert(sizeof(NSI_IP_FEATURE_FALLBACK_ROD) == 0x8, "NSI_IP_FEATURE_FALLBACK_ROD size mismatch");
 
 /**
  * The NSI_IP_LOCALITY_PRIVATE_RW structure is the read/write block of NsiIpObjectLocalityPrivate (IPv6 only; SetAll only,
@@ -4696,8 +5978,10 @@ typedef struct _NSI_IP_FEATURE_FALLBACK_ROD
 typedef struct _NSI_IP_LOCALITY_PRIVATE_RW
 {
     ULONG Operation;                        // 0 loads or creates the network's location table; 1 persists and deletes it.
-    GUID NetworkId;
+    GUID NetworkId;                     // Network identifier of the locality.
 } NSI_IP_LOCALITY_PRIVATE_RW, *PNSI_IP_LOCALITY_PRIVATE_RW;
+
+static_assert(sizeof(NSI_IP_LOCALITY_PRIVATE_RW) == 0x14, "NSI_IP_LOCALITY_PRIVATE_RW size mismatch");
 
 /**
  * The NSI_IP_ADDRESS_MANAGER_RW structure is the read/write block of NsiIpObjectAddressManager: the IPv6 per-network
@@ -4713,23 +5997,23 @@ typedef struct _NSI_IP_LOCALITY_PRIVATE_RW
  */
 typedef struct _NSI_IP_ADDRESS_MANAGER_RW
 {
-    ULONG64 Reserved1;                      // +0x0000 Always zero.
-    LARGE_INTEGER LastSeenTime;             // +0x0008 System time the network was last connected.
-    UCHAR Reserved2[0xBB80];                // +0x0010 Always zero; not read or written by current tcpip.sys.
-    UCHAR ManagedAddressConfiguration;      // +0xBB90 Router advertisement M flag seen on the network (1), or 0xFF if not known.
-    UCHAR OtherStatefulConfiguration;       // +0xBB91 Router advertisement O flag seen on the network (1), or 0xFF if not known.
-    UCHAR Reserved3[6];                     // +0xBB92
-    LARGE_INTEGER AddressConfigTime;        // +0xBB98 System time the M/O flags were last updated, or 0.
-    UCHAR Reserved4[8];                     // +0xBBA0
-    UCHAR FeatureFallbackFlags;             // +0xBBA8 Bit 2: feature fallback enabled (tcpip!FallbackLoad).
-    UCHAR FeatureFallbackPreviouslyDisabled;// +0xBBA9 Nonzero if feature fallback was previously disabled (tcpip!FallbackLoad).
-    UCHAR Reserved5[0x26];                  // +0xBBAA
+    ULONG64 Reserved1;                      // Always zero.
+    LARGE_INTEGER LastSeenTime;             // System time the network was last connected.
+    UCHAR Reserved2[0xBB80];                // Always zero; not read or written by current tcpip.sys.
+    UCHAR ManagedAddressConfiguration;      // Router advertisement M flag seen on the network (1), or 0xFF if not known.
+    UCHAR OtherStatefulConfiguration;       // Router advertisement O flag seen on the network (1), or 0xFF if not known.
+    UCHAR Reserved3[6];
+    LARGE_INTEGER AddressConfigTime;        // System time the M/O flags were last updated, or 0.
+    UCHAR Reserved4[8];
+    UCHAR FeatureFallbackFlags;             // Bit 2: feature fallback enabled (tcpip!FallbackLoad).
+    UCHAR FeatureFallbackPreviouslyDisabled;// Nonzero if feature fallback was previously disabled (tcpip!FallbackLoad).
+    UCHAR Reserved5[0x26];
 } NSI_IP_ADDRESS_MANAGER_RW, *PNSI_IP_ADDRESS_MANAGER_RW;
 
-static_assert(sizeof(NSI_IP_ADDRESS_MANAGER_RW) == 0xBBD0);
-static_assert(FIELD_OFFSET(NSI_IP_ADDRESS_MANAGER_RW, ManagedAddressConfiguration) == 0xBB90);
-static_assert(FIELD_OFFSET(NSI_IP_ADDRESS_MANAGER_RW, AddressConfigTime) == 0xBB98);
-static_assert(FIELD_OFFSET(NSI_IP_ADDRESS_MANAGER_RW, FeatureFallbackFlags) == 0xBBA8);
+static_assert(sizeof(NSI_IP_ADDRESS_MANAGER_RW) == 0xBBD0, "NSI_IP_ADDRESS_MANAGER_RW size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ADDRESS_MANAGER_RW, ManagedAddressConfiguration) == 0xBB90, "NSI_IP_ADDRESS_MANAGER_RW.ManagedAddressConfiguration offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ADDRESS_MANAGER_RW, AddressConfigTime) == 0xBB98, "NSI_IP_ADDRESS_MANAGER_RW.AddressConfigTime offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ADDRESS_MANAGER_RW, FeatureFallbackFlags) == 0xBBA8, "NSI_IP_ADDRESS_MANAGER_RW.FeatureFallbackFlags offset mismatch");
 
 /**
  * The NSI_IP_BANDWIDTH_KEY structure is the key of NsiIpObjectBandwidth. tcpip.sys keeps one bandwidth estimate per
@@ -4741,7 +6025,7 @@ typedef struct _NSI_IP_BANDWIDTH_KEY
     NET_LUID InterfaceLuid;                 // IP interface +0x10.
 } NSI_IP_BANDWIDTH_KEY, *PNSI_IP_BANDWIDTH_KEY;
 
-static_assert(sizeof(NSI_IP_BANDWIDTH_KEY) == 0x18);
+static_assert(sizeof(NSI_IP_BANDWIDTH_KEY) == 0x18, "NSI_IP_BANDWIDTH_KEY size mismatch");
 
 /**
  * The NSI_IP_BANDWIDTH_RW structure is the read/write block of NsiIpObjectBandwidth: the interface bandwidth estimates
@@ -4756,52 +6040,118 @@ typedef struct _NSI_IP_BANDWIDTH_RW
     NL_BANDWIDTH_INFORMATION OutboundBandwidthInformation;
 } NSI_IP_BANDWIDTH_RW, *PNSI_IP_BANDWIDTH_RW;
 
-static_assert(sizeof(NSI_IP_BANDWIDTH_RW) == 0x30);
+static_assert(sizeof(NSI_IP_BANDWIDTH_RW) == 0x30, "NSI_IP_BANDWIDTH_RW size mismatch");
+
+/**
+ * The NSI_IP_TIMER_PROTOCOL_STATS structure is one 0xA8-byte per-family timer diagnostic region copied by
+ * IpTimerGetAllParameters from Ipv4Global+0x5930 or Ipv6Global+0x5930. Per-timer timeout handlers (for example,
+ * tcpip!IppMfeSetTimeOut at 0x14006592f writing Protocol+0x5964 = index 13 alongside IppTimerProtocolTimersProcessed)
+ * accumulate processed timer counts in ProcessedTimerCounts[21], while IppProtocolMarkScheduledTimersSpurious walks
+ * the 21 scheduled-timer bits and increments the corresponding counter in SpuriousScheduledTimerCounts[21].
+ */
+typedef struct _NSI_IP_TIMER_PROTOCOL_STATS
+{
+    ULONG ProcessedTimerCounts[21];          // Per-timer-type processed timer counts (e.g., index 13 = MFE timeout).
+    ULONG SpuriousScheduledTimerCounts[21];  // Per-timer-type scheduled bits found set when a timeout processes no timers.
+} NSI_IP_TIMER_PROTOCOL_STATS, *PNSI_IP_TIMER_PROTOCOL_STATS;
+
+static_assert(sizeof(NSI_IP_TIMER_PROTOCOL_STATS) == 0xA8, "NSI_IP_TIMER_PROTOCOL_STATS size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TIMER_PROTOCOL_STATS, ProcessedTimerCounts) == 0x00, "NSI_IP_TIMER_PROTOCOL_STATS.ProcessedTimerCounts offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TIMER_PROTOCOL_STATS, SpuriousScheduledTimerCounts) == 0x54, "NSI_IP_TIMER_PROTOCOL_STATS.SpuriousScheduledTimerCounts offset mismatch");
 
 /**
  * The NSI_IP_TIMER_ROD structure is the read-only dynamic block of NsiIpObjectTimer (tcpip!IpTimerGetAllParameters).
+ * The getter copies one protocol diagnostic region for each IP version, followed by three stack-wide timer totals.
  */
 typedef struct _NSI_IP_TIMER_ROD
 {
-    UCHAR Table0[0xA8];                     // Copy of a tcpip timer table; layout unknown.
-    UCHAR Table1[0xA8];                     // Copy of a second tcpip timer table; layout unknown.
+    NSI_IP_TIMER_PROTOCOL_STATS IPv4;       // Ipv4Global+0x5930.
+    NSI_IP_TIMER_PROTOCOL_STATS IPv6;       // Ipv6Global+0x5930.
     ULONG Expirations;                      // IppTimerExpirations.
-    ULONG SpuriousExpirations;              // IppTimerSpuriousExpirations.
-    ULONG ForcedRescheduleEpisodes;         // IppTimerForcedRescheduleEpisodes.
+    ULONG SpuriousExpirations;              // Wakeups in which IppTimeout processed no protocol timers.
+    ULONG ForcedRescheduleEpisodes;         // Wakeups preceded by more than two reschedules.
 } NSI_IP_TIMER_ROD, *PNSI_IP_TIMER_ROD;
+
+static_assert(sizeof(NSI_IP_TIMER_ROD) == 0x15C, "NSI_IP_TIMER_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TIMER_ROD, IPv4) == 0, "NSI_IP_TIMER_ROD.IPv4 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TIMER_ROD, IPv6) == 0xA8, "NSI_IP_TIMER_ROD.IPv6 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_TIMER_ROD, Expirations) == 0x150, "NSI_IP_TIMER_ROD.Expirations offset mismatch");
 
 /**
  * The NSI_IP_DISCONNECT_INTERFACE_KEY structure is the key of NsiIpObjectDisconnectInterface (SetAll only, NsiSetReset).
+ * tcpip enumerates network-layer clients for the interface, invokes their disconnect callbacks with request bits 0 and 1,
+ * then emits address-change and interface-change notifications. Client-specific interpretations of those bits are not known.
  */
 typedef struct _NSI_IP_DISCONNECT_INTERFACE_KEY
 {
-    NET_LUID InterfaceLuid;
-    ULONG Flags;                            // Bit 0 changes how the interface is handled; meaning unknown.
+    NET_LUID InterfaceLuid;             // Interface to disconnect.
+    ULONG Flags;                       // Bit 0 skips software loopback. Bits 0 and 1 are passed to network-layer clients.
     ULONG Reserved;
 } NSI_IP_DISCONNECT_INTERFACE_KEY, *PNSI_IP_DISCONNECT_INTERFACE_KEY;
+
+static_assert(sizeof(NSI_IP_DISCONNECT_INTERFACE_KEY) == 0x10, "NSI_IP_DISCONNECT_INTERFACE_KEY size mismatch");
 
 /**
  * The NSI_IP_ROUTER_INFORMATION_ROD structure is the read-only dynamic block of NsiIpObjectRouterInformation (IPv6 only;
  * key: NET_LUID; tcpip!Ipv6GetAllRouterInformation). The two lists are the router advertisement DNS options (RFC 8106);
- * lifetimes are remaining seconds.
+ * lifetimes are remaining seconds. If CLAT PREF64-from-RA is enabled and the caller supplies at least 0x410 bytes, an
+ * NSI_IP_ROUTER_INFORMATION_PREF64_DATA extension follows at offset 0x34C; it contains up to eight normalized PREF64
+ * entries and is not part of this fixed-size structure.
  */
 typedef struct _NSI_IP_ROUTER_INFORMATION_ROD
 {
-    USHORT DnsServerCount;
-    USHORT DnsSearchListCount;
+    USHORT DnsServerCount;              // Number of DNS servers advertised.
+    USHORT DnsSearchListCount;          // Number of DNS search list entries advertised.
     ULONG Reserved04;
     struct
     {
         IN6_ADDR Address;
         ULONG Lifetime;
     } DnsServers[2];
-    UCHAR Reserved30[0x10];                 // Filled only when the CLAT PREF64 feature is enabled.
+    UCHAR Reserved30[0x10];                 // Zeroed with the fixed block; not used for PREF64 data.
     struct
     {
         ULONG Lifetime;
         CHAR Name[256];
     } DnsSearchList[3];
 } NSI_IP_ROUTER_INFORMATION_ROD, *PNSI_IP_ROUTER_INFORMATION_ROD;
+
+static_assert(sizeof(NSI_IP_ROUTER_INFORMATION_ROD) == 0x34C, "NSI_IP_ROUTER_INFORMATION_ROD size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ROUTER_INFORMATION_ROD, DnsSearchList) == 0x40, "NSI_IP_ROUTER_INFORMATION_ROD.DnsSearchList offset mismatch");
+
+/**
+ * The NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY structure is one normalized PREF64-from-router-advertisement record appended
+ * after NSI_IP_ROUTER_INFORMATION_ROD. tcpip!Ipv6GetAllRouterInformation writes lifetime in seconds, the 16-byte prefix,
+ * and prefix length; three trailing bytes are padding.
+ */
+typedef struct _NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY
+{
+    ULONG Lifetime;                         // Remaining lifetime in seconds.
+    IN6_ADDR Prefix;                        // IPv6 PREF64 prefix.
+    UCHAR PrefixLength;                     // Prefix length in bits.
+    UCHAR Reserved15[3];
+} NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY, *PNSI_IP_ROUTER_INFORMATION_PREF64_ENTRY;
+
+static_assert(sizeof(NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY) == 0x18, "NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY, Prefix) == 4, "NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY.Prefix offset mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY, PrefixLength) == 0x14, "NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY.PrefixLength offset mismatch");
+
+/**
+ * The NSI_IP_ROUTER_INFORMATION_PREF64_DATA structure is the variable extension at output offset 0x34C, present when
+ * CLAT PREF64-from-RA is enabled and the caller supplies a 0x410-byte output buffer. The count is followed by two bytes of
+ * alignment padding and up to eight 24-byte records (tcpip!Ipv6GetAllRouterInformation, 0x1400821c6..0x1400822a5,
+ * 0x1401c586e..0x1401c58ba).
+ */
+typedef struct _NSI_IP_ROUTER_INFORMATION_PREF64_DATA
+{
+    USHORT Pref64Count;
+    USHORT Reserved02;
+    NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY Entries[8];
+} NSI_IP_ROUTER_INFORMATION_PREF64_DATA, *PNSI_IP_ROUTER_INFORMATION_PREF64_DATA;
+
+static_assert(sizeof(NSI_IP_ROUTER_INFORMATION_PREF64_DATA) == 0xC4, "NSI_IP_ROUTER_INFORMATION_PREF64_DATA size mismatch");
+static_assert(FIELD_OFFSET(NSI_IP_ROUTER_INFORMATION_PREF64_DATA, Entries) == 4, "NSI_IP_ROUTER_INFORMATION_PREF64_DATA.Entries offset mismatch");
+static_assert(sizeof(NSI_IP_ROUTER_INFORMATION_ROD) + sizeof(NSI_IP_ROUTER_INFORMATION_PREF64_DATA) == 0x410, "NSI_IP_ROUTER_INFORMATION_PREF64_DATA output size mismatch");
 
 /**
  * The NSI_IP_SLAAC_SECRET_KEY_RW structure is the read/write block of NsiIpObjectSlaacSecretKey (IPv6 only).
@@ -4811,14 +6161,18 @@ typedef struct _NSI_IP_SLAAC_SECRET_KEY_RW
     UCHAR SecretKey[16];                    // Secret used for stable privacy addresses (RFC 7217).
 } NSI_IP_SLAAC_SECRET_KEY_RW, *PNSI_IP_SLAAC_SECRET_KEY_RW;
 
+static_assert(sizeof(NSI_IP_SLAAC_SECRET_KEY_RW) == 0x10, "NSI_IP_SLAAC_SECRET_KEY_RW size mismatch");
+
 /**
  * The NSI_IP_ROUTING_EPOCH_ROD structure is the read-only dynamic block of NsiIpObjectRoutingEpoch (no key; change
  * notifications only).
  */
 typedef struct _NSI_IP_ROUTING_EPOCH_ROD
 {
-    ULONG Epoch;
+    ULONG Epoch;                        // Routing epoch counter.
 } NSI_IP_ROUTING_EPOCH_ROD, *PNSI_IP_ROUTING_EPOCH_ROD;
+
+static_assert(sizeof(NSI_IP_ROUTING_EPOCH_ROD) == 0x4, "NSI_IP_ROUTING_EPOCH_ROD size mismatch");
 
 /**
  * The NSI_NMR_MODULE_KEY structure is the key of NsiNmrObjectProvider and NsiNmrObjectClient: the NPI and the module
@@ -4826,11 +6180,11 @@ typedef struct _NSI_IP_ROUTING_EPOCH_ROD
  */
 typedef struct _NSI_NMR_MODULE_KEY
 {
-    NPIID NpiId;
-    NPI_MODULEID ModuleId;
+    NPIID NpiId;                        // NPI identifier of the module.
+    NPI_MODULEID ModuleId;              // NPI module identifier.
 } NSI_NMR_MODULE_KEY, *PNSI_NMR_MODULE_KEY;
 
-static_assert(sizeof(NSI_NMR_MODULE_KEY) == 0x28);
+static_assert(sizeof(NSI_NMR_MODULE_KEY) == 0x28, "NSI_NMR_MODULE_KEY size mismatch");
 
 /**
  * The NSI_NMR_BINDING_KEY structure is the key of NsiNmrObjectBinding and NsiNmrObjectFilter: the NPI, the client module
@@ -4838,12 +6192,12 @@ static_assert(sizeof(NSI_NMR_MODULE_KEY) == 0x28);
  */
 typedef struct _NSI_NMR_BINDING_KEY
 {
-    NPIID NpiId;
-    NPI_MODULEID ClientModuleId;
-    NPI_MODULEID ProviderModuleId;
+    NPIID NpiId;                        // NPI identifier of the binding.
+    NPI_MODULEID ClientModuleId;        // NPI module identifier of the client.
+    NPI_MODULEID ProviderModuleId;      // NPI module identifier of the provider.
 } NSI_NMR_BINDING_KEY, *PNSI_NMR_BINDING_KEY;
 
-static_assert(sizeof(NSI_NMR_BINDING_KEY) == 0x40);
+static_assert(sizeof(NSI_NMR_BINDING_KEY) == 0x40, "NSI_NMR_BINDING_KEY size mismatch");
 
 /**
  * The NSI_AFD_PROCESS_DIAGNOSTICS_ROD structure is the read-only dynamic block of NsiAfdObjectProcessDiagnostics: per-process
@@ -4852,14 +6206,10 @@ static_assert(sizeof(NSI_NMR_BINDING_KEY) == 0x40);
 typedef struct _NSI_AFD_PROCESS_DIAGNOSTICS_ROD
 {
     ULONG EndpointCount;
-    //
-    // Endpoints with bit 0x800 set in the AFD endpoint flags at endpoint offset +0x8 (meaning unknown). afd.sys only
-    // tests this bit (for example in AfdSetInformation); the code that sets it was not found.
-    //
-    ULONG FlaggedEndpointCount;
+    ULONG CleanupEndpointCount;              // Endpoints with the cleanup flag (0x800) set by AfdCleanupCore.
 } NSI_AFD_PROCESS_DIAGNOSTICS_ROD, *PNSI_AFD_PROCESS_DIAGNOSTICS_ROD;
 
-static_assert(sizeof(NSI_AFD_PROCESS_DIAGNOSTICS_ROD) == 8);
+static_assert(sizeof(NSI_AFD_PROCESS_DIAGNOSTICS_ROD) == 8, "NSI_AFD_PROCESS_DIAGNOSTICS_ROD size mismatch");
 
 /**
  * The NSI_TDX_GLOBAL_ROD structure is the read-only dynamic block of NsiTdxObjectGlobal: tdx.sys TDI activity counters.
@@ -4872,7 +6222,7 @@ typedef struct _NSI_TDX_GLOBAL_ROD
     ULONG ControlChannelFileCount;          // Open TDI control channel files (FsContext2 TDI_CONTROL_CHANNEL_FILE).
 } NSI_TDX_GLOBAL_ROD, *PNSI_TDX_GLOBAL_ROD;
 
-static_assert(sizeof(NSI_TDX_GLOBAL_ROD) == 0x10);
+static_assert(sizeof(NSI_TDX_GLOBAL_ROD) == 0x10, "NSI_TDX_GLOBAL_ROD size mismatch");
 
 /**
  * The NSI_WINNAT_ADDRESS union holds an IPv4 or IPv6 address in the WinNAT keys and blocks; the family is given by a
@@ -4880,11 +6230,11 @@ static_assert(sizeof(NSI_TDX_GLOBAL_ROD) == 0x10);
  */
 typedef union _NSI_WINNAT_ADDRESS
 {
-    IN_ADDR Ipv4;
-    IN6_ADDR Ipv6;
+    IN_ADDR Ipv4;                       // IPv4 address.
+    IN6_ADDR Ipv6;                      // IPv6 address.
 } NSI_WINNAT_ADDRESS, *PNSI_WINNAT_ADDRESS;
 
-static_assert(sizeof(NSI_WINNAT_ADDRESS) == 0x10);
+static_assert(sizeof(NSI_WINNAT_ADDRESS) == 0x10, "NSI_WINNAT_ADDRESS size mismatch");
 
 /**
  * The NSI_WINNAT_INSTANCE_KEY structure is the key of NsiWinNatObjectInstance (and the first field of the packet filter
@@ -4892,10 +6242,10 @@ static_assert(sizeof(NSI_WINNAT_ADDRESS) == 0x10);
  */
 typedef struct _NSI_WINNAT_INSTANCE_KEY
 {
-    WCHAR InstanceName[261];
+    WCHAR InstanceName[261];            // Name of the WinNAT instance.
 } NSI_WINNAT_INSTANCE_KEY, *PNSI_WINNAT_INSTANCE_KEY;
 
-static_assert(sizeof(NSI_WINNAT_INSTANCE_KEY) == 0x20A);
+static_assert(sizeof(NSI_WINNAT_INSTANCE_KEY) == 0x20A, "NSI_WINNAT_INSTANCE_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_INSTANCE_RW structure is the read/write block of NsiWinNatObjectInstance (winnat!WinNatSetInstance,
@@ -4905,18 +6255,18 @@ static_assert(sizeof(NSI_WINNAT_INSTANCE_KEY) == 0x20A);
 typedef struct _NSI_WINNAT_INSTANCE_RW
 {
     ULONG UdpIdleSessionTimeout;            // Seconds.
-    BOOLEAN UdpInboundRefresh;
+    BOOLEAN UdpInboundRefresh;              // Non-zero to refresh UDP mappings on inbound traffic.
     UCHAR Reserved5[3];
-    ULONG UdpFilteringBehavior;
+    ULONG UdpFilteringBehavior;             // UDP filtering behavior of the instance.
     ULONG TcpTransientConnectionTimeout;    // Seconds.
     ULONG TcpEstablishedConnectionTimeout;  // Seconds.
-    ULONG TcpFilteringBehavior;
+    ULONG TcpFilteringBehavior;             // TCP filtering behavior of the instance.
     ULONG IcmpQueryTimeout;                 // Seconds.
     BOOLEAN Enabled;                        // Instance +0x362; WinNatSetInstanceState applies changes.
     UCHAR Reserved1D[3];
 } NSI_WINNAT_INSTANCE_RW, *PNSI_WINNAT_INSTANCE_RW;
 
-static_assert(sizeof(NSI_WINNAT_INSTANCE_RW) == 0x20);
+static_assert(sizeof(NSI_WINNAT_INSTANCE_RW) == 0x20, "NSI_WINNAT_INSTANCE_RW size mismatch");
 
 /**
  * The NSI_WINNAT_PACKET_FILTER_KEY structure is the key of NsiWinNatObjectPacketFilter (winnat!WinNatSetPacketFilter).
@@ -4925,22 +6275,22 @@ static_assert(sizeof(NSI_WINNAT_INSTANCE_RW) == 0x20);
  */
 typedef struct _NSI_WINNAT_PACKET_FILTER_KEY
 {
-    WCHAR InstanceName[261];
+    WCHAR InstanceName[261];                // Name of the WinNAT instance.
     UCHAR Reserved20A[2];
-    NSI_WINNAT_ADDRESS SourcePrefix;
-    UCHAR SourcePrefixLength;
+    NSI_WINNAT_ADDRESS SourcePrefix;        // Source prefix the filter matches.
+    UCHAR SourcePrefixLength;               // Length in bits of SourcePrefix.
     UCHAR Reserved21D;
     ADDRESS_FAMILY Family;                  // AF_INET or AF_INET6 (NAT64).
-    NSI_WINNAT_ADDRESS DestinationPrefix;
-    UCHAR DestinationPrefixLength;
+    NSI_WINNAT_ADDRESS DestinationPrefix;   // Destination prefix the filter matches.
+    UCHAR DestinationPrefixLength;          // Length in bits of DestinationPrefix.
     UCHAR Reserved231[7];
-    NET_LUID InterfaceLuid;
+    NET_LUID InterfaceLuid;                 // Interface the filter applies to.
     IN_ADDR Ipv4Prefix;                     // NAT64 IPv4 prefix.
-    UCHAR Ipv4PrefixLength;
+    UCHAR Ipv4PrefixLength;                 // Length in bits of the IPv4 prefix.
     UCHAR Reserved245[3];
 } NSI_WINNAT_PACKET_FILTER_KEY, *PNSI_WINNAT_PACKET_FILTER_KEY;
 
-static_assert(sizeof(NSI_WINNAT_PACKET_FILTER_KEY) == 0x248);
+static_assert(sizeof(NSI_WINNAT_PACKET_FILTER_KEY) == 0x248, "NSI_WINNAT_PACKET_FILTER_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_ADDRESS_POOL_KEY structure is the key of NsiWinNatObjectAddressPool (winnat!WinNatSetAddressPool).
@@ -4950,15 +6300,15 @@ static_assert(sizeof(NSI_WINNAT_PACKET_FILTER_KEY) == 0x248);
  */
 typedef struct _NSI_WINNAT_ADDRESS_POOL_KEY
 {
-    WCHAR InstanceName[261];
+    WCHAR InstanceName[261];            // Name of the WinNAT instance.
     UCHAR Reserved20A[6];
-    NET_LUID InterfaceLuid;
-    IN_ADDR Address;
-    USHORT StartingPort;
-    USHORT EndingPort;
+    NET_LUID InterfaceLuid;             // Interface that owns the address pool.
+    IN_ADDR Address;                    // Address in the pool.
+    USHORT StartingPort;                // First port of the pool range.
+    USHORT EndingPort;                  // Last port of the pool range.
 } NSI_WINNAT_ADDRESS_POOL_KEY, *PNSI_WINNAT_ADDRESS_POOL_KEY;
 
-static_assert(sizeof(NSI_WINNAT_ADDRESS_POOL_KEY) == 0x220);
+static_assert(sizeof(NSI_WINNAT_ADDRESS_POOL_KEY) == 0x220, "NSI_WINNAT_ADDRESS_POOL_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_BINDING_KEY structure is the key of NsiWinNatObjectBindingEntry (winnat!WinNatLibEnumerateBindings).
@@ -4971,7 +6321,7 @@ typedef struct _NSI_WINNAT_BINDING_KEY
     UCHAR Reserved[3];
 } NSI_WINNAT_BINDING_KEY, *PNSI_WINNAT_BINDING_KEY;
 
-static_assert(sizeof(NSI_WINNAT_BINDING_KEY) == 0x20);
+static_assert(sizeof(NSI_WINNAT_BINDING_KEY) == 0x20, "NSI_WINNAT_BINDING_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_BINDING_ROD structure is the read-only dynamic block of NsiWinNatObjectBindingEntry.
@@ -4983,7 +6333,7 @@ typedef struct _NSI_WINNAT_BINDING_ROD
     UCHAR Reserved[3];
 } NSI_WINNAT_BINDING_ROD, *PNSI_WINNAT_BINDING_ROD;
 
-static_assert(sizeof(NSI_WINNAT_BINDING_ROD) == 0x20);
+static_assert(sizeof(NSI_WINNAT_BINDING_ROD) == 0x20, "NSI_WINNAT_BINDING_ROD size mismatch");
 
 /**
  * The NSI_WINNAT_SESSION_KEY structure is the key of NsiWinNatObjectSessionEntry and NsiWinNatObjectSlbSession
@@ -4992,30 +6342,46 @@ static_assert(sizeof(NSI_WINNAT_BINDING_ROD) == 0x20);
  */
 typedef struct _NSI_WINNAT_SESSION_KEY
 {
-    SOCKADDR_INET InternalSourceAddress;    // Session +0x58.
-    SOCKADDR_INET InternalDestinationAddress; // Session +0x60.
-    UCHAR TransportProtocol;                // Session +0x78: IPPROTO_*.
+    SOCKADDR_INET InternalSourceAddress;        // Session +0x58.
+    SOCKADDR_INET InternalDestinationAddress;   // Session +0x60.
+    UCHAR TransportProtocol;                    // Session +0x78: IPPROTO_*.
     UCHAR Reserved[3];
-    ULONG InternalCompartmentId;            // Session +0x08 (1 when the session has no instance context).
+    ULONG InternalCompartmentId;                // Session +0x08 (1 when the session has no instance context).
 } NSI_WINNAT_SESSION_KEY, *PNSI_WINNAT_SESSION_KEY;
 
-static_assert(sizeof(NSI_WINNAT_SESSION_KEY) == 0x40);
+static_assert(sizeof(NSI_WINNAT_SESSION_KEY) == 0x40, "NSI_WINNAT_SESSION_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_SESSION_ROD structure is the read-only dynamic block of NsiWinNatObjectSessionEntry and
  * NsiWinNatObjectSlbSession: the translated flow on the external side and the session timers.
  */
+/**
+ * The NSI_WINNAT_TCP_SESSION_STATE values are the WinNAT TCP session FSM states (winnat!WinNatUpdateTcpSessionState,
+ * Microsoft-Windows-WinNat ETW valueMap in winnat.sys.mui for events 1001-1005 and 1048).
+ */
+typedef enum _NSI_WINNAT_TCP_SESSION_STATE
+{
+    NsiWinNatTcpSessionStateClosed = 0,                 // "Closed/NA"
+    NsiWinNatTcpSessionStateInternalSynReceived = 1,    // "Internal SYN received"
+    NsiWinNatTcpSessionStateExternalSynReceived = 2,    // "External SYN received"
+    NsiWinNatTcpSessionStateEstablished = 3,            // "Established"
+    NsiWinNatTcpSessionStateInternalFinReceived = 4,    // "Internal FIN received"
+    NsiWinNatTcpSessionStateExternalFinReceived = 5,    // "External FIN received"
+    NsiWinNatTcpSessionStateBothFinReceived = 6,        // "Both FIN received"
+    NsiWinNatTcpSessionStateFailoverNonSyn = 7          // "TcpFailoverNonSyn"
+} NSI_WINNAT_TCP_SESSION_STATE;
+
 typedef struct _NSI_WINNAT_SESSION_ROD
 {
-    SOCKADDR_INET ExternalSourceAddress;    // Session +0x68.
-    SOCKADDR_INET ExternalDestinationAddress; // Session +0x70.
-    ULONG TcpSessionState;                  // Session +0xF8.
-    ULONG Lifetime;                         // Seconds until the session expires (session +0x88 minus the current tick in seconds).
-    LARGE_INTEGER CreationTime;             // Session +0x118 (KeQuerySystemTimePrecise in WinNatCreateSessionEntry).
-    ULONG64 Unknown48;                      // Session +0x110; copied from the NAT instance at creation (meaning unknown).
+    SOCKADDR_INET ExternalSourceAddress;        // Session +0x68.
+    SOCKADDR_INET ExternalDestinationAddress;   // Session +0x70.
+    ULONG TcpSessionState;                      // Session +0xF8 (NSI_WINNAT_TCP_SESSION_STATE, 0-7).
+    ULONG Lifetime;                             // Seconds until the session expires (session +0x88 minus the current tick in seconds).
+    LARGE_INTEGER CreationTime;                 // Session +0x118 (KeQuerySystemTimePrecise in WinNatCreateSessionEntry).
+    ULONG64 AddressPoolInstanceId;              // Copied from the address pool at session creation. Zero for a non-SLB pool.
 } NSI_WINNAT_SESSION_ROD, *PNSI_WINNAT_SESSION_ROD;
 
-static_assert(sizeof(NSI_WINNAT_SESSION_ROD) == 0x50);
+static_assert(sizeof(NSI_WINNAT_SESSION_ROD) == 0x50, "NSI_WINNAT_SESSION_ROD size mismatch");
 
 /**
  * The NSI_WINNAT_STATIC_BINDING_KEY structure is the key of NsiWinNatObjectStaticBinding (winnat!WinNatSetStaticBinding).
@@ -5023,13 +6389,13 @@ static_assert(sizeof(NSI_WINNAT_SESSION_ROD) == 0x50);
  */
 typedef struct _NSI_WINNAT_STATIC_BINDING_KEY
 {
-    SOCKADDR_INET InternalSourceAddress;
-    SOCKADDR_INET ExternalSourceAddress;
+    SOCKADDR_INET InternalSourceAddress;    // Internal source address of the static binding.
+    SOCKADDR_INET ExternalSourceAddress;    // External source address of the static binding.
     UCHAR Protocol;                         // IPPROTO_TCP or IPPROTO_UDP.
-    UCHAR Reserved[3];
+    UCHAR Reserved[3];                      // alignment padding; nothing reads or writes it
 } NSI_WINNAT_STATIC_BINDING_KEY, *PNSI_WINNAT_STATIC_BINDING_KEY;
 
-static_assert(sizeof(NSI_WINNAT_STATIC_BINDING_KEY) == 0x3C);
+static_assert(sizeof(NSI_WINNAT_STATIC_BINDING_KEY) == 0x3C, "NSI_WINNAT_STATIC_BINDING_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_INSTANCE_KEY structure is the key of NsiWinNatObjectSlbInstance (and the first field of the SLB
@@ -5037,10 +6403,10 @@ static_assert(sizeof(NSI_WINNAT_STATIC_BINDING_KEY) == 0x3C);
  */
 typedef struct _NSI_WINNAT_SLB_INSTANCE_KEY
 {
-    WCHAR InstanceName[40];
+    WCHAR InstanceName[40];             // Name of the SLB instance.
 } NSI_WINNAT_SLB_INSTANCE_KEY, *PNSI_WINNAT_SLB_INSTANCE_KEY;
 
-static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_KEY) == 0x50);
+static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_KEY) == 0x50, "NSI_WINNAT_SLB_INSTANCE_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_INSTANCE_RW structure is the read/write block of NsiWinNatObjectSlbInstance (winnat!SlbNatCreateInstance).
@@ -5051,27 +6417,27 @@ static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_KEY) == 0x50);
 typedef struct _NSI_WINNAT_SLB_INSTANCE_RW
 {
     ULONG RoutingDomainType;                // 1: compartment 1; 2: compartment 0; 3: compartment of InternalRoutingDomainId.
-    GUID InternalRoutingDomainId;
-    ADDRESS_FAMILY InternalPrefixFamily;
-    UCHAR InternalPrefixLength;
+    GUID InternalRoutingDomainId;           // Routing domain of the internal side.
+    ADDRESS_FAMILY InternalPrefixFamily;    // Address family of the internal prefix.
+    UCHAR InternalPrefixLength;             // Length in bits of InternalPrefix.
     UCHAR Reserved17;
-    NSI_WINNAT_ADDRESS InternalPrefix;
-    ULONG UdpIdleSessionTimeout;
-    BOOLEAN UdpInboundRefresh;
+    NSI_WINNAT_ADDRESS InternalPrefix;      // Internal prefix of the instance.
+    ULONG UdpIdleSessionTimeout;            // UDP idle session timeout in seconds.
+    BOOLEAN UdpInboundRefresh;              // Non-zero to refresh UDP mappings on inbound traffic.
     UCHAR Reserved2D[3];
-    ULONG UdpFilteringBehavior;
-    ULONG TcpTransientConnectionTimeout;
-    ULONG TcpEstablishedConnectionTimeout;
-    ULONG TcpFilteringBehavior;
-    ULONG IcmpQueryTimeout;
-    ADDRESS_FAMILY ExternalPrefixFamily;
-    UCHAR ExternalPrefixLength;
+    ULONG UdpFilteringBehavior;             // UDP filtering behavior of the instance.
+    ULONG TcpTransientConnectionTimeout;    // TCP transient connection timeout in seconds.
+    ULONG TcpEstablishedConnectionTimeout;  // TCP established connection timeout in seconds.
+    ULONG TcpFilteringBehavior;             // TCP filtering behavior of the instance.
+    ULONG IcmpQueryTimeout;                 // ICMP query timeout in seconds.
+    ADDRESS_FAMILY ExternalPrefixFamily;    // Address family of the external prefix.
+    UCHAR ExternalPrefixLength;             // Length in bits of the external prefix.
     UCHAR Reserved47;
     NSI_WINNAT_ADDRESS ExternalPrefix;      // ExternalIPInterfaceAddressPrefix.
-    ULONG Unknown58;                        // Instance +0xF8 (meaning unknown).
+    ULONG TcapId;                           // Passed to interface mapping. Nonzero selects association through SlbNatIpsAddTCAP.
 } NSI_WINNAT_SLB_INSTANCE_RW, *PNSI_WINNAT_SLB_INSTANCE_RW;
 
-static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_RW) == 0x5C);
+static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_RW) == 0x5C, "NSI_WINNAT_SLB_INSTANCE_RW size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_INSTANCE_ROD structure is the read-only dynamic block of NsiWinNatObjectSlbInstance
@@ -5079,15 +6445,15 @@ static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_RW) == 0x5C);
  */
 typedef struct _NSI_WINNAT_SLB_INSTANCE_ROD
 {
-    ULONG Unknown00;                        // Zero at creation (meaning unknown).
-    ULONG Unknown04;                        // Zero at creation (meaning unknown).
-    ULONG64 Unknown08;                      // Zero at creation (meaning unknown).
-    ULONG ExternalInterfaceIndex;
+    ULONG NextExternalAddressId;            // Starts at zero. Advanced when an external address ID is assigned.
+    ULONG NextStaticMappingId;              // Starts at zero. Advanced when a static mapping ID is assigned.
+    NET_LUID ExternalInterfaceLuid;          // LUID of the associated external interface. Cleared when it is removed.
+    ULONG ExternalInterfaceIndex;           // Index of the external interface.
     ULONG Reserved14;
     ULONG64 InstanceSequenceNumber;         // Global counter value assigned at creation.
 } NSI_WINNAT_SLB_INSTANCE_ROD, *PNSI_WINNAT_SLB_INSTANCE_ROD;
 
-static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_ROD) == 0x20);
+static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_ROD) == 0x20, "NSI_WINNAT_SLB_INSTANCE_ROD size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY structure is the key of NsiWinNatObjectSlbExternalAddress
@@ -5095,11 +6461,11 @@ static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_ROD) == 0x20);
  */
 typedef struct _NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY
 {
-    WCHAR InstanceName[40];
+    WCHAR InstanceName[40];                 // Name of the SLB instance.
     ULONG ExternalAddressId;                // External address entry +0x30.
 } NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY, *PNSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY;
 
-static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY) == 0x54);
+static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY) == 0x54, "NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW structure is the read/write block of NsiWinNatObjectSlbExternalAddress. Field
@@ -5107,14 +6473,14 @@ static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY) == 0x54);
  */
 typedef struct _NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW
 {
-    ADDRESS_FAMILY Family;
+    ADDRESS_FAMILY Family;              // Address family of the external address.
     UCHAR Reserved2[2];
-    NSI_WINNAT_ADDRESS IPAddress;
-    USHORT PortStart;
-    USHORT PortEnd;
+    NSI_WINNAT_ADDRESS IPAddress;       // External address.
+    USHORT PortStart;                   // First port of the external port range.
+    USHORT PortEnd;                     // Last port of the external port range.
 } NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW, *PNSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW;
 
-static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW) == 0x18);
+static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW) == 0x18, "NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_STATIC_MAPPING_KEY structure is the key of NsiWinNatObjectSlbStaticMapping
@@ -5122,11 +6488,11 @@ static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW) == 0x18);
  */
 typedef struct _NSI_WINNAT_SLB_STATIC_MAPPING_KEY
 {
-    WCHAR InstanceName[40];
+    WCHAR InstanceName[40];                 // Name of the SLB instance.
     ULONG StaticMappingId;                  // Static mapping entry +0x20.
 } NSI_WINNAT_SLB_STATIC_MAPPING_KEY, *PNSI_WINNAT_SLB_STATIC_MAPPING_KEY;
 
-static_assert(sizeof(NSI_WINNAT_SLB_STATIC_MAPPING_KEY) == 0x54);
+static_assert(sizeof(NSI_WINNAT_SLB_STATIC_MAPPING_KEY) == 0x54, "NSI_WINNAT_SLB_STATIC_MAPPING_KEY size mismatch");
 
 /**
  * The NSI_WINNAT_SLB_STATIC_MAPPING_RW structure is the read/write block of NsiWinNatObjectSlbStaticMapping (static
@@ -5135,22 +6501,88 @@ static_assert(sizeof(NSI_WINNAT_SLB_STATIC_MAPPING_KEY) == 0x54);
  */
 typedef struct _NSI_WINNAT_SLB_STATIC_MAPPING_RW
 {
-    UCHAR TransportProtocol;
+    UCHAR TransportProtocol;                // Transport protocol of the mapping (IPPROTO value).
     UCHAR Reserved1;
-    ADDRESS_FAMILY Family;
-    ULONG MappingType;
-    NSI_WINNAT_ADDRESS ExternalAddress;
-    NSI_WINNAT_ADDRESS InternalAddress;
-    USHORT ExternalPort;
-    USHORT InternalPort;
-    GUID InternalRoutingDomainId;
-    UCHAR RemoteAddressPrefixLength;
+    ADDRESS_FAMILY Family;                  // Address family of the mapping.
+    ULONG MappingType;                      // SlbNatCreateStaticMapping accepts 1 (no remote-prefix match) or 2 (remote-prefix match); public names for these modes are unverified.
+    NSI_WINNAT_ADDRESS ExternalAddress;     // External address of the mapping.
+    NSI_WINNAT_ADDRESS InternalAddress;     // Internal address of the mapping.
+    USHORT ExternalPort;                    // External port of the mapping.
+    USHORT InternalPort;                    // Internal port of the mapping.
+    GUID InternalRoutingDomainId;           // Routing domain of the internal side.
+    UCHAR RemoteAddressPrefixLength;        // Length in bits of RemoteAddressPrefix.
     UCHAR Reserved3D[3];
-    NSI_WINNAT_ADDRESS RemoteAddressPrefix;
-    ULONG Unknown50;                        // Static mapping entry +0x74 (meaning unknown).
+    NSI_WINNAT_ADDRESS RemoteAddressPrefix; // Remote address prefix the mapping applies to.
+    ULONG BindingSelector;                  // Copied to the binding. Zero matches any lookup selector; nonzero requires equality.
 } NSI_WINNAT_SLB_STATIC_MAPPING_RW, *PNSI_WINNAT_SLB_STATIC_MAPPING_RW;
 
-static_assert(sizeof(NSI_WINNAT_SLB_STATIC_MAPPING_RW) == 0x54);
+static_assert(sizeof(NSI_WINNAT_SLB_STATIC_MAPPING_RW) == 0x54, "NSI_WINNAT_SLB_STATIC_MAPPING_RW size mismatch");
+
+/**
+ * The NSI_WINNAT_SLB_GLOBAL_RW structure is the read/write block of NsiWinNatObjectSlbGlobal.
+ *
+ * SlbNatIpsCheckHairpinning sets packet-context bits 0x02 and 0x04 for a matching binding, or just 0x02 if no
+ * binding matches. When the resolved binding differs from the source binding, it adds 0x08, then adds 0x10
+ * in mode 0 or 0x20 in mode 1. SlbNatIpsHandleIncomingUnicastDatagram sends mode-0 packets through
+ * SlbNatIpsShuntHairpinnedDatagram for translation. For mode-1 packets with 0x20, it updates the external
+ * hairpin next hop through SlbNatIpsUpdateExternalHairpinNexthop before ordinary forwarding.
+ */
+typedef struct _NSI_WINNAT_SLB_GLOBAL_RW
+{
+    ULONG HairpinMode; // 0 or 1. SetAll accepts MAXULONG to leave the mode unchanged.
+} NSI_WINNAT_SLB_GLOBAL_RW, *PNSI_WINNAT_SLB_GLOBAL_RW;
+
+static_assert(sizeof(NSI_WINNAT_SLB_GLOBAL_RW) == 0x4, "NSI_WINNAT_SLB_GLOBAL_RW size mismatch");
+
+/**
+ * The key of NsiWinNatObjectIPxlatInstance (winnat!WinNatGet/SetIPxlatInstanceHandler). The handler passes this
+ * NET_LUID to the IPxlat instance lookup/create/delete routines.
+ */
+typedef struct _NSI_WINNAT_IPXLAT_INSTANCE_KEY
+{
+    NET_LUID InterfaceLuid;
+} NSI_WINNAT_IPXLAT_INSTANCE_KEY, *PNSI_WINNAT_IPXLAT_INSTANCE_KEY;
+
+static_assert(sizeof(NSI_WINNAT_IPXLAT_INSTANCE_KEY) == 8, "NSI_WINNAT_IPXLAT_INSTANCE_KEY size mismatch");
+
+/**
+ * Version 1 read/write payload for NsiWinNatObjectIPxlatInstance. Fields match the Microsoft-Windows-WinNat IPxlat
+ * instance events 1041-1043. When the CLAT_Preview2_RandomLocalAddress feature is disabled, SyntheticIPv6Address is
+ * derived from SyntheticIPv4Address and LocalPrefix.
+ */
+typedef struct _NSI_WINNAT_IPXLAT_INSTANCE_RW_V1
+{
+    IN_ADDR SyntheticIPv4Address;             // Event 1041 SyntheticIPv4Address; used for the IPv4-to-IPv6 synthesis.
+    IN_ADDR FallbackIPv4Address;              // Event 1041 FallbackIPv4Address.
+    IN6_ADDR LocalPrefix;                     // Event 1041 LocalPrefix.
+    UCHAR LocalPrefixLength;                  // Event 1041 LocalPrefixLength.
+    UCHAR Value19;                            // Stored with the local-prefix record; the inspected code does not interpret it.
+    IN6_ADDR RemotePrefix;                    // Event 1041 RemotePrefix.
+    UCHAR RemotePrefixLength;                 // Event 1041 RemotePrefixLength.
+    UCHAR Value2B;                            // Stored with the remote-prefix record; the inspected code does not interpret it.
+} NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, *PNSI_WINNAT_IPXLAT_INSTANCE_RW_V1;
+
+static_assert(sizeof(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1) == 0x2C, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1 size mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, LocalPrefix) == 0x08, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1.LocalPrefix offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, LocalPrefixLength) == 0x18, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1.LocalPrefixLength offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, Value19) == 0x19, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1.Value19 offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, RemotePrefix) == 0x1A, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1.RemotePrefix offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, RemotePrefixLength) == 0x2A, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1.RemotePrefixLength offset mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V1, Value2B) == 0x2B, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V1.Value2B offset mismatch");
+
+/**
+ * Version 2 read/write payload for NsiWinNatObjectIPxlatInstance. The handler uses this 0x3C-byte form when
+ * CLAT_Preview2_RandomLocalAddress is enabled and the caller supplies enough space. A non-unspecified
+ * SyntheticIPv6Address overrides the address derived from SyntheticIPv4Address and LocalPrefix.
+ */
+typedef struct _NSI_WINNAT_IPXLAT_INSTANCE_RW_V2
+{
+    NSI_WINNAT_IPXLAT_INSTANCE_RW_V1 V1;
+    IN6_ADDR SyntheticIPv6Address;            // Explicit synthesized IPv6 address; zero requests derivation from V1.
+} NSI_WINNAT_IPXLAT_INSTANCE_RW_V2, *PNSI_WINNAT_IPXLAT_INSTANCE_RW_V2;
+
+static_assert(sizeof(NSI_WINNAT_IPXLAT_INSTANCE_RW_V2) == 0x3C, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V2 size mismatch");
+static_assert(FIELD_OFFSET(NSI_WINNAT_IPXLAT_INSTANCE_RW_V2, SyntheticIPv6Address) == 0x2C, "NSI_WINNAT_IPXLAT_INSTANCE_RW_V2.SyntheticIPv6Address offset mismatch");
 
 //
 // NSI Functions
@@ -5432,8 +6864,7 @@ NsiGetAllParametersEx(
 
 /**
  * The NsiSetParameter routine writes one field of one NSI object instance, e.g. The administrative status of
- * an interface (SetIfEntry) or the extended TCP statistics collection switches of a connection
- * (SetPerTcpConnectionEStats).
+ * an interface (SetIfEntry) or the extended TCP statistics collection switches of a connection (SetPerTcpConnectionEStats).
  *
  * \param[in] Store The NSI store to update.
  * \param[in] Action The set action (NSI_SET_ACTION): NsiSetDefault to update an existing instance,
@@ -5495,8 +6926,6 @@ NsiSetParameterEx(
  * \param[in] ReadWriteBuffer Optional read-write row to write. Usually NULL for NsiSetDelete and NsiSetReset.
  * \param[in] ReadWriteBufferSize The size of ReadWriteBuffer in bytes.
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Uses IOCTL 0x120013 with a 0x48-byte request. For example,
- *          InternalSetIpInterfaceEntry: NsiSetAllParameters(NsiActive, NsiSetDefault, ModuleId, 7, &Luid, 8, &RwRow, 240).
  */
 NTSYSAPI
 ULONG
@@ -5553,8 +6982,7 @@ NsiRegisterChangeNotification(
 /**
  * The NsiRegisterChangeNotificationEx routine registers an extended change notification (IOCTL 0x12001F, 0x48-byte request).
  *
- * \param[in,out] Request A pointer to the extended registration request structure. ChangeCallback must be NULL in user
- *        mode (ERROR_INVALID_PARAMETER otherwise).
+ * \param[in,out] Request A pointer to the extended registration request structure. ChangeCallback must be NULL in user mode (ERROR_INVALID_PARAMETER otherwise).
  * \return A Win32 error code. ERROR_SUCCESS on success.
  */
 NTSYSAPI
@@ -5877,7 +7305,8 @@ NsiRpcGetAllParameters(
  * \param[in] RpcHandle Optional RPC binding handle from NsiConnectToServer. NULL performs the request locally through the matching nsi.dll routine (no RPC).
  * \param[in,out] Request A pointer to the request (passed to NsiGetAllParametersEx when RpcHandle is NULL).
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or ModuleId (else ERROR_INVALID_PARAMETER).
+ * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or
+ * ModuleId (else ERROR_INVALID_PARAMETER).
  */
 NTSYSAPI
 ULONG
@@ -5925,7 +7354,8 @@ NsiRpcGetParameter(
  * \param[in] RpcHandle Optional RPC binding handle from NsiConnectToServer. NULL performs the request locally through the matching nsi.dll routine (no RPC).
  * \param[in,out] Request A pointer to the request (passed to NsiGetParameterEx when RpcHandle is NULL).
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or ModuleId (else ERROR_INVALID_PARAMETER).
+ * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or
+ * ModuleId (else ERROR_INVALID_PARAMETER).
  */
 NTSYSAPI
 ULONG
@@ -6013,7 +7443,8 @@ NsiRpcSetAllParameters(
  * \param[in] RpcHandle Optional RPC binding handle from NsiConnectToServer. NULL performs the request locally through the matching nsi.dll routine (no RPC).
  * \param[in,out] Request A pointer to the request (passed to NsiSetAllParametersEx when RpcHandle is NULL). Store NsiCurrent is rejected over RPC.
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or ModuleId (else ERROR_INVALID_PARAMETER).
+ * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or
+ * ModuleId (else ERROR_INVALID_PARAMETER).
  */
 NTSYSAPI
 ULONG
@@ -6063,7 +7494,8 @@ NsiRpcSetParameter(
  * \param[in] RpcHandle Optional RPC binding handle from NsiConnectToServer. NULL performs the request locally through the matching nsi.dll routine (no RPC).
  * \param[in,out] Request A pointer to the request (passed to NsiSetParameterEx when RpcHandle is NULL). Store NsiCurrent is rejected over RPC.
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or ModuleId (else ERROR_INVALID_PARAMETER).
+ * \remarks Over RPC the request must have MustBeZero == 0 (else ERROR_CALL_NOT_IMPLEMENTED) and a ModuleHandle or
+ * ModuleId (else ERROR_INVALID_PARAMETER).
  */
 NTSYSAPI
 ULONG
@@ -6072,1088 +7504,5 @@ NsiRpcSetParameterEx(
     _In_opt_ RPC_BINDING_HANDLE RpcHandle,
     _Inout_ PNSI_SET_PARAMETER_EX_REQUEST Request
     );
-
-
-static_assert(sizeof(NSI_IP_ECHO_SEQUENCE_REQUEST_ROD) == 0x4);
-static_assert(sizeof(NSI_IP_MULTICAST_ADDRESS_ROD) == 0xC);
-static_assert(sizeof(NSI_IP_POTENTIAL_ROUTER_KEY) == 0x18);
-static_assert(sizeof(NSI_IP_PREFIX_POLICY_KEY) == 0x14);
-static_assert(sizeof(NSI_IP_PREFIX_POLICY_RW) == 0x8);
-static_assert(sizeof(NSI_IP_SITE_PREFIX_KEY) == 0x28);
-static_assert(FIELD_OFFSET(NSI_IP_SITE_PREFIX_KEY, PrefixLength) == 0x20);
-static_assert(sizeof(NSI_IP_SITE_PREFIX_ROD) == 0x8);
-static_assert(sizeof(NSI_IP_SUB_INTERFACE_KEY) == 0x10);
-static_assert(sizeof(NSI_IP_SUB_INTERFACE_ROD) == 0x60);
-static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, Counters28) == 0x28);
-static_assert(FIELD_OFFSET(NSI_IP_SUB_INTERFACE_ROD, Counters40) == 0x40);
-static_assert(sizeof(NSI_IP_WAKE_UP_PATTERN_KEY) == 0xA0);
-static_assert(sizeof(NSI_IP_SORTED_ADDRESS_KEY) == 0x36BC);
-static_assert(FIELD_OFFSET(NSI_IP_SORTED_ADDRESS_KEY, DestinationAddressCount) == 0x36B4);
-static_assert(sizeof(NSI_IP_SORTED_ADDRESS_ROD) == 0x4658);
-static_assert(FIELD_OFFSET(NSI_IP_SORTED_ADDRESS_ROD, SortData) == 0x36B4);
-static_assert(FIELD_OFFSET(NSI_IP_SORTED_ADDRESS_ROD, SortDataCount) == 0x4654);
-static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_KEY_V4) == 0x10);
-static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_KEY_V6) == 0x28);
-static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_RW) == 0x80C);
-static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_ROD) == 0x420);
-static_assert(FIELD_OFFSET(NSI_IP_MULTICAST_FORWARDING_ROD, OutgoingValues) == 0x1C);
-static_assert(sizeof(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY) == 0x118);
-static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, ProcessId) == 0x110);
-static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, SourceAddress) == 0x80);
-static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_KEY, InterfaceLuid) == 0x100);
-static_assert(sizeof(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD) == 0x10);
-static_assert(FIELD_OFFSET(NSI_IP_TUNNEL_PHYSICAL_INTERFACE_ROD, InterfaceLuid) == 0x8);
-static_assert(sizeof(NSI_IP_ICMP_ROD) == 0x810);
-static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4) == 0x148);
-static_assert(sizeof(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V6) == 0x328);
-static_assert(FIELD_OFFSET(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4, Packet) == 0x10);
-static_assert(FIELD_OFFSET(NSI_IP_MULTICAST_FORWARDING_CHANGE_ROD_V4, Keys) == 0x8);
-static_assert(sizeof(NSI_IP_FEATURE_FALLBACK_KEY) == 0x14);
-static_assert(sizeof(NSI_IP_FEATURE_FALLBACK_ROD) == 0x8);
-static_assert(sizeof(NSI_IP_LOCALITY_PRIVATE_RW) == 0x14);
-static_assert(sizeof(NSI_IP_TIMER_ROD) == 0x15C);
-static_assert(sizeof(NSI_IP_DISCONNECT_INTERFACE_KEY) == 0x10);
-static_assert(sizeof(NSI_IP_ROUTER_INFORMATION_ROD) == 0x34C);
-static_assert(FIELD_OFFSET(NSI_IP_ROUTER_INFORMATION_ROD, DnsSearchList) == 0x40);
-static_assert(sizeof(NSI_IP_SLAAC_SECRET_KEY_RW) == 0x10);
-static_assert(sizeof(NSI_IP_ROUTING_EPOCH_ROD) == 0x4);
-
-static_assert(sizeof(TCP_ESTATS_SND_CONG_ROS_v0) == 4, "Unexpected SND_CONG ROS size");
-static_assert(sizeof(NSI_ESTATS_REC_ROD_INTERNAL) == 56, "Unexpected internal REC ROD size");
-static_assert(sizeof(NSI_TCP_IPV4_ROW) == 48, "NSI_TCP_IPV4_ROW size mismatch");
-static_assert(sizeof(MIB_IP_ROUTE_DYNAMIC_ROW_V4) == 0x14, "NSI_IP_ROUTE_DYNAMIC_ROW_V4 size mismatch");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, DataLength) == 0x10, "Unexpected IPv4 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Ttl) == 0x14, "Unexpected IPv4 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, RoundTripTime) == 0x18, "Unexpected IPv4 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Address) == 0x1C, "Unexpected IPv4 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Flags) == 0x20, "Unexpected IPv4 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, OptionsSize) == 0x21, "Unexpected IPv4 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, DataLength) == 0x10, "Unexpected IPv6 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, RoundTripTime) == 0x18, "Unexpected IPv6 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, Address) == 0x1C, "Unexpected IPv6 notification layout");
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, ScopeId) == 0x2C, "Unexpected IPv6 notification layout");
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_DYNAMIC_ROW, PhysicalAddressLength) == 0x0A, "MIB_IP_NEIGHBOR_DYNAMIC_ROW address length offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_DYNAMIC_ROW, CompartmentId) == 0x0C, "MIB_IP_NEIGHBOR_DYNAMIC_ROW compartment offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefix) == 0x04, "MIB_IP_ROUTE_KEY_ROW_V4 destination offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefixLength) == 0x08, "MIB_IP_ROUTE_KEY_ROW_V4 prefix length offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, InterfaceLuid) == 0x18, "MIB_IP_ROUTE_KEY_ROW_V4 LUID offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, NextHop) == 0x28, "MIB_IP_ROUTE_KEY_ROW_V4 next hop offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefix) == 0x04, "MIB_IP_ROUTE_KEY_ROW_V6 destination offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefixLength) == 0x14, "MIB_IP_ROUTE_KEY_ROW_V6 prefix length offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, InterfaceLuid) == 0x28, "MIB_IP_ROUTE_KEY_ROW_V6 LUID offset mismatch");
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHop) == 0x38, "MIB_IP_ROUTE_KEY_ROW_V6 next hop offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceLuid) == 0x008, "NDIS_NSI_COMPARTMENT_RW loopback LUID offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NetworkGuid) == 0x010, "NDIS_NSI_COMPARTMENT_RW network GUID offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceGuid) == 0x020, "NDIS_NSI_COMPARTMENT_RW loopback GUID offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceAlias) == 0x030, "NDIS_NSI_COMPARTMENT_RW loopback alias offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceDescription) == 0x234, "NDIS_NSI_COMPARTMENT_RW loopback description offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentGuid) == 0x438, "NDIS_NSI_COMPARTMENT_RW compartment GUID offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentName) == 0x448, "NDIS_NSI_COMPARTMENT_RW name offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, SystemCompartment) == 0x64C, "NDIS_NSI_COMPARTMENT_RW system compartment offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Flags) == 0x650, "NDIS_NSI_COMPARTMENT_RW flags offset mismatch");
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NamespaceGuid) == 0x654, "NDIS_NSI_COMPARTMENT_RW namespace GUID offset mismatch");
-static_assert(NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_1 == 0x448, "NDIS_NSI_COMPARTMENT_RW revision 1 size mismatch");
-static_assert(NDIS_SIZEOF_NSI_COMPARTMENT_RW_REVISION_3 == 0x664, "NDIS_NSI_COMPARTMENT_RW revision 3 size mismatch");
-static_assert(FIELD_OFFSET(NSI_TCP_IPV4_TABLE, Entries) == 8, "NSI_TCP_IPV4_TABLE header mismatch");
-static_assert(FIELD_OFFSET(NSI_TCP_IPV6_TABLE, Entries) == 8, "NSI_TCP_IPV6_TABLE header mismatch");
-static_assert(FIELD_OFFSET(NSI_UDP_IPV4_TABLE, Entries) == 8, "NSI_UDP_IPV4_TABLE header mismatch");
-static_assert(FIELD_OFFSET(NSI_UDP_IPV6_TABLE, Entries) == 8, "NSI_UDP_IPV6_TABLE header mismatch");
-static_assert(sizeof(ICMP_NOTIFICATION_MESSAGE) == sizeof(PVOID) * 2, "Unexpected notification message layout");
-static_assert(sizeof(NSI_COUNTED_WCHAR_PARAMETER) == 516, "NSI counted string size mismatch");
-static_assert(sizeof(NSI_ESTATS_SND_CONG_RW_v0) == 1, "Unexpected SND_CONG RW size");
-static_assert(sizeof(MIB_IP_ANYCAST_KEY_ROW_V4) == 0x10, "MIB_IP_ANYCAST_KEY_ROW_V4 size mismatch");
-static_assert(sizeof(MIB_IP_ANYCAST_KEY_ROW_V6) == 0x18, "MIB_IP_ANYCAST_KEY_ROW_V6 size mismatch");
-static_assert(sizeof(NSI_IP_BEST_ROUTE_KEY4) == 32, "IPv4 best-route key size mismatch");
-static_assert(sizeof(NSI_IP_BEST_ROUTE_KEY6) == 56, "IPv6 best-route key size mismatch");
-static_assert(sizeof(MIB_IP_NEIGHBOR_DYNAMIC_ROW) == 0x10, "MIB_IP_NEIGHBOR_DYNAMIC_ROW size mismatch");
-static_assert(sizeof(MIB_IP_NEIGHBOR_KEY_ROW_V4) == 0x18, "MIB_IP_NEIGHBOR_KEY_ROW_V4 size mismatch");
-static_assert(sizeof(MIB_IP_NEIGHBOR_KEY_ROW_V6) == 0x20, "MIB_IP_NEIGHBOR_KEY_ROW_V6 size mismatch");
-static_assert(sizeof(MIB_IP_NEIGHBOR_RW_ROW) == 0x20, "MIB_IP_NEIGHBOR_RW_ROW size mismatch");
-static_assert(sizeof(MIB_IP_ROUTE_DYNAMIC_ROW_V6) == 0x20, "MIB_IP_ROUTE_DYNAMIC_ROW_V6 size mismatch");
-static_assert(sizeof(MIB_IP_ROUTE_KEY_ROW_V4) == 0x30, "MIB_IP_ROUTE_KEY_ROW_V4 size mismatch");
-static_assert(sizeof(MIB_IP_ROUTE_KEY_ROW_V6) == 0x48, "MIB_IP_ROUTE_KEY_ROW_V6 size mismatch");
-static_assert(sizeof(MIB_IP_ROUTE_STATIC_ROW) == 8, "MIB_IP_ROUTE_STATIC_ROW size mismatch");
-static_assert(sizeof(MIB_IP_UNICAST_DYNAMIC_ROW) == 8, "MIB_IP_UNICAST_DYNAMIC_ROW size mismatch");
-static_assert(sizeof(MIB_IP_UNICAST_KEY_ROW_V4) == 0x10, "MIB_IP_UNICAST_KEY_ROW_V4 size mismatch");
-static_assert(sizeof(MIB_IP_UNICAST_KEY_ROW_V6) == 0x18, "MIB_IP_UNICAST_KEY_ROW_V6 size mismatch");
-static_assert(sizeof(MIB_IP_UNICAST_RW_ROW) == 0x1C, "MIB_IP_UNICAST_RW_ROW size mismatch");
-static_assert(sizeof(MIB_IP_UNICAST_STATIC_ROW) == 8, "MIB_IP_UNICAST_STATIC_ROW size mismatch");
-static_assert(sizeof(MIB_NDIS_COMPARTMENT_KEY_ROW) == 4, "MIB_NDIS_COMPARTMENT_KEY_ROW size mismatch");
-static_assert(sizeof(NDIS_NSI_COMPARTMENT_RW) == 0x668, "NDIS_NSI_COMPARTMENT_RW size mismatch");
-static_assert(sizeof(MIB_NDIS_IFSTACK_KEY_ROW) == 8, "MIB_NDIS_IFSTACK_KEY_ROW size mismatch");
-static_assert(sizeof(NSI_TCP_IPV6_ROW) == 80, "NSI_TCP_IPV6_ROW size mismatch");
-static_assert(sizeof(NSI_TCP_KEY_ROW) == 56, "NSI_TCP_KEY_ROW size mismatch");
-static_assert(sizeof(NSI_TCP_OWNER_ROW) == 32, "NSI_TCP_OWNER_ROW size mismatch");
-static_assert(sizeof(NSI_TCP_STATUS_ROW) == 24, "NSI_TCP_STATUS_ROW size mismatch");
-static_assert(sizeof(NSI_UDP_IPV4_ROW) == 24, "NSI_UDP_IPV4_ROW size mismatch");
-static_assert(sizeof(NSI_UDP_IPV6_ROW) == 40, "NSI_UDP_IPV6_ROW size mismatch");
-static_assert(sizeof(NSI_UDP_KEY_ROW) == 28, "NSI_UDP_KEY_ROW size mismatch");
-static_assert(sizeof(NSI_UDP_OWNER_ROW) == 32, "NSI_UDP_OWNER_ROW size mismatch");
-static_assert(sizeof(NSI_UDP_STATUS_ROW) == 32, "NSI_UDP_STATUS_ROW size mismatch");
-static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_ROD) == 0x290);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatus) == 0x218);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifPhysAddress) == 0x224);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifAdminStatus) == 0x268);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, XmitLinkSpeed) == 0x270);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, MediaConnectState) == 0x284);
-static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_ROS) == 0x238);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifType) == 0x208);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, InterfaceGuid) == 0x218);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, ifFlags) == 0x22C);
-static_assert(sizeof(NDIS_NSI_INTERFACE_INFORMATION_RW) == 0x444);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifPhysAddress) == 0x218);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifL2NetworkInfo) == 0x23A);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifPurpose) == 0x440);
-static_assert(sizeof(NDIS_NSI_INTERFACE_INFORMATION_ROD) == 0xD8);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROD, CompartmentId) == 0xD0);
-static_assert(sizeof(NDIS_NSI_INTERFACE_INFORMATION_ROS) == 0x258);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, PermanentPhysAddress) == 0x22A);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifFlags) == 0x24C);
-static_assert(sizeof(NDIS_NSI_NETWORK_RW) == 0x210);
-static_assert(FIELD_OFFSET(NDIS_NSI_NETWORK_RW, NetworkName) == 0x0C);
-static_assert(sizeof(NDIS_NSI_SESSION_COMPARTMENT_KEY) == 0x04);
-static_assert(sizeof(NDIS_NSI_SESSION_COMPARTMENT_RW) == 0x04);
-static_assert(FIELD_OFFSET(NDIS_NSI_SESSION_COMPARTMENT_RW, CompartmentId) == NsiNdisSessionCompartmentType0Id);
-static_assert(FIELD_OFFSET(NDIS_NSI_JOB_COMPARTMENT_RW, CompartmentId) == NsiNdisJobCompartmentType0Id);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceLuid) == NsiNdisCompartmentType0LoopbackInterfaceLuid);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NetworkGuid) == NsiNdisCompartmentType0NetworkGuid);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceGuid) == NsiNdisCompartmentType0LoopbackInterfaceGuid);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceAlias) == NsiNdisCompartmentType0LoopbackInterfaceAlias);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, LoopbackInterfaceDescription) == NsiNdisCompartmentType0LoopbackInterfaceDescription);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentGuid) == NsiNdisCompartmentType0CompartmentGuid);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, CompartmentName) == NsiNdisCompartmentType0CompartmentName);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Flags) == NsiNdisCompartmentType0Flags);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, NamespaceGuid) == NsiNdisCompartmentType0NamespaceGuid);
-static_assert(sizeof(NDIS_NSI_JOB_COMPARTMENT_KEY) == sizeof(HANDLE));
-static_assert(sizeof(NDIS_NSI_JOB_COMPARTMENT_RW) == 0x04);
-static_assert(sizeof(NDIS_NSI_TIMESTAMP_ROD) == 0x04);
-static_assert(sizeof(NDIS_NSI_INTERFACE_RAW_KEY) == 0x08);
-static_assert(sizeof(NDIS_NSI_INTERFACE_RAW_RW) == 0x444);
-static_assert(sizeof(NDIS_NSI_INTERFACE_RAW_ROD) == 0xD8);
-static_assert(sizeof(NDIS_NSI_INTERFACE_RAW_ROS) == 0x258);
-static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_RAW_KEY) == 0x08);
-static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_RAW_ROD) == 0x290);
-static_assert(sizeof(NDIS_NSI_INTERFACE_ENUM_RAW_ROS) == 0x238);
-static_assert(sizeof(NDIS_NSI_INTERFACE_PERSIST_RW) == 0x484);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, ifAlias) == 0x004);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, ifDescr) == 0x208);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, MediaType) == 0x434);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, ifPhysAddress) == 0x440);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_PERSIST_RW, PermanentPhysAddress) == 0x462);
-static_assert(sizeof(NSI_IP_INTERFACE_RW) == 0xf0);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, Metric) == 0x1c);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) == 0x38);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, DisableDefaultRoutes) == 0x98);
-static_assert(sizeof(NSI_IP_INTERFACE_ROD) == 0x58);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InboundBandwidthInformation) == 0x28);
-static_assert(sizeof(NSI_IP_INTERFACE_ROS) == 0x20);
-static_assert(sizeof(NETIO_TCP_STATS_DYNAMIC) == 104);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, BytesBuffered) == 0x38);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, FastopenActiveOpens) == 0x50);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, FirstSynRexmitsWithFastopen) == 0x60);
-static_assert(sizeof(NSI_TCP_GLOBAL_ROS) == 20);
-static_assert(sizeof(NSI_TCP_GLOBAL_RW) == 48);
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_RW, AutoTuningLevelLocal) == 0x20);
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_RW, PacingProfile) == 0x2C);
-static_assert(sizeof(NETIO_UDP_STATS_DYNAMIC) == 48);
-static_assert(sizeof(NSI_UDP_GLOBAL_RW) == 2);
-#ifdef _WIN64 // pointer-containing layouts defined here for x64
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceScopeId) == 0x4C);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, DontFragment) == 0x58);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceAddress) == 0x5C);
-static_assert(sizeof(ICMP_REQUEST_V4) == 0x68);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddress) == 0x58);
-static_assert(sizeof(ICMP_REQUEST_V6) == 0x78);
-#endif
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, HopLimit) == 0x14);
-static_assert(sizeof(NSI_ESTATS_TCP_KEY_V4) == 0x38);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddressFamily) == 0x1C);
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V4, Address) == 0x10);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SourcePrefix) == 0x0C);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SubInterfaceLuid) == 0x20);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefix) == 0x16);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SubInterfaceLuid) == 0x30);
-static_assert(sizeof(MIB_IP_ROUTE_RW_ROW) == 0x20);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_RW_ROW, Protocol) == 0x10);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_RW_ROW, DgdState) == 0x1C);
-static_assert(FIELD_OFFSET(MIB_IP_UNICAST_RW_ROW, SourcePreference) == 0x14);
-static_assert(FIELD_OFFSET(MIB_IP_UNICAST_RW_ROW, SkipDad) == 0x19);
-static_assert(sizeof(NSI_IP_BEST_ROUTE_ROD_V4) == 0x68);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Age) == 0x4C);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddress) == 0x60);
-static_assert(sizeof(NSI_IP_BEST_ROUTE_ROD_V6) == 0x98);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Age) == 0x64);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddress) == 0x84);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Key) == NsiIpv4BestRouteType1Key);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Route) == NsiIpv4BestRouteType1Route);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Age) == NsiIpv4BestRouteType1Age);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, Origin) == NsiIpv4BestRouteType1Origin);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, InterfaceIndex) == NsiIpv4BestRouteType1BestIfIndex);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceScopeId) == NsiIpv4BestRouteType1SourceScopeId);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddress) == NsiIpv4BestRouteType1SourceAddress);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Key) == NsiIpv6BestRouteType1Key);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Route) == NsiIpv6BestRouteType1Route);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Age) == NsiIpv6BestRouteType1Age);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, Origin) == NsiIpv6BestRouteType1Origin);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, InterfaceIndex) == NsiIpv6BestRouteType1BestIfIndex);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceScopeId) == NsiIpv6BestRouteType1SourceScopeId);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddress) == NsiIpv6BestRouteType1SourceAddress);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertisingEnabled) == NsiIpInterfaceType0AdvertisingEnabled);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ForwardingEnabled) == NsiIpInterfaceType0ForwardingEnabled);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostSend) == NsiIpInterfaceType0WeakHostSend);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostReceive) == NsiIpInterfaceType0WeakHostReceive);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseNeighborUnreachabilityDetection) == NsiIpInterfaceType0UseNeighborUnreachabilityDetection);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseAutomaticMetric) == NsiIpInterfaceType0UseAutomaticMetric);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ManagedAddressConfigurationSupported) == NsiIpInterfaceType0ManagedAddressConfigurationSupported);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, OtherStatefulConfigurationSupported) == NsiIpInterfaceType0OtherStatefulConfigurationSupported);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertiseDefaultRoute) == NsiIpInterfaceType0AdvertiseDefaultRoute);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, RouterDiscoveryBehavior) == NsiIpInterfaceType0RouterDiscoveryBehavior);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, Metric) == NsiIpInterfaceType0Metric);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, BaseReachableTime) == NsiIpInterfaceType0BaseReachableTime);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, RetransmitTime) == NsiIpInterfaceType0RetransmitTime);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, PathMtuDiscoveryTimeout) == NsiIpInterfaceType0PathMtuDiscoveryTimeout);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, DadTransmits) == NsiIpInterfaceType0DadTransmits);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressBehavior) == NsiIpInterfaceType0LinkLocalAddressBehavior);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressTimeout) == NsiIpInterfaceType0LinkLocalAddressTimeout);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) == NsiIpInterfaceType0ZoneIndices);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, NlMtu) == NsiIpInterfaceType0NlMtu);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelInterface * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexInterface);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelLink * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexLink);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelSubnet * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexSubnet);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelAdmin * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexAdmin);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelSite * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexSite);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelOrganization * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexOrganization);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ZoneIndices) + ScopeLevelGlobal * sizeof(ULONG) == NsiIpInterfaceType0ZoneIndexGlobal);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, SitePrefixLength) == NsiIpInterfaceType0SitePrefixLength);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, DisableDefaultRoutes) == NsiIpInterfaceType0DisableDefaultRoutes);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InterfaceIndex) == NsiIpInterfaceType1InterfaceIndex);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, CompartmentId) == NsiIpInterfaceType1CompartmentId);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, SupportsWakeUpPatterns) == NsiIpInterfaceType1SupportsWakeUpPatterns);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReachableTime) == NsiIpInterfaceType1ReachableTime);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, Connected) == NsiIpInterfaceType1Connected);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TimerRemaining) == NsiIpInterfaceType1TimerRemaining);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, FlInterfaceContext) == NsiIpInterfaceType1FlInterfaceContext);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TransmitOffload) == NsiIpInterfaceType1TransmitOffload);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReceiveOffload) == NsiIpInterfaceType1ReceiveOffload);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, InboundBandwidthInformation) == NsiIpInterfaceType1InboundBandwidthInformation);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, OutboundBandwidthInformation) == NsiIpInterfaceType1OutboundBandwidthInformation);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsNeighborDiscovery) == NsiIpInterfaceType2SupportsNeighborDiscovery);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsRouterDiscovery) == NsiIpInterfaceType2SupportsRouterDiscovery);
-static_assert(sizeof(NSI_IP_PATH_ROD_V4) == 104);
-static_assert(sizeof(NSI_IP_PATH_ROD_V6) == 112);
-static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V4, CurrentNextHop) == 0x60);
-static_assert(sizeof(NSI_IP_STATISTICS_ROD) == 208);
-static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, InHdrErrors) == 0x80);
-static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, RoutingDiscards) == 0xBC);
-static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, TemporaryRandomTime) == 0xC0);
-static_assert(sizeof(NSI_IP_GLOBAL_RW) == 156);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DefaultHopLimit) == 0x18);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DeadRouteProbeTimeout) == 0x30);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefixLength) == 0x54);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, SourceRoutingBehavior) == 0x58);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DefaultForwardingDisabled) == 0x68);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, RandomizeIdentifiers) == 0x71);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, MinMtu) == 0x78);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DeadGatewayDetection) == 0x7C);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, FlowLabel) == 0x80);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LoopbackExecutionMode) == 0x84);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, ReassemblyOutOfOrderLimit) == 0x8A);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, SlaacPrivacyLevel) == 0x90);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, RoutePolicies) == 0x98);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, ReceiveAddressSetLookup) == 0x9B);
-static_assert(sizeof(NSI_IP_COMPARTMENT_RW) == 16);
-static_assert(sizeof(NSI_IP_COMPARTMENT_ROD) == 16);
-static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_KEY) == 32);
-static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_ROD) == 136);
-static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_ROS) == 16);
-// The native UDP statistics view preserves the original 32-byte output, including padding.
-static_assert(sizeof(NETIO_UDP_STATISTICS_EX2) == 0x20);
-static_assert(sizeof(NETIO_UDP_STATISTICS_EX2) == sizeof(MIB_UDPSTATS2));
-static_assert(__alignof(NETIO_UDP_STATISTICS_EX2) == __alignof(MIB_UDPSTATS2));
-static_assert(FIELD_OFFSET(NETIO_UDP_STATISTICS_EX2, NativeStatistics) == 0);
-static_assert(FIELD_OFFSET(NETIO_UDP_STATISTICS_EX2, Header) == 0);
-static_assert(FIELD_OFFSET(NETIO_UDP_STATISTICS_EX2, Dynamic) == 0x10);
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dw64InDatagrams) == 0);
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dw64InDatagrams) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, InDatagrams));
-static_assert(sizeof(((MIB_UDPSTATS2*)0)->dw64InDatagrams) == sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->InDatagrams));
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwNoPorts) == 8);
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwNoPorts) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, NoPorts));
-static_assert(sizeof(((MIB_UDPSTATS2*)0)->dwNoPorts) == sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->NoPorts));
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwInErrors) == 12);
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwInErrors) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, InErrors));
-static_assert(sizeof(((MIB_UDPSTATS2*)0)->dwInErrors) == sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->InErrors));
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dw64OutDatagrams) == 16);
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dw64OutDatagrams) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, OutDatagrams));
-static_assert(sizeof(((MIB_UDPSTATS2*)0)->dw64OutDatagrams) == sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->OutDatagrams));
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwNumAddrs) == 24);
-static_assert(FIELD_OFFSET(MIB_UDPSTATS2, dwNumAddrs) == FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, NumAddrs));
-static_assert(sizeof(((MIB_UDPSTATS2*)0)->dwNumAddrs) == sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->NumAddrs));
-
-// Native Boolean, lock, string, flag, and shared-header views preserve the existing ABI.
-static_assert(sizeof(LOGICAL) == sizeof(ULONG));
-static_assert(sizeof(RTL_CRITICAL_SECTION) == sizeof(CRITICAL_SECTION));
-static_assert(__alignof(RTL_CRITICAL_SECTION) == __alignof(CRITICAL_SECTION));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->Reverse) == sizeof(UCHAR));
-static_assert(sizeof(((ICMP_REQUEST_V6*)0)->Reverse) == sizeof(UCHAR));
-static_assert(sizeof(NSI_COUNTED_WCHAR_PARAMETER) == sizeof(IF_COUNTED_STRING));
-static_assert(__alignof(NSI_COUNTED_WCHAR_PARAMETER) == __alignof(IF_COUNTED_STRING));
-static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, CountedString) == 0);
-static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Length) == FIELD_OFFSET(IF_COUNTED_STRING, Length));
-static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Buffer) == FIELD_OFFSET(IF_COUNTED_STRING, String));
-static_assert(sizeof(((ICMP_NOTIFICATION_V4*)0)->FlagsBits) == sizeof(UCHAR));
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, FlagsBits) == FIELD_OFFSET(ICMP_NOTIFICATION_V4, Flags));
-static_assert(sizeof(NSI_TCP_GLOBAL_HEADER) == 0x10);
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, GlobalParameters) == 0);
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, AutoTuningLevelLocalSet) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, Header) == 0);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, GlobalParameters) == 0);
-static_assert(sizeof(((NETIO_TCP_STATISTICS_EX2*)0)->Header) == sizeof(NSI_TCP_GLOBAL_HEADER));
-static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, OutRsts) == 0x3C);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, InErrs) == 0x40);
-static_assert(sizeof(NETIO_NDIS_REQUEST_HEADER) == 0x2C);
-static_assert(__alignof(NETIO_NDIS_REQUEST_HEADER) == 4);
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoAlgorithm) == 0 * sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoAlgorithm) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoAlgorithm));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMin) == 1 * sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoMin) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMin));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMax) == 2 * sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoMax) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, RtoMax));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, MaxConn) == 3 * sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, MaxConn) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, MaxConn));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Header) == 0);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Header) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Header));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Header) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Header));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved04) == 4);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Reserved04) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved04));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Reserved04) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved04));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Oid) == 12);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Oid) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Oid));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Oid) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Oid));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved10) == 16);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Reserved10) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved10));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Reserved10) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved10));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Status) == 36);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Status) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Status));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Status) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Status));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, DataOffset) == 40);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, DataOffset) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, DataOffset));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, DataOffset) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, DataOffset));
-static_assert(FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved2A) == 42);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Reserved2A) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved2A));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Reserved2A) == FIELD_OFFSET(NETIO_NDIS_REQUEST_HEADER, Reserved2A));
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Data) == sizeof(NETIO_NDIS_REQUEST_HEADER));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Data) == sizeof(NETIO_NDIS_REQUEST_HEADER));
-
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, Connected) == 0x10);
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_HEADER, HasIcmpError) == 0x4);
-static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Length) == 0x0);
-static_assert(FIELD_OFFSET(NSI_COUNTED_WCHAR_PARAMETER, Buffer) == 0x2);
-#ifdef _WIN64
-static_assert(FIELD_OFFSET(ICMP_HANDLE_INTERNAL, Lock) == 0x10);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reverse) == 0x55);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, Reverse) == 0x55);
-#else
-static_assert(FIELD_OFFSET(ICMP_HANDLE_INTERNAL, Lock) == 0xC);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reverse) == 0x3D);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, Reverse) == 0x3D);
-#endif
-
-// Unsigned statistics and native byte storage preserve existing field widths.
-static_assert(sizeof(((NETIO_TCP_STATS_DYNAMIC*)0)->InSegs) == sizeof(ULONG64));
-static_assert(sizeof(((NETIO_TCP_STATS_DYNAMIC*)0)->OutSegs) == sizeof(ULONG64));
-static_assert(sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->InDatagrams) == sizeof(ULONG64));
-static_assert(sizeof(((NETIO_UDP_STATS_DYNAMIC*)0)->OutDatagrams) == sizeof(ULONG64));
-static_assert(sizeof(((ICMP_HANDLE_INTERNAL*)0)->Reserved0) == 3 * sizeof(UCHAR));
-static_assert(sizeof(((ICMP_NOTIFICATION_V4*)0)->Reserved) == 2 * sizeof(UCHAR));
-static_assert(sizeof(((ICMP_NOTIFICATION_V6*)0)->Reserved) == 2 * sizeof(UCHAR));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->Reserved0) == 2 * sizeof(UCHAR));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->Reserved1) == 2 * sizeof(UCHAR));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->Reserved2) == 3 * sizeof(UCHAR));
-static_assert(sizeof(((MIB_IP_ROUTE_DYNAMIC_ROW_V4*)0)->InternalState) == 16 * sizeof(UCHAR));
-static_assert(sizeof(((MIB_IP_ROUTE_DYNAMIC_ROW_V6*)0)->InternalState) == 28 * sizeof(UCHAR));
-static_assert(sizeof(((NETIO_TCP_STATISTICS_EX2*)0)->InSegs) == sizeof(ULONG64));
-static_assert(sizeof(((NETIO_TCP_STATISTICS_EX2*)0)->OutSegs) == sizeof(ULONG64));
-
-static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, InSegs) == 0x18);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATS_DYNAMIC, OutSegs) == 0x20);
-static_assert(FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, InDatagrams) == 0x0);
-static_assert(FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, OutDatagrams) == 0x10);
-static_assert(FIELD_OFFSET(ICMP_HANDLE_INTERNAL, Reserved0) == 0x5);
-static_assert(sizeof(ICMP_NOTIFICATION_V4) == 0x24);
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, Reserved) == 0x16);
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, Reserved) == 0x16);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V4, InternalState) == 0x4);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_DYNAMIC_ROW_V6, InternalState) == 0x4);
-static_assert(sizeof(NETIO_TCP_STATISTICS_EX2) == 0x48);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, InSegs) == 0x28);
-static_assert(FIELD_OFFSET(NETIO_TCP_STATISTICS_EX2, OutSegs) == 0x30);
-#ifdef _WIN64
-static_assert(sizeof(ICMP_HANDLE_INTERNAL) == 0x50);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved0) == 0x4A);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved1) == 0x56);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved2) == 0x59);
-#else
-static_assert(sizeof(ICMP_HANDLE_INTERNAL) == 0x34);
-static_assert(sizeof(ICMP_REQUEST_V4) == 0x50);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved0) == 0x32);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved1) == 0x3E);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, Reserved2) == 0x41);
-#endif
-
-// Native timestamp, pointer, and counter views retain the original row layouts.
-static_assert(sizeof(MIB_IP_UNICAST_STATIC_ROW) == 8);
-static_assert(FIELD_OFFSET(MIB_IP_UNICAST_STATIC_ROW, CreationTimestamp) == 0);
-static_assert(sizeof(((MIB_IP_UNICAST_STATIC_ROW*)0)->CreationTimestamp) == sizeof(LARGE_INTEGER));
-static_assert(sizeof(PVOID64) == sizeof(ULONG64));
-static_assert(sizeof(NSI_IP_INTERFACE_ROD) == 0x58);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, FlInterfaceContext) == 0x18);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, FlInterfaceContextPointer) == 0x18);
-static_assert(sizeof(((NSI_IP_INTERFACE_ROD*)0)->FlInterfaceContextPointer) == sizeof(((NSI_IP_INTERFACE_ROD*)0)->FlInterfaceContext));
-static_assert(sizeof(NSI_FL_VIRTUAL_INTERFACE_ROD) == 0x88);
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters32) == 4);
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Reserved) == 0x0C);
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) == 0x10);
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->Counters32) == 2 * sizeof(ULONG));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->Counters64) == 15 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, AttachedFlsnpiClients) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters32) + 0 * sizeof(ULONG));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->AttachedFlsnpiClients) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->AttachedFlsnpiClients));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, AttachedFlsnpiClients) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, AttachedFlsnpiClients) == 0 * sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, FlsnpiClientConfigErrors) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters32) + 1 * sizeof(ULONG));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->FlsnpiClientConfigErrors) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->FlsnpiClientConfigErrors));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientConfigErrors) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, AttachedFlsnpiClients) == 1 * sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, FlsnpiClientInjectErrors) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 0 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->FlsnpiClientInjectErrors) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->FlsnpiClientInjectErrors));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 0 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, FlsnpiClientCloneErrors) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 1 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->FlsnpiClientCloneErrors) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->FlsnpiClientCloneErrors));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientCloneErrors) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 1 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiIndicatedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 2 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->InFlsnpiIndicatedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->InFlsnpiIndicatedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, InFlsnpiIndicatedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 2 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientReturnedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 3 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->InFlsnpiClientReturnedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->InFlsnpiClientReturnedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, InFlsnpiClientReturnedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 3 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientSilentlyDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 4 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->InFlsnpiClientSilentlyDroppedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->InFlsnpiClientSilentlyDroppedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, InFlsnpiClientSilentlyDroppedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 4 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 5 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->InFlsnpiClientDroppedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->InFlsnpiClientDroppedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, InFlsnpiClientDroppedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 5 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientInjectedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 6 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->InFlsnpiClientInjectedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->InFlsnpiClientInjectedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, InFlsnpiClientInjectedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 6 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, InFlsnpiClientClonedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 7 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->InFlsnpiClientClonedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->InFlsnpiClientClonedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, InFlsnpiClientClonedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 7 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiIndicatedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 8 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiIndicatedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiIndicatedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiIndicatedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 8 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientReturnedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 9 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiClientReturnedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiClientReturnedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiClientReturnedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 9 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 10 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiClientDroppedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiClientDroppedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiClientDroppedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 10 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientSilentlyDroppedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 11 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiClientSilentlyDroppedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiClientSilentlyDroppedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiClientSilentlyDroppedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 11 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientInjectedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 12 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiClientInjectedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiClientInjectedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiClientInjectedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 12 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientClonedPackets) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 13 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiClientClonedPackets) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiClientClonedPackets));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiClientClonedPackets) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 13 * sizeof(ULONG64));
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, OutFlsnpiClientClonedPacketsForNbSplit) == FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, Counters64) + 14 * sizeof(ULONG64));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->OutFlsnpiClientClonedPacketsForNbSplit) == sizeof(((MIB_FL_VIRTUAL_INTERFACE_ROW*)0)->OutFlsnpiClientClonedPacketsForNbSplit));
-static_assert(FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, OutFlsnpiClientClonedPacketsForNbSplit) - FIELD_OFFSET(MIB_FL_VIRTUAL_INTERFACE_ROW, FlsnpiClientInjectErrors) == 14 * sizeof(ULONG64));
-
-// IPv6 typedef aliases retain the existing address storage and layout.
-static_assert(sizeof(IPv6Addr) == sizeof(IN6_ADDR));
-static_assert(__alignof(IPv6Addr) == __alignof(IN6_ADDR));
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6));
-static_assert(sizeof(((NSI_SET_TCP_ENTRY*)0)->RemoteAddressIPv6Value) == sizeof(((NSI_SET_TCP_ENTRY*)0)->RemoteAddressIPv6));
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6));
-static_assert(sizeof(((NSI_SET_TCP_ENTRY*)0)->LocalAddressIPv6Value) == sizeof(((NSI_SET_TCP_ENTRY*)0)->LocalAddressIPv6));
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, AddressValue) == FIELD_OFFSET(ICMP_NOTIFICATION_V6, Address));
-static_assert(sizeof(((ICMP_NOTIFICATION_V6*)0)->AddressValue) == sizeof(((ICMP_NOTIFICATION_V6*)0)->Address));
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddressValue) == FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddress));
-static_assert(sizeof(((ICMP_REQUEST_V6*)0)->DestinationAddressValue) == sizeof(((ICMP_REQUEST_V6*)0)->DestinationAddress));
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddressValue) == FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddress));
-static_assert(sizeof(((ICMP_REQUEST_V6*)0)->SourceAddressValue) == sizeof(((ICMP_REQUEST_V6*)0)->SourceAddress));
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6));
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY*)0)->RemoteAddressIPv6Value) == sizeof(((NSI_ESTATS_TCP_KEY*)0)->RemoteAddressIPv6));
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6));
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY*)0)->LocalAddressIPv6Value) == sizeof(((NSI_ESTATS_TCP_KEY*)0)->LocalAddressIPv6));
-static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V6, AddressValue) == FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V6, Address));
-static_assert(sizeof(((MIB_IP_ANYCAST_KEY_ROW_V6*)0)->AddressValue) == sizeof(((MIB_IP_ANYCAST_KEY_ROW_V6*)0)->Address));
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V6, AddressValue) == FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V6, Address));
-static_assert(sizeof(((MIB_IP_NEIGHBOR_KEY_ROW_V6*)0)->AddressValue) == sizeof(((MIB_IP_NEIGHBOR_KEY_ROW_V6*)0)->Address));
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHopValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHop));
-static_assert(sizeof(((MIB_IP_ROUTE_KEY_ROW_V6*)0)->NextHopValue) == sizeof(((MIB_IP_ROUTE_KEY_ROW_V6*)0)->NextHop));
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefix));
-static_assert(sizeof(((MIB_IP_ROUTE_KEY_ROW_V6*)0)->SourcePrefixValue) == sizeof(((MIB_IP_ROUTE_KEY_ROW_V6*)0)->SourcePrefix));
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefix));
-static_assert(sizeof(((MIB_IP_ROUTE_KEY_ROW_V6*)0)->DestinationPrefixValue) == sizeof(((MIB_IP_ROUTE_KEY_ROW_V6*)0)->DestinationPrefix));
-static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V6, AddressValue) == FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V6, Address));
-static_assert(sizeof(((MIB_IP_UNICAST_KEY_ROW_V6*)0)->AddressValue) == sizeof(((MIB_IP_UNICAST_KEY_ROW_V6*)0)->Address));
-static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, AddressValue) == FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, Address));
-static_assert(sizeof(((NSI_NEIGHBOR_IPV6_ROW*)0)->AddressValue) == sizeof(((NSI_NEIGHBOR_IPV6_ROW*)0)->Address));
-static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, RemoteAddressValue) == FIELD_OFFSET(NSI_TCP_IPV6_ROW, RemoteAddress));
-static_assert(sizeof(((NSI_TCP_IPV6_ROW*)0)->RemoteAddressValue) == sizeof(((NSI_TCP_IPV6_ROW*)0)->RemoteAddress));
-static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_TCP_IPV6_ROW, LocalAddress));
-static_assert(sizeof(((NSI_TCP_IPV6_ROW*)0)->LocalAddressValue) == sizeof(((NSI_TCP_IPV6_ROW*)0)->LocalAddress));
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6));
-static_assert(sizeof(((NSI_TCP_KEY_ROW*)0)->RemoteAddressV6Value) == sizeof(((NSI_TCP_KEY_ROW*)0)->RemoteAddressV6));
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6));
-static_assert(sizeof(((NSI_TCP_KEY_ROW*)0)->LocalAddressV6Value) == sizeof(((NSI_TCP_KEY_ROW*)0)->LocalAddressV6));
-static_assert(FIELD_OFFSET(NSI_UDP_IPV6_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_UDP_IPV6_ROW, LocalAddress));
-static_assert(sizeof(((NSI_UDP_IPV6_ROW*)0)->LocalAddressValue) == sizeof(((NSI_UDP_IPV6_ROW*)0)->LocalAddress));
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6Value) == FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6));
-static_assert(sizeof(((NSI_UDP_KEY_ROW*)0)->LocalAddressV6Value) == sizeof(((NSI_UDP_KEY_ROW*)0)->LocalAddressV6));
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6Value) == FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6));
-static_assert(sizeof(((NSI_UDP_STATUS_ROW*)0)->RemoteAddressV6Value) == sizeof(((NSI_UDP_STATUS_ROW*)0)->RemoteAddressV6));
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteAddressValue) == FIELD_OFFSET(TCP_KEY_ROW, RemoteAddress));
-static_assert(sizeof(((TCP_KEY_ROW*)0)->RemoteAddressValue) == sizeof(((TCP_KEY_ROW*)0)->RemoteAddress));
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalAddressValue) == FIELD_OFFSET(TCP_KEY_ROW, LocalAddress));
-static_assert(sizeof(((TCP_KEY_ROW*)0)->LocalAddressValue) == sizeof(((TCP_KEY_ROW*)0)->LocalAddress));
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, AddressValue) == FIELD_OFFSET(UDP_KEY_ROW, Address));
-static_assert(sizeof(((UDP_KEY_ROW*)0)->AddressValue) == sizeof(((UDP_KEY_ROW*)0)->Address));
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddress));
-static_assert(sizeof(((NSI_IP_BEST_ROUTE_ROD_V6*)0)->SourceAddressValue) == sizeof(((NSI_IP_BEST_ROUTE_ROD_V6*)0)->SourceAddress));
-static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, SourceValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V6, Source));
-static_assert(sizeof(((NSI_IP_PATH_KEY_V6*)0)->SourceValue) == sizeof(((NSI_IP_PATH_KEY_V6*)0)->Source));
-static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, DestinationValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V6, Destination));
-static_assert(sizeof(((NSI_IP_PATH_KEY_V6*)0)->DestinationValue) == sizeof(((NSI_IP_PATH_KEY_V6*)0)->Destination));
-static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V6, CurrentNextHopValue) == FIELD_OFFSET(NSI_IP_PATH_ROD_V6, CurrentNextHop));
-static_assert(sizeof(((NSI_IP_PATH_ROD_V6*)0)->CurrentNextHopValue) == sizeof(((NSI_IP_PATH_ROD_V6*)0)->CurrentNextHop));
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, SourceAddress));
-static_assert(sizeof(((NSI_IP_BEST_ROUTE_KEY6*)0)->SourceAddressValue) == sizeof(((NSI_IP_BEST_ROUTE_KEY6*)0)->SourceAddress));
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, DestinationAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, DestinationAddress));
-static_assert(sizeof(((NSI_IP_BEST_ROUTE_KEY6*)0)->DestinationAddressValue) == sizeof(((NSI_IP_BEST_ROUTE_KEY6*)0)->DestinationAddress));
-
-static_assert(sizeof(NSI_IP_PATH_KEY_V6) == 0x30);
-static_assert(sizeof(NSI_NEIGHBOR_IPV6_ROW) == 0x50);
-static_assert(sizeof(ICMP_NOTIFICATION_V6) == 0x30);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, DestinationAddressValue) == 0x4);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY6, SourceAddressValue) == 0x18);
-static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V6, CurrentNextHopValue) == 0x60);
-static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, DestinationValue) == 0x10);
-static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V6, SourceValue) == 0x20);
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V6, SourceAddressValue) == 0x84);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, AddressValue) == 0x8);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalAddressValue) == 0x8);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteAddressValue) == 0x24);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6Value) == 0x8);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6Value) == 0x8);
-static_assert(FIELD_OFFSET(NSI_UDP_IPV6_ROW, LocalAddressValue) == 0x0);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6Value) == 0x8);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6Value) == 0x24);
-static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, LocalAddressValue) == 0x0);
-static_assert(FIELD_OFFSET(NSI_TCP_IPV6_ROW, RemoteAddressValue) == 0x18);
-static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, AddressValue) == 0x0);
-static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V6, AddressValue) == 0x8);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, DestinationPrefixValue) == 0x4);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, SourcePrefixValue) == 0x16);
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V6, NextHopValue) == 0x38);
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V6, AddressValue) == 0x10);
-static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V6, AddressValue) == 0x8);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6Value) == 0x8);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6Value) == 0x24);
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, AddressValue) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6Value) == 0x8);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6Value) == 0x24);
-#ifdef _WIN64
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddressValue) == 0x58);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddressValue) == 0x68);
-#else
-static_assert(sizeof(ICMP_REQUEST_V6) == 0x60);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceAddressValue) == 0x40);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationAddressValue) == 0x50);
-#endif
-
-// Native byte/short types and header views preserve their existing storage.
-static_assert(sizeof(ADDRESS_FAMILY) == sizeof(USHORT));
-static_assert(sizeof(NET_IFTYPE) == sizeof(USHORT));
-static_assert(sizeof(BOOLEAN) == sizeof(UCHAR));
-static_assert(sizeof(NDIS_OBJECT_HEADER) == 4);
-static_assert(sizeof(NDIS_TIMESTAMP_CAPABILITY_FLAGS) == 14);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, MustBeZero) == 0);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle) == 8);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved0C) == 0x0C);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId) == 0x10);
-static_assert(__alignof(NSI_REQUEST_HEADER) == 4);
-#ifdef _WIN64
-static_assert(sizeof(NSI_REQUEST_HEADER) == 0x20);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId) == 0x18);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C) == 0x1C);
-#else
-static_assert(sizeof(NSI_REQUEST_HEADER) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId) == 0x14);
-static_assert(FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C) == 0x18);
-#endif
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, MustBeZero) == FIELD_OFFSET(NSI_REQUEST_HEADER, MustBeZero));
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, ModuleHandle) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle));
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Reserved0C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved0C));
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, ModuleId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId));
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, ObjectId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId));
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Reserved1C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C));
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, MustBeZero) == FIELD_OFFSET(NSI_REQUEST_HEADER, MustBeZero));
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, ModuleHandle) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle));
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, Reserved0C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved0C));
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, ModuleId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId));
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, ObjectId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId));
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, Reserved1C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, MustBeZero) == FIELD_OFFSET(NSI_REQUEST_HEADER, MustBeZero));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, ModuleHandle) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, Reserved0C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved0C));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, ModuleId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, ObjectId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, Reserved1C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, MustBeZero) == FIELD_OFFSET(NSI_REQUEST_HEADER, MustBeZero));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, ModuleHandle) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Reserved0C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved0C));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, ModuleId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, ObjectId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Reserved1C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, RequestHeader) == 0);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, MustBeZero) == FIELD_OFFSET(NSI_REQUEST_HEADER, MustBeZero));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, ModuleHandle) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleHandle));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Reserved0C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved0C));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, ModuleId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ModuleId));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, ObjectId) == FIELD_OFFSET(NSI_REQUEST_HEADER, ObjectId));
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Reserved1C) == FIELD_OFFSET(NSI_REQUEST_HEADER, Reserved1C));
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Header) == 0);
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Type) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Type));
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Revision) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Revision));
-static_assert(FIELD_OFFSET(NETIO_NDIS_HARDWARE_CROSSTIMESTAMP_DATA, Size) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Size));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Header) == 0);
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Type) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Type));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Revision) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Revision));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, Size) == FIELD_OFFSET(NDIS_OBJECT_HEADER, Size));
-static_assert(FIELD_OFFSET(NETIO_NDIS_CROSSTIMESTAMP_REQUEST, Header) == 0);
-static_assert(sizeof(((NETIO_NDIS_CROSSTIMESTAMP_REQUEST*)0)->Header) == sizeof(NDIS_OBJECT_HEADER));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST, Header) == 0);
-static_assert(sizeof(((NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST*)0)->Header) == sizeof(NDIS_OBJECT_HEADER));
-static_assert(FIELD_OFFSET(NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA, TimestampFlagsInfo) == 0x28);
-static_assert(sizeof(((NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA*)0)->TimestampFlags) == sizeof(((NETIO_NDIS_TIMESTAMP_CAPABILITIES_DATA*)0)->TimestampFlagsInfo));
-
-static_assert(sizeof(NSI_EX_REQUEST_COMMON) == 0x28);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertisingEnabled) == 0x0);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ForwardingEnabled) == 0x1);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostSend) == 0x3);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, WeakHostReceive) == 0x4);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseNeighborUnreachabilityDetection) == 0x5);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, UseAutomaticMetric) == 0x6);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, ManagedAddressConfigurationSupported) == 0xA);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, OtherStatefulConfigurationSupported) == 0xB);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, AdvertiseDefaultRoute) == 0xC);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsNeighborDiscovery) == 0x0);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROS, SupportsRouterDiscovery) == 0x1);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, ifType) == 0x208);
-static_assert(sizeof(NSI_NEIGHBOR_IPV4_ROW) == 0x48);
-#ifdef _WIN64
-static_assert(sizeof(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX) == 0x70);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Store) == 0x20);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Action) == 0x24);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, KeyTable) == 0x28);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, Store) == 0x20);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, GetAction) == 0x24);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, SetAction) == 0x24);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, Key) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, KeySize) == 0x28);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Action) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Reserved24) == 0x24);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Key) == 0x28);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, KeySize) == 0x30);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Action) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Reserved24) == 0x24);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyTable) == 0x28);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyEntrySize) == 0x30);
-#else
-static_assert(sizeof(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX) == 0x60);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Store) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, Action) == 0x20);
-static_assert(FIELD_OFFSET(NSI_ENUMERATE_OBJECTS_ALL_PARAMETERS_EX, KeyTable) == 0x24);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, Store) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, GetAction) == 0x20);
-static_assert(FIELD_OFFSET(NSI_EX_REQUEST_COMMON, SetAction) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, Key) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_GET_REQUEST, KeySize) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Action) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Reserved24) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, Key) == 0x24);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_SET_REQUEST, KeySize) == 0x28);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Action) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, Reserved24) == 0x20);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyTable) == 0x24);
-static_assert(FIELD_OFFSET(NSI_PERSISTENT_ENUMERATE_REQUEST, KeyEntrySize) == 0x28);
-#endif
-
-// Scalar IPv4 views inside socket endpoints preserve the address slots.
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4Value) == 32);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4));
-static_assert(sizeof(((NSI_SET_TCP_ENTRY*)0)->RemoteAddressIPv4Value) == sizeof(((NSI_SET_TCP_ENTRY*)0)->RemoteAddressIPv4));
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4Value) == 4);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4Value) == FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4));
-static_assert(sizeof(((NSI_SET_TCP_ENTRY*)0)->LocalAddressIPv4Value) == sizeof(((NSI_SET_TCP_ENTRY*)0)->LocalAddressIPv4));
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4Value) == 32);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4));
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY*)0)->RemoteAddressIPv4Value) == sizeof(((NSI_ESTATS_TCP_KEY*)0)->RemoteAddressIPv4));
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4Value) == 4);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4Value) == FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4));
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY*)0)->LocalAddressIPv4Value) == sizeof(((NSI_ESTATS_TCP_KEY*)0)->LocalAddressIPv4));
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4Value) == 32);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4));
-static_assert(sizeof(((NSI_TCP_KEY_ROW*)0)->RemoteAddressV4Value) == sizeof(((NSI_TCP_KEY_ROW*)0)->RemoteAddressV4));
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4Value) == 4);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4Value) == FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4));
-static_assert(sizeof(((NSI_TCP_KEY_ROW*)0)->LocalAddressV4Value) == sizeof(((NSI_TCP_KEY_ROW*)0)->LocalAddressV4));
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4Value) == 4);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4Value) == FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4));
-static_assert(sizeof(((NSI_UDP_KEY_ROW*)0)->LocalAddressV4Value) == sizeof(((NSI_UDP_KEY_ROW*)0)->LocalAddressV4));
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4Value) == 4);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4Value) == FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4));
-static_assert(sizeof(((NSI_UDP_STATUS_ROW*)0)->RemoteAddressV4Value) == sizeof(((NSI_UDP_STATUS_ROW*)0)->RemoteAddressV4));
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteAddressV4Value) == 32);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteAddressV4Value) == FIELD_OFFSET(TCP_KEY_ROW, RemoteAddressV4));
-static_assert(sizeof(((TCP_KEY_ROW*)0)->RemoteAddressV4Value) == sizeof(((TCP_KEY_ROW*)0)->RemoteAddressV4));
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalAddressV4Value) == 4);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalAddressV4Value) == FIELD_OFFSET(TCP_KEY_ROW, LocalAddressV4));
-static_assert(sizeof(((TCP_KEY_ROW*)0)->LocalAddressV4Value) == sizeof(((TCP_KEY_ROW*)0)->LocalAddressV4));
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, AddressV4Value) == 4);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, AddressV4Value) == FIELD_OFFSET(UDP_KEY_ROW, AddressV4));
-static_assert(sizeof(((UDP_KEY_ROW*)0)->AddressV4Value) == sizeof(((UDP_KEY_ROW*)0)->AddressV4));
-
-// Structured and scalar IPv4 address views share the existing field storage.
-static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V4, Address));
-static_assert(sizeof(((MIB_IP_ANYCAST_KEY_ROW_V4*)0)->AddressValue) == sizeof(((MIB_IP_ANYCAST_KEY_ROW_V4*)0)->Address));
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_NEIGHBOR_KEY_ROW_V4, Address));
-static_assert(sizeof(((MIB_IP_NEIGHBOR_KEY_ROW_V4*)0)->AddressValue) == sizeof(((MIB_IP_NEIGHBOR_KEY_ROW_V4*)0)->Address));
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, NextHopValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, NextHop));
-static_assert(sizeof(((MIB_IP_ROUTE_KEY_ROW_V4*)0)->NextHopValue) == sizeof(((MIB_IP_ROUTE_KEY_ROW_V4*)0)->NextHop));
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SourcePrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, SourcePrefix));
-static_assert(sizeof(((MIB_IP_ROUTE_KEY_ROW_V4*)0)->SourcePrefixValue) == sizeof(((MIB_IP_ROUTE_KEY_ROW_V4*)0)->SourcePrefix));
-static_assert(FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefixValue) == FIELD_OFFSET(MIB_IP_ROUTE_KEY_ROW_V4, DestinationPrefix));
-static_assert(sizeof(((MIB_IP_ROUTE_KEY_ROW_V4*)0)->DestinationPrefixValue) == sizeof(((MIB_IP_ROUTE_KEY_ROW_V4*)0)->DestinationPrefix));
-static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V4, Address));
-static_assert(sizeof(((MIB_IP_UNICAST_KEY_ROW_V4*)0)->AddressValue) == sizeof(((MIB_IP_UNICAST_KEY_ROW_V4*)0)->Address));
-static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV4_ROW, AddressValue) == FIELD_OFFSET(NSI_NEIGHBOR_IPV4_ROW, Address));
-static_assert(sizeof(((NSI_NEIGHBOR_IPV4_ROW*)0)->AddressValue) == sizeof(((NSI_NEIGHBOR_IPV4_ROW*)0)->Address));
-static_assert(FIELD_OFFSET(NSI_TCP_IPV4_ROW, RemoteAddressValue) == FIELD_OFFSET(NSI_TCP_IPV4_ROW, RemoteAddress));
-static_assert(sizeof(((NSI_TCP_IPV4_ROW*)0)->RemoteAddressValue) == sizeof(((NSI_TCP_IPV4_ROW*)0)->RemoteAddress));
-static_assert(FIELD_OFFSET(NSI_TCP_IPV4_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_TCP_IPV4_ROW, LocalAddress));
-static_assert(sizeof(((NSI_TCP_IPV4_ROW*)0)->LocalAddressValue) == sizeof(((NSI_TCP_IPV4_ROW*)0)->LocalAddress));
-static_assert(FIELD_OFFSET(NSI_UDP_IPV4_ROW, LocalAddressValue) == FIELD_OFFSET(NSI_UDP_IPV4_ROW, LocalAddress));
-static_assert(sizeof(((NSI_UDP_IPV4_ROW*)0)->LocalAddressValue) == sizeof(((NSI_UDP_IPV4_ROW*)0)->LocalAddress));
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_ROD_V4, SourceAddress));
-static_assert(sizeof(((NSI_IP_BEST_ROUTE_ROD_V4*)0)->SourceAddressValue) == sizeof(((NSI_IP_BEST_ROUTE_ROD_V4*)0)->SourceAddress));
-static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V4, SourceValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V4, Source));
-static_assert(sizeof(((NSI_IP_PATH_KEY_V4*)0)->SourceValue) == sizeof(((NSI_IP_PATH_KEY_V4*)0)->Source));
-static_assert(FIELD_OFFSET(NSI_IP_PATH_KEY_V4, DestinationValue) == FIELD_OFFSET(NSI_IP_PATH_KEY_V4, Destination));
-static_assert(sizeof(((NSI_IP_PATH_KEY_V4*)0)->DestinationValue) == sizeof(((NSI_IP_PATH_KEY_V4*)0)->Destination));
-static_assert(FIELD_OFFSET(NSI_IP_PATH_ROD_V4, CurrentNextHopValue) == FIELD_OFFSET(NSI_IP_PATH_ROD_V4, CurrentNextHop));
-static_assert(sizeof(((NSI_IP_PATH_ROD_V4*)0)->CurrentNextHopValue) == sizeof(((NSI_IP_PATH_ROD_V4*)0)->CurrentNextHop));
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, SourceAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, SourceAddress));
-static_assert(sizeof(((NSI_IP_BEST_ROUTE_KEY4*)0)->SourceAddressValue) == sizeof(((NSI_IP_BEST_ROUTE_KEY4*)0)->SourceAddress));
-static_assert(FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, DestinationAddressValue) == FIELD_OFFSET(NSI_IP_BEST_ROUTE_KEY4, DestinationAddress));
-static_assert(sizeof(((NSI_IP_BEST_ROUTE_KEY4*)0)->DestinationAddressValue) == sizeof(((NSI_IP_BEST_ROUTE_KEY4*)0)->DestinationAddress));
-
-// Typed handles and callback views preserve pointer-sized NSI storage.
-static_assert(sizeof(HANDLE) == sizeof(PVOID));
-static_assert(sizeof(PHANDLE) == sizeof(PVOID*));
-static_assert(sizeof(RPC_BINDING_HANDLE) == sizeof(PVOID));
-static_assert(sizeof(((NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST*)0)->NotificationHandle) == sizeof(PVOID));
-static_assert(sizeof(((NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST*)0)->NotificationHandle) == sizeof(PVOID*));
-static_assert(sizeof(((NETIO_CHANGE_CALLBACK_CONTEXT*)0)->InterfaceCallback) == sizeof(PVOID));
-static_assert(sizeof(((NETIO_CHANGE_CALLBACK_CONTEXT*)0)->RouteCallback) == sizeof(PVOID));
-static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, InterfaceCallback) == FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, Callback));
-static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, RouteCallback) == FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, Callback));
-static_assert(sizeof(((NETIO_CHANGE_REGISTRATION_HEADER*)0)->Ipv4NotificationHandle) == sizeof(PVOID));
-static_assert(sizeof(((NETIO_CHANGE_REGISTRATION_HEADER*)0)->Ipv6NotificationHandle) == sizeof(PVOID));
-static_assert(sizeof(((NETIO_CHANGE_REGISTRATION_HEADER*)0)->TeredoNotificationHandle) == sizeof(PVOID));
-static_assert(sizeof(((NETIO_CHANGE_REGISTRATION_HEADER*)0)->NdisNotificationHandle) == sizeof(PVOID));
-static_assert(sizeof(((NETIO_CHANGE_REGISTRATION_HEADER*)0)->ConnectivityHintRegistration) == sizeof(PVOID));
-
-static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, Callback) == 0x8);
-#ifdef _WIN64
-static_assert(sizeof(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x28);
-static_assert(FIELD_OFFSET(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x18);
-static_assert(sizeof(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x48);
-static_assert(FIELD_OFFSET(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x40);
-static_assert(sizeof(NETIO_CHANGE_CALLBACK_CONTEXT) == 0x18);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, CallerContext) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv4NotificationHandle) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv6NotificationHandle) == 0x18);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, TeredoNotificationHandle) == 0x20);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, NdisNotificationHandle) == 0x28);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ConnectivityHintRegistration) == 0x30);
-#else
-static_assert(sizeof(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x20);
-static_assert(FIELD_OFFSET(NSI_DEREGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x14);
-static_assert(sizeof(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST) == 0x38);
-static_assert(FIELD_OFFSET(NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST, NotificationHandle) == 0x34);
-static_assert(sizeof(NETIO_CHANGE_CALLBACK_CONTEXT) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_CALLBACK_CONTEXT, CallerContext) == 0xC);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv4NotificationHandle) == 0xC);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, Ipv6NotificationHandle) == 0x10);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, TeredoNotificationHandle) == 0x14);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, NdisNotificationHandle) == 0x18);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ConnectivityHintRegistration) == 0x1C);
-#endif
-
-// The object identifier retains the notification request ABI.
-static_assert(sizeof(NSI_OBJECT_ID) == sizeof(ULONG));
-static_assert(sizeof(NSI_TCP_APPLIED_SETTING) == sizeof(ULONG));
-static_assert(sizeof(NL_NEIGHBOR_STATE) == sizeof(ULONG));
-static_assert(sizeof(MIB_IPNET_TYPE) == sizeof(ULONG));
-static_assert(sizeof(NTSTATUS) == sizeof(ULONG));
-static_assert(sizeof(((NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST*)0)->ObjectIndex) == sizeof(ULONG));
-#ifdef _WIN64
-static_assert(sizeof(NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST) == 0x28);
-static_assert(FIELD_OFFSET(NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST, ObjectIndex) == 0x10);
-#else
-static_assert(sizeof(NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST) == 0x14);
-static_assert(FIELD_OFFSET(NSI_REQUEST_CHANGE_NOTIFICATION_EX_REQUEST, ObjectIndex) == 0x08);
-#endif
-
-// Native scalar types and structured views preserve the NSI field widths and layouts.
-static_assert(sizeof(((NSI_IP_INTERFACE_RW*)0)->RouterDiscoveryBehavior) == sizeof(ULONG));
-static_assert(sizeof(((NSI_IP_INTERFACE_RW*)0)->LinkLocalAddressBehavior) == sizeof(ULONG));
-static_assert(sizeof(((NSI_TCP_GLOBAL_ROS*)0)->RtoAlgorithm) == sizeof(ULONG));
-static_assert(sizeof(((ICMP_NOTIFICATION_HEADER*)0)->Status) == sizeof(ULONG));
-static_assert(sizeof(((NDIS_NSI_INTERFACE_INFORMATION_ROS*)0)->MediaType) == sizeof(ULONG));
-static_assert(sizeof(((NDIS_NSI_INTERFACE_INFORMATION_ROS*)0)->PhysicalMediumType) == sizeof(ULONG));
-static_assert(sizeof(((NDIS_NSI_INTERFACE_ENUM_ROS*)0)->MediaType) == sizeof(ULONG));
-static_assert(sizeof(((NDIS_NSI_INTERFACE_ENUM_ROS*)0)->PhysicalMediumType) == sizeof(ULONG));
-static_assert(sizeof(((NETIO_NDIS_CROSSTIMESTAMP_REQUEST*)0)->Oid) == sizeof(ULONG));
-static_assert(sizeof(((NETIO_NDIS_CROSSTIMESTAMP_REQUEST*)0)->Status) == sizeof(ULONG));
-static_assert(sizeof(((NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST*)0)->Oid) == sizeof(ULONG));
-static_assert(sizeof(((NETIO_NDIS_TIMESTAMP_CAPABILITIES_REQUEST*)0)->Status) == sizeof(ULONG));
-static_assert(sizeof(((NETIO_CHANGE_REGISTRATION_HEADER*)0)->ObjectId) == sizeof(ULONG));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_KEY*)0)->IsolationMode) == sizeof(ULONG));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROD*)0)->VirtualInterfaceIndex) == sizeof(ULONG));
-static_assert(sizeof(((NSI_FL_VIRTUAL_INTERFACE_ROS*)0)->VirtualInterfaceType) == sizeof(ULONG));
-static_assert(sizeof(((NSI_IP_GLOBAL_RW*)0)->DefaultLinkLocalAddressBehavior) == sizeof(ULONG));
-static_assert(sizeof(((NDIS_NSI_INTERFACE_ENUM_ROD*)0)->OperStatusFlagsBits) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, OperStatusFlagsBits) == FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatusFlags));
-static_assert(sizeof(((NSI_IP_GLOBAL_RW*)0)->LinkLayerSuffixPrefix) == 16);
-static_assert(sizeof(((NSI_IP_GLOBAL_RW*)0)->LinkLayerSuffixPrefixV4) == sizeof(ULONG));
-static_assert(sizeof(((NSI_IP_GLOBAL_RW*)0)->LinkLayerSuffixPrefixAddress) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefixV4) == FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefix));
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefixAddress) == FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefix));
-
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, RouterDiscoveryBehavior) == 0x14);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_RW, LinkLocalAddressBehavior) == 0x30);
-static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoAlgorithm) == 0x0);
-static_assert(sizeof(ICMP_NOTIFICATION_HEADER) == 0x10);
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_HEADER, Status) == 0x0);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, MediaType) == 0x250);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, PhysicalMediumType) == 0x254);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, MediaType) == 0x230);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, PhysicalMediumType) == 0x234);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifOperStatusFlags) == 0x21C);
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROD, ifMtu) == 0x220);
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_KEY, IsolationMode) == 0x1C);
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROD, VirtualInterfaceIndex) == 0x0);
-static_assert(FIELD_OFFSET(NSI_FL_VIRTUAL_INTERFACE_ROS, VirtualInterfaceType) == 0x8);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, DefaultLinkLocalAddressBehavior) == 0x40);
-static_assert(FIELD_OFFSET(NSI_IP_GLOBAL_RW, LinkLayerSuffixPrefix) == 0x44);
-#ifdef _WIN64
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ObjectId) == 0x8);
-#else
-static_assert(sizeof(NETIO_CHANGE_REGISTRATION_HEADER) == 0x28);
-static_assert(FIELD_OFFSET(NETIO_CHANGE_REGISTRATION_HEADER, ObjectId) == 0x4);
-#endif
-
-// Scalar and structured IPv4 address views share the same storage.
-static_assert(sizeof(IPAddr) == sizeof(IN_ADDR));
-static_assert(sizeof(ULONG) == sizeof(SCOPE_ID));
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V4, AddressV4) == FIELD_OFFSET(ICMP_NOTIFICATION_V4, Address));
-static_assert(sizeof(((ICMP_NOTIFICATION_V4*)0)->AddressV4) == sizeof(((ICMP_NOTIFICATION_V4*)0)->Address));
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceAddressV4) == FIELD_OFFSET(ICMP_REQUEST_V4, SourceAddress));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->SourceAddressV4) == sizeof(((ICMP_REQUEST_V4*)0)->SourceAddress));
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, DestinationAddressV4) == FIELD_OFFSET(ICMP_REQUEST_V4, DestinationAddress));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->DestinationAddressV4) == sizeof(((ICMP_REQUEST_V4*)0)->DestinationAddress));
-
-// Scope IDs use the native type without changing their storage or offsets.
-static_assert(sizeof(((NSI_SET_TCP_ENTRY*)0)->LocalScopeID) == sizeof(ULONG));
-static_assert(sizeof(((NSI_SET_TCP_ENTRY*)0)->RemoteScopeID) == sizeof(ULONG));
-static_assert(sizeof(((ICMP_NOTIFICATION_V6*)0)->ScopeId) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, ScopeId) == 0x2C);
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->SourceScopeId) == sizeof(ULONG));
-static_assert(sizeof(((ICMP_REQUEST_V4*)0)->DestinationScopeId) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, SourceScopeId) == FIELD_OFFSET(ICMP_REQUEST_V4, OptionsSize) + sizeof(USHORT) + 2);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V4, DestinationScopeId) == FIELD_OFFSET(ICMP_REQUEST_V4, SourceScopeId) + sizeof(SCOPE_ID));
-static_assert(sizeof(((ICMP_REQUEST_V6*)0)->SourceScopeId) == sizeof(ULONG));
-static_assert(sizeof(((ICMP_REQUEST_V6*)0)->DestinationScopeId) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, SourceScopeId) == FIELD_OFFSET(ICMP_REQUEST_V6, OptionsSize) + sizeof(USHORT) + 2);
-static_assert(FIELD_OFFSET(ICMP_REQUEST_V6, DestinationScopeId) == FIELD_OFFSET(ICMP_REQUEST_V6, SourceScopeId) + sizeof(SCOPE_ID));
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY*)0)->LocalScopeId) == sizeof(ULONG));
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY*)0)->RemoteScopeId) == sizeof(ULONG));
-
-// Typed offload and flag views must preserve the raw NSI fields.
-static_assert(sizeof(NL_INTERFACE_OFFLOAD_ROD) == sizeof(UCHAR));
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TransmitOffload) == 0x20);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, TransmitOffloadFlags) == 0x20);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReceiveOffload) == 0x21);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, ReceiveOffloadFlags) == 0x21);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, Reserved2) == 0x22);
-static_assert(FIELD_OFFSET(NSI_IP_INTERFACE_ROD, OutboundBandwidthInformation) == 0x40);
-static_assert(sizeof(NDIS_NSI_COMPARTMENT_RW) == 0x668);
-static_assert(sizeof(((NDIS_NSI_COMPARTMENT_RW*)0)->FlagsBits) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Flags) == 0x650);
-static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, FlagsBits) == 0x650);
-static_assert(sizeof(((NDIS_NSI_INTERFACE_INFORMATION_ROS*)0)->FlagsBits) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_ROS, FlagsBits) == 0x24C);
-static_assert(sizeof(((NDIS_NSI_INTERFACE_ENUM_ROS*)0)->FlagsBits) == sizeof(ULONG));
-static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_ENUM_ROS, FlagsBits) == 0x22C);
-
-
-// Socket-address views must preserve the NSI endpoint layouts.
-static_assert(sizeof(NSI_SET_TCP_ENTRY) == 56);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalFamily) == 0);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalPort) == 2);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv4) == 4);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalAddressIPv6) == 8);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalScopeID) == 24);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteFamily) == 28);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemotePort) == 30);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv4) == 32);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteAddressIPv6) == 36);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteScopeID) == 52);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalSockaddr) == 0);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalTcpEntryIpV4) == 0);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, LocalTcpEntryIpV6) == 0);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteSockaddr) == 28);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteTcpEntryIpV4) == 28);
-static_assert(FIELD_OFFSET(NSI_SET_TCP_ENTRY, RemoteTcpEntryIpV6) == 28);
-
-static_assert(sizeof(NSI_ESTATS_TCP_KEY) == 56);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, AddressFamily) == 0);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalPort) == 2);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv4) == 4);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalAddressIPv6) == 8);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalScopeId) == 24);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressFamily) == 28);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemotePort) == 30);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv4) == 32);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteAddressIPv6) == 36);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteScopeId) == 52);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalSockaddr) == 0);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, LocalSockaddrV6) == 0);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteSockaddr) == 28);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteSockaddrV4) == 28);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY, RemoteSockaddrV6) == 28);
-
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalAddressV4) == 4);
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY_V4*)0)->LocalAddressV4) == sizeof(((NSI_ESTATS_TCP_KEY_V4*)0)->LocalAddress));
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddressV4) == 32);
-static_assert(sizeof(((NSI_ESTATS_TCP_KEY_V4*)0)->RemoteAddressV4) == sizeof(((NSI_ESTATS_TCP_KEY_V4*)0)->RemoteAddress));
-static_assert(sizeof(NSI_ESTATS_TCP_KEY_V4) == 56);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, AddressFamily) == 0);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalPort) == 2);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalAddress) == 4);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, Reserved08) == 8);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddressFamily) == 28);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemotePort) == 30);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteAddress) == 32);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, Reserved24) == 36);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, LocalSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(NSI_ESTATS_TCP_KEY_V4, RemoteSockaddrV4) == 28);
-
-static_assert(sizeof(NSI_TCP_KEY_ROW) == 56);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalFamily) == 0);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalPort) == 2);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV4) == 4);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddressV6) == 8);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalScopeId) == 24);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteFamily) == 28);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemotePort) == 30);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV4) == 32);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddressV6) == 36);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteScopeId) == 52);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalAddress) == 0);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteAddress) == 28);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, LocalSockaddrV6) == 0);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteSockaddrV4) == 28);
-static_assert(FIELD_OFFSET(NSI_TCP_KEY_ROW, RemoteSockaddrV6) == 28);
-
-static_assert(sizeof(NSI_UDP_KEY_ROW) == 28);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, AddressFamily) == 0);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalPort) == 2);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV4) == 4);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalAddressV6) == 8);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalScopeId) == 24);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalSockaddr) == 0);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(NSI_UDP_KEY_ROW, LocalSockaddrV6) == 0);
-
-static_assert(sizeof(NSI_UDP_STATUS_ROW) == 32);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteFamily) == 0);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemotePort) == 2);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV4) == 4);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddressV6) == 8);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteScopeId) == 24);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteSockaddrV6) == 0);
-
-static_assert(sizeof(TCP_KEY_ROW) == 56);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, Family) == 0);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalPort) == 2);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalAddressV4) == 4);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalAddress) == 8);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalScopeId) == 24);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteFamily) == 28);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemotePort) == 30);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteAddressV4) == 32);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteAddress) == 36);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteScopeId) == 52);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalSockaddr) == 0);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, LocalSockaddrV6) == 0);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteSockaddr) == 28);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteSockaddrV4) == 28);
-static_assert(FIELD_OFFSET(TCP_KEY_ROW, RemoteSockaddrV6) == 28);
-
-static_assert(sizeof(UDP_KEY_ROW) == 28);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, Family) == 0);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, Port) == 2);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, AddressV4) == 4);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, Address) == 8);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, ScopeId) == 24);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, LocalSockaddr) == 0);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, LocalSockaddrV4) == 0);
-static_assert(FIELD_OFFSET(UDP_KEY_ROW, LocalSockaddrV6) == 0);
-
-static_assert(sizeof(TCP_KEY_ROW) == sizeof(NSI_TCP_KEY_ROW));
-static_assert(sizeof(UDP_KEY_ROW) == sizeof(NSI_UDP_KEY_ROW));
-#ifdef _WIN64 // pointer-containing layouts defined here for x64
-static_assert(sizeof(NETIO_CHANGE_REGISTRATION_HEADER) == 0x48);
-static_assert(sizeof(NETIO_ROUTE_CHANGE_REGISTRATION) == 0x148);
-static_assert(sizeof(NETIO_IP_INTERFACE_CHANGE_REGISTRATION) == 0x1C8);
-static_assert(sizeof(NETIO_TEREDO_PORT_CHANGE_REGISTRATION) == 0x58);
-static_assert(sizeof(NETIO_NDIS_COMPARTMENT_CHANGE_REGISTRATION) == 0x278);
-#endif
-static_assert(FIELD_OFFSET(MIB_IP_NEIGHBOR_DYNAMIC_ROW, IsUnreachable) == 0x09);
-static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, DualMode) == 3);
-static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, SendWindowScale) == 4);
-static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, ReceiveWindowScale) == 8);
-static_assert(FIELD_OFFSET(NSI_TCP_OWNER_ROW, OwningPid) == 12);
-static_assert(FIELD_OFFSET(NSI_TCP_STATUS_ROW, NagleEnabled) == 4);
-static_assert(FIELD_OFFSET(NSI_TCP_STATUS_ROW, AppliedSetting) == 12);
-static_assert(FIELD_OFFSET(NSI_TCP_STATUS_ROW, QosFlowTag) == 20);
-static_assert(FIELD_OFFSET(NSI_UDP_OWNER_ROW, DualMode) == 4);
-static_assert(FIELD_OFFSET(NSI_UDP_OWNER_ROW, Flags) == 16);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, RemoteAddress) == 0);
-static_assert(FIELD_OFFSET(NSI_UDP_STATUS_ROW, TrafficClass) == 28);
-static_assert(sizeof(NSI_STRING_256) == 516);
 
 #endif

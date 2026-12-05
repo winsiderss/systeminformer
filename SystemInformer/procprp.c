@@ -642,9 +642,9 @@ LRESULT CALLBACK PhpOptionsButtonWndProc(
                 if (selectedItem && selectedItem->Id)
                 {
                     PPH_PROCESS_ITEM processItem = propContext->ProcessItem;
-                    
+
                     PhReferenceObject(processItem);
-                    
+
                     switch (selectedItem->Id)
                     {
                     case ID_PROCESS_TERMINATE:
@@ -808,7 +808,7 @@ LRESULT CALLBACK PhpOptionsButtonWndProc(
                         }
                         break;
                     }
-                    
+
                     PhDereferenceObject(processItem);
                 }
 
@@ -860,7 +860,11 @@ LRESULT CALLBACK PhpOptionsButtonWndProc(
                         break;
                 }
 
-                PPH_STRING string = PhGetProcessProtectionString(propContext->ProcessItem->Protection, (BOOLEAN)propContext->ProcessItem->IsSecureProcess);
+                PPH_STRING string = PhGetProcessProtectionString(
+                    propContext->ProcessItem->Protection,
+                    (BOOLEAN)propContext->ProcessItem->IsSecureProcess,
+                    (BOOLEAN)propContext->ProcessItem->IsTamperProtected
+                    );
 
                 if (string)
                 {
@@ -1844,7 +1848,8 @@ static BOOLEAN NTAPI PhpProcessPropertiesNewPreTranslate(
     {
     case VK_F5:
         SystemInformer_Refresh();
-        return TRUE;
+        // Not consumed: pages such as Memory refresh their own list on F5.
+        return FALSE;
     case VK_F6:
     case VK_PAUSE:
         SystemInformer_SetUpdateAutomatically(!SystemInformer_GetUpdateAutomatically());

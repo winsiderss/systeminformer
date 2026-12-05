@@ -781,7 +781,7 @@ VOID AtpListProcesses(
     }
 
     PhEnumProcessItems(&processItems, &numberOfProcessItems);
-    if (!NT_SUCCESS(RtlSizeTMult(numberOfProcessItems, sizeof(BOOLEAN), &matchedSize)))
+    if (!NT_SUCCESS(RtlSIZETMult(numberOfProcessItems, sizeof(BOOLEAN), &matchedSize)))
     {
         AtSetToolError(Result, "failed", STATUS_INTEGER_OVERFLOW, L"There are too many processes to filter.");
         PhFree(processItems);
@@ -1462,7 +1462,7 @@ BOOLEAN NTAPI AtpWindowCallback(
 
     clientId.UniqueProcess = NULL;
     clientId.UniqueThread = NULL;
-    GetWindowThreadProcessId(WindowHandle, (PDWORD)&clientId.UniqueProcess);
+    PhGetWindowClientId(WindowHandle, &clientId);
 
     if (clientId.UniqueProcess != context->ProcessId)
         return TRUE;
@@ -1484,12 +1484,14 @@ BOOLEAN NTAPI AtpWindowCallback(
     else
         AtJsonAddNull(row, "class_name");
 
-    PhAddJsonObjectUInt64(row, "tid", GetWindowThreadProcessId(WindowHandle, NULL));
+    clientId.UniqueThread = NULL;
+    PhGetWindowClientId(WindowHandle, &clientId);
+    PhAddJsonObjectUInt64(row, "tid", HandleToUlong(clientId.UniqueThread));
     PhAddJsonObjectBoolean(row, "is_visible", visible);
     PhAddJsonObjectBoolean(row, "is_minimized", !!IsIconic(WindowHandle));
     PhAddJsonObjectBoolean(row, "is_hung", !!IsHungAppWindow(WindowHandle));
 
-    if (GetWindowRect(WindowHandle, &rect))
+    if (PhGetWindowRect(WindowHandle, &rect))
     {
         PVOID rectObject = PhCreateJsonObject();
 

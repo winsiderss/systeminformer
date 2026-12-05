@@ -2943,7 +2943,7 @@ BOOLEAN NTAPI PhpInformerTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     PPH_STRING text;
 
@@ -3729,7 +3729,7 @@ static LRESULT CALLBACK PhpInformerFilterMenuHookProc(
             // MenuItemFromPoint requires.
             //
 
-            GetCursorPos(&cursorPos);
+            PhGetCursorPos(&cursorPos);
             itemIndex = MenuItemFromPoint(
                 PhpInformerFilterHookContext.OwnerWindow,
                 popupMenu,
@@ -3804,7 +3804,7 @@ VOID PhpInformerShowFilterMenu(
     PPH_EMENU menu;
     HMENU popupMenu;
 
-    GetWindowRect(ButtonHandle, &rect);
+    PhGetWindowRect(ButtonHandle, &rect);
 
     //
     // Build a native popup menu with a message-filter hook that intercepts
@@ -4049,10 +4049,14 @@ VOID PhShowInformerWindow(
             );
         PhRegisterDialog(PhpInformerWindowHandle);
         ShowWindow(PhpInformerWindowHandle, SW_SHOW);
+        PhUpdateWindow(PhpInformerWindowHandle);
     }
 
     if (IsMinimized(PhpInformerWindowHandle))
+    {
         ShowWindow(PhpInformerWindowHandle, SW_RESTORE);
+        PhUpdateWindow(PhpInformerWindowHandle);
+    }
     else
         SetForegroundWindow(PhpInformerWindowHandle);
 }

@@ -92,7 +92,7 @@ static LRESULT CALLBACK WeWindowHighlightOverlayWndProc(
             HGDIOBJ oldPen;
 
             hdc = BeginPaint(WindowHandle, &paintStruct);
-            GetClientRect(WindowHandle, &rect);
+            PhGetClientRect(WindowHandle, &rect);
             brush = CreateSolidBrush(WE_HIGHLIGHT_OVERLAY_COLOR);
             pen = CreatePen(PS_INSIDEFRAME, max(2, PhGetSystemMetrics(SM_CXBORDER, PhGetWindowDpi(WindowHandle)) * 3), RGB(0x00, 0x78, 0xd7));
             oldBrush = SelectObject(hdc, brush);
@@ -185,8 +185,8 @@ VOID WeShowWindowHighlightOverlay(
         rect.bottom - rect.top,
         SWP_NOACTIVATE | SWP_SHOWWINDOW
         );
-    InvalidateRect(*OverlayWindow, NULL, FALSE);
-    UpdateWindow(*OverlayWindow);
+    PhInvalidateRect(*OverlayWindow, NULL, FALSE);
+    PhUpdateWindow(*OverlayWindow);
 }
 
 VOID WeHideWindowHighlightOverlay(
@@ -366,6 +366,170 @@ VOID WeSetWindowToDpiForTesting(
         NtUserForceWindowToDpiForTest_I(WindowHandle, WindowDPI);
 }
 
+static CONST ULONG WepSupportedDpiValues[] =
+{
+    96,  // 100%
+    120, // 125%
+    144, // 150%
+    168, // 175%
+    192, // 200%
+    216, // 225%
+    240, // 250%
+    288, // 300%
+    336, // 350%
+    384, // 400%
+    432, // 450%
+    480, // 500%
+};
+
+typedef struct _WEP_WINDOW_DPI_CONTEXT
+{
+    HWND TargetWindowHandle;
+    LONG OriginalDpi;
+    LONG CurrentDpi;
+} WEP_WINDOW_DPI_CONTEXT, *PWEP_WINDOW_DPI_CONTEXT;
+
+VOID WepUpdateWindowDpiText(
+    _In_ HWND WindowHandle,
+    _In_ LONG Dpi
+    )
+{
+    PhSetDialogItemText(WindowHandle, IDC_DPITEXT, PhaFormatString(
+        L"DPI: %ld (%lu%%)",
+        Dpi,
+        (ULONG)MulDiv(Dpi, 100, USER_DEFAULT_SCREEN_DPI)
+        )->Buffer);
+}
+
+INT_PTR CALLBACK WepWindowDpiDlgProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT WindowMessage,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    PWEP_WINDOW_DPI_CONTEXT context;
+
+    if (WindowMessage == WM_INITDIALOG)
+    {
+        context = (PWEP_WINDOW_DPI_CONTEXT)lParam;
+        PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
+    }
+    else
+    {
+        context = PhGetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT);
+    }
+
+    if (!context)
+        return FALSE;
+
+    switch (WindowMessage)
+    {
+    case WM_INITDIALOG:
+        {
+            HWND sliderHandle = GetDlgItem(WindowHandle, IDC_DPISLIDER);
+            ULONG position = 0;
+
+            PhSetApplicationWindowIcon(WindowHandle);
+            PhCenterWindow(WindowHandle, GetParent(WindowHandle));
+
+            // Select the closest supported value to the current window DPI.
+            for (ULONG i = 0; i < RTL_NUMBER_OF(WepSupportedDpiValues); i++)
+            {
+                if ((LONG)WepSupportedDpiValues[i] <= context->OriginalDpi)
+                    position = i;
+            }
+
+            SendMessage(sliderHandle, TBM_SETRANGE, FALSE, MAKELPARAM(0, RTL_NUMBER_OF(WepSupportedDpiValues) - 1));
+            SendMessage(sliderHandle, TBM_SETPAGESIZE, 0, 1);
+            SendMessage(sliderHandle, TBM_SETPOS, TRUE, position);
+
+            WepUpdateWindowDpiText(WindowHandle, context->OriginalDpi);
+
+            PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+
+            PhSetDialogFocus(WindowHandle, sliderHandle);
+        }
+        break;
+    case WM_DESTROY:
+        {
+            PhRemoveWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT);
+        }
+        break;
+    case WM_HSCROLL:
+        {
+            if ((HWND)lParam == GetDlgItem(WindowHandle, IDC_DPISLIDER))
+            {
+                ULONG position = (ULONG)SendMessage((HWND)lParam, TBM_GETPOS, 0, 0);
+
+                if (position < RTL_NUMBER_OF(WepSupportedDpiValues))
+                {
+                    LONG dpi = (LONG)WepSupportedDpiValues[position];
+
+                    if (dpi != context->CurrentDpi)
+                    {
+                        context->CurrentDpi = dpi;
+                        WeSetWindowToDpiForTesting(context->TargetWindowHandle, dpi);
+                        WepUpdateWindowDpiText(WindowHandle, dpi);
+                    }
+                }
+            }
+        }
+        break;
+    case WM_COMMAND:
+        {
+            switch (GET_WM_COMMAND_ID(wParam, lParam))
+            {
+            case IDCANCEL:
+                {
+                    // Restore the original DPI.
+                    if (context->CurrentDpi != context->OriginalDpi)
+                        WeSetWindowToDpiForTesting(context->TargetWindowHandle, context->OriginalDpi);
+
+                    EndDialog(WindowHandle, IDCANCEL);
+                }
+                break;
+            case IDOK:
+                EndDialog(WindowHandle, IDOK);
+                break;
+            }
+        }
+        break;
+    case WM_CTLCOLORBTN:
+    case WM_CTLCOLORDLG:
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORLISTBOX:
+        return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+    }
+
+    return FALSE;
+}
+
+/**
+ * Shows a dialog with a slider of supported DPI values. Moving the slider
+ * immediately applies the DPI to the target window; Cancel restores it.
+ */
+VOID WeShowWindowDpiDialog(
+    _In_ HWND ParentWindowHandle,
+    _In_ HWND TargetWindowHandle
+    )
+{
+    WEP_WINDOW_DPI_CONTEXT context;
+
+    memset(&context, 0, sizeof(WEP_WINDOW_DPI_CONTEXT));
+    context.TargetWindowHandle = TargetWindowHandle;
+    context.OriginalDpi = PhGetWindowDpi(TargetWindowHandle);
+    context.CurrentDpi = context.OriginalDpi;
+
+    PhDialogBox(
+        PluginInstance->DllBase,
+        MAKEINTRESOURCE(IDD_WNDDPI),
+        ParentWindowHandle,
+        WepWindowDpiDlgProc,
+        &context
+        );
+}
+
 NTSTATUS WeDestroyRemoteWindow(
     _In_ HWND TargetWindow,
     _In_ HANDLE ProcessId
@@ -499,7 +663,7 @@ PPH_STRING WeHashWindowExtraBytes(
             ULONG_PTR value = GetWindowLongPtr(WindowHandle, offset);
             ULONG copy = min(extraBytes - offset, (ULONG)sizeof(ULONG_PTR));
 
-            memcpy(extraData + offset, &value, copy);
+            RtlCopyMemory(extraData + offset, &value, copy);
         }
     }
 
@@ -624,8 +788,8 @@ VOID WeDrawWindowBorderForTargeting(
 
     if (hdc)
     {
-        INT penWidth = 3;
-        INT oldDc = SaveDC(hdc);
+        LONG penWidth = 3;
+        LONG oldDc = SaveDC(hdc);
         HPEN pen = CreatePen(PS_INSIDEFRAME, penWidth, RGB(0x00, 0x00, 0x00));
         HBRUSH brush = GetStockBrush(NULL_BRUSH);
 
@@ -636,7 +800,7 @@ VOID WeDrawWindowBorderForTargeting(
 
         RestoreDC(hdc, oldDc);
         DeletePen(pen);
-        ReleaseDC(NULL, hdc);
+        PhReleaseDC(NULL, hdc);
     }
 }
 
@@ -660,8 +824,8 @@ VOID WeInvertWindowBorder(
 
     if (hdc)
     {
-        INT penWidth;
-        INT oldDc;
+        LONG penWidth;
+        LONG oldDc;
         HPEN pen;
         HPEN oldPen;
         HBRUSH brush;
@@ -704,7 +868,7 @@ VOID WeInvertWindowBorder(
         DeletePen(pen);
 
         RestoreDC(hdc, oldDc);
-        ReleaseDC(hWnd, hdc);
+        PhReleaseDC(hWnd, hdc);
     }
 }
 
@@ -1031,7 +1195,7 @@ static HWND WeWindowFromPointBelowSnapshot(
 
         clientOrigin.x = 0;
         clientOrigin.y = 0;
-        ClientToScreen(windowHandle, &clientOrigin);
+        PhClientToScreen(windowHandle, &clientOrigin);
         WepPhysicalToLogicalPoint(windowHandle, &clientOrigin);
 
         clientPoint.x = logicalPoint.x - clientOrigin.x;
@@ -1064,7 +1228,7 @@ static BOOLEAN WeCreateBlurredSnapshotBitmap(
     HDC smallDC;
     HBITMAP smallBitmap;
     HBITMAP oldSmallBitmap;
-    INT oldStretchMode;
+    LONG oldStretchMode;
 
     screenWidth = Context->ScreenRect.right - Context->ScreenRect.left;
     screenHeight = Context->ScreenRect.bottom - Context->ScreenRect.top;
@@ -1210,8 +1374,8 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
         {
             if (wParam) // Being shown
             {
-                InvalidateRect(WindowHandle, NULL, TRUE);
-                UpdateWindow(WindowHandle);
+                PhInvalidateRect(WindowHandle, NULL, TRUE);
+                PhUpdateWindow(WindowHandle);
             }
         }
         break;
@@ -1219,7 +1383,7 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
         {
             if (LOWORD(wParam) != WA_INACTIVE)
             {
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
         }
         break;
@@ -1316,7 +1480,7 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
             pt.x = GET_X_LPARAM(lParam);
             pt.y = GET_Y_LPARAM(lParam);
 
-            ClientToScreen(WindowHandle, &pt);
+            PhClientToScreen(WindowHandle, &pt);
             windowUnderCursor = WeWindowFromPointBelowSnapshot(WindowHandle, pt);
 
             // Get window rectangle
@@ -1329,15 +1493,15 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
                 // Only update if window changed
                 if (
                     context->TargetWindow != windowUnderCursor ||
-                    !EqualRect(&context->HighlightRect, &clippedRect)
+                    !PhEqualRect(&context->HighlightRect, &clippedRect)
                     )
                 {
                     context->TargetWindow = windowUnderCursor;
                     context->HighlightRect = clippedRect;
 
                     // Invalidate and force immediate repaint for smooth updates
-                    InvalidateRect(WindowHandle, NULL, FALSE);
-                    UpdateWindow(WindowHandle);
+                    PhInvalidateRect(WindowHandle, NULL, FALSE);
+                    PhUpdateWindow(WindowHandle);
                 }
             }
             else
@@ -1347,8 +1511,8 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
                 {
                     context->TargetWindow = NULL;
                     RtlZeroMemory(&context->HighlightRect, sizeof(RECT));
-                    InvalidateRect(WindowHandle, NULL, FALSE);
-                    UpdateWindow(WindowHandle);
+                    PhInvalidateRect(WindowHandle, NULL, FALSE);
+                    PhUpdateWindow(WindowHandle);
                 }
             }
         }
@@ -1360,7 +1524,7 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
             pt.x = GET_X_LPARAM(lParam);
             pt.y = GET_Y_LPARAM(lParam);
 
-            ClientToScreen(WindowHandle, &pt);
+            PhClientToScreen(WindowHandle, &pt);
             context->TargetWindow = WeWindowFromPointBelowSnapshot(WindowHandle, pt);
 
             context->IsActive = FALSE;
@@ -1380,7 +1544,7 @@ static LRESULT CALLBACK WeSnapshotWindowProc(
         break;
     case WM_SETCURSOR:
         {
-            SetCursor(LoadCursor(NULL, IDC_CROSS));
+            PhSetCursor(LoadCursor(NULL, IDC_CROSS));
         }
         return TRUE;
     }
@@ -1419,7 +1583,7 @@ BOOLEAN WeCreateSnapshotSelection(
     Context->MemoryDC = CreateCompatibleDC(screenDC);
     if (!Context->MemoryDC)
     {
-        ReleaseDC(NULL, screenDC);
+        PhReleaseDC(NULL, screenDC);
         return FALSE;
     }
 
@@ -1434,7 +1598,7 @@ BOOLEAN WeCreateSnapshotSelection(
     if (!Context->ScreenBitmap)
     {
         WeDestroySnapshotSelection(Context);
-        ReleaseDC(NULL, screenDC);
+        PhReleaseDC(NULL, screenDC);
         return FALSE;
     }
 
@@ -1448,22 +1612,22 @@ BOOLEAN WeCreateSnapshotSelection(
 
     if (!WeCreateBlurredSnapshotBitmap(Context, screenDC))
     {
-        ReleaseDC(NULL, screenDC);
+        PhReleaseDC(NULL, screenDC);
         WeDestroySnapshotSelection(Context);
         return FALSE;
     }
 
-    ReleaseDC(NULL, screenDC);
+    PhReleaseDC(NULL, screenDC);
 
     // Register window class
     wcex.style = CS_HREDRAW | CS_VREDRAW;
     wcex.lpfnWndProc = WeSnapshotWindowProc;
     wcex.hInstance = PluginInstance->DllBase;
     wcex.hCursor = LoadCursor(NULL, IDC_CROSS);
-    wcex.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    wcex.hbrBackground = (HBRUSH)PhGetStockObject(BLACK_BRUSH);
     wcex.lpszClassName = L"WeSnapshotWindow";
 
-    if (!RegisterClassEx(&wcex) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+    if (!RegisterClassEx(&wcex) && PhGetLastError() != ERROR_CLASS_ALREADY_EXISTS)
     {
         WeDestroySnapshotSelection(Context);
         return FALSE;
@@ -1493,9 +1657,10 @@ BOOLEAN WeCreateSnapshotSelection(
 
     // Force window to show and paint
     ShowWindow(Context->SnapshotWindow, SW_SHOWNA);
+    PhUpdateWindow(Context->SnapshotWindow);
     SetWindowPos(Context->SnapshotWindow, HWND_TOPMOST, 0, 0, 0, 0,
         SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    UpdateWindow(Context->SnapshotWindow);
+    PhUpdateWindow(Context->SnapshotWindow);
     SetForegroundWindow(Context->SnapshotWindow);
     SetFocus(Context->SnapshotWindow);
 

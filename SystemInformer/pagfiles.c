@@ -47,10 +47,14 @@ VOID PhShowPagefilesDialog(
             );
         PhRegisterDialog(PhPageFileWindowHandle);
         ShowWindow(PhPageFileWindowHandle, SW_SHOW);
+        PhUpdateWindow(PhPageFileWindowHandle);
     }
 
     if (IsMinimized(PhPageFileWindowHandle))
+    {
         ShowWindow(PhPageFileWindowHandle, SW_RESTORE);
+        PhUpdateWindow(PhPageFileWindowHandle);
+    }
     else
         SetForegroundWindow(PhPageFileWindowHandle);
 }

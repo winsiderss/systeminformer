@@ -256,7 +256,7 @@ INT_PTR CALLBACK EtTpmEditorDlgProc(
                     }
 
                     HexEdit_SetData(context->HexEditHandle, context->Data, context->DataSize);
-                    InvalidateRect(context->HexEditHandle, NULL, TRUE);
+                    PhInvalidateRect(context->HexEditHandle, NULL, TRUE);
                 }
                 break;
             case IDC_TPM_BYTESPERROW:
@@ -321,6 +321,7 @@ NTSTATUS EtTpmEditorDialogThreadStart(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 
     while (result = GetMessage(&message, NULL, 0, 0))

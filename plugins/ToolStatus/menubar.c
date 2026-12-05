@@ -102,7 +102,7 @@ VOID ToolStatusMenuBarUpdateUiState(
     if (TsMenuBarShowAccelerators != (action == UIS_CLEAR))
     {
         TsMenuBarShowAccelerators = (action == UIS_CLEAR);
-        InvalidateRect(TsMenuBarWindowHandle, NULL, FALSE);
+        PhInvalidateRect(TsMenuBarWindowHandle, NULL, FALSE);
     }
 }
 
@@ -128,7 +128,7 @@ VOID ToolStatusMenuBarDeactivate(
     // TB_SETHOTITEM above is a no-op (and triggers no repaint) when the hot item was
     // already cleared earlier in the close sequence, which would otherwise leave the
     // last button painted in its hot/selected state. (dmex)
-    InvalidateRect(TsMenuBarWindowHandle, NULL, FALSE);
+    PhInvalidateRect(TsMenuBarWindowHandle, NULL, FALSE);
 
     if (RestoreFocus && TsMenuBarOldFocusWindowHandle)
     {
@@ -253,7 +253,7 @@ VOID ToolStatusMenuBarResetHotItemFromMouse(
     if (!TsMenuBarWindowHandle)
         return;
 
-    if (!GetCursorPos(&cursorPos))
+    if (!PhGetCursorPos(&cursorPos))
         return;
 
     MapWindowPoints(HWND_DESKTOP, TsMenuBarWindowHandle, &cursorPos, 1);
@@ -923,7 +923,7 @@ LRESULT CALLBACK ToolStatusMenuBarDrawToolbar(
             BOOLEAN isEnabled;
             COLORREF textColor;
             COLORREF oldTextColor;
-            INT oldBkMode;
+            LONG oldBkMode;
             HFONT oldFont;
             ULONG textFlags;
             LONG_PTR textLength;
@@ -970,7 +970,7 @@ LRESULT CALLBACK ToolStatusMenuBarDrawToolbar(
                 buttonText = PhAllocate(((SIZE_T)textLength + 1) * sizeof(WCHAR));
                 if (SendMessage(toolBarHandle, TB_GETBUTTONTEXT, DrawInfo->nmcd.dwItemSpec, (LPARAM)buttonText) != INT_ERROR)
                 {
-                    DrawText(hdc, buttonText, (INT)textLength, &textRect, textFlags);
+                    DrawText(hdc, buttonText, (LONG)textLength, &textRect, textFlags);
                 }
                 PhFree(buttonText);
             }
@@ -1102,7 +1102,7 @@ BOOLEAN ToolStatusMenuBarHandleMessage(
             if (
                 TsMenuBarMenuActive ||
                 TsMenuBarDelayedActivation ||
-                (virtualKey == VK_F10 && (GetKeyState(VK_SHIFT) & 0x8000)) ||
+                (virtualKey == VK_F10 && PhGetKeyState(VK_SHIFT)) ||
                 (virtualKey == VK_MENU && WindowMessage != WM_SYSKEYDOWN) ||
                 (HIWORD(lParam) & KF_REPEAT)
                 )
@@ -1293,7 +1293,7 @@ BOOLEAN ToolStatusMenuBarHandleMessage(
         {
             ToolStatusMenuBarUpdateUiState(TsMenuBarMenuActive || GetFocus() == TsMenuBarWindowHandle);
             RebarUpdateBandColors();
-            InvalidateRect(TsMenuBarWindowHandle, NULL, TRUE);
+            PhInvalidateRect(TsMenuBarWindowHandle, NULL, TRUE);
         }
         break;
     case WM_DESTROY:
@@ -1651,7 +1651,7 @@ VOID ToolbarDrawRoundedProfile(
     )
 {
     HRGN clipRegion;
-    INT savedDc;
+    LONG savedDc;
 
     savedDc = SaveDC(Hdc);
     clipRegion = CreateRoundRectRgn(
@@ -1878,12 +1878,12 @@ VOID ToolbarDrawRebarBackground(
 {
     HWND rebarHandle;
     RECT gradientRect;
-    INT savedDc;
+    LONG savedDc;
 
     rebarHandle = GetParent(ToolbarHandle);
     savedDc = SaveDC(Hdc);
 
-    if (rebarHandle && GetClientRect(rebarHandle, &gradientRect))
+    if (rebarHandle && PhGetClientRect(rebarHandle, &gradientRect))
     {
         MapWindowPoints(rebarHandle, ToolbarHandle, (PPOINT)&gradientRect, 2);
         ToolbarDrawCommandBarBackground(Hdc, Rect, &gradientRect);
@@ -1911,7 +1911,7 @@ VOID ToolbarDrawBackground(
     _In_ ULONG Variant
     )
 {
-    INT savedDc;
+    LONG savedDc;
 
     if (!Hdc || !Rect || IsRectEmpty(Rect))
         return;
@@ -1948,7 +1948,7 @@ VOID ToolbarDrawItemBackground(
     _In_ BOOLEAN Pressed
     )
 {
-    INT savedDc;
+    LONG savedDc;
 
     savedDc = SaveDC(Hdc);
     ToolbarDrawButtonBackground(ToolbarHandle, Hdc, Rect, ToolbarIsDarkTheme(), Pressed, PhGetWindowDpi(ToolbarHandle));
@@ -2036,7 +2036,7 @@ LRESULT CALLBACK ToolbarDrawToolbar(
 
             if (buttonInfo.fsStyle & BTNS_SEP)
             {
-                INT savedDc;
+                LONG savedDc;
 
                 savedDc = SaveDC(DrawInfo->nmcd.hdc);
                 ToolbarDrawSeparator(
@@ -2071,7 +2071,7 @@ LRESULT CALLBACK ToolbarDrawToolbar(
 
             if (isEnabled && (isPressed || isChecked || isHot))
             {
-                INT savedDc;
+                LONG savedDc;
 
                 savedDc = SaveDC(DrawInfo->nmcd.hdc);
                 ToolbarDrawButtonBackground(

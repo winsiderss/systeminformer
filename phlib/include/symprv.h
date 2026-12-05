@@ -231,29 +231,37 @@ typedef struct _tagSTACKFRAME64 *LPSTACKFRAME64;
 typedef struct _tagSTACKFRAME_EX* LPSTACKFRAME_EX;
 typedef struct _tagADDRESS64 *LPADDRESS64;
 
-typedef BOOL (__stdcall *PREAD_PROCESS_MEMORY_ROUTINE64)(
-    _In_ HANDLE hProcess,
-    _In_ ULONG64 qwBaseAddress,
-    _Out_writes_bytes_(nSize) PVOID lpBuffer,
-    _In_ ULONG nSize,
-    _Out_ PULONG lpNumberOfBytesRead
+typedef _Function_class_(READ_PROCESS_MEMORY_ROUTINE64)
+BOOL __stdcall READ_PROCESS_MEMORY_ROUTINE64(
+    _In_ HANDLE ProcessHandle,
+    _In_ ULONG64 BaseAddress,
+    _Out_writes_bytes_(Size) PVOID Buffer,
+    _In_ ULONG Size,
+    _Out_ PULONG NumberOfBytesRead
     );
+typedef READ_PROCESS_MEMORY_ROUTINE64* PREAD_PROCESS_MEMORY_ROUTINE64;
 
-typedef PVOID (__stdcall *PFUNCTION_TABLE_ACCESS_ROUTINE64)(
+typedef _Function_class_(FUNCTION_TABLE_ACCESS_ROUTINE64)
+PVOID __stdcall FUNCTION_TABLE_ACCESS_ROUTINE64(
     _In_ HANDLE ahProcess,
-    _In_ ULONG64 AddrBase
+    _In_ ULONG64 ControlPc
     );
+typedef FUNCTION_TABLE_ACCESS_ROUTINE64* PFUNCTION_TABLE_ACCESS_ROUTINE64;
 
-typedef ULONG64 (__stdcall *PGET_MODULE_BASE_ROUTINE64)(
-    _In_ HANDLE hProcess,
+typedef _Function_class_(GET_MODULE_BASE_ROUTINE64)
+ULONG64 __stdcall GET_MODULE_BASE_ROUTINE64(
+    _In_ HANDLE ProcessHandle,
     _In_ ULONG64 Address
     );
+typedef GET_MODULE_BASE_ROUTINE64* PGET_MODULE_BASE_ROUTINE64;
 
-typedef ULONG64 (__stdcall *PTRANSLATE_ADDRESS_ROUTINE64)(
-    _In_ HANDLE hProcess,
+typedef _Function_class_(TRANSLATE_ADDRESS_ROUTINE64)
+ULONG64 __stdcall TRANSLATE_ADDRESS_ROUTINE64(
+    _In_ HANDLE ProcessHandle,
     _In_ HANDLE hThread,
     _In_ LPADDRESS64 lpaddr
     );
+typedef TRANSLATE_ADDRESS_ROUTINE64* PTRANSLATE_ADDRESS_ROUTINE64;
 
 typedef enum _MINIDUMP_TYPE MINIDUMP_TYPE;
 typedef struct _MINIDUMP_EXCEPTION_INFORMATION *PMINIDUMP_EXCEPTION_INFORMATION;
@@ -389,11 +397,13 @@ typedef struct _PH_SYMBOL_INFO
     ULONG Tag;         // pdb classification
 } PH_SYMBOL_INFO, *PPH_SYMBOL_INFO;
 
-typedef BOOLEAN (NTAPI* PPH_ENUMERATE_SYMBOLS_CALLBACK)(
+typedef _Function_class_(PH_ENUMERATE_SYMBOLS_CALLBACK)
+BOOLEAN NTAPI PH_ENUMERATE_SYMBOLS_CALLBACK(
     _In_ PPH_SYMBOL_INFO SymbolInfo,
     _In_ ULONG SymbolSize,
     _In_opt_ PVOID UserContext
     );
+typedef PH_ENUMERATE_SYMBOLS_CALLBACK* PPH_ENUMERATE_SYMBOLS_CALLBACK;
 
 PHLIBAPI
 BOOLEAN

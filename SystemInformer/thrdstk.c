@@ -825,7 +825,7 @@ BOOLEAN NTAPI ThreadStackTreeNewCallback(
                 SendMessage(context->WindowHandle, WM_COMMAND, WM_PH_SHOWSTACKDEFAULT, 0);
                 break;
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(context->WindowHandle, WM_COMMAND, IDC_COPY, 0);
                 break;
             }
@@ -1232,6 +1232,7 @@ static NTSTATUS PhpThreadStackDialogThreadStart(
     if (windowHandle)
     {
         ShowWindow(windowHandle, SW_SHOW);
+        PhUpdateWindow(windowHandle);
         SetForegroundWindow(windowHandle);
 
         while (result = GetMessage(&message, NULL, 0, 0))

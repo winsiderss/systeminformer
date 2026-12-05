@@ -183,25 +183,21 @@ typedef struct IDesktopAppXActivatorVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IDesktopAppXActivator* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IDesktopAppXActivator* This
         );
 
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IDesktopAppXActivator* This
         );
 
     // IDesktopAppXActivator1
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, Activate)
     HRESULT (STDMETHODCALLTYPE* Activate)(
         _In_ IDesktopAppXActivator* This,
         _In_ PCWSTR ApplicationUserModelId,
@@ -210,7 +206,6 @@ typedef struct IDesktopAppXActivatorVtbl
         _Out_ PHANDLE ProcessHandle
         );
 
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, ActivateWithOptions)
     HRESULT (STDMETHODCALLTYPE* ActivateWithOptions)(
         _In_ IDesktopAppXActivator* This,
         _In_ PCWSTR ApplicationUserModelId,
@@ -222,7 +217,6 @@ typedef struct IDesktopAppXActivatorVtbl
         );
 
     // IDesktopAppXActivator2
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, ActivateWithOptionsAndArgs)
     HRESULT (STDMETHODCALLTYPE* ActivateWithOptionsAndArgs)(
         _In_ IDesktopAppXActivator* This,
         _In_ PCWSTR ApplicationUserModelId,
@@ -233,7 +227,6 @@ typedef struct IDesktopAppXActivatorVtbl
         _Out_ PHANDLE ProcessHandle
         );
 
-    DECLSPEC_XFGVIRT(IDesktopAppXActivator, ActivateWithOptionsArgsWorkingDirectoryShowWindow)
     HRESULT (STDMETHODCALLTYPE* ActivateWithOptionsArgsWorkingDirectoryShowWindow)(
         _In_ IDesktopAppXActivator* This,
         _In_ PCWSTR ApplicationUserModelId,
@@ -289,21 +282,17 @@ typedef struct IStartMenuItemsCacheVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IStartMenuItemsCache* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, OnChangeNotify)
     HRESULT (STDMETHODCALLTYPE* OnChangeNotify)(
         _In_ IStartMenuItemsCache* This,
         _In_ ULONG,
@@ -311,42 +300,33 @@ typedef struct IStartMenuItemsCacheVtbl
         _In_ PCIDLIST_ABSOLUTE,
         _In_ PCIDLIST_ABSOLUTE);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, RegisterForNotifications)
     HRESULT (STDMETHODCALLTYPE* RegisterForNotifications)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, UnregisterForNotifications)
     HRESULT (STDMETHODCALLTYPE* UnregisterForNotifications)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, PauseNotifications)
     HRESULT (STDMETHODCALLTYPE* PauseNotifications)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, ResumeNotifications)
     HRESULT (STDMETHODCALLTYPE* ResumeNotifications)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, RegisterARNotify)
     HRESULT (STDMETHODCALLTYPE* RegisterARNotify)(
         _In_ IStartMenuItemsCache* This,
         _In_ struct IAppResolverNotify* AppResolverNotify);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, RefreshCache)
     HRESULT (STDMETHODCALLTYPE* RefreshCache)(
         _In_ IStartMenuItemsCache* This,
         _In_ enum START_MENU_REFRESH_CACHE_FLAGS Flags);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, ReleaseGlobalCacheObject)
     HRESULT (STDMETHODCALLTYPE* ReleaseGlobalCacheObject)(
         _In_ IStartMenuItemsCache* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, IsCacheMatchingLanguage)
     HRESULT (STDMETHODCALLTYPE* IsCacheMatchingLanguage)(
         _In_ IStartMenuItemsCache* This,
         _Out_ PLONG LanguageId);
 
-    DECLSPEC_XFGVIRT(IStartMenuItemsCache, EnableAppUsageData)
     HRESULT (STDMETHODCALLTYPE* EnableAppUsageData)(
         _In_ IStartMenuItemsCache* This);
 
@@ -395,31 +375,26 @@ typedef struct IApplicationResolver IApplicationResolver;
 typedef struct IApplicationResolverVtbl {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IApplicationResolver* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IApplicationResolver* This
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IApplicationResolver* This
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetAppIDForShortcut)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForShortcut)(
         _In_ IApplicationResolver* This,
         _In_ IShellItem* psi,
         _Outptr_ PWSTR* ppszAppID
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetAppIDForWindow)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForWindow)(
         _In_ IApplicationResolver* This,
         _In_ HWND WindowHandle,
@@ -429,7 +404,6 @@ typedef struct IApplicationResolverVtbl {
         _Out_opt_ PBOOL pfEmbeddedShortcutValid
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetAppIDForProcess)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForProcess)(
         _In_ IApplicationResolver* This,
         _In_ ULONG dwProcessID,
@@ -439,21 +413,18 @@ typedef struct IApplicationResolverVtbl {
         _Out_opt_ PBOOL pfEmbeddedShortcutValid
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetShortcutForProcess)
     HRESULT (STDMETHODCALLTYPE* GetShortcutForProcess)(
         _In_ IApplicationResolver* This,
         _In_ ULONG dwProcessID,
         _Outptr_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetBestShortcutForAppID)
     HRESULT (STDMETHODCALLTYPE* GetBestShortcutForAppID)(
         _In_ IApplicationResolver* This,
         _In_ PCWSTR pszAppID,
         _Outptr_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetBestShortcutAndAppIDForAppPath)
     HRESULT (STDMETHODCALLTYPE* GetBestShortcutAndAppIDForAppPath)(
         _In_ IApplicationResolver* This,
         _In_ PCWSTR pszAppPath,
@@ -461,13 +432,11 @@ typedef struct IApplicationResolverVtbl {
         _Outptr_opt_ PWSTR* ppszAppID
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, CanPinApp)
     HRESULT (STDMETHODCALLTYPE* CanPinApp)(
         _In_ IApplicationResolver* This,
         _In_ IShellItem* psi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GetRelaunchProperties)
     HRESULT (STDMETHODCALLTYPE* GetRelaunchProperties)(
         _In_ IApplicationResolver* This,
         _In_ HWND WindowHandle,
@@ -478,13 +447,11 @@ typedef struct IApplicationResolverVtbl {
         _Out_opt_ BOOL* pfPinnable
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GenerateShortcutFromWindowProperties)
     HRESULT (STDMETHODCALLTYPE* GenerateShortcutFromWindowProperties)(
         _In_ IApplicationResolver* This,
         _Outptr_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver, GenerateShortcutFromItemProperties)
     HRESULT (STDMETHODCALLTYPE* GenerateShortcutFromItemProperties)(
         _In_ IApplicationResolver* This,
         _In_ IShellItem2* psi2,
@@ -536,31 +503,26 @@ typedef struct IApplicationResolver2Vtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IApplicationResolver2* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IApplicationResolver2* This
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IApplicationResolver2* This
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetAppIDForShortcut)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForShortcut)(
         _In_ IApplicationResolver2* This,
         _In_ IShellItem* psi,
         _Outptr_ PWSTR* ppszAppID
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetAppIDForShortcutObject)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForShortcutObject)(
         _In_ IApplicationResolver2* This,
         _In_ IShellLinkW* psl,
@@ -568,7 +530,6 @@ typedef struct IApplicationResolver2Vtbl
         _Outptr_ PWSTR* ppszAppID
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetAppIDForWindow)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForWindow)(
         _In_ IApplicationResolver2* This,
         _In_ HWND WindowHandle,
@@ -578,7 +539,6 @@ typedef struct IApplicationResolver2Vtbl
         _Out_opt_ BOOL* pfEmbeddedShortcutValid
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetAppIDForProcess)
     HRESULT (STDMETHODCALLTYPE* GetAppIDForProcess)(
         _In_ IApplicationResolver2* This,
         _In_ ULONG dwProcessID,
@@ -588,21 +548,18 @@ typedef struct IApplicationResolver2Vtbl
         _Out_opt_ BOOL* pfEmbeddedShortcutValid
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetShortcutForProcess)
     HRESULT (STDMETHODCALLTYPE* GetShortcutForProcess)(
         _In_ IApplicationResolver2* This,
         _In_ ULONG dwProcessID,
         _Outptr_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetBestShortcutForAppID)
     HRESULT (STDMETHODCALLTYPE* GetBestShortcutForAppID)(
         _In_ IApplicationResolver2* This,
         _In_ PCWSTR pszAppID,
         _Outptr_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetBestShortcutAndAppIDForAppPath)
     HRESULT (STDMETHODCALLTYPE* GetBestShortcutAndAppIDForAppPath)(
         _In_ IApplicationResolver2* This,
         _In_ PCWSTR pszAppPath,
@@ -610,20 +567,17 @@ typedef struct IApplicationResolver2Vtbl
         _Outptr_opt_ PWSTR* ppszAppID
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, CanPinApp)
     HRESULT (STDMETHODCALLTYPE* CanPinApp)(
         _In_ IApplicationResolver2* This,
         _In_ IShellItem* psi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, CanPinAppShortcut)
     HRESULT (STDMETHODCALLTYPE* CanPinAppShortcut)(
         _In_ IApplicationResolver2* This,
         _In_ IShellLinkW* psl,
         _In_ IShellItem* psi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetRelaunchProperties)
     HRESULT (STDMETHODCALLTYPE* GetRelaunchProperties)(
         _In_ IApplicationResolver2* This,
         _In_ HWND WindowHandle,
@@ -634,34 +588,29 @@ typedef struct IApplicationResolver2Vtbl
         _Out_opt_ BOOL* pfPinnable
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GenerateShortcutFromWindowProperties)
     HRESULT (STDMETHODCALLTYPE* GenerateShortcutFromWindowProperties)(
         _In_ IApplicationResolver2* This,
         _Outptr_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GenerateShortcutFromItemProperties)
     HRESULT (STDMETHODCALLTYPE* GenerateShortcutFromItemProperties)(
         _In_ IApplicationResolver2* This,
         _In_ IShellItem2* psi2,
         _Out_opt_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetLauncherAppIDForItem)
     HRESULT (STDMETHODCALLTYPE* GetLauncherAppIDForItem)(
         _In_ IApplicationResolver2* This,
         _In_ IShellItem* psi,
         _Outptr_opt_ PWSTR* ppszAppID
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetShortcutForAppID)
     HRESULT (STDMETHODCALLTYPE* GetShortcutForAppID)(
         _In_ IApplicationResolver2* This,
         _In_ PCWSTR ppszAppID,
         _Out_opt_ IShellItem** ppsi
         );
 
-    DECLSPEC_XFGVIRT(IApplicationResolver2, GetLauncherAppIDForItemEx)
     HRESULT (STDMETHODCALLTYPE* GetLauncherAppIDForItemEx)(
         _In_ IApplicationResolver2* This,
         _In_ IShellItem* psi,
@@ -711,23 +660,19 @@ typedef struct IStartMenuAppItemsVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IStartMenuAppItems* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IStartMenuAppItems* This);
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IStartMenuAppItems* This
     );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems, EnumItems)
     HRESULT (STDMETHODCALLTYPE* EnumItems)(
         _In_ IStartMenuAppItems* This,
         _In_ START_MENU_APP_ITEMS_FLAGS Flags,
@@ -735,7 +680,6 @@ typedef struct IStartMenuAppItemsVtbl
          _Outptr_ PVOID* ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems, GetItem)
     HRESULT (STDMETHODCALLTYPE* GetItem)(
         _In_ IStartMenuAppItems* This,
         _In_ START_MENU_APP_ITEMS_FLAGS Flags,
@@ -772,24 +716,20 @@ typedef struct IStartMenuAppItems2Vtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IStartMenuAppItems2* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IStartMenuAppItems2* This
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IStartMenuAppItems2* This
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, EnumItems)
     HRESULT (STDMETHODCALLTYPE* EnumItems)(
         _In_ IStartMenuAppItems2* This,
         _In_ START_MENU_APP_ITEMS_FLAGS Flags,
@@ -797,7 +737,6 @@ typedef struct IStartMenuAppItems2Vtbl
         _Outptr_ PVOID* ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, GetItem)
     HRESULT (STDMETHODCALLTYPE* GetItem)(
         _In_ IStartMenuAppItems2* This,
         _In_ START_MENU_APP_ITEMS_FLAGS Flags,
@@ -806,7 +745,6 @@ typedef struct IStartMenuAppItems2Vtbl
         _Outptr_ PVOID* ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, GetItemByAppPath)
     HRESULT (STDMETHODCALLTYPE* GetItemByAppPath)(
         _In_ IStartMenuAppItems2* This,
         _In_ PCWSTR AppPath,
@@ -814,7 +752,6 @@ typedef struct IStartMenuAppItems2Vtbl
         _Outptr_ PVOID* ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IStartMenuAppItems2, EnumCachedItems)
     HRESULT (STDMETHODCALLTYPE* EnumCachedItems)(
         _In_ IStartMenuAppItems2* This,
         _In_ PCIDLIST_ABSOLUTE pidl,
@@ -852,40 +789,28 @@ typedef struct IMrtResourceManagerVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(_In_ IMrtResourceManager* This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(_In_ IMrtResourceManager* This);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, Release)
     ULONG (STDMETHODCALLTYPE* Release)(_In_ IMrtResourceManager* This);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, Initialize)
     HRESULT (STDMETHODCALLTYPE* Initialize)(_In_ IMrtResourceManager* This);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, InitializeForCurrentApplication)
     HRESULT (STDMETHODCALLTYPE* InitializeForCurrentApplication)(_In_ IMrtResourceManager* This);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, InitializeForPackage)
     HRESULT (STDMETHODCALLTYPE* InitializeForPackage)(_In_ IMrtResourceManager* This, _In_ PCWSTR PackageName);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, InitializeForFile)
     HRESULT (STDMETHODCALLTYPE* InitializeForFile)(_In_ IMrtResourceManager* This, _In_ PCWSTR FilePath);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, GetMainResourceMap)
     HRESULT (STDMETHODCALLTYPE* GetMainResourceMap)(_In_ IMrtResourceManager* This, _In_ REFIID riid, _Outptr_ PVOID* ppvObject);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, GetResourceMap)
     HRESULT (STDMETHODCALLTYPE* GetResourceMap)(_In_ IMrtResourceManager* This, _In_ PCWSTR Name, _In_ REFIID riid, _Outptr_ PVOID* ppvObject);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, GetDefaultContext)
     HRESULT (STDMETHODCALLTYPE* GetDefaultContext)(_In_ IMrtResourceManager* This, _In_ REFIID riid, _Outptr_ PVOID* ppvObject);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, GetReference)
     HRESULT (STDMETHODCALLTYPE* GetReference)(_In_ IMrtResourceManager* This, _In_ REFIID riid, _Outptr_ PVOID* ppvObject);
 
-    DECLSPEC_XFGVIRT(IMrtResourceManager, IsResourceReference)
     HRESULT (STDMETHODCALLTYPE* IsResourceReference)(_In_ IMrtResourceManager* This, _In_ PCWSTR Name, _Out_ BOOL* IsReference);
 
     END_INTERFACE
@@ -924,122 +849,102 @@ typedef struct IResourceContextVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IResourceContext, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IResourceContext* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IResourceContext* This
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IResourceContext* This
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetLanguage)
     HRESULT (STDMETHODCALLTYPE* GetLanguage)(
         _In_ IResourceContext* This,
         _COM_Outptr_result_maybenull_ PWSTR* Language
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetHomeRegion)
     HRESULT (STDMETHODCALLTYPE* GetHomeRegion)(
         _In_ IResourceContext* This,
         _COM_Outptr_result_maybenull_ PCWSTR* Region
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetLayoutDirection)
     HRESULT (STDMETHODCALLTYPE* GetLayoutDirection)(
         _In_ IResourceContext* This,
         _Out_ ULONG* LayoutDirection
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetTargetSize)
     HRESULT (STDMETHODCALLTYPE* GetTargetSize)(
         _In_ IResourceContext* This,
         _Out_ USHORT* TargetSize
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetScale)
     HRESULT (STDMETHODCALLTYPE* GetScale)(
         _In_ IResourceContext* This,
         _Out_ ULONG* Scale
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetContrast)
     HRESULT (STDMETHODCALLTYPE* GetContrast)(
         _In_ IResourceContext* This,
         _Out_ ULONG* Contrast
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetAlternateForm)
     HRESULT (STDMETHODCALLTYPE* GetAlternateForm)(
         _In_ IResourceContext* This,
         _COM_Outptr_result_maybenull_ PCWSTR* AlternateForm
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, GetQualifierValue)
     HRESULT (STDMETHODCALLTYPE* GetQualifierValue)(
         _In_ IResourceContext* This,
         _In_ PCWSTR QualifierName,
         _COM_Outptr_result_maybenull_ PWSTR* QualifierValue
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetLanguage)
     HRESULT (STDMETHODCALLTYPE* SetLanguage)(
         _In_ IResourceContext* This,
         _In_ PCWSTR Language
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetHomeRegion)
     HRESULT (STDMETHODCALLTYPE* SetHomeRegion)(
         _In_ IResourceContext* This,
         _In_ PCWSTR Region
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetLayoutDirection)
     HRESULT (STDMETHODCALLTYPE* SetLayoutDirection)(
         _In_ IResourceContext* This,
         _In_ ULONG LayoutDirection
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetTargetSize)
     HRESULT (STDMETHODCALLTYPE* SetTargetSize)(
         _In_ IResourceContext* This,
         _In_ USHORT TargetSize
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetScale)
     HRESULT (STDMETHODCALLTYPE* SetScale)(
         _In_ IResourceContext* This,
         _In_ ULONG Scale
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetContrast)
     HRESULT (STDMETHODCALLTYPE* SetContrast)(
         _In_ IResourceContext* This,
         _In_ ULONG Contrast
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetAlternateForm)
     HRESULT (STDMETHODCALLTYPE* SetAlternateForm)(
         _In_ IResourceContext* This,
         _In_ PCWSTR AlternateForm
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, SetQualifierValue)
     HRESULT (STDMETHODCALLTYPE* SetQualifierValue)(
         _In_ IResourceContext* This,
         _In_ PCWSTR QualifierName,
         _In_ PCWSTR QualifierValue
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, TrySetQualifierValue)
     HRESULT (STDMETHODCALLTYPE* TrySetQualifierValue)(
         _In_ IResourceContext* This,
         _In_ PCWSTR QualifierName,
@@ -1047,24 +952,20 @@ typedef struct IResourceContextVtbl
         _Out_ HRESULT* Result
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, Reset)
     HRESULT (STDMETHODCALLTYPE* Reset)(
         _In_ IResourceContext* This
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, ResetQualifierValue)
     HRESULT (STDMETHODCALLTYPE* ResetQualifierValue)(
         _In_ IResourceContext* This,
         _In_ LPCWSTR QualifierName
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, Clone)
     HRESULT (STDMETHODCALLTYPE* Clone)(
         _In_ IResourceContext* This,
         _COM_Outptr_ IResourceContext** CloneContext
         );
 
-    DECLSPEC_XFGVIRT(IResourceContext, OverrideToMatch)
     HRESULT (STDMETHODCALLTYPE* OverrideToMatch)(
         _In_ IResourceContext* This,
         _In_ struct IResourceCandidate* Candidate
@@ -1118,44 +1019,37 @@ typedef struct IResourceMapVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IResourceMap, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IResourceMap* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IResourceMap* This
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IResourceMap* This
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetUri)
     HRESULT (STDMETHODCALLTYPE* GetUri)(
         _In_ IResourceMap* This,
         _COM_Outptr_ PWSTR* UriString
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetSubtree)
     HRESULT (STDMETHODCALLTYPE* GetSubtree)(
         _In_ IResourceMap* This,
         _In_ PCWSTR* Name,
         _COM_Outptr_ IResourceMap** ResourceMap
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetString)
     HRESULT (STDMETHODCALLTYPE* GetString)(
         _In_ IResourceMap* This,
         _In_ PCWSTR Key,
         _COM_Outptr_ PWSTR* Value
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetStringForContext)
     HRESULT (STDMETHODCALLTYPE* GetStringForContext)(
         _In_ IResourceMap* This,
         _In_ IResourceContext* Context,
@@ -1163,14 +1057,12 @@ typedef struct IResourceMapVtbl
         _COM_Outptr_ PWSTR* Value
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetFilePath)
     HRESULT (STDMETHODCALLTYPE* GetFilePath)(
         _In_ IResourceMap* This,
         _In_ PCWSTR Key,
         _COM_Outptr_ PWSTR* Value
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetFilePathForContext)
     HRESULT (STDMETHODCALLTYPE* GetFilePathForContext)(
         _In_ IResourceMap* This,
         _In_ IResourceContext* Context,
@@ -1178,20 +1070,17 @@ typedef struct IResourceMapVtbl
         _COM_Outptr_ PWSTR* Value
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetNamedResourceCount)
     HRESULT (STDMETHODCALLTYPE* GetNamedResourceCount)(
         _In_ IResourceMap* This,
         _Out_ PULONG Count
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetNamedResourceUri)
     HRESULT (STDMETHODCALLTYPE* GetNamedResourceUri)(
         _In_ IResourceMap* This,
         _In_ ULONG Index,
         _COM_Outptr_ PWSTR* UriString
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetNamedResource)
     HRESULT (STDMETHODCALLTYPE* GetNamedResource)(
         _In_ IResourceMap* This,
         _In_ PCWSTR,
@@ -1199,7 +1088,6 @@ typedef struct IResourceMapVtbl
         _Outptr_ PVOID* ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetFullyQualifiedReference)
     HRESULT (STDMETHODCALLTYPE* GetFullyQualifiedReference)(
         _In_ IResourceMap* This,
         _In_ LPCWSTR,
@@ -1207,14 +1095,12 @@ typedef struct IResourceMapVtbl
         _COM_Outptr_ PWSTR*
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetFilePathByUri)
     HRESULT (STDMETHODCALLTYPE* GetFilePathByUri)(
         _In_ IResourceMap* This,
         _In_ IUri* Uri,
         _COM_Outptr_ PWSTR* Path
         );
 
-    DECLSPEC_XFGVIRT(IResourceMap, GetFilePathForContextByUri)
     HRESULT (STDMETHODCALLTYPE* GetFilePathForContextByUri)(
         _In_ IResourceMap* This,
         _In_ IResourceContext* Context,
@@ -1344,43 +1230,36 @@ typedef struct IOSTaskCompletionVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IOSTaskCompletion* This,
         _In_ REFIID riid,
         _COM_Outptr_ void** ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IOSTaskCompletion* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IOSTaskCompletion* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, BeginTask)
     HRESULT (STDMETHODCALLTYPE* BeginTask)(
         _In_ IOSTaskCompletion* This,
         _In_ ULONG ProcessId,
         _In_ PLM_TASKCOMPLETION_CATEGORY_FLAGS Flags
     );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, BeginTaskByHandle)
     HRESULT (STDMETHODCALLTYPE* BeginTaskByHandle)(
         _In_ IOSTaskCompletion* This,
         _In_ HANDLE ProcessHandle,
         _In_ PLM_TASKCOMPLETION_CATEGORY_FLAGS Flags
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, EndTask)
     HRESULT (STDMETHODCALLTYPE* EndTask)(
         _In_ IOSTaskCompletion* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion, ValidateStreamedFileTaskCompletionUsage)
     ULONG (STDMETHODCALLTYPE* ValidateStreamedFileTaskCompletionUsage)(
         _In_ IOSTaskCompletion* This,
         _In_ HANDLE ProcessHandle,
@@ -1417,39 +1296,32 @@ typedef struct IOSTaskCompletion2Vtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         _In_ IOSTaskCompletion2* This,
         _In_ REFIID riid,
         _COM_Outptr_ PVOID* ppvObject
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         _In_ IOSTaskCompletion2* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         _In_ IOSTaskCompletion2* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, InternalGetTrustLevelStatic)
     HRESULT (STDMETHODCALLTYPE* InternalGetTrustLevelStatic)(
         _In_ IOSTaskCompletion2* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, InternalGetTrustLevelStatic2)
     HRESULT (STDMETHODCALLTYPE* InternalGetTrustLevelStatic2)(
         _In_ IOSTaskCompletion2* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, EndAllTasksAndWait)
     HRESULT (STDMETHODCALLTYPE* EndAllTasksAndWait)(
         _In_ IOSTaskCompletion2* This
         );
 
-    DECLSPEC_XFGVIRT(IOSTaskCompletion2, BeginTaskByHandleEx)
     HRESULT (STDMETHODCALLTYPE* BeginTaskByHandleEx)(
         _In_ IOSTaskCompletion2* This,
         _In_ HANDLE ProcessHandle,

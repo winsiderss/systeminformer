@@ -555,14 +555,18 @@ DOUBLE PhReadTimeStampFrequency(
     ULONG64 yieldCount = 0;
     ULONG64 startTsc;
     ULONG64 endTsc;
+    ULONG64 calibrationIntervalTicks;
 
     // Get QPC frequency for time conversion.
 
-    PhQueryPerformanceFrequency(&performanceFrequency);
+    if (!PhQueryPerformanceFrequency(&performanceFrequency) || performanceFrequency.QuadPart <= 0)
+        return 0.0;
 
-    // Calculate wait interval in QPC ticks (100ms measurement window)
+    // Calculate the 100ms wait interval in QPC ticks, rounded to the nearest tick.
 
-    const LONGLONG calibrationIntervalTicks = PhMultiplyDivide((ULONG)performanceFrequency.QuadPart, 100, 1000);
+    if (!PhMultiplyDivide128((ULONG64)performanceFrequency.QuadPart, 100, 1000, 500, &calibrationIntervalTicks) ||
+        calibrationIntervalTicks == 0)
+        return 0.0;
 
     // Warm up CPU caches and branch predictors.
 
@@ -595,7 +599,7 @@ DOUBLE PhReadTimeStampFrequency(
         yieldCount++;
 
         PhQueryPerformanceCounter(&endTime);
-    } while ((endTime.QuadPart - startTime.QuadPart) < calibrationIntervalTicks);
+    } while ((endTime.QuadPart - startTime.QuadPart) < (LONGLONG)calibrationIntervalTicks);
 
     // Capture end TSC with speculation barriers.
 
@@ -2080,14 +2084,19 @@ VOID PhInitializeArray(
     _In_ SIZE_T InitialCapacity
     )
 {
+    SIZE_T size;
+
     // Initial capacity of 0 is not allowed.
     if (InitialCapacity == 0)
         InitialCapacity = 1;
 
+    if (!NT_SUCCESS(RtlSIZETMult(InitialCapacity, ItemSize, &size)))
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
     Array->Count = 0;
     Array->AllocatedCount = InitialCapacity;
     Array->ItemSize = ItemSize;
-    Array->Items = PhAllocate(Array->AllocatedCount * ItemSize);
+    Array->Items = PhAllocate(size);
 }
 
 /**
@@ -2114,11 +2123,16 @@ VOID PhResizeArray(
     _In_ SIZE_T NewCapacity
     )
 {
+    SIZE_T size;
+
     if (Array->Count > NewCapacity)
         PhRaiseStatus(STATUS_INVALID_PARAMETER_2);
 
+    if (!NT_SUCCESS(RtlSIZETMult(NewCapacity, Array->ItemSize, &size)))
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
     Array->AllocatedCount = NewCapacity;
-    Array->Items = PhReAllocate(Array->Items, Array->AllocatedCount * Array->ItemSize);
+    Array->Items = PhReAllocate(Array->Items, size);
 }
 
 /**
@@ -2156,8 +2170,13 @@ VOID PhAddItemsArray(
     _In_ SIZE_T Count
     )
 {
+    SIZE_T requiredCount;
+
+    if (!NT_SUCCESS(RtlSizeTAdd(Array->Count, Count, &requiredCount)))
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
     // See if we need to resize the list.
-    if (Array->AllocatedCount < Array->Count + Count)
+    if (Array->AllocatedCount < requiredCount)
     {
         Array->AllocatedCount *= 2;
 
@@ -2233,6 +2252,7 @@ PPH_LIST PhCreateList(
     )
 {
     PPH_LIST list;
+    SIZE_T size;
 
     list = PhCreateObject(sizeof(PH_LIST), PhListType);
 
@@ -2240,9 +2260,12 @@ PPH_LIST PhCreateList(
     if (InitialCapacity == 0)
         InitialCapacity = 1;
 
+    if (!NT_SUCCESS(RtlSIZETMult(InitialCapacity, sizeof(PVOID), &size)))
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
     list->Count = 0;
     list->AllocatedCount = InitialCapacity;
-    list->Items = PhAllocate(list->AllocatedCount * sizeof(PVOID));
+    list->Items = PhAllocate(size);
 
     return list;
 }
@@ -2474,6 +2497,7 @@ PPH_POINTER_LIST PhCreatePointerList(
     )
 {
     PPH_POINTER_LIST pointerList;
+    SIZE_T size;
 
     pointerList = PhCreateObject(sizeof(PH_POINTER_LIST), PhPointerListType);
 
@@ -2481,11 +2505,14 @@ PPH_POINTER_LIST PhCreatePointerList(
     if (InitialCapacity == 0)
         InitialCapacity = 1;
 
+    if (!NT_SUCCESS(RtlSIZETMult(InitialCapacity, sizeof(PVOID), &size)))
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
     pointerList->Count = 0;
     pointerList->AllocatedCount = InitialCapacity;
     pointerList->FreeEntry = ULONG_MAX;
     pointerList->NextEntry = 0;
-    pointerList->Items = PhAllocate(pointerList->AllocatedCount * sizeof(PVOID));
+    pointerList->Items = PhAllocate(size);
 
     return pointerList;
 }
@@ -2756,6 +2783,8 @@ PPH_HASHTABLE PhCreateHashtable(
     )
 {
     PPH_HASHTABLE hashtable;
+    SIZE_T bucketsSize;
+    SIZE_T entriesSize;
 
     hashtable = PhCreateObject(sizeof(PH_HASHTABLE), PhHashtableType);
 
@@ -2769,13 +2798,21 @@ PPH_HASHTABLE PhCreateHashtable(
 
     // Allocate the buckets.
     hashtable->AllocatedBuckets = PhpGetNumberOfBuckets(InitialCapacity);
-    hashtable->Buckets = PhAllocate(sizeof(ULONG) * hashtable->AllocatedBuckets);
+
+    if (hashtable->AllocatedBuckets < InitialCapacity ||
+        !NT_SUCCESS(RtlSIZETMult(sizeof(ULONG), hashtable->AllocatedBuckets, &bucketsSize)) ||
+        !NT_SUCCESS(RtlSIZETMult(PH_HASHTABLE_ENTRY_SIZE(EntrySize), hashtable->AllocatedBuckets, &entriesSize)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    hashtable->Buckets = PhAllocate(bucketsSize);
     // Set all bucket values to -1.
-    memset(hashtable->Buckets, 0xff, sizeof(ULONG) * hashtable->AllocatedBuckets);
+    memset(hashtable->Buckets, 0xff, bucketsSize);
 
     // Allocate the entries.
     hashtable->AllocatedEntries = hashtable->AllocatedBuckets;
-    hashtable->Entries = PhAllocate(PH_HASHTABLE_ENTRY_SIZE(EntrySize) * hashtable->AllocatedEntries);
+    hashtable->Entries = PhAllocate(entriesSize);
 
     hashtable->Count = 0;
     hashtable->FreeEntry = ULONG_MAX;
@@ -2802,20 +2839,30 @@ VOID PhpResizeHashtable(
     )
 {
     PPH_HASHTABLE_ENTRY entry;
+    SIZE_T bucketsSize;
+    SIZE_T entriesSize;
     ULONG i;
 
     // Re-allocate the buckets. Note that we don't need to keep the contents.
     Hashtable->AllocatedBuckets = PhpGetNumberOfBuckets(NewCapacity);
+
+    if (Hashtable->AllocatedBuckets < NewCapacity ||
+        !NT_SUCCESS(RtlSIZETMult(sizeof(ULONG), Hashtable->AllocatedBuckets, &bucketsSize)) ||
+        !NT_SUCCESS(RtlSIZETMult(PH_HASHTABLE_ENTRY_SIZE(Hashtable->EntrySize), Hashtable->AllocatedBuckets, &entriesSize)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
     PhFree(Hashtable->Buckets);
-    Hashtable->Buckets = PhAllocate(sizeof(ULONG) * Hashtable->AllocatedBuckets);
+    Hashtable->Buckets = PhAllocate(bucketsSize);
     // Set all bucket values to -1.
-    memset(Hashtable->Buckets, 0xff, sizeof(ULONG) * Hashtable->AllocatedBuckets);
+    memset(Hashtable->Buckets, 0xff, bucketsSize);
 
     // Re-allocate the entries.
     Hashtable->AllocatedEntries = Hashtable->AllocatedBuckets;
     Hashtable->Entries = PhReAllocate(
         Hashtable->Entries,
-        PH_HASHTABLE_ENTRY_SIZE(Hashtable->EntrySize) * Hashtable->AllocatedEntries
+        entriesSize
         );
 
     // Re-distribute the entries among the buckets.
@@ -2825,6 +2872,14 @@ VOID PhpResizeHashtable(
 
     for (i = 0; i < Hashtable->NextEntry; i++)
     {
+        if (i + 4 < Hashtable->NextEntry)
+        {
+            PPH_HASHTABLE_ENTRY lookahead = PTR_ADD_OFFSET(entry, 4 * PH_HASHTABLE_ENTRY_SIZE(Hashtable->EntrySize));
+
+            if (lookahead->HashCode != ULONG_MAX)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, &Hashtable->Buckets[PhpIndexFromHash(Hashtable, lookahead->HashCode)]);
+        }
+
         if (entry->HashCode != ULONG_MAX)
         {
             ULONG index = PhpIndexFromHash(Hashtable, entry->HashCode);
@@ -2860,6 +2915,9 @@ FORCEINLINE PVOID PhpAddEntryHashtable(
         {
             entry = PH_HASHTABLE_GET_ENTRY(Hashtable, i);
 
+            if (entry->Next != ULONG_MAX)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, PH_HASHTABLE_GET_ENTRY(Hashtable, entry->Next));
+
             if (entry->HashCode == hashCode && Hashtable->EqualFunction(&entry->Body, Entry))
             {
                 if (Added)
@@ -2884,7 +2942,12 @@ FORCEINLINE PVOID PhpAddEntryHashtable(
         if (Hashtable->NextEntry == Hashtable->AllocatedEntries)
         {
             // Resize the hashtable.
-            PhpResizeHashtable(Hashtable, Hashtable->AllocatedBuckets * 2);
+            ULONG capacity;
+
+            if (!NT_SUCCESS(RtlULongMult(Hashtable->AllocatedBuckets, 2, &capacity)))
+                PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
+            PhpResizeHashtable(Hashtable, capacity);
             index = PhpIndexFromHash(Hashtable, hashCode);
         }
 
@@ -3033,6 +3096,9 @@ PVOID PhFindEntryHashtable(
     {
         entry = PH_HASHTABLE_GET_ENTRY(Hashtable, i);
 
+        if (entry->Next != ULONG_MAX)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, PH_HASHTABLE_GET_ENTRY(Hashtable, entry->Next));
+
         if (entry->HashCode == hashCode && Hashtable->EqualFunction(&entry->Body, Entry))
         {
             return &entry->Body;
@@ -3069,6 +3135,9 @@ BOOLEAN PhRemoveEntryHashtable(
     for (i = Hashtable->Buckets[index]; i != ULONG_MAX; i = entry->Next)
     {
         entry = PH_HASHTABLE_GET_ENTRY(Hashtable, i);
+
+        if (entry->Next != ULONG_MAX)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, PH_HASHTABLE_GET_ENTRY(Hashtable, entry->Next));
 
         if (entry->HashCode == hashCode && Hashtable->EqualFunction(&entry->Body, Entry))
         {
@@ -3300,7 +3369,12 @@ PVOID PhAllocateFromFreeList(
     }
     else
     {
-        entry = PhAllocate(UFIELD_OFFSET(PH_FREE_LIST_ENTRY, Body) + FreeList->Size);
+        SIZE_T allocationSize;
+
+        if (!NT_SUCCESS(RtlSizeTAdd(UFIELD_OFFSET(PH_FREE_LIST_ENTRY, Body), FreeList->Size, &allocationSize)))
+            PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+
+        entry = PhAllocate(allocationSize);
     }
 
     return &entry->Body;
@@ -5080,7 +5154,14 @@ VOID PhConvertCopyMemorySingles(
     }
 #endif
 
-    if (PhHasIntrinsics && IS_ALIGNED(From, 16) && IS_ALIGNED(To, 16))
+    if (
+#ifdef _ARM64_
+        PhHasIntrinsics &&
+#else
+        PhHasAVX512 &&
+#endif
+        IS_ALIGNED(From, 16) && IS_ALIGNED(To, 16)
+        )
     {
         SIZE_T count = Count & ~0x3;
 
@@ -5095,7 +5176,7 @@ VOID PhConvertCopyMemorySingles(
             while (From != end)
             {
                 a = PhLoadFLOAT128(From);
-                b = PhConvertFLOAT128ToUINT128(a);
+                b = PhConvertFLOAT128ToUINT128Truncate(a); // truncate like the scalar (ULONG) cast
                 PhStoreINT128(To, b);
 
                 From += 4;

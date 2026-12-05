@@ -1390,7 +1390,7 @@ NTSTATUS NTAPI PhpEnumeratePrivilegesCallback(
                 break;
             }
         }
-                
+
         if (found)
         {
             continue;
@@ -3368,6 +3368,7 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
             {
                 TOKEN_STATISTICS statistics;
                 TOKEN_ORIGIN origin;
+                BOOLEAN tokenIsTamperProtected;
 
                 if (NT_SUCCESS(PhGetTokenStatistics(tokenHandle, &statistics)))
                 {
@@ -3410,6 +3411,43 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
 
                     PhClearReference(&tokenTrustLevelNameString);
                     PhClearReference(&tokenTrustLevelSidString);
+                }
+
+                if (NT_SUCCESS(PhGetTokenIsTamperProtected(tokenHandle, &tokenIsTamperProtected)) && tokenIsTamperProtected)
+                {
+                    PH_TOKEN_APPCONTAINER tokenAppSid;
+                    PPH_STRING tokenAppSidString;
+                    LONG tamperGroupIndex;
+                    LONG tamperIdentityIndex;
+                    LONG tamperInstanceIndex;
+
+                    tamperGroupIndex = PhAddListViewGroup(context->ListViewHandle, listViewGroupIndex++, L"Anti-tamper");
+                    tamperIdentityIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App identity SID", NULL);
+                    tamperInstanceIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App instance SID", NULL);
+
+                    if (NT_SUCCESS(PhGetTokenAppIdentitySid(tokenHandle, &tokenAppSid)))
+                    {
+                        tokenAppSidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
+                        PhSetListViewSubItem(context->ListViewHandle, tamperIdentityIndex, 1, PhGetStringOrDefault(tokenAppSidString, L"N/A"));
+                        PhClearReference(&tokenAppSidString);
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenAppInstanceSid(tokenHandle, &tokenAppSid)))
+                    {
+                        tokenAppSidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
+                        PhSetListViewSubItem(context->ListViewHandle, tamperInstanceIndex, 1, PhGetStringOrDefault(tokenAppSidString, L"N/A"));
+                        PhClearReference(&tokenAppSidString);
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenAppSuiteSid(tokenHandle, &tokenAppSid)))
+                    {
+                        LONG tamperSuiteIndex;
+
+                        tamperSuiteIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App suite SID", NULL);
+                        tokenAppSidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
+                        PhSetListViewSubItem(context->ListViewHandle, tamperSuiteIndex, 1, PhGetStringOrDefault(tokenAppSidString, L"N/A"));
+                        PhClearReference(&tokenAppSidString);
+                    }
                 }
 
                 //PTOKEN_GROUPS tokenLogonGroups;

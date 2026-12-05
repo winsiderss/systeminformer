@@ -49,9 +49,9 @@
 #define PH_SCROLLNEW_DARK_COLOR_TRACK           RGB(23, 23, 23)
 #define PH_SCROLLNEW_DARK_COLOR_ARROW_BTN_HOT   RGB(65, 65, 65)
 #define PH_SCROLLNEW_DARK_COLOR_ARROW_BTN_PRESS RGB(78, 78, 78)
-#define PH_SCROLLNEW_DARK_COLOR_THUMB_NORMAL    RGB(95, 95, 95)
-#define PH_SCROLLNEW_DARK_COLOR_THUMB_HOT       RGB(128, 128, 128)
-#define PH_SCROLLNEW_DARK_COLOR_THUMB_PRESSED   RGB(143, 143, 143)
+#define PH_SCROLLNEW_DARK_COLOR_THUMB_NORMAL    RGB(45, 45, 45)
+#define PH_SCROLLNEW_DARK_COLOR_THUMB_HOT       RGB(60, 60, 60)
+#define PH_SCROLLNEW_DARK_COLOR_THUMB_PRESSED   RGB(75, 75, 75)
 #define PH_SCROLLNEW_DARK_COLOR_ARROW_NORMAL    RGB(155, 155, 155)
 #define PH_SCROLLNEW_DARK_COLOR_ARROW_HOT       RGB(255, 255, 255)
 
@@ -64,9 +64,9 @@
 #define PH_SCROLLNEW_WIN11_THUMB_HOT_LIGHT      RGB(128, 128, 128)
 #define PH_SCROLLNEW_WIN11_THUMB_PRESS_LIGHT    RGB(96, 96, 96)
 #define PH_SCROLLNEW_WIN11_TRACK_DARK           RGB(32, 32, 32)
-#define PH_SCROLLNEW_WIN11_THUMB_DARK           RGB(100, 100, 100)
-#define PH_SCROLLNEW_WIN11_THUMB_HOT_DARK       RGB(150, 150, 150)
-#define PH_SCROLLNEW_WIN11_THUMB_PRESS_DARK     RGB(180, 180, 180)
+#define PH_SCROLLNEW_WIN11_THUMB_DARK           RGB(70, 70, 70)
+#define PH_SCROLLNEW_WIN11_THUMB_HOT_DARK       RGB(100, 100, 100)
+#define PH_SCROLLNEW_WIN11_THUMB_PRESS_DARK     RGB(130, 130, 130)
 
 static VOID PhpScrollNewOnPaint(
     _In_ HWND WindowHandle,
@@ -126,6 +126,7 @@ RTL_ATOM PhScrollNewWindowInitialization(
     wcex.cbWndExtra = sizeof(PVOID);
     wcex.hInstance = NtCurrentImageBase();
     wcex.hCursor = PhLoadCursor(NULL, IDC_ARROW);
+    wcex.hbrBackground = PhGetThemeWindowBackgroundBrush();
     wcex.lpszClassName = PH_SCROLLNEW_CLASSNAME;
 
     return RegisterClassEx(&wcex);
@@ -196,7 +197,7 @@ static LRESULT PhpScrollNewOnUserMessage(
 
             if (redraw)
             {
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
 
             return Context->Position;
@@ -219,7 +220,7 @@ static LRESULT PhpScrollNewOnUserMessage(
             PhScrollNewUpdate(Context, Context->Minimum, Context->Maximum, Context->Page, (LONG)wParam);
 
             if (lParam)
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
 
             return oldPos;
         }
@@ -234,7 +235,7 @@ static LRESULT PhpScrollNewOnUserMessage(
     case SBM_SETRANGEREDRAW:
         {
             PhScrollNewUpdate(Context, (LONG)wParam, (LONG)lParam, Context->Page, Context->Position);
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         break;
     case SBM_GETRANGE:
@@ -336,7 +337,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
             // from the parent's MoveWindow call only covers the size delta - not necessarily the
             // union of the old and new button rects - so without this, stale button glyphs from
             // the previous layout are left behind as the window is resized. (dmex)
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         break;
     case WM_ERASEBKGND:
@@ -359,7 +360,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
 
             context->ThemeHandle = PhpScrollNewOpenThemeData(WindowHandle, context);
 
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         break;
     case WM_MOUSEMOVE:
@@ -383,7 +384,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                 {
                     context->MouseInClient = TRUE;
                     PhScrollNewLayout(context, &context->Rect);
-                    InvalidateRect(WindowHandle, NULL, FALSE);
+                    PhInvalidateRect(WindowHandle, NULL, FALSE);
                 }
 
                 if (PhScrollNewHandleMessage(context, WindowHandle, WM_MOUSEMOVE, wParam, lParam, &newPos))
@@ -395,7 +396,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                         if (hdc = PhGetDC(WindowHandle))
                         {
                             PhpScrollNewPaintNow(context, hdc);
-                            ReleaseDC(WindowHandle, hdc);
+                            PhReleaseDC(WindowHandle, hdc);
                         }
                     }
 
@@ -485,7 +486,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                 {
                     context->MouseInClient = FALSE;
                     PhScrollNewLayout(context, &context->Rect);
-                    InvalidateRect(WindowHandle, NULL, FALSE);
+                    PhInvalidateRect(WindowHandle, NULL, FALSE);
                 }
 
                 PhScrollNewHandleMessage(
@@ -505,8 +506,8 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
             {
                 KillTimer(WindowHandle, PH_SCROLLNEW_RESIZE_TIMER_ID);
                 context->ResizePending = FALSE;
-                InvalidateRect(WindowHandle, NULL, FALSE);
-                UpdateWindow(WindowHandle);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
+                PhUpdateWindow(WindowHandle);
             }
             else if ((ULONG)wParam == PH_SCROLLNEW_TIMER_ID && context->PressedPart != PhScrollNewPartNone)
             {
@@ -530,7 +531,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                 POINT pt = info.ptPixelLocation;
                 UINT mappedMsg;
 
-                ScreenToClient(WindowHandle, &pt);
+                PhScreenToClient(WindowHandle, &pt);
 
                 if (WindowMessage == WM_POINTERDOWN)
                     context->PointerActive = TRUE;
@@ -550,7 +551,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                     WindowHandle,
                     mappedMsg,
                     MK_LBUTTON,
-                    MAKELPARAM((WORD)pt.x, (WORD)pt.y)
+                    MAKELPARAM((USHORT)pt.x, (USHORT)pt.y)
                     );
                 context->PointerReentrant = FALSE;
 
@@ -570,7 +571,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                 PhpScrollNewCancelRepeat(WindowHandle);
                 context->PressedPart = PhScrollNewPartNone;
                 context->PointerActive = FALSE;
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
 
                 if (interactionActive)
                 {
@@ -595,7 +596,7 @@ static LRESULT CALLBACK PhpScrollNewWndProc(
                 if (!hasThumb)
                     return 0;
 
-                ScreenToClient(WindowHandle, &clientPt);
+                PhScreenToClient(WindowHandle, &clientPt);
 
                 // Calculate "Scroll Here" position from click point within the gutter.
                 {
@@ -720,7 +721,7 @@ static VOID PhpScrollNewRepeatPress(
     {
         POINT cursor;
 
-        if (GetCursorPos(&cursor) && ScreenToClient(WindowHandle, &cursor))
+        if (PhGetCursorPos(&cursor) && PhScreenToClient(WindowHandle, &cursor))
         {
             PH_SCROLLNEW_PART hit = PhScrollNewHitTest(Context, cursor);
 
@@ -774,9 +775,9 @@ static VOID PhpScrollNewWndProcNotify(
         Context->TrackPosition = NewPosition;
 
     if (Context->Horizontal)
-        SendMessage(parent, WM_HSCROLL, MAKEWPARAM(ScrollCode, (WORD)NewPosition), (LPARAM)WindowHandle);
+        SendMessage(parent, WM_HSCROLL, MAKEWPARAM(ScrollCode, (USHORT)NewPosition), (LPARAM)WindowHandle);
     else
-        SendMessage(parent, WM_VSCROLL, MAKEWPARAM(ScrollCode, (WORD)NewPosition), (LPARAM)WindowHandle);
+        SendMessage(parent, WM_VSCROLL, MAKEWPARAM(ScrollCode, (USHORT)NewPosition), (LPARAM)WindowHandle);
 }
 
 static UINT PhpScrollNewPartToScrollCode(
@@ -1337,7 +1338,7 @@ BOOLEAN PhScrollNewHandleMessage(
             if (Context->HotPart != hit)
             {
                 Context->HotPart = hit;
-                InvalidateRect(WindowHandle, &Context->Rect, FALSE);
+                PhInvalidateRect(WindowHandle, &Context->Rect, FALSE);
             }
 
             if (Context->PressedPart == PhScrollNewPartThumb)
@@ -1414,7 +1415,7 @@ BOOLEAN PhScrollNewHandleMessage(
                     changed = TRUE;
                 }
 
-                InvalidateRect(WindowHandle, &Context->Rect, FALSE);
+                PhInvalidateRect(WindowHandle, &Context->Rect, FALSE);
             }
         }
         break;
@@ -1424,7 +1425,7 @@ BOOLEAN PhScrollNewHandleMessage(
             {
                 Context->PressedPart = PhScrollNewPartNone;
                 ReleaseCapture();
-                InvalidateRect(WindowHandle, &Context->Rect, FALSE);
+                PhInvalidateRect(WindowHandle, &Context->Rect, FALSE);
             }
         }
         break;
@@ -1433,7 +1434,7 @@ BOOLEAN PhScrollNewHandleMessage(
             if (Context->HotPart != PhScrollNewPartNone)
             {
                 Context->HotPart = PhScrollNewPartNone;
-                InvalidateRect(WindowHandle, &Context->Rect, FALSE);
+                PhInvalidateRect(WindowHandle, &Context->Rect, FALSE);
             }
         }
         break;
@@ -1479,7 +1480,8 @@ LRESULT PhScrollNewSendMessage(
             if ((context = (PPH_SCROLLNEW_STATE)PhGetWindowContextEx(WindowHandle)))
             {
 #if defined(DEBUG)
-                assert(GetWindowThreadProcessId(WindowHandle, NULL) == HandleToUlong(NtCurrentThreadId()));
+                CLIENT_ID clientId;
+                assert(NT_SUCCESS(PhGetWindowClientId(WindowHandle, &clientId)) && clientId.UniqueThread == NtCurrentThreadId());
 #endif
                 return PhpScrollNewOnUserMessage(WindowHandle, context, WindowMessage, wParam, lParam);
             }

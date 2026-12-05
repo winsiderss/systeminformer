@@ -1101,7 +1101,7 @@ static mxml_node_t* PhXmlLoadString(
 
 static PPH_BYTES PhXmlSaveString(
     _In_ PVOID XmlRootObject,
-    _In_opt_ PVOID XmlSaveCallback
+    _In_opt_ mxml_ws_cb_t XmlSaveCallback
     )
 {
     mxml_options_t* options;
@@ -1229,7 +1229,7 @@ NTSTATUS PhSaveXmlObjectToFile(
     LARGE_INTEGER allocationSize;
     PPH_BYTES string;
 
-    string = PhXmlSaveString(XmlRootObject, XmlSaveCallback);
+    string = PhXmlSaveString(XmlRootObject, (mxml_ws_cb_t)XmlSaveCallback);
 
     if (!string)
     {

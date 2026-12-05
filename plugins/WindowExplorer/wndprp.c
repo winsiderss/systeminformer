@@ -958,8 +958,8 @@ VOID WepGetWindowPropertiesOptionsButtonRect(
     buttonWidth = MulDiv(75, dpiValue, USER_DEFAULT_SCREEN_DPI);
     buttonHeight = MulDiv(23, dpiValue, USER_DEFAULT_SCREEN_DPI);
 
-    if (!GetClientRect(PropertySheetHandle, &clientRect))
-        memset(&clientRect, 0, sizeof(RECT));
+    if (!PhGetClientRect(PropertySheetHandle, &clientRect))
+        PhSetRectEmpty(&clientRect);
 
     ButtonRect->left = padding;
     ButtonRect->top = clientRect.bottom - padding - buttonHeight;
@@ -1003,7 +1003,7 @@ VOID WepShowWindowPropertiesOptionsMenu(
     menu = PhCreateEMenu();
     WepCreateWindowMenu(menu, FALSE, FALSE);
     WepSetWindowMenuState(menu, Context->WindowHandle);
-    GetWindowRect(Context->OptionsButtonHandle, &rect);
+    PhGetWindowRect(Context->OptionsButtonHandle, &rect);
 
     selectedItem = PhShowEMenu(
         menu,
@@ -1115,7 +1115,7 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
                 &context->HighlightingOverlay
                 ))
             {
-                KillTimer(WindowHandle, WE_WINDOW_PROPERTIES_HIGHLIGHT_TIMER);
+                PhKillTimer(WindowHandle, WE_WINDOW_PROPERTIES_HIGHLIGHT_TIMER);
             }
 
             return 0;
@@ -1138,7 +1138,7 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
                 &context->HighlightingOverlay
                 );
 
-            KillTimer(WindowHandle, WE_WINDOW_PROPERTIES_HIGHLIGHT_TIMER);
+            PhKillTimer(WindowHandle, WE_WINDOW_PROPERTIES_HIGHLIGHT_TIMER);
             PhRemoveWindowContext(WindowHandle, WE_WINDOW_PROPERTIES_CONTEXT_SLOT);
             PhSetWindowProcedure(WindowHandle, oldWindowProcedure);
             context->PropertySheetHandle = NULL;
@@ -1157,6 +1157,7 @@ NTSTATUS WepResolveSymbolFunction(
     )
 {
     PSYMBOL_RESOLVE_CONTEXT context = Parameter;
+    PWINDOW_PROPERTIES_CONTEXT parent;
 
     if (PhBeginInitOnce(&context->Context->SymbolProviderInitOnce))
     {
@@ -1182,13 +1183,26 @@ NTSTATUS WepResolveSymbolFunction(
         return STATUS_SUCCESS;
     }
 
-    PhAcquireQueuedLockExclusive(&context->Context->ResolveListLock);
-    InsertHeadListNoFence(&context->Context->ResolveListHead, &context->ListEntry);
-    PhReleaseQueuedLockExclusive(&context->Context->ResolveListLock);
+    // N.B. The UI thread frees the resolve item when it handles WEM_RESOLVE_DONE, so nothing
+    // may be read from it after the post. Keep the parent in a local.
+    parent = context->Context;
 
-    PostMessage(context->NotifyWindow, WEM_RESOLVE_DONE, 0, (LPARAM)context);
+    PhAcquireQueuedLockExclusive(&parent->ResolveListLock);
+    InsertHeadListNoFence(&parent->ResolveListHead, &context->ListEntry);
+    PhReleaseQueuedLockExclusive(&parent->ResolveListLock);
 
-    PhDereferenceObject(context->Context);
+    if (!PostMessage(context->NotifyWindow, WEM_RESOLVE_DONE, 0, (LPARAM)context))
+    {
+        // The window is gone and the message will never be handled; the item is still ours.
+        PhAcquireQueuedLockExclusive(&parent->ResolveListLock);
+        RemoveEntryListNoFence(&context->ListEntry);
+        PhReleaseQueuedLockExclusive(&parent->ResolveListLock);
+
+        PhClearReference(&context->Symbol);
+        PhFree(context);
+    }
+
+    PhDereferenceObject(parent);
     return STATUS_SUCCESS;
 }
 
@@ -2602,7 +2616,7 @@ static INT_PTR CALLBACK WepWindowPropEditDlgProc(
                     {
                         if (!WeSetWindowProperty(context->TargetWindowHandle, PhGetString(windowPropName), (HANDLE)value))
                         {
-                            PhShowStatus(WindowHandle, L"Unable to create the window property.", 0, GetLastError());
+                            PhShowStatus(WindowHandle, L"Unable to create the window property.", 0, PhGetLastError());
                             break;
                         }
                     }
@@ -2610,7 +2624,7 @@ static INT_PTR CALLBACK WepWindowPropEditDlgProc(
                     {
                         if (!WeSetWindowProperty(context->TargetWindowHandle, PhGetString(context->WindowPropString), (HANDLE)value))
                         {
-                            PhShowStatus(WindowHandle, L"Unable to update the window property.", 0, GetLastError());
+                            PhShowStatus(WindowHandle, L"Unable to update the window property.", 0, PhGetLastError());
                             break;
                         }
                     }
@@ -2636,7 +2650,7 @@ VOID WepFreeListViewWindowProps(
     _In_ PWINDOW_PROPERTIES_PROPLIST_PAGE_CONTEXT Context
     )
 {
-    INT index = INT_ERROR;
+    LONG index = INT_ERROR;
 
     if (!Context->ListViewHandle || !IsWindow(Context->ListViewHandle))
         return;
@@ -2664,7 +2678,7 @@ BOOL CALLBACK WepPropertyEnumCallback(
 {
     PWINDOW_PROPERTIES_PROPLIST_PAGE_CONTEXT context = (PWINDOW_PROPERTIES_PROPLIST_PAGE_CONTEXT)Context;
     PWINDOW_PROPERTIES_CONTEXT parentContext = context->Parent;
-    INT lvItemIndex;
+    LONG lvItemIndex;
     PPH_STRING propName;
     WCHAR value[PH_INT64_STR_LEN_1];
 
@@ -2888,7 +2902,7 @@ INT_PTR CALLBACK WepWindowPropListDlgProc(
 
                                 HANDLE removedValue = WeRemoveWindowProperty(context->Parent->WindowHandle, PhGetString(listviewItems[0]));
 
-                                if (!removedValue && GetLastError() != ERROR_SUCCESS)
+                                if (!removedValue && PhGetLastError() != ERROR_SUCCESS)
                                 {
                                     status = PhGetLastWin32ErrorAsNtStatus();
                                     if (status != STATUS_CANCELLED)
@@ -2951,7 +2965,7 @@ VOID WepRefreshWindowPropertyStorage(
 
                 if (SUCCEEDED(IPropertyStore_GetAt(propstore, i, &propkey)))
                 {
-                    INT lvItemIndex;
+                    LONG lvItemIndex;
                     PROPVARIANT propKeyVariant = { 0 };
                     PWSTR propKeyName;
                     WCHAR value[PH_INT64_STR_LEN_1];
@@ -3869,7 +3883,7 @@ BOOLEAN CALLBACK WepEnumWindowChildrenProc(
 {
     PWINDOW_PROPERTIES_CHILDREN_PAGE_CONTEXT context = Context;
     PWE_CHILDREN_ITEM item;
-    INT lvItemIndex;
+    LONG lvItemIndex;
     CLIENT_ID clientId;
     WCHAR handleStr[32];
     WCHAR processIdStr[32];
@@ -3963,7 +3977,7 @@ VOID WepFreeListViewChildren(
     _In_ PWINDOW_PROPERTIES_CHILDREN_PAGE_CONTEXT Context
     )
 {
-    INT index = INT_ERROR;
+    LONG index = INT_ERROR;
 
     if (!Context->ListViewHandle || !IsWindow(Context->ListViewHandle))
         return;

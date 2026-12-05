@@ -312,6 +312,7 @@ INT_PTR CALLBACK EtPoolMonDlgProc(
                 ShowWindow(WindowHandle, SW_RESTORE);
             else
                 ShowWindow(WindowHandle, SW_SHOW);
+            PhUpdateWindow(WindowHandle);
 
             SetForegroundWindow(WindowHandle);
         }
@@ -398,7 +399,7 @@ INT_PTR CALLBACK EtPoolMonDlgProc(
         {
         if (LOWORD(wParam) == 'K')
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     SetFocus(context->SearchboxHandle);
                     return TRUE;

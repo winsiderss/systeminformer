@@ -20,6 +20,7 @@ typedef struct _UPDATER_HTTP_DOWNLOAD_CONTEXT
     PPH_UPDATER_CONTEXT UpdaterContext;
     HANDLE FileHandle;
     PUPDATER_HASH_CONTEXT HashContext;
+    ULONG64 TotalWritten;
 } UPDATER_HTTP_DOWNLOAD_CONTEXT, *PUPDATER_HTTP_DOWNLOAD_CONTEXT;
 
 NTSTATUS UpdateInitializeWinHttpDownloadStage3(
@@ -46,7 +47,7 @@ NTSTATUS NTAPI UpdateWinHttpTransferCallbackStage5(
 
 NTSTATUS UpdateFinalizeWinHttpDownloadStage6(
     _In_ PPH_UPDATER_CONTEXT Context,
-    _In_ PUPDATER_HTTP_DOWNLOAD_CONTEXT DownloadContext,
+    _Inout_ PUPDATER_HTTP_DOWNLOAD_CONTEXT DownloadContext,
     _Out_ PUPDATER_DOWNLOAD_RESULT Result
     );
 
@@ -157,7 +158,7 @@ NTSTATUS UpdateInstallerDownloadThreadStage1(
         {
             status = UpdateDownloadFileWithDeliveryOptimization(context, &result);
 
-            if (NT_SUCCESS(status) || context->Cancel ||
+            if (NT_SUCCESS(status) || ReadBooleanAcquire(&context->Cancel) ||
                 status == STATUS_DATA_CHECKSUM_ERROR || result.HashSuccess || result.SignatureSuccess)
             {
                 break;
@@ -165,7 +166,7 @@ NTSTATUS UpdateInstallerDownloadThreadStage1(
 
             status = UpdateDownloadFileWithBits(context, &result);
 
-            if (NT_SUCCESS(status) || context->Cancel ||
+            if (NT_SUCCESS(status) || ReadBooleanAcquire(&context->Cancel) ||
                 status == STATUS_DATA_CHECKSUM_ERROR || result.HashSuccess || result.SignatureSuccess)
             {
                 break;
@@ -353,7 +354,7 @@ NTSTATUS NTAPI UpdateWinHttpEventCallbackStage4(
     if (!updater)
         return STATUS_INVALID_PARAMETER;
 
-    if (updater->Cancel)
+    if (ReadBooleanAcquire(&updater->Cancel))
         return STATUS_CANCELLED;
 
     switch (Event)
@@ -400,7 +401,7 @@ NTSTATUS NTAPI UpdateWinHttpTransferCallbackStage5(
     if (!updater)
         return STATUS_INVALID_PARAMETER;
 
-    if (updater->Cancel)
+    if (ReadBooleanAcquire(&updater->Cancel))
         return STATUS_CANCELLED;
 
     switch (Event)
@@ -410,7 +411,7 @@ NTSTATUS NTAPI UpdateWinHttpTransferCallbackStage5(
             LARGE_INTEGER allocationSize;
             PPH_STRING string;
 
-            string = PhFormatString(L"Downloading release %s...", PhGetStringOrEmpty(updater->Version));
+            string = PhFormatString(L"Downloading %s...", PhGetStringOrEmpty(updater->Version));
             UpdateSetDialogInitialProgressText(updater, string->Buffer);
             PhDereferenceObject(string);
 
@@ -425,7 +426,7 @@ NTSTATUS NTAPI UpdateWinHttpTransferCallbackStage5(
                 FILE_GENERIC_READ | FILE_GENERIC_WRITE,
                 Parameter->TotalLength ? &allocationSize : NULL,
                 FILE_ATTRIBUTE_NORMAL,
-                FILE_SHARE_READ ,
+                FILE_SHARE_READ,
                 FILE_OVERWRITE_IF,
                 FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
                 NULL
@@ -643,7 +644,7 @@ CleanupExit:
 }
 
 /**
- * \brief Releases resources used by a WinHTTP download context.
+ * Releases resources used by a WinHTTP download context.
  * \param Context The download context.
  */
 VOID UpdateReleaseWinHttpDownloadContext(
@@ -664,7 +665,8 @@ VOID UpdateReleaseWinHttpDownloadContext(
 }
 
 /**
- * \brief Releases strings used by a WinHTTP download session.
+ * Releases strings used by a WinHTTP download session.
+ *
  * \param DownloadHostPath The host path string.
  * \param DownloadUrlPath The URL path string.
  * \param UserAgent The user agent string.

@@ -153,11 +153,11 @@ VOID PvHandleListViewNotifyForCopy(
         switch (keyDown->wVKey)
         {
         case 'C':
-            if (GetKeyState(VK_CONTROL) < 0)
+            if (PhGetKeyState(VK_CONTROL))
                 PvCopyListView(ListViewHandle);
             break;
         case 'A':
-            if (GetKeyState(VK_CONTROL) < 0)
+            if (PhGetKeyState(VK_CONTROL))
                 PhSetStateAllListViewItems(ListViewHandle, LVIS_SELECTED, LVIS_SELECTED);
             break;
         }
@@ -312,7 +312,7 @@ BOOLEAN PvGetListViewContextMenuPoint(
             Point->x = bounds.left + PhGetSystemMetrics(SM_CXSMICON, dpiValue) / 2;
             Point->y = bounds.top + PhGetSystemMetrics(SM_CYSMICON, dpiValue) / 2;
 
-            GetClientRect(ListViewHandle, &clientRect);
+            PhGetClientRect(ListViewHandle, &clientRect);
 
             if (Point->x < 0 || Point->y < 0 || Point->x >= clientRect.right || Point->y >= clientRect.bottom)
             {
@@ -321,7 +321,7 @@ BOOLEAN PvGetListViewContextMenuPoint(
                 Point->y = 0;
             }
 
-            ClientToScreen(ListViewHandle, Point);
+            PhClientToScreen(ListViewHandle, Point);
 
             return TRUE;
         }
@@ -329,7 +329,7 @@ BOOLEAN PvGetListViewContextMenuPoint(
 
     Point->x = 0;
     Point->y = 0;
-    ClientToScreen(ListViewHandle, Point);
+    PhClientToScreen(ListViewHandle, Point);
 
     return FALSE;
 }
@@ -979,23 +979,4 @@ PPH_STRING PvHashBuffer(
     }
 
     return value;
-}
-
-NTSTATUS PvDisableFileTimestampUpdates(
-    _In_ HANDLE FileHandle
-    )
-{
-    NTSTATUS status;
-    FILE_BASIC_INFORMATION basicInfo = { 0 };
-
-    status = PhGetFileBasicInformation(FileHandle, &basicInfo);
-
-    if (!NT_SUCCESS(status))
-        return status;
-
-    basicInfo.LastAccessTime.QuadPart = FILE_TIMESTAMP_UPDATE_DISABLE;
-    basicInfo.LastWriteTime.QuadPart = FILE_TIMESTAMP_UPDATE_DISABLE;
-    basicInfo.ChangeTime.QuadPart = FILE_TIMESTAMP_UPDATE_DISABLE;
-
-    return PhSetFileBasicInformation(FileHandle, &basicInfo);
 }

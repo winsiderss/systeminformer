@@ -140,7 +140,7 @@ private:
         unsigned char Lvalue;                       // 1 byte
         union {
 #if defined(__SPARC) || defined(_AIX)
-		#pragma pack(1)
+		#include <pshpack1.h>
 #endif
         unsigned char QB;
             struct{
@@ -153,6 +153,9 @@ private:
 #endif
             } QR;
         } Q;                                        // 1 bytes
+#if defined(__SPARC) || defined(_AIX)
+#include <poppack.h>
+#endif
         unsigned char tmp_code[CODE_SIZE];          // 32/64 bytes
     } lsh_bin;
     

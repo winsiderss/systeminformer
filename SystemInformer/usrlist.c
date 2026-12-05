@@ -976,7 +976,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
             {
             case 'C':
                 {
-                    if (GetKeyState(VK_CONTROL) < 0)
+                    if (PhGetKeyState(VK_CONTROL))
                     {
                         PPH_STRING text;
 
@@ -987,7 +987,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 }
                 break;
             case 'A':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     TreeNew_SelectRange(context->TreeNewHandle, 0, -1);
                 break;
             }
@@ -1291,6 +1291,7 @@ NTSTATUS PhpUserListDialogThreadStart(
         );
 
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 
     while (result = GetMessage(&message, NULL, 0, 0))

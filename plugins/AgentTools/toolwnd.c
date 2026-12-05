@@ -93,8 +93,8 @@ VOID AtpAddWindowIdentity(
     PPH_STRING text;
     WCHAR className[256];
 
-    clientId.UniqueProcess = NULL;
-    clientId.UniqueThread = UlongToHandle(GetWindowThreadProcessId(WindowHandle, (PDWORD)&clientId.UniqueProcess));
+    memset(&clientId, 0, sizeof(clientId));
+    PhGetWindowClientId(WindowHandle, &clientId);
 
     AtJsonAddPointer(Object, "handle", WindowHandle);
     PhAddJsonObjectUInt64(Object, "pid", HandleToUlong(clientId.UniqueProcess));
@@ -140,7 +140,7 @@ VOID AtpAddWindowState(
     else
         AtJsonAddNull(Object, "is_cloaked");
 
-    if (GetWindowRect(WindowHandle, &rect))
+    if (PhGetWindowRect(WindowHandle, &rect))
         AtpAddWindowRect(Object, "rect", &rect);
     else
         AtJsonAddNull(Object, "rect");
@@ -151,16 +151,16 @@ BOOLEAN AtpWindowMatches(
     _In_ HWND WindowHandle
     )
 {
-    HANDLE processId = NULL;
+    CLIENT_ID clientId = { 0 };
 
     if (Context->VisibleOnly && !IsWindowVisible(WindowHandle))
         return FALSE;
 
     if (Context->HaveProcessId)
     {
-        GetWindowThreadProcessId(WindowHandle, (PDWORD)&processId);
+        PhGetWindowClientId(WindowHandle, &clientId);
 
-        if (processId != Context->ProcessId)
+        if (clientId.UniqueProcess != Context->ProcessId)
             return FALSE;
     }
 
@@ -325,17 +325,17 @@ VOID AtpAddWindowStyles(
     _In_ HWND WindowHandle
     )
 {
-    LONG_PTR style;
-    LONG_PTR exStyle;
+    ULONG style;
+    ULONG exStyle;
     PVOID styles;
     PVOID exStyles;
     BOOLEAN isChild;
 
-    style = GetWindowLongPtr(WindowHandle, GWL_STYLE);
-    exStyle = GetWindowLongPtr(WindowHandle, GWL_EXSTYLE);
+    style = PhGetWindowStyle(WindowHandle);
+    exStyle = PhGetWindowStyleEx(WindowHandle);
 
-    AtJsonAddHex(Object, "style", (ULONG)style);
-    AtJsonAddHex(Object, "extended_style", (ULONG)exStyle);
+    AtJsonAddHex(Object, "style", style);
+    AtJsonAddHex(Object, "extended_style", exStyle);
 
     isChild = !!FlagOn(style, WS_CHILD);
 
@@ -438,7 +438,7 @@ VOID AtpGetWindowInfo(
 
     PhAddJsonObjectUInt64(structured, "child_count", childCount);
 
-    if (GetClientRect(windowHandle, &rect))
+    if (PhGetClientRect(windowHandle, &rect))
         AtpAddWindowRect(structured, "client_rect", &rect);
     else
         AtJsonAddNull(structured, "client_rect");
@@ -502,7 +502,7 @@ VOID AtpControlWindow(
 {
     ULONG64 handleValue = 0;
     HWND windowHandle;
-    HANDLE windowProcessId = NULL;
+    CLIENT_ID clientId = { 0 };
     PPH_STRING stateString;
     PVOID structured;
     ULONG showCommand = SW_SHOW;
@@ -518,16 +518,16 @@ VOID AtpControlWindow(
         return;
     }
 
-    GetWindowThreadProcessId(windowHandle, (PDWORD)&windowProcessId);
+    PhGetWindowClientId(windowHandle, &clientId);
 
-    if (windowProcessId != Target->ProcessItem->ProcessId)
+    if (clientId.UniqueProcess != Target->ProcessItem->ProcessId)
     {
         AtSetToolError(
             Result,
             "identity_mismatch",
             STATUS_INVALID_HANDLE,
             L"That window belongs to pid %lu, not to pid %lu; window handles are reused. Re-list and try again.",
-            HandleToUlong(windowProcessId),
+            HandleToUlong(clientId.UniqueProcess),
             HandleToUlong(Target->ProcessItem->ProcessId)
             );
         return;

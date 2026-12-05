@@ -71,7 +71,8 @@ PhGetProcessPriorityClassString(
 
 PPH_STRING PhGetProcessProtectionString(
     _In_ PS_PROTECTION Protection,
-    _In_ BOOLEAN IsSecureProcess
+    _In_ BOOLEAN IsSecureProcess,
+    _In_ BOOLEAN IsTamperProtected
     );
 
 NTSTATUS PhGetProcessSwitchContext(

@@ -55,9 +55,16 @@ PH_TOKEN_ATTRIBUTES PhGetOwnTokenAttributes(
         if (attributes.TokenHandle)
         {
             PH_TOKEN_USER tokenUser;
+            BOOLEAN tamperProtected;
 
             PhGetTokenElevation(attributes.TokenHandle, &elevated);
             PhGetTokenElevationType(attributes.TokenHandle, &elevationType);
+
+            if (WindowsVersion >= WINDOWS_11_24H2 &&
+                NT_SUCCESS(PhGetTokenIsTamperProtected(attributes.TokenHandle, &tamperProtected)))
+            {
+                attributes.TamperProtected = tamperProtected;
+            }
 
             if (NT_SUCCESS(PhGetTokenUser(attributes.TokenHandle, &tokenUser)))
             {
@@ -693,6 +700,38 @@ NTSTATUS PhGetTokenIsAppContainer(
 }
 
 /**
+ * Gets whether the token has tamper protection.
+ *
+ * \param TokenHandle A handle to a token. The handle must have TOKEN_QUERY access.
+ * \param IsTamperProtected Receives TRUE if the token has tamper protection.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhGetTokenIsTamperProtected(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsTamperProtected
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+    TOKEN_TAMPER_PROTECTION_INFORMATION tamperProtection;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenHasTamperProtection,
+        &tamperProtection,
+        sizeof(TOKEN_TAMPER_PROTECTION_INFORMATION),
+        &returnLength
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    *IsTamperProtected = !!tamperProtection.HasTamperProtection;
+
+    return status;
+}
+
+/**
  * Gets a value that includes the app container number for the token.
  *
  * \param TokenHandle A handle to a token. The handle must have TOKEN_QUERY access.
@@ -960,6 +999,268 @@ NTSTATUS PhGetTokenTrustLevel(
 }
 
 /**
+ * Gets whether a token belongs to an App Silo.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param IsAppSilo Receives whether the token is an App Silo token.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenIsAppSilo(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsAppSilo
+    )
+{
+    NTSTATUS status;
+    TOKEN_APP_SILO_INFORMATION information;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenIsAppSilo,
+        &information,
+        sizeof(information),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        *IsAppSilo = !!information.IsAppSilo;
+    }
+
+    return status;
+}
+
+/**
+ * Gets a token's logging information.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param LoggingInformation Receives a pointer to the allocated TOKEN_LOGGING_INFORMATION structure.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenLoggingInformation(
+    _In_ HANDLE TokenHandle,
+    _Out_ PTOKEN_LOGGING_INFORMATION* LoggingInformation
+    )
+{
+    NTSTATUS status;
+    PVOID loggingInformation;
+
+    status = PhpQueryTokenVariableSize(
+        TokenHandle,
+        TokenLoggingInformation,
+        &loggingInformation
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        *LoggingInformation = (PTOKEN_LOGGING_INFORMATION)loggingInformation;
+    }
+
+    return status;
+}
+
+/**
+ * Gets whether a token is in learning mode.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param LearningMode Receives whether learning mode is enabled.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenLearningMode(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN LearningMode
+    )
+{
+    NTSTATUS status;
+    TOKEN_LEARNING_MODE information;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenLearningMode,
+        &information,
+        sizeof(information),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        *LearningMode = !!information.LearningMode;
+    }
+
+    return status;
+}
+
+/**
+ * Gets whether a token represents a system-managed administrator.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param IsSystemManagedAdmin Receives whether the token is a system-managed admin token.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenIsSystemManagedAdmin(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsSystemManagedAdmin
+    )
+{
+    NTSTATUS status;
+    TOKEN_SYSTEM_MANAGED_ADMIN_INFORMATION information;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenIsSystemManagedAdmin,
+        &information,
+        sizeof(information),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        *IsSystemManagedAdmin = !!information.IsSystemManagedAdmin;
+    }
+
+    return status;
+}
+
+/**
+ * Sets whether a token is marked as an installer token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_ADJUST_DEFAULT or required set access.
+ * \param IsInstaller TRUE to mark the token as an installer token, FALSE otherwise.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhSetTokenIsInstaller(
+    _In_ HANDLE TokenHandle,
+    _In_ BOOLEAN IsInstaller
+    )
+{
+    TOKEN_INSTALLER_INFORMATION information;
+
+    information.IsInstaller = IsInstaller ? TRUE : FALSE;
+
+    return NtSetInformationToken(
+        TokenHandle,
+        TokenIsInstaller,
+        &information,
+        sizeof(information)
+        );
+}
+
+/**
+ * Gets a token's anti-tamper protection state.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param HasTamperProtection Receives whether tamper protection is enabled.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenTamperProtection(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN HasTamperProtection
+    )
+{
+    NTSTATUS status;
+    TOKEN_TAMPER_PROTECTION_INFORMATION information;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenHasTamperProtection,
+        &information,
+        sizeof(information),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        *HasTamperProtection = !!information.HasTamperProtection;
+    }
+
+    return status;
+}
+
+/**
+ * Gets a copy of an anti-tamper SID from a token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param TokenInformationClass One of TokenAppIdentitySid, TokenAppInstanceSid, or TokenAppSuiteSid.
+ * \param Sid Receives a pointer to a newly allocated SID copy.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenAntiTamperSid(
+    _In_ HANDLE TokenHandle,
+    _In_ TOKEN_INFORMATION_CLASS TokenInformationClass,
+    _Out_ PSID* Sid
+    )
+{
+    NTSTATUS status;
+    UCHAR tokenSidBuffer[TOKEN_APPCONTAINER_SID_MAX_SIZE];
+    PTOKEN_APPCONTAINER_INFORMATION tokenSid;
+    ULONG returnLength;
+
+    if (
+        TokenInformationClass != TokenAppIdentitySid &&
+        TokenInformationClass != TokenAppInstanceSid &&
+        TokenInformationClass != TokenAppSuiteSid
+        )
+    {
+        return STATUS_INVALID_INFO_CLASS;
+    }
+
+    tokenSid = (PTOKEN_APPCONTAINER_INFORMATION)tokenSidBuffer;
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenInformationClass,
+        tokenSid,
+        sizeof(tokenSidBuffer),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        if (tokenSid->TokenAppContainer)
+        {
+            *Sid = PhAllocateCopy(tokenSid->TokenAppContainer, PhLengthSid(tokenSid->TokenAppContainer));
+        }
+        else
+        {
+            status = STATUS_NOT_FOUND;
+        }
+    }
+
+    return status;
+}
+
+/**
+ * Gets a token's anti-tamper entitlements.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param Entitlements Receives a pointer to the allocated TOKEN_GROUPS structure.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenEntitlements(
+    _In_ HANDLE TokenHandle,
+    _Out_ PTOKEN_GROUPS* Entitlements
+    )
+{
+    NTSTATUS status;
+    PVOID entitlements;
+
+    status = PhpQueryTokenVariableSize(
+        TokenHandle,
+        TokenEntitlements,
+        &entitlements
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        *Entitlements = (PTOKEN_GROUPS)entitlements;
+    }
+
+    return status;
+}
+
+/**
  * Gets a token's AppContainer SID.
  *
  * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
@@ -983,6 +1284,100 @@ NTSTATUS PhGetTokenAppContainerSid(
         );
 
     if (NT_SUCCESS(status) && !AppContainerSid->AppContainer.Sid)
+    {
+        status = STATUS_NOT_FOUND;
+    }
+
+    return status;
+}
+
+/**
+ * Gets the app identity SID of a tamper protected token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param AppIdentitySid Receives the PH_TOKEN_APPCONTAINER structure.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenAppIdentitySid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppIdentitySid
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenAppIdentitySid,
+        AppIdentitySid,
+        sizeof(PH_TOKEN_APPCONTAINER),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status) && !AppIdentitySid->AppContainer.Sid)
+    {
+        status = STATUS_NOT_FOUND;
+    }
+
+    return status;
+}
+
+/**
+ * Gets the app instance SID of a tamper protected token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param AppInstanceSid Receives the PH_TOKEN_APPCONTAINER structure.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhGetTokenAppInstanceSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppInstanceSid
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenAppInstanceSid,
+        AppInstanceSid,
+        sizeof(PH_TOKEN_APPCONTAINER),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status) && !AppInstanceSid->AppContainer.Sid)
+    {
+        status = STATUS_NOT_FOUND;
+    }
+
+    return status;
+}
+
+/**
+ * Gets the app suite SID of a tamper protected token.
+ *
+ * \param TokenHandle A handle to a token. Must have TOKEN_QUERY access.
+ * \param AppSuiteSid Receives the PH_TOKEN_APPCONTAINER structure.
+ * \return NTSTATUS Successful or errant status. STATUS_NOT_FOUND when the
+ * token has no suite.
+ */
+NTSTATUS PhGetTokenAppSuiteSid(
+    _In_ HANDLE TokenHandle,
+    _Out_ PPH_TOKEN_APPCONTAINER AppSuiteSid
+    )
+{
+    NTSTATUS status;
+    ULONG returnLength;
+
+    status = NtQueryInformationToken(
+        TokenHandle,
+        TokenAppSuiteSid,
+        AppSuiteSid,
+        sizeof(PH_TOKEN_APPCONTAINER),
+        &returnLength
+        );
+
+    if (NT_SUCCESS(status) && !AppSuiteSid->AppContainer.Sid)
     {
         status = STATUS_NOT_FOUND;
     }
@@ -1220,7 +1615,7 @@ BOOLEAN PhGetTokenIsFullTrustPackage(
 
 /**
  * Determines whether a token is a process user service (SCM user service) by checking the WIN://SCMUserService attribute.
- * 
+ *
  * \param TokenHandle A handle to a token.
  * \param IsStronglyNamed Receives TRUE if the attribute exists.
  * \return NTSTATUS Successful or errant status.

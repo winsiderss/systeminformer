@@ -464,7 +464,7 @@ INT_PTR CALLBACK PhpMemoryResultsDlgProc(
                     point.x = 0;
                     point.y = buttonRect.bottom;
 
-                    ClientToScreen(GetDlgItem(hwndDlg, IDC_FILTER), &point);
+                    PhClientToScreen(GetDlgItem(hwndDlg, IDC_FILTER), &point);
                     selectedItem = PhShowEMenu(menu, hwndDlg, PH_EMENU_SHOW_LEFTRIGHT,
                         PH_ALIGN_LEFT | PH_ALIGN_TOP, point.x, point.y);
 
@@ -828,5 +828,6 @@ VOID PhShowMemoryResultsDialog(
         context
         );
     ShowWindow(windowHandle, SW_SHOW);
+    PhUpdateWindow(windowHandle);
     SetForegroundWindow(windowHandle);
 }

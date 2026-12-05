@@ -647,7 +647,7 @@ D3DKMDT_VIDPN_TARGET_MODE;
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Purpose: VESA Display ID detailed timing type I.
 
-#pragma pack(push, 1)
+#include <pshpack1.h>
 #define DISPLAYID_DETAILED_TIMING_TYPE_I_SIZE     20
 
 // Enum specifying monitor's aspect ratio (see DISPLAYID_DETAILED_TIMING_TYPE_I.AspectRatio)
@@ -713,7 +713,7 @@ typedef struct _DISPLAYID_DETAILED_TIMING_TYPE_I
 
 C_ASSERT(sizeof(DISPLAYID_DETAILED_TIMING_TYPE_I) == DISPLAYID_DETAILED_TIMING_TYPE_I_SIZE);
 
-#pragma pack(pop)
+#include <poppack.h>
 
 typedef struct _DXGK_TARGETMODE_DETAIL_TIMING
 {
@@ -1485,7 +1485,7 @@ typedef struct _DXGK_DISPLAY_INFORMATION
 
 //////////////////// OPM (Output Protection Manager) ////////////////////////////////////////////////////////
 
-#pragma pack( push, 1 )
+#include <pshpack1.h>
 
 #define DXGKMDT_OPM_OMAC_SIZE                       16
 #define DXGKMDT_OPM_128_BIT_RANDOM_NUMBER_SIZE      16
@@ -2411,7 +2411,7 @@ typedef struct _D3DKMT_DISPLAY_CAPS
 
 #endif // (DXGKDDI_INTERFACE_VERSION >= DXGKDDI_INTERFACE_VERSION_WDDM2_5)
 
-#pragma pack( pop )
+#include <poppack.h>
 
 #endif // (NTDDI_VERSION >= NTDDI_LONGHORN) || defined(D3DKMDT_SPECIAL_MULTIPLATFORM_TOOL)
 

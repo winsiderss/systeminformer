@@ -97,7 +97,7 @@ VOID AtpCenterWindowOnUserMonitor(
     {
         POINT cursor;
 
-        if (GetCursorPos(&cursor))
+        if (PhGetCursorPos(&cursor))
             monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
     }
 
@@ -663,13 +663,13 @@ BOOL CALLBACK AtpFindLeftmostButton(
     RECT rect;
 
     // TDN_CREATED arrives before the dialog is shown, so test the style bit, not IsWindowVisible.
-    if ((GetWindowLongPtr(WindowHandle, GWL_STYLE) & WS_VISIBLE) &&
+    if ((PhGetWindowStyle(WindowHandle) & WS_VISIBLE) &&
         GetClassName(WindowHandle, className, RTL_NUMBER_OF(className)) &&
         PhEqualStringZ(className, L"Button", TRUE) &&
-        (GetWindowLongPtr(WindowHandle, GWL_STYLE) & BS_TYPEMASK) <= BS_DEFPUSHBUTTON)
+        (PhGetWindowStyle(WindowHandle) & BS_TYPEMASK) <= BS_DEFPUSHBUTTON)
     {
-        GetWindowRect(WindowHandle, &rect);
-        MapWindowPoints(NULL, row->DialogHandle, (PPOINT)&rect, 2);
+        PhGetWindowRect(WindowHandle, &rect);
+        PhScreenToClientRect(row->DialogHandle, &rect);
 
         if (!row->ButtonHandle || rect.left < row->Rect.left)
         {
@@ -750,7 +750,7 @@ VOID AtpCreateSessionPolicyControls(
 
     if (oldFont)
         SelectObject(hdc, oldFont);
-    ReleaseDC(DialogHandle, hdc);
+    PhReleaseDC(DialogHandle, hdc);
 
     comboWidth = min(comboWidth, available - labelWidth - gap);
 

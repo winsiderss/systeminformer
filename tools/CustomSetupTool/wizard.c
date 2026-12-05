@@ -498,7 +498,7 @@ LRESULT CALLBACK SetupDividerSubclassProc(
             RECT clientRect;
             COLORREF dividerColor;
 
-            GetClientRect(WindowHandle, &clientRect);
+            PhGetClientRect(WindowHandle, &clientRect);
 
             hdc = BeginPaint(WindowHandle, &paint);
 
@@ -639,8 +639,8 @@ VOID SetupPaintControlBorder(
     if (!(dcHandle = GetDCEx(WindowHandle, updateRegion, flags)))
         return;
 
-    GetWindowRect(WindowHandle, &windowRect);
-    GetClientRect(WindowHandle, &clientRect);
+    PhGetWindowRect(WindowHandle, &windowRect);
+    PhGetClientRect(WindowHandle, &clientRect);
 
     PhOffsetRect(&windowRect, -windowRect.left, -windowRect.top);
 
@@ -834,7 +834,7 @@ static LRESULT CALLBACK SetupProgressSubclassProc(
         RECT clientRect;
 
         BeginPaint(WindowHandle, &paint);
-        GetClientRect(WindowHandle, &clientRect);
+        PhGetClientRect(WindowHandle, &clientRect);
 
         if (PhBeginBufferedPaint(paint.hdc, &clientRect, PHBF_TOPDOWNDIB, NULL, &bufferedPaint, &bufferDc))
         {

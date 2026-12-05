@@ -46,7 +46,7 @@ jobs:
 
       - name: Initialize CodeQL
         id: init
-        uses: github/codeql-action/init@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           languages: cpp
 
@@ -90,7 +90,7 @@ jobs:
             -packages/**
 
       - name: Upload CodeQL Results
-        uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           sarif_file: ${{ runner.temp }}\driver-filtered.sarif
           category: /driver
@@ -127,7 +127,7 @@ jobs:
         run: build\build_init.cmd
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           languages: cpp
 
@@ -140,7 +140,7 @@ jobs:
         run: build\build_release.cmd
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           category: /language:cpp
           output: sarif-results
@@ -157,7 +157,7 @@ jobs:
             -tools/CustomBuildTool/obj/**
 
       - name: Upload CodeQL Results
-        uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           sarif_file: sarif-results/filtered.sarif
           category: /language:cpp
@@ -190,7 +190,7 @@ jobs:
         run: nuget restore .\packages.config -PackagesDirectory .\packages\
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           languages: csharp
           queries: security-and-quality
@@ -200,7 +200,7 @@ jobs:
         run: build\build_init.cmd
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           category: /language:csharp
           output: sarif-results
@@ -217,7 +217,7 @@ jobs:
             -tools/CustomBuildTool/obj/**
 
       - name: Upload CodeQL Results
-        uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           sarif_file: sarif-results/filtered.sarif
           category: /language:csharp
@@ -235,13 +235,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           languages: actions
           build-mode: none
           queries: security-and-quality
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@24c54180a607b1449ed407dd24f251e4e9147c8d # 4.38.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # 4.39.5
         with:
           category: /language:actions

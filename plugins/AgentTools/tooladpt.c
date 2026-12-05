@@ -13,30 +13,6 @@
 #include <mapldr.h>
 #include <iphlpapi.h>
 
-static PVOID AtpIphlpapiBaseAddress = NULL;
-static typeof(&GetAdaptersAddresses) AtpGetAdaptersAddresses = NULL;
-static typeof(&GetIfEntry2) AtpGetIfEntry2 = NULL;
-
-BOOLEAN AtpInitializeIphlpapi(
-    VOID
-    )
-{
-    static PH_INITONCE initOnce = PH_INITONCE_INIT;
-
-    if (PhBeginInitOnce(&initOnce))
-    {
-        if (AtpIphlpapiBaseAddress = PhLoadLibrary(L"iphlpapi.dll"))
-        {
-            AtpGetAdaptersAddresses = PhGetProcedureAddress(AtpIphlpapiBaseAddress, "GetAdaptersAddresses", 0);
-            AtpGetIfEntry2 = PhGetProcedureAddress(AtpIphlpapiBaseAddress, "GetIfEntry2", 0);
-        }
-
-        PhEndInitOnce(&initOnce);
-    }
-
-    return !!AtpGetAdaptersAddresses;
-}
-
 PCSTR AtpInterfaceTypeString(
     _In_ ULONG InterfaceType
     )
@@ -200,17 +176,10 @@ VOID AtpAddAdapterCounters(
     MIB_IF_ROW2 interfaceRow;
     PVOID counters;
 
-    if (!AtpGetIfEntry2)
-    {
-        AtJsonAddNull(Row, "counters");
-        AtJsonAddNull(Row, "connected");
-        return;
-    }
-
     memset(&interfaceRow, 0, sizeof(MIB_IF_ROW2));
     interfaceRow.InterfaceLuid = Adapter->Luid;
 
-    if (AtpGetIfEntry2(&interfaceRow) != NO_ERROR)
+    if (!NT_SUCCESS(PhGetIfEntry2(&interfaceRow)))
     {
         AtJsonAddNull(Row, "counters");
         AtJsonAddNull(Row, "connected");
@@ -266,15 +235,9 @@ VOID AtpListNetworkAdapters(
     BOOLEAN includeAllInterfaces;
     ULONG bufferLength = 0;
     ULONG flags;
-    ULONG error;
+    NTSTATUS status;
     AT_ROWS rows;
     PVOID structured;
-
-    if (!AtpInitializeIphlpapi())
-    {
-        AtSetToolError(Result, "failed", STATUS_NOT_SUPPORTED, L"The IP helper library is not available.");
-        return;
-    }
 
     nameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     connectedOnly = AtJsonGetObjectBoolean(Call->Arguments, "connected_only");
@@ -290,18 +253,18 @@ VOID AtpListNetworkAdapters(
 
     // Asking with no buffer is expected to overflow; anything else, including success, is a
     // failure to size the answer.
-    if ((error = AtpGetAdaptersAddresses(AF_UNSPEC, flags, NULL, NULL, &bufferLength)) != ERROR_BUFFER_OVERFLOW)
+    if ((status = PhGetAdaptersAddresses(AF_UNSPEC, flags, NULL, NULL, &bufferLength)) != STATUS_BUFFER_TOO_SMALL)
     {
-        AtSetToolStatusError(Result, PhDosErrorToNtStatus(error), L"Sizing the network adapter list");
+        AtSetToolStatusError(Result, status, L"Sizing the network adapter list");
         PhClearReference(&nameContains);
         return;
     }
 
     buffer = PhAllocateZero(bufferLength);
 
-    if ((error = AtpGetAdaptersAddresses(AF_UNSPEC, flags, NULL, buffer, &bufferLength)) != ERROR_SUCCESS)
+    if (!NT_SUCCESS(status = PhGetAdaptersAddresses(AF_UNSPEC, flags, NULL, buffer, &bufferLength)))
     {
-        AtSetToolStatusError(Result, PhDosErrorToNtStatus(error), L"Enumerating the network adapters");
+        AtSetToolStatusError(Result, status, L"Enumerating the network adapters");
         PhFree(buffer);
         PhClearReference(&nameContains);
         return;

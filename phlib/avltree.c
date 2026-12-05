@@ -57,6 +57,11 @@ FORCEINLINE PPH_AVL_LINKS PhpFindElementAvlTree(
 
     while (TRUE)
     {
+        if (links->Left)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, links->Left);
+        if (links->Right)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, links->Right);
+
         result = Tree->CompareFunction(Element, links);
 
         if (result == 0)

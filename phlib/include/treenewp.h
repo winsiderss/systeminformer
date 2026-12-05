@@ -146,6 +146,7 @@ typedef struct _PH_TREENEW_CONTEXT
     LONG CellMarginRight;
     LONG IconRightPadding;
     LONG HeaderTextPadding;
+    LONG HeaderTextInset; // matches the native header's horizontal text inset
     LONG HeaderTextMargin;
     LONG HeaderRowMargin;
 

@@ -168,6 +168,7 @@ NtDirectGraphicsCall(
  * Their complete layouts are not declared here. Do not pass an arbitrary buffer or assume
  * that different Data parameters have interchangeable layouts or sizes. These declarations
  * describe the exported calling interfaces, not a stable private-buffer ABI.
+ */
 
 // rev
 /**

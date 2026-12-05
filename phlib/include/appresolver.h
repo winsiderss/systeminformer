@@ -34,21 +34,17 @@ typedef struct IInitializeWithWindowVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IUnknown, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         __RPC__in IInitializeWithWindow* This,
         __RPC__in REFIID riid,
         _COM_Outptr_ void** ppvObject);
 
-    DECLSPEC_XFGVIRT(IUnknown, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         __RPC__in IInitializeWithWindow* This);
 
-    DECLSPEC_XFGVIRT(IUnknown, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         __RPC__in IInitializeWithWindow* This);
 
-    DECLSPEC_XFGVIRT(IInitializeWithWindow, Initialize)
     HRESULT (STDMETHODCALLTYPE* Initialize)(
         __RPC__in IInitializeWithWindow* This,
         _In_ HWND WindowHandle);
@@ -75,6 +71,10 @@ interface IInitializeWithWindow
 #endif
 
 EXTERN_C_START
+
+HRESULT PhShellOpenPackageAppSettings(
+    _In_ HANDLE ProcessId
+    );
 
 HRESULT PhAppResolverGetAppIdForProcess(
     _In_ HANDLE ProcessId,
@@ -366,6 +366,28 @@ PhCreateWindowsRuntimeString(
     );
 
 PHLIBAPI
+HRESULT
+NTAPI
+PhInitializeWindowsRuntime(
+    _In_ BOOLEAN SingleThreaded
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhUninitializeWindowsRuntime(
+    VOID
+    );
+
+PHLIBAPI
+HRESULT
+NTAPI
+PhDuplicateWindowsRuntimeString(
+    _In_opt_ HSTRING String,
+    _Out_ HSTRING* Duplicate
+    );
+
+PHLIBAPI
 VOID
 NTAPI
 PhDeleteWindowsRuntimeString(
@@ -442,32 +464,26 @@ typedef struct IInspectableVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IUnknown, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         __RPC__in IInspectable* This,
         __RPC__in REFIID riid,
         _COM_Outptr_ void** ppvObject);
 
-    DECLSPEC_XFGVIRT(IUnknown, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         __RPC__in IInspectable* This);
 
-    DECLSPEC_XFGVIRT(IUnknown, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         __RPC__in IInspectable* This);
 
-    DECLSPEC_XFGVIRT(IInspectable, GetIids)
     HRESULT (STDMETHODCALLTYPE* GetIids)(
         __RPC__in IInspectable* This,
         __RPC__out ULONG* iidCount,
         __RPC__deref_out_ecount_full_opt(*iidCount) IID** iids);
 
-    DECLSPEC_XFGVIRT(IInspectable, GetRuntimeClassName)
     HRESULT (STDMETHODCALLTYPE* GetRuntimeClassName)(
         __RPC__in IInspectable* This,
         __RPC__deref_out_opt HSTRING* className);
 
-    DECLSPEC_XFGVIRT(IInspectable, GetTrustLevel)
     HRESULT (STDMETHODCALLTYPE* GetTrustLevel)(
         __RPC__in IInspectable* This,
         __RPC__out ULONG* trustLevel); // TrustLevel
@@ -517,37 +533,30 @@ typedef struct IActivationFactoryVtbl
 {
     BEGIN_INTERFACE
 
-    DECLSPEC_XFGVIRT(IUnknown, QueryInterface)
     HRESULT (STDMETHODCALLTYPE* QueryInterface)(
         __RPC__in IActivationFactory* This,
         __RPC__in REFIID riid,
         _COM_Outptr_ void** ppvObject);
 
-    DECLSPEC_XFGVIRT(IUnknown, AddRef)
     ULONG (STDMETHODCALLTYPE* AddRef)(
         __RPC__in IActivationFactory* This);
 
-    DECLSPEC_XFGVIRT(IUnknown, Release)
     ULONG (STDMETHODCALLTYPE* Release)(
         __RPC__in IActivationFactory* This);
 
-    DECLSPEC_XFGVIRT(IInspectable, GetIids)
     HRESULT (STDMETHODCALLTYPE* GetIids)(
         __RPC__in IActivationFactory* This,
         __RPC__out ULONG* iidCount,
         __RPC__deref_out_ecount_full_opt(*iidCount) IID** iids);
 
-    DECLSPEC_XFGVIRT(IInspectable, GetRuntimeClassName)
     HRESULT (STDMETHODCALLTYPE* GetRuntimeClassName)(
         __RPC__in IActivationFactory* This,
         __RPC__deref_out_opt HSTRING* className);
 
-    DECLSPEC_XFGVIRT(IInspectable, GetTrustLevel)
     HRESULT (STDMETHODCALLTYPE* GetTrustLevel)(
         __RPC__in IActivationFactory* This,
         __RPC__out ULONG* trustLevel); // TrustLevel enum
 
-    DECLSPEC_XFGVIRT(IActivationFactory, ActivateInstance)
     HRESULT (STDMETHODCALLTYPE* ActivateInstance)(
         __RPC__in IActivationFactory* This,
         __RPC__deref_out_opt IInspectable** instance);

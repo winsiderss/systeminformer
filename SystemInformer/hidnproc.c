@@ -107,7 +107,10 @@ VOID PhShowZombieProcessesDialog(
     }
 
     if (!IsWindowVisible(PhZombieProcessesWindowHandle))
+    {
         ShowWindow(PhZombieProcessesWindowHandle, SW_SHOW);
+        PhUpdateWindow(PhZombieProcessesWindowHandle);
+    }
     else
         SetForegroundWindow(PhZombieProcessesWindowHandle);
 }
@@ -137,7 +140,7 @@ VOID PhZombieProcessesCleanupList(
         PPH_STRING string = PhFormatString(L"%u zombie process(es), %u terminated process(es).",
             NumberOfZombieProcesses, NumberOfTerminatedProcesses);
         PhSetDialogItemText(PhZombieProcessesWindowHandle, IDC_DESCRIPTION, string->Buffer);
-        InvalidateRect(GetDlgItem(PhZombieProcessesWindowHandle, IDC_DESCRIPTION), NULL, TRUE);
+        PhInvalidateRect(GetDlgItem(PhZombieProcessesWindowHandle, IDC_DESCRIPTION), NULL, TRUE);
         PhDereferenceObject(string);
     }
 }
@@ -313,7 +316,7 @@ INT_PTR CALLBACK PhpZombieProcessesDlgProc(
                         L"Scanning (%s)...",
                         PhGetStringOrEmpty(method)
                         )->Buffer);
-                    InvalidateRect(GetDlgItem(hwndDlg, IDC_DESCRIPTION), NULL, TRUE);
+                    PhInvalidateRect(GetDlgItem(hwndDlg, IDC_DESCRIPTION), NULL, TRUE);
 
                     EnableWindow(GetDlgItem(hwndDlg, IDC_SCAN), FALSE);
 
@@ -636,12 +639,12 @@ INT_PTR CALLBACK PhpZombieProcessesDlgProc(
                     NumberOfZombieProcesses,
                     NumberOfTerminatedProcesses
                     )->Buffer);
-                InvalidateRect(GetDlgItem(hwndDlg, IDC_DESCRIPTION), NULL, TRUE);
+                PhInvalidateRect(GetDlgItem(hwndDlg, IDC_DESCRIPTION), NULL, TRUE);
             }
             else
             {
                 PhSetDialogItemText(hwndDlg, IDC_DESCRIPTION, L"Scan failed.");
-                InvalidateRect(GetDlgItem(hwndDlg, IDC_DESCRIPTION), NULL, TRUE);
+                PhInvalidateRect(GetDlgItem(hwndDlg, IDC_DESCRIPTION), NULL, TRUE);
 
                 PhShowStatus(hwndDlg, L"Unable to perform the scan", status, 0);
             }

@@ -177,7 +177,7 @@ VOID NTAPI PhpFileStreamDeleteProcedure(
 /**
  * Verifies that a file stream's position matches the position held by the file object.
  */
-VOID PhVerifyFileStream(
+NTSTATUS PhVerifyFileStream(
     _In_ PPH_FILE_STREAM FileStream
     )
 {
@@ -199,11 +199,13 @@ VOID PhVerifyFileStream(
             sizeof(FILE_POSITION_INFORMATION),
             FilePositionInformation
             )))
-            PhRaiseStatus(status);
+            return status;
 
         if (FileStream->Position.QuadPart != positionInfo.CurrentByteOffset.QuadPart)
-            PhRaiseStatus(STATUS_INTERNAL_ERROR);
+            return STATUS_INTERNAL_ERROR;
     }
+
+    return STATUS_SUCCESS;
 }
 
 /**

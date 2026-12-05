@@ -364,7 +364,7 @@ VOID FwPushFirewallEvent(
     PFW_EVENT_PACKET packet;
 
     packet = PhAllocateFromFreeList(&EtFwPacketFreeList);
-    memcpy(&packet->Event, Event, sizeof(FW_EVENT));
+    RtlCopyMemory(&packet->Event, Event, sizeof(FW_EVENT));
     RtlInterlockedPushEntrySList(&EtFwPacketListHead, &packet->ListEntry);
 }
 
@@ -844,7 +844,7 @@ NTSTATUS EtFwNetworkItemQueryWorker(
     hostString = cacheItem ? PhReferenceObject(cacheItem->HostString) : NULL;
     PhReleaseQueuedLockShared(&EtFwCacheHashtableLock);
 
-    if (!hostString)
+    if (PhIsNullOrEmptyString(hostString))
     {
         hostString = EtFwGetNameFromAddress(&data->Address);
 
@@ -863,7 +863,7 @@ NTSTATUS EtFwNetworkItemQueryWorker(
                 FW_RESOLVE_CACHE_ITEM newEntry;
 
                 memset(&newEntry, 0, sizeof(FW_RESOLVE_CACHE_ITEM));
-                memcpy(&newEntry.Address, &data->Address, sizeof(data->Address));
+                RtlCopyMemory(&newEntry.Address, &data->Address, sizeof(data->Address));
                 newEntry.HostString = PhReferenceObject(hostString);
                 PhAddEntryHashtable(EtFwResolveCacheHashtable, &newEntry);
             }
@@ -1106,7 +1106,7 @@ PNETWORKTOOLS_INTERFACE EtFwGetPluginInterface(
  */
 VOID EtFwDrawCountryIcon(
     _In_ HDC hdc,
-    _In_ RECT rect,
+    _In_ PRECT rect,
     _In_ LONG Index
     )
 {
@@ -1122,7 +1122,7 @@ VOID EtFwDrawCountryIcon(
  */
 VOID EtFwShowPingWindow(
     _In_ HWND ParentWindowHandle,
-    _In_ PH_IP_ENDPOINT Endpoint
+    _In_ PPH_IP_ENDPOINT Endpoint
     )
 {
     if (EtFwGetPluginInterface())
@@ -1137,7 +1137,7 @@ VOID EtFwShowPingWindow(
  */
 VOID EtFwShowTracerWindow(
     _In_ HWND ParentWindowHandle,
-    _In_ PH_IP_ENDPOINT Endpoint
+    _In_ PPH_IP_ENDPOINT Endpoint
     )
 {
     if (EtFwGetPluginInterface())
@@ -1152,7 +1152,7 @@ VOID EtFwShowTracerWindow(
  */
 VOID EtFwShowWhoisWindow(
     _In_ HWND ParentWindowHandle,
-    _In_ PH_IP_ENDPOINT Endpoint
+    _In_ PPH_IP_ENDPOINT Endpoint
     )
 {
     if (EtFwGetPluginInterface())
@@ -2225,35 +2225,59 @@ static BOOLEAN EtFwIsAddressReadable(
  * structures and their embedded strings. The bounds let us validate undocumented string pointers
  * by containment rather than a page probe.
  */
-typedef struct _ET_FW_EVENT_BLOCK
+typedef struct _ET_FWPM_NET_EVENT_BLOCK
 {
-    ULONG_PTR Base;
-    ULONG_PTR End;
-} ET_FW_EVENT_BLOCK, *PET_FW_EVENT_BLOCK;
+    ULONG_PTR AllocationBase;
+    SIZE_T AllocationSize;
+} ET_FWPM_NET_EVENT_BLOCK, *PET_FWPM_NET_EVENT_BLOCK;
 
 /**
  * Determines whether a null-terminated string lies entirely within an enumeration block.
  *
  * \param Block The bounds of the enumeration allocation.
  * \param String The string to validate.
- * \return TRUE only if [String .. NUL] is fully contained in [Base, End); never reads past End.
+ * \return TRUE only if [String .. NUL] is fully contained in the allocation; never reads past it.
  */
 static BOOLEAN EtFwStringInBlock(
-    _In_ PET_FW_EVENT_BLOCK Block,
+    _In_ PET_FWPM_NET_EVENT_BLOCK Block,
     _In_opt_ PCWSTR String
     )
 {
     ULONG_PTR address = (ULONG_PTR)String;
+    ULONG_PTR offset;
+    SIZE_T maximumStringOffset;
 
-    if (address < Block->Base || address >= Block->End)
+    // A WCHAR must fit before we can safely inspect a terminator.
+    
+    if (Block->AllocationSize < sizeof(WCHAR))
         return FALSE;
 
-    // Walk for a terminator, but never step past the block end.
-    for (PCWSTR current = String; (ULONG_PTR)(current + 1) <= Block->End; current++)
+    // Reject pointers below the allocation base and compute their offset safely.
+
+    if (!NT_SUCCESS(RtlULongPtrSub(address, Block->AllocationBase, &offset)))
+        return FALSE;
+
+    // The string pointer must begin inside the allocation.
+    
+    if (offset >= Block->AllocationSize)
+        return FALSE;
+
+    // Find the last offset with room for one complete WCHAR.
+    
+    if (!NT_SUCCESS(RtlSizeTSub(Block->AllocationSize, sizeof(WCHAR), &maximumStringOffset)))
+        return FALSE;
+
+    // Walk one WCHAR at a time, stopping before a read could cross the allocation end.
+    
+    for (PCWSTR current = String; offset <= maximumStringOffset; current++, offset += sizeof(WCHAR))
     {
+        // The string is contained when its terminator is found within the allocation.
+        
         if (*current == UNICODE_NULL)
             return TRUE;
     }
+
+    // No terminator was found before the allocation ended.
 
     return FALSE;
 }
@@ -2269,7 +2293,7 @@ static BOOLEAN EtFwStringInBlock(
  * page-readability probe.
  */
 static BOOLEAN EtFwIsStringReadable(
-    _In_opt_ PET_FW_EVENT_BLOCK Block,
+    _In_opt_ PET_FWPM_NET_EVENT_BLOCK Block,
     _In_opt_ PCWSTR String
     )
 {
@@ -2384,7 +2408,7 @@ VOID CALLBACK EtFwEventCallback(
             if (FlagOn(FwEventHeader->flags, FWPM_NET_EVENT_FLAG_LOCAL_ADDR_SET))
             {
                 entry.LocalEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
-                memcpy(entry.LocalEndpoint.Address.Ipv6, FwEventHeader->localAddrV6.byteArray16, 16);
+                RtlCopyMemory(entry.LocalEndpoint.Address.Ipv6, FwEventHeader->localAddrV6.byteArray16, 16);
             }
 
             if (FlagOn(FwEventHeader->flags, FWPM_NET_EVENT_FLAG_LOCAL_PORT_SET))
@@ -2395,7 +2419,7 @@ VOID CALLBACK EtFwEventCallback(
             if (FlagOn(FwEventHeader->flags, FWPM_NET_EVENT_FLAG_REMOTE_ADDR_SET))
             {
                 entry.RemoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
-                memcpy(entry.RemoteEndpoint.Address.Ipv6, FwEventHeader->remoteAddrV6.byteArray16, 16);
+                RtlCopyMemory(entry.RemoteEndpoint.Address.Ipv6, FwEventHeader->remoteAddrV6.byteArray16, 16);
             }
 
             if (FlagOn(FwEventHeader->flags, FWPM_NET_EVENT_FLAG_REMOTE_PORT_SET))
@@ -2452,7 +2476,7 @@ VOID CALLBACK EtFwEventCallback(
         PPH_STRING remoteCountryName;
 
         if (EtFwGetPluginInterface()->LookupCountryCode(
-            entry.RemoteEndpoint.Address,
+            &entry.RemoteEndpoint.Address,
             &remoteCountryCode,
             &remoteCountryName
             ))
@@ -2466,7 +2490,7 @@ VOID CALLBACK EtFwEventCallback(
     {
         const FWPM_NET_EVENT_INTERNAL* FwEventInternal = (const FWPM_NET_EVENT_INTERNAL*)FwEvent;
         const FWPM_NET_EVENT_INTERNAL_FIELDS0* FwInternal = &FwEventInternal->InternalFields;
-        PET_FW_EVENT_BLOCK FwBlock = (PET_FW_EVENT_BLOCK)FwContext;
+        PET_FWPM_NET_EVENT_BLOCK FwBlock = (PET_FWPM_NET_EVENT_BLOCK)FwContext;
         PPH_PROCESS_ITEM processItem;
 
         processItem = EtFwReferenceProcessItemForEvent(
@@ -2679,7 +2703,7 @@ ULONG EtFwMonitorEnumEvents(
 
     while (TRUE)
     {
-        ET_FW_EVENT_BLOCK block = { 0, 0 };
+        ET_FWPM_NET_EVENT_BLOCK block = { 0 };
         FWPM_NET_EVENT** entries;
         ULONG count;
 
@@ -2700,14 +2724,14 @@ ULONG EtFwMonitorEnumEvents(
 
             if (blockSize != SIZE_MAX)
             {
-                block.Base = (ULONG_PTR)entries;
-                block.End = block.Base + blockSize;
+                block.AllocationBase = (ULONG_PTR)entries;
+                block.AllocationSize = blockSize;
             }
         }
 
         for (ULONG i = 0; i < count; i++)
         {
-            EtFwEventCallback(block.End ? &block : NULL, entries[i]);
+            EtFwEventCallback(block.AllocationSize ? &block : NULL, entries[i]);
         }
 
         FwpmFreeMemory((PVOID*)&entries);
