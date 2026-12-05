@@ -2238,8 +2238,22 @@ local function check_window(base, size)
 end
 
 -- Sets the bits a row's sets field names in a dword of its window when any of
--- them is clear. A failure ends the step for this row only.
+-- them is clear, on a device that cannot be removed. The window is found under
+-- the lock the write is made under. A failure ends the step for this row only.
 local function set_bits(s, row)
+  local fixed = s.fixed
+  if fixed == nil then
+    fixed = not nt.is_device_removable(s.device)
+  end
+  if not fixed then
+    ksi.trace('%04x:%04x may be removed', s.vendor, s.id)
+    return
+  end
+  local lock <close>, refused = ksi.lock('pci')
+  if not lock then
+    ksi.trace('pci lock not taken: 0x%x', refused)
+    return
+  end
   local base, failed = derive(s, row, true)
   if not base then
     ksi.trace('window %d of %04x:%04x not found: 0x%x', row.window, s.vendor, s.id, failed)
@@ -2248,11 +2262,6 @@ local function set_bits(s, row)
   local st = check_window(base, row.size)
   if not nt.NT_SUCCESS(st) then
     ksi.trace('window 0x%x refused: 0x%x', base, st)
-    return
-  end
-  local lock <close>, refused = ksi.lock('pci')
-  if not lock then
-    ksi.trace('pci lock not taken: 0x%x', refused)
     return
   end
   local m <close>, mapFailed = ksi.hw.map(base + row.sets.offset, 4, true)
