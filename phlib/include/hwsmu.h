@@ -65,8 +65,8 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorMaximum
 } PH_HW_NAMED_SENSOR_KIND;
 
-#define PH_HW_SMU_MAX_READINGS 168
-#define PH_HW_SMU_MAX_CORE_SLOTS 16
+#define PH_HW_SMU_MAX_READINGS 840
+#define PH_HW_SMU_MAX_CORE_SLOTS 128
 #define PH_HW_SMU_OUTLIER_LIMIT 3 // outliers in a row that unlock the core mask
 #define PH_HW_SMU_NO_INDEX ULONG_MAX
 #define PH_HW_HSMP_MAX_COMMANDS 32 // per-command state is one bit of a ULONG
@@ -219,7 +219,7 @@ typedef const PH_HW_SMU_DECODE* PCPH_HW_SMU_DECODE;
 // Per-core slot state of a PM table session; zero-initialize at session start.
 typedef struct _PH_HW_SMU_CORE_SLOTS
 {
-    ULONG Mask; // the populated slots, locked when their count first equals the core count
+    ULONG64 Mask[2]; // the populated slots, locked when their count first equals the core count
     BOOLEAN Locked;
     BOOLEAN Ended; // no per-core values for the rest of the session
     UCHAR Outliers; // samples in a row with a populated slot outside Mask
