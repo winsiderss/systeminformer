@@ -4303,7 +4303,7 @@ CONST AT_TOOL AtTools[] =
         "\"name\":{\"type\":\"string\"},"
         "\"unit\":{\"type\":\"string\",\"description\":\"celsius, watts, mhz, mt_per_s, multiplier, volts, throttle, mb_per_s, gear, amperes, rpm, percent, ratio, decibels, state, hours, watt_hours, litres_per_hour, bar or microsiemens_per_cm\"},"
         "\"value\":{\"type\":[\"number\",\"null\"],\"description\":\"The last reading; null when the sensor did not report in the last update, and always null for unit throttle\"},"
-        "\"throttle\":{\"type\":[\"array\",\"null\"],\"items\":{\"type\":\"string\"},\"description\":\"Unit throttle only: thermal, prochot, critical, power_limit, pl1, pl2, vr_thermal, vr_current, electrical, max_turbo, turbo_attenuation, running_average_thermal, residency, graphics, autonomous; empty when not throttling\"}"
+        "\"throttle\":{\"type\":[\"array\",\"null\"],\"items\":{\"type\":\"string\"},\"description\":\"Unit throttle only: thermal, prochot, critical, power_limit, pl1, pl2, vr_thermal, vr_current, electrical, max_turbo, turbo_attenuation, running_average_thermal, residency, graphics, autonomous, dram_power_limit, inefficient, fuse_limit; empty when not throttling\"}"
         "},\"required\":[\"id\",\"component\",\"group\",\"name\",\"unit\",\"value\",\"throttle\"]}},"
         AT_PAGE_OUTPUT_PROPERTIES ","
         "\"collector\":{\"type\":\"object\",\"description\":\"Why the rows are what they are\",\"properties\":{"
