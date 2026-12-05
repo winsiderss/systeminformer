@@ -28,7 +28,15 @@
 #define PHP_HW_SMN_MAX_CHANNELS 12
 #define PHP_HW_SMN_TEMPERATURE 0 // item index of Tctl or ReportedTempCtrl; then each CCD
 #define PHP_HW_SMN_MEMORY (1 + PH_HW_MAX_CCD) // item index of the memory channel's DRAM_CONFIGURATION
-#define PHP_HW_SMN_ITEMS (PHP_HW_SMN_MEMORY + 1)
+#define PHP_HW_SMN_SVI_TFN (PHP_HW_SMN_MEMORY + 1) // item index of SVI0_TFN
+#define PHP_HW_SMN_SVI_CORE (PHP_HW_SMN_MEMORY + 2) // item index of the core rail's SVI2 plane
+#define PHP_HW_SMN_SVI_SOC (PHP_HW_SMN_MEMORY + 3) // item index of the SoC rail's SVI2 plane
+#define PHP_HW_SMN_ITEMS (PHP_HW_SMN_SVI_SOC + 1)
+#define PHP_HW_SMN_SECOND_TFN 0 // item index of the second root complex's SVI0_TFN
+#define PHP_HW_SMN_SECOND_CORE 1 // item index of the second root complex's core rail plane
+#define PHP_HW_SMN_SECOND_ITEMS 2
+#define PHP_HW_SMN_CORE_RAIL_ID 0x53320000
+#define PHP_HW_SMN_SOC_RAIL_ID 0x53320001
 #define PHP_HW_SMN_SEARCH_REGISTERS 3 // UMC_CAP, BASE_ADDR_CS0, BASE_ADDR_CS2 of each channel
 #define PHP_HW_SMN_TIMING_REGISTERS 7 // CONFIGURATION, DRAM_TIMING1, DRAM_TIMING2, the four refresh registers
 #define PHP_HW_SMN_MAX_EXTRA (PHP_HW_SMN_SEARCH_REGISTERS * PHP_HW_SMN_MAX_CHANNELS)
@@ -54,6 +62,8 @@ typedef struct _PHP_HW_SMN_PACKAGE
 {
     ULONG Locator; // the root complex
     BOOLEAN HasRoot;
+    ULONG RootCount; // the root complexes of the package
+    ULONG SecondLocator; // the second root complex, when RootCount is above 1
     BOOLEAN ChannelSearch; // the memory channel is still to be found
     ULONG CcdUnjudged; // the CCD slots still to be judged, 1 << item
     BOOLEAN MemoryUnjudged; // no configuration of the channel has decoded yet
@@ -65,6 +75,12 @@ typedef struct _PHP_HW_SMN_PACKAGE
     FLOAT MemoryDataRate;
     PH_HW_MEMORY_TIMINGS Timings;
     PHP_HW_SMN_ITEM Items[PHP_HW_SMN_ITEMS];
+    PHP_HW_SMN_ITEM SecondItems[PHP_HW_SMN_SECOND_ITEMS];
+    ULONG SviTfn[2]; // the last raw SVI0_TFN of each root complex
+    ULONG CoreTelemetry; // the last raw core rail plane
+    ULONG SocTelemetry; // the last raw SoC rail plane
+    ULONG CoreRailIndex; // the named sensor; ULONG_MAX when not listed
+    ULONG SocRailIndex; // the named sensor; ULONG_MAX when not listed
 } PHP_HW_SMN_PACKAGE, *PPHP_HW_SMN_PACKAGE;
 
 static PHP_HW_SMN_CLASS PhpHwSmnClass = PhpHwSmnNone;
@@ -207,6 +223,144 @@ static ULONG PhpHwSmnReadPackage(
 }
 
 /**
+ * Reads, in one call through the package's second root complex, its planned items that a mask names, with the failure
+ * policy of PhpHwSmnReadPackage.
+ *
+ * \param Package The package.
+ * \param ItemMask The items to read, 1 << index.
+ * \param Values Receives a value per item; a value is usable when its bit is set in the return.
+ * \param Status Receives the status of the call.
+ * \return The bits of the items that gave a value.
+ */
+static ULONG PhpHwSmnReadSecondRoot(
+    _Inout_ PPHP_HW_SMN_PACKAGE Package,
+    _In_ ULONG ItemMask,
+    _Out_writes_(PHP_HW_SMN_SECOND_ITEMS) PULONG Values,
+    _Out_ PNTSTATUS Status
+    )
+{
+    ULONG addresses[PHP_HW_SMN_SECOND_ITEMS];
+    ULONG items[PHP_HW_SMN_SECOND_ITEMS];
+    KPH_HW_VALUE32 values[PHP_HW_SMN_SECOND_ITEMS];
+    ULONG itemCount = 0;
+    ULONG answered = 0;
+    ULONG64 now = PHP_HW_BACKOFF_NOW();
+    NTSTATUS status;
+
+    memset(Values, 0, sizeof(ULONG) * PHP_HW_SMN_SECOND_ITEMS);
+    *Status = STATUS_SUCCESS;
+
+    for (ULONG i = 0; i < PHP_HW_SMN_SECOND_ITEMS; i++)
+    {
+        PPHP_HW_SMN_ITEM item = &Package->SecondItems[i];
+
+        if (!(ItemMask & (1UL << i)) || !item->Address || item->Disabled || !PhHwBackoffDue(&item->Retry, now))
+            continue;
+
+        addresses[itemCount] = item->Address;
+        items[itemCount] = i;
+        itemCount++;
+    }
+
+    if (!itemCount)
+        return 0;
+
+    status = KphHwSmnRead(Package->SecondLocator, addresses, itemCount, values);
+    *Status = status;
+
+    if (status == STATUS_RETRY)
+        return 0;
+
+    for (ULONG i = 0; i < itemCount; i++)
+    {
+        NTSTATUS itemStatus = status;
+
+        if (NT_SUCCESS(status))
+            itemStatus = values[i].Status;
+
+        if (!PhpHwSmnApplyStatus(&Package->SecondItems[items[i]], itemStatus))
+            continue;
+
+        Values[items[i]] = values[i].Value;
+        answered |= 1UL << items[i];
+    }
+
+    return answered;
+}
+
+/**
+ * Determines whether a package's SVI2 plane of a rail is read this pass: when the SMU cannot show the rail, or when
+ * that is not settled and the rail's sensor is listed. A rail the SMU shows has its listed sensor set not valid.
+ *
+ * \param PackageIndex The package.
+ * \param RailId PhHwSmuIdCoreRail or PhHwSmuIdSocRail.
+ * \param SensorIndex The rail's named sensor; ULONG_MAX when not listed.
+ * \return TRUE when the plane is read.
+ */
+static BOOLEAN PhpHwSmnSviWanted(
+    _In_ ULONG PackageIndex,
+    _In_ ULONG RailId,
+    _In_ ULONG SensorIndex
+    )
+{
+    BOOLEAN has;
+
+    if (!PhpHwSmuQueryRail(PackageIndex, RailId, &has))
+        return SensorIndex != ULONG_MAX;
+
+    if (has)
+    {
+        if (SensorIndex != ULONG_MAX)
+            PhpHwSetNamedSensor(SensorIndex, FALSE, 0.0f);
+
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+/**
+ * Publishes a rail's volts from its SVI2 plane: a plane that decodes lists the rail's sensor the first time and sets
+ * it; one that does not sets a listed sensor not valid.
+ *
+ * \param PackageIndex The package.
+ * \param Item The plane's item.
+ * \param Answered TRUE when the plane and its root complex's SVI0_TFN gave a value.
+ * \param SviTfn The SVI0_TFN value.
+ * \param Telemetry The plane's value.
+ * \param Id The rail's named sensor id.
+ * \param Name The rail's named sensor name.
+ * \param SensorIndex The rail's named sensor; ULONG_MAX when not listed.
+ */
+static VOID PhpHwSmnSviPublish(
+    _In_ ULONG PackageIndex,
+    _Inout_ PPHP_HW_SMN_ITEM Item,
+    _In_ BOOLEAN Answered,
+    _In_ ULONG SviTfn,
+    _In_ ULONG Telemetry,
+    _In_ ULONG Id,
+    _In_ PCWSTR Name,
+    _Inout_ PULONG SensorIndex
+    )
+{
+    FLOAT volts;
+
+    if (Answered && PhAmdSviTelemetryToVolts(SviTfn, Item->Address, Telemetry, &volts))
+    {
+        PhHwBackoffReset(&Item->Retry);
+
+        if (*SensorIndex == ULONG_MAX)
+            *SensorIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, PackageIndex, Id, Name);
+
+        PhpHwSetNamedSensor(*SensorIndex, TRUE, volts);
+    }
+    else if (*SensorIndex != ULONG_MAX)
+    {
+        PhpHwSetNamedSensor(*SensorIndex, FALSE, 0.0f);
+    }
+}
+
+/**
  * Lists the channel search's addresses: UMC_CAP, BASE_ADDR_CS0 and BASE_ADDR_CS2 of each channel.
  *
  * \return The number of addresses.
@@ -342,7 +496,7 @@ static VOID PhpHwSmnDecodeTimings(
  * gives up.
  *
  * \param Package The package.
- * \param ItemMask The temperature items to read.
+ * \param ItemMask The items to read besides the memory controller's: the temperatures and the planes the pass asks for.
  * \param Memory The memory controller's turn.
  * \param Values Receives a value per item; see PhpHwSmnReadPackage.
  * \param Status Receives the status of the call.
@@ -473,12 +627,17 @@ static VOID PhpHwSmnAssignRootComplexes(
         {
             PhpHwSmnPackages[i].HasRoot = TRUE;
             PhpHwSmnPackages[i].Locator = roots[i * step];
+            PhpHwSmnPackages[i].RootCount = step;
+
+            if (step > 1)
+                PhpHwSmnPackages[i].SecondLocator = roots[i * step + 1];
         }
     }
     else
     {
         PhpHwSmnPackages[0].HasRoot = TRUE;
         PhpHwSmnPackages[0].Locator = roots[0];
+        PhpHwSmnPackages[0].RootCount = 1;
     }
 }
 
@@ -496,12 +655,20 @@ NTSTATUS NTAPI PhpHwSmnProbe(
 {
     NTSTATUS status;
     PPH_STRING brand;
+    BOOLEAN planes;
 
     if (PhpHwQueryMachine() == IMAGE_FILE_MACHINE_ARM64 || !PhpHwPackageCount)
         return STATUS_NOT_SUPPORTED;
 
     PhpHwSmnPackages = PhAllocateZero(sizeof(PHP_HW_SMN_PACKAGE) * PhpHwPackageCount);
     PhpHwSmnPasses = 0;
+
+    for (ULONG i = 0; i < PhpHwPackageCount; i++)
+    {
+        PhpHwSmnPackages[i].CoreRailIndex = ULONG_MAX;
+        PhpHwSmnPackages[i].SocRailIndex = ULONG_MAX;
+    }
+
     PhpHwSmnAssignRootComplexes();
 
     if (!PhpHwSmnPackages[0].HasRoot)
@@ -551,12 +718,18 @@ NTSTATUS NTAPI PhpHwSmnProbe(
         }
     }
 
+    // Roots that do not divide evenly by the packages leave unknown which root is which node.
+    planes = PhpHwSmnClass == PhpHwSmnZen && !(PhpHwSmnRootCount > 1 && PhpHwSmnRootCount % PhpHwPackageCount);
+
     // The probe reads every CCD slot and searches the memory channels in one call; a slot whose valid bit is clear is
     // not populated. A found channel's configuration and timings are a second call.
     for (ULONG i = 0; i < PhpHwPackageCount; i++)
     {
         PPHP_HW_SMN_PACKAGE package = &PhpHwSmnPackages[i];
         ULONG values[PHP_HW_SMN_ITEMS];
+        ULONG coreAddress;
+        ULONG socAddress;
+        BOOLEAN coreOnSecondRoot;
 
         if (!package->HasRoot)
             continue;
@@ -578,7 +751,23 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             package->Items[PHP_HW_SMN_TEMPERATURE].Address = PH_AMD_D0F0XBC_REPORTED_TEMP_CTRL;
         }
 
-        PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), TRUE, values, &status);
+        if (planes && PhAmdSviPlaneAddresses(&PhpHwSmnIdentity, package->RootCount, &coreAddress, &socAddress, &coreOnSecondRoot))
+        {
+            package->Items[PHP_HW_SMN_SVI_TFN].Address = PH_AMD_SMN_SVI_TFN;
+            package->Items[PHP_HW_SMN_SVI_SOC].Address = socAddress;
+
+            if (coreOnSecondRoot)
+            {
+                package->SecondItems[PHP_HW_SMN_SECOND_TFN].Address = PH_AMD_SMN_SVI_TFN;
+                package->SecondItems[PHP_HW_SMN_SECOND_CORE].Address = coreAddress;
+            }
+            else
+            {
+                package->Items[PHP_HW_SMN_SVI_CORE].Address = coreAddress;
+            }
+        }
+
+        PhpHwSmnReadWithMemory(package, (1UL << PHP_HW_SMN_MEMORY) - 1, TRUE, values, &status);
 
         if (package->Items[PHP_HW_SMN_MEMORY].Address)
             PhpHwSmnReadWithMemory(package, 0, TRUE, values, &status);
@@ -609,12 +798,20 @@ NTSTATUS NTAPI PhpHwSmnPass(
         PPHP_HW_SMN_PACKAGE package = &PhpHwSmnPackages[i];
         PPH_HW_PACKAGE_SENSOR sensor = &PhpHwPackageSensors[i];
         PPHP_HW_SMN_ITEM memoryItem = &package->Items[PHP_HW_SMN_MEMORY];
+        PPHP_HW_SMN_ITEM secondCore = &package->SecondItems[PHP_HW_SMN_SECOND_CORE];
         ULONG values[PHP_HW_SMN_ITEMS];
+        ULONG secondValues[PHP_HW_SMN_SECOND_ITEMS];
         ULONG owned = 0;
         ULONG valid = 0;
         ULONG ccdValidMask = 0;
+        ULONG coreBits = (1UL << PHP_HW_SMN_SVI_TFN) | (1UL << PHP_HW_SMN_SVI_CORE);
+        ULONG socBits = (1UL << PHP_HW_SMN_SVI_TFN) | (1UL << PHP_HW_SMN_SVI_SOC);
+        ULONG sviMask = 0;
+        ULONG secondMask = 0;
+        ULONG secondGot = 0;
         ULONG got;
         NTSTATUS status;
+        NTSTATUS secondStatus;
         FLOAT celsius;
 
         if (!package->HasRoot)
@@ -629,15 +826,85 @@ NTSTATUS NTAPI PhpHwSmnPass(
         if (package->ChannelSearch || (memoryItem->Address && !memoryItem->Disabled))
             owned |= PH_HW_CAP_MEMORY_CLOCK | PH_HW_CAP_MEMORY_TIMINGS;
 
-        if (!owned)
+        if (package->Items[PHP_HW_SMN_SVI_CORE].Address && PhpHwSmnSviWanted(i, PhHwSmuIdCoreRail, package->CoreRailIndex))
+            sviMask |= coreBits;
+        if (secondCore->Address && PhpHwSmnSviWanted(i, PhHwSmuIdCoreRail, package->CoreRailIndex))
+            secondMask = (1UL << PHP_HW_SMN_SECOND_TFN) | (1UL << PHP_HW_SMN_SECOND_CORE);
+        if (package->Items[PHP_HW_SMN_SVI_SOC].Address && PhpHwSmnSviWanted(i, PhHwSmuIdSocRail, package->SocRailIndex))
+            sviMask |= socBits;
+
+        if (!owned && !sviMask && !secondMask)
             continue;
 
-        got = PhpHwSmnReadWithMemory(package, ~(1UL << PHP_HW_SMN_MEMORY), memory, values, &status);
+        got = PhpHwSmnReadWithMemory(package, ((1UL << PHP_HW_SMN_MEMORY) - 1) | sviMask, memory, values, &status);
 
         if (status == STATUS_RETRY)
             retried = TRUE;
         else
             answered = TRUE;
+
+        if (secondMask)
+        {
+            secondGot = PhpHwSmnReadSecondRoot(package, secondMask, secondValues, &secondStatus);
+
+            if (secondStatus == STATUS_RETRY)
+                retried = TRUE;
+            else
+                answered = TRUE;
+        }
+
+        if (got & (1UL << PHP_HW_SMN_SVI_TFN))
+            package->SviTfn[0] = values[PHP_HW_SMN_SVI_TFN];
+        if (got & (1UL << PHP_HW_SMN_SVI_CORE))
+            package->CoreTelemetry = values[PHP_HW_SMN_SVI_CORE];
+        if (got & (1UL << PHP_HW_SMN_SVI_SOC))
+            package->SocTelemetry = values[PHP_HW_SMN_SVI_SOC];
+        if (secondGot & (1UL << PHP_HW_SMN_SECOND_TFN))
+            package->SviTfn[1] = secondValues[PHP_HW_SMN_SECOND_TFN];
+        if (secondGot & (1UL << PHP_HW_SMN_SECOND_CORE))
+            package->CoreTelemetry = secondValues[PHP_HW_SMN_SECOND_CORE];
+
+        if (sviMask & (1UL << PHP_HW_SMN_SVI_CORE))
+        {
+            PhpHwSmnSviPublish(
+                i,
+                &package->Items[PHP_HW_SMN_SVI_CORE],
+                (got & coreBits) == coreBits,
+                values[PHP_HW_SMN_SVI_TFN],
+                values[PHP_HW_SMN_SVI_CORE],
+                PHP_HW_SMN_CORE_RAIL_ID,
+                L"Core rail",
+                &package->CoreRailIndex
+                );
+        }
+
+        if (secondMask)
+        {
+            PhpHwSmnSviPublish(
+                i,
+                secondCore,
+                secondGot == secondMask,
+                secondValues[PHP_HW_SMN_SECOND_TFN],
+                secondValues[PHP_HW_SMN_SECOND_CORE],
+                PHP_HW_SMN_CORE_RAIL_ID,
+                L"Core rail",
+                &package->CoreRailIndex
+                );
+        }
+
+        if (sviMask & (1UL << PHP_HW_SMN_SVI_SOC))
+        {
+            PhpHwSmnSviPublish(
+                i,
+                &package->Items[PHP_HW_SMN_SVI_SOC],
+                (got & socBits) == socBits,
+                values[PHP_HW_SMN_SVI_TFN],
+                values[PHP_HW_SMN_SVI_SOC],
+                PHP_HW_SMN_SOC_RAIL_ID,
+                L"SoC rail",
+                &package->SocRailIndex
+                );
+        }
 
         if (got & (1UL << PHP_HW_SMN_TEMPERATURE))
         {
@@ -742,6 +1009,24 @@ VOID NTAPI PhpHwSmnEnd(
 }
 
 /**
+ * Describes for the report whether the SMU shows a package's rail.
+ *
+ * \return "has the rail", "has not" or "pending".
+ */
+static PCWSTR PhpHwSmnSviSmuState(
+    _In_ ULONG PackageIndex,
+    _In_ ULONG RailId
+    )
+{
+    BOOLEAN has;
+
+    if (!PhpHwSmuQueryRail(PackageIndex, RailId, &has))
+        return L"pending";
+
+    return has ? L"has the rail" : L"has not";
+}
+
+/**
  * Writes the collector's section of the hardware report: the root complexes, the identity, the memory channel and
  * each item's state.
  *
@@ -813,7 +1098,7 @@ VOID NTAPI PhpHwSmnDiagnostics(
                 PhAppendStringBuilder2(Builder, L"    Memory channel: none active\n");
         }
 
-        for (ULONG j = 0; j < PHP_HW_SMN_ITEMS; j++)
+        for (ULONG j = 0; j <= PHP_HW_SMN_MEMORY; j++)
         {
             PCWSTR state = L"read";
 
@@ -828,6 +1113,30 @@ VOID NTAPI PhpHwSmnDiagnostics(
                 L"    SMN 0x%08lx: %s\n",
                 package->Items[j].Address,
                 state
+                );
+        }
+
+        if (package->Items[PHP_HW_SMN_SVI_SOC].Address)
+        {
+            BOOLEAN second = package->SecondItems[PHP_HW_SMN_SECOND_CORE].Address != 0;
+            ULONG coreLocator = second ? package->SecondLocator : package->Locator;
+            ULONG coreAddress = second ? package->SecondItems[PHP_HW_SMN_SECOND_CORE].Address : package->Items[PHP_HW_SMN_SVI_CORE].Address;
+            ULONG coreTfn = package->SviTfn[second ? 1 : 0];
+
+            PhAppendFormatStringBuilder(
+                Builder,
+                L"    SVI2 core rail: root complex 0x%06lx, SMN 0x%08lx 0x%08lx, SVI0_TFN 0x%08lx, SMU %s\n"
+                L"    SVI2 SoC rail: root complex 0x%06lx, SMN 0x%08lx 0x%08lx, SVI0_TFN 0x%08lx, SMU %s\n",
+                coreLocator,
+                coreAddress,
+                package->CoreTelemetry,
+                coreTfn,
+                PhpHwSmnSviSmuState(i, PhHwSmuIdCoreRail),
+                package->Locator,
+                package->Items[PHP_HW_SMN_SVI_SOC].Address,
+                package->SocTelemetry,
+                package->SviTfn[0],
+                PhpHwSmnSviSmuState(i, PhHwSmuIdSocRail)
                 );
         }
     }

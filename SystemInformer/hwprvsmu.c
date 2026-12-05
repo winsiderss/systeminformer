@@ -397,6 +397,55 @@ BOOLEAN PhpHwSmuQueryMemoryClock(
 }
 
 /**
+ * Determines whether this collector shows a package's rail voltage, for smn's SVI2 planes. It makes no call and reads
+ * no hardware.
+ *
+ * \param Package The package.
+ * \param RailId PhHwSmuIdCoreRail or PhHwSmuIdSocRail.
+ * \param Has Receives TRUE when the rail's voltage was published this session or the table's layout has it; FALSE
+ * when the family is absent, the package has no table, or the table's layout has no such field.
+ * \return FALSE when not settled: the family's probe is pending and the package has not given up.
+ */
+_Success_(return)
+BOOLEAN PhpHwSmuQueryRail(
+    _In_ ULONG Package,
+    _In_ ULONG RailId,
+    _Out_ PBOOLEAN Has
+    )
+{
+    PPHP_HW_SMU_PACKAGE package;
+
+    if (PhpHwFamilies[PhpHwFamilySmu].Absent || !PhpHwSmuPackages || Package >= PhpHwPackageCount)
+    {
+        *Has = FALSE;
+        return TRUE;
+    }
+
+    package = &PhpHwSmuPackages[Package];
+
+    for (ULONG i = 0; i < package->Sensors.Count; i++)
+    {
+        if (package->Sensors.Sensors[i].Kind == PhHwNamedSensorSmuVoltage && package->Sensors.Sensors[i].Id == RailId)
+        {
+            *Has = TRUE;
+            return TRUE;
+        }
+    }
+
+    if (package->HasTable)
+    {
+        *Has = PhHwSmuTableHasReading(package->Version, PhHwNamedSensorSmuVoltage, RailId);
+        return TRUE;
+    }
+
+    if (PhpHwFamilies[PhpHwFamilySmu].ProbePending && !package->Retry.Delay)
+        return FALSE;
+
+    *Has = FALSE;
+    return TRUE;
+}
+
+/**
  * Ends the session.
  */
 _Function_class_(PHP_HW_FAMILY_END)
