@@ -32,6 +32,9 @@
 #define PHP_HW_CPU_LIMIT_PLATFORM_PL2 2
 #define PHP_HW_CPU_LIMIT_PL4_ACTIVE 3
 #define PHP_HW_CPU_LIMIT_SENSORS 4
+#define PHP_HW_CPU_REASON_GRAPHICS 0 // named limit-reason sensors of a package; the index is the sensor's id
+#define PHP_HW_CPU_REASON_RING 1
+#define PHP_HW_CPU_REASON_SENSORS 2
 #define PHP_HW_CPU_ARM_AMU_BUILD 26100 // from this build Windows reads AMCNTENSET0_EL0 at boot: the AMU does not trap
 #define PHP_HW_CPU_ARM_AMU_COUNTERS 0x3 // AMCNTENSET0_EL0: CPU_CYCLES and CNT_CYCLES enabled
 #define PHP_HW_CPU_ARM_AMU_ACTIVITY 0xC // AMCNTENSET0_EL0: INST_RETIRED and STALL_BACKEND_MEM enabled
@@ -89,6 +92,8 @@ typedef enum _PHP_HW_REG
     PhpHwRegPackageC10Residency,
     PhpHwRegPp1Energy, // Intel MSR_PP1_ENERGY_STATUS, the integrated graphics
     PhpHwRegClockModulation, // Intel IA32_CLOCK_MODULATION (core)
+    PhpHwRegGraphicsLimitReasons, // Intel MSR_GRAPHICS_PERF_LIMIT_REASONS
+    PhpHwRegRingLimitReasons, // Intel MSR_RING_PERF_LIMIT_REASONS
     PhpHwRegRaplUnit, // probe only from here
     PhpHwRegPStateDef0,
     PhpHwRegTemperatureTarget, // Intel MSR_TEMPERATURE_TARGET, the Centaur and Zhaoxin critical temperature
@@ -286,6 +291,7 @@ static PULONG PhpHwCpuLimitIndex = NULL; // per package, PHP_HW_CPU_LIMIT_SENSOR
 static ULONG64 PhpHwCpuPolicy[12] = { 0 }; // Intel, processor 0 at the probe: PhpHwRegPmEnable to PhpHwRegTurboActivationRatio
 static ULONG PhpHwCpuTccOffset = ULONG_MAX; // Intel MSR_TEMPERATURE_TARGET 29:24; ULONG_MAX when unread
 static PULONG PhpHwCpuPp1Index = NULL; // per package, the integrated graphics power's named sensor; ULONG_MAX when not listed
+static PULONG PhpHwCpuReasonIndex = NULL; // per package, PHP_HW_CPU_REASON_SENSORS named sensors; ULONG_MAX when not listed
 static ULONG PhpHwCpuPolicyValid = 0; // 1 << the index into PhpHwCpuPolicy
 static KPH_HW_OC_PLANE PhpHwCpuOc[MaxKphHwOcPlane]; // Intel, the overclocking mailbox at its last read
 static BOOLEAN PhpHwCpuOcValid = FALSE;
@@ -457,6 +463,8 @@ static VOID PhpHwCpuInitializePlan(
         PhpHwCpuSetRegister(PhpHwRegTurboActivationRatio, 0x64C, PhpHwScopeThread);
         PhpHwCpuSetRegister(PhpHwRegPp1Energy, 0x641, PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegClockModulation, 0x19A, PhpHwScopeCore);
+        PhpHwCpuSetRegister(PhpHwRegGraphicsLimitReasons, PH_INTEL_MSR_GRAPHICS_PERF_LIMIT_REASONS, PhpHwScopePackage);
+        PhpHwCpuSetRegister(PhpHwRegRingLimitReasons, PH_INTEL_MSR_RING_PERF_LIMIT_REASONS, PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegBclkStrap, PhIntelBclkStrapMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
         PhpHwCpuSetRegister(PhpHwRegVidStep, PhIntelVidStepMsr(&PhpHwCpuIdentity), PhpHwScopePackage);
 
@@ -650,7 +658,7 @@ static VOID PhpHwCpuDecodeMsrPowerLimit(
 
 /**
  * Lists the named sensors of each package: PL4, the PL4 in force and the platform PL1 and PL2 that the probe read
- * shows set or enabled, and the MSR uncore clock.
+ * shows set or enabled, the MSR uncore clock, and the graphics and ring limit reasons.
  */
 static VOID PhpHwCpuProbeNamed(
     VOID
@@ -695,6 +703,18 @@ static VOID PhpHwCpuProbeNamed(
 
         if (PhpHwSampleValid(sample, PhpHwRegUncoreRatioLimit) && (sample->Value[PhpHwRegUncoreRatioLimit] & 0x7F))
             PhpHwCpuUncoreLimitIndex[i] = PhpHwAddNamedSensor(PhHwNamedSensorSmuClockLimit, i, PHP_HW_CPU_UNCORE_ID, L"Uncore");
+
+        if (PhpHwCpuRegisterActive(PhpHwRegGraphicsLimitReasons))
+        {
+            PhpHwCpuReasonIndex[i * PHP_HW_CPU_REASON_SENSORS + PHP_HW_CPU_REASON_GRAPHICS] =
+                PhpHwAddNamedSensor(PhHwNamedSensorLimitReasons, i, PHP_HW_CPU_REASON_GRAPHICS, L"GT limit reasons");
+        }
+
+        if (PhpHwCpuRegisterActive(PhpHwRegRingLimitReasons))
+        {
+            PhpHwCpuReasonIndex[i * PHP_HW_CPU_REASON_SENSORS + PHP_HW_CPU_REASON_RING] =
+                PhpHwAddNamedSensor(PhHwNamedSensorLimitReasons, i, PHP_HW_CPU_REASON_RING, L"Ring limit reasons");
+        }
     }
 }
 
@@ -1324,6 +1344,8 @@ NTSTATUS NTAPI PhpHwCpuProbe(
     PhpHwCpuLimitIndex = PhAllocate(sizeof(ULONG) * PHP_HW_CPU_LIMIT_SENSORS * max(PhpHwPackageCount, 1));
     PhpHwCpuPp1Index = PhAllocate(sizeof(ULONG) * max(PhpHwPackageCount, 1));
     memset(PhpHwCpuPp1Index, 0xFF, sizeof(ULONG) * max(PhpHwPackageCount, 1));
+    PhpHwCpuReasonIndex = PhAllocate(sizeof(ULONG) * PHP_HW_CPU_REASON_SENSORS * max(PhpHwPackageCount, 1));
+    memset(PhpHwCpuReasonIndex, 0xFF, sizeof(ULONG) * PHP_HW_CPU_REASON_SENSORS * max(PhpHwPackageCount, 1));
     PhpHwCpuResidencyIndex = PhAllocate(sizeof(ULONG) * (PhpHwCpuCoreCount * PHP_HW_CPU_CORE_STATES + PhpHwPackageCount * PHP_HW_CPU_PACKAGE_STATES + 1));
     memset(PhpHwCpuResidencyIndex, 0xFF, sizeof(ULONG) * (PhpHwCpuCoreCount * PHP_HW_CPU_CORE_STATES + PhpHwPackageCount * PHP_HW_CPU_PACKAGE_STATES + 1));
     PhpHwCpuDutyIndex = PhAllocate(sizeof(ULONG) * PhpHwCpuCoreCount);
@@ -1505,6 +1527,71 @@ static ULONG PhpHwCpuDecodeLimitReasons(
             if (LimitReasons & (1ULL << skylake[i].Bit))
                 flags |= skylake[i].Flag;
         }
+    }
+
+    return flags;
+}
+
+/**
+ * Decodes the graphics or ring limit reasons into PH_HW_THROTTLE_* flags.
+ *
+ * \param Reg PhpHwRegGraphicsLimitReasons or PhpHwRegRingLimitReasons.
+ * \param LimitReasons The register's log half, shifted down to bit 0.
+ */
+static ULONG PhpHwCpuDecodeDomainLimitReasons(
+    _In_ PHP_HW_REG Reg,
+    _In_ ULONG64 LimitReasons
+    )
+{
+    typedef struct _PHP_HW_REASON_BIT { UCHAR Bit; ULONG Flag; } PHP_HW_REASON_BIT;
+    static CONST PHP_HW_REASON_BIT graphicsHaswell[] =
+    {
+        { 0, PH_HW_THROTTLE_PROCHOT }, { 1, PH_HW_THROTTLE_THERMAL }, { 4, PH_HW_THROTTLE_GRAPHICS },
+        { 6, PH_HW_THROTTLE_VR_THERMAL }, { 8, PH_HW_THROTTLE_ELECTRICAL }, { 9, PH_HW_THROTTLE_POWER_LIMIT },
+        { 10, PH_HW_THROTTLE_PL1 }, { 11, PH_HW_THROTTLE_PL2 },
+    };
+    static CONST PHP_HW_REASON_BIT ringHaswell[] =
+    {
+        { 0, PH_HW_THROTTLE_PROCHOT }, { 1, PH_HW_THROTTLE_THERMAL }, { 4, PH_HW_THROTTLE_GRAPHICS },
+        { 5, PH_HW_THROTTLE_AUTONOMOUS }, { 6, PH_HW_THROTTLE_VR_THERMAL }, { 7, PH_HW_THROTTLE_VR_CURRENT },
+        { 8, PH_HW_THROTTLE_ELECTRICAL }, { 9, PH_HW_THROTTLE_POWER_LIMIT }, { 10, PH_HW_THROTTLE_PL1 },
+        { 11, PH_HW_THROTTLE_PL2 },
+    };
+    static CONST PHP_HW_REASON_BIT graphicsLater[] =
+    {
+        { 0, PH_HW_THROTTLE_PROCHOT }, { 1, PH_HW_THROTTLE_THERMAL }, { 2, PH_HW_THROTTLE_DRAM_POWER_LIMIT },
+        { 4, PH_HW_THROTTLE_RESIDENCY }, { 5, PH_HW_THROTTLE_RUNNING_AVERAGE_THERMAL }, { 6, PH_HW_THROTTLE_VR_THERMAL },
+        { 7, PH_HW_THROTTLE_VR_CURRENT }, { 8, PH_HW_THROTTLE_ELECTRICAL }, { 9, PH_HW_THROTTLE_POWER_LIMIT },
+        { 10, PH_HW_THROTTLE_PL1 }, { 11, PH_HW_THROTTLE_PL2 }, { 12, PH_HW_THROTTLE_INEFFICIENT },
+        { 13, PH_HW_THROTTLE_FUSE_LIMIT },
+    };
+    static CONST PHP_HW_REASON_BIT ringLater[] =
+    {
+        { 0, PH_HW_THROTTLE_PROCHOT }, { 1, PH_HW_THROTTLE_THERMAL }, { 2, PH_HW_THROTTLE_DRAM_POWER_LIMIT },
+        { 4, PH_HW_THROTTLE_RESIDENCY }, { 5, PH_HW_THROTTLE_RUNNING_AVERAGE_THERMAL }, { 6, PH_HW_THROTTLE_VR_THERMAL },
+        { 7, PH_HW_THROTTLE_VR_CURRENT }, { 8, PH_HW_THROTTLE_ELECTRICAL }, { 10, PH_HW_THROTTLE_PL1 },
+        { 11, PH_HW_THROTTLE_PL2 },
+    };
+    BOOLEAN haswell = PhpHwCpuRegisters[PhpHwRegLimitReasons].Register == PH_INTEL_MSR_HSW_CORE_PERF_LIMIT_REASONS;
+    const PHP_HW_REASON_BIT* table;
+    ULONG count;
+    ULONG flags = 0;
+
+    if (Reg == PhpHwRegGraphicsLimitReasons)
+    {
+        table = haswell ? graphicsHaswell : graphicsLater;
+        count = haswell ? RTL_NUMBER_OF(graphicsHaswell) : RTL_NUMBER_OF(graphicsLater);
+    }
+    else
+    {
+        table = haswell ? ringHaswell : ringLater;
+        count = haswell ? RTL_NUMBER_OF(ringHaswell) : RTL_NUMBER_OF(ringLater);
+    }
+
+    for (ULONG i = 0; i < count; i++)
+    {
+        if (LimitReasons & (1ULL << table[i].Bit))
+            flags |= table[i].Flag;
     }
 
     return flags;
@@ -2172,6 +2259,23 @@ static VOID PhpHwCpuPublish(
             valid |= PH_HW_CAP_THROTTLE;
         }
 
+        for (ULONG j = 0; j < PHP_HW_CPU_REASON_SENSORS; j++)
+        {
+            static CONST PHP_HW_REG reasonRegs[PHP_HW_CPU_REASON_SENSORS] = { PhpHwRegGraphicsLimitReasons, PhpHwRegRingLimitReasons };
+            BOOLEAN reasonValid;
+            ULONG reasonFlags = 0;
+
+            if ((index = PhpHwCpuReasonIndex[i * PHP_HW_CPU_REASON_SENSORS + j]) == ULONG_MAX)
+                continue;
+
+            reasonValid = PhpHwSampleValid(sample, reasonRegs[j]);
+
+            if (reasonValid)
+                reasonFlags = PhpHwCpuDecodeDomainLimitReasons(reasonRegs[j], sample->Value[reasonRegs[j]] >> 16);
+
+            PhpHwSetNamedSensor(index, reasonValid, (FLOAT)reasonFlags);
+        }
+
         // A disabled limit is not valid.
         if ((index = PhpHwCpuLimitIndex[i * PHP_HW_CPU_LIMIT_SENSORS + PHP_HW_CPU_LIMIT_PL4]) != ULONG_MAX)
         {
@@ -2515,6 +2619,7 @@ VOID NTAPI PhpHwCpuEnd(
     PhpHwCpuFree(&PhpHwCpuResidencyIndex);
     PhpHwCpuFree(&PhpHwCpuDutyIndex);
     PhpHwCpuFree(&PhpHwCpuPp1Index);
+    PhpHwCpuFree(&PhpHwCpuReasonIndex);
     memset(PhpHwCpuPolicy, 0, sizeof(PhpHwCpuPolicy));
     PhpHwCpuPolicyValid = 0;
     memset(PhpHwCpuOc, 0, sizeof(PhpHwCpuOc));

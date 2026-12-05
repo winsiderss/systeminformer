@@ -61,6 +61,7 @@ typedef enum _PH_HW_NAMED_SENSOR_KIND
     PhHwNamedSensorDimmPmicFlag, // PH_HW_CAP_DIMM_PMIC, 0 no or 1 yes, Memory component; Id is slot * 3 + flag (0 high temperature, 1 under voltage, 2 over voltage)
     PhHwNamedSensorClockModulation, // percent duty, CPU component; Id is the flat index of the core's first processor
     PhHwNamedSensorFlow, // PH_HW_CAP_FAN_SPEED, litres per hour, System component
+    PhHwNamedSensorLimitReasons, // PH_HW_THROTTLE_* flags, CPU component; Id is the domain (0 graphics, 1 ring)
     PhHwNamedSensorMaximum
 } PH_HW_NAMED_SENSOR_KIND;
 
