@@ -2031,7 +2031,7 @@ static VOID PhpHwSmuDecodeCores(
     ULONG populatedCount = 0;
     ULONG core = 0;
 
-    if (!Layout->CoreSlots || CoreSlots->Ended)
+    if (!Layout->CoreSlots)
         return;
 
     for (ULONG slot = 0; slot < Layout->CoreSlots; slot++)
