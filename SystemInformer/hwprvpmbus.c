@@ -364,6 +364,13 @@ static ULONG PhpHwVrmProbeAddress = 0;
 static ULONG PhpHwVrmProbeTries = 0; // identifications of that address whose blocks were not all attempted
 static BOOLEAN PhpHwVrmProbeIdentified = FALSE; // the probe's host was identified
 static ULONG PhpHwVrmRefusal = ULONG_MAX; // the board's refused SMBus addresses
+static struct
+{
+    ULONG Host;
+    UCHAR Address;
+    PH_HW_BACKOFF Retry;
+} PhpHwVrmWaiting[PHP_HW_VRM_MAX_HOSTS * RTL_NUMBER_OF(PhpHwVrmAddresses)]; // PCI addresses whose identification failed
+static ULONG PhpHwVrmWaitingCount = 0;
 
 /**
  * Lists a controller's sensors: its nine readings on each page, or on each of
@@ -424,6 +431,122 @@ static BOOLEAN PhpHwVrmBoardHasRow(
 }
 
 /**
+ * Adds the controller a successful identification names and lists its sensors;
+ * a device that names no family SI decodes is counted unidentified.
+ *
+ * \param Host The SMBus host's location.
+ * \param Address The device's address.
+ * \param Identity What the device answered.
+ * \return TRUE when a controller was added.
+ */
+static BOOLEAN PhpHwVrmAdd(
+    _In_ ULONG Host,
+    _In_ UCHAR Address,
+    _In_ PKPH_HW_PMBUS_IDENTITY Identity
+    )
+{
+    PHP_HW_PMBUS_FAMILY family;
+    PPHP_HW_VRM vrm;
+
+    family = PhpHwPmbusIdentify(
+        Identity->Revision,
+        Identity->MfrId,
+        Identity->MfrIdLength,
+        Identity->Model,
+        Identity->ModelLength,
+        Identity->DeviceId,
+        Identity->DeviceIdLength
+        );
+
+    if (family == PhpHwPmbusFamilyNone && PhpHwPmbusGeneric(Identity->Revision, Identity->MfrIdLength, Identity->ModelLength))
+        family = PhpHwPmbusFamilyGeneric;
+
+    if (family == PhpHwPmbusFamilyNone || family == PhpHwPmbusFamilyMps)
+    {
+        PhpHwVrmUnidentified++;
+        return FALSE;
+    }
+
+    vrm = &PhpHwVrms[PhpHwVrmCount];
+    memset(vrm, 0, sizeof(PHP_HW_VRM));
+    vrm->Address = Address;
+    vrm->Family = family;
+    vrm->Revision = Identity->Revision;
+
+    for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
+    {
+        for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
+            vrm->Named[page][q] = ULONG_MAX;
+    }
+
+    if (family == PhpHwPmbusFamilyGeneric && Identity->Revision == 0x12)
+        vrm->Rails = 1;
+
+    PhpHwVrmHost = Host;
+
+    if (family != PhpHwPmbusFamilyGeneric || vrm->Rails == 1)
+        PhpHwVrmList(PhpHwVrmCount);
+
+    PhpHwVrmCount++;
+    return TRUE;
+}
+
+/**
+ * Whether an identification's failure is final: nothing there, an address
+ * refused, or a status that says nothing will change.
+ */
+static BOOLEAN PhpHwVrmIdentifyFinal(
+    _In_ NTSTATUS Status
+    )
+{
+    return Status == STATUS_NO_SUCH_DEVICE || Status == STATUS_ACCESS_DENIED || Status == STATUS_NOT_SUPPORTED ||
+        Status == STATUS_INFO_LENGTH_MISMATCH || PhpHwStatusNotShipped(Status);
+}
+
+/**
+ * Keeps an address whose identification failed, to be identified again when
+ * its back-off is due.
+ */
+static VOID PhpHwVrmWait(
+    _In_ ULONG Host,
+    _In_ UCHAR Address
+    )
+{
+    NT_ASSERT(PhpHwVrmWaitingCount < RTL_NUMBER_OF(PhpHwVrmWaiting));
+
+    PhpHwVrmWaiting[PhpHwVrmWaitingCount].Host = Host;
+    PhpHwVrmWaiting[PhpHwVrmWaitingCount].Address = Address;
+    PhHwBackoffReset(&PhpHwVrmWaiting[PhpHwVrmWaitingCount].Retry);
+    PhHwBackoffFail(&PhpHwVrmWaiting[PhpHwVrmWaitingCount].Retry, PHP_HW_BACKOFF_NOW());
+    PhpHwVrmWaitingCount++;
+}
+
+/**
+ * Drops the waiting addresses of every host but the one the controllers are
+ * on, and all of them once nothing more can be listed.
+ */
+static VOID PhpHwVrmKeepWaiting(
+    VOID
+    )
+{
+    ULONG kept = 0;
+
+    if (PhpHwVrmCount == PHP_HW_VRM_MAX)
+    {
+        PhpHwVrmWaitingCount = 0;
+        return;
+    }
+
+    for (ULONG i = 0; i < PhpHwVrmWaitingCount; i++)
+    {
+        if (PhpHwVrmWaiting[i].Host == PhpHwVrmHost)
+            PhpHwVrmWaiting[kept++] = PhpHwVrmWaiting[i];
+    }
+
+    PhpHwVrmWaitingCount = kept;
+}
+
+/**
  * Asks the addresses from the probe's host and address on: each SMBus host's port 0 at every address of the range,
  * a device kept only when its answers identify a family SI decodes; the first host with one is the host. Another tool
  * holding the bus stops it there.
@@ -465,8 +588,6 @@ static VOID PhpHwVrmProbeAddresses(
         {
             ULONG i = PhpHwVrmProbeAddress;
             KPH_HW_PMBUS_IDENTITY identity;
-            PHP_HW_PMBUS_FAMILY family;
-            PPHP_HW_VRM vrm;
             NTSTATUS status;
 
             if (PhpHwSmbusAddressRefused(PhpHwVrmRefusal, PhpHwVrmAddresses[i]))
@@ -489,59 +610,28 @@ static VOID PhpHwVrmProbeAddresses(
                 }
 
                 PhpHwVrmProbeTries = 0;
-                PhpHwVrmUnidentified++;
+                PhpHwVrmWait(host, PhpHwVrmAddresses[i]);
                 continue;
             }
 
             PhpHwVrmProbeTries = 0;
 
             if (!NT_SUCCESS(status))
-                continue;
-
-            family = PhpHwPmbusIdentify(
-                identity.Revision,
-                identity.MfrId,
-                identity.MfrIdLength,
-                identity.Model,
-                identity.ModelLength,
-                identity.DeviceId,
-                identity.DeviceIdLength
-                );
-
-            if (family == PhpHwPmbusFamilyNone && PhpHwPmbusGeneric(identity.Revision, identity.MfrIdLength, identity.ModelLength))
-                family = PhpHwPmbusFamilyGeneric;
-
-            if (family == PhpHwPmbusFamilyNone || family == PhpHwPmbusFamilyMps)
             {
-                PhpHwVrmUnidentified++;
+                if (!PhpHwVrmIdentifyFinal(status))
+                    PhpHwVrmWait(host, PhpHwVrmAddresses[i]);
+
                 continue;
             }
 
-            vrm = &PhpHwVrms[PhpHwVrmCount];
-            memset(vrm, 0, sizeof(PHP_HW_VRM));
-            vrm->Address = PhpHwVrmAddresses[i];
-            vrm->Family = family;
-            vrm->Revision = identity.Revision;
-
-            for (ULONG page = 0; page < PHP_HW_VRM_PAGES; page++)
-            {
-                for (ULONG q = 0; q < PHP_HW_VRM_READINGS; q++)
-                    vrm->Named[page][q] = ULONG_MAX;
-            }
-
-            if (family == PhpHwPmbusFamilyGeneric && identity.Revision == 0x12)
-                vrm->Rails = 1;
-
-            PhpHwVrmHost = host;
-
-            if (family != PhpHwPmbusFamilyGeneric || vrm->Rails == 1)
-                PhpHwVrmList(PhpHwVrmCount);
-
-            PhpHwVrmCount++;
+            PhpHwVrmAdd(host, PhpHwVrmAddresses[i], &identity);
         }
 
         if (PhpHwVrmCount)
+        {
+            PhpHwVrmKeepWaiting();
             break;
+        }
 
         PhpHwVrmProbeHost++;
         PhpHwVrmProbeAddress = 0;
@@ -769,7 +859,10 @@ static VOID PhpHwVrmProbeAddresses(
         }
 
         if (PhpHwVrmCount)
+        {
+            PhpHwVrmWaitingCount = 0;
             break;
+        }
 
         PhpHwVrmChipKnown = FALSE;
         PhpHwVrmProbeAddress = 0;
@@ -780,8 +873,8 @@ static VOID PhpHwVrmProbeAddresses(
 /**
  * Finds the PMBus controllers once a session on a board without a row.
  *
- * \return STATUS_SUCCESS (also when another tool held the bus: the pass goes on with the probe), or
- * STATUS_NOT_SUPPORTED when none is found or the board has a row.
+ * \return STATUS_SUCCESS (also when another tool held the bus: the pass goes on with the probe, and when an address
+ * waits to be identified again), or STATUS_NOT_SUPPORTED when none is found or the board has a row.
  */
 _Function_class_(PHP_HW_FAMILY_PROBE)
 NTSTATUS NTAPI PhpHwVrmProbe(
@@ -789,6 +882,7 @@ NTSTATUS NTAPI PhpHwVrmProbe(
     )
 {
     PhpHwVrmCount = 0;
+    PhpHwVrmWaitingCount = 0;
     PhpHwVrmUnidentified = 0;
     PhpHwVrmRowBoard = PhpHwVrmBoardHasRow();
 
@@ -819,9 +913,12 @@ NTSTATUS NTAPI PhpHwVrmProbe(
         return STATUS_SUCCESS;
 
     if (!PhpHwVrmCount && PhpHwVrmChipFailed)
+    {
         PhpHwFamilies[PhpHwFamilyVrm].GaveUp = TRUE;
+        PhpHwVrmWaitingCount = 0;
+    }
 
-    return PhpHwVrmCount ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
+    return PhpHwVrmCount || PhpHwVrmWaitingCount ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
 }
 
 /**
@@ -879,6 +976,59 @@ static VOID PhpHwVrmGiveUp(
 }
 
 /**
+ * Identifies the waiting address that is due first, if any: one a pass.
+ *
+ * \param Now PHP_HW_BACKOFF_NOW().
+ * \return TRUE when a controller was added.
+ */
+static BOOLEAN PhpHwVrmAskWaiting(
+    _In_ ULONG64 Now
+    )
+{
+    KPH_HW_PMBUS_IDENTITY identity;
+    ULONG index = ULONG_MAX;
+    ULONG host;
+    UCHAR address;
+    NTSTATUS status;
+
+    for (ULONG i = 0; i < PhpHwVrmWaitingCount; i++)
+    {
+        if (PhHwBackoffDue(&PhpHwVrmWaiting[i].Retry, Now) &&
+            (index == ULONG_MAX || PhpHwVrmWaiting[i].Retry.Due < PhpHwVrmWaiting[index].Retry.Due))
+            index = i;
+    }
+
+    if (index == ULONG_MAX)
+        return FALSE;
+
+    host = PhpHwVrmWaiting[index].Host;
+    address = PhpHwVrmWaiting[index].Address;
+    status = KphHwPmbusIdentify(host, 0, address, &identity);
+
+    // another tool held the bus: no failure, asked again after the same delay
+    if (status == STATUS_RETRY)
+    {
+        PhpHwVrmWaiting[index].Retry.Due = Now + PhpHwVrmWaiting[index].Retry.Delay;
+        return FALSE;
+    }
+
+    if (!NT_SUCCESS(status) && !PhpHwVrmIdentifyFinal(status))
+    {
+        PhHwBackoffFail(&PhpHwVrmWaiting[index].Retry, Now);
+        return FALSE;
+    }
+
+    PhpHwVrmWaitingCount--;
+    memmove(&PhpHwVrmWaiting[index], &PhpHwVrmWaiting[index + 1], (PhpHwVrmWaitingCount - index) * sizeof(PhpHwVrmWaiting[0]));
+
+    if (!NT_SUCCESS(status) || !PhpHwVrmAdd(host, address, &identity))
+        return FALSE;
+
+    PhpHwVrmKeepWaiting();
+    return TRUE;
+}
+
+/**
  * Reads every controller's pages in one paged read and publishes what decodes. Three failed reads in a row give a
  * controller up until its back-off is due; another tool holding the bus is a retry.
  *
@@ -911,13 +1061,15 @@ NTSTATUS NTAPI PhpHwVrmPass(
             return STATUS_RETRY;
     }
 
-    if (PhpHwVrmEnded || !PhpHwVrmCount)
+    if (!PhpHwVrmCount && PhpHwVrmChipFailed)
     {
-        if (!PhpHwVrmCount && PhpHwVrmChipFailed)
-            PhpHwFamilies[PhpHwFamilyVrm].GaveUp = TRUE;
-
+        PhpHwFamilies[PhpHwFamilyVrm].GaveUp = TRUE;
+        PhpHwVrmWaitingCount = 0;
         return STATUS_NOT_SUPPORTED;
     }
+
+    if ((PhpHwVrmEnded || !PhpHwVrmCount) && !PhpHwVrmWaitingCount)
+        return STATUS_NOT_SUPPORTED;
 
     modePass = PhpHwVrmPasses++ % PHP_HW_VRM_MODE_INTERVAL == 0;
     now = PHP_HW_BACKOFF_NOW();
@@ -1198,7 +1350,10 @@ NTSTATUS NTAPI PhpHwVrmPass(
             ended = FALSE;
     }
 
-    PhpHwVrmEnded = ended;
+    if (!PhpHwVrmChipBus && PhpHwVrmCount < PHP_HW_VRM_MAX && PhpHwVrmAskWaiting(now))
+        ended = FALSE;
+
+    PhpHwVrmEnded = ended && !PhpHwVrmWaitingCount;
     PhpHwFamilies[PhpHwFamilyVrm].Capabilities = PhpHwVrmEnded ? 0 : capabilities;
 
     return PhpHwVrmEnded ? STATUS_NOT_SUPPORTED : STATUS_SUCCESS;
@@ -1214,6 +1369,7 @@ VOID NTAPI PhpHwVrmEnd(
 {
     PhpHwVrmStatus = STATUS_NOT_SUPPORTED;
     PhpHwVrmCount = 0;
+    PhpHwVrmWaitingCount = 0;
     PhpHwVrmPasses = 0;
     PhpHwVrmEnded = FALSE;
     PhpHwVrmProbing = FALSE;
@@ -1287,6 +1443,17 @@ VOID NTAPI PhpHwVrmDiagnostics(
             PhAppendFormatStringBuilder(Builder, L", given up for %lu s", PhpHwVrms[i].Retry.Delay / 1000);
 
         PhAppendStringBuilder2(Builder, L"\n");
+    }
+
+    for (ULONG i = 0; i < PhpHwVrmWaitingCount; i++)
+    {
+        PhAppendFormatStringBuilder(
+            Builder,
+            L"    %02Xh at host %04lXh: identification failed, waiting %lu s\n",
+            PhpHwVrmWaiting[i].Address,
+            PhpHwVrmWaiting[i].Host,
+            PhpHwVrmWaiting[i].Retry.Delay / 1000
+            );
     }
 }
 
