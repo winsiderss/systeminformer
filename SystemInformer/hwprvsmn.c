@@ -867,6 +867,10 @@ static ULONG PhpHwSmnReadWithMemory(
 
     if (memoryItem->Disabled || !PhHwBackoffDue(&memoryItem->Retry, now))
     {
+        // The timings are read again with the configuration.
+        if (Package->TimingsValid && !memoryItem->Disabled)
+            Package->TimingsPending = TRUE;
+
         Package->MemoryValid = FALSE;
         Package->TimingsValid = FALSE;
     }
