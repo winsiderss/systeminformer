@@ -55,6 +55,9 @@
 #define PHP_HW_MMIO_IMC_DATA_RATE_BOUND 12000.0f // MT/s when the data rate is unknown
 #define PHP_HW_MMIO_IMC_DATA_RATE_BOUND_32 4800.0f // MT/s when unknown, parts with 32-bit counters (DDR3/DDR4)
 #define PHP_HW_MMIO_IMC_MAX_INTERVAL 10.0f // seconds; a longer interval is a gap
+#define PHP_HW_MMIO_BUS_KHZ_MIN 4001 // the bus clock in BCLK_FREQ, kHz
+#define PHP_HW_MMIO_BUS_KHZ_MAX 800000
+#define PHP_HW_MMIO_BUS_KHZ_MAX_HIGH 199999 // in BCLK_FREQ bits 63:32
 
 typedef enum _PHP_HW_MMIO_REG
 {
@@ -92,6 +95,7 @@ typedef enum _PHP_HW_MMIO_REG
     PhpHwMmioPchThermometer, // the older PCH thermal function's thermometer read byte
     PhpHwMmioPchDimms, // the older PCH thermal function's DIMM temperatures
     PhpHwMmioPchReported, // the older PCH thermal function's PCH and memory controller temperatures
+    PhpHwMmioBclkFreqHigh, // BCLK_FREQ bits 63:32
     PhpHwMmioPowerUnit, // probe only from here
     PhpHwMmioTemperatureTarget,
     PhpHwMmioRpStateCap,
@@ -145,6 +149,7 @@ static CONST PHP_HW_MMIO_REG_INFO PhpHwMmioRegInfo[PhpHwMmioMaximum] =
     { PH_INTEL_PCH_THERMAL_TSTR, 1, 0 },
     { PH_INTEL_PCH_THERMAL_DTV, 4, 0 },
     { PH_INTEL_PCH_THERMAL_ITV, 4, 0 },
+    { PH_INTEL_MCHBAR_BCLK_FREQ + 4, 4, 0 },
     { PH_INTEL_MCHBAR_PKG_POWER_UNIT, 4, 0 },
     { PH_INTEL_MCHBAR_TEMPERATURE_TARGET, 4, 0 },
     { PH_INTEL_MCHBAR_RP_STATE_CAP, 4, 0 },
@@ -277,6 +282,12 @@ static CONST UCHAR PhpHwMmioSaVoltageModels[] =
 static CONST UCHAR PhpHwMmioSaVoltageHighModels[] =
 {
     0xB5, 0xBC, 0xBD, 0xC5, 0xC6, 0xCA, 0xCC, 0xD5, 0xE5,
+};
+
+// Family 6 models whose BCLK_FREQ carries the processor's bus clock in bits 63:32, not 31:0.
+static CONST UCHAR PhpHwMmioBusClockHighModels[] =
+{
+    0xB5, 0xC5, 0xC6,
 };
 
 // Family 6 models whose MC_BIOS_DATA carries the VDDQ TX voltage, bits 26:17 in 5 mV.
@@ -526,6 +537,25 @@ static BOOLEAN PhpHwMmioSilent(
     ULONG value;
 
     return PhpHwMmioActive(Reg) && !PhpHwMmioValue(Reg, &value);
+}
+
+/**
+ * Determines whether the processor's bus clock is in BCLK_FREQ bits 63:32.
+ */
+static BOOLEAN PhpHwMmioBusClockHigh(
+    VOID
+    )
+{
+    if (PhpHwMmioIdentity.DisplayFamily != 0x06)
+        return FALSE;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwMmioBusClockHighModels); i++)
+    {
+        if (PhpHwMmioIdentity.DisplayModel == PhpHwMmioBusClockHighModels[i])
+            return TRUE;
+    }
+
+    return FALSE;
 }
 
 /**
@@ -1872,6 +1902,9 @@ NTSTATUS NTAPI PhpHwMmioProbe(
                 }
             }
 
+            if (!PhpHwMmioBusClockHigh())
+                entry->Registers[PhpHwMmioBclkFreqHigh].Disabled = TRUE;
+
             PhpHwMmioWindowCount++;
             PhpHwMmioReadWindow(entry, TRUE);
         }
@@ -1996,7 +2029,6 @@ NTSTATUS NTAPI PhpHwMmioProbe(
         {
             PhpHwMmioDisable(PhpHwMmioMcBiosData);
             PhpHwMmioDisable(PhpHwMmioSaPerfStatus);
-            PhpHwMmioDisable(PhpHwMmioBclkFreq);
             PhpHwMmioDisable(PhpHwMmioMemssBiosData);
         }
     }
@@ -2471,6 +2503,36 @@ NTSTATUS NTAPI PhpHwMmioPass(
     WriteULongRelease(&sensor->Valid, (ReadULongAcquire(&sensor->Valid) & ~owned) | (valid & owned));
 
     return retried && !answered ? STATUS_RETRY : STATUS_SUCCESS;
+}
+
+/**
+ * Retrieves the processor's bus clock from BCLK_FREQ as the last pass read it, for cpu.
+ *
+ * \param Khz Receives the bus clock in kHz.
+ * \return TRUE when the family runs and the register answered the last pass with a value in range.
+ */
+_Success_(return)
+BOOLEAN PhpHwMmioBusClockKhz(
+    _Out_ PULONG Khz
+    )
+{
+    ULONG value;
+
+    if (!PhpHwMmioWindows || PhpHwFamilies[PhpHwFamilyMmio].Absent)
+        return FALSE;
+
+    if (PhpHwMmioBusClockHigh())
+    {
+        if (!PhpHwMmioValue(PhpHwMmioBclkFreqHigh, &value) || value < PHP_HW_MMIO_BUS_KHZ_MIN || value > PHP_HW_MMIO_BUS_KHZ_MAX_HIGH)
+            return FALSE;
+    }
+    else if (!PhpHwMmioValue(PhpHwMmioBclkFreq, &value) || value < PHP_HW_MMIO_BUS_KHZ_MIN || value > PHP_HW_MMIO_BUS_KHZ_MAX)
+    {
+        return FALSE;
+    }
+
+    *Khz = value;
+    return TRUE;
 }
 
 /**

@@ -193,6 +193,11 @@ BOOLEAN PhpHwMmioChipsetPlanned(
     );
 
 _Success_(return)
+BOOLEAN PhpHwMmioBusClockKhz(
+    _Out_ PULONG Khz
+    );
+
+_Success_(return)
 BOOLEAN PhpHwSmnQueryRoot(
     _In_ ULONG Package,
     _Out_ PULONG Locator
