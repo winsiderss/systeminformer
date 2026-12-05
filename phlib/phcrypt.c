@@ -1552,6 +1552,14 @@ NTSTATUS NTAPI PhSymCryptHmac(
     if (!PhSymCryptResolveHashAlgorithm(hashAlgorithm, &symcryptHash, &macResultSize))
         return STATUS_NOT_SUPPORTED;
 
+    // The generic SYMCRYPT_HMAC_EXPANDED_KEY buffer is sized to
+    // SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE (144 bytes). HMAC is defined for
+    // fixed-output hashes; an XOF such as SHAKE128 has a 168-byte input block
+    // and would be copied/hashed past that buffer (only a debug assert guards
+    // it). Reject any algorithm whose input block does not fit.
+    if (SymCryptHashInputBlockSize(symcryptHash) > SYMCRYPT_SHA3_224_INPUT_BLOCK_SIZE)
+        return STATUS_NOT_SUPPORTED;
+
     error = SymCryptHmacExpandKey(symcryptHash, &expandedKey, (PCBYTE)Key, KeyLength);
 
     if (error == SYMCRYPT_NO_ERROR)
@@ -2732,6 +2740,12 @@ NTSTATUS NTAPI PhSymCryptGcmEncryptFinal(
     if (!state)
         return STATUS_INVALID_PARAMETER;
 
+    // SymCrypt only supports GCM tags of 12 to 16 bytes; outside that range the
+    // backend relies only on debug assertions, so a release build can read past
+    // the local tag buffer when TagLength > 16. Reject it at runtime.
+    if (TagLength < 12 || TagLength > 16)
+        return STATUS_INVALID_PARAMETER;
+
     SymCryptGcmEncryptFinal(&state->State, (PBYTE)Tag, TagLength);
     return STATUS_SUCCESS;
 }
@@ -2753,6 +2767,13 @@ NTSTATUS NTAPI PhSymCryptGcmDecryptFinal(
     PPH_SYMCRYPT_GCM_STATE state = PhpSymCryptGetGcmState(StateHandle);
 
     if (!state)
+        return STATUS_INVALID_PARAMETER;
+
+    // SymCrypt only supports GCM tags of 12 to 16 bytes. Reject anything else at
+    // runtime: a length above 16 can read past the caller tag buffer, and a
+    // zero/short length would otherwise pass without comparing a full tag once
+    // debug asserts are disabled.
+    if (TagLength < 12 || TagLength > 16)
         return STATUS_INVALID_PARAMETER;
 
     return PhSymCryptErrorToStatus(SymCryptGcmDecryptFinal(&state->State, (PCBYTE)Tag, TagLength));
