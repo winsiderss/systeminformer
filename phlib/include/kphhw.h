@@ -241,6 +241,7 @@ typedef enum _KPH_HW_EC_KIND
     KphHwEcDuration = 7,
     KphHwEcVoltageSum = 8,
     KphHwEcCurrentSum = 9,
+    KphHwEcTemperatureSum = 10,
     KphHwEcCoreVoltage = 11,
     KphHwEcCoreCurrent = 12
 } KPH_HW_EC_KIND;
