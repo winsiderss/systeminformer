@@ -181,6 +181,11 @@ PPH_STRING PhSipCpuFormatSensorGraphText(
         { PH_HW_THROTTLE_RUNNING_AVERAGE_THERMAL, L"RATL" },
         { PH_HW_THROTTLE_GRAPHICS, L"GFX" },
         { PH_HW_THROTTLE_AUTONOMOUS, L"Auto" },
+        { PH_HW_THROTTLE_COMPANION_DIE, L"Die" },
+        { PH_HW_THROTTLE_RAS, L"RAS" },
+        { PH_HW_THROTTLE_OUT_OF_BAND, L"OOB" },
+        { PH_HW_THROTTLE_QOS, L"QoS" },
+        { PH_HW_THROTTLE_FREQUENCY_CAP, L"FCap" },
     };
     PH_SIP_CPU_SENSORS sensors;
     PH_FORMAT format[PH_HW_TEMPERATURE_FORMAT_COUNT * 2 + 2 + RTL_NUMBER_OF(throttleNames) * 2];
