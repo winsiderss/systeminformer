@@ -43,6 +43,9 @@ local DURATION = 7
 -- Sums: a voltage in counts of 0.02 V, a current in counts of 2 A.
 local VOLTAGE_SUM = 8
 local CURRENT_SUM = 9
+-- A CPU core voltage and current, whose product is the core power.
+local CORE_VOLTAGE = 11
+local CORE_CURRENT = 12
 
 -- A sensor's form: little-endian bytes, and a value of 2^-n of the unit; a
 -- temperature read unsigned, none at 125 and above; a voltage in counts of
@@ -99,13 +102,13 @@ local FAMILIES = {
     temp_mb = { TEMPERATURE, 1, 0, 0x3c, 'Motherboard' },
     temp_t_sensor = { TEMPERATURE, 1, 0, 0x3d, 'T Sensor' },
     temp_vrm = { TEMPERATURE, 1, 0, 0x3e, 'VRM' },
-    in_cpu_core = { VOLTAGE, 2, 0, 0xa2, 'CPU Core' },
+    in_cpu_core = { CORE_VOLTAGE, 2, 0, 0xa2, 'CPU Core' },
     in_cpu_soc = { VOLTAGE, 2, 0, 0xa4, 'CPU SOC' },
     in_1v05_standby = { VOLTAGE, 2, 0, 0x90, '1.05V Standby', COUNTS_3128 },
     fan_cpu_opt = { FAN, 2, 0, 0xbc, 'CPU Optional Fan' },
     fan_vrm_hs = { FAN, 2, 0, 0xb2, 'VRM Heatsink Fan' },
     fan_water_flow = { FAN, 2, 0, 0xb4, 'Water Flow' },
-    curr_cpu = { CURRENT, 1, 0, 0xf4, 'CPU' },
+    curr_cpu = { CORE_CURRENT, 1, 0, 0xf4, 'CPU' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x0d, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x0b, 'Water Out' },
   },
@@ -115,13 +118,13 @@ local FAMILIES = {
     temp_mb = { TEMPERATURE, 1, 0, 0x3c, 'Motherboard' },
     temp_t_sensor = { TEMPERATURE, 1, 0, 0x3d, 'T Sensor' },
     temp_vrm = { TEMPERATURE, 1, 0, 0x3e, 'VRM' },
-    in_cpu_core = { VOLTAGE, 2, 0, 0xa2, 'CPU Core' },
+    in_cpu_core = { CORE_VOLTAGE, 2, 0, 0xa2, 'CPU Core' },
     fan_cpu_opt = { FAN, 2, 0, 0xb0, 'CPU Optional Fan' },
     fan_vrm_hs = { FAN, 2, 0, 0xb2, 'VRM Heatsink Fan' },
     fan_chipset = { FAN, 2, 0, 0xb4, 'Chipset Fan' },
     flow_water = { FLOW, 2, 0, 0xbc, 'Water Flow' },
     flow_water_block = { FLOW, 2, 0, 0xbe, 'Water Block Flow' },
-    curr_cpu = { CURRENT, 1, 0, 0xf4, 'CPU' },
+    curr_cpu = { CORE_CURRENT, 1, 0, 0xf4, 'CPU' },
     temp_water_in = { TEMPERATURE, 1, 1, 0x00, 'Water In' },
     temp_water_out = { TEMPERATURE, 1, 1, 0x01, 'Water Out' },
     temp_water_block_in = { TEMPERATURE, 1, 1, 0x02, 'Water Block In' },
