@@ -1072,7 +1072,7 @@ static CONST MB_BOARD_LABEL AsusPrimeB650PlusFans[] =
 
 static CONST MB_BOARD_LABEL AsusPrimeB650PlusControls[] =
 {
-    { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" }, { 5, L"AIO Pump" },
+    { 0, L"Chassis Fan #1" }, { 1, L"CPU Fan" }, { 2, L"Chassis Fan #2" }, { 3, L"Chassis Fan #3" }, { 5, L"Chassis Fan #4" },
 };
 
 static CONST PH_STRINGREF MsiB550aProProducts[] =
