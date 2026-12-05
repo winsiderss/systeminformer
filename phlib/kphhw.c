@@ -3596,6 +3596,76 @@ NTSTATUS KphHwVsecRead(
 }
 
 /**
+ * Clears bits of a register of an Intel telemetry region of the PCI function
+ * at a location: the register is written with those bits 0 and every other
+ * bit as read. The script decides which registers and bits may be cleared.
+ *
+ * \param Locator The location: (segment << 16) | (bus << 8) | (device << 3) |
+ * function.
+ * \param Operation The operation of the region, as KphHwVsecRegions lists it.
+ * \param Position The position of the region, as KphHwVsecRegions lists it.
+ * \param Id The ID of the region, as KphHwVsecRegions lists it.
+ * \param Offset The offset of the register in the region.
+ * \param Width The width of the register in bytes.
+ * \param Bits The bits to clear.
+ * \param Value Receives the value read before the write.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds
+ * the bus.
+ */
+NTSTATUS KphHwVsecClear(
+    _In_ ULONG Locator,
+    _In_ ULONG Operation,
+    _In_ ULONG Position,
+    _In_ ULONG Id,
+    _In_ ULONG Offset,
+    _In_ ULONG Width,
+    _In_ ULONG64 Bits,
+    _Out_ PULONG64 Value
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("clear");
+    NTSTATUS status;
+    ULONG input[8];
+    ULONG64 value;
+    ULONG returnLength;
+
+    *Value = 0;
+
+    input[0] = Locator;
+    input[1] = Operation;
+    input[2] = Position;
+    input[3] = Id;
+    input[4] = Offset;
+    input[5] = Width;
+    RtlCopyMemory(&input[6], &Bits, sizeof(ULONG64));
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusPci, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwVsecScript,
+        &routine,
+        input,
+        sizeof(input),
+        &value,
+        sizeof(value),
+        &returnLength
+        );
+
+    KphpHwReleaseBus(KphHwBusPci);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (returnLength != sizeof(value))
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    *Value = value;
+
+    return status;
+}
+
+/**
  * Reads registers of an Intel platform window found through the ACPI low power
  * idle table.
  *
