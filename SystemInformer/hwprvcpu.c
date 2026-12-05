@@ -3074,6 +3074,32 @@ static CONST PCWSTR PhpHwCpuOcPlanesHdc[KPH_HW_OC_PLANES] = { L"core", NULL, L"c
 static CONST PCWSTR PhpHwCpuOcPlanesCsaf[KPH_HW_OC_PLANES] = { L"core", L"GPU", L"cache", NULL, NULL, NULL, L"MemSS", L"CSAF", L"NPU" };
 
 /**
+ * Whether the processor's regulator current limits are the low 10 bits of the reply, unlimited at 3FFh; the
+ * others are 11 bits, unlimited with bit 31 set or at 7FFh and above.
+ */
+static BOOLEAN PhpHwCpuOcLimitTenBits(
+    VOID
+    )
+{
+    if (PhpHwCpuIdentity.DisplayFamily != 0x06)
+        return FALSE;
+
+    switch (PhpHwCpuIdentity.DisplayModel)
+    {
+    case 0x4E:
+    case 0x5E:
+    case 0x8E:
+    case 0x9E:
+    case 0xA5:
+    case 0xA6:
+    case 0xA7:
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/**
  * Appends the overclocking mailbox planes that answered the last read; a refused or failed plane is left out, and
  * so is a plane the processor's family and model have no name for.
  */
@@ -3082,6 +3108,7 @@ static VOID PhpHwCpuAppendOc(
     )
 {
     const PCWSTR* names = NULL;
+    BOOLEAN tenBits;
 
     if (!PhpHwCpuOcValid)
         return;
@@ -3168,10 +3195,13 @@ static VOID PhpHwCpuAppendOc(
     if (!names)
         return;
 
+    tenBits = PhpHwCpuOcLimitTenBits();
+
     for (ULONG i = 0; i < KPH_HW_OC_PLANES; i++)
     {
         PKPH_HW_OC_REPLY reply = NULL;
         PKPH_HW_OC_REPLY capabilities = NULL;
+        PKPH_HW_OC_REPLY limit = NULL;
         ULONG data;
         LONG offset;
 
@@ -3187,6 +3217,8 @@ static VOID PhpHwCpuAppendOc(
                 reply = &PhpHwCpuOc[j];
             else if (!capabilities && PhpHwCpuOc[j].Command == 0x01)
                 capabilities = &PhpHwCpuOc[j];
+            else if (!limit && PhpHwCpuOc[j].Command == 0x16)
+                limit = &PhpHwCpuOc[j];
         }
 
         if (reply && NT_SUCCESS(reply->Status) && !reply->Code)
@@ -3244,6 +3276,42 @@ static VOID PhpHwCpuAppendOc(
                 ratio,
                 data & 0xFF
                 );
+        }
+
+        if (limit && NT_SUCCESS(limit->Status) && !limit->Code)
+        {
+            BOOLEAN unlimited;
+            ULONG value;
+
+            data = limit->Data;
+
+            if (tenBits)
+            {
+                value = data & 0x3FF;
+                unlimited = value == 0x3FF;
+            }
+            else
+            {
+                value = data;
+                unlimited = (data & (1UL << 31)) || (data & 0x7FFFFFFF) >= 0x7FF;
+            }
+
+            if (!value)
+                continue;
+
+            if (unlimited)
+            {
+                PhAppendFormatStringBuilder(Builder, L"  OC %s current limit: unlimited\n", names[i]);
+            }
+            else
+            {
+                PhAppendFormatStringBuilder(
+                    Builder,
+                    L"  OC %s current limit: %.2f A\n",
+                    names[i],
+                    (FLOAT)(value & 0x7FF) * 0.25f
+                    );
+            }
         }
     }
 }
