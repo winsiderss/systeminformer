@@ -39,7 +39,7 @@
 #define PH_HW_CAP_TPMI_POWER 0x00200000 // TPMI RAPL domains not mapped to a package, PMT temperatures
 #define PH_HW_CAP_SMU 0x00400000 // AMD SMU PM table and HSMP sensors
 #define PH_HW_CAP_FAN_SPEED 0x00800000 // ACPI fan (PNP0C0B), EC fan speeds and flow meters
-#define PH_HW_CAP_MEMORY_TIMINGS 0x01000000 // AMD DDR5 UMC, Intel MCHBAR timings
+#define PH_HW_CAP_MEMORY_TIMINGS 0x01000000 // AMD UMC, Intel MCHBAR timings
 #define PH_HW_CAP_DIMM_VOLTAGE 0x02000000 // DDR5 PMIC set points
 #define PH_HW_CAP_DIMM_PMIC 0x04000000 // DDR5 PMIC telemetry
 #define PH_HW_CAP_ACPI_TEMP 0x08000000 // Intel DPTF participant, EC and ATK0110 temperatures, ATK0110 voltages
