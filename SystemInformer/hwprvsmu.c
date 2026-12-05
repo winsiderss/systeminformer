@@ -44,14 +44,15 @@ static PH_HW_SMU_DECODE PhpHwSmuDecode; // the pass's
 
 /**
  * Finds the named sensor of a reading, adding it the first time; the readings of a source come in the same order,
- * so the reading's position is tried first.
+ * so the sensor after the last reading's is tried first.
  *
+ * \param Position The sensor to try first, 0 at a pass's first reading; receives the one after the sensor found.
  * \return The index in the named-sensor store, or ULONG_MAX when the store is full.
  */
 static ULONG PhpHwSmuSensorIndex(
     _Inout_ PPHP_HW_SMU_SENSORS Sensors,
     _In_ ULONG PackageIndex,
-    _In_ ULONG Position,
+    _Inout_ PULONG Position,
     _In_ ULONG Id,
     _In_ PCPH_HW_SMU_READING Reading
     )
@@ -60,14 +61,21 @@ static ULONG PhpHwSmuSensorIndex(
     ULONG formatCount = 0;
     WCHAR name[PH_HW_NAMED_SENSOR_NAME_LENGTH];
     PPHP_HW_SMU_SENSOR sensor;
+    ULONG position = *Position;
 
-    if (Position < Sensors->Count && Sensors->Sensors[Position].Kind == Reading->Kind && Sensors->Sensors[Position].Id == Id)
-        return Sensors->Sensors[Position].Index;
+    if (position < Sensors->Count && Sensors->Sensors[position].Kind == Reading->Kind && Sensors->Sensors[position].Id == Id)
+    {
+        *Position = position + 1;
+        return Sensors->Sensors[position].Index;
+    }
 
     for (ULONG i = 0; i < Sensors->Count; i++)
     {
         if (Sensors->Sensors[i].Kind == Reading->Kind && Sensors->Sensors[i].Id == Id)
+        {
+            *Position = i + 1;
             return Sensors->Sensors[i].Index;
+        }
     }
 
     if (Sensors->Count >= RTL_NUMBER_OF(Sensors->Sensors))
@@ -86,6 +94,7 @@ static ULONG PhpHwSmuSensorIndex(
     sensor->Kind = Reading->Kind;
     sensor->Id = Id;
     sensor->Index = PhpHwAddNamedSensor(Reading->Kind, PackageIndex, Id, name);
+    *Position = Sensors->Count;
 
     return sensor->Index;
 }
@@ -106,13 +115,14 @@ VOID PhpHwSmuPublish(
     )
 {
     ULONG indices[PH_HW_SMU_MAX_READINGS];
+    ULONG position = 0;
 
     // Adding a sensor takes the lock, so every index is found before it is held.
     for (ULONG i = 0; i < Decode->Count; i++)
     {
         const PH_HW_SMU_READING* reading = &Decode->Readings[i];
 
-        indices[i] = PhpHwSmuSensorIndex(Sensors, PackageIndex, i, reading->Id | IdFlags, reading);
+        indices[i] = PhpHwSmuSensorIndex(Sensors, PackageIndex, &position, reading->Id | IdFlags, reading);
     }
 
     PhAcquireQueuedLockExclusive(&PhpHwNamedSensorLock);
