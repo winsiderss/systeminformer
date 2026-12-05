@@ -38,7 +38,8 @@
 #define PHP_HW_SMN_CORE_RAIL_ID 0x53320000
 #define PHP_HW_SMN_SOC_RAIL_ID 0x53320001
 #define PHP_HW_SMN_SEARCH_REGISTERS 3 // UMC_CAP, BASE_ADDR_CS0, BASE_ADDR_CS2 of each channel
-#define PHP_HW_SMN_TIMING_REGISTERS 7 // CONFIGURATION, DRAM_TIMING1, DRAM_TIMING2, the four refresh registers
+#define PHP_HW_SMN_TIMING_REGISTERS 20 // the most timing registers a layout reads
+#define PHP_HW_SMN_PRIMARY_REGISTERS 7 // CONFIGURATION, DRAM_TIMING1, DRAM_TIMING2, the four refresh registers
 #define PHP_HW_SMN_DIODES 32 // the readings of each side of the thermal diode arrays
 #define PHP_HW_SMN_DIODE_MASK PHP_HW_SMN_DIODES // a pass's entry for a side's presence mask
 #define PHP_HW_SMN_DIODE_ID 0x544D0000 // + side * PHP_HW_SMN_DIODES + reading
@@ -549,11 +550,42 @@ static ULONG PhpHwSmnTimingAddresses(
     for (ULONG i = 0; i < 4; i++)
         Addresses[3 + i] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING_RFC + i * 4;
 
+    Addresses[7] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING3;
+    Addresses[8] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING4;
+    Addresses[9] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING5;
+    Addresses[10] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING6;
+    Addresses[11] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING8;
+    Addresses[12] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING9;
+    Addresses[13] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING10;
+    Addresses[14] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING12;
+    Addresses[15] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING21;
+
+    for (ULONG i = 0; i < 4; i++)
+        Addresses[16 + i] = Package->MemoryChannel + PH_AMD_UMC_DRAM_TIMING_RFCSB + i * 4;
+
     return PHP_HW_SMN_TIMING_REGISTERS;
 }
 
 /**
- * Decodes the DDR5 timings of a channel. A register not answered leaves them for a later read.
+ * A field of a timing register.
+ *
+ * \return The field, or 0 when the register was not read.
+ */
+static ULONG PhpHwSmnTimingField(
+    _In_ PKPH_HW_VALUE32 Value,
+    _In_ ULONG Shift,
+    _In_ ULONG Mask
+    )
+{
+    if (!NT_SUCCESS(Value->Status))
+        return 0;
+
+    return (Value->Value >> Shift) & Mask;
+}
+
+/**
+ * Decodes the DDR5 timings of a channel. A register not answered leaves them
+ * for a later read; a secondary register that failed leaves its fields 0.
  */
 static VOID PhpHwSmnDecodeTimings(
     _Inout_ PPHP_HW_SMN_PACKAGE Package,
@@ -562,12 +594,14 @@ static VOID PhpHwSmnDecodeTimings(
     )
 {
     ULONG refresh = 0;
+    ULONG refreshIndex = ULONG_MAX;
+    PULONG secondary;
 
     for (ULONG i = 0; i < PHP_HW_SMN_TIMING_REGISTERS; i++)
     {
         if (Values[i].Status == STATUS_RETRY || Values[i].Status == STATUS_DEVICE_NOT_READY)
             return;
-        if (!NT_SUCCESS(Values[i].Status))
+        if (i < PHP_HW_SMN_PRIMARY_REGISTERS && !NT_SUCCESS(Values[i].Status))
         {
             Package->TimingsPending = FALSE;
             return;
@@ -585,10 +619,12 @@ static VOID PhpHwSmnDecodeTimings(
         if (Values[3 + i].Value && Values[3 + i].Value != 0x00C00138)
         {
             refresh = Values[3 + i].Value & 0xFFFF;
+            refreshIndex = i;
             break;
         }
     }
 
+    memset(&Package->Timings, 0, sizeof(PH_HW_MEMORY_TIMINGS));
     Package->Timings.CasLatency = Values[1].Value & 0x3F;
     Package->Timings.RasToCasDelay = (Values[1].Value >> 16) & 0x3F;
     Package->Timings.RowActive = (Values[1].Value >> 8) & 0x7F;
@@ -598,6 +634,38 @@ static VOID PhpHwSmnDecodeTimings(
     Package->Timings.CommandRate = (DramConfiguration & (1UL << 17)) ? 2 : 1;
     Package->Timings.GearDownValid = TRUE;
     Package->Timings.GearDown = !!(DramConfiguration & (1UL << 18));
+
+    secondary = Package->Timings.Secondary;
+    secondary[PhHwMemoryTimingRcdWrite] = (Values[1].Value >> 24) & 0x3F;
+    secondary[PhHwMemoryTimingRrdS] = PhpHwSmnTimingField(&Values[7], 0, 0x1F);
+    secondary[PhHwMemoryTimingRrdL] = PhpHwSmnTimingField(&Values[7], 8, 0x1F);
+    secondary[PhHwMemoryTimingRtp] = PhpHwSmnTimingField(&Values[7], 24, 0x1F);
+    secondary[PhHwMemoryTimingFaw] = PhpHwSmnTimingField(&Values[8], 0, 0xFF);
+    secondary[PhHwMemoryTimingCwl] = PhpHwSmnTimingField(&Values[9], 0, 0x3F);
+    secondary[PhHwMemoryTimingWtrS] = PhpHwSmnTimingField(&Values[9], 8, 0x1F);
+    secondary[PhHwMemoryTimingWtrL] = PhpHwSmnTimingField(&Values[9], 16, 0x7F);
+    secondary[PhHwMemoryTimingWr] = PhpHwSmnTimingField(&Values[10], 0, 0xFF);
+    secondary[PhHwMemoryTimingRdRdDd] = PhpHwSmnTimingField(&Values[11], 0, 0xF);
+    secondary[PhHwMemoryTimingRdRdSd] = PhpHwSmnTimingField(&Values[11], 8, 0xF);
+    secondary[PhHwMemoryTimingRdRdSc] = PhpHwSmnTimingField(&Values[11], 16, 0xF);
+    secondary[PhHwMemoryTimingRdRdScL] = PhpHwSmnTimingField(&Values[11], 24, 0x3F);
+    secondary[PhHwMemoryTimingWrWrDd] = PhpHwSmnTimingField(&Values[12], 0, 0xF);
+    secondary[PhHwMemoryTimingWrWrSd] = PhpHwSmnTimingField(&Values[12], 8, 0xF);
+    secondary[PhHwMemoryTimingWrWrSc] = PhpHwSmnTimingField(&Values[12], 16, 0xF);
+    secondary[PhHwMemoryTimingWrWrScL] = PhpHwSmnTimingField(&Values[12], 24, 0x3F);
+    secondary[PhHwMemoryTimingWrRd] = PhpHwSmnTimingField(&Values[13], 0, 0xF);
+    secondary[PhHwMemoryTimingRdWr] = PhpHwSmnTimingField(&Values[13], 8, 0x3F);
+    secondary[PhHwMemoryTimingRefi] = PhpHwSmnTimingField(&Values[14], 0, 0xFFFF);
+    secondary[PhHwMemoryTimingXp] = PhpHwSmnTimingField(&Values[15], 0, 0x3F);
+    secondary[PhHwMemoryTimingCpded] = PhpHwSmnTimingField(&Values[15], 16, 0x1F);
+    secondary[PhHwMemoryTimingCke] = PhpHwSmnTimingField(&Values[15], 24, 0x1F);
+
+    if (refreshIndex != ULONG_MAX)
+    {
+        secondary[PhHwMemoryTimingRfc2] = (Values[3 + refreshIndex].Value >> 16) & 0xFFFF;
+        secondary[PhHwMemoryTimingRfcSb] = PhpHwSmnTimingField(&Values[16 + refreshIndex], 0, 0x7FF);
+    }
+
     Package->TimingsValid = Package->Timings.CasLatency != 0;
 }
 
@@ -1327,6 +1395,15 @@ static PCWSTR PhpHwSmnSviSmuState(
     return has ? L"has the rail" : L"has not";
 }
 
+static CONST PCWSTR PhpHwSmnTimingNames[] =
+{
+    L"tRCDWR", L"tCWL", L"tRTP", L"tWR", L"tRRDS", L"tRRDL", L"tFAW", L"tWTRS", L"tWTRL", L"tRFC2", L"tRFC4",
+    L"tRFCsb", L"tREFI", L"tXP", L"tCKE", L"tCPDED", L"tRDRDSC", L"tRDRDSCL", L"tRDRDDLR", L"tRDRDSD", L"tRDRDDD",
+    L"tWRWRSC", L"tWRWRSCL", L"tWRWRDLR", L"tWRWRSD", L"tWRWRDD", L"tRDWRSC", L"tRDWRSCL", L"tRDWRDLR", L"tRDWRSD",
+    L"tRDWRDD", L"tWRRDSC", L"tWRRDSCL", L"tWRRDDLR", L"tWRRDSD", L"tWRRDDD", L"tRDWR", L"tWRRD"
+};
+C_ASSERT(RTL_NUMBER_OF(PhpHwSmnTimingNames) == PhHwMemoryTimingMaximum);
+
 /**
  * Writes the collector's section of the hardware report: the root complexes, the identity, the memory channel and
  * each item's state.
@@ -1390,6 +1467,25 @@ VOID NTAPI PhpHwSmnDiagnostics(
                 package->MemoryDataRate,
                 timings
                 );
+
+            if (package->TimingsValid)
+            {
+                PCWSTR separator = L"    Memory timings: ";
+                BOOLEAN any = FALSE;
+
+                for (ULONG j = 0; j < PhHwMemoryTimingMaximum; j++)
+                {
+                    if (!package->Timings.Secondary[j])
+                        continue;
+
+                    PhAppendFormatStringBuilder(Builder, L"%s%s %lu", separator, PhpHwSmnTimingNames[j], package->Timings.Secondary[j]);
+                    separator = L", ";
+                    any = TRUE;
+                }
+
+                if (any)
+                    PhAppendStringBuilder2(Builder, L"\n");
+            }
         }
         else if (PhpHwSmnChannelCount)
         {
