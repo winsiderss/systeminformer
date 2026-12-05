@@ -1358,6 +1358,23 @@ static BOOLEAN PhpHwMmioTimingsCometLake(
 }
 
 /**
+ * Determines whether a Comet Lake host bridge has the Ice Lake register layout:
+ * the U processors with LPDDR4, whose MAD_INTER_CHANNEL has a DDR_TYPE [2:0] of 3.
+ */
+static BOOLEAN PhpHwMmioTimingsCometLakeLpddr4(
+    _In_ PHP_HW_MMIO_TIMINGS_FORMAT Format,
+    _In_ USHORT Device
+    )
+{
+    if (!PhpHwMmioTimingsCometLake(Format, Device))
+        return FALSE;
+    if (!(PhpHwMmioMemoryConfig.Valid & 0x2))
+        return FALSE;
+
+    return (PhpHwMmioMemoryConfig.Mad[0][0] & 0x7) == 0x3;
+}
+
+/**
  * Decodes the timings of one channel; Registers holds the slots of
  * PHP_HW_MMIO_TIMING_SLOT in the layout of the format (unused or failed
  * entries are zero).
@@ -1925,6 +1942,10 @@ NTSTATUS NTAPI PhpHwMmioProbe(
     if (PhpHwMmioHostBridge && PhpHwMmioWindows[0].Locator == candidates[0] && PhpHwMmioWindows[0].Window == KPH_HW_WINDOW_MCHBAR)
     {
         PhpHwMmioReadMemoryConfig(&PhpHwMmioWindows[0]);
+
+        if (PhpHwMmioTimingsCometLakeLpddr4(PhpHwMmioTimingsFormat, PhpHwMmioWindows[0].Device))
+            PhpHwMmioTimingsFormat = PhpHwMmioTimingsIcl;
+
         PhpHwMmioReadTimings(&PhpHwMmioWindows[0]);
     }
 
