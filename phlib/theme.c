@@ -1407,6 +1407,10 @@ VOID PhpUninitializeWindowTheme(
         PhAllowDarkModeForWindow(WindowHandle, FALSE);
         SendMessage(WindowHandle, WM_THEMECHANGED, 0, 0);
     }
+    else if (PhEqualStringZ(windowClassName, L"PhGraph", FALSE))
+    {
+        PhSetWindowFrameChanged(WindowHandle);
+    }
     else if (PhEqualStringZ(windowClassName, WC_LISTVIEW, FALSE))
     {
         if (WindowsVersion >= WINDOWS_10_RS5)
@@ -2860,6 +2864,10 @@ VOID PhpApplyThemeWindow(
         }
 
         SendMessage(WindowHandle, WM_THEMECHANGED, 0, 0);
+    }
+    else if (PhEqualStringZ(windowClassName, L"PhGraph", FALSE))
+    {
+        PhSetWindowFrameChanged(WindowHandle);
     }
     else if (PhEqualStringZ(windowClassName, WC_LISTVIEW, FALSE))
     {

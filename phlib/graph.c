@@ -3167,43 +3167,12 @@ LRESULT CALLBACK PhpGraphWndProc(
         return 0;
     case WM_ERASEBKGND:
         return 1;
-    //case WM_NCPAINT:
-    //    {
-    //        HRGN updateRegion;
-    //
-    //        updateRegion = (HRGN)wParam;
-    //
-    //        if (updateRegion == HRGN_FULL)
-    //            updateRegion = NULL;
-    //
-    //        // Themed border
-    //        if (context->Style & WS_BORDER)
-    //        {
-    //            HDC hdc;
-    //            ULONG flags;
-    //            RECT rect;
-    //
-    //            // Note the use of undocumented flags below. GetDCEx doesn't work without these.
-    //
-    //            flags = DCX_WINDOW | DCX_LOCKWINDOWUPDATE | 0x10000;
-    //
-    //            if (updateRegion)
-    //                flags |= DCX_INTERSECTRGN | 0x40000;
-    //
-    //            if (hdc = GetDCEx(hwnd, updateRegion, flags))
-    //            {
-    //                GetClientRect(hwnd, &rect);
-    //                rect.right += 2;
-    //                rect.bottom += 2;
-    //                SetDCBrushColor(hdc, RGB(0x8f, 0x8f, 0x8f));
-    //                FrameRect(hdc, &rect, PhGetStockBrush(DC_BRUSH));
-    //
-    //                ReleaseDC(hwnd, hdc);
-    //                return 0;
-    //            }
-    //        }
-    //    }
-    //    break;
+    case WM_NCPAINT:
+        {
+            if (PhEnableThemeSupport && PhThemeWindowDrawControlBorder(hwnd, (HRGN)wParam))
+                return 0;
+        }
+        break;
     case WM_NOTIFY:
         {
             LPNMHDR header = (LPNMHDR)lParam;
