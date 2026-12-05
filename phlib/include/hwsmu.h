@@ -240,6 +240,15 @@ PhHwSmuDecodePmTable(
     _Inout_ PPH_HW_SMU_DECODE Decode
     );
 
+PHLIBAPI
+BOOLEAN
+NTAPI
+PhHwSmuTableHasReading(
+    _In_ ULONG Version,
+    _In_ PH_HW_NAMED_SENSOR_KIND Kind,
+    _In_ ULONG Id
+    );
+
 PHLIBAPI extern CONST UCHAR PhHwSmuHsmpCommands[];
 PHLIBAPI extern CONST ULONG PhHwSmuHsmpCommandCount;
 
