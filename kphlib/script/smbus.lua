@@ -464,11 +464,12 @@ local I801_ENABLE = {
   [0x80866e23] = true,
 }
 
--- An SCH5027 hardware monitor at 2Ch-2Eh: identification, voltages,
--- temperatures and fans, as bytes.
+-- An SCH5027 hardware monitor at 2Ch-2Eh: identification, configuration,
+-- voltages, temperatures and fans, as bytes.
 local I801_READS = {
   [0] = {
-    { 0x2c, 0x2e, 0x3d, 0x3f, true, false },
+    { 0x2c, 0x2e, 0x3d, 0x40, true, false },
+    { 0x2c, 0x2e, 0x7f, 0x7f, true, false },
     { 0x2c, 0x2e, 0x20, 0x2f, true, false },
     { 0x2c, 0x2e, 0x84, 0x89, true, false },
     { 0x2c, 0x2e, 0x99, 0x9a, true, false },
