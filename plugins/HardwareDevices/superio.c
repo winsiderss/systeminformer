@@ -3020,6 +3020,11 @@ static CONST MB_BOARD_LABEL MsiB360mProVdhFans[] =
     { 1, L"CPU Fan" }, { 2, L"System Fan #1" }, { 3, L"System Fan #2" },
 };
 
+static CONST MB_BOARD_REGISTER MsiB360mProVdhRegisters[] =
+{
+    { 0x4f0, 30, L"CPU Core" },
+};
+
 static CONST PH_STRINGREF MsiB450aProProducts[] =
 {
     PH_STRINGREF_INIT(L"B450-A PRO (MS-7B86)"),
@@ -3102,7 +3107,12 @@ static CONST MB_BOARD_VOLTAGE MsiZ390GamingEdgeAcVoltages[] =
 static CONST MB_BOARD_LABEL MsiZ390GamingEdgeAcTemperatures[] =
 {
     { 1, L"System" }, { 2, L"MOS" }, { 3, L"M.2" },
-    { 4, L"PCI-E" }, { 5, L"CPU Socket" }, { 16, L"CPU Core" },
+    { 4, L"PCI-E" }, { 5, L"CPU Socket" },
+};
+
+static CONST MB_BOARD_REGISTER MsiZ390GamingEdgeAcRegisters[] =
+{
+    { 0x4f0, 30, L"CPU Core" },
 };
 
 static CONST MB_BOARD_LABEL MsiZ390GamingEdgeAcFans[] =
@@ -4629,6 +4639,9 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_ENTRIES(MsiB360mProVdhTemperatures),
         MB_BOARD_ENTRIES(MsiB360mProVdhFans),
         MB_BOARD_ENTRIES(MsiB360mProVdhFans),
+        0,
+        NULL,
+        MB_BOARD_ENTRIES(MsiB360mProVdhRegisters),
     },
     {
         PH_STRINGREF_INIT(L"Micro-Star International"), MsiB450aProProducts, 0xd450, 0xfff8,
@@ -4650,6 +4663,9 @@ static CONST MB_BOARD SuperIoBoards[] =
         MB_BOARD_ENTRIES(MsiZ390GamingEdgeAcTemperatures),
         MB_BOARD_ENTRIES(MsiZ390GamingEdgeAcFans),
         MB_BOARD_ENTRIES(MsiZ390GamingEdgeAcFans),
+        0,
+        NULL,
+        MB_BOARD_ENTRIES(MsiZ390GamingEdgeAcRegisters),
     },
     {
         PH_STRINGREF_INIT(L"Micro-Star International"), MsiB650mGamingPlusWifiProducts, 0xd590, 0xfff0,
