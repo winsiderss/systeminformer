@@ -3202,6 +3202,7 @@ static VOID PhpHwCpuAppendOc(
         PKPH_HW_OC_REPLY reply = NULL;
         PKPH_HW_OC_REPLY capabilities = NULL;
         PKPH_HW_OC_REPLY limit = NULL;
+        BOOLEAN curve;
         ULONG data;
         LONG offset;
 
@@ -3277,6 +3278,47 @@ static VOID PhpHwCpuAppendOc(
                 data & 0xFF
                 );
         }
+
+        curve = FALSE;
+
+        for (UCHAR point = 1; point <= 15; point++)
+        {
+            PKPH_HW_OC_REPLY pointReply = NULL;
+
+            for (ULONG j = 0; j < PhpHwCpuOcCount; j++)
+            {
+                if (PhpHwCpuOc[j].Command == 0x10 && PhpHwCpuOc[j].Plane == i && PhpHwCpuOc[j].Point == point)
+                {
+                    pointReply = &PhpHwCpuOc[j];
+                    break;
+                }
+            }
+
+            if (!pointReply || !NT_SUCCESS(pointReply->Status) || pointReply->Code || !(pointReply->Data & 0xFF))
+                continue;
+
+            offset = (LONG)((pointReply->Data >> 21) & 0x7FF);
+
+            if (offset > 0x3FF)
+                offset -= 0x800;
+
+            if (curve)
+                PhAppendStringBuilder2(Builder, L", ");
+            else
+                PhAppendFormatStringBuilder(Builder, L"  OC %s V/F curve: ", names[i]);
+
+            curve = TRUE;
+
+            PhAppendFormatStringBuilder(
+                Builder,
+                L"%.1f mV @ %lu",
+                (FLOAT)offset * 1000.0f / 1024.0f,
+                pointReply->Data & 0xFF
+                );
+        }
+
+        if (curve)
+            PhAppendCharStringBuilder(Builder, L'\n');
 
         if (limit && NT_SUCCESS(limit->Status) && !limit->Code)
         {
