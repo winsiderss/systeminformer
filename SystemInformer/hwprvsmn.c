@@ -81,7 +81,42 @@ typedef struct _PHP_HW_SMN_PACKAGE
     ULONG SocTelemetry; // the last raw SoC rail plane
     ULONG CoreRailIndex; // the named sensor; ULONG_MAX when not listed
     ULONG SocRailIndex; // the named sensor; ULONG_MAX when not listed
+    ULONG CoreCurrentIndex; // the named sensor; ULONG_MAX when not listed
+    ULONG SocCurrentIndex; // the named sensor; ULONG_MAX when not listed
 } PHP_HW_SMN_PACKAGE, *PPHP_HW_SMN_PACKAGE;
+
+typedef struct _PHP_HW_SMN_SVI_BOARD
+{
+    PCWSTR Manufacturer;
+    PCWSTR Product;
+    BOOLEAN Contains; // the strings contain the texts, case-sensitive; else they equal them, case ignored
+    FLOAT CoreFactor; // amperes per unit of the core plane's raw current
+    FLOAT SocFactor; // amperes per unit of the SoC plane's raw current
+} PHP_HW_SMN_SVI_BOARD, *PPHP_HW_SMN_SVI_BOARD;
+typedef const PHP_HW_SMN_SVI_BOARD* PCPHP_HW_SMN_SVI_BOARD;
+
+// Boards whose SVI2 plane currents are shown, with the factor of each rail.
+static CONST PHP_HW_SMN_SVI_BOARD PhpHwSmnSviBoards[] =
+{
+    { L"ASUSTeK COMPUTER INC.", L"CROSSHAIR VI HERO", FALSE, 265.0f / 255.0f, 92.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VI HERO (WI-FI AC)", FALSE, 265.0f / 255.0f, 92.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VI EXTREME", FALSE, 265.0f / 255.0f, 92.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VII HERO", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VII HERO (WI-FI)", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VIII HERO", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VIII HERO (WI-FI)", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VIII DARK HERO", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VIII FORMULA", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG CROSSHAIR VIII IMPACT", FALSE, 1.0f, 90.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG ZENITH EXTREME", FALSE, 272.0f / 255.0f, 94.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG ZENITH EXTREME ALPHA", FALSE, 272.0f / 255.0f, 94.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG ZENITH II EXTREME", FALSE, 1.0f, 120.0f / 255.0f },
+    { L"ASUSTeK COMPUTER INC.", L"ROG ZENITH II EXTREME ALPHA", FALSE, 1.0f, 120.0f / 255.0f },
+    { L"Micro-Star", L"MS-7C02", TRUE, 206.522f / 255.0f, 93.75f / 255.0f },
+    { L"MSI", L"MS-7C02", TRUE, 206.522f / 255.0f, 93.75f / 255.0f },
+    { L"Micro-Star", L"MEG X399", TRUE, 1.0f, 85.0f / 255.0f },
+    { L"MSI", L"MEG X399", TRUE, 1.0f, 85.0f / 255.0f },
+};
 
 static PHP_HW_SMN_CLASS PhpHwSmnClass = PhpHwSmnNone;
 static KPH_HW_SMN_IDENTITY PhpHwSmnRootIdentity;
@@ -93,6 +128,7 @@ static ULONG PhpHwSmnCcdCount = 0;
 static ULONG PhpHwSmnChannelCount = 0; // UMC channels to search; 0 without a known memory controller layout
 static FLOAT PhpHwSmnTctlOffset = 0.0f;
 static ULONG PhpHwSmnPasses = 0; // passes of the session
+static PCPHP_HW_SMN_SVI_BOARD PhpHwSmnSviBoard = NULL; // the board's row; NULL when none matched
 
 /**
  * Applies the failure policy to an item: a refused or misaligned address leaves
@@ -320,8 +356,8 @@ static BOOLEAN PhpHwSmnSviWanted(
 }
 
 /**
- * Publishes a rail's volts from its SVI2 plane: a plane that decodes lists the rail's sensor the first time and sets
- * it; one that does not sets a listed sensor not valid.
+ * Publishes a rail's volts from its SVI2 plane, and its amperes on a board with a factor: a plane that decodes lists
+ * the rail's sensors the first time and sets them; one that does not sets the listed ones not valid.
  *
  * \param PackageIndex The package.
  * \param Item The plane's item.
@@ -330,7 +366,9 @@ static BOOLEAN PhpHwSmnSviWanted(
  * \param Telemetry The plane's value.
  * \param Id The rail's named sensor id.
  * \param Name The rail's named sensor name.
- * \param SensorIndex The rail's named sensor; ULONG_MAX when not listed.
+ * \param Factor The board's amperes per unit of the plane's raw current; 0 for no current.
+ * \param SensorIndex The rail's voltage sensor; ULONG_MAX when not listed.
+ * \param CurrentIndex The rail's current sensor; ULONG_MAX when not listed.
  */
 static VOID PhpHwSmnSviPublish(
     _In_ ULONG PackageIndex,
@@ -340,10 +378,13 @@ static VOID PhpHwSmnSviPublish(
     _In_ ULONG Telemetry,
     _In_ ULONG Id,
     _In_ PCWSTR Name,
-    _Inout_ PULONG SensorIndex
+    _In_ FLOAT Factor,
+    _Inout_ PULONG SensorIndex,
+    _Inout_ PULONG CurrentIndex
     )
 {
     FLOAT volts;
+    FLOAT amperes;
 
     if (Answered && PhAmdSviTelemetryToVolts(SviTfn, Item->Address, Telemetry, &volts))
     {
@@ -353,11 +394,64 @@ static VOID PhpHwSmnSviPublish(
             *SensorIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuVoltage, PackageIndex, Id, Name);
 
         PhpHwSetNamedSensor(*SensorIndex, TRUE, volts);
+
+        if (Factor != 0.0f && PhAmdSviTelemetryToAmperes(Telemetry, Factor, &amperes))
+        {
+            if (*CurrentIndex == ULONG_MAX)
+                *CurrentIndex = PhpHwAddNamedSensor(PhHwNamedSensorSmuCurrent, PackageIndex, Id, Name);
+
+            PhpHwSetNamedSensor(*CurrentIndex, TRUE, amperes);
+        }
     }
-    else if (*SensorIndex != ULONG_MAX)
+    else
     {
-        PhpHwSetNamedSensor(*SensorIndex, FALSE, 0.0f);
+        if (*SensorIndex != ULONG_MAX)
+            PhpHwSetNamedSensor(*SensorIndex, FALSE, 0.0f);
+        if (*CurrentIndex != ULONG_MAX)
+            PhpHwSetNamedSensor(*CurrentIndex, FALSE, 0.0f);
     }
+}
+
+/**
+ * Finds the board's row of SVI2 plane current factors.
+ *
+ * \return The row, or NULL when none matches.
+ */
+static PCPHP_HW_SMN_SVI_BOARD PhpHwSmnSviMatchBoard(
+    VOID
+    )
+{
+    PPH_STRING manufacturer;
+    PPH_STRING product;
+    PCPHP_HW_SMN_SVI_BOARD found = NULL;
+
+    if (!PhpHwQueryBaseboard(&manufacturer, &product))
+        return NULL;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpHwSmnSviBoards) && !found; i++)
+    {
+        PCPHP_HW_SMN_SVI_BOARD row = &PhpHwSmnSviBoards[i];
+
+        if (row->Contains)
+        {
+            if (
+                PhFindStringInStringRefZ(&manufacturer->sr, row->Manufacturer, FALSE) != SIZE_MAX &&
+                PhFindStringInStringRefZ(&product->sr, row->Product, FALSE) != SIZE_MAX
+                )
+            {
+                found = row;
+            }
+        }
+        else if (PhEqualString2(manufacturer, row->Manufacturer, TRUE) && PhEqualString2(product, row->Product, TRUE))
+        {
+            found = row;
+        }
+    }
+
+    PhDereferenceObject(manufacturer);
+    PhDereferenceObject(product);
+
+    return found;
 }
 
 /**
@@ -656,6 +750,7 @@ NTSTATUS NTAPI PhpHwSmnProbe(
     NTSTATUS status;
     PPH_STRING brand;
     BOOLEAN planes;
+    BOOLEAN board = FALSE;
 
     if (PhpHwQueryMachine() == IMAGE_FILE_MACHINE_ARM64 || !PhpHwPackageCount)
         return STATUS_NOT_SUPPORTED;
@@ -667,6 +762,8 @@ NTSTATUS NTAPI PhpHwSmnProbe(
     {
         PhpHwSmnPackages[i].CoreRailIndex = ULONG_MAX;
         PhpHwSmnPackages[i].SocRailIndex = ULONG_MAX;
+        PhpHwSmnPackages[i].CoreCurrentIndex = ULONG_MAX;
+        PhpHwSmnPackages[i].SocCurrentIndex = ULONG_MAX;
     }
 
     PhpHwSmnAssignRootComplexes();
@@ -765,6 +862,12 @@ NTSTATUS NTAPI PhpHwSmnProbe(
             {
                 package->Items[PHP_HW_SMN_SVI_CORE].Address = coreAddress;
             }
+
+            if (!board)
+            {
+                PhpHwSmnSviBoard = PhpHwSmnSviMatchBoard();
+                board = TRUE;
+            }
         }
 
         PhpHwSmnReadWithMemory(package, (1UL << PHP_HW_SMN_MEMORY) - 1, TRUE, values, &status);
@@ -809,6 +912,8 @@ NTSTATUS NTAPI PhpHwSmnPass(
         ULONG sviMask = 0;
         ULONG secondMask = 0;
         ULONG secondGot = 0;
+        FLOAT coreFactor = 0.0f;
+        FLOAT socFactor = 0.0f;
         ULONG got;
         NTSTATUS status;
         NTSTATUS secondStatus;
@@ -864,6 +969,12 @@ NTSTATUS NTAPI PhpHwSmnPass(
         if (secondGot & (1UL << PHP_HW_SMN_SECOND_CORE))
             package->CoreTelemetry = secondValues[PHP_HW_SMN_SECOND_CORE];
 
+        if (PhpHwSmnSviBoard)
+        {
+            coreFactor = PhpHwSmnSviBoard->CoreFactor;
+            socFactor = PhpHwSmnSviBoard->SocFactor;
+        }
+
         if (sviMask & (1UL << PHP_HW_SMN_SVI_CORE))
         {
             PhpHwSmnSviPublish(
@@ -874,7 +985,9 @@ NTSTATUS NTAPI PhpHwSmnPass(
                 values[PHP_HW_SMN_SVI_CORE],
                 PHP_HW_SMN_CORE_RAIL_ID,
                 L"Core rail",
-                &package->CoreRailIndex
+                coreFactor,
+                &package->CoreRailIndex,
+                &package->CoreCurrentIndex
                 );
         }
 
@@ -888,7 +1001,9 @@ NTSTATUS NTAPI PhpHwSmnPass(
                 secondValues[PHP_HW_SMN_SECOND_CORE],
                 PHP_HW_SMN_CORE_RAIL_ID,
                 L"Core rail",
-                &package->CoreRailIndex
+                coreFactor,
+                &package->CoreRailIndex,
+                &package->CoreCurrentIndex
                 );
         }
 
@@ -902,7 +1017,9 @@ NTSTATUS NTAPI PhpHwSmnPass(
                 values[PHP_HW_SMN_SVI_SOC],
                 PHP_HW_SMN_SOC_RAIL_ID,
                 L"SoC rail",
-                &package->SocRailIndex
+                socFactor,
+                &package->SocRailIndex,
+                &package->SocCurrentIndex
                 );
         }
 
@@ -1006,6 +1123,7 @@ VOID NTAPI PhpHwSmnEnd(
     PhpHwSmnChannelCount = 0;
     PhpHwSmnTctlOffset = 0.0f;
     PhpHwSmnPasses = 0;
+    PhpHwSmnSviBoard = NULL;
 }
 
 /**
@@ -1138,6 +1256,22 @@ VOID NTAPI PhpHwSmnDiagnostics(
                 package->SviTfn[0],
                 PhpHwSmnSviSmuState(i, PhHwSmuIdSocRail)
                 );
+
+            if (PhpHwSmnSviBoard)
+            {
+                PhAppendFormatStringBuilder(
+                    Builder,
+                    L"    SVI2 board: %s %s, core x%.4f, SoC x%.4f\n",
+                    PhpHwSmnSviBoard->Manufacturer,
+                    PhpHwSmnSviBoard->Product,
+                    PhpHwSmnSviBoard->CoreFactor,
+                    PhpHwSmnSviBoard->SocFactor
+                    );
+            }
+            else
+            {
+                PhAppendStringBuilder2(Builder, L"    SVI2 board: no row matched\n");
+            }
         }
     }
 }
