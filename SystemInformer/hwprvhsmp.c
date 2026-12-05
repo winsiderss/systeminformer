@@ -24,6 +24,7 @@
 #define PHP_HW_HSMP_COMMAND_LIMIT 3 // consecutive firmware failures before a command gives up
 #define PHP_HW_HSMP_GET_INTERFACE_VERSION 0x03 // the identify's version is the firmware's (02h)
 #define PHP_HW_HSMP_DIMM_INTERVAL 5 // passes between DIMM reads
+#define PHP_HW_HSMP_FIXED 2 // commands whose answer is the same all session
 #define PHP_HW_HSMP_DIMM_PROBES (PH_HW_HSMP_DIMM_CHANNELS * 4) // two DIMMs a channel, two sensors a DIMM
 
 typedef struct _PHP_HW_HSMP_PACKAGE
@@ -41,6 +42,8 @@ typedef struct _PHP_HW_HSMP_PACKAGE
     UCHAR InterfaceFailures;
     PH_HW_BACKOFF InterfaceBackoff; // 03h is asked again when due
     ULONG Dropped; // bit per PhHwSmuHsmpCommands entry
+    ULONG Kept; // bit per PhHwSmuHsmpCommands entry: answered, and decoded from Fixed since
+    ULONG Fixed[PHP_HW_HSMP_FIXED][2]; // the response words the decode reads
     ULONG LimitSources; // PH_HW_HSMP_LIMIT_*, for the report
     NTSTATUS Status; // the last call's, for the report
     FLOAT MemoryClock;
@@ -227,9 +230,28 @@ NTSTATUS NTAPI PhpHwHsmpProbe(
 }
 
 /**
+ * The slot of a command whose answer is the same all session (the socket's highest power limit and its frequency
+ * range), or PHP_HW_HSMP_FIXED.
+ */
+static ULONG PhpHwHsmpFixedSlot(
+    _In_ UCHAR Opcode
+    )
+{
+    switch (Opcode)
+    {
+    case PH_HW_HSMP_GET_SOCKET_POWER_LIMIT_MAX:
+        return 0;
+    case PH_HW_HSMP_GET_SOCKET_FMAX_FMIN:
+        return 1;
+    }
+
+    return PHP_HW_HSMP_FIXED;
+}
+
+/**
  * Sends one batch to a package's mailbox and decodes its answers: a refused command is dropped for the session, a
  * command that fails PHP_HW_HSMP_COMMAND_LIMIT times in a row gives up until its back-off is due, a cancelled one is
- * no value.
+ * no value. A fixed answer is asked for until it comes and decoded from the package after that, in the same order.
  */
 static VOID PhpHwHsmpRead(
     _Inout_ PPHP_HW_HSMP_PACKAGE Package,
@@ -244,12 +266,19 @@ static VOID PhpHwHsmpRead(
     ULONG64 now = PHP_HW_BACKOFF_NOW();
     BOOLEAN waiting = FALSE;
     ULONG count = 0;
+    ULONG listed = 0;
     NTSTATUS status;
 
     for (ULONG i = 0; i < PhHwSmuHsmpCommandCount; i++)
     {
         if (Package->Dropped & (1UL << i))
             continue;
+
+        if (Package->Kept & (1UL << i))
+        {
+            entries[listed++] = (UCHAR)i;
+            continue;
+        }
 
         if (!PhHwBackoffDue(&Package->CommandBackoff[i], now))
         {
@@ -258,8 +287,8 @@ static VOID PhpHwHsmpRead(
         }
 
         memset(&commands[count], 0, sizeof(KPH_HW_HSMP_COMMAND));
-        commands[count].Opcode = PhHwSmuHsmpCommands[i];
-        entries[count++] = (UCHAR)i;
+        commands[count++].Opcode = PhHwSmuHsmpCommands[i];
+        entries[listed++] = (UCHAR)i;
     }
 
     if (!count)
@@ -278,19 +307,39 @@ static VOID PhpHwHsmpRead(
         return;
     }
 
-    for (ULONG i = 0; i < count; i++)
+    for (ULONG i = 0, asked = 0; i < listed; i++)
     {
         ULONG entry = entries[i];
-        NTSTATUS entryStatus = results[i].Status;
+        UCHAR opcode = PhHwSmuHsmpCommands[entry];
+        ULONG fixed = PhpHwHsmpFixedSlot(opcode);
+        NTSTATUS entryStatus;
+
+        if (Package->Kept & (1UL << entry))
+        {
+            PhHwSmuDecodeHsmp(opcode, Package->Fixed[fixed], Decode);
+            continue;
+        }
+
+        entryStatus = results[asked].Status;
 
         if (NT_SUCCESS(entryStatus))
         {
             Package->Failures[entry] = 0;
             PhHwBackoffReset(&Package->CommandBackoff[entry]);
             PhHwBackoffReset(&Package->Backoff);
-            PhHwSmuDecodeHsmp(commands[i].Opcode, results[i].Results, Decode);
+            PhHwSmuDecodeHsmp(opcode, results[asked].Results, Decode);
+
+            if (fixed < PHP_HW_HSMP_FIXED)
+            {
+                memcpy(Package->Fixed[fixed], results[asked].Results, sizeof(Package->Fixed[fixed]));
+                Package->Kept |= 1UL << entry;
+            }
+
+            asked++;
             continue;
         }
+
+        asked++;
 
         switch (entryStatus)
         {
@@ -308,7 +357,7 @@ static VOID PhpHwHsmpRead(
             break;
         case STATUS_ACCESS_DENIED:
             Package->Dropped |= 1UL << entry;
-            PhTraceInfo("Hardware sensors: HSMP command 0x%lx of package %lu unavailable: 0x%lx", commands[i].Opcode, PackageIndex, entryStatus);
+            PhTraceInfo("Hardware sensors: HSMP command 0x%lx of package %lu unavailable: 0x%lx", opcode, PackageIndex, entryStatus);
             break;
         default:
             if (++Package->Failures[entry] < PHP_HW_HSMP_COMMAND_LIMIT)
@@ -316,7 +365,7 @@ static VOID PhpHwHsmpRead(
 
             Package->Failures[entry] = 0;
             PhHwBackoffFail(&Package->CommandBackoff[entry], now);
-            PhTraceInfo("Hardware sensors: HSMP command 0x%lx of package %lu unavailable: 0x%lx", commands[i].Opcode, PackageIndex, entryStatus);
+            PhTraceInfo("Hardware sensors: HSMP command 0x%lx of package %lu unavailable: 0x%lx", opcode, PackageIndex, entryStatus);
             break;
         }
     }
