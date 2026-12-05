@@ -4494,7 +4494,8 @@ PPH_DEVICE_ITEM NTAPI PhpAddDeviceInterfaceItem(
     item->InstanceId = PhGetDeviceProperty(item, PhDevicePropertyInstanceId)->AsString;
     if (item->InstanceId)
         PhReferenceObject(item->InstanceId);
-    item->ParentInstanceId = PhReferenceObject(DeviceItem->InstanceId);
+    if (DeviceItem->InstanceId)
+        item->ParentInstanceId = PhReferenceObject(DeviceItem->InstanceId);
     item->DeviceInterface = TRUE;
 
     // link the interface as a "child" of the device
