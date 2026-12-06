@@ -1971,7 +1971,8 @@ HRESULT SetupCreateLink(
     IPropertyStore* propertyStorePtr = NULL; // Initialize to NULL for safety
     LPWSTR pwszVal = NULL; // Initialize to NULL for safety
 
-    status = PhGetClassObject(L"shell32.dll", &CLSID_ShellLink, &IID_IShellLinkW, (PVOID*)&shellLinkPtr);
+    // CLSID_ShellLink is served by windows.storage.dll, not shell32.dll, so resolve it through COM.
+    status = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (PVOID*)&shellLinkPtr);
     if (FAILED(status))
         goto CleanupExit;
 
