@@ -226,13 +226,14 @@ VOID SetupInitializeDarkMode(
 
     if (SetupWizardDarkMode)
     {
-        SetupWizardColorWindow = RGB(32, 32, 32);
-        SetupWizardColorControl = RGB(45, 45, 45);
-        SetupWizardColorBorder = RGB(96, 96, 96);
-        SetupWizardColorText = RGB(242, 242, 242);
-        SetupWizardColorDisabledText = RGB(128, 128, 128);
-        SetupWizardColorHot = RGB(62, 62, 62);
-        SetupWizardColorPressed = RGB(72, 72, 72);
+        // Matches PhpWindowThemeDarkPalette (phlib/theme.c).
+        SetupWizardColorWindow = RGB(18, 18, 18);
+        SetupWizardColorControl = RGB(26, 26, 26);
+        SetupWizardColorBorder = RGB(95, 95, 95);
+        SetupWizardColorText = RGB(255, 255, 255);
+        SetupWizardColorDisabledText = RGB(155, 155, 155);
+        SetupWizardColorHot = RGB(52, 52, 52);
+        SetupWizardColorPressed = RGB(78, 78, 78);
         SetupWizardColorEditActiveBorder = RGB(91, 157, 217);
         SetupWizardColorWindowInactiveBorder = RGB(90, 90, 90);
     }
@@ -410,7 +411,7 @@ VOID SetupPaintDarkButton(
         FillRect(hdc, &CustomDraw->rc, brushHandle);
         DeleteBrush(brushHandle);
 
-        SetDCBrushColor(hdc, RGB(55, 55, 55));
+        SetDCBrushColor(hdc, RGB(45, 45, 45));
         FrameRect(hdc, &CustomDraw->rc, SetupWizardStockBrush);
 
         if (focused)
@@ -444,11 +445,31 @@ VOID SetupPaintDarkButton(
             LONG imageX = textRect.left + biml.margin.left;
             LONG imageY = CustomDraw->rc.top + (CustomDraw->rc.bottom - CustomDraw->rc.top - cy) / 2;
             ULONG drawStyle = disabled ? (ILD_TRANSPARENT | ILD_BLEND50) : ILD_TRANSPARENT;
+            LONG imageWidth = biml.margin.left + cx + biml.margin.right;
+
+            if (!checkbox)
+            {
+                RECT measureRect = { 0 };
+                LONG gap = PhScaleToDisplay(4, PhGetWindowDpi(windowHandle));
+                LONG contentWidth;
+
+                // Center the image and label together, as the themed button does for the
+                // elevation shield (whose image list has no margins).
+                DrawText(hdc, text, -1, &measureRect, DT_SINGLELINE | DT_CALCRECT | DT_HIDEPREFIX);
+                imageWidth += gap;
+                contentWidth = imageWidth + (measureRect.right - measureRect.left);
+
+                if (contentWidth < textRect.right - textRect.left)
+                {
+                    imageX += ((textRect.right - textRect.left) - contentWidth) / 2;
+                    textRect.right = imageX - biml.margin.left + contentWidth;
+                }
+            }
 
             ImageList_Draw(biml.himl, 0, hdc, imageX, imageY, drawStyle);
 
             // Shrink the text rect so the label does not overlap the image.
-            textRect.left += biml.margin.left + cx + biml.margin.right;
+            textRect.left = imageX - biml.margin.left + imageWidth;
         }
     }
 
@@ -487,6 +508,25 @@ LRESULT CALLBACK SetupDividerSubclassProc(
         break;
     case WM_ERASEBKGND:
         return TRUE;
+    case WM_NCPAINT:
+        {
+            HDC hdc;
+            RECT windowRect;
+
+            // The sunken static edge is non-client and would draw the system's light etch.
+            if (!SetupWizardDarkMode)
+                break;
+
+            if (hdc = GetWindowDC(WindowHandle))
+            {
+                PhGetWindowRect(WindowHandle, &windowRect);
+                PhOffsetRect(&windowRect, -windowRect.left, -windowRect.top);
+                SetDCBrushColor(hdc, RGB(45, 45, 45));
+                FillRect(hdc, &windowRect, SetupWizardStockBrush);
+                ReleaseDC(WindowHandle, hdc);
+            }
+        }
+        return 0;
     case WM_PAINT:
         {
             HDC hdc;
@@ -505,7 +545,7 @@ LRESULT CALLBACK SetupDividerSubclassProc(
                 //PhInflateRect(&clientRect, -1, -1);
                 PhInflateRect(&clientRect, 1, 1);
 
-                dividerColor = SetupWizardDarkMode ? RGB(55, 55, 55) : GetSysColor(COLOR_BTNSHADOW);
+                dividerColor = SetupWizardDarkMode ? RGB(45, 45, 45) : GetSysColor(COLOR_BTNSHADOW);
                 SetDCBrushColor(bufferDc, dividerColor);
                 FillRect(bufferDc, &clientRect, SetupWizardStockBrush);
 
@@ -516,7 +556,7 @@ LRESULT CALLBACK SetupDividerSubclassProc(
                 //PhInflateRect(&clientRect, -1, -1);
                 PhInflateRect(&clientRect, 1, 1);
 
-                dividerColor = SetupWizardDarkMode ? RGB(55, 55, 55) : GetSysColor(COLOR_BTNSHADOW);
+                dividerColor = SetupWizardDarkMode ? RGB(45, 45, 45) : GetSysColor(COLOR_BTNSHADOW);
                 SetDCBrushColor(hdc, dividerColor);
                 FillRect(hdc, &clientRect, SetupWizardStockBrush);
             }
@@ -651,11 +691,11 @@ VOID SetupPaintControlBorder(
         );
 
     if (!IsWindowEnabled(WindowHandle))
-        borderColor = RGB(128, 128, 128);
+        borderColor = RGB(45, 45, 45);
     else if (GetFocus() == WindowHandle)
         borderColor = SetupWizardColorEditActiveBorder;
     else
-        borderColor = RGB(122, 122, 122);
+        borderColor = RGB(45, 45, 45);
 
     SetDCBrushColor(dcHandle, borderColor);
     FrameRect(dcHandle, &windowRect, SetupWizardStockBrush);
@@ -802,7 +842,7 @@ static VOID SetupPaintDarkProgress(
         FillRect(DcHandle, &barRect, SetupWizardStockBrush);
     }
 
-    SetDCBrushColor(DcHandle, RGB(70, 70, 70));
+    SetDCBrushColor(DcHandle, RGB(45, 45, 45));
     FrameRect(DcHandle, &trackRect, SetupWizardStockBrush);
 }
 
@@ -1018,7 +1058,7 @@ BOOLEAN SetupCreateWizardFonts(
     FontContext->PageFont = SetupCreateWizardFont(WindowHandle, WindowDpi, L"Segoe UI", -12, FW_NORMAL);
     FontContext->TitleFont = SetupCreateWizardFont(WindowHandle, WindowDpi, L"Tahoma", -11, FW_BOLD);
     FontContext->LargeTitleFont = SetupCreateWizardFont(WindowHandle, WindowDpi, L"Verdana", -16, FW_BOLD);
-    FontContext->ButtonFont = SetupCreateWizardFont(WindowHandle, WindowDpi, L"MS Shell Dlg", -14, FW_NORMAL);
+    FontContext->ButtonFont = SetupCreateWizardFont(WindowHandle, WindowDpi, L"Segoe UI", -12, FW_NORMAL);
 
     if (
         FontContext->PageFont &&
