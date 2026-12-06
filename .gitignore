@@ -108,41 +108,64 @@ ipch/
 # They are per-contributor choices, not project artifacts. To commit a
 # file that is genuinely critical to the repo, force-add it explicitly.
 #
+# Cross-tool standards & generic agent directories (Antigravity, skills, MCP)
+AGENTS.md
+AGENTS.local.md
+AGENTS.override.md
+.agents/
+.agent/
+.mcp.json
+.aiignore
 # Claude Code
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+# OpenAI Codex
+.codex/
+# Google Gemini CLI / Antigravity
+GEMINI.md
+GEMINI.local.md
+.gemini/
 # GitHub Copilot
 .github/copilot-instructions.md
 .github/instructions/
 .github/prompts/
+.github/agents/
+.copilot/
 # Cursor
 .cursor/
 .cursorrules
 .cursorignore
 .cursorindexingignore
-# Cline / Roo Code
-.clinerules
-.cline/
-.roo/
-.roorules
-memory-bank/
 # Windsurf
 .windsurf/
 .windsurfrules
-# Aider
-.aider*
-# Continue
+.windsurfignore
+# Kiro / Amazon Q
+.kiro/
+.kiroignore
+.amazonq/
+# JetBrains Junie / Trae
+.junie/
+.trae/
+# Cline / Roo Code / Kilo Code / Continue / Augment
+.clinerules
+.cline/
+.roorules
+.roo/
+.kilocode/
 .continue/
-# Codex / Gemini / generic agent files
-AGENTS.md
-.codex/
-GEMINI.md
-.gemini/
-# OpenCode
+.augment/
+memory-bank/
+# OpenCode / Aider / Goose / Pi / Oh-My-Pi
 .opencode/
 opencode.json
 opencode.jsonc
+.aider*
+.goosehints
+.gooseignore
+.pi/
+.omp/
 # Context-dump tools
 repomix-output.*
 
