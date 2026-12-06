@@ -32,11 +32,10 @@ typedef struct _SETUP_WIZARD_FONT_CONTEXT
 
 #define SETUP_WIZARD_WELCOME_PAGE_INDEX 0
 #define SETUP_WIZARD_SHORTCUTS_PAGE_INDEX 2
-#define SETUP_WIZARD_PARTNER_PAGE_INDEX 3
-#define SETUP_WIZARD_UNINSTALL_PAGE_INDEX 4
-#define SETUP_WIZARD_INSTALL_PAGE_INDEX 5
-#define SETUP_WIZARD_COMPLETED_PAGE_INDEX 6
-#define SETUP_WIZARD_ERROR_PAGE_INDEX 7
+#define SETUP_WIZARD_UNINSTALL_PAGE_INDEX 3
+#define SETUP_WIZARD_INSTALL_PAGE_INDEX 4
+#define SETUP_WIZARD_COMPLETED_PAGE_INDEX 5
+#define SETUP_WIZARD_ERROR_PAGE_INDEX 6
 
 #define SETUP_DARKMODE_SUBCLASS_ID 1
 #define SETUP_DWM_USE_IMMERSIVE_DARK_MODE 20
@@ -44,7 +43,6 @@ typedef struct _SETUP_WIZARD_FONT_CONTEXT
 #define SETUP_DWM_CAPTION_COLOR 35
 #define SETUP_DWM_TEXT_COLOR 36
 #define SETUP_WINDOW_CONTEXT_LARGE_TITLE UCHAR_MAX
-#define SETUP_WINDOW_CONTEXT_PARTNER_BANNER (UCHAR_MAX - 1)
 
 static BOOLEAN SetupWizardDarkMode = FALSE;
 static HBRUSH SetupWizardStockBrush = NULL;
@@ -2158,7 +2156,7 @@ INT_PTR CALLBACK SetupShortcutsPageDlgProc(
                     }
 
                     PhMoveReference(&context->SetupStartMenuFolderName, PhCreateString(folderName));
-                    PropSheet_SetCurSel(context->ParentWindowHandle, NULL, SETUP_WIZARD_PARTNER_PAGE_INDEX);
+                    PropSheet_SetCurSel(context->ParentWindowHandle, NULL, SETUP_WIZARD_INSTALL_PAGE_INDEX);
                     SetWindowLongPtr(WindowHandle, DWLP_MSGRESULT, -1);
                     return TRUE;
                 }
