@@ -321,6 +321,61 @@ VOID SetupRollbackStagedFiles(
 }
 
 /**
+ * Gets the native processor architecture.
+ *
+ * \return The processor architecture.
+ */
+static USHORT SetupGetCurrentArchitecture(
+    VOID
+    )
+{
+    static typeof(&IsWow64Process2) IsWow64Process2_I = NULL;
+    USHORT processMachine;
+    USHORT nativeMachine;
+    SYSTEM_INFO info;
+
+    if (!IsWow64Process2_I)
+        IsWow64Process2_I = PhGetModuleProcAddress(L"kernel32.dll", "IsWow64Process2");
+
+    if (IsWow64Process2_I && IsWow64Process2_I(NtCurrentProcess(), &processMachine, &nativeMachine))
+    {
+        switch (nativeMachine)
+        {
+        case IMAGE_FILE_MACHINE_I386:
+            return PROCESSOR_ARCHITECTURE_INTEL;
+        case IMAGE_FILE_MACHINE_AMD64:
+            return PROCESSOR_ARCHITECTURE_AMD64;
+        case IMAGE_FILE_MACHINE_ARM64:
+            return PROCESSOR_ARCHITECTURE_ARM64;
+        }
+    }
+
+    GetNativeSystemInfo(&info);
+
+    return info.wProcessorArchitecture;
+}
+
+/**
+ * Gets the build archive folder holding the files for the native architecture.
+ *
+ * \return The folder name with a trailing separator.
+ */
+static PCWSTR SetupGetArchitectureFolder(
+    VOID
+    )
+{
+    switch (SetupGetCurrentArchitecture())
+    {
+    case PROCESSOR_ARCHITECTURE_AMD64:
+        return L"amd64\\";
+    case PROCESSOR_ARCHITECTURE_ARM64:
+        return L"arm64\\";
+    default:
+        return L"i386\\";
+    }
+}
+
+/**
  * Converts a 7-Zip wrapper result into an NTSTATUS.
  *
  * \param Result The SI7Z_RESULT returned by the wrapper.
@@ -360,8 +415,8 @@ static NTSTATUS SetupStatusFromSevenZipResult(
 /**
  * Extracts the embedded build archive to the installation directory.
  *
- * The archive is extracted to a staging directory, each file is moved to
- * "file.<session>.new" next to its final name and then committed with
+ * The archive is extracted to a staging directory, each file of the native architecture's
+ * tree is moved to "file.<session>.new" next to its final name and then committed with
  * SetupCommitFile (the installed file is renamed to "file.<session>.bak"). A failure rolls
  * every committed file back. On success the backups are finalized, unless
  * SetupDeferFinalize is set, in which case the caller must call SetupFinalizeStagedFiles or
@@ -382,6 +437,7 @@ NTSTATUS CALLBACK SetupExtractBuild(
     SIZE_T zipBufferLength = 0;
     PPH_STRING installRoot = NULL;
     PPH_STRING stagingRoot = NULL;
+    PPH_STRING architectureRoot = NULL;
     PPH_STRING sessionId;
     SETUP_STAGE_CONTEXT stageContext;
     HANDLE directoryHandle;
@@ -499,12 +555,15 @@ NTSTATUS CALLBACK SetupExtractBuild(
         goto CleanupExit;
     }
 
+    // The archive holds a complete tree per architecture; only the native one is installed.
+    architectureRoot = PhConcatStrings2(PhGetString(stagingRoot), SetupGetArchitectureFolder());
+
     // Move the extracted files next to their final names.
     Context->SetupStagedFiles = PhCreateList(100);
 
     memset(&stageContext, 0, sizeof(SETUP_STAGE_CONTEXT));
     stageContext.Setup = Context;
-    stageContext.StagingRoot = stagingRoot;
+    stageContext.StagingRoot = architectureRoot;
     stageContext.InstallRoot = installRoot;
     stageContext.RelativePath = PhReferenceEmptyString();
     stageContext.StagedFiles = Context->SetupStagedFiles;
@@ -512,7 +571,7 @@ NTSTATUS CALLBACK SetupExtractBuild(
 
     if (NT_SUCCESS(status = PhCreateFileWin32(
         &directoryHandle,
-        PhGetString(stagingRoot),
+        PhGetString(architectureRoot),
         FILE_LIST_DIRECTORY | SYNCHRONIZE,
         FILE_ATTRIBUTE_DIRECTORY,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -536,6 +595,9 @@ NTSTATUS CALLBACK SetupExtractBuild(
     status = SetupExtractBuildCommitFiles(Context, Context->SetupStagedFiles);
 
 CleanupExit:
+
+    if (architectureRoot)
+        PhDereferenceObject(architectureRoot);
 
     if (stagingRoot)
     {
