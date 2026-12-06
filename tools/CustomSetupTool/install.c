@@ -164,18 +164,6 @@ NTSTATUS CALLBACK SetupProgressThread(
     }
 
     //
-    // Create the ARP uninstall entries.
-    //
-
-    SetupSetProgressText(context, L"Creating uninstall registration...", NULL);
-
-    if (!NT_SUCCESS(status = SetupCreateUninstallKey(Context)))
-    {
-        context->LastStatus = status;
-        goto CleanupExit;
-    }
-
-    //
     // Create Windows Error Reporting LocalDumps key.
     //
 
@@ -226,11 +214,31 @@ NTSTATUS CALLBACK SetupProgressThread(
     //
     SetupSetProgressText(context, L"Extracting files...", NULL);
 
+    // The uninstall registration reads the installed version, so it follows the extraction;
+    // keep the backups until it succeeded.
+    context->SetupDeferFinalize = TRUE;
+
     if (!NT_SUCCESS(status = SetupExtractBuild(Context)))
     {
         context->LastStatus = status;
         goto CleanupExit;
     }
+
+#ifndef FORCE_TEST_UPDATE_LOCAL_INSTALL
+    //
+    // Create the ARP uninstall entries.
+    //
+
+    SetupSetProgressText(context, L"Creating uninstall registration...", NULL);
+
+    if (!NT_SUCCESS(status = SetupCreateUninstallKey(Context)))
+    {
+        context->LastStatus = status;
+        goto CleanupExit;
+    }
+#endif
+
+    SetupFinalizeStagedFiles(context);
 
     SetupSetProgressText(context, L"Installation complete.", NULL);
     SetupSetProgressValue(context, 100);
@@ -240,6 +248,8 @@ NTSTATUS CALLBACK SetupProgressThread(
     return STATUS_SUCCESS;
 
 CleanupExit:
+    SetupRollbackStagedFiles(context);
+
     SetupSetProgressText(context, L"Installation failed.", NULL);
     context->SetupProgressActive = FALSE;
     PostMessage(context->DialogHandle, SETUP_SHOWERROR, 0, 0);

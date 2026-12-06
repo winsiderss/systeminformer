@@ -242,6 +242,7 @@ NTSTATUS SetupCreateUninstallKey(
     HANDLE keyHandle;
     PH_IMAGE_VERSION_INFO versionInfo = { 0 };
     PPH_STRING applicationPath;
+    PPH_STRING applicationNtPath;
 
     SetupDeleteUninstallKey();
 
@@ -250,8 +251,14 @@ NTSTATUS SetupCreateUninstallKey(
     if (!applicationPath)
         return STATUS_NO_MEMORY;
 
-    status = PhInitializeImageVersionInfoEx(&versionInfo, &applicationPath->sr, FALSE);
+    applicationNtPath = PhDosPathNameToNtPathName(&applicationPath->sr);
     PhDereferenceObject(applicationPath);
+
+    if (!applicationNtPath)
+        return STATUS_OBJECT_PATH_NOT_FOUND;
+
+    status = PhInitializeImageVersionInfoEx(&versionInfo, &applicationNtPath->sr, FALSE);
+    PhDereferenceObject(applicationNtPath);
 
     if (!NT_SUCCESS(status))
         return status;
