@@ -435,7 +435,7 @@ VOID NTAPI PhGsResolveColors(
 
     if (DarkMode)
     {
-        Colors->GridColor = PhpResolveColor(Style->GridColor, PhGsMixColor(ThemeBackColor, ThemeTextColor, 28));
+        Colors->GridColor = PhpResolveColor(Style->GridColor, PhGsMixColor(ThemeBackColor, ThemeTextColor, 16));
         Colors->TextColor = PhpResolveColor(Style->TextColor, PhGsMixColor(ThemeTextColor, ThemeBackColor, 40));
         Colors->TextBoxColor = PhpResolveColor(Style->TextBoxColor, smoothBox ? Colors->BackColor : PhGsMixColor(ThemeBackColor, ThemeTextColor, 20));
         Colors->LabelYColor = PhpResolveColor(Style->LabelYColor, Style->Smooth ? PhGsMixColor(ThemeTextColor, ThemeBackColor, 40) : RGB(0xd0, 0xa0, 0x70));
