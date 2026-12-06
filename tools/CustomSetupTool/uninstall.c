@@ -471,7 +471,7 @@ CleanupExit:
     SetupSetProgressText(Context, L"Uninstall failed.", NULL);
     Context->SetupProgressActive = FALSE;
     PostMessage(Context->DialogHandle, SETUP_SHOWUNINSTALLERROR, 0, 0);
-    return STATUS_UNSUCCESSFUL;
+    return Context->LastStatus;
 }
 
 /**

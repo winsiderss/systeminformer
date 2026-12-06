@@ -243,5 +243,5 @@ CleanupExit:
     SetupSetProgressText(context, L"Installation failed.", NULL);
     context->SetupProgressActive = FALSE;
     PostMessage(context->DialogHandle, SETUP_SHOWERROR, 0, 0);
-    return STATUS_UNSUCCESSFUL;
+    return context->LastStatus;
 }

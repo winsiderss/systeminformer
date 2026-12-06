@@ -207,7 +207,7 @@ CleanupExit:
     context->SetupProgressActive = FALSE;
     SetupDeleteBuildZip(context);
     PostMessage(context->DialogHandle, SETUP_SHOWUPDATEERROR, 0, 0);
-    return STATUS_UNSUCCESSFUL;
+    return context->LastStatus;
 }
 
 /**
