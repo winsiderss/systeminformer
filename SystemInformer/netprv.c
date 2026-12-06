@@ -2032,7 +2032,7 @@ BOOLEAN PhGetNetworkConnections(
                 index++;
             }
 
-            RtlFreeHeap(PhHeapHandle, 0, boundTcpTable);
+            PhFree(boundTcpTable);
         }
 
         if (boundTcp6Table)
@@ -2058,7 +2058,7 @@ BOOLEAN PhGetNetworkConnections(
                 index++;
             }
 
-            RtlFreeHeap(PhHeapHandle, 0, boundTcp6Table);
+            PhFree(boundTcp6Table);
         }
     }
 
