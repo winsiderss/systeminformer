@@ -1066,6 +1066,13 @@ static CONST AT_CLIENT_CONFIG AtClientConfigs[] =
         L"Run in a terminal."
     },
     {
+        L"Google Antigravity",
+        AtSnippetCommand,
+        L"agy mcp add systeminformer -- \"%s\"",
+        NULL,
+        L"Run in a terminal."
+    },
+    {
         L"GitHub Copilot CLI",
         AtSnippetCommand,
         L"copilot mcp add systeminformer -- \"%s\"",
