@@ -2925,7 +2925,14 @@ NTSTATUS SetupRollbackFile(
             NULL
             )))
         {
-            PhSetFileRename(backupHandle, NULL, TRUE, &FinalName->sr);
+            PPH_STRING baseName;
+
+            if (baseName = PhGetBaseName(FinalName))
+            {
+                PhSetFileRename(backupHandle, NULL, TRUE, &baseName->sr);
+                PhDereferenceObject(baseName);
+            }
+
             NtClose(backupHandle);
         }
     }
