@@ -695,6 +695,36 @@ VOID PhpUpdateDropdownThemeMetrics(
     }
 }
 
+/**
+ * Sizes the type dropdown to the height of the search box beside it. The height of a
+ * dropdown list follows its selection field, which is reset whenever its font changes.
+ *
+ * \param Context The find objects context.
+ */
+VOID PhpUpdateTypeWindowHeight(
+    _In_ PPH_HANDLE_SEARCH_CONTEXT Context
+    )
+{
+    RECT searchRect;
+    RECT typeRect;
+    LONG itemHeight;
+
+    if (!PhGetWindowRect(Context->SearchWindowHandle, &searchRect))
+        return;
+    if (!PhGetWindowRect(Context->TypeWindowHandle, &typeRect))
+        return;
+
+    itemHeight = (LONG)SendMessage(Context->TypeWindowHandle, CB_GETITEMHEIGHT, (WPARAM)-1, 0);
+
+    if (itemHeight == CB_ERR)
+        return;
+
+    itemHeight += (searchRect.bottom - searchRect.top) - (typeRect.bottom - typeRect.top);
+
+    if (itemHeight > 0)
+        ComboBox_SetItemHeight(Context->TypeWindowHandle, -1, itemHeight);
+}
+
 VOID PhpPopulateObjectTypes(
     _In_ PPH_HANDLE_SEARCH_CONTEXT Context
     )
@@ -1298,6 +1328,8 @@ INT_PTR CALLBACK PhFindObjectsDlgProc(
             Edit_SetSel(context->SearchWindowHandle, 0, -1);
 
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+
+            PhpUpdateTypeWindowHeight(context);
         }
         break;
     case WM_DESTROY:
@@ -1704,6 +1736,7 @@ INT_PTR CALLBACK PhFindObjectsDlgProc(
             PhLayoutManagerLayout(&context->LayoutManager);
 
             PhpUpdateDropdownThemeMetrics(context, LOWORD(wParam));
+            PhpUpdateTypeWindowHeight(context);
 
             context->MinimumSize.left = 0;
             context->MinimumSize.top = 0;
