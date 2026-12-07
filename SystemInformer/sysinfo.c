@@ -291,6 +291,13 @@ VOID PhShowSystemInformationDialog(
 
     if (!PhSipThread)
     {
+        PH_GRAPH_STYLE_COLORS colors;
+
+        // Only the UI thread applies the graph style's render options (Smooth, Motion, Fill);
+        // the sysinfo thread just reads them. Apply them now, in case the main window has not
+        // drawn a graph yet (started hidden), or the sysinfo graphs draw with the defaults.
+        PhGsGetStyleColors(PhGraphSurfacePanel, &colors);
+
         PhResetEvent(&InitializedEvent);
 
         if (!NT_SUCCESS(PhCreateThreadEx(&PhSipThread, PhSipSysInfoThreadStart, NULL)))
