@@ -27,8 +27,6 @@ static COLORREF PhpGsActiveBackColor = 0;
 static COLORREF PhpGsActiveTextColor = 0;
 static PH_GRAPH_STYLE_COLORS PhpGsActiveColors[3]; // per PH_GRAPH_SURFACE
 static BOOLEAN PhpGsActiveShowGrid = TRUE;
-static BOOLEAN PhpGsSnapshotValid = FALSE; // PhpGsActiveColors has been filled once
-static ULONG PhpGsUiThreadId = 0;
 
 static CONST PCWSTR PhpGsSeriesSettings[PhGraphSeriesMaximum] =
 {
@@ -191,7 +189,6 @@ VOID PhGsInitialize(
     PPH_STRING json;
     PPH_LIST styles;
 
-    PhpGsUiThreadId = HandleToUlong(NtCurrentThreadId());
     json = PhGetStringSetting(SETTING_GRAPH_STYLES);
 
     if (PhIsNullOrEmptyString(json) || !NT_SUCCESS(PhGsParseStyles(&json->sr, &styles)))
@@ -343,31 +340,6 @@ FORCEINLINE BOOLEAN PhpGsIsActiveStyleCurrent(
         PhpGsActiveTextColor == PhThemeWindowTextColor;
 }
 
-// Applies the current mode's style; UI thread only (it writes PhGraphRenderOptions and settings).
-static VOID PhpGsEnsureActiveStyle(
-    _In_ BOOLEAN DarkMode,
-    _In_ BOOLEAN IconsTransparent
-    )
-{
-    PhAcquireQueuedLockExclusive(&PhpGsLock);
-
-    if (!PhpGsIsActiveStyleCurrent(DarkMode, IconsTransparent))
-    {
-        PPH_STRING id = DarkMode ? PhpGsDarkId : PhpGsLightId;
-
-        PhpGsActiveStyle = PhGsFindStyle(PhpGsCustomStyles, id ? &id->sr : NULL, DarkMode);
-        PhpGsActiveDarkMode = DarkMode;
-        PhpGsActiveIconsTransparent = IconsTransparent;
-        PhpGsActiveBackColor = PhThemeWindowBackgroundColor;
-        PhpGsActiveTextColor = PhThemeWindowTextColor;
-        PhpGsApplyStyle(PhpGsActiveStyle);
-        PhpGsActiveShowGrid = PhpGsActiveStyle->ShowGrid;
-        PhpGsSnapshotValid = TRUE;
-    }
-
-    PhReleaseQueuedLockExclusive(&PhpGsLock);
-}
-
 BOOLEAN PhGsGetStyleColors(
     _In_ PH_GRAPH_SURFACE Surface,
     _Out_ PPH_GRAPH_STYLE_COLORS Colors
@@ -375,16 +347,14 @@ BOOLEAN PhGsGetStyleColors(
 {
     BOOLEAN darkMode = PhGsIsDarkMode();
     BOOLEAN iconsTransparent = PhNfTransparencyEnabled;
-    BOOLEAN current;
     BOOLEAN showGrid;
 
     if ((ULONG)Surface >= RTL_NUMBER_OF(PhpGsActiveColors))
         Surface = PhGraphSurfacePanel;
 
     PhAcquireQueuedLockShared(&PhpGsLock);
-    current = PhpGsIsActiveStyleCurrent(darkMode, iconsTransparent);
 
-    if (current || (PhpGsSnapshotValid && HandleToUlong(NtCurrentThreadId()) != PhpGsUiThreadId))
+    if (PhpGsIsActiveStyleCurrent(darkMode, iconsTransparent))
     {
         *Colors = PhpGsActiveColors[Surface];
         showGrid = PhpGsActiveShowGrid;
@@ -392,38 +362,28 @@ BOOLEAN PhGsGetStyleColors(
         return showGrid;
     }
 
-    // Before the UI thread has applied a style, other threads resolve without applying.
-    if (HandleToUlong(NtCurrentThreadId()) != PhpGsUiThreadId)
+    PhReleaseQueuedLockShared(&PhpGsLock);
+
+    PhAcquireQueuedLockExclusive(&PhpGsLock);
+
+    if (!PhpGsIsActiveStyleCurrent(darkMode, iconsTransparent))
     {
         PPH_STRING id = darkMode ? PhpGsDarkId : PhpGsLightId;
-        PPH_GRAPH_STYLE style = PhGsFindStyle(PhpGsCustomStyles, id ? &id->sr : NULL, darkMode);
-        COLORREF themeBackColor;
-        COLORREF themeTextColor;
 
-        PhGsGetToneThemeColors(style->Dark, &themeBackColor, &themeTextColor);
-        PhGsResolveColors(style, Surface, style->Dark, themeBackColor, themeTextColor, iconsTransparent, Colors);
-        showGrid = style->ShowGrid;
-        PhReleaseQueuedLockShared(&PhpGsLock);
-        return showGrid;
+        PhpGsActiveStyle = PhGsFindStyle(PhpGsCustomStyles, id ? &id->sr : NULL, darkMode);
+        PhpGsActiveDarkMode = darkMode;
+        PhpGsActiveIconsTransparent = iconsTransparent;
+        PhpGsActiveBackColor = PhThemeWindowBackgroundColor;
+        PhpGsActiveTextColor = PhThemeWindowTextColor;
+        PhpGsApplyStyle(PhpGsActiveStyle);
+        PhpGsActiveShowGrid = PhpGsActiveStyle->ShowGrid;
     }
 
-    PhReleaseQueuedLockShared(&PhpGsLock);
-
-    PhpGsEnsureActiveStyle(darkMode, iconsTransparent);
-
-    PhAcquireQueuedLockShared(&PhpGsLock);
     *Colors = PhpGsActiveColors[Surface];
     showGrid = PhpGsActiveShowGrid;
-    PhReleaseQueuedLockShared(&PhpGsLock);
+    PhReleaseQueuedLockExclusive(&PhpGsLock);
 
     return showGrid;
-}
-
-VOID PhGsApplyActiveStyle(
-    VOID
-    )
-{
-    PhpGsEnsureActiveStyle(PhGsIsDarkMode(), PhNfTransparencyEnabled);
 }
 
 VOID PhGsInvalidateActiveStyle(

@@ -27,20 +27,14 @@ BOOLEAN PhGsIsDarkMode(
     VOID
     );
 
-// Gets the active style's colors for a surface and returns its ShowGrid; other threads get the UI thread's last snapshot.
+// Gets the active style's colors for a surface and returns its ShowGrid, applying the active style if needed.
 BOOLEAN PhGsGetStyleColors(
     _In_ PH_GRAPH_SURFACE Surface,
     _Out_ PPH_GRAPH_STYLE_COLORS Colors
     );
 
-// Makes the next PhGsGetStyleColors on the UI thread apply the active style again.
+// Makes the next PhGsGetStyleColors call apply the active style again.
 VOID PhGsInvalidateActiveStyle(
-    VOID
-    );
-
-// Applies the active style now (render options and the color snapshot); UI thread only. Called at
-// startup once the theme settings are loaded, before graphs on other threads can draw.
-VOID PhGsApplyActiveStyle(
     VOID
     );
 
