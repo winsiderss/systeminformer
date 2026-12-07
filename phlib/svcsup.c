@@ -1163,7 +1163,7 @@ NTSTATUS PhSetServiceDelayedAutoStart(
  *
  * \param ServiceHandle Handle to the service.
  * \param ServiceTriggerInfo Receives a pointer to the trigger information. Caller must free with PhFree.
- * \return NTSTATUS Successful or errant status.
+ * \return STATUS_SUCCESS if the service has triggers, STATUS_NOT_FOUND if it has none, or an error status.
  */
 NTSTATUS PhGetServiceTriggerInfo(
     _In_ SC_HANDLE ServiceHandle,
@@ -1188,7 +1188,9 @@ NTSTATUS PhGetServiceTriggerInfo(
 
     if (NT_SUCCESS(status))
     {
-        // The fixed-size struct was sufficient (e.g., no triggers or no variable list).
+        if (triggerInfo.cTriggers == 0)
+            return STATUS_NOT_FOUND;
+
         if (ServiceTriggerInfo)
         {
             buffer = PhAllocateSafe(sizeof(SERVICE_TRIGGER_INFO));
@@ -1223,6 +1225,12 @@ NTSTATUS PhGetServiceTriggerInfo(
 
         if (NT_SUCCESS(status))
         {
+            if (((PSERVICE_TRIGGER_INFO)buffer)->cTriggers == 0)
+            {
+                PhFree(buffer);
+                return STATUS_NOT_FOUND;
+            }
+
             *ServiceTriggerInfo = buffer;
             return STATUS_SUCCESS;
         }
