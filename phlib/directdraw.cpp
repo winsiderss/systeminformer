@@ -1897,14 +1897,12 @@ HWND PhSelectWindowFromScreenTargeting(
 #define PH_WINDOW_SHADOW_CLASSNAME L"PhWindowShadow"
 #define PH_WINDOW_SHADOW_MARGIN 16      // Width of the shadow margin at 96 DPI.
 #define PH_WINDOW_SHADOW_RADIUS 8       // Corner radius of the owner popup at 96 DPI.
-#define PH_WINDOW_SHADOW_OPACITY 0.30f  // Peak shadow alpha (0.0 to 1.0).
-#define PH_WINDOW_SHADOW_FALLOFF 2.0f   // Falloff exponent (higher concentrates the shadow near the edge).
-#define PH_WINDOW_SHADOW_DARK_MARGIN 14 // Shadow margin in dark theme at 96 DPI.
-#define PH_WINDOW_SHADOW_DARK_OPACITY 0.75f // Stronger contrast against dark backgrounds.
-// The black shadow scales the pixels beneath it, so a wide gradual falloff is
-// invisible over the dark background but visibly dims bright text. A steep
-// falloff keeps the darkening at the edge, like the native Windows 11 shadow. (dmex)
-#define PH_WINDOW_SHADOW_DARK_FALLOFF 3.5f
+#define PH_WINDOW_SHADOW_OFFSET_Y 4     // Downward shadow offset at 96 DPI.
+#define PH_WINDOW_SHADOW_OPACITY 0.14f  // Peak edge alpha (matches D2D Gaussian edge = 0.28 * 0.5).
+#define PH_WINDOW_SHADOW_FALLOFF 2.6f   // Falloff exponent (approximates Gaussian tail).
+#define PH_WINDOW_SHADOW_DARK_MARGIN 16 // Shadow margin in dark theme at 96 DPI.
+#define PH_WINDOW_SHADOW_DARK_OPACITY 0.28f // Peak edge alpha in dark mode (0.55 * 0.5).
+#define PH_WINDOW_SHADOW_DARK_FALLOFF 2.8f
 #define PH_WINDOW_SHADOW_PROPERTY ((ULONG)'shdw')
 #define PH_WINDOW_SHADOW_CONTEXT_PROPERTY ((ULONG)'shdc')
 #define PH_WINDOW_SHADOW_MAX_OCCLUDERS 8
@@ -2050,6 +2048,7 @@ VOID PhRenderWindowShadow(
     LONG innerRight = Context->MarginLeft + Context->ContentWidth;
     LONG innerBottom = Context->MarginTop + Context->ContentHeight;
     FLOAT shadowRadius = static_cast<FLOAT>(Context->Margin);
+    FLOAT offsetY = static_cast<FLOAT>(PhScaleToDisplay(PH_WINDOW_SHADOW_OFFSET_Y, Context->WindowDpi));
     FLOAT radius;
     ULONG background;
     LONG maximumRadius;
@@ -2120,7 +2119,24 @@ VOID PhRenderWindowShadow(
             }
             else
             {
-                FLOAT shadowDistance = distance - radius;
+                FLOAT shadowDeltaY = 0.0f;
+                FLOAT shadowDistance;
+
+                if (pixelY < innerTop + offsetY + radius)
+                {
+                    if (Context->Sides & PhWindowShadowSideTop)
+                        shadowDeltaY = (innerTop + offsetY + radius) - pixelY;
+                }
+                else if (pixelY > innerBottom + offsetY - radius)
+                {
+                    if (Context->Sides & PhWindowShadowSideBottom)
+                        shadowDeltaY = pixelY - (innerBottom + offsetY - radius);
+                }
+
+                shadowDistance = sqrtf((deltaX * deltaX) + (shadowDeltaY * shadowDeltaY)) - radius;
+
+                if (shadowDistance < 0.0f)
+                    shadowDistance = 0.0f;
 
                 if (shadowDistance < shadowRadius)
                 {
@@ -2412,7 +2428,30 @@ VOID PhAddWindowShadowOwnerOccluders(
 
         if (GetMenuBarInfo(OwnerWindowHandle, OBJID_MENU, 0, &menuBarInfo))
         {
-            PhAddWindowShadowOccluder(Occluders, &menuBarInfo.rcBar, 0);
+            RECT popupRect;
+            RECT overlapRect;
+            BOOLEAN excludeMenuBar = TRUE;
+
+            if (Occluders->WindowHandle && PhGetWindowRect(Occluders->WindowHandle, &popupRect))
+            {
+                if (PhIntersectRect(&overlapRect, &popupRect, &menuBarInfo.rcBar) &&
+                    (overlapRect.right - overlapRect.left) > 2 &&
+                    (overlapRect.bottom - overlapRect.top) > 2)
+                {
+                    excludeMenuBar = FALSE;
+                }
+                else if (popupRect.top >= menuBarInfo.rcBar.bottom - 2)
+                {
+                    RECT ownerRect;
+
+                    // Keep the dropdown's top shadow from poking into the title bar above the menu bar.
+                    if (PhGetWindowRect(OwnerWindowHandle, &ownerRect) && ownerRect.top < menuBarInfo.rcBar.top)
+                        menuBarInfo.rcBar.top = ownerRect.top;
+                }
+            }
+
+            if (excludeMenuBar)
+                PhAddWindowShadowOccluder(Occluders, &menuBarInfo.rcBar, 0);
         }
 
         // The toolbar menu bar (coolbar) the drop-down was opened from.
@@ -2552,11 +2591,16 @@ VOID PhUpdateWindowShadow(
         return;
     }
 
+    BOOLEAN darkTheme = PhEnableThemeSupport &&
+        (GetRValue(PhThemeWindowBackgroundColor) * 299 +
+         GetGValue(PhThemeWindowBackgroundColor) * 587 +
+         GetBValue(PhThemeWindowBackgroundColor) * 114 < 128 * 1000);
+
     windowDpi = PhGetWindowDpi(WindowHandle);
     backgroundColor = PhEnableThemeSupport ? PhThemeWindowBackgroundColor : GetSysColor(COLOR_MENU);
-    margin = PhScaleToDisplay(PhEnableThemeSupport ? PH_WINDOW_SHADOW_DARK_MARGIN : PH_WINDOW_SHADOW_MARGIN, windowDpi);
-    opacity = PhEnableThemeSupport ? PH_WINDOW_SHADOW_DARK_OPACITY : PH_WINDOW_SHADOW_OPACITY;
-    falloff = PhEnableThemeSupport ? PH_WINDOW_SHADOW_DARK_FALLOFF : PH_WINDOW_SHADOW_FALLOFF;
+    margin = PhScaleToDisplay(darkTheme ? PH_WINDOW_SHADOW_DARK_MARGIN : PH_WINDOW_SHADOW_MARGIN, windowDpi);
+    opacity = darkTheme ? PH_WINDOW_SHADOW_DARK_OPACITY : PH_WINDOW_SHADOW_OPACITY;
+    falloff = darkTheme ? PH_WINDOW_SHADOW_DARK_FALLOFF : PH_WINDOW_SHADOW_FALLOFF;
 
     PhQueryWindowShadowOccluders(
         WindowHandle,

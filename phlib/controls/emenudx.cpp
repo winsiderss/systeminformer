@@ -860,16 +860,13 @@ private:
 
 // DirectComposition shadow (DIPs). The effect's standard deviation is BLUR_RADIUS / 3,
 // so the Gaussian is effectively zero at BLUR_RADIUS from the menu edge. PADDING must
-// cover BLUR_RADIUS + OFFSET_Y so the shadow is never clipped by the window bounds.
-#define PH_EMENU_DX_DC_SHADOW_BLUR_RADIUS 28.0f
-#define PH_EMENU_DX_DC_SHADOW_OPACITY 0.80f
-#define PH_EMENU_DX_DC_SHADOW_OPACITY_DARK 1.00f
-#define PH_EMENU_DX_DC_SHADOW_OFFSET_Y 6.0f
-// A Gaussian blur of a large shape is only half the source alpha at the shape edge.
-// Growing the mask by SPREAD moves the 50% point outward so the shadow is dense
-// right at the menu edge. PADDING must cover BLUR_RADIUS + OFFSET_Y + SPREAD.
-#define PH_EMENU_DX_DC_SHADOW_SPREAD 4.0f
-#define PH_EMENU_DX_DC_SHADOW_PADDING 40.0f
+// cover BLUR_RADIUS + OFFSET_Y + SPREAD so the shadow is never clipped by the window bounds.
+#define PH_EMENU_DX_DC_SHADOW_BLUR_RADIUS 18.0f
+#define PH_EMENU_DX_DC_SHADOW_OPACITY 0.28f
+#define PH_EMENU_DX_DC_SHADOW_OPACITY_DARK 0.55f
+#define PH_EMENU_DX_DC_SHADOW_OFFSET_Y 4.0f
+#define PH_EMENU_DX_DC_SHADOW_SPREAD 0.0f
+#define PH_EMENU_DX_DC_SHADOW_PADDING 24.0f
 
 #if PH_EMENU_DX_ENABLE_ANIMATIONS && !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) && defined(PH_EMENU_DX_ENABLE_HOST_ANIMATION)
 #define PH_EMENU_DX_OPEN_SCALE_FROM 0.98f
@@ -3609,8 +3606,28 @@ VOID PH_EMENU_DX::ExcludeOccludersFromShadow(
         std::size(ownerRects)
         );
 
+    const LONG paddingPixels = this->GetSurfacePaddingPixels();
+    RECT menuBodyRect =
+    {
+        windowRect.left + paddingPixels,
+        windowRect.top + paddingPixels,
+        windowRect.right - paddingPixels,
+        windowRect.bottom - paddingPixels
+    };
+
     for (ULONG i = 0; std::cmp_less(i, ownerCount); i++)
     {
+        RECT overlapRect;
+
+        // Only exclude owner chrome (menu bar, toolbar, button) when the popup is
+        // anchored adjacent to it, not when a context menu extends over it.
+        if (PhIntersectRect(&overlapRect, &menuBodyRect, &ownerRects[i]) &&
+            (overlapRect.right - overlapRect.left) > 2 &&
+            (overlapRect.bottom - overlapRect.top) > 2)
+        {
+            continue;
+        }
+
         D2D1_RECT_F ownerRect = D2D1::RectF(
             static_cast<FLOAT>(ownerRects[i].left),
             static_cast<FLOAT>(ownerRects[i].top),
@@ -3890,6 +3907,26 @@ VOID PH_EMENU_DX::Render() const
 
     backgroundColor.a = alpha;
 
+    D2D1_TEXT_ANTIALIAS_MODE textAntialiasMode = D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE;
+    D2D1_LAYER_OPTIONS layerOptions = D2D1_LAYER_OPTIONS_NONE;
+
+    if (!this->IsAcrylic)
+    {
+        BOOL fontSmoothing = FALSE;
+        UINT smoothingType = 0;
+
+        if (PhGetSystemParametersInfo(SPI_GETFONTSMOOTHING, 0, &fontSmoothing, 0) &&
+            fontSmoothing &&
+            PhGetSystemParametersInfo(SPI_GETFONTSMOOTHINGTYPE, 0, &smoothingType, 0) &&
+            smoothingType == FE_FONTSMOOTHINGCLEARTYPE)
+        {
+            textAntialiasMode = D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE;
+            layerOptions = D2D1_LAYER_OPTIONS_INITIALIZE_FOR_CLEARTYPE;
+        }
+    }
+
+    this->D2DDeviceContext->SetTextAntialiasMode(textAntialiasMode);
+
     // Clear the render target with transparency
     this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
     this->D2DDeviceContext->Clear(PH_EMENU_DX_COLOR_TRANSPARENT);
@@ -3908,7 +3945,15 @@ VOID PH_EMENU_DX::Render() const
             if (this->ClipGeometry)
             {
                 // Use a layer for high-quality rounded clipping if available
-                D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(D2D1::InfiniteRect(), this->ClipGeometry);
+                D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(
+                    D2D1::InfiniteRect(),
+                    this->ClipGeometry,
+                    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    D2D1::IdentityMatrix(),
+                    1.0f,
+                    nullptr,
+                    layerOptions
+                    );
                 this->D2DDeviceContext->PushLayer(&layerParams, nullptr);
                 this->D2DDeviceContext->FillRectangle(&rect, backgroundBrush);
             }
@@ -3923,7 +3968,15 @@ VOID PH_EMENU_DX::Render() const
 
     if (!noRound && this->ClipGeometry && !backgroundBrush)
     {
-        D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(D2D1::InfiniteRect(), this->ClipGeometry);
+        D2D1_LAYER_PARAMETERS layerParams = D2D1::LayerParameters(
+            D2D1::InfiniteRect(),
+            this->ClipGeometry,
+            D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            D2D1::IdentityMatrix(),
+            1.0f,
+            nullptr,
+            layerOptions
+            );
         this->D2DDeviceContext->PushLayer(&layerParams, nullptr);
     }
 
@@ -3958,7 +4011,8 @@ VOID PH_EMENU_DX::Render() const
 
         if (y + currentHeight >= this->ScrollOffset && y <= this->ScrollOffset + this->Height)
         {
-            D2D1_RECT_F itemRect = D2D1::RectF(this->Metrics->HoverMargin, y, this->Width - this->Metrics->HoverMargin, y + currentHeight);
+            FLOAT hoverMargin = roundf(this->Metrics->HoverMargin * this->Scale) / this->Scale;
+            D2D1_RECT_F itemRect = D2D1::RectF(hoverMargin, y, this->Width - hoverMargin, y + currentHeight);
 
             // Draw hover highlight if applicable
 
