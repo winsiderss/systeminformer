@@ -419,6 +419,13 @@ BOOLEAN PhGsGetStyleColors(
     return showGrid;
 }
 
+VOID PhGsApplyActiveStyle(
+    VOID
+    )
+{
+    PhpGsEnsureActiveStyle(PhGsIsDarkMode(), PhNfTransparencyEnabled);
+}
+
 VOID PhGsInvalidateActiveStyle(
     VOID
     )

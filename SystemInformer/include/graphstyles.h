@@ -38,6 +38,12 @@ VOID PhGsInvalidateActiveStyle(
     VOID
     );
 
+// Applies the active style now (render options and the color snapshot); UI thread only. Called at
+// startup once the theme settings are loaded, before graphs on other threads can draw.
+VOID PhGsApplyActiveStyle(
+    VOID
+    );
+
 PPH_LIST PhGsGetCustomStyles(
     VOID
     );
