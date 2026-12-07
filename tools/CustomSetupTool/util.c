@@ -2806,7 +2806,7 @@ NTSTATUS SetupCommitFile(
         status = PhCreateFileWin32Ex(
             &targetHandle,
             PhGetString(FinalName),
-            FILE_GENERIC_WRITE | DELETE,
+            DELETE | SYNCHRONIZE,
             NULL,
             FILE_ATTRIBUTE_NORMAL,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -2845,7 +2845,7 @@ NTSTATUS SetupCommitFile(
     status = PhCreateFileWin32Ex(
         &fileHandle,
         PhGetString(stagingName),
-        FILE_GENERIC_WRITE | DELETE,
+        DELETE | SYNCHRONIZE,
         NULL,
         FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -2917,7 +2917,7 @@ NTSTATUS SetupRollbackFile(
         if (NT_SUCCESS(PhCreateFileWin32Ex(
             &backupHandle,
             PhGetString(backupName),
-            DELETE,
+            DELETE | SYNCHRONIZE,
             NULL,
             FILE_ATTRIBUTE_NORMAL,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
