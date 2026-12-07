@@ -978,7 +978,7 @@ constexpr PH_EMENU_DX_METRICS PhpEMenuDxDefaultMetrics =
 // shortcuts end in a column left of the submenu arrows in the label font and color.
 constexpr PH_EMENU_DX_METRICS PhpEMenuDxCompactMetrics =
 {
-    .ItemHeight = 24.0f,  // ItemHeight
+    .ItemHeight = 22.0f,  // ItemHeight
     .SeparatorHeight = 7.0f,   // SeparatorHeight
     .SeparatorWidth = 1.0f,   // SeparatorWidth
     .SeparatorInset = 4.0f,   // SeparatorInset
@@ -1163,6 +1163,8 @@ PH_EMENU_DX::PH_EMENU_DX(
 {
     this->Menu = MenuItems;
     this->Flags = MenuFlags;
+    if (WindowsVersion < WINDOWS_11)
+        SetFlag(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS);
     this->Align = MenuAlignment;
     this->IsDarkMode = DarkMode;
     this->HoverIndex = -1;
@@ -2048,13 +2050,44 @@ HRESULT PH_EMENU_DX::InitializeTextFormats()
     if (HR_FAILED(hr))
         return hr;
 
+    PCWSTR fontFamily = PH_EMENU_DX_FONT_NAME;
+    DWRITE_FONT_WEIGHT fontWeight = DWRITE_FONT_WEIGHT_NORMAL;
+    DWRITE_FONT_STYLE fontStyle = DWRITE_FONT_STYLE_NORMAL;
+    FLOAT textFontSize = this->Metrics->TextFontSize;
+    FLOAT shortcutFontSize = this->Metrics->ShortcutFontSize;
+    NONCLIENTMETRICS metrics = { .cbSize = sizeof(NONCLIENTMETRICS) };
+
+    if (PhGetSystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, USER_DEFAULT_SCREEN_DPI))
+    {
+        if (metrics.lfMenuFont.lfFaceName[0] != UNICODE_NULL)
+            fontFamily = metrics.lfMenuFont.lfFaceName;
+
+        if (metrics.lfMenuFont.lfWeight > 0)
+            fontWeight = static_cast<DWRITE_FONT_WEIGHT>(std::clamp<LONG>(metrics.lfMenuFont.lfWeight, DWRITE_FONT_WEIGHT_THIN, DWRITE_FONT_WEIGHT_ULTRA_BLACK));
+
+        if (metrics.lfMenuFont.lfItalic)
+            fontStyle = DWRITE_FONT_STYLE_ITALIC;
+
+        if (metrics.lfMenuFont.lfHeight != 0)
+        {
+            FLOAT menuFontSize = static_cast<FLOAT>(abs(metrics.lfMenuFont.lfHeight));
+
+            if (this->Metrics->TextFontSize > 0.0f)
+                shortcutFontSize = menuFontSize * (this->Metrics->ShortcutFontSize / this->Metrics->TextFontSize);
+            else
+                shortcutFontSize = menuFontSize;
+
+            textFontSize = menuFontSize;
+        }
+    }
+
     hr = this->DWriteFactory->CreateTextFormat(
-        PH_EMENU_DX_FONT_NAME,
+        fontFamily,
         nullptr,
-        DWRITE_FONT_WEIGHT_NORMAL,
-        DWRITE_FONT_STYLE_NORMAL,
+        fontWeight,
+        fontStyle,
         DWRITE_FONT_STRETCH_NORMAL,
-        this->Metrics->TextFontSize,
+        textFontSize,
         L"en-us",
         &this->TextFormat
         );
@@ -2062,12 +2095,12 @@ HRESULT PH_EMENU_DX::InitializeTextFormats()
         return hr;
 
     hr = this->DWriteFactory->CreateTextFormat(
-        PH_EMENU_DX_FONT_NAME,
+        fontFamily,
         nullptr,
-        DWRITE_FONT_WEIGHT_NORMAL,
-        DWRITE_FONT_STYLE_NORMAL,
+        fontWeight,
+        fontStyle,
         DWRITE_FONT_STRETCH_NORMAL,
-        this->Metrics->ShortcutFontSize,
+        shortcutFontSize,
         L"en-us",
         &this->ShortcutFormat
         );
@@ -4283,6 +4316,8 @@ VOID PH_EMENU_DX::CalculateLayout()
     std::span textMetrics(this->TextMetrics, count);
     std::span shortcutMetrics(this->ShortcutMetrics, count);
 
+    FLOAT maxTextHeight = 0.0f;
+
     // Iterate through items to create text layouts and calculate maximum widths
     for (ULONG i = 0; std::cmp_less(i, count); i++)
     {
@@ -4312,6 +4347,7 @@ VOID PH_EMENU_DX::CalculateLayout()
                     textLayouts[i] = layout;
 
                     this->MaxTextWidth = std::max(this->MaxTextWidth, textMetrics[i].width);
+                    maxTextHeight = std::max(maxTextHeight, textMetrics[i].height);
                 }
                 else
                 {
@@ -4340,6 +4376,7 @@ VOID PH_EMENU_DX::CalculateLayout()
                         shortcutLayouts[i] = layout;
 
                         this->MaxShortcutWidth = std::max(this->MaxShortcutWidth, shortcutMetrics[i].width);
+                        maxTextHeight = std::max(maxTextHeight, shortcutMetrics[i].height);
                     }
                     else
                     {
@@ -4348,6 +4385,14 @@ VOID PH_EMENU_DX::CalculateLayout()
                 }
             }
         }
+    }
+
+    if (maxTextHeight > 0.0f)
+    {
+        FLOAT requiredHeight = ceilf(maxTextHeight + 6.0f);
+
+        if (requiredHeight > this->Metrics->ItemHeight)
+            this->ItemHeight = roundf(requiredHeight * this->Scale) / this->Scale;
     }
 
     // Determine final menu width based on column contents and padding
