@@ -812,7 +812,7 @@ VOID ToolBarApplySettings(
     }
 
     SendMessage(RebarHandle, WM_SETREDRAW, TRUE, 0);
-    //InvalidateRect(RebarHandle, NULL, TRUE);
+    RedrawWindow(RebarHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
 /**
@@ -1635,7 +1635,7 @@ VOID ReBarLoadLayoutSettings(
     }
 
     SendMessage(RebarHandle, WM_SETREDRAW, TRUE, 0);
-    //InvalidateRect(RebarHandle, NULL, TRUE);
+    RedrawWindow(RebarHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
 /**
@@ -1691,7 +1691,7 @@ VOID ReBarSaveLayoutSettings(
         }
 
         SendMessage(RebarHandle, WM_SETREDRAW, TRUE, 0);
-        //InvalidateRect(RebarHandle, NULL, TRUE);
+        RedrawWindow(RebarHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
 
         if (stringBuilder.String->Length != 0)
             PhRemoveEndStringBuilder(&stringBuilder, 1);

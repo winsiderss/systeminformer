@@ -333,7 +333,7 @@ VOID ShowCustomizeMenu(
                 ToolbarLoadSettings(FALSE);
 
                 SendMessage(RebarHandle, WM_SETREDRAW, TRUE, 0);
-                //InvalidateRect(RebarHandle, NULL, TRUE);
+                RedrawWindow(RebarHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
             }
             break;
         case COMMAND_ID_TOOLBAR_CUSTOMIZE:
