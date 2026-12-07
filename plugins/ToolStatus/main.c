@@ -1315,8 +1315,7 @@ LRESULT CALLBACK MainWindowCallbackProc(
                     break;
                 case NM_CUSTOMDRAW:
                     {
-                        if (EnableThemeSupport)
-                            return PhThemeWindowDrawRebar((LPNMCUSTOMDRAW)lParam);
+                        return PhThemeWindowDrawRebar((LPNMCUSTOMDRAW)lParam);
                     }
                     break;
                 }

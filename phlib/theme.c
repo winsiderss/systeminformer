@@ -3956,12 +3956,116 @@ LRESULT CALLBACK PhThemeWindowDrawRebar(
     {
     case CDDS_PREPAINT:
         {
-            // Note: The background is erased by the WM_PAINT in PhRebarWindowHookProcedure
-            SetTextColor(DrawInfo->hdc, PhThemeWindowTextColor); 
-            FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
+            if (PhEnableThemeSupport)
+            {
+                // Note: The background is erased by the WM_PAINT in PhRebarWindowHookProcedure
+                SetTextColor(DrawInfo->hdc, PhThemeWindowTextColor);
+                FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
+            }
         }
-        return CDRF_NOTIFYITEMDRAW;
+        return CDRF_NOTIFYITEMDRAW | CDRF_NOTIFYPOSTPAINT;
     case CDDS_ITEMPREPAINT:
+        return CDRF_DODEFAULT;
+    case CDDS_POSTPAINT:
+        {
+            HWND rebarHandle = DrawInfo->hdr.hwndFrom;
+            ULONG bandCount = (ULONG)SendMessage(rebarHandle, RB_GETBANDCOUNT, 0, 0);
+            LONG dpiValue = PhGetWindowDpi(rebarHandle);
+            LONG penWidth = PhScaleToDisplay(1, dpiValue);
+            LONG chevronSize = PhScaleToDisplay(3, dpiValue);
+            LONG chevronGap = PhScaleToDisplay(4, dpiValue);
+            COLORREF textColor;
+            COLORREF normalFill;
+            COLORREF hotFill;
+            COLORREF pressedFill;
+            HPEN chevronPen;
+
+            if (PhEnableThemeSupport)
+            {
+                textColor = PhThemeWindowTextColor;
+                normalFill = PhThemeWindowBackgroundColor;
+                hotFill = PhThemeWindowHighlightColor;
+                pressedFill = PHP_THEME_WINDOW_PRESSED_COLOR;
+            }
+            else
+            {
+                textColor = GetSysColor(COLOR_WINDOWTEXT);
+                normalFill = GetSysColor(COLOR_WINDOW);
+                hotFill = RGB(0xe5, 0xf3, 0xff);
+                pressedFill = RGB(0xcc, 0xe8, 0xff);
+            }
+
+            if (penWidth <= 0)
+                penWidth = 1;
+
+            chevronPen = CreatePen(PS_SOLID, penWidth, textColor);
+
+            if (!chevronPen)
+                break;
+
+            HPEN oldPen = SelectPen(DrawInfo->hdc, chevronPen);
+
+            for (ULONG i = 0; i < bandCount; i++)
+            {
+                REBARBANDINFO bandInfo =
+                {
+                    sizeof(REBARBANDINFO),
+                    RBBIM_STYLE | RBBIM_CHEVRONLOCATION | RBBIM_CHEVRONSTATE
+                };
+                RECT chevronRect;
+                COLORREF fillColor;
+                LONG totalWidth;
+                LONG startX;
+                LONG centerY;
+                POINT chevron1[3];
+                POINT chevron2[3];
+
+                if (!SendMessage(rebarHandle, RB_GETBANDINFO, i, (LPARAM)&bandInfo))
+                    continue;
+
+                if (!FlagOn(bandInfo.fStyle, RBBS_USECHEVRON) ||
+                    FlagOn(bandInfo.uChevronState, STATE_SYSTEM_INVISIBLE) ||
+                    IsRectEmpty(&bandInfo.rcChevronLocation))
+                {
+                    continue;
+                }
+
+                chevronRect = bandInfo.rcChevronLocation;
+
+                if (FlagOn(bandInfo.uChevronState, STATE_SYSTEM_PRESSED))
+                    fillColor = pressedFill;
+                else if (FlagOn(bandInfo.uChevronState, STATE_SYSTEM_HOTTRACKED))
+                    fillColor = hotFill;
+                else
+                    fillColor = normalFill;
+
+                PhpThemeFillRect(DrawInfo->hdc, &chevronRect, fillColor);
+
+                totalWidth = chevronSize + chevronGap;
+                startX = chevronRect.left + ((chevronRect.right - chevronRect.left) - totalWidth) / 2;
+                centerY = chevronRect.top + (chevronRect.bottom - chevronRect.top) / 2;
+
+                chevron1[0].x = startX;
+                chevron1[0].y = centerY - chevronSize;
+                chevron1[1].x = startX + chevronSize;
+                chevron1[1].y = centerY;
+                chevron1[2].x = startX;
+                chevron1[2].y = centerY + chevronSize;
+
+                chevron2[0].x = startX + chevronGap;
+                chevron2[0].y = centerY - chevronSize;
+                chevron2[1].x = startX + chevronGap + chevronSize;
+                chevron2[1].y = centerY;
+                chevron2[2].x = startX + chevronGap;
+                chevron2[2].y = centerY + chevronSize;
+
+                Polyline(DrawInfo->hdc, chevron1, RTL_NUMBER_OF(chevron1));
+                Polyline(DrawInfo->hdc, chevron2, RTL_NUMBER_OF(chevron2));
+            }
+
+            SelectPen(DrawInfo->hdc, oldPen);
+            DeletePen(chevronPen);
+        }
         return CDRF_DODEFAULT;
     }
 
