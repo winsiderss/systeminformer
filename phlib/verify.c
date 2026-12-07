@@ -47,12 +47,12 @@ static PH_QUEUED_LOCK PhpVerifyCacheLock = PH_QUEUED_LOCK_INIT;
 #endif
 
 #if defined(PH_BUILD_API)
-#define PH_SIGNING_THUMBPRINT_LENGTH (256 / 8) // SHA-256
 typedef struct _PH_SIGNING_ANCHOR
 {
     PH_STRINGREF Organization;
     PH_STRINGREF CommonName;
-    BYTE RootThumbprint[PH_SIGNING_THUMBPRINT_LENGTH];
+    // SHA-256 of an issuing authority's public key bits.
+    BYTE IssuerKeyHash[PH_HASH_SHA256_LENGTH];
 } PH_SIGNING_ANCHOR, *PPH_SIGNING_ANCHOR;
 
 static CONST PH_SIGNING_ANCHOR PhpSigningAnchors[] =
@@ -61,10 +61,10 @@ static CONST PH_SIGNING_ANCHOR PhpSigningAnchors[] =
         PH_STRINGREF_INIT(L"Winsider Seminars & Solutions Inc."),
         PH_STRINGREF_INIT(L"Winsider Seminars & Solutions Inc."),
         { // DigiCert Trusted Root G4
-            0x55, 0x2F, 0x7B, 0xDC, 0xF1, 0xA7, 0xAF, 0x9E,
-            0x6C, 0xE6, 0x72, 0x01, 0x7F, 0x4F, 0x12, 0xAB,
-            0xF7, 0x72, 0x40, 0xC7, 0x8E, 0x76, 0x1A, 0xC2,
-            0x03, 0xD1, 0xD9, 0xD2, 0x0A, 0xC8, 0x99, 0x88
+            0x02, 0x46, 0xFF, 0x50, 0x6D, 0x85, 0xB4, 0x85,
+            0x38, 0xF7, 0xBB, 0xF4, 0xF4, 0xF8, 0xCE, 0xBC,
+            0x02, 0x2C, 0x48, 0x8F, 0x97, 0x67, 0x60, 0xD2,
+            0x16, 0xA4, 0x72, 0x5A, 0xDC, 0x4C, 0xDE, 0x72
         }
     },
 };
@@ -1232,113 +1232,56 @@ BOOLEAN PhVerifyFileIsChainedToMicrosoft(
     return result;
 }
 
-/**
- * Gets the thumbprint of the root certificate that a certificate chains to.
- *
- * \param Certificate The certificate context.
- * \param Thumbprint A buffer which receives the SHA-256 thumbprint of the root certificate.
- * \param ThumbprintLength On input, the size of the buffer in bytes. On output, the number
- * of bytes written, or zero on failure.
- * \return TRUE if the chain was built and terminates at a root certificate, FALSE otherwise.
- */
-BOOLEAN PhpGetCertificateRootThumbprint(
-    _In_ PCCERT_CONTEXT Certificate,
-    _Out_writes_bytes_to_(*ThumbprintLength, *ThumbprintLength) PBYTE Thumbprint,
-    _Inout_ PULONG ThumbprintLength
-    )
-{
-    static PH_INITONCE initOnce = PH_INITONCE_INIT;
-    static typeof(&CertGetCertificateChain) CertGetCertificateChain_I = NULL;
-    static typeof(&CertFreeCertificateChain) CertFreeCertificateChain_I = NULL;
-    static typeof(&CertGetCertificateContextProperty) CertGetCertificateContextProperty_I = NULL;
-    BOOLEAN status = FALSE;
-    CERT_CHAIN_PARA chainPara = { sizeof(CERT_CHAIN_PARA) };
-    PCCERT_CHAIN_CONTEXT chainContext;
-    PCERT_SIMPLE_CHAIN simpleChain;
-    PCCERT_CONTEXT rootCertificate;
-    ULONG thumbprintLength;
-
-    thumbprintLength = *ThumbprintLength;
-    *ThumbprintLength = 0;
-
-    if (PhBeginInitOnce(&initOnce))
-    {
-        PVOID crypt32;
-
-        if (crypt32 = PhLoadLibrary(L"crypt32.dll"))
-        {
-            CertGetCertificateChain_I = PhGetDllBaseProcedureAddress(crypt32, "CertGetCertificateChain", 0);
-            CertFreeCertificateChain_I = PhGetDllBaseProcedureAddress(crypt32, "CertFreeCertificateChain", 0);
-            CertGetCertificateContextProperty_I = PhGetDllBaseProcedureAddress(crypt32, "CertGetCertificateContextProperty", 0);
-        }
-
-        PhEndInitOnce(&initOnce);
-    }
-
-    if (!(
-        CertGetCertificateChain_I &&
-        CertFreeCertificateChain_I &&
-        CertGetCertificateContextProperty_I
-        ))
-    {
-        return FALSE;
-    }
-
-    if (!CertGetCertificateChain_I(
-        HCCE_CURRENT_USER,
-        Certificate,
-        NULL,
-        Certificate->hCertStore,
-        &chainPara,
-        0,
-        NULL,
-        &chainContext
-        ))
-    {
-        return FALSE;
-    }
-
-    if (chainContext->cChain == 0)
-        goto CleanupExit;
-
-    simpleChain = chainContext->rgpChain[0];
-
-    if (simpleChain->cElement == 0)
-        goto CleanupExit;
-
-    if (FlagOn(simpleChain->TrustStatus.dwErrorStatus, CERT_TRUST_IS_PARTIAL_CHAIN))
-        goto CleanupExit;
-
-    rootCertificate = simpleChain->rgpElement[simpleChain->cElement - 1]->pCertContext;
-
-    if (!CertGetCertificateContextProperty_I(
-        rootCertificate,
-        CERT_SHA256_HASH_PROP_ID,
-        Thumbprint,
-        &thumbprintLength
-        ))
-    {
-        goto CleanupExit;
-    }
-
-    *ThumbprintLength = thumbprintLength;
-    status = TRUE;
-
-CleanupExit:
-    CertFreeCertificateChain_I(chainContext);
-
-    return status;
-}
-
 #if defined(PH_BUILD_API)
 /**
- * Checks if a certificate is one of the System Informer signing certificates.
+ * Checks if a signer's certificate was issued under a public key.
  *
- * \param Certificate The certificate context.
- * \return TRUE if the certificate matches a pinned signing anchor, FALSE otherwise.
+ * \param Signer A signer from the state data of a successful verification.
+ * \param KeyHash The SHA-256 hash of the subject public key of the authority.
+ * \return TRUE if a certificate above the signing certificate in the signer's chain holds the
+ * key, FALSE otherwise.
+ * \remarks Every link of a verified chain has a valid signature, so the holder of the key issued
+ * what is below the certificate carrying it. The key is matched rather than a root certificate
+ * because the chain may end at any root the authority is cross-signed under.
  */
-BOOLEAN PhpIsSystemInformerCertificate(
-    _In_ PCERT_CONTEXT Certificate
+BOOLEAN PhpIsSignerIssuedUnderKey(
+    _In_ PCRYPT_PROVIDER_SGNR Signer,
+    _In_reads_bytes_(PH_HASH_SHA256_LENGTH) CONST BYTE *KeyHash
+    )
+{
+    for (ULONG i = 1; i < Signer->csCertChain; i++)
+    {
+        PCRYPT_BIT_BLOB publicKey;
+        PH_HASH_CONTEXT hashContext;
+        BYTE hash[PH_HASH_SHA256_LENGTH];
+
+        publicKey = &Signer->pasCertChain[i].pCert->pCertInfo->SubjectPublicKeyInfo.PublicKey;
+
+        // Hashed here, the hash properties of a certificate context can be set by whoever can
+        // write to its store.
+
+        if (!NT_SUCCESS(PhInitializeHash(&hashContext, Sha256HashAlgorithm)))
+            return FALSE;
+        if (!NT_SUCCESS(PhUpdateHash(&hashContext, publicKey->pbData, publicKey->cbData)))
+            return FALSE;
+        if (!NT_SUCCESS(PhFinalHash(&hashContext, hash, sizeof(hash), NULL)))
+            return FALSE;
+
+        if (RtlEqualMemory(hash, KeyHash, PH_HASH_SHA256_LENGTH))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/**
+ * Checks if a signer is one of the System Informer signing certificates.
+ *
+ * \param Signer A signer from the state data of a successful verification.
+ * \return TRUE if the signer matches a pinned signing anchor, FALSE otherwise.
+ */
+BOOLEAN PhpIsSystemInformerSigner(
+    _In_ PCRYPT_PROVIDER_SGNR Signer
     )
 {
     BOOLEAN result = FALSE;
@@ -1347,11 +1290,11 @@ BOOLEAN PhpIsSystemInformerCertificate(
     PPH_STRING subject;
     PPH_STRING organization;
     PPH_STRING commonName;
-    BYTE rootThumbprint[PH_SIGNING_THUMBPRINT_LENGTH];
-    ULONG rootThumbprintLength;
-    BOOLEAN rootThumbprintValid = FALSE;
 
-    if (!(certInfo = Certificate->pCertInfo))
+    if (Signer->csCertChain == 0)
+        return FALSE;
+
+    if (!(certInfo = Signer->pasCertChain[0].pCert->pCertInfo))
         return FALSE;
 
     if (!(subject = PhpGetCertNameString(&certInfo->Subject)))
@@ -1375,14 +1318,7 @@ BOOLEAN PhpIsSystemInformerCertificate(
         if (!PhEqualStringRef(&commonName->sr, &anchor->CommonName, TRUE))
             continue;
 
-        rootThumbprintLength = sizeof(rootThumbprint);
-
-        if (!PhpGetCertificateRootThumbprint(Certificate, rootThumbprint, &rootThumbprintLength))
-            continue;
-        if (rootThumbprintLength != PH_SIGNING_THUMBPRINT_LENGTH)
-            continue;
-
-        if (RtlEqualMemory(rootThumbprint, anchor->RootThumbprint, PH_SIGNING_THUMBPRINT_LENGTH))
+        if (PhpIsSignerIssuedUnderKey(Signer, anchor->IssuerKeyHash))
         {
             result = TRUE;
             break;
@@ -1408,42 +1344,62 @@ CleanupExit:
  * \return STATUS_SUCCESS if the file carries a trusted signature from one of the pinned signing
  * anchors, STATUS_INVALID_IMAGE_HASH if the file is unsigned or its signature is not trusted, or
  * STATUS_TRUST_FAILURE if the signature is trusted but was not made by us.
+ * \remarks Only a signature embedded in the file is considered and the network is not accessed.
  */
 NTSTATUS PhpVerifyFileHandleIsSystemInformer(
     _In_ HANDLE FileHandle
     )
 {
     NTSTATUS status;
-    PH_VERIFY_FILE_INFO info = { 0 };
-    VERIFY_RESULT verifyResult;
-    PCERT_CONTEXT *signatures;
-    ULONG numberOfSignatures;
+    WINTRUST_FILE_INFO fileInfo;
+    WINTRUST_DATA trustData;
+    PCRYPT_PROVIDER_DATA provData;
+    PCRYPT_PROVIDER_SGNR sgnr;
 
-    info.Flags = PH_VERIFY_PREVENT_NETWORK_ACCESS;
-    info.FileHandle = FileHandle;
-
-    status = PhVerifyFileEx(&info, &verifyResult, &signatures, &numberOfSignatures);
-    if (!NT_SUCCESS(status))
-        return status;
-
-    if (verifyResult != VrTrusted)
+    if (PhBeginInitOnce(&PhpVerifyInitOnce))
     {
-        PhFreeVerifySignatures(signatures, numberOfSignatures);
-        return STATUS_INVALID_IMAGE_HASH;
+        PhpVerifyInitialization();
+        PhEndInitOnce(&PhpVerifyInitOnce);
     }
 
-    status = STATUS_TRUST_FAILURE;
+    if (!PhpVerifyCacheHashTable)
+        return STATUS_NOT_SUPPORTED;
 
-    for (ULONG i = 0; i < numberOfSignatures; i++)
+    memset(&fileInfo, 0, sizeof(WINTRUST_FILE_INFO));
+    fileInfo.cbStruct = sizeof(WINTRUST_FILE_INFO);
+    fileInfo.pgKnownSubject = (PGUID)&WINTRUST_KNOWN_SUBJECT_PE_IMAGE;
+    fileInfo.hFile = FileHandle;
+
+    memset(&trustData, 0, sizeof(WINTRUST_DATA));
+    trustData.cbStruct = sizeof(WINTRUST_DATA);
+    trustData.dwUIChoice = WTD_UI_NONE;
+    trustData.fdwRevocationChecks = WTD_REVOKE_NONE;
+    trustData.dwUnionChoice = WTD_CHOICE_FILE;
+    trustData.pFile = &fileInfo;
+    trustData.dwStateAction = WTD_STATEACTION_VERIFY;
+    trustData.dwProvFlags = WTD_SAFER_FLAG | WTD_DISABLE_MD2_MD4 | WTD_CACHE_ONLY_URL_RETRIEVAL;
+
+    if (WinVerifyTrust_I(INVALID_HANDLE_VALUE, &WinTrustActionGenericVerifyV2, &trustData) == 0)
     {
-        if (PhpIsSystemInformerCertificate(signatures[i]))
+        status = STATUS_TRUST_FAILURE;
+        provData = PhGetCryptProviderDataFromStateData(trustData.hWVTStateData);
+
+        for (ULONG i = 0; sgnr = PhGetCryptProviderSignerFromChain(provData, i, FALSE, 0); i++)
         {
-            status = STATUS_SUCCESS;
-            break;
+            if (PhpIsSystemInformerSigner(sgnr))
+            {
+                status = STATUS_SUCCESS;
+                break;
+            }
         }
     }
+    else
+    {
+        status = STATUS_INVALID_IMAGE_HASH;
+    }
 
-    PhFreeVerifySignatures(signatures, numberOfSignatures);
+    trustData.dwStateAction = WTD_STATEACTION_CLOSE;
+    WinVerifyTrust_I(INVALID_HANDLE_VALUE, &WinTrustActionGenericVerifyV2, &trustData);
 
     return status;
 }
