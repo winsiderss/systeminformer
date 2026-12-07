@@ -12,6 +12,7 @@
 
 #include <phapp.h>
 #include <sysinfo.h>
+#include <graphstyles.h>
 #include <phsettings.h>
 
 #include <shellapi.h>
@@ -1128,14 +1129,19 @@ VOID PhDrawTrayIconText(
     SIZE textSize;
     PH_RECTANGLE boxRectangle;
     PH_RECTANGLE textRectangle;
+    PH_GRAPH_STYLE_COLORS colors;
+    COLORREF textColor;
 
-    if (DrawInfo->BackColor == 0)
+    PhGsGetStyleColors(PhGraphSurfaceIcon, &colors);
+    textColor = PhGsDeriveIconColor(DrawInfo->TextColor, colors.BackColor, colors.TransparentBack);
+
+    if (colors.BackColor == 0)
     {
         memset(bits, 0, numberOfPixels * sizeof(RGBQUAD));
     }
     else
     {
-        PhFillMemoryUlong(bits, COLORREF_TO_BITS(DrawInfo->BackColor), numberOfPixels);
+        PhFillMemoryUlong(bits, COLORREF_TO_BITS(colors.BackColor), numberOfPixels);
     }
 
     if (DrawInfo->TextFont)
@@ -1169,7 +1175,7 @@ VOID PhDrawTrayIconText(
     //FillRect(hdc, &DrawInfo->TextBoxRect, GetStockBrush(DC_BRUSH));
 
     // Draw the text.
-    SetTextColor(hdc, DrawInfo->TextColor);
+    SetTextColor(hdc, textColor);
 
     DrawText(hdc, DrawInfo->Text.Buffer, (ULONG)DrawInfo->Text.Length / sizeof(WCHAR), &DrawInfo->TextRect, DT_NOCLIP | DT_SINGLELINE);
 
@@ -2058,10 +2064,11 @@ VOID PhNfpCpuUsageIconUpdateCallback(
 
     // This stuff is copied from CpuUsageIcon.cs (PH 1.x).
     {
-        COLORREF kColor = PhCsColorCpuKernel;
-        COLORREF uColor = PhCsColorCpuUser;
-        COLORREF kbColor = PhHalveColorBrightness(PhCsColorCpuKernel);
-        COLORREF ubColor = PhHalveColorBrightness(PhCsColorCpuUser);
+        PH_GRAPH_STYLE_COLORS colors;
+        COLORREF kColor;
+        COLORREF uColor;
+        COLORREF kbColor;
+        COLORREF ubColor;
         FLOAT k = PhCpuKernelUsage;
         FLOAT u = PhCpuUserUsage;
         LONG kl = (LONG)(k * height);
@@ -2071,13 +2078,19 @@ VOID PhNfpCpuUsageIconUpdateCallback(
         HPEN dcPen;
         POINT points[2];
 
+        PhGsGetStyleColors(PhGraphSurfaceIcon, &colors);
+        kColor = PhGsDeriveIconColor(PhCsColorCpuKernel, colors.BackColor, colors.TransparentBack);
+        uColor = PhGsDeriveIconColor(PhCsColorCpuUser, colors.BackColor, colors.TransparentBack);
+        kbColor = PhGsDeriveFillColor(kColor, colors.BackColor, colors.TransparentBack);
+        ubColor = PhGsDeriveFillColor(uColor, colors.BackColor, colors.TransparentBack);
+
         dcBrush = PhStockDcBrush;
         dcPen = PhGetStockPen(DC_PEN);
         rect.left = 0;
         rect.top = 0;
         rect.right = width;
         rect.bottom = height;
-        SetDCBrushColor(hdc, RGB(0x00, 0x00, 0x00));
+        SetDCBrushColor(hdc, colors.BackColor);
         FillRect(hdc, &rect, dcBrush);
 
         // Draw the base line.
@@ -2128,11 +2141,10 @@ VOID PhNfpCpuUsageIconUpdateCallback(
                 Polyline(hdc, points, 2);
             }
         }
-    }
-
-    if (PhNfTransparencyEnabled)
-    {
-        PhBitmapSetAlpha(bits, width, height);
+        if (colors.TransparentBack)
+        {
+            PhBitmapSetAlpha(bits, width, height);
+        }
     }
 
     SelectBitmap(hdc, oldBitmap);
@@ -2180,6 +2192,16 @@ VOID PhNfpCpuUsageIconUpdateCallback(
 
 // Text icons
 
+static BOOLEAN PhNfpIsTrayIconTransparent(
+    VOID
+    )
+{
+    PH_GRAPH_STYLE_COLORS colors;
+
+    PhGsGetStyleColors(PhGraphSurfaceIcon, &colors);
+    return colors.TransparentBack;
+}
+
 _Function_class_(PH_NF_ICON_UPDATE_CALLBACK)
 VOID PhNfpCpuUsageTextIconUpdateCallback(
     _In_ PPH_NF_ICON Icon,
@@ -2226,7 +2248,7 @@ VOID PhNfpCpuUsageTextIconUpdateCallback(
     PhDrawTrayIconText(hdc, bits, &drawInfo, &text->sr);
     PhDereferenceObject(text);
 
-    if (PhNfTransparencyEnabled)
+    if (PhNfpIsTrayIconTransparent())
     {
         PhBitmapSetAlpha(bits, drawInfo.Width, drawInfo.Height);
     }
@@ -2338,7 +2360,7 @@ VOID PhNfpIoUsageTextIconUpdateCallback(
         PhDereferenceObject(text);
     }
 
-    if (PhNfTransparencyEnabled)
+    if (PhNfpIsTrayIconTransparent())
     {
         PhBitmapSetAlpha(bits, drawInfo.Width, drawInfo.Height);
     }
@@ -2436,7 +2458,7 @@ VOID PhNfpCommitTextIconUpdateCallback(
         PhDereferenceObject(text);
     }
 
-    if (PhNfTransparencyEnabled)
+    if (PhNfpIsTrayIconTransparent())
     {
         PhBitmapSetAlpha(bits, drawInfo.Width, drawInfo.Height);
     }
@@ -2518,7 +2540,7 @@ VOID PhNfpPhysicalUsageTextIconUpdateCallback(
         PhDereferenceObject(text);
     }
 
-    if (PhNfTransparencyEnabled)
+    if (PhNfpIsTrayIconTransparent())
     {
         PhBitmapSetAlpha(bits, drawInfo.Width, drawInfo.Height);
     }

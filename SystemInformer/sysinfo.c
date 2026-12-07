@@ -1341,6 +1341,12 @@ BOOLEAN PhSiSetGraphStyleColors(
     if (!PhGsGetStyleColors(Surface, &colors))
         ClearFlag(DrawInfo->Flags, PH_GRAPH_USE_GRID_X | PH_GRAPH_USE_GRID_Y);
 
+    if (Surface == PhGraphSurfaceIcon)
+    {
+        Color1 = PhGsDeriveIconColor(Color1, colors.BackColor, colors.TransparentBack);
+        Color2 = PhGsDeriveIconColor(Color2, colors.BackColor, colors.TransparentBack);
+    }
+
     DrawInfo->BackColor = colors.BackColor;
     DrawInfo->GridColor = colors.GridColor;
     DrawInfo->TextColor = colors.TextColor;

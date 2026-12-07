@@ -347,6 +347,35 @@ COLORREF NTAPI PhGsDeriveFillColor(
         );
 }
 
+COLORREF NTAPI PhGsDeriveIconColor(
+    _In_ COLORREF LineColor,
+    _In_ COLORREF BackColor,
+    _In_ BOOLEAN TransparentBack
+    )
+{
+    ULONG r;
+    ULONG g;
+    ULONG b;
+    ULONG peak;
+
+    if (!TransparentBack && !PhpIsDarkColor(BackColor))
+        return LineColor;
+
+    r = GetRValue(LineColor);
+    g = GetGValue(LineColor);
+    b = GetBValue(LineColor);
+    peak = max(r, max(g, b));
+
+    if (peak == 0 || peak >= 200)
+        return LineColor;
+
+    r = min((r * 255 + peak / 2) / peak, 255);
+    g = min((g * 255 + peak / 2) / peak, 255);
+    b = min((b * 255 + peak / 2) / peak, 255);
+
+    return RGB(r, g, b);
+}
+
 static COLORREF PhpResolveColor(
     _In_ COLORREF StyleColor,
     _In_ COLORREF AutomaticColor
@@ -379,14 +408,14 @@ VOID NTAPI PhGsResolveColors(
     Colors->TransparentBack = FALSE;
     panelBackColor = PhpResolveColor(Style->PanelBackColor, DarkMode ? ThemeBackColor : RGB(0xef, 0xef, 0xef));
 
-    // Automatic icons and cells take the panel background.
+    // Automatic cells take the panel background; automatic tray icons use transparent or black.
     switch (Surface)
     {
     case PhGraphSurfaceIcon:
         backColor = Style->IconBackColor;
 
         if (backColor == PH_GRAPH_COLOR_AUTOMATIC)
-            backColor = IconsTransparent ? PH_GRAPH_COLOR_TRANSPARENT : panelBackColor;
+            backColor = IconsTransparent ? PH_GRAPH_COLOR_TRANSPARENT : RGB(0x00, 0x00, 0x00);
         break;
     case PhGraphSurfaceCell:
         backColor = PhpResolveColor(Style->CellBackColor, panelBackColor);

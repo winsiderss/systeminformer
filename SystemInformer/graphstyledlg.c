@@ -284,6 +284,12 @@ static VOID PhpGsFillPreviewDrawInfo(
     PhGsGetToneThemeColors(Style->Dark, &themeBackColor, &themeTextColor);
     PhGsResolveColors(Style, Surface, Style->Dark, themeBackColor, themeTextColor, PhNfTransparencyEnabled, &colors);
 
+    if (Surface == PhGraphSurfaceIcon)
+    {
+        color1 = PhGsDeriveIconColor(color1, colors.BackColor, colors.TransparentBack);
+        color2 = PhGsDeriveIconColor(color2, colors.BackColor, colors.TransparentBack);
+    }
+
     // A transparent background shows what is behind it: here, the window.
     if (colors.TransparentBack)
     {

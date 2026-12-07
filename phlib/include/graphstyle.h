@@ -154,6 +154,16 @@ PhGsDeriveFillColor(
     _In_ BOOLEAN TransparentBack
     );
 
+// Lifts dim series colors when drawn onto a dark or transparent tray icon background.
+PHLIBAPI
+COLORREF
+NTAPI
+PhGsDeriveIconColor(
+    _In_ COLORREF LineColor,
+    _In_ COLORREF BackColor,
+    _In_ BOOLEAN TransparentBack
+    );
+
 // Formats a list of custom styles as the GraphStyles setting value.
 PHLIBAPI
 PPH_STRING
