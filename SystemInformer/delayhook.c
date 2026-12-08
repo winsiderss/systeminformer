@@ -1926,6 +1926,19 @@ HRESULT PhDrawThemeBackgroundHook(
     {
         if (PhpThemeClassEquals(className, VSCLASS_MENU))
         {
+            if (!PhEnableThemeSupport)
+            {
+                if ((PartId == MENU_POPUPITEM && (StateId == MPI_HOT || StateId == MPI_DISABLEDHOT)) ||
+                    (PartId == MENU_POPUPITEMFOCUSABLE && (StateId == MPIF_HOT || StateId == MPIF_DISABLEDHOT)) ||
+                    PartId == MENU_POPUPITEMKBFOCUS)
+                {
+                    PhpThemeFillMenuItemRect(Hdc, Rect, ClipRect, RGB(212, 212, 212));
+                    return S_OK;
+                }
+
+                return DefaultDrawThemeBackground(Theme, Hdc, PartId, StateId, Rect, ClipRect);
+            }
+
             if (PartId == MENU_POPUPGUTTER || PartId == MENU_POPUPBORDERS)
             {
                 FillRect(Hdc, Rect, PhThemeWindowBackgroundBrush);
@@ -1980,6 +1993,9 @@ HRESULT PhDrawThemeBackgroundHook(
             }
         }
     }
+
+    if (!PhEnableThemeSupport)
+        return DefaultDrawThemeBackground(Theme, Hdc, PartId, StateId, Rect, ClipRect);
 
     if (hasThemeClass && PhThemeWindowUseDarkBackground() &&
         (PartId == TVP_TREEITEM || PartId == LVP_LISTITEM) &&
@@ -2786,20 +2802,27 @@ VOID PhRegisterDetoursHooks(
         DefaultOpenNcThemeData = PhGetDllBaseProcedureAddress(baseAddress, NULL, 49);
     }
 
-    if (baseAddress = PhGetLoaderEntryDllBaseZ(L"Comctl32.dll"))
+    if (PhEnableThemeSupport || PhDefaultEnableStreamerMode)
     {
-        if (WindowsVersion >= WINDOWS_11)   // TaskDialog theme on Windows 10 currently unsupported...
-            DefaultTaskDialogIndirect = PhGetDllBaseProcedureAddress(baseAddress, "TaskDialogIndirect", 0);
-        PhLoaderEntryDetourImportProcedure(baseAddress, "User32.dll", "DrawTextW", PhDetoursComCtl32DrawTextW, (PVOID*)&DefaultComCtl32DrawTextW);
+        if (baseAddress = PhGetLoaderEntryDllBaseZ(L"Comctl32.dll"))
+        {
+            if (WindowsVersion >= WINDOWS_11)   // TaskDialog theme on Windows 10 currently unsupported...
+                DefaultTaskDialogIndirect = PhGetDllBaseProcedureAddress(baseAddress, "TaskDialogIndirect", 0);
+            PhLoaderEntryDetourImportProcedure(baseAddress, "User32.dll", "DrawTextW", PhDetoursComCtl32DrawTextW, (PVOID*)&DefaultComCtl32DrawTextW);
+        }
     }
 
     if (!NT_SUCCESS(status = DetourTransactionBegin()))
         goto CleanupExit;
 
-    if (PhEnableThemeSupport || PhEnableThemeAcrylicSupport)
+    if (PhEnableThemeSupport || PhEnableThemeAcrylicSupport || WindowsVersion >= WINDOWS_11)
     {
         if (!NT_SUCCESS(status = DetourAttach((PVOID)&DefaultDrawThemeBackground, (PVOID)PhDrawThemeBackgroundHook)))
             goto CleanupExit;
+    }
+
+    if (PhEnableThemeSupport || PhEnableThemeAcrylicSupport)
+    {
         if (!NT_SUCCESS(status = DetourAttach((PVOID)&DefaultDrawThemeBackgroundEx, (PVOID)PhDrawThemeBackgroundExHook)))
             goto CleanupExit;
         if (!PhDefaultEnableThemeAnimation)
@@ -2820,8 +2843,11 @@ VOID PhRegisterDetoursHooks(
                 goto CleanupExit;
     }
 
-    if (!NT_SUCCESS(status = DetourAttach((PVOID)&DefaultCreateWindowEx, (PVOID)PhCreateWindowExHook)))
-        goto CleanupExit;
+    if (PhEnableThemeSupport || PhDefaultEnableStreamerMode)
+    {
+        if (!NT_SUCCESS(status = DetourAttach((PVOID)&DefaultCreateWindowEx, (PVOID)PhCreateWindowExHook)))
+            goto CleanupExit;
+    }
     if (!NT_SUCCESS(status = DetourTransactionCommit()))
         goto CleanupExit;
 
@@ -2894,6 +2920,10 @@ VOID PhInitializeSuperclassControls(
         PhRegisterEditSuperClass();
         PhRegisterHeaderSuperClass();
 
+        PhRegisterDetoursHooks();
+    }
+    else if (WindowsVersion >= WINDOWS_11)
+    {
         PhRegisterDetoursHooks();
     }
 }
