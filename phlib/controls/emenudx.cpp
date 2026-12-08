@@ -275,19 +275,6 @@ PH_EMENU_DX_BACKDROP_TYPE PhEMenuDxBackdropType = PhEMenuDxBackdropHost;
 FLOAT PhEMenuDxBackdropBlurAmount = 30.0f;
 #endif
 
-typedef enum _PH_EMENU_DX_FLAT_SIDE : ULONG
-{
-    PhEMenuDxFlatSideNone,
-    PhEMenuDxFlatSideTop,
-    PhEMenuDxFlatSideBottom,
-    PhEMenuDxFlatSideLeft,
-    PhEMenuDxFlatSideRight,
-    PhEMenuDxFlatCornerTopLeft,
-    PhEMenuDxFlatCornerTopRight,
-    PhEMenuDxFlatCornerBottomLeft,
-    PhEMenuDxFlatCornerBottomRight
-} PH_EMENU_DX_FLAT_SIDE;
-
 class PH_EMENU_DX;
 typedef PH_EMENU_DX* PPH_EMENU_DX;
 
@@ -442,12 +429,6 @@ private:
     VOID Render() const;
 
     VOID CalculateLayout();
-
-    static BOOLEAN IsAnchoredToControl(
-        _In_ LONG X,
-        _In_ LONG Y,
-        _In_ BOOLEAN AnchorAbove
-        );
 
     VOID CalculatePosition(
         _In_ LONG X,
@@ -793,7 +774,6 @@ private:
 #ifdef PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH
     ICompositionBrush* BackdropBrush{};
     ISpriteVisual* BackdropVisual{};
-    ISpriteVisual* BackdropCornerVisual{};
 #endif
 #ifdef PH_EMENU_DX_ENABLE_DROPSHADOW
     ISpriteVisual* ShadowVisual{};
@@ -833,7 +813,6 @@ private:
     ID2D1Bitmap** ItemBitmaps{};
     IWICImagingFactory* WicFactory{};
 
-    PH_EMENU_DX_FLAT_SIDE FlatSide{};
     // Cached layouts to avoid repeated DWrite allocations during rendering.
     ULONG LayoutCount{}; // Number of entries in each cached array
 
@@ -1901,94 +1880,12 @@ HRESULT PH_EMENU_DX::CreateMenuGeometry(
         return status;
     }
 
-    if (this->FlatSide == PhEMenuDxFlatSideNone)
-    {
-        const D2D1_ROUNDED_RECT roundRect = D2D1::RoundedRect(Rect, Radius, Radius);
-        ComPtr<ID2D1RoundedRectangleGeometry> roundGeometry;
-        const HRESULT status = this->D2DFactory->CreateRoundedRectangleGeometry(&roundRect, &roundGeometry);
-
-        if (HR_SUCCESS(status))
-            *Geometry = roundGeometry.Detach();
-
-        return status;
-    }
-
-    const FLOAT rTL = (this->FlatSide == PhEMenuDxFlatSideTop || this->FlatSide == PhEMenuDxFlatSideLeft || this->FlatSide == PhEMenuDxFlatCornerTopLeft) ? 0.0f : Radius;
-    const FLOAT rTR = (this->FlatSide == PhEMenuDxFlatSideTop || this->FlatSide == PhEMenuDxFlatSideRight || this->FlatSide == PhEMenuDxFlatCornerTopRight) ? 0.0f : Radius;
-    const FLOAT rBR = (this->FlatSide == PhEMenuDxFlatSideBottom || this->FlatSide == PhEMenuDxFlatSideRight || this->FlatSide == PhEMenuDxFlatCornerBottomRight) ? 0.0f : Radius;
-    const FLOAT rBL = (this->FlatSide == PhEMenuDxFlatSideBottom || this->FlatSide == PhEMenuDxFlatSideLeft || this->FlatSide == PhEMenuDxFlatCornerBottomLeft) ? 0.0f : Radius;
-
-    ComPtr<ID2D1PathGeometry> pathGeometry;
-    HRESULT status = this->D2DFactory->CreatePathGeometry(&pathGeometry);
-
-    if (HR_FAILED(status))
-        return status;
-
-    ComPtr<ID2D1GeometrySink> sink;
-    status = pathGeometry->Open(&sink);
-
-    if (HR_FAILED(status))
-        return status;
-
-    sink->BeginFigure(D2D1::Point2F(Rect.left + rTL, Rect.top), D2D1_FIGURE_BEGIN_FILLED);
-
-    // Top edge -> Top-right corner
-    sink->AddLine(D2D1::Point2F(Rect.right - rTR, Rect.top));
-    if (rTR > 0.0f)
-    {
-        sink->AddArc(D2D1::ArcSegment(
-            D2D1::Point2F(Rect.right, Rect.top + rTR),
-            D2D1::SizeF(rTR, rTR),
-            0.0f,
-            D2D1_SWEEP_DIRECTION_CLOCKWISE,
-            D2D1_ARC_SIZE_SMALL
-            ));
-    }
-
-    // Right edge -> Bottom-right corner
-    sink->AddLine(D2D1::Point2F(Rect.right, Rect.bottom - rBR));
-    if (rBR > 0.0f)
-    {
-        sink->AddArc(D2D1::ArcSegment(
-            D2D1::Point2F(Rect.right - rBR, Rect.bottom),
-            D2D1::SizeF(rBR, rBR),
-            0.0f,
-            D2D1_SWEEP_DIRECTION_CLOCKWISE,
-            D2D1_ARC_SIZE_SMALL
-            ));
-    }
-
-    // Bottom edge -> Bottom-left corner
-    sink->AddLine(D2D1::Point2F(Rect.left + rBL, Rect.bottom));
-    if (rBL > 0.0f)
-    {
-        sink->AddArc(D2D1::ArcSegment(
-            D2D1::Point2F(Rect.left, Rect.bottom - rBL),
-            D2D1::SizeF(rBL, rBL),
-            0.0f,
-            D2D1_SWEEP_DIRECTION_CLOCKWISE,
-            D2D1_ARC_SIZE_SMALL
-            ));
-    }
-
-    // Left edge -> Top-left corner
-    sink->AddLine(D2D1::Point2F(Rect.left, Rect.top + rTL));
-    if (rTL > 0.0f)
-    {
-        sink->AddArc(D2D1::ArcSegment(
-            D2D1::Point2F(Rect.left + rTL, Rect.top),
-            D2D1::SizeF(rTL, rTL),
-            0.0f,
-            D2D1_SWEEP_DIRECTION_CLOCKWISE,
-            D2D1_ARC_SIZE_SMALL
-            ));
-    }
-
-    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-    status = sink->Close();
+    const D2D1_ROUNDED_RECT roundRect = D2D1::RoundedRect(Rect, Radius, Radius);
+    ComPtr<ID2D1RoundedRectangleGeometry> roundGeometry;
+    const HRESULT status = this->D2DFactory->CreateRoundedRectangleGeometry(&roundRect, &roundGeometry);
 
     if (HR_SUCCESS(status))
-        *Geometry = pathGeometry.Detach();
+        *Geometry = roundGeometry.Detach();
 
     return status;
 }
@@ -2186,11 +2083,6 @@ VOID PH_EMENU_DX::DestroyDCompVisualTree()
     this->DestroyDCompMenuVisual();
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
 #ifdef PH_EMENU_DX_ENABLE_HOSTBACKDROPBRUSH
-    if (this->BackdropCornerVisual)
-    {
-        this->BackdropCornerVisual->Release();
-        this->BackdropCornerVisual = nullptr;
-    }
     if (this->BackdropVisual)
     {
         this->BackdropVisual->Release();
@@ -2813,35 +2705,9 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                                         if (HR_SUCCESS(clipStatus))
                                         {
                                             FLOAT cornerRadius = FlagOn(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS) ? 0.0f : (this->Metrics->RoundedCorner * this->Scale);
-                                            Numerics::Vector2 clipOffset = { .X = 0.0f, .Y = 0.0f };
-                                            Numerics::Vector2 clipSize = size;
                                             Numerics::Vector2 corner = { .X = cornerRadius, .Y = cornerRadius };
 
-                                            if (cornerRadius > 0.0f)
-                                            {
-                                                switch (this->FlatSide)
-                                                {
-                                                case PhEMenuDxFlatSideTop:
-                                                    clipOffset.Y = -cornerRadius;
-                                                    clipSize.Y += cornerRadius;
-                                                    break;
-                                                case PhEMenuDxFlatSideBottom:
-                                                    clipSize.Y += cornerRadius;
-                                                    break;
-                                                case PhEMenuDxFlatSideLeft:
-                                                    clipOffset.X = -cornerRadius;
-                                                    clipSize.X += cornerRadius;
-                                                    break;
-                                                case PhEMenuDxFlatSideRight:
-                                                    clipSize.X += cornerRadius;
-                                                    break;
-                                                default:
-                                                    break;
-                                                }
-                                            }
-
-                                            roundedGeometry->put_Offset(clipOffset);
-                                            roundedGeometry->put_Size(clipSize);
+                                            roundedGeometry->put_Size(size);
                                             roundedGeometry->put_CornerRadius(corner);
                                             clipStatus = roundedGeometry->QueryInterface(IID_PPV_ARGS(&geometry));
                                         }
@@ -2873,27 +2739,6 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                                     }
 
                                     children->InsertAtBottom(backdropVisual.Get());
-
-                                    if (!FlagOn(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS) &&
-                                        (this->FlatSide == PhEMenuDxFlatCornerTopLeft || this->FlatSide == PhEMenuDxFlatCornerTopRight ||
-                                         this->FlatSide == PhEMenuDxFlatCornerBottomLeft || this->FlatSide == PhEMenuDxFlatCornerBottomRight))
-                                    {
-                                        // The rounded backdrop clip cannot express one square corner.
-                                        // Fill just that corner with the same host backdrop brush.
-                                        ComPtr<IVisual> cornerVisual;
-                                        FLOAT radius = this->Metrics->RoundedCorner * this->Scale;
-                                        FLOAT cornerX = (this->FlatSide == PhEMenuDxFlatCornerTopRight || this->FlatSide == PhEMenuDxFlatCornerBottomRight) ? size.X - radius : 0.0f;
-                                        FLOAT cornerY = (this->FlatSide == PhEMenuDxFlatCornerBottomLeft || this->FlatSide == PhEMenuDxFlatCornerBottomRight) ? size.Y - radius : 0.0f;
-
-                                        if (HR_SUCCESS(this->Compositor->CreateSpriteVisual(&this->BackdropCornerVisual)) &&
-                                            HR_SUCCESS(this->BackdropCornerVisual->put_Brush(this->BackdropBrush)) &&
-                                            HR_SUCCESS(this->BackdropCornerVisual->QueryInterface(IID_PPV_ARGS(&cornerVisual))))
-                                        {
-                                            cornerVisual->put_Size({ .X = radius, .Y = radius });
-                                            cornerVisual->put_Offset({ .X = offset.X + cornerX, .Y = offset.Y + cornerY, .Z = 0.0f });
-                                            children->InsertAtTop(cornerVisual.Get());
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -4469,71 +4314,6 @@ VOID PH_EMENU_DX::CalculateLayout()
     this->HoverIndex = -1;
 }
 
-/**
- * Determines whether a menu point is the edge of a drop-down anchor.
- *
- * \param X The horizontal coordinate passed to the menu, in screen pixels.
- * \param Y The vertical coordinate passed to the menu, in screen pixels.
- * \param AnchorAbove TRUE if the anchor is above Y (the menu opens downward),
- * FALSE if the anchor starts at Y (the menu opens upward).
- * \return TRUE if Y is the edge of a button, toolbar, rebar or menu bar item.
- * \remarks Drop-downs pass a control rectangle edge; context menus pass the
- * pointer position or a point inside a list, which is never a drop-down anchor.
- */
-BOOLEAN PH_EMENU_DX::IsAnchoredToControl(
-    _In_ LONG X,
-    _In_ LONG Y,
-    _In_ BOOLEAN AnchorAbove
-    )
-{
-    POINT cursorPoint;
-    ULONG messagePos;
-
-    // A menu at the pointer is a context menu.
-    messagePos = GetMessagePos();
-
-    if (std::cmp_equal(GET_X_LPARAM(messagePos), X) && std::cmp_equal(GET_Y_LPARAM(messagePos), Y))
-        return FALSE;
-    if (GetCursorPos(&cursorPoint) && cursorPoint.x == X && cursorPoint.y == Y)
-        return FALSE;
-
-    // The anchor's bottom edge is exclusive, so probe the pixel above Y. The left or
-    // right edge may be exclusive too (right-to-left menu bars), so probe both columns.
-    for (const LONG x : { X, X - 1 })
-    {
-        const POINT point = { .x = x, .y = AnchorAbove ? Y - 1 : Y };
-        HWND windowHandle;
-        WCHAR className[32];
-
-        ULONG processId = 0;
-
-        if (!(windowHandle = WindowFromPoint(point)))
-            continue;
-
-        // The anchor is one of our windows; never message another process.
-        GetWindowThreadProcessId(windowHandle, &processId);
-
-        if (processId != GetCurrentProcessId())
-            continue;
-
-        // A native menu bar is non-client area of its window.
-        if (std::cmp_equal(SendMessage(windowHandle, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y)), HTMENU))
-            return TRUE;
-
-        if (!GetClassName(windowHandle, className, RTL_NUMBER_OF(className)))
-            continue;
-
-        if (PhEqualStringZ(className, WC_BUTTON, TRUE) ||
-            PhEqualStringZ(className, TOOLBARCLASSNAME, TRUE) ||
-            PhEqualStringZ(className, REBARCLASSNAME, TRUE))
-        {
-            return TRUE;
-        }
-    }
-
-    return FALSE;
-}
-
 VOID PH_EMENU_DX::CalculatePosition(
     _In_ LONG X,
     _In_ LONG Y,
@@ -4658,55 +4438,6 @@ VOID PH_EMENU_DX::CalculatePosition(
             baseY -= menuHeight;
         else if (!FlagOn(this->Align, PH_ALIGN_TOP))
             baseY -= menuHeight / 2;
-    }
-
-    if (this->IsSubMenu)
-    {
-        // Keep all four corners rounded unless an edge corner meets the item
-        // that opened this submenu. A monitor-edge shift can move both corners
-        // away from that item, even though the submenu still opens to its side.
-        this->FlatSide = PhEMenuDxFlatSideNone;
-        if (this->ParentContext && this->ParentContext->HoverIndex >= 0)
-        {
-            RECT parentRect;
-            if (GetWindowRect(this->ParentContext->MenuWindow, &parentRect))
-            {
-                const FLOAT itemTop = static_cast<FLOAT>(parentRect.top + this->ParentContext->GetSurfacePaddingPixels()) +
-                    (this->ParentContext->GetItemTop(static_cast<ULONG>(this->ParentContext->HoverIndex)) - this->ParentContext->ScrollOffset) * this->ParentContext->Scale;
-                const FLOAT itemBottom = itemTop + this->ParentContext->ItemHeight * this->ParentContext->Scale;
-                const FLOAT tolerance = this->Metrics->RoundedCorner * this->Scale;
-                const BOOLEAN opensLeft = baseX + menuWidth <= X;
-                const FLOAT topDistance = std::min(fabsf(static_cast<FLOAT>(baseY) - itemTop), fabsf(static_cast<FLOAT>(baseY) - itemBottom));
-                const FLOAT bottomDistance = std::min(fabsf(static_cast<FLOAT>(baseY + menuHeight) - itemTop), fabsf(static_cast<FLOAT>(baseY + menuHeight) - itemBottom));
-
-                if (topDistance <= tolerance && topDistance <= bottomDistance)
-                    this->FlatSide = opensLeft ? PhEMenuDxFlatCornerTopRight : PhEMenuDxFlatCornerTopLeft;
-                else if (bottomDistance <= tolerance)
-                    this->FlatSide = opensLeft ? PhEMenuDxFlatCornerBottomRight : PhEMenuDxFlatCornerBottomLeft;
-            }
-        }
-    }
-    else if (FlagOn(this->Align, PH_ALIGN_TOP | PH_ALIGN_BOTTOM))
-    {
-        PH_EMENU_DX_FLAT_SIDE side;
-
-        if (baseY + menuHeight <= Y)
-            side = PhEMenuDxFlatSideBottom;
-        else if (baseY >= Y)
-            side = PhEMenuDxFlatSideTop;
-        else
-            side = FlagOn(this->Align, PH_ALIGN_BOTTOM) ? PhEMenuDxFlatSideBottom : PhEMenuDxFlatSideTop;
-
-        // Context menus pass the same alignment as drop-downs; only a menu that
-        // opens from the edge of a button, toolbar or menu bar gets a flat side.
-        if (IsAnchoredToControl(X, Y, side == PhEMenuDxFlatSideTop))
-            this->FlatSide = side;
-        else
-            this->FlatSide = PhEMenuDxFlatSideNone;
-    }
-    else
-    {
-        this->FlatSide = PhEMenuDxFlatSideNone;
     }
 
     *OutX = baseX - this->GetSurfacePaddingPixels();
