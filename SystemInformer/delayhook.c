@@ -35,18 +35,17 @@ static BOOLEAN PhDefaultEnableThemeAcrylicWindowSupport = FALSE;
 static BOOLEAN PhDefaultEnableThemeAnimation = FALSE;
 
 /**
- * Returns the padding added above the first and below the last item of a themed popup menu,
- * so the item highlight does not reach the menu border.
+ * Returns the padding added above the first and below the last item of a popup menu on
+ * Windows 11, so the item highlight does not reach the menu border.
  *
  * \param WindowHandle A handle to the menu window.
- * \return The padding in pixels, or zero when the menu is not themed by us.
+ * \return The padding in pixels, or zero before Windows 11.
  */
 static LONG PhpMenuWindowVerticalPadding(
     _In_ HWND WindowHandle
     )
 {
-    // The extra non-client band is painted by the MENU_POPUPBORDERS hook, which is Windows 11 only.
-    if (!PhEnableThemeSupport || WindowsVersion < WINDOWS_11)
+    if (WindowsVersion < WINDOWS_11)
         return 0;
 
     return PhScaleToDisplay(3, PhGetWindowDpi(WindowHandle));
@@ -93,6 +92,10 @@ LRESULT CALLBACK PhMenuWindowHookProcedure(
 
             if (WindowsVersion >= WINDOWS_11)
             {
+                DWM_WINDOW_CORNER_PREFERENCE cornerPreference = DWMWCP_ROUND;
+
+                PhSetWindowThemeAttribute(WindowHandle, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPreference, sizeof(cornerPreference));
+
                 // CS_DROPSHADOW is no longer honored for the menu class on Windows 11
                 // and DWM non-client rendering doesn't apply to these windows, so
                 // composite the shadow ourselves. The shadow is positioned and shown

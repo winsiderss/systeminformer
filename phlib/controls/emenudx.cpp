@@ -894,7 +894,7 @@ private:
 
 #define PH_EMENU_DX_TEXT_BRUSH_OPACITY 1.0f
 #define PH_EMENU_DX_SHORTCUT_BRUSH_OPACITY 1.0f
-#define PH_EMENU_DX_HOVER_LIGHT_OPACITY 0.15f
+#define PH_EMENU_DX_HOVER_LIGHT_OPACITY 0.04f
 #define PH_EMENU_DX_BORDER_DARK_OPACITY 0.12f
 #define PH_EMENU_DX_BORDER_LIGHT_OPACITY 0.08f
 #define PH_EMENU_DX_SEPARATOR_DARK_OPACITY 0.15f
@@ -2663,8 +2663,7 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                 if (this->BackdropType != PhEMenuDxBackdropNone)
                 {
                     ComPtr<ICompositionBackdropBrush> backdropBrush;
-
-                    status = E_FAIL;
+                    HRESULT backdropStatus = E_FAIL;
 
                     if (this->BackdropType == PhEMenuDxBackdropMica)
                     {
@@ -2672,7 +2671,7 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
 
                         if (HR_SUCCESS(this->Compositor->QueryInterface(IID_PPV_ARGS(&compositorMica))))
                         {
-                            status = compositorMica->TryCreateBlurredWallpaperBackdropBrush(&backdropBrush);
+                            backdropStatus = compositorMica->TryCreateBlurredWallpaperBackdropBrush(&backdropBrush);
                             compositorMica->Release();
                         }
                     }
@@ -2680,34 +2679,34 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                     // A TryCreate call can leave the brush empty without a failing HRESULT.
                     // Both a failed call and an empty result must advance to the next backend.
                     if (this->BackdropType != PhEMenuDxBackdropStandard &&
-                        (HR_FAILED(status) || !backdropBrush))
+                        (HR_FAILED(backdropStatus) || !backdropBrush))
                     {
                         ComPtr<ICompositor3> compositor3;
 
                         backdropBrush.Reset();
-                        status = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor3));
+                        backdropStatus = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor3));
 
-                        if (HR_SUCCESS(status))
-                            status = compositor3->CreateHostBackdropBrush(&backdropBrush);
+                        if (HR_SUCCESS(backdropStatus))
+                            backdropStatus = compositor3->CreateHostBackdropBrush(&backdropBrush);
                     }
 
-                    if (HR_FAILED(status) || !backdropBrush)
+                    if (HR_FAILED(backdropStatus) || !backdropBrush)
                     {
                         ComPtr<ICompositor2> compositor2;
 
                         backdropBrush.Reset();
-                        status = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor2));
+                        backdropStatus = this->Compositor->QueryInterface(IID_PPV_ARGS(&compositor2));
 
-                        if (HR_SUCCESS(status))
-                            status = compositor2->CreateBackdropBrush(&backdropBrush);
+                        if (HR_SUCCESS(backdropStatus))
+                            backdropStatus = compositor2->CreateBackdropBrush(&backdropBrush);
                     }
 
-                    if (HR_SUCCESS(status) && backdropBrush)
+                    if (HR_SUCCESS(backdropStatus) && backdropBrush)
                     {
                         ComPtr<ICompositionBrush> rawBackdropBrush;
-                        status = backdropBrush->QueryInterface(IID_PPV_ARGS(&rawBackdropBrush));
+                        backdropStatus = backdropBrush->QueryInterface(IID_PPV_ARGS(&rawBackdropBrush));
 
-                        if (HR_SUCCESS(status))
+                        if (HR_SUCCESS(backdropStatus))
                         {
                             // Wrap the host backdrop in a Gaussian blur effect for frosted Acrylic.
                             ComPtr<ICompositionEffectSourceParameterFactory> sourceParamFactory;
@@ -2716,9 +2715,9 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                             ComPtr<PhEMenuDxGaussianBlurEffect> blurEffect;
                             ComPtr<ICompositionEffectFactory> effectFactory;
                             ComPtr<ICompositionEffectBrush> effectBrush;
-                            HSTRING_REFERENCE backdropName;
+                            HSTRING_REFERENCE backdropName = {};
                             HRESULT blurStatus;
-                            
+
                             blurStatus = PhGetActivationFactory(
                                 L"dcomp.dll",
                                 RuntimeClass_Windows_UI_Composition_CompositionEffectSourceParameter,
@@ -2763,29 +2762,25 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                             }
 
                             if (HR_SUCCESS(blurStatus))
-                                status = effectBrush->QueryInterface(IID_PPV_ARGS(&this->BackdropBrush));
+                                backdropStatus = effectBrush->QueryInterface(IID_PPV_ARGS(&this->BackdropBrush));
                             else
-                                status = rawBackdropBrush.CopyTo(&this->BackdropBrush);
+                                backdropStatus = rawBackdropBrush.CopyTo(&this->BackdropBrush);
                         }
                     }
-                    else
+                    else if (HR_SUCCESS(backdropStatus))
                     {
-                        // Render an opaque menu when no backdrop is available.
-                        this->IsAcrylic = FALSE;
-
-                        if (HR_SUCCESS(status))
-                            status = E_FAIL;
+                        backdropStatus = E_FAIL;
                     }
 
-                    if (HR_SUCCESS(status))
+                    if (HR_SUCCESS(backdropStatus))
                     {
-                        status = this->Compositor->CreateSpriteVisual(&this->BackdropVisual);
+                        backdropStatus = this->Compositor->CreateSpriteVisual(&this->BackdropVisual);
 
-                        if (HR_SUCCESS(status))
+                        if (HR_SUCCESS(backdropStatus))
                         {
-                            status = this->BackdropVisual->put_Brush(this->BackdropBrush);
+                            backdropStatus = this->BackdropVisual->put_Brush(this->BackdropBrush);
 
-                            if (HR_SUCCESS(status))
+                            if (HR_SUCCESS(backdropStatus))
                             {
                                 ComPtr<IVisual> backdropVisual;
 
@@ -2901,6 +2896,23 @@ HRESULT PH_EMENU_DX::BindDCompMenuSurfaceToVisual()
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (HR_FAILED(backdropStatus))
+                    {
+                        // Render an opaque menu when no backdrop is available.
+                        this->IsAcrylic = FALSE;
+
+                        if (this->BackdropVisual)
+                        {
+                            this->BackdropVisual->Release();
+                            this->BackdropVisual = nullptr;
+                        }
+                        if (this->BackdropBrush)
+                        {
+                            this->BackdropBrush->Release();
+                            this->BackdropBrush = nullptr;
                         }
                     }
                 }
@@ -4051,8 +4063,15 @@ VOID PH_EMENU_DX::Render() const
 
             if (item == this->HoverItem && !FlagOn(item->Flags, PH_EMENU_DISABLED))
             {
-                D2D1_ROUNDED_RECT roundedHover = D2D1::RoundedRect(itemRect, this->Metrics->HoverCorner, this->Metrics->HoverCorner);
-                this->D2DDeviceContext->FillRoundedRectangle(&roundedHover, this->HoverBrush);
+                if (noRound)
+                {
+                    this->D2DDeviceContext->FillRectangle(&itemRect, this->HoverBrush);
+                }
+                else
+                {
+                    D2D1_ROUNDED_RECT roundedHover = D2D1::RoundedRect(itemRect, this->Metrics->HoverCorner, this->Metrics->HoverCorner);
+                    this->D2DDeviceContext->FillRoundedRectangle(&roundedHover, this->HoverBrush);
+                }
             }
 
             // Draw separator or item content
@@ -4091,14 +4110,29 @@ VOID PH_EMENU_DX::Render() const
                     // a box behind its icon like the built-in menu.
                     if (FlagOn(item->Flags, PH_EMENU_CHECKED))
                     {
-                        D2D1_ROUNDED_RECT checkRect = D2D1::RoundedRect(
-                            D2D1::RectF(iconRect.left - PH_EMENU_DX_ICON_CHECK_MARGIN, iconRect.top - PH_EMENU_DX_ICON_CHECK_MARGIN, iconRect.right + PH_EMENU_DX_ICON_CHECK_MARGIN, iconRect.bottom + PH_EMENU_DX_ICON_CHECK_MARGIN),
-                            this->Metrics->HoverCorner,
-                            this->Metrics->HoverCorner
+                        D2D1_RECT_F checkBoxRect = D2D1::RectF(
+                            iconRect.left - PH_EMENU_DX_ICON_CHECK_MARGIN,
+                            iconRect.top - PH_EMENU_DX_ICON_CHECK_MARGIN,
+                            iconRect.right + PH_EMENU_DX_ICON_CHECK_MARGIN,
+                            iconRect.bottom + PH_EMENU_DX_ICON_CHECK_MARGIN
                             );
 
-                        this->D2DDeviceContext->FillRoundedRectangle(&checkRect, this->HoverBrush);
-                        this->D2DDeviceContext->DrawRoundedRectangle(&checkRect, this->BorderBrush, this->HairlineWidth);
+                        if (noRound)
+                        {
+                            this->D2DDeviceContext->FillRectangle(&checkBoxRect, this->HoverBrush);
+                            this->D2DDeviceContext->DrawRectangle(&checkBoxRect, this->BorderBrush, this->HairlineWidth);
+                        }
+                        else
+                        {
+                            D2D1_ROUNDED_RECT checkRect = D2D1::RoundedRect(
+                                checkBoxRect,
+                                this->Metrics->HoverCorner,
+                                this->Metrics->HoverCorner
+                                );
+
+                            this->D2DDeviceContext->FillRoundedRectangle(&checkRect, this->HoverBrush);
+                            this->D2DDeviceContext->DrawRoundedRectangle(&checkRect, this->BorderBrush, this->HairlineWidth);
+                        }
                     }
 
                     this->D2DDeviceContext->DrawBitmap(
