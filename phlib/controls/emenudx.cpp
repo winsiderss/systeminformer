@@ -991,6 +991,10 @@ BOOLEAN PhShowEMenuDX(
 {
     *SelectedItem = nullptr;
 
+    // Before Windows 11, use the native menus so menu text is drawn by GDI.
+    if (WindowsVersion < WINDOWS_11)
+        return FALSE;
+
     // Let PhShowEMenu fall back to TrackPopupMenu for menus this renderer can't
     // reproduce (columns, right-to-left order, menu bars) and for empty menus.
     if (!PH_EMENU_DX::IsMenuSupported(Menu))
@@ -1142,8 +1146,6 @@ PH_EMENU_DX::PH_EMENU_DX(
 {
     this->Menu = MenuItems;
     this->Flags = MenuFlags;
-    if (WindowsVersion < WINDOWS_11)
-        SetFlag(this->Flags, PH_EMENU_SHOW_NO_ROUND_CORNERS);
     this->Align = MenuAlignment;
     this->IsDarkMode = DarkMode;
     this->HoverIndex = -1;
