@@ -163,6 +163,53 @@ HICON PhGdiplusConvertHBitmapToHIcon(
     return iconHandle;
 }
 
+/**
+ * Fills an anti-aliased rounded rectangle within the clip region of a device context.
+ *
+ * \param Hdc Device context used for drawing.
+ * \param Rect The rectangle to fill. The right and bottom edges are exclusive.
+ * \param Radius The corner radius in pixels.
+ * \param FillColor The fill color.
+ * \return FALSE if GDI+ is unavailable or the fill failed.
+ */
+BOOLEAN PhGdiplusFillRoundRect(
+    _In_ HDC Hdc,
+    _In_ LPCRECT Rect,
+    _In_ LONG Radius,
+    _In_ COLORREF FillColor
+    )
+{
+    const REAL left = static_cast<REAL>(Rect->left);
+    const REAL top = static_cast<REAL>(Rect->top);
+    const REAL right = static_cast<REAL>(Rect->right);
+    const REAL bottom = static_cast<REAL>(Rect->bottom);
+    const REAL diameter = std::min({ static_cast<REAL>(Radius) * 2.0f, right - left, bottom - top });
+
+    if (!PhInitializeGDIPlus())
+        return FALSE;
+    if (diameter <= 0.0f)
+        return FALSE;
+
+    Graphics graphics(Hdc);
+    GraphicsPath path;
+    SolidBrush brush(Color(255, GetRValue(FillColor), GetGValue(FillColor), GetBValue(FillColor)));
+
+    if (graphics.GetLastStatus() != Status::Ok)
+        return FALSE;
+
+    // Half-pixel offset puts integer coordinates on pixel edges, as GDI rectangles are.
+    graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+    graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
+
+    path.AddArc(left, top, diameter, diameter, 180.0f, 90.0f);
+    path.AddArc(right - diameter, top, diameter, diameter, 270.0f, 90.0f);
+    path.AddArc(right - diameter, bottom - diameter, diameter, diameter, 0.0f, 90.0f);
+    path.AddArc(left, bottom - diameter, diameter, diameter, 90.0f, 90.0f);
+    path.CloseFigure();
+
+    return graphics.FillPath(&brush, &path) == Status::Ok;
+}
+
 HICON PhConvertBitmapToIcon(
     _In_ HBITMAP OriginalBitmap,
     _In_ LONG Width,

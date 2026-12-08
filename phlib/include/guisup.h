@@ -5053,6 +5053,13 @@ HICON PhGdiplusConvertHBitmapToHIcon(
     _In_ HBITMAP BitmapHandle
     );
 
+BOOLEAN PhGdiplusFillRoundRect(
+    _In_ HDC Hdc,
+    _In_ LPCRECT Rect,
+    _In_ LONG Radius,
+    _In_ COLORREF FillColor
+    );
+
 HWND PhSelectWindowFromScreenSnapshot(
     VOID
     );

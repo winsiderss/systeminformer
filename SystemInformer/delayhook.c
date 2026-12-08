@@ -92,10 +92,6 @@ LRESULT CALLBACK PhMenuWindowHookProcedure(
 
             if (WindowsVersion >= WINDOWS_11)
             {
-                DWM_WINDOW_CORNER_PREFERENCE cornerPreference = DWMWCP_ROUND;
-
-                PhSetWindowThemeAttribute(WindowHandle, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPreference, sizeof(cornerPreference));
-
                 // CS_DROPSHADOW is no longer honored for the menu class on Windows 11
                 // and DWM non-client rendering doesn't apply to these windows, so
                 // composite the shadow ourselves. The shadow is positioned and shown
@@ -143,6 +139,14 @@ LRESULT CALLBACK PhMenuWindowHookProcedure(
     case WM_WINDOWPOSCHANGED:
         {
             LRESULT result = CallWindowProc(PhDefaultMenuWindowProcedure, WindowHandle, WindowMessage, wParam, lParam);
+
+            // A corner preference set during WM_CREATE is lost by the time the menu is shown.
+            if (WindowsVersion >= WINDOWS_11 && FlagOn(((PWINDOWPOS)lParam)->flags, SWP_SHOWWINDOW))
+            {
+                DWM_WINDOW_CORNER_PREFERENCE cornerPreference = DWMWCP_ROUND;
+
+                PhSetWindowThemeAttribute(WindowHandle, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPreference, sizeof(cornerPreference));
+            }
 
             // Track the menu after the default procedure has sized and placed it. (dmex)
             PhUpdateWindowShadow(WindowHandle, PhWindowShadowSideAll);
@@ -1873,7 +1877,7 @@ static VOID PhpThemeFillMenuItemRect(
 {
     HWND windowHandle;
     LONG dpi;
-    LONG diameter;
+    LONG radius;
     INT savedDc;
 
     if (windowHandle = WindowFromDC(Hdc))
@@ -1881,7 +1885,7 @@ static VOID PhpThemeFillMenuItemRect(
     else
         dpi = GetDeviceCaps(Hdc, LOGPIXELSY);
 
-    diameter = PhScaleToDisplay(8, dpi);
+    radius = PhScaleToDisplay(4, dpi);
 
     if (!(savedDc = SaveDC(Hdc)))
         return;
@@ -1889,12 +1893,15 @@ static VOID PhpThemeFillMenuItemRect(
     if (ClipRect)
         IntersectClipRect(Hdc, ClipRect->left, ClipRect->top, ClipRect->right, ClipRect->bottom);
 
-    SelectBrush(Hdc, PhGetStockBrush(DC_BRUSH));
-    SelectPen(Hdc, PhGetStockPen(NULL_PEN));
-    SetDCBrushColor(Hdc, Color);
+    if (!PhGdiplusFillRoundRect(Hdc, Rect, radius, Color))
+    {
+        SelectBrush(Hdc, PhGetStockBrush(DC_BRUSH));
+        SelectPen(Hdc, PhGetStockPen(NULL_PEN));
+        SetDCBrushColor(Hdc, Color);
 
-    // RoundRect with a null pen leaves the right and bottom edges unpainted.
-    RoundRect(Hdc, Rect->left, Rect->top, Rect->right + 1, Rect->bottom + 1, diameter, diameter);
+        // RoundRect with a null pen leaves the right and bottom edges unpainted.
+        RoundRect(Hdc, Rect->left, Rect->top, Rect->right + 1, Rect->bottom + 1, radius * 2, radius * 2);
+    }
 
     RestoreDC(Hdc, savedDc);
 }
