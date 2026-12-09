@@ -111,6 +111,44 @@ namespace CustomBuildTool
         }
 
         /// <summary>
+        /// Requests an OIDC token for the running pipeline from Azure DevOps.
+        /// </summary>
+        /// <returns>The token, or null if the pipeline variables are missing or the request fails.</returns>
+        public static async Task<string> GetPipelineOidcToken()
+        {
+            string projectId = Win32.GetEnvironmentVariable("SYSTEM_TEAMPROJECTID");
+            string planId = Win32.GetEnvironmentVariable("SYSTEM_PLANID");
+            string jobId = Win32.GetEnvironmentVariable("SYSTEM_JOBID");
+
+            if (string.IsNullOrWhiteSpace(BaseToken) ||
+                string.IsNullOrWhiteSpace(BaseUrl) ||
+                string.IsNullOrWhiteSpace(projectId) ||
+                string.IsNullOrWhiteSpace(planId) ||
+                string.IsNullOrWhiteSpace(jobId))
+            {
+                Program.PrintColorMessage("[DevOps-OidcToken] missing SYSTEM_ACCESSTOKEN, SYSTEM_COLLECTIONURI, SYSTEM_TEAMPROJECTID, SYSTEM_PLANID or SYSTEM_JOBID.", ConsoleColor.Red);
+                return null;
+            }
+
+            string requestUrl = $"{BaseUrl.TrimEnd('/')}/{projectId}/_apis/distributedtask/hubs/build/plans/{planId}/jobs/{jobId}/oidctoken?api-version=7.2-preview.1";
+
+            using HttpRequestMessage requestMessage = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+            requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", BaseToken);
+            requestMessage.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            requestMessage.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+            var response = await BuildHttpClient.SendMessage(DevOpsHttpClient, requestMessage, BuildInfoResponseContext.Default.OidcTokenResponse);
+
+            if (string.IsNullOrWhiteSpace(response?.OidcToken))
+            {
+                Program.PrintColorMessage("[DevOps-OidcToken] no oidcToken in the response.", ConsoleColor.Red);
+                return null;
+            }
+
+            return response.OidcToken;
+        }
+
+        /// <summary>
         /// Downloads the Azure service tags JSON and returns all address prefixes.
         /// </summary>
         /// <returns>A list of address prefixes from the weekly service tags JSON file, or <c>null</c> on error.</returns>
@@ -193,7 +231,17 @@ namespace CustomBuildTool
     [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, GenerationMode = JsonSourceGenerationMode.Default)]
     [JsonSerializable(typeof(BuildInfo))]
     [JsonSerializable(typeof(AzureServiceTagsResponse))]
+    [JsonSerializable(typeof(OidcTokenResponse))]
     public partial class BuildInfoResponseContext : JsonSerializerContext;
+
+    /// <summary>
+    /// Represents the response from the Azure DevOps pipeline OIDC token API.
+    /// </summary>
+    public class OidcTokenResponse
+    {
+        [JsonPropertyName("oidcToken")]
+        public string OidcToken { get; set; }
+    }
 
     public class AzureServiceTagsResponse
     {

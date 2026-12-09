@@ -318,14 +318,11 @@ namespace CustomBuildTool
 
             if (!Win32.GetEnvironmentVariable("BUILD_BUILDID", out string buildBuildId))
                 return false;
-            if (!Win32.GetEnvironmentVariable("BUILD_CF_API", out string buildPostUrl))
-                return false;
-            if (!Win32.GetEnvironmentVariable("BUILD_CF_KEY", out string buildPostKey))
+            if (!Win32.GetEnvironmentVariable("BUILD_POST_URL", out string buildPostUrl))
                 return false;
 
             if (string.IsNullOrWhiteSpace(buildBuildId) ||
                 string.IsNullOrWhiteSpace(buildPostUrl) ||
-                string.IsNullOrWhiteSpace(buildPostKey) ||
                 string.IsNullOrWhiteSpace(GithubReleaseId))
             {
                 Program.PrintColorMessage("BuildUploadServerConfig invalid config.", ConsoleColor.Red);
@@ -380,43 +377,125 @@ namespace CustomBuildTool
 
                 var buffer = buildUpdateRequest.SerializeToBytes();
                 var bufferHash = BuildVerify.HashData(buffer);
-                //var bufferSignature = BuildVerify.CreateSigString("buk", buildUpdateRequest.BuildId);
+
+                string buildPostToken = await GetApiAccessToken();
+                if (string.IsNullOrWhiteSpace(buildPostToken))
+                {
+                    Program.PrintColorMessage("[UpdateBuildWebService-AccessToken]", ConsoleColor.Red);
+                    return false;
+                }
 
                 using (HttpRequestMessage requestMessage = new HttpRequestMessage(HttpMethod.Post, buildPostUrl))
                 {
                     requestMessage.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-                    requestMessage.Headers.Add("X-Build-Key", buildPostKey);
+                    requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", buildPostToken);
                     requestMessage.Headers.Add("X-Build-Hash", bufferHash);
-                    //requestMessage.Headers.Add("X-Build-Sig", bufferSignature);
 
                     requestMessage.Content = new ByteArrayContent(buffer);
                     requestMessage.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
                     using var httpClient = BuildHttpClient.CreateHttpClient();
-                    using var httpResult = await BuildHttpClient.SendRequestMessage(httpClient, requestMessage);
+                    using var httpResult = await httpClient.SendAsync(requestMessage);
 
-                    if (httpResult == null)
-                    {
-                        Program.PrintColorMessage("[UpdateBuildWebService-SF-TransportFailure]", ConsoleColor.Red);
-                        return false;
-                    }
+                    string responseBody = await httpResult.Content.ReadAsStringAsync();
+                    string responseText = responseBody.Length > 200 ? responseBody[..200] : responseBody;
 
                     if (!httpResult.IsSuccessStatusCode)
                     {
                         Program.PrintColorMessage(
-                            $"[UpdateBuildWebService-SF-HTTP] {(int)httpResult.StatusCode} {httpResult.ReasonPhrase}",
+                            $"[UpdateBuildWebService-HTTP] {(int)httpResult.StatusCode} {httpResult.ReasonPhrase}: {responseText}",
                             ConsoleColor.Red);
+                        return false;
+                    }
+
+                    if (!string.Equals(responseBody, "OK", StringComparison.Ordinal))
+                    {
+                        Program.PrintColorMessage($"[UpdateBuildWebService-Response] {responseText}", ConsoleColor.Red);
                         return false;
                     }
                 }
             }
             catch (Exception ex)
             {
-                Program.PrintColorMessage($"[UpdateBuildWebService-SF] {ex}", ConsoleColor.Red);
+                Program.PrintColorMessage($"[UpdateBuildWebService] {ex}", ConsoleColor.Red);
                 return false;
             }
 
             return true;
         }
+
+        /// <summary>
+        /// Exchanges the pipeline's OIDC token for an access token to the build API.
+        /// </summary>
+        /// <returns>The access token, or null on failure after printing the reason.</returns>
+        private static async Task<string> GetApiAccessToken()
+        {
+            if (!Win32.GetEnvironmentVariable("BUILD_TOKEN_URL", out string tokenUrl))
+                return null;
+            if (!Win32.GetEnvironmentVariable("BUILD_TOKEN_CLIENT_ID", out string clientId))
+                return null;
+
+            string pipelineToken = await BuildDevOps.GetPipelineOidcToken();
+            if (string.IsNullOrWhiteSpace(pipelineToken))
+            {
+                Program.PrintColorMessage("[UpdateBuildWebService-OidcToken]", ConsoleColor.Red);
+                return null;
+            }
+
+            using HttpRequestMessage requestMessage = new HttpRequestMessage(HttpMethod.Post, tokenUrl);
+            requestMessage.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            requestMessage.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_id"] = clientId,
+                ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+                ["client_assertion"] = pipelineToken,
+                ["scope"] = "openid profile",
+            });
+
+            using var httpClient = BuildHttpClient.CreateHttpClient();
+            using var httpResult = await httpClient.SendAsync(requestMessage);
+
+            string responseBody = await httpResult.Content.ReadAsStringAsync();
+            ApiTokenResponse response = null;
+
+            try
+            {
+                response = JsonSerializer.Deserialize(responseBody, ApiTokenResponseContext.Default.ApiTokenResponse);
+            }
+            catch (JsonException)
+            {
+            }
+
+            if (!httpResult.IsSuccessStatusCode)
+            {
+                Program.PrintColorMessage($"[UpdateBuildWebService-TokenExchange] {(int)httpResult.StatusCode} {response?.Error}", ConsoleColor.Red);
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(response?.AccessToken))
+            {
+                Program.PrintColorMessage($"[UpdateBuildWebService-TokenExchange] {(int)httpResult.StatusCode} no access_token.", ConsoleColor.Red);
+                return null;
+            }
+
+            return response.AccessToken;
+        }
     }
+
+    /// <summary>
+    /// Represents the identity server's token endpoint response, success or error.
+    /// </summary>
+    public class ApiTokenResponse
+    {
+        [JsonPropertyName("access_token")]
+        public string AccessToken { get; set; }
+
+        [JsonPropertyName("error")]
+        public string Error { get; set; }
+    }
+
+    [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, GenerationMode = JsonSourceGenerationMode.Default)]
+    [JsonSerializable(typeof(ApiTokenResponse))]
+    public partial class ApiTokenResponseContext : JsonSerializerContext;
 }
