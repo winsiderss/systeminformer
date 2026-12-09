@@ -832,7 +832,8 @@ VOID ApplyHybridAnalysisReport(
     }
     else if (HttpStatus == 404 &&
              FlagOn(Item->Flags, SCAN_FLAG_SUBMIT) &&
-             !ReadAcquire8(&Item->FileHash->Submitted))
+             (FlagOn(Item->Flags, SCAN_FLAG_RESCAN) ||
+              !ReadAcquire8(&Item->FileHash->Submitted)))
     {
         SetScanResult(Item, PhReferenceObject(ScanSubmittingString));
         PhReferenceObject(Item);
@@ -1365,6 +1366,7 @@ VOID ProcessScanItemsSubmit(
     )
 {
     PPH_STRING* ids = PhAllocateZero(sizeof(PPH_STRING) * Count);
+    PBOOLEAN gated = PhAllocateZero(sizeof(BOOLEAN) * Count);
     LARGE_INTEGER deadline;
 
     for (ULONG i = 0; i < Count; i++)
@@ -1381,8 +1383,15 @@ VOID ProcessScanItemsSubmit(
         if (ReadAcquire8(&item->Abort))
             continue;
 
+        //
+        // N.B. The gate only stops concurrent uploads of the same file. It is
+        // released once this submission is done so a later manual rescan can
+        // submit again.
+        //
         if (InterlockedExchange8(&item->FileHash->SubmitGate, TRUE))
             continue;
+
+        gated[i] = TRUE;
 
         if (NT_SUCCESS(HybridAnalysisSubmitFile(
             item->FileHash->FileName,
@@ -1443,9 +1452,17 @@ VOID ProcessScanItemsSubmit(
     {
         PSCAN_ITEM item = Items[i];
 
+        if (gated[i])
+            WriteRelease8(&item->FileHash->SubmitGate, FALSE);
+
         if (ReadAcquire8(&item->Abort))
             continue;
 
+        //
+        // The requeued lookup must not submit again, or a manual rescan of a
+        // file the service still does not know would loop.
+        //
+        ClearFlag(item->Flags, SCAN_FLAG_SUBMIT);
         WriteRelease8(&item->FileHash->Submitted, TRUE);
         PhReferenceObject(item);
         if (!RtlInterlockedPushEntrySList(&ScanItemQueueListHead, &item->Entry))
@@ -1455,6 +1472,7 @@ VOID ProcessScanItemsSubmit(
     for (ULONG i = 0; i < Count; i++)
         PhClearReference(&ids[i]);
 
+    PhFree(gated);
     PhFree(ids);
 }
 
