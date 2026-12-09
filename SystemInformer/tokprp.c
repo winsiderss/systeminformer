@@ -16,8 +16,10 @@ static VOID PhpRegisterMultiSortFunctions(_In_ HWND TreeNewHandle);
 #include <apiimport.h>
 #include <appresolver.h>
 #include <appmodel.h>
+#include <colmgr.h>
 #include <cpysave.h>
 #include <emenu.h>
+#include <graphprp.h>
 #include <hndlinfo.h>
 #include <lsasup.h>
 #include <mapldr.h>
@@ -2902,6 +2904,61 @@ INT_PTR CALLBACK PhpTokenPageProc(
 }
 
 /**
+ * Appends a page to the advanced token property sheet.
+ *
+ * \param Pages The sheet's page array.
+ * \param PageParameters Storage parallel to Pages; each page receives its entry
+ * as the WM_INITDIALOG parameter, which PhpTokenPageHeader reads as a
+ * PROPSHEETPAGE. Must outlive the sheet.
+ * \param NumberOfPages The number of pages added so far; incremented.
+ * \param Name The tab label.
+ * \param TemplateId The dialog template resource ID.
+ * \param DialogProc The page dialog procedure.
+ * \param Context The token page context.
+ */
+static VOID PhpAddTokenAdvancedPage(
+    _Inout_ PPH_PROPSHEETNEW_PAGE Pages,
+    _Inout_ LPPROPSHEETPAGE PageParameters,
+    _Inout_ PULONG NumberOfPages,
+    _In_ PCWSTR Name,
+    _In_ USHORT TemplateId,
+    _In_ DLGPROC DialogProc,
+    _In_ PTOKEN_PAGE_CONTEXT Context
+    )
+{
+    PPH_PROPSHEETNEW_PAGE page = &Pages[*NumberOfPages];
+    LPPROPSHEETPAGE pageParameter = &PageParameters[*NumberOfPages];
+
+    pageParameter->dwSize = sizeof(PROPSHEETPAGE);
+    pageParameter->lParam = (LPARAM)Context;
+
+    page->Name = Name;
+    page->Instance = NtCurrentImageBase();
+    page->Template = MAKEINTRESOURCE(TemplateId);
+    page->DialogProc = DialogProc;
+    page->Parameter = pageParameter;
+
+    (*NumberOfPages)++;
+}
+
+/**
+ * Themes the advanced token property sheet host once it is created.
+ *
+ * \param HostHandle A handle to the sheet host window.
+ * \param Context Unused.
+ */
+static VOID NTAPI PhpTokenAdvancedPropertiesInitialized(
+    _In_ HWND HostHandle,
+    _In_opt_ PVOID Context
+    )
+{
+    UNREFERENCED_PARAMETER(Context);
+
+    if (PhEnableThemeSupport)
+        PhInitializeWindowTheme(HostHandle, PhEnableThemeSupport);
+}
+
+/**
  * Displays the advanced token property sheet containing extended token pages.
  *
  * \param ParentWindowHandle A handle to the parent window.
@@ -2914,107 +2971,46 @@ VOID PhpShowTokenAdvancedProperties(
     _In_ BOOLEAN ShowAppContainerPage
     )
 {
-    PROPSHEETHEADER propSheetHeader = { sizeof(propSheetHeader) };
-    HPROPSHEETPAGE pages[7];
-    PROPSHEETPAGE page;
+    PH_PROPSHEETNEW sheet;
+    PH_PROPSHEETNEW_PAGE pages[7];
+    PROPSHEETPAGE pageParameters[RTL_NUMBER_OF(pages)];
     ULONG numberOfPages;
 
-    propSheetHeader.dwFlags =
-        PSH_NOAPPLYNOW |
-        PSH_NOCONTEXTHELP |
-        PSH_PROPTITLE;
-    propSheetHeader.hInstance = NtCurrentImageBase();
-    propSheetHeader.hwndParent = ParentWindowHandle;
-    propSheetHeader.pszCaption = L"Token";
-    propSheetHeader.nStartPage = 0;
-    propSheetHeader.phpage = pages;
-
+    memset(pages, 0, sizeof(pages));
+    memset(pageParameters, 0, sizeof(pageParameters));
     numberOfPages = 0;
 
-    // General
-
-    memset(&page, 0, sizeof(PROPSHEETPAGE));
-    page.dwSize = sizeof(PROPSHEETPAGE);
-    page.pszTemplate = MAKEINTRESOURCE(IDD_TOKGENERAL);
-    page.hInstance = NtCurrentImageBase();
-    page.pfnDlgProc = PhpTokenGeneralPageProc;
-    page.lParam = (LPARAM)Context;
-    pages[numberOfPages++] = CreatePropertySheetPage(&page);
-
-    // Advanced
-
-    memset(&page, 0, sizeof(PROPSHEETPAGE));
-    page.dwSize = sizeof(PROPSHEETPAGE);
-    page.pszTemplate = MAKEINTRESOURCE(IDD_TOKADVANCED);
-    page.hInstance = NtCurrentImageBase();
-    page.pfnDlgProc = PhpTokenAdvancedPageProc;
-    page.lParam = (LPARAM)Context;
-    pages[numberOfPages++] = CreatePropertySheetPage(&page);
+    PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"General", IDD_TOKGENERAL, PhpTokenGeneralPageProc, Context);
+    PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Advanced", IDD_TOKADVANCED, PhpTokenAdvancedPageProc, Context);
 
     if (WindowsVersion >= WINDOWS_8)
     {
         if (ShowAppContainerPage)
-        {
-            memset(&page, 0, sizeof(PROPSHEETPAGE));
-            page.dwSize = sizeof(PROPSHEETPAGE);
-            page.dwFlags = PSP_USETITLE;
-            page.pszTemplate = MAKEINTRESOURCE(IDD_TOKADVANCED);
-            page.hInstance = NtCurrentImageBase();
-            page.pszTitle = L"Container";
-            page.pfnDlgProc = PhpTokenContainerPageProc;
-            page.lParam = (LPARAM)Context;
-            pages[numberOfPages++] = CreatePropertySheetPage(&page);
-        }
+            PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Container", IDD_TOKADVANCED, PhpTokenContainerPageProc, Context);
 
-        // Capabilities
-
-        memset(&page, 0, sizeof(PROPSHEETPAGE));
-        page.dwSize = sizeof(PROPSHEETPAGE);
-        page.pszTemplate = MAKEINTRESOURCE(IDD_TOKCAPABILITIES);
-        page.hInstance = NtCurrentImageBase();
-        page.pfnDlgProc = PhpTokenCapabilitiesPageProc;
-        page.lParam = (LPARAM)Context;
-        pages[numberOfPages++] = CreatePropertySheetPage(&page);
-
-        // Claims
-
-        memset(&page, 0, sizeof(PROPSHEETPAGE));
-        page.dwSize = sizeof(PROPSHEETPAGE);
-        page.dwFlags = PSP_USETITLE;
-        page.pszTemplate = MAKEINTRESOURCE(IDD_TOKATTRIBUTES);
-        page.hInstance = NtCurrentImageBase();
-        page.pszTitle = L"Claims";
-        page.pfnDlgProc = PhpTokenClaimsPageProc;
-        page.lParam = (LPARAM)Context;
-        pages[numberOfPages++] = CreatePropertySheetPage(&page);
-
-        // AppModel Policy
-
-        memset(&page, 0, sizeof(PROPSHEETPAGE));
-        page.dwSize = sizeof(PROPSHEETPAGE);
-        page.dwFlags = PSP_USETITLE;
-        page.pszTemplate = MAKEINTRESOURCE(IDD_TOKAPPPOLICY);
-        page.hInstance = NtCurrentImageBase();
-        page.pszTitle = L"Policy";
-        page.pfnDlgProc = PhpTokenAppPolicyPageProc;
-        page.lParam = (LPARAM)Context;
-        pages[numberOfPages++] = CreatePropertySheetPage(&page);
-
-        // (Token) Attributes
-
-        memset(&page, 0, sizeof(PROPSHEETPAGE));
-        page.dwSize = sizeof(PROPSHEETPAGE);
-        page.dwFlags = PSP_USETITLE;
-        page.pszTemplate = MAKEINTRESOURCE(IDD_TOKATTRIBUTES);
-        page.hInstance = NtCurrentImageBase();
-        page.pszTitle = L"Attributes";
-        page.pfnDlgProc = PhpTokenAttributesPageProc;
-        page.lParam = (LPARAM)Context;
-        pages[numberOfPages++] = CreatePropertySheetPage(&page);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Capabilities", IDD_TOKCAPABILITIES, PhpTokenCapabilitiesPageProc, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Claims", IDD_TOKATTRIBUTES, PhpTokenClaimsPageProc, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Policy", IDD_TOKAPPPOLICY, PhpTokenAppPolicyPageProc, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Attributes", IDD_TOKATTRIBUTES, PhpTokenAttributesPageProc, Context);
     }
 
-    propSheetHeader.nPages = numberOfPages;
-    PhModalPropertySheet(&propSheetHeader);
+    memset(&sheet, 0, sizeof(PH_PROPSHEETNEW));
+    sheet.Caption = L"Token Properties";
+    sheet.ParentWindow = GetAncestor(ParentWindowHandle, GA_ROOT);
+    sheet.Layout = PhPropSheetNewLayoutTop;
+    sheet.Skin = PhTabNewSkinUxTheme;
+    sheet.Flags =
+        PH_PROPSHEETNEW_RESIZABLE |
+        PH_PROPSHEETNEW_CENTER |
+        PH_PROPSHEETNEW_SAVE_PLACEMENT |
+        PH_PROPSHEETNEW_CLOSE_BUTTON;
+    sheet.SettingNamePosition = SETTING_TOKEN_ADVANCED_WINDOW_POSITION;
+    sheet.SettingNameSize = SETTING_TOKEN_ADVANCED_WINDOW_SIZE;
+    sheet.PageCount = numberOfPages;
+    sheet.Pages = pages;
+    sheet.Initialized = PhpTokenAdvancedPropertiesInitialized;
+
+    PhPropSheetNewShowModal(&sheet);
 }
 
 /**
@@ -3096,9 +3092,6 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
             PWSTR tokenUIAccess = L"Unknown";
             WCHAR tokenSourceName[TOKEN_SOURCE_LENGTH + 1] = { L"Unknown" };
             WCHAR tokenSourceLuid[PH_INT64_STR_LEN_1] = { L"Unknown" };
-
-            // HACK
-            PhCenterWindow(GetParent(hwndDlg), GetParent(GetParent(hwndDlg)));
 
             if (NT_SUCCESS(tokenPageContext->OpenObject(
                 &tokenHandle,
@@ -3215,10 +3208,20 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
 
             EnableWindow(GetDlgItem(hwndDlg, IDC_LINKEDTOKEN), !!hasLinkedToken);
 
-            if (PhEnableThemeSupport) // TODO: Required for compat (dmex)
-                PhInitializeWindowTheme(GetParent(hwndDlg), PhEnableThemeSupport);  // HACK (GetParent)
-            else
-                PhInitializeWindowTheme(hwndDlg, FALSE);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_TOKENGROUP), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_USER), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_USERSID), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_OWNER), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_PRIMARYGROUP), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_ELEVATED), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_LINKEDTOKEN), NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_VIRTUALIZATION), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_UIACCESS), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCEGROUP), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCENAME), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCELUID), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+
+            PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
 
             PhSetDialogFocus(hwndDlg, GetDlgItem(hwndDlg, IDC_LINKEDTOKEN));
         }
@@ -3340,6 +3343,7 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
             PhAddListViewColumn(context->ListViewHandle, 0, 0, 0, LVCFMT_LEFT, 120, L"Name");
             PhAddListViewColumn(context->ListViewHandle, 1, 1, 1, LVCFMT_LEFT, 280, L"Value");
             PhSetExtendedListView(context->ListViewHandle);
+            PhLoadListViewColumnsFromSetting(SETTING_TOKEN_ADVANCED_LIST_VIEW_COLUMNS, context->ListViewHandle);
 
             PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
             PhAddLayoutItem(&context->LayoutManager, context->ListViewHandle, NULL, PH_ANCHOR_ALL);
@@ -3528,6 +3532,8 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
         {
             PhRemoveWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
 
+            PhSaveListViewColumnsToSetting(SETTING_TOKEN_ADVANCED_LIST_VIEW_COLUMNS, context->ListViewHandle);
+
             PhDeleteLayoutManager(&context->LayoutManager);
 
             if (context->WindowFont)
@@ -3549,7 +3555,7 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
         {
             PhLayoutManagerLayout(&context->LayoutManager);
 
-            ExtendedListView_SetColumnWidth(context->ListViewHandle, 0, ELVSCW_AUTOSIZE_REMAININGSPACE);
+            ExtendedListView_SetColumnWidth(context->ListViewHandle, 1, ELVSCW_AUTOSIZE_REMAININGSPACE);
         }
         break;
     case WM_CONTEXTMENU:
@@ -4042,6 +4048,8 @@ INT_PTR CALLBACK PhpTokenCapabilitiesPageProc(
             TreeNew_NodesStructured(tnHandle);
             TreeNew_SetRedraw(tnHandle, TRUE);
 
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, tnHandle, NULL, PH_ANCHOR_ALL);
+
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
         }
         break;
@@ -4057,6 +4065,7 @@ INT_PTR CALLBACK PhpTokenCapabilitiesPageProc(
         }
         break;
     case WM_SHOWWINDOW:
+    case WM_SIZE:
         {
             TreeNew_AutoSizeColumn(tnHandle, 0, TN_AUTOSIZE_REMAINING_SPACE);
         }
@@ -4636,6 +4645,8 @@ INT_PTR CALLBACK PhpTokenClaimsPageProc(
             TreeNew_NodesStructured(tnHandle);
             TreeNew_SetRedraw(tnHandle, TRUE);
 
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, tnHandle, NULL, PH_ANCHOR_ALL);
+
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
         }
         break;
@@ -4645,6 +4656,7 @@ INT_PTR CALLBACK PhpTokenClaimsPageProc(
         }
         break;
     case WM_SHOWWINDOW:
+    case WM_SIZE:
         {
             TreeNew_AutoSizeColumn(tnHandle, 0, TN_AUTOSIZE_REMAINING_SPACE);
         }
@@ -4812,6 +4824,8 @@ INT_PTR CALLBACK PhpTokenAttributesPageProc(
             TreeNew_NodesStructured(tnHandle);
             TreeNew_SetRedraw(tnHandle, TRUE);
 
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, tnHandle, NULL, PH_ANCHOR_ALL);
+
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
         }
         break;
@@ -4821,6 +4835,7 @@ INT_PTR CALLBACK PhpTokenAttributesPageProc(
         }
         break;
     case WM_SHOWWINDOW:
+    case WM_SIZE:
         {
             TreeNew_AutoSizeColumn(tnHandle, 0, TN_AUTOSIZE_REMAINING_SPACE);
         }
@@ -5217,6 +5232,7 @@ INT_PTR CALLBACK PhpTokenContainerPageProc(
             PhAddListViewColumn(context->ListViewHandle, 0, 0, 0, LVCFMT_LEFT, 120, L"Name");
             PhAddListViewColumn(context->ListViewHandle, 1, 1, 1, LVCFMT_LEFT, 280, L"Value");
             PhSetExtendedListView(context->ListViewHandle);
+            PhLoadListViewColumnsFromSetting(SETTING_TOKEN_CONTAINER_LIST_VIEW_COLUMNS, context->ListViewHandle);
 
             PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
             PhAddLayoutItem(&context->LayoutManager, context->ListViewHandle, NULL, PH_ANCHOR_ALL);
@@ -5397,6 +5413,8 @@ INT_PTR CALLBACK PhpTokenContainerPageProc(
         {
             PhRemoveWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
 
+            PhSaveListViewColumnsToSetting(SETTING_TOKEN_CONTAINER_LIST_VIEW_COLUMNS, context->ListViewHandle);
+
             PhDeleteLayoutManager(&context->LayoutManager);
 
             if (context->WindowFont)
@@ -5418,7 +5436,7 @@ INT_PTR CALLBACK PhpTokenContainerPageProc(
         {
             PhLayoutManagerLayout(&context->LayoutManager);
 
-            ExtendedListView_SetColumnWidth(context->ListViewHandle, 0, ELVSCW_AUTOSIZE_REMAININGSPACE);
+            ExtendedListView_SetColumnWidth(context->ListViewHandle, 1, ELVSCW_AUTOSIZE_REMAININGSPACE);
         }
         break;
     case WM_CONTEXTMENU:
@@ -6980,6 +6998,8 @@ INT_PTR CALLBACK PhpTokenAppPolicyPageProc(
     {
     case WM_INITDIALOG:
         {
+            PPH_STRING settings;
+
             tokenPageContext->AppPolicyTreeContext.WindowHandle = hwndDlg;
             tokenPageContext->AppPolicyTreeContext.NodeList = PhCreateList(10);
             tokenPageContext->AppPolicyTreeContext.RootList = PhCreateList(10);
@@ -6990,16 +7010,27 @@ INT_PTR CALLBACK PhpTokenAppPolicyPageProc(
             TreeNew_SetCallback(tnHandle, PhpAppPolicyTreeNewCallback, &tokenPageContext->AppPolicyTreeContext);
             PhAddTreeNewColumnEx2(tnHandle, 0, TRUE, L"Policy", 220, PH_ALIGN_LEFT, 0, 0, TN_COLUMN_FLAG_NODPISCALEONADD);
             PhAddTreeNewColumnEx2(tnHandle, 1, TRUE, L"Value", 150, PH_ALIGN_LEFT, 1, 0, TN_COLUMN_FLAG_NODPISCALEONADD);
+            settings = PhGetStringSetting(SETTING_TOKEN_POLICY_TREE_LIST_COLUMNS);
+            PhCmLoadSettings(tnHandle, &settings->sr);
+            PhDereferenceObject(settings);
             TreeNew_SetTriState(tnHandle, TRUE);
             TreeNew_SetRedraw(tnHandle, TRUE);
 
             PhCreateThread2(PhGetAppModelPolicySymbolDownloadThread, hwndDlg);
+
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, tnHandle, NULL, PH_ANCHOR_ALL);
 
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
         }
         break;
     case WM_DESTROY:
         {
+            PPH_STRING settings;
+
+            settings = PhCmSaveSettings(tnHandle);
+            PhSetStringSetting2(SETTING_TOKEN_POLICY_TREE_LIST_COLUMNS, &settings->sr);
+            PhDereferenceObject(settings);
+
             PhpDeleteAttributeTreeContext(&tokenPageContext->AppPolicyTreeContext);
         }
         break;

@@ -1068,6 +1068,8 @@
 #define IDC_GSE_LABELCOLOR              1609
 #define IDC_GSE_SERIESLIST              1610
 #define IDC_GSE_CELLTRANSPARENT         1629
+#define IDC_TOKENGROUP                  1630
+#define IDC_SOURCEGROUP                 1631
 #define IDC_GSE_PREVIEWCPU              1619
 #define IDC_GSE_PREVIEWIO               1620
 #define IDC_GSE_PREVIEWMEMORY           1621
@@ -1082,7 +1084,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        301
 #define _APS_NEXT_COMMAND_VALUE         10357
-#define _APS_NEXT_CONTROL_VALUE         1630
+#define _APS_NEXT_CONTROL_VALUE         1632
 #define _APS_NEXT_SYMED_VALUE           170
 #endif
 #endif
