@@ -75,6 +75,8 @@ static const LONG64 ScanRateLmtExpMax = (12LL * 60 * 60 * 10000000); // 12 hours
 static const LONG64 ScanRateLmtJitterMax = (60LL * 60 * 10000000); // 1 hour
 static const LONG64 ScanNoResponseExpMin = (5LL * 24 * 60 * 60 * 10000000); // 5 days
 static const LONG64 ScanNoResponseExpMax = (7LL * 24 * 60 * 60 * 10000000); // 7 days
+static const LONG64 ScanSubmittedExpMin = (30LL * 60 * 10000000); // 30 minutes
+static const LONG64 ScanSubmittedExpMax = (2LL * 60 * 60 * 10000000); // 2 hours
 static LONG ScanVirusTotalUnauthorized = 0;
 static LONG ScanHybridAnalysisUnauthorized = 0;
 static LONG64 ScanVirusTotalRateLimitedUntil = 0;
@@ -855,7 +857,10 @@ VOID ApplyHybridAnalysisReport(
         PPH_STRING empty1 = PhReferenceEmptyString();
         PPH_STRING empty2 = PhReferenceEmptyString();
 
-        expiry.QuadPart = MakeExpiry(SystemTime, ScanNoResponseExpMin, ScanNoResponseExpMax);
+        if (HttpStatus == 404 && FlagOn(Item->Flags, SCAN_FLAG_SUBMITTED))
+            expiry.QuadPart = MakeExpiry(SystemTime, ScanSubmittedExpMin, ScanSubmittedExpMax);
+        else
+            expiry.QuadPart = MakeExpiry(SystemTime, ScanNoResponseExpMin, ScanNoResponseExpMax);
 
         WriteNoFence64(&Item->Expiry.QuadPart, expiry.QuadPart);
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
@@ -1464,6 +1469,7 @@ VOID ProcessScanItemsSubmit(
             continue;
 
         ClearFlag(item->Flags, SCAN_FLAG_SUBMIT);
+        SetFlag(item->Flags, SCAN_FLAG_SUBMITTED);
         WriteRelease8(&item->FileHash->Submitted, TRUE);
         PhReferenceObject(item);
         if (!RtlInterlockedPushEntrySList(&ScanItemQueueListHead, &item->Entry))

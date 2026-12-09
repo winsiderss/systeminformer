@@ -500,6 +500,7 @@ VOID InitializeScanContext(
 #define SCAN_FLAG_RESCAN        0x00000001
 #define SCAN_FLAG_LOCAL_ONLY    0x00000002
 #define SCAN_FLAG_SUBMIT        0x00000004
+#define SCAN_FLAG_SUBMITTED     0x00000008
 
 typedef
 _Function_class_(SCAN_COMPLETE_CALLBACK)
