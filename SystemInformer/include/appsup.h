@@ -680,6 +680,13 @@ PhCreateKsiSettingsBlob( // ksisup.c
     );
 
 PHAPPAPI
+PPH_STRING
+NTAPI
+PhCreateKsiPlatformSupportString( // ksisup.c
+    VOID
+    );
+
+PHAPPAPI
 NTSTATUS
 NTAPI
 PhQueryKphCounters( // ksisup.c

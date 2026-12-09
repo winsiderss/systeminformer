@@ -1659,11 +1659,18 @@ typedef struct _KSI_PLATFORM_BUILD_ENTRY
     PH_STRINGREF FileName;
 } KSI_PLATFORM_BUILD_ENTRY, *PKSI_PLATFORM_BUILD_ENTRY;
 
-PPH_STRING KsiCreatePlatformBuildString(
+// Note: Exported from appsup.h
+/**
+ * Creates the platform support JSON for the running system: the hash, class,
+ * machine, timestamp and image size of each kernel image on disk, with the
+ * running kernel marked active.
+ *
+ * \return Referenced `PPH_STRING` containing the JSON. The caller must free it.
+ */
+PPH_STRING PhCreateKsiPlatformSupportString(
     VOID
     )
 {
-    static CONST PH_STRINGREF platformHeader = PH_STRINGREF_INIT(L"KsiPlatformSupport: ");
     static CONST KSI_PLATFORM_BUILD_ENTRY platformFiles[] =
     {
         { KPH_DYN_CLASS_NTOSKRNL, PH_STRINGREF_INIT(L"\\SystemRoot\\System32\\ntoskrnl.exe") },
@@ -1677,7 +1684,6 @@ PPH_STRING KsiCreatePlatformBuildString(
     KsiGetKernelSupportData(&supportData);
 
     PhInitializeStringBuilder(&stringBuilder, 30);
-    PhAppendStringBuilder(&stringBuilder, &platformHeader);
     PhAppendStringBuilder2(&stringBuilder, L"{\"version\":1,");
     PhAppendStringBuilder2(&stringBuilder, L"\"files\":[");
 
@@ -1738,6 +1744,19 @@ PPH_STRING KsiCreatePlatformBuildString(
     PhAppendStringBuilder2(&stringBuilder, L"]}");
 
     return PhFinalStringBuilderString(&stringBuilder);
+}
+
+PPH_STRING KsiCreatePlatformBuildString(
+    VOID
+    )
+{
+    static CONST PH_STRINGREF platformHeader = PH_STRINGREF_INIT(L"KsiPlatformSupport: ");
+    PPH_STRING platformString;
+
+    platformString = PhCreateKsiPlatformSupportString();
+    PhMoveReference(&platformString, PhConcatStringRef2(&platformHeader, &platformString->sr));
+
+    return platformString;
 }
 
 PPH_STRING KsiCreateUpdateWindowsString(

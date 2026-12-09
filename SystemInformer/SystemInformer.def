@@ -38,6 +38,7 @@ EXPORTS
     PhCopyListView
     PhCopyListViewInfoTip
     PhCreateHandleItem
+    PhCreateKsiPlatformSupportString
     PhCreateKsiSettingsBlob
     PhCreateProcessPropContext
     PhCreateProcessPropPageContext
