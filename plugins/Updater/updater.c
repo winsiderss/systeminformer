@@ -314,6 +314,18 @@ PPH_STRING UpdatePlatformSupportString(
     };
 
     PH_STRING_BUILDER stringBuilder;
+    USHORT activeClass = MAXWORD;
+    PPH_STRING kernelFileName;
+
+    if (kernelFileName = PhGetKernelFileName())
+    {
+        if (PhEndsWithString2(kernelFileName, L"ntoskrnl.exe", TRUE))
+            activeClass = UPDATER_PLATFORM_FILE_NTOSKRNL;
+        else if (PhEndsWithString2(kernelFileName, L"ntkrla57.exe", TRUE))
+            activeClass = UPDATER_PLATFORM_FILE_NTKRLA57;
+
+        PhDereferenceObject(kernelFileName);
+    }
 
     PhInitializeStringBuilder(&stringBuilder, 30);
     PhAppendStringBuilder(&stringBuilder, &platformHeader);
@@ -335,8 +347,15 @@ PPH_STRING UpdatePlatformSupportString(
             &hashString
             )))
         {
-            PH_FORMAT format[11];
+            PH_FORMAT format[12];
             PPH_STRING string;
+            PCWSTR active;
+
+            // Several kernels can exist on disk; mark the one that is running.
+            if (platformFiles[i].Class == activeClass)
+                active = L",\"active\":1";
+            else
+                active = L"";
 
             PhInitFormatS(&format[0], L"{\"hash\":\"");
             PhInitFormatSR(&format[1], hashString->sr);
@@ -348,7 +367,8 @@ PPH_STRING UpdatePlatformSupportString(
             PhInitFormatU(&format[7], timeDateStamp);
             PhInitFormatS(&format[8], L",\"size\":");
             PhInitFormatU(&format[9], sizeOfImage);
-            PhInitFormatS(&format[10], L"},");
+            PhInitFormatS(&format[10], active);
+            PhInitFormatS(&format[11], L"},");
 
             string = PhFormat(format, RTL_NUMBER_OF(format), 10);
 
