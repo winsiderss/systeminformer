@@ -34,7 +34,6 @@ PH_CALLBACK_REGISTRATION ServiceTreeNewInitializingCallbackRegistration;
 
 ULONG ScanMaxFileSize = 0;
 ULONG ScanStartupDelay = 0;
-ULONG ScanSubmitTimeout = 0;
 BOOLEAN ScanningInitialized = FALSE;
 BOOLEAN ScanningEnabled = FALSE;
 BOOLEAN HybridAnalysisLookupsEnabled = FALSE;
@@ -195,7 +194,6 @@ VOID NTAPI LoadCallback(
     VirusTotalLookupsEnabled = !!PhGetIntegerSetting(SETTING_NAME_VIRUSTOTAL_LOOKUPS_ENABLED);
     ScanMaxFileSize = PhGetIntegerSetting(SETTING_NAME_SCAN_MAX_FILE_SIZE);
     ScanStartupDelay = PhGetIntegerSetting(SETTING_NAME_SCAN_STARTUP_DELAY);
-    ScanSubmitTimeout = PhGetIntegerSetting(SETTING_NAME_SCAN_SUBMIT_TIMEOUT);
     if (ScanningEnabled)
     {
         ScanLoadExclusions();
@@ -1228,7 +1226,6 @@ LOGICAL DllMain(
                 { IntegerSettingType, SETTING_NAME_PARTNER_PROMPT_SHOWN, L"0" },
                 { IntegerSettingType, SETTING_NAME_SCAN_MAX_FILE_SIZE, L"8000000" }, // 128 MiB
                 { IntegerSettingType, SETTING_NAME_SCAN_STARTUP_DELAY, L"1E" }, // 30 sec
-                { IntegerSettingType, SETTING_NAME_SCAN_SUBMIT_TIMEOUT, L"A" }, // 10 sec
                 { IntegerSettingType, SETTING_NAME_VIRUSTOTAL_DEFAULT_ACTION, L"0" },
                 { StringSettingType, SETTING_NAME_VIRUSTOTAL_DEFAULT_PAT, L"" },
                 { StringSettingType, SETTING_NAME_HYBRIDANALYSIS_DEFAULT_PAT, L"" },

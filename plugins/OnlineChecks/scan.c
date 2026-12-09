@@ -77,6 +77,7 @@ static const LONG64 ScanNoResponseExpMin = (5LL * 24 * 60 * 60 * 10000000); // 5
 static const LONG64 ScanNoResponseExpMax = (7LL * 24 * 60 * 60 * 10000000); // 7 days
 static const LONG64 ScanSubmittedExpMin = (30LL * 60 * 10000000); // 30 minutes
 static const LONG64 ScanSubmittedExpMax = (2LL * 60 * 60 * 10000000); // 2 hours
+static const ULONG ScanSubmitCheckDelays[] = { 6 * 1000, 12 * 1000, 24 * 1000, 48 * 1000, 96 * 1000 }; // 186 seconds total
 static LONG ScanVirusTotalUnauthorized = 0;
 static LONG ScanHybridAnalysisUnauthorized = 0;
 static LONG64 ScanVirusTotalRateLimitedUntil = 0;
@@ -1382,7 +1383,6 @@ VOID ProcessScanItemsSubmit(
 {
     PPH_STRING* ids = PhAllocateZero(sizeof(PPH_STRING) * Count);
     PBOOLEAN gated = PhAllocateZero(sizeof(BOOLEAN) * Count);
-    LARGE_INTEGER deadline;
 
     for (ULONG i = 0; i < Count; i++)
     {
@@ -1417,13 +1417,20 @@ VOID ProcessScanItemsSubmit(
         PhClearReference(&id);
     }
 
-    PhQueryUnbiasedInterruptTime(&deadline);
-    deadline.QuadPart += UInt32x32To64(ScanSubmitTimeout, PH_TICKS_PER_SEC);
-
-    for (;;)
+    for (ULONG check = 0; check < RTL_NUMBER_OF(ScanSubmitCheckDelays); check++)
     {
         BOOLEAN pending = FALSE;
-        LARGE_INTEGER currentTime;
+
+        for (ULONG i = 0; i < Count; i++)
+        {
+            if (ids[i])
+                pending = TRUE;
+        }
+
+        if (!pending)
+            break;
+
+        PhDelayExecution(ScanSubmitCheckDelays[check]);
 
         for (ULONG i = 0; i < Count; i++)
         {
@@ -1432,6 +1439,12 @@ VOID ProcessScanItemsSubmit(
             if (!ids[i])
                 continue;
 
+            if (ReadAcquire8(&Items[i]->Abort))
+            {
+                PhClearReference(&ids[i]);
+                continue;
+            }
+
             if (NT_SUCCESS(HybridAnalysisSubmitFinished(
                 ids[i],
                 ScanHybridAnalysisPAT,
@@ -1439,23 +1452,11 @@ VOID ProcessScanItemsSubmit(
                 )))
             {
                 if (!finished)
-                {
-                    pending = TRUE;
                     continue;
-                }
             }
 
             PhClearReference(&ids[i]);
         }
-
-        if (!pending)
-            break;
-
-        PhQueryUnbiasedInterruptTime(&currentTime);
-        if (currentTime.QuadPart >= deadline.QuadPart)
-            break;
-
-        PhDelayExecution(500);
     }
 
     for (ULONG i = 0; i < Count; i++)
