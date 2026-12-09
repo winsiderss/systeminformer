@@ -69,6 +69,7 @@ static PPH_STRING ScanUnknownString = NULL;
 static PPH_STRING ScanFileTooLarge = NULL;
 static PPH_STRING ScanSubmittingString = NULL;
 static PPH_STRING ScanAnalyzingString = NULL;
+static PPH_STRING ScanSubmittedString = NULL;
 static const LONG64 ScanOKExpMin = (21LL * 24 * 60 * 60 * 10000000); // 21 days
 static const LONG64 ScanOKExpMax = (30LL * 24 * 60 * 60 * 10000000); // 30 days
 static const LONG64 ScanRateLmtExpMin = (4LL * 60 * 60 * 10000000); // 4 hours
@@ -765,6 +766,10 @@ BOOLEAN TryApplyHybridAnalysisCacheHit(
     {
         SetScanResult(Item, PhReferenceObject(ScanRateLimitedString));
     }
+    else if (httpStatus == 202)
+    {
+        SetScanResult(Item, PhReferenceObject(ScanSubmittedString));
+    }
     else
     {
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
@@ -854,15 +859,27 @@ VOID ApplyHybridAnalysisReport(
         if (!RtlInterlockedPushEntrySList(&ScanItemSubmitQueueListHead, &Item->Entry))
             PhQueueItemWorkQueue(&ScanItemSubmitWorkQueue, ScanItemSubmitWorkerRoutine, NULL);
     }
+    else if (HttpStatus == 404 && FlagOn(Item->Flags, SCAN_FLAG_SUBMITTED))
+    {
+        PPH_STRING empty1 = PhReferenceEmptyString();
+        PPH_STRING empty2 = PhReferenceEmptyString();
+
+        expiry.QuadPart = MakeExpiry(SystemTime, ScanSubmittedExpMin, ScanSubmittedExpMax);
+
+        WriteNoFence64(&Item->Expiry.QuadPart, expiry.QuadPart);
+        SetScanResult(Item, PhReferenceObject(ScanSubmittedString));
+
+        UpdateDBHybridAnalysis(Item->FileHash->Sha256, 202, &expiry, 0, empty1, 0, empty2);
+
+        PhDereferenceObject(empty1);
+        PhDereferenceObject(empty2);
+    }
     else
     {
         PPH_STRING empty1 = PhReferenceEmptyString();
         PPH_STRING empty2 = PhReferenceEmptyString();
 
-        if (HttpStatus == 404 && FlagOn(Item->Flags, SCAN_FLAG_SUBMITTED))
-            expiry.QuadPart = MakeExpiry(SystemTime, ScanSubmittedExpMin, ScanSubmittedExpMax);
-        else
-            expiry.QuadPart = MakeExpiry(SystemTime, ScanNoResponseExpMin, ScanNoResponseExpMax);
+        expiry.QuadPart = MakeExpiry(SystemTime, ScanNoResponseExpMin, ScanNoResponseExpMax);
 
         WriteNoFence64(&Item->Expiry.QuadPart, expiry.QuadPart);
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
@@ -907,6 +924,11 @@ VOID ProcessHybridAnalysis(
             {
                 WriteNoFence64(&Item->Expiry.QuadPart, expiry.QuadPart);
                 SetScanResult(Item, PhReferenceObject(ScanRateLimitedString));
+            }
+            else if (httpStatus == 202) // Accepted
+            {
+                WriteNoFence64(&Item->Expiry.QuadPart, expiry.QuadPart);
+                SetScanResult(Item, PhReferenceObject(ScanSubmittedString));
             }
             else
             {
@@ -2353,6 +2375,7 @@ BOOLEAN InitializeScanning(
     ScanFileTooLarge = PhCreateString(L"File too large");
     ScanSubmittingString = PhCreateString(L"Submitting...");
     ScanAnalyzingString = PhCreateString(L"Analyzing...");
+    ScanSubmittedString = PhCreateString(L"Submitted");
 
     result = FALSE;
     if (!!SystemInformer_IsPortableMode())
