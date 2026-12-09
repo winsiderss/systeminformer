@@ -284,12 +284,19 @@ PPH_STRING UpdateWindowsString(
             if (rootBlock = PhGetFileVersionFixedInfo(versionInfo))
             {
                 PH_FORMAT format[5];
+                PCWSTR bitness;
+
+#ifdef _WIN64
+                bitness = L"_64";
+#else
+                bitness = PhIsExecutingInWow64() ? L"_64" : L"_32";
+#endif
 
                 PhInitFormatS(&format[0], L"SystemInformer-OsBuild: ");
                 PhInitFormatU(&format[1], HIWORD(rootBlock->dwFileVersionLS));
                 PhInitFormatC(&format[2], '.');
                 PhInitFormatU(&format[3], LOWORD(rootBlock->dwFileVersionLS));
-                PhInitFormatS(&format[4], PhIsExecutingInWow64() ? L"_64" : L"_32");
+                PhInitFormatS(&format[4], bitness);
 
                 buildString = PhFormat(format, RTL_NUMBER_OF(format), 0);
             }
