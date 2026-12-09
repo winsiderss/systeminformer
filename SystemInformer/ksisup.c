@@ -1672,6 +1672,9 @@ PPH_STRING KsiCreatePlatformBuildString(
     };
 
     PH_STRING_BUILDER stringBuilder;
+    KSI_SUPPORT_DATA supportData;
+
+    KsiGetKernelSupportData(&supportData);
 
     PhInitializeStringBuilder(&stringBuilder, 30);
     PhAppendStringBuilder(&stringBuilder, &platformHeader);
@@ -1698,10 +1701,17 @@ PPH_STRING KsiCreatePlatformBuildString(
         {
             PPH_STRING string;
             PH_STRINGREF hashString;
-            PH_FORMAT format[11];
+            PCWSTR active;
+            PH_FORMAT format[12];
 
             hashString.Buffer = outputBuffer;
             hashString.Length = outputLength;
+
+            // Several kernels can exist on disk; mark the one that is running.
+            if (platformFiles[i].Class == supportData.Class)
+                active = L",\"active\":1";
+            else
+                active = L"";
 
             PhInitFormatS(&format[0], L"{\"hash\":\"");
             PhInitFormatSR(&format[1], hashString);
@@ -1713,7 +1723,8 @@ PPH_STRING KsiCreatePlatformBuildString(
             PhInitFormatU(&format[7], timeDateStamp);
             PhInitFormatS(&format[8], L",\"size\":");
             PhInitFormatU(&format[9], sizeOfImage);
-            PhInitFormatS(&format[10], L"},");
+            PhInitFormatS(&format[10], active);
+            PhInitFormatS(&format[11], L"},");
 
             string = PhFormat(format, RTL_NUMBER_OF(format), 10);
             PhAppendStringBuilder(&stringBuilder, &string->sr);
