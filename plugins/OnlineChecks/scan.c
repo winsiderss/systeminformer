@@ -68,6 +68,7 @@ static PPH_STRING ScanRateLimitedString = NULL;
 static PPH_STRING ScanUnknownString = NULL;
 static PPH_STRING ScanFileTooLarge = NULL;
 static PPH_STRING ScanSubmittingString = NULL;
+static PPH_STRING ScanAnalyzingString = NULL;
 static const LONG64 ScanOKExpMin = (21LL * 24 * 60 * 60 * 10000000); // 21 days
 static const LONG64 ScanOKExpMax = (30LL * 24 * 60 * 60 * 10000000); // 30 days
 static const LONG64 ScanRateLmtExpMin = (4LL * 60 * 60 * 10000000); // 4 hours
@@ -1411,7 +1412,10 @@ VOID ProcessScanItemsSubmit(
             )))
         {
             if (!finished)
+            {
                 ids[i] = PhReferenceObject(id);
+                SetScanResult(item, PhReferenceObject(ScanAnalyzingString));
+            }
         }
 
         PhClearReference(&id);
@@ -2348,6 +2352,7 @@ BOOLEAN InitializeScanning(
     ScanRateLimitedString = PhCreateString(L"Rate limited...");
     ScanFileTooLarge = PhCreateString(L"File too large");
     ScanSubmittingString = PhCreateString(L"Submitting...");
+    ScanAnalyzingString = PhCreateString(L"Analyzing...");
 
     result = FALSE;
     if (!!SystemInformer_IsPortableMode())
