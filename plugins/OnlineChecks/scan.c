@@ -505,7 +505,7 @@ VOID ApplyVirusTotalReport(
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnauthorizedString));
     }
-    else if (HttpStatus == 0) // No determinate answer
+    else if (HttpStatus == 0)
     {
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
@@ -835,7 +835,7 @@ VOID ApplyHybridAnalysisReport(
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnauthorizedString));
     }
-    else if (HttpStatus == 0) // No determinate answer
+    else if (HttpStatus == 0)
     {
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
@@ -1393,11 +1393,6 @@ VOID ProcessScanItemsSubmit(
         if (ReadAcquire8(&item->Abort))
             continue;
 
-        //
-        // N.B. The gate only stops concurrent uploads of the same file. It is
-        // released once this submission is done so a later manual rescan can
-        // submit again.
-        //
         if (InterlockedExchange8(&item->FileHash->SubmitGate, TRUE))
             continue;
 
@@ -1468,10 +1463,6 @@ VOID ProcessScanItemsSubmit(
         if (ReadAcquire8(&item->Abort))
             continue;
 
-        //
-        // The requeued lookup must not submit again, or a manual rescan of a
-        // file the service still does not know would loop.
-        //
         ClearFlag(item->Flags, SCAN_FLAG_SUBMIT);
         WriteRelease8(&item->FileHash->Submitted, TRUE);
         PhReferenceObject(item);
