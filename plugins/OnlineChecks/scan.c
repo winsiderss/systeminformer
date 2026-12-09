@@ -510,7 +510,7 @@ VOID ApplyVirusTotalReport(
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnauthorizedString));
     }
-    else if (HttpStatus == 0)
+    else if (HttpStatus == 0) // No determinate answer
     {
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
@@ -844,7 +844,7 @@ VOID ApplyHybridAnalysisReport(
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnauthorizedString));
     }
-    else if (HttpStatus == 0)
+    else if (HttpStatus == 0) // No determinate answer
     {
         WriteNoFence64(&Item->Expiry.QuadPart, LONG64_MAX);
         SetScanResult(Item, PhReferenceObject(ScanUnknownString));
