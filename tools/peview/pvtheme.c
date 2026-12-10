@@ -598,8 +598,15 @@ VOID PvThemeApplyWindowFrame(
 
     if (WindowsVersion >= WINDOWS_11)
     {
-        COLORREF captionColor = 0xffffffff; // DWM caption, as in CustomSetupTool
+        COLORREF captionColor = 0xffffffff; // DWMWA_COLOR_DEFAULT
         COLORREF captionTextColor = 0xffffffff;
+
+        // Match the caption to the window surface, as phlib does for the main window.
+        if (customColors)
+        {
+            captionColor = PvpThemeColors.WindowBackground;
+            captionTextColor = PvpThemeColors.WindowText;
+        }
 
         PhSetWindowThemeAttribute(WindowHandle, DWMWA_CAPTION_COLOR, &captionColor, sizeof(COLORREF));
         PhSetWindowThemeAttribute(WindowHandle, DWMWA_TEXT_COLOR, &captionTextColor, sizeof(COLORREF));
