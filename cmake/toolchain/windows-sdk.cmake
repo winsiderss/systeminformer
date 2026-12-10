@@ -5,10 +5,11 @@
 #
 # Builds against the Windows SDK NuGet packages pinned in packages.config when
 # they have been restored to the packages directory, as Directory.Build.props
-# does for MSBuild. Otherwise the SDK set up by vcvarsall is used.
+# does for MSBuild. Otherwise the SDK set up by vcvarsall is used, with a
+# warning.
 #
-# vcvarsall still puts its SDK in INCLUDE and LIB. Command line /I and /LIBPATH
-# are searched before those, so the packaged SDK takes precedence.
+# vcvarsall still puts its SDK in INCLUDE and LIB. Command line /external:I and
+# /LIBPATH are searched before those, so the packaged SDK takes precedence.
 #
 # Sets:
 #   SI_WINDOWS_SDK_VERSION - SDK version of the packages, e.g. 10.0.28000.0.
@@ -62,12 +63,14 @@ if(EXISTS "${_si_sdk_include_dir}/um/windows.h" AND EXISTS "${_si_sdk_lib_dir}/u
     )
 
     #
-    # Standard include directories are passed to cl as external includes with
-    # /external:W0, which conflicts with /external:W3. Pass /I directly instead.
+    # The SDK must stay a system include, as it is when it comes from INCLUDE.
+    # clang-cl reports case mismatches in non-system include paths, which the
+    # SDK headers have. CMake's standard include directories would also add
+    # /external:W0, overriding /external:W3, so pass /external:I directly.
     #
     foreach(_si_sdk_include ${SI_WINDOWS_SDK_INCLUDE_DIRS})
         cmake_path(NATIVE_PATH _si_sdk_include NORMALIZE _si_sdk_include)
-        list(APPEND SI_COMPILE_FLAGS_INIT "/I\"${_si_sdk_include}\"")
+        list(APPEND SI_COMPILE_FLAGS_INIT "/external:I\"${_si_sdk_include}\"")
     endforeach()
     set(CMAKE_RC_STANDARD_INCLUDE_DIRECTORIES ${SI_WINDOWS_SDK_INCLUDE_DIRS})
 
@@ -81,6 +84,11 @@ if(EXISTS "${_si_sdk_include_dir}/um/windows.h" AND EXISTS "${_si_sdk_lib_dir}/u
     set(CMAKE_MC_COMPILER "${_si_sdk_bin_dir}/mc.exe")
 
     message(STATUS "Windows SDK: ${_si_sdk_version} (packages)")
+else()
+    message(WARNING
+        "Windows SDK packages not restored, using the installed SDK. Restore "
+        "them with: nuget restore packages.config -PackagesDirectory packages"
+    )
 endif()
 
 unset(_si_root)
