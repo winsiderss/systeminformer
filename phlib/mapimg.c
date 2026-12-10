@@ -8671,7 +8671,8 @@ NTSTATUS PhGetMappedImageCHPE(
  * \param HotPatch Receives the hot patch information. Free it with PhFreeMappedImageHotPatch.
  * \return NTSTATUS Successful or errant status.
  * \remarks The table is validated the way the kernel validates it before loading a hot patch:
- * the version decides the header size, and every base image header must lie inside the table.
+ * the version decides the header size, a hybrid image has one base image per machine and any
+ * other image exactly one, and every base image header and patch table must lie inside the table.
  */
 NTSTATUS PhGetMappedImageHotPatch(
     _In_ PPH_MAPPED_IMAGE MappedImage,
@@ -8680,10 +8681,12 @@ NTSTATUS PhGetMappedImageHotPatch(
 {
     NTSTATUS status;
     ULONG tableOffset;
+    BOOLEAN hybrid;
     PIMAGE_HOT_PATCH_INFO info;
     ULONG infoSize;
     PULONG baseList;
     ULONG recordSize;
+    ULONG machines;
     PH_ARRAY baseArray;
     PH_ARRAY recordArray;
 
@@ -8701,6 +8704,7 @@ NTSTATUS PhGetMappedImageHotPatch(
             return STATUS_INVALID_VIEW_SIZE;
 
         tableOffset = config32->HotPatchTableOffset;
+        hybrid = FALSE;
     }
     else if (MappedImage->Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
     {
@@ -8714,6 +8718,7 @@ NTSTATUS PhGetMappedImageHotPatch(
             return STATUS_INVALID_VIEW_SIZE;
 
         tableOffset = config64->HotPatchTableOffset;
+        hybrid = config64->CHPEMetadataPointer != 0;
     }
     else
     {
@@ -8774,6 +8779,16 @@ NTSTATUS PhGetMappedImageHotPatch(
     if (info->BaseImageList + info->BaseImageCount * sizeof(ULONG) > info->Size)
         return STATUS_INVALID_IMAGE_FORMAT;
 
+    if (hybrid)
+    {
+        if (info->BaseImageCount == 0)
+            return STATUS_INVALID_IMAGE_FORMAT;
+    }
+    else if (info->BaseImageCount != 1)
+    {
+        return STATUS_INVALID_IMAGE_FORMAT;
+    }
+
     if (info->Version >= 3)
     {
         if (info->ExtraPatchSize > MAXUSHORT)
@@ -8787,14 +8802,16 @@ NTSTATUS PhGetMappedImageHotPatch(
     }
 
     baseList = PTR_ADD_OFFSET(info, info->BaseImageList);
+    machines = 0;
 
-    PhInitializeArray(&baseArray, sizeof(PIMAGE_HOT_PATCH_BASE), info->BaseImageCount);
+    PhInitializeArray(&baseArray, sizeof(PIMAGE_HOT_PATCH_BASE), 3);
     PhInitializeArray(&recordArray, sizeof(PH_IMAGE_HOT_PATCH_RECORD), 16);
 
     for (ULONG i = 0; i < info->BaseImageCount; i++)
     {
         PIMAGE_HOT_PATCH_BASE base;
         PULONG patchTable;
+        ULONG remaining;
 
         if (baseList[i] == 0 || (ULONG64)baseList[i] + sizeof(IMAGE_HOT_PATCH_BASE) > info->Size)
         {
@@ -8803,47 +8820,80 @@ NTSTATUS PhGetMappedImageHotPatch(
         }
 
         base = PTR_ADD_OFFSET(info, baseList[i]);
+
+        if (hybrid)
+        {
+            ULONG machine;
+
+            if (base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_I386)
+                machine = IMAGE_HOT_PATCH_BASE_MACHINE_I386;
+            else if (base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_AMD64)
+                machine = IMAGE_HOT_PATCH_BASE_MACHINE_AMD64;
+            else
+                machine = base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_ARM64;
+
+            if (machine == 0 || FlagOn(machines, machine))
+            {
+                status = STATUS_INVALID_IMAGE_FORMAT;
+                goto CleanupExit;
+            }
+
+            machines |= machine;
+        }
+
         PhAddItemArray(&baseArray, &base);
 
         if (base->PatchTable == 0)
             continue;
 
-        patchTable = PTR_ADD_OFFSET(info, base->PatchTable);
-
-        __try
+        if (base->PatchTable >= info->Size)
         {
-            while (TRUE)
-            {
-                ULONG chunk;
-                ULONG count;
-
-                PhMappedImageProbe(MappedImage, patchTable, sizeof(ULONG));
-                chunk = *patchTable++;
-
-                if (chunk == 0)
-                    break;
-
-                count = chunk & IMAGE_HOT_PATCH_CHUNK_SIZE;
-                PhMappedImageProbe(MappedImage, patchTable, UInt32x32To64(count, recordSize * sizeof(ULONG)));
-
-                for (ULONG j = 0; j < count; j++)
-                {
-                    PH_IMAGE_HOT_PATCH_RECORD record;
-
-                    record.BaseIndex = i;
-                    record.Chunk = chunk;
-                    record.NumberOfValues = recordSize;
-                    record.Values = patchTable;
-                    PhAddItemArray(&recordArray, &record);
-
-                    patchTable += recordSize;
-                }
-            }
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER)
-        {
-            status = GetExceptionCode();
+            status = STATUS_INVALID_IMAGE_FORMAT;
             goto CleanupExit;
+        }
+
+        patchTable = PTR_ADD_OFFSET(info, base->PatchTable);
+        remaining = (ULONG)((info->Size - base->PatchTable) / sizeof(ULONG));
+
+        while (TRUE)
+        {
+            ULONG chunk;
+            ULONG count;
+
+            if (remaining == 0)
+            {
+                status = STATUS_INVALID_IMAGE_FORMAT;
+                goto CleanupExit;
+            }
+
+            chunk = *patchTable++;
+            remaining--;
+
+            if (chunk == 0)
+                break;
+
+            count = chunk & IMAGE_HOT_PATCH_CHUNK_SIZE;
+
+            if (count > remaining / recordSize)
+            {
+                status = STATUS_INVALID_IMAGE_FORMAT;
+                goto CleanupExit;
+            }
+
+            remaining -= count * recordSize;
+
+            for (ULONG j = 0; j < count; j++)
+            {
+                PH_IMAGE_HOT_PATCH_RECORD record;
+
+                record.BaseIndex = i;
+                record.Chunk = chunk;
+                record.NumberOfValues = recordSize;
+                record.Values = patchTable;
+                PhAddItemArray(&recordArray, &record);
+
+                patchTable += recordSize;
+            }
         }
     }
 
