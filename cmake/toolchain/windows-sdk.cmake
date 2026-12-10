@@ -63,29 +63,39 @@ if(EXISTS "${_si_sdk_include_dir}/um/windows.h" AND EXISTS "${_si_sdk_lib_dir}/u
     )
 
     #
-    # The SDK must stay a system include, as it is when it comes from INCLUDE.
-    # clang-cl reports case mismatches in non-system include paths, which the
-    # SDK headers have. CMake's standard include directories would also add
-    # /external:W0, overriding /external:W3, so pass /external:I directly.
-    #
-    foreach(_si_sdk_include ${SI_WINDOWS_SDK_INCLUDE_DIRS})
-        cmake_path(NATIVE_PATH _si_sdk_include NORMALIZE _si_sdk_include)
-        list(APPEND SI_COMPILE_FLAGS_INIT "/external:I\"${_si_sdk_include}\"")
-    endforeach()
-
-    #
     # INCLUDE also holds the installed SDK, which would silently supply any
-    # header the packages lack. /X drops INCLUDE, so add back the VC headers.
+    # header the packages lack. /X drops INCLUDE, so add back the rest of it in
+    # the same order: the VC headers, then the SDK, then the .NET Framework SDK
+    # (metahost.h, corhdr.h), which the package props add for MSBuild as well.
     #
     cmake_path(SET _si_vctools_dir NORMALIZE "$ENV{VCToolsInstallDir}")
     if(NOT _si_vctools_dir)
         message(FATAL_ERROR "VCToolsInstallDir environment variable is not set")
     endif()
-    cmake_path(NATIVE_PATH _si_vctools_dir NORMALIZE _si_vctools_dir)
-    list(APPEND SI_COMPILE_FLAGS_INIT
-        /X
-        "/external:I\"${_si_vctools_dir}include\""
-    )
+    set(_si_system_include_dirs "${_si_vctools_dir}include" ${SI_WINDOWS_SDK_INCLUDE_DIRS})
+    cmake_path(SET _si_netfxsdk_dir NORMALIZE "$ENV{NETFXSDKDir}")
+    if(_si_netfxsdk_dir)
+        list(APPEND _si_system_include_dirs "${_si_netfxsdk_dir}include/um")
+    endif()
+
+    #
+    # These must be searched the way INCLUDE is. They are system headers, or
+    # clang-cl reports the case mismatches the SDK has. For clang-cl, /imsvc
+    # also keeps them after clang's own headers; with /external:I the VC
+    # intrinsic headers would replace clang's. For cl, /external:I keeps
+    # /external:W3, where CMake's standard include directories add W0.
+    #
+    if(CMAKE_C_COMPILER STREQUAL "clang-cl")
+        set(_si_system_include_flag "/imsvc")
+    else()
+        set(_si_system_include_flag "/external:I")
+    endif()
+
+    list(APPEND SI_COMPILE_FLAGS_INIT /X)
+    foreach(_si_sdk_include ${_si_system_include_dirs})
+        cmake_path(NATIVE_PATH _si_sdk_include NORMALIZE _si_sdk_include)
+        list(APPEND SI_COMPILE_FLAGS_INIT "${_si_system_include_flag}\"${_si_sdk_include}\"")
+    endforeach()
 
     set(CMAKE_RC_STANDARD_INCLUDE_DIRECTORIES ${SI_WINDOWS_SDK_INCLUDE_DIRS})
 
@@ -120,3 +130,6 @@ unset(_si_sdk_include)
 unset(_si_sdk_lib_path)
 unset(_si_sdk_lib_native)
 unset(_si_vctools_dir)
+unset(_si_system_include_flag)
+unset(_si_system_include_dirs)
+unset(_si_netfxsdk_dir)
