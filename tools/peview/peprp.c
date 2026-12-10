@@ -2929,9 +2929,18 @@ INT_PTR CALLBACK PvPeGeneralDlgProc(
 
             // The hero card replaces the group box frame, so IDC_FILE is only a layout
             // anchor from here on. Themed group box drawing would paint a frame on top
-            // of the card. (dmex) Unthemed, the plain group box stays: phlib's group box
-            // subclass fills its interior over the icon and behind the text.
-            if (PvThemeEnabled())
+            // of the card. (dmex)
+            if (!PvThemeEnabled())
+            {
+                HWND groupBoxHandle = GetDlgItem(hwndDlg, IDC_FILE);
+
+                // The page clips its children, so nothing else paints the inside of the
+                // box. The icon and the edits are above it in the z-order, and clipping
+                // siblings keeps the fill from covering them.
+                PhSetWindowStyle(groupBoxHandle, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS);
+                PhInitializeThemeWindowGroupBoxEx(groupBoxHandle);
+            }
+            else
             {
                 ShowWindow(GetDlgItem(hwndDlg, IDC_FILE), SW_HIDE);
             }
