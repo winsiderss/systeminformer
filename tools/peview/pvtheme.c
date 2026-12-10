@@ -777,12 +777,18 @@ static VOID PvpThemeDrawGroupCard(
     _In_ HDC Hdc,
     _In_ HWND ListViewHandle,
     _In_ ULONG GroupId,
+    _In_ BOOLEAN Collapsed,
     _In_ LONG DpiValue
     )
 {
     RECT cardRect;
+    LONG rectType;
 
-    if (!ListView_GetGroupRect(ListViewHandle, GroupId, LVGGR_GROUP, &cardRect))
+    // LVGGR_GROUP keeps reporting the expanded height of a collapsed group, which
+    // would paint the card over the groups below it.
+    rectType = Collapsed ? LVGGR_HEADER : LVGGR_GROUP;
+
+    if (!ListView_GetGroupRect(ListViewHandle, GroupId, rectType, &cardRect))
         return;
 
     // GetGroupRect already excludes the group metrics borders, so the gutter between
@@ -960,6 +966,7 @@ LRESULT PvThemeDrawListViewGroup(
                     DrawInfo->nmcd.hdc,
                     DrawInfo->nmcd.hdr.hwndFrom,
                     (ULONG)DrawInfo->nmcd.dwItemSpec,
+                    !!(groupInfo.state & LVGS_COLLAPSED),
                     dpiValue
                     );
 
