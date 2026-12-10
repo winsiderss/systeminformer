@@ -225,13 +225,19 @@ VOID PvInitializeTheme(
     // is loaded separately from the ini by PvUpdateCachedSettings. If the two ever
     // disagree, peview paints its own surfaces while every phlib-owned control stays
     // unthemed. Make our resolved state authoritative so that cannot happen. (dmex)
-    PhEnableThemeSupport = PvpThemeEnabled;
+    //
+    // phlib reads the global as "dark": with it set, scrollbars, search box glyphs,
+    // menus and the class list it gives every child control are the dark variants
+    // whatever palette is selected. So the light mode leaves phlib alone and only
+    // PE Viewer's own surfaces are painted light.
+    PhEnableThemeSupport = PvpThemeEnabled && PvpThemeDark;
 
     if (PvpThemeEnabled)
     {
         PvpThemeBackgroundBrush = CreateSolidBrush(PvpThemeColors.WindowBackground);
 
-        PvpApplyPhlibPalette();
+        if (PvpThemeDark)
+            PvpApplyPhlibPalette();
     }
 }
 
