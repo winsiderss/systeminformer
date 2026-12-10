@@ -37,7 +37,7 @@ static CONST PV_THEME_COLORS PvpThemeDarkColors =
     RGB(18, 18, 18),       // ListBackground
     RGB(255, 255, 255),    // ListText
     RGB(52, 52, 52),       // ListSelected
-    RGB(26, 26, 26),       // CardBackground
+    RGB(23, 23, 23),       // CardBackground
     RGB(45, 45, 45),       // CardBorder
     RGB(155, 155, 155),    // SecondaryText
     RGB(38, 38, 38),       // ChipBackground
