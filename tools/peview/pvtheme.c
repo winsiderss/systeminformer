@@ -768,8 +768,12 @@ LRESULT PvThemeDrawListViewCards(
     case CDDS_ITEMPREPAINT:
         {
             // Rows are painted on top of the card, so they must not repaint the
-            // control background underneath their text. (dmex)
-            DrawInfo->clrTextBk = PvpThemeColors.CardBackground;
+            // control background underneath their text. (dmex) Ungrouped list views
+            // have no cards and sit flush with the window.
+            if (ListView_IsGroupViewEnabled(DrawInfo->nmcd.hdr.hwndFrom))
+                DrawInfo->clrTextBk = PvpThemeColors.CardBackground;
+            else
+                DrawInfo->clrTextBk = ListView_GetBkColor(DrawInfo->nmcd.hdr.hwndFrom);
         }
         return CDRF_DODEFAULT;
     }
