@@ -920,6 +920,38 @@ VOID PvAddTreeViewSections(
             );
     }
 
+    // Hot patch page
+    {
+        PH_MAPPED_IMAGE_HOT_PATCH hotPatch;
+
+        if (NT_SUCCESS(PhGetMappedImageHotPatch(&PvMappedImage, &hotPatch)))
+        {
+            PhFreeMappedImageHotPatch(&hotPatch);
+
+            PvCreateTabSection(
+                L"Hot Patch",
+                PV_SECTION_ICON_RELOCATIONS,
+                PhInstanceHandle,
+                MAKEINTRESOURCE(IDD_PELOADCONFIG),
+                PvpPeHotPatchDlgProc,
+                NULL
+                );
+        }
+    }
+
+    // Driver proxy page
+    if (PhMappedImageSectionByName(&PvMappedImage, L"" IMAGE_HOTSWAP_ENDPOINT_TABLE_SECTION, FALSE))
+    {
+        PvCreateTabSection(
+            L"Driver Proxy",
+            PV_SECTION_ICON_RELOCATIONS,
+            PhInstanceHandle,
+            MAKEINTRESOURCE(IDD_PELOADCONFIG),
+            PvpPeDriverProxyDlgProc,
+            NULL
+            );
+    }
+
     // Certificates page
     if (NT_SUCCESS(PhGetMappedImageDataDirectory(&PvMappedImage, IMAGE_DIRECTORY_ENTRY_SECURITY, &entry)))
     {

@@ -112,6 +112,8 @@ VOID PvAddDefaultSettings(
     PhpAddIntegerPairSetting(L"ImageDisasmWindowPosition", L"0,0");
     PhpAddScalableIntegerPairSetting(L"ImageDisasmWindowSize", L"@96|0,0");
     PhpAddStringSetting(L"ImageEhContListViewColumns", L"");
+    PhpAddStringSetting(L"ImageHotPatchListViewColumns", L"");
+    PhpAddStringSetting(L"ImageDriverProxyListViewColumns", L"");
     PhpAddStringSetting(L"ImageVolatileListViewColumns", L"");
     PhpAddStringSetting(L"ImageVersionInfoListViewColumns", L"");
     PhpAddStringSetting(L"LibListViewColumns", L"");

@@ -233,8 +233,10 @@
         <ClCompile Include="exlfprp.c" />
         <ClCompile Include="hashprp.c" />
         <ClCompile Include="layout.c" />
+        <ClCompile Include="pedrvproxyprp.c" />
         <ClCompile Include="pedynrelocprp.c" />
         <ClCompile Include="peheaderprp.c" />
+        <ClCompile Include="pehotpatchprp.c" />
         <ClCompile Include="pemuiprp.c" />
         <ClCompile Include="peprpwnd.c" />
         <ClCompile Include="options.c" />
