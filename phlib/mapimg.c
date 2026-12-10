@@ -8670,9 +8670,9 @@ NTSTATUS PhGetMappedImageCHPE(
  * \param MappedImage The mapped image.
  * \param HotPatch Receives the hot patch information. Free it with PhFreeMappedImageHotPatch.
  * \return NTSTATUS Successful or errant status.
- * \remarks The table is validated the way the kernel validates it before loading a hot patch:
- * the version decides the header size, a hybrid image has one base image per machine and any
- * other image exactly one, and every base image header and patch table must lie inside the table.
+ * \remarks The table is accepted only if the kernel would accept it (RtlFindHotPatchInformation
+ * and RtlValidateHotPatchBase). The kernel also checks patch source and target ranges against the
+ * loaded base and patch images; those checks need the base image and are not made here.
  */
 NTSTATUS PhGetMappedImageHotPatch(
     _In_ PPH_MAPPED_IMAGE MappedImage,
@@ -8680,6 +8680,10 @@ NTSTATUS PhGetMappedImageHotPatch(
     )
 {
     NTSTATUS status;
+    PIMAGE_DATA_DIRECTORY directory;
+    USHORT machine;
+    ULONG imageMachine;
+    ULONG imageSize;
     ULONG tableOffset;
     BOOLEAN hybrid;
     PIMAGE_HOT_PATCH_INFO info;
@@ -8687,37 +8691,63 @@ NTSTATUS PhGetMappedImageHotPatch(
     PULONG baseList;
     ULONG recordSize;
     ULONG machines;
+    PIMAGE_HOT_PATCH_BASE previousBase;
     PH_ARRAY baseArray;
     PH_ARRAY recordArray;
 
     memset(HotPatch, 0, sizeof(PH_MAPPED_IMAGE_HOT_PATCH));
 
+    status = PhGetMappedImageDataDirectory(MappedImage, IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG, &directory);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    machine = MappedImage->NtHeaders->FileHeader.Machine;
+
     if (MappedImage->Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
     {
         PIMAGE_LOAD_CONFIG_DIRECTORY32 config32;
+
+        if (machine != IMAGE_FILE_MACHINE_I386)
+            return STATUS_NOT_SUPPORTED;
 
         status = PhGetMappedImageLoadConfig32(MappedImage, &config32);
 
         if (!NT_SUCCESS(status))
             return status;
+        // 32-bit images may declare the original 64 byte directory whatever the real size is.
+        if (directory->Size != 64 && directory->Size != config32->Size)
+            return STATUS_INVALID_IMAGE_FORMAT;
         if (!RTL_CONTAINS_FIELD(config32, config32->Size, HotPatchTableOffset))
             return STATUS_INVALID_VIEW_SIZE;
 
         tableOffset = config32->HotPatchTableOffset;
+        imageSize = ((PIMAGE_OPTIONAL_HEADER32)&MappedImage->NtHeaders32->OptionalHeader)->SizeOfImage;
+        imageMachine = IMAGE_HOT_PATCH_BASE_MACHINE_I386;
         hybrid = FALSE;
     }
     else if (MappedImage->Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
     {
         PIMAGE_LOAD_CONFIG_DIRECTORY64 config64;
 
+        if (machine == IMAGE_FILE_MACHINE_AMD64)
+            imageMachine = IMAGE_HOT_PATCH_BASE_MACHINE_AMD64;
+        else if (machine == IMAGE_FILE_MACHINE_ARM64)
+            imageMachine = IMAGE_HOT_PATCH_BASE_MACHINE_ARM64;
+        else
+            return STATUS_NOT_SUPPORTED;
+
         status = PhGetMappedImageLoadConfig64(MappedImage, &config64);
 
         if (!NT_SUCCESS(status))
             return status;
+        if (directory->Size != config64->Size)
+            return STATUS_INVALID_IMAGE_FORMAT;
         if (!RTL_CONTAINS_FIELD(config64, config64->Size, HotPatchTableOffset))
             return STATUS_INVALID_VIEW_SIZE;
 
         tableOffset = config64->HotPatchTableOffset;
+        imageSize = ((PIMAGE_OPTIONAL_HEADER64)&MappedImage->NtHeaders->OptionalHeader)->SizeOfImage;
         hybrid = config64->CHPEMetadataPointer != 0;
     }
     else
@@ -8727,6 +8757,8 @@ NTSTATUS PhGetMappedImageHotPatch(
 
     if (tableOffset == 0)
         return STATUS_INVALID_FILE_FOR_SECTION;
+    if (tableOffset > imageSize || imageSize - tableOffset < RTL_SIZEOF_THROUGH_FIELD(IMAGE_HOT_PATCH_INFO, Size))
+        return STATUS_INVALID_IMAGE_FORMAT;
 
     status = PhMappedImageRvaToVa(MappedImage, tableOffset, &info);
 
@@ -8762,7 +8794,7 @@ NTSTATUS PhGetMappedImageHotPatch(
         return STATUS_UNKNOWN_REVISION;
     }
 
-    if (info->Size < infoSize)
+    if (info->Size < infoSize || info->Size > imageSize - tableOffset)
         return STATUS_INVALID_IMAGE_FORMAT;
 
     __try
@@ -8774,6 +8806,8 @@ NTSTATUS PhGetMappedImageHotPatch(
         return GetExceptionCode();
     }
 
+    if (info->SequenceNumber == 0 || info->BaseImageList == 0)
+        return STATUS_INVALID_IMAGE_FORMAT;
     if (info->BaseImageCount > (MAXULONG - info->BaseImageList) / sizeof(ULONG))
         return STATUS_INVALID_IMAGE_FORMAT;
     if (info->BaseImageList + info->BaseImageCount * sizeof(ULONG) > info->Size)
@@ -8803,6 +8837,8 @@ NTSTATUS PhGetMappedImageHotPatch(
 
     baseList = PTR_ADD_OFFSET(info, info->BaseImageList);
     machines = 0;
+    previousBase = NULL;
+    status = STATUS_INVALID_IMAGE_FORMAT;
 
     PhInitializeArray(&baseArray, sizeof(PIMAGE_HOT_PATCH_BASE), 3);
     PhInitializeArray(&recordArray, sizeof(PH_IMAGE_HOT_PATCH_RECORD), 16);
@@ -8810,47 +8846,50 @@ NTSTATUS PhGetMappedImageHotPatch(
     for (ULONG i = 0; i < info->BaseImageCount; i++)
     {
         PIMAGE_HOT_PATCH_BASE base;
+        ULONG baseMachine;
         PULONG patchTable;
         ULONG remaining;
 
         if (baseList[i] == 0 || (ULONG64)baseList[i] + sizeof(IMAGE_HOT_PATCH_BASE) > info->Size)
-        {
-            status = STATUS_INVALID_IMAGE_FORMAT;
             goto CleanupExit;
-        }
 
         base = PTR_ADD_OFFSET(info, baseList[i]);
 
+        if (base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_I386)
+            baseMachine = IMAGE_HOT_PATCH_BASE_MACHINE_I386;
+        else if (base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_AMD64)
+            baseMachine = IMAGE_HOT_PATCH_BASE_MACHINE_AMD64;
+        else
+            baseMachine = base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_ARM64;
+
         if (hybrid)
         {
-            ULONG machine;
-
-            if (base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_I386)
-                machine = IMAGE_HOT_PATCH_BASE_MACHINE_I386;
-            else if (base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_AMD64)
-                machine = IMAGE_HOT_PATCH_BASE_MACHINE_AMD64;
-            else
-                machine = base->Flags & IMAGE_HOT_PATCH_BASE_MACHINE_ARM64;
-
-            if (machine == 0 || FlagOn(machines, machine))
-            {
-                status = STATUS_INVALID_IMAGE_FORMAT;
+            if (baseMachine == 0 || FlagOn(machines, baseMachine))
                 goto CleanupExit;
-            }
 
-            machines |= machine;
+            machines |= baseMachine;
         }
-
-        PhAddItemArray(&baseArray, &base);
-
-        if (base->PatchTable == 0)
-            continue;
-
-        if (base->PatchTable >= info->Size)
+        else if (baseMachine != 0 && baseMachine != imageMachine)
         {
-            status = STATUS_INVALID_IMAGE_FORMAT;
             goto CleanupExit;
         }
+
+        // The base images of a hybrid patch describe one original image.
+        if (previousBase && (
+            base->SequenceNumber != previousBase->SequenceNumber ||
+            base->OriginalTimeDateStamp != previousBase->OriginalTimeDateStamp ||
+            base->OriginalCheckSum != previousBase->OriginalCheckSum ||
+            base->CodeIntegritySize != previousBase->CodeIntegritySize
+            ))
+        {
+            goto CleanupExit;
+        }
+
+        previousBase = base;
+        PhAddItemArray(&baseArray, &base);
+
+        if (base->PatchTable == 0 || base->PatchTable >= info->Size)
+            goto CleanupExit;
 
         patchTable = PTR_ADD_OFFSET(info, base->PatchTable);
         remaining = (ULONG)((info->Size - base->PatchTable) / sizeof(ULONG));
@@ -8858,13 +8897,11 @@ NTSTATUS PhGetMappedImageHotPatch(
         while (TRUE)
         {
             ULONG chunk;
+            ULONG type;
             ULONG count;
 
             if (remaining == 0)
-            {
-                status = STATUS_INVALID_IMAGE_FORMAT;
                 goto CleanupExit;
-            }
 
             chunk = *patchTable++;
             remaining--;
@@ -8872,19 +8909,24 @@ NTSTATUS PhGetMappedImageHotPatch(
             if (chunk == 0)
                 break;
 
+            type = chunk & IMAGE_HOT_PATCH_CHUNK_TYPE;
             count = chunk & IMAGE_HOT_PATCH_CHUNK_SIZE;
 
-            if (count > remaining / recordSize)
-            {
-                status = STATUS_INVALID_IMAGE_FORMAT;
+            if (chunk & (IMAGE_HOT_PATCH_CHUNK_RESERVED | IMAGE_HOT_PATCH_CHUNK_OBLIGATORY))
                 goto CleanupExit;
-            }
+            if (!(chunk & IMAGE_HOT_PATCH_CHUNK_INVERSE) && type != IMAGE_HOT_PATCH_FUNCTION)
+                goto CleanupExit;
+            if (count > remaining / recordSize)
+                goto CleanupExit;
 
             remaining -= count * recordSize;
 
             for (ULONG j = 0; j < count; j++)
             {
                 PH_IMAGE_HOT_PATCH_RECORD record;
+
+                if (type == IMAGE_HOT_PATCH_DYNAMIC_VALUE && patchTable[1] == MAXULONG)
+                    goto CleanupExit;
 
                 record.BaseIndex = i;
                 record.Chunk = chunk;
@@ -8939,14 +8981,24 @@ VOID PhFreeMappedImageHotPatch(
     HotPatch->NumberOfRecords = 0;
 }
 
+static int __cdecl PhpCompareHotSwapEndpointNames(
+    _In_ const void *Name1,
+    _In_ const void *Name2
+    )
+{
+    return strcmp(*(PCSTR *)Name1, *(PCSTR *)Name2);
+}
+
 /**
  * Gets the driver hot-swap (DriverProxy) endpoint table from the .shsept section.
  *
  * \param MappedImage The mapped image.
  * \param Endpoints Receives the endpoint table. Free it with PhFreeMappedImageHotSwapEndpoints.
  * \return NTSTATUS Successful or errant status.
- * \remarks Each entry's machine-specific fields follow IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON;
- * callers pick the x64 or ARM64 layout from the image machine and check Entry->Size first.
+ * \remarks The table is accepted only if the secure kernel would accept it
+ * (SkmiValidateDriverProxyEndpointInfo): the entries fill the section exactly, their number
+ * matches the header, and every name starts right after the machine-specific fields and is unique.
+ * Callers pick the x64 or ARM64 entry layout from the image machine.
  */
 NTSTATUS PhGetMappedImageHotSwapEndpoints(
     _In_ PPH_MAPPED_IMAGE MappedImage,
@@ -8957,20 +9009,35 @@ NTSTATUS PhGetMappedImageHotSwapEndpoints(
     PIMAGE_SECTION_HEADER section;
     PIMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2 header;
     ULONG sectionSize;
+    ULONG nameOffset;
     ULONG offset;
     ULONG entryCapacity;
     PH_ARRAY entryArray;
+    PCSTR *names;
 
     memset(Endpoints, 0, sizeof(PH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS));
 
     if (!(section = PhMappedImageSectionByName(MappedImage, L"" IMAGE_HOTSWAP_ENDPOINT_TABLE_SECTION, FALSE)))
         return STATUS_NOT_FOUND;
 
-    sectionSize = section->SizeOfRawData;
+    switch (MappedImage->NtHeaders->FileHeader.Machine)
+    {
+    case IMAGE_FILE_MACHINE_AMD64:
+        nameOffset = UFIELD_OFFSET(IMAGE_HOTSWAP_X64_ENDPOINT_INFO_ENTRY_V2, Name);
+        break;
+    case IMAGE_FILE_MACHINE_ARM64:
+        nameOffset = UFIELD_OFFSET(IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_ENTRY_V2, Name);
+        break;
+    default:
+        return STATUS_NOT_SUPPORTED;
+    }
 
-    if (section->Misc.VirtualSize && section->Misc.VirtualSize < sectionSize)
-        sectionSize = section->Misc.VirtualSize;
+    // The secure kernel validates VirtualSize bytes of the loaded section. A file that backs
+    // fewer of them cannot be walked the same way.
+    sectionSize = section->Misc.VirtualSize;
 
+    if (!FlagOn(MappedImage->Flags, PH_MAPPED_IMAGE_FLAG_SEC_IMAGE) && sectionSize > section->SizeOfRawData)
+        return STATUS_INVALID_IMAGE_FORMAT;
     if (sectionSize < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2))
         return STATUS_INVALID_IMAGE_FORMAT;
 
@@ -8994,6 +9061,8 @@ NTSTATUS PhGetMappedImageHotSwapEndpoints(
         return STATUS_UNKNOWN_REVISION;
     if (header->Common.Size < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2) || header->Common.Size > sectionSize)
         return STATUS_INVALID_IMAGE_FORMAT;
+    if (header->Count == 0)
+        return STATUS_INVALID_IMAGE_FORMAT;
 
     entryCapacity = (sectionSize - header->Common.Size) / sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON);
 
@@ -9001,37 +9070,37 @@ NTSTATUS PhGetMappedImageHotSwapEndpoints(
         entryCapacity = header->Count;
 
     PhInitializeArray(&entryArray, sizeof(PH_IMAGE_HOTSWAP_ENDPOINT), entryCapacity);
+    status = STATUS_INVALID_IMAGE_FORMAT;
 
-    for (offset = header->Common.Size; sectionSize - offset >= sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON); )
+    for (offset = header->Common.Size; offset < sectionSize; )
     {
         PIMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON entry;
         PH_IMAGE_HOTSWAP_ENDPOINT endpoint;
         PCSTR name;
 
-        entry = PTR_ADD_OFFSET(header, offset);
+        if (sectionSize - offset < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON))
+            goto CleanupExit;
 
-        if (entry->Size == 0)
-            break;
+        entry = PTR_ADD_OFFSET(header, offset);
 
         if (
             entry->Size < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON) ||
             entry->Size > sectionSize - offset ||
             entry->NameSize == 0 ||
+            entry->NameOffset != nameOffset ||
             entry->NameOffset > entry->Size ||
             entry->NameSize > entry->Size - entry->NameOffset
             )
         {
-            PhDeleteArray(&entryArray);
-            return STATUS_INVALID_IMAGE_FORMAT;
+            goto CleanupExit;
         }
 
         name = PTR_ADD_OFFSET(entry, entry->NameOffset);
 
         if (name[entry->NameSize - 1] != ANSI_NULL)
-        {
-            PhDeleteArray(&entryArray);
-            return STATUS_INVALID_IMAGE_FORMAT;
-        }
+            goto CleanupExit;
+        if (entryArray.Count == header->Count)
+            goto CleanupExit;
 
         endpoint.Entry = entry;
         endpoint.Name = name;
@@ -9040,12 +9109,38 @@ NTSTATUS PhGetMappedImageHotSwapEndpoints(
         offset += entry->Size;
     }
 
+    if (entryArray.Count != header->Count)
+        goto CleanupExit;
+
+    names = PhAllocate(entryArray.Count * sizeof(PCSTR));
+
+    for (SIZE_T i = 0; i < entryArray.Count; i++)
+        names[i] = ((PPH_IMAGE_HOTSWAP_ENDPOINT)PhItemArray(&entryArray, i))->Name;
+
+    qsort(names, entryArray.Count, sizeof(PCSTR), PhpCompareHotSwapEndpointNames);
+
+    for (SIZE_T i = 1; i < entryArray.Count; i++)
+    {
+        if (strcmp(names[i], names[i - 1]) == 0)
+        {
+            PhFree(names);
+            goto CleanupExit;
+        }
+    }
+
+    PhFree(names);
+
     Endpoints->MappedImage = MappedImage;
     Endpoints->Header = header;
     Endpoints->NumberOfEntries = (ULONG)entryArray.Count;
     Endpoints->Entries = PhFinalArrayItems(&entryArray);
 
     return STATUS_SUCCESS;
+
+CleanupExit:
+    PhDeleteArray(&entryArray);
+
+    return status;
 }
 
 /**
