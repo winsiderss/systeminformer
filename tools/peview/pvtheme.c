@@ -17,30 +17,32 @@
 
 static CONST PV_THEME_COLORS PvpThemeDarkColors =
 {
-    RGB(0x12, 0x12, 0x12), // WindowBackground
-    RGB(0xe8, 0xed, 0xf3), // WindowText
+    // The neutral grays of phlib's dark palette, so the window matches the main
+    // program rather than carrying a blue tint.
+    RGB(18, 18, 18),       // WindowBackground
+    RGB(255, 255, 255),    // WindowText
     // The navigation pane shares the window surface: the separation comes from the
     // metadata cards on the right, not from a darker pane. (dmex)
-    RGB(0x12, 0x12, 0x12), // SidebarBackground
-    RGB(0xe8, 0xed, 0xf3), // SidebarText
-    RGB(0x27, 0x36, 0x4a), // SidebarSelected
-    RGB(0x12, 0x16, 0x1d), // SplitterColor
-    RGB(0x2e, 0x36, 0x42), // BorderColor
+    RGB(18, 18, 18),       // SidebarBackground
+    RGB(255, 255, 255),    // SidebarText
+    RGB(52, 52, 52),       // SidebarSelected
+    RGB(28, 28, 28),       // SplitterColor
+    RGB(60, 60, 60),       // BorderColor
     RGB(0x3d, 0x8b, 0xfd), // AccentColor
-    RGB(0x1f, 0x6f, 0xeb), // AccentFill
-    RGB(0x2f, 0x7f, 0xf5), // AccentFillHot
-    RGB(0x18, 0x56, 0xb8), // AccentFillPressed
-    RGB(0xff, 0xff, 0xff), // AccentText
-    RGB(0x22, 0x29, 0x33), // SurfaceColor
-    RGB(0x12, 0x12, 0x12), // ListBackground
-    RGB(0xe3, 0xe8, 0xee), // ListText
-    RGB(0x23, 0x2b, 0x37), // ListSelected
-    RGB(0x1b, 0x21, 0x2b), // CardBackground
-    RGB(0x2a, 0x32, 0x3e), // CardBorder
-    RGB(0x9a, 0xa5, 0xb4), // SecondaryText
-    RGB(0x1e, 0x2f, 0x4a), // ChipBackground
+    RGB(0, 120, 215),      // AccentFill
+    RGB(26, 134, 224),     // AccentFillHot
+    RGB(0, 96, 172),       // AccentFillPressed
+    RGB(255, 255, 255),    // AccentText
+    RGB(32, 32, 32),       // SurfaceColor
+    RGB(18, 18, 18),       // ListBackground
+    RGB(255, 255, 255),    // ListText
+    RGB(52, 52, 52),       // ListSelected
+    RGB(26, 26, 26),       // CardBackground
+    RGB(45, 45, 45),       // CardBorder
+    RGB(155, 155, 155),    // SecondaryText
+    RGB(38, 38, 38),       // ChipBackground
     RGB(0x7d, 0xb0, 0xff), // ChipText
-    RGB(0x1f, 0x27, 0x33)  // SidebarHot
+    RGB(36, 36, 36)        // SidebarHot
 };
 
 static CONST PV_THEME_COLORS PvpThemeLightColors =
