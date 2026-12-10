@@ -1637,6 +1637,53 @@ VOID PvThemeInitializePageDialog(
     }
 }
 
+// PhReInitializeWindowTheme re-subclasses every dialog whose outermost procedure is
+// not phlib's, which would put phlib in front of PvpThemePageWindowProc and leave the
+// two procedures holding each other as "previous". Take ours out of the chain first
+// and put it back in front afterwards.
+_Function_class_(PH_WINDOW_ENUM_CALLBACK)
+static BOOLEAN NTAPI PvpThemeUnchainPageCallback(
+    _In_ HWND WindowHandle,
+    _In_opt_ PVOID Context
+    )
+{
+    WNDPROC oldWindowProc;
+
+    UNREFERENCED_PARAMETER(Context);
+
+    if (
+        PhGetWindowProcedure(WindowHandle) == PvpThemePageWindowProc &&
+        (oldWindowProc = PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG))
+        )
+    {
+        PhSetWindowProcedure(WindowHandle, oldWindowProc);
+    }
+
+    return TRUE;
+}
+
+_Function_class_(PH_WINDOW_ENUM_CALLBACK)
+static BOOLEAN NTAPI PvpThemeRechainPageCallback(
+    _In_ HWND WindowHandle,
+    _In_opt_ PVOID Context
+    )
+{
+    WNDPROC oldWindowProc;
+
+    UNREFERENCED_PARAMETER(Context);
+
+    if (
+        PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG) &&
+        (oldWindowProc = PhGetWindowProcedure(WindowHandle)) != PvpThemePageWindowProc
+        )
+    {
+        PhSetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG, oldWindowProc);
+        PhSetWindowProcedure(WindowHandle, PvpThemePageWindowProc);
+    }
+
+    return TRUE;
+}
+
 // Re-resolves the palette and refreshes an open window after the theme
 // settings change.
 VOID PvReapplyTheme(
@@ -1665,7 +1712,11 @@ VOID PvReapplyTheme(
 
     // PvInitializeTheme re-registered the phlib palette; push it through the control
     // tree so the surfaces phlib owns pick up the new colors too. (dmex)
+    PvpThemeUnchainPageCallback(WindowHandle, NULL);
+    PhEnumChildWindows(WindowHandle, PvpThemeUnchainPageCallback, NULL);
     PhReInitializeWindowTheme(WindowHandle);
+    PvpThemeRechainPageCallback(WindowHandle, NULL);
+    PhEnumChildWindows(WindowHandle, PvpThemeRechainPageCallback, NULL);
 
     PvThemeApplyTreeView(GetDlgItem(WindowHandle, IDC_SECTIONTREE));
     PvThemeApplyControl(GetDlgItem(WindowHandle, IDD_CONTAINER));
