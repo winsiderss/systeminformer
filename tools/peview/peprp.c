@@ -2929,12 +2929,9 @@ INT_PTR CALLBACK PvPeGeneralDlgProc(
 
             // The hero card replaces the group box frame, so IDC_FILE is only a layout
             // anchor from here on. Themed group box drawing would paint a frame on top
-            // of the card. (dmex)
-            if (!PvThemeEnabled())
-            {
-                PhInitializeThemeWindowGroupBoxEx(GetDlgItem(hwndDlg, IDC_FILE));
-            }
-            else
+            // of the card. (dmex) Unthemed, the plain group box stays: phlib's group box
+            // subclass fills its interior over the icon and behind the text.
+            if (PvThemeEnabled())
             {
                 ShowWindow(GetDlgItem(hwndDlg, IDC_FILE), SW_HIDE);
             }
@@ -3213,6 +3210,15 @@ INT_PTR CALLBACK PvPeGeneralDlgProc(
                     // right default here rather than the window background. (dmex)
                     return (INT_PTR)PvThemeHandleCtlColorEx((HDC)wParam, colors->WindowText, colors->CardBackground);
                 }
+            }
+
+            // Unthemed, the File group box is filled with the window color, so the
+            // read-only edits and the signer link on it would otherwise show the dialog
+            // color as bands behind their text.
+            if (!PvThemeEnabled() && uMsg != WM_CTLCOLORDLG)
+            {
+                SetBkColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
+                return (INT_PTR)GetSysColorBrush(COLOR_WINDOW);
             }
 
             if (brush = PvThemeHandleCtlColor((HDC)wParam, uMsg != WM_CTLCOLOREDIT))

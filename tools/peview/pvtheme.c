@@ -507,6 +507,12 @@ VOID PvThemeApplyTreeView(
         return;
 
     PvThemeApplyControl(WindowHandle);
+
+    // The classic tree selection is a solid highlight fill that hides the blue
+    // page icons.
+    if (!PvpThemeEnabled)
+        PhSetControlTheme(WindowHandle, L"Explorer");
+
     TreeView_SetExtendedStyle(WindowHandle, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
 
     if (PvpThemeEnabled)
