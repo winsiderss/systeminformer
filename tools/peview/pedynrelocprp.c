@@ -1159,7 +1159,7 @@ VOID PvInitializeDynRelocTree(
     PhAddTreeNewColumn(Context->TreeNewHandle, PV_DYNRELOC_TREE_COLUMN_SECTION, TRUE, L"Section", 80, PH_ALIGN_LEFT, 3, 0);
     PhAddTreeNewColumn(Context->TreeNewHandle, PV_DYNRELOC_TREE_COLUMN_SYMBOL, TRUE, L"Symbol", 260, PH_ALIGN_LEFT, 4, 0);
 
-    settings = PhGetStringSetting(L"ImageDynamicRelocationsTreeColumns");
+    settings = PhGetStringSetting(L"ImageDynamicRelocationsTreeListColumns");
     PhCmLoadSettings(Context->TreeNewHandle, &settings->sr);
     PhDereferenceObject(settings);
 
@@ -1173,7 +1173,7 @@ VOID PvDeleteDynRelocTree(
     PPH_STRING settings;
 
     settings = PhCmSaveSettings(Context->TreeNewHandle);
-    PhSetStringSetting2(L"ImageDynamicRelocationsTreeColumns", &settings->sr);
+    PhSetStringSetting2(L"ImageDynamicRelocationsTreeListColumns", &settings->sr);
     PhDereferenceObject(settings);
 
     PhDeleteTreeNewFilterSupport(&Context->FilterSupport);
