@@ -210,6 +210,7 @@ function(si_target_prefast target)
     # close enough. See: Microsoft.CodeAnalysis.Targets CAExcludePath
     #
     set(_exclude_paths ${arg_EXCLUDE_PATHS})
+    list(APPEND _exclude_paths ${SI_WINDOWS_SDK_INCLUDE_DIRS})
     list(APPEND _exclude_paths $ENV{EXTERNAL_INCLUDE})
     list(APPEND _exclude_paths $ENV{INCLUDE})
     list(REMOVE_DUPLICATES _exclude_paths)

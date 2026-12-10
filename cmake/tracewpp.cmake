@@ -53,6 +53,8 @@ function(_si_tracewpp_command tmh_files src_files)
         message(FATAL_ERROR "TMH_OUT_DIR must be provided for wpptrace generation.")
     endif()
 
+    find_program(SI_TRACEWPP tracewpp HINTS "${SI_WINDOWS_SDK_BIN_DIR}" REQUIRED)
+
     set(_tmh_files)
     set(_src_files)
     foreach(_source_file ${arg_UNPARSED_ARGUMENTS})
@@ -104,7 +106,7 @@ function(_si_tracewpp_command tmh_files src_files)
 
         add_custom_command(
             OUTPUT ${_tmh_file}
-            COMMAND tracewpp ${_mode}
+            COMMAND "${SI_TRACEWPP}" ${_mode}
                              ${_ext}
                              ${_preserveext}
                              ${_cfgdir}
@@ -148,7 +150,9 @@ function(si_target_tracewpp target)
     #
     # Try to locate the WPP config directory.
     #
-    find_path(_config_dir "defaultwpp.ini" PATHS
+    find_path(_config_dir "defaultwpp.ini"
+        HINTS "${SI_WINDOWS_SDK_BIN_DIR}/.."
+        PATHS
         ENV "WDKBinRoot"
         ENV "WindowsSdkVerBinPath"
         PATH_SUFFIXES "WppConfig/Rev1"

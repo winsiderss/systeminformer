@@ -146,3 +146,5 @@ if(SI_USE_MSVC_SPECTRE_LIBS)
     unset(_si_vctools_dir)
     unset(_si_spectre_arch)
 endif()
+
+include(${CMAKE_CURRENT_LIST_DIR}/windows-sdk.cmake)
