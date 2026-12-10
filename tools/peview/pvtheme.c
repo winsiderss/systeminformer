@@ -637,7 +637,21 @@ VOID PvThemeApplyListView(
     // theming is off, matching what the pages requested before. AllowDarkModeForWindow
     // first, so the scrollbars follow. (dmex)
     PhAllowDarkModeForWindow(WindowHandle, PvThemeDarkEnabled());
-    PhSetControlTheme(WindowHandle, PvThemeDarkEnabled() ? L"DarkMode_ItemsView" : L"Explorer");
+
+    // The dark ItemsView and Explorer classes draw column separators down the empty
+    // area of the control, which show through the gutters between cards. The dark
+    // CFD class doesn't.
+    if (PvThemeDarkEnabled())
+    {
+        if (PvpThemeListViewHasCards(WindowHandle))
+            PhSetControlTheme(WindowHandle, L"DarkMode_CFD");
+        else
+            PhSetControlTheme(WindowHandle, L"DarkMode_ItemsView");
+    }
+    else
+    {
+        PhSetControlTheme(WindowHandle, L"Explorer");
+    }
 
     {
         HWND tooltipHandle;
