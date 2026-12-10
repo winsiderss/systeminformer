@@ -56,7 +56,7 @@ VOID PvAddDefaultSettings(
     PhpAddScalableIntegerPairSetting(L"StartWindowSize", L"@96|560,320");
     PhpAddStringSetting(L"StartWindowListViewColumns", L"");
     PhpAddStringSetting(L"RecentFiles", L"");
-    PhpAddIntegerSetting(L"PeViewSidebarWidth", L"145");
+    PhpAddIntegerSetting(L"PeViewSidebarWidth", L"91"); // 145
     PhpAddStringSetting(L"ImageGeneralPropertiesListViewColumns", L"");
     PhpAddStringSetting(L"ImageGeneralPropertiesListViewSort", L"");
     PhpAddStringSetting(L"ImageGeneralPropertiesListViewGroupStates", L"");
