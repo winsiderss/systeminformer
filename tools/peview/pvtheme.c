@@ -1334,15 +1334,20 @@ LRESULT PvThemeDrawButton(
                 // In dark mode the card surface is already lighter than the window,
                 // so lifting it again reads too bright; start from the window instead.
                 COLORREF baseColor = PvpThemeDark ? PvpThemeColors.WindowBackground : PvpThemeColors.CardBackground;
+                ULONG hotLift = PvpThemeDark ? 8 : 14;
+                ULONG restLift = PvpThemeDark ? 3 : 6;
 
                 if (DrawInfo->uItemState & CDIS_SELECTED)
                     fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowBackground, 60);
                 else if (DrawInfo->uItemState & CDIS_HOT)
-                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowText, 14);
+                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowText, hotLift);
                 else
-                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowText, 6);
+                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowText, restLift);
 
-                borderColor = PvpThemeColors.BorderColor;
+                if (PvpThemeDark)
+                    borderColor = PvpThemeColors.CardBorder;
+                else
+                    borderColor = PvpThemeColors.BorderColor;
                 textColor = PvpThemeColors.WindowText;
             }
 
