@@ -6,6 +6,8 @@
 #include <ncrypt.h>
 #include <wincrypt.h>
 
+EXTERN_C_START
+
 /**
  * Pointer to a constant byte.
  */
@@ -80,9 +82,9 @@ typedef struct _FVE_TPM_INFO_
 typedef HRESULT (NTAPI *PFVE_TPM_API_CALLBACK)(
     _In_ PVOID hContext,
     _In_ UINT32 BufferLength,
-    _In_ PCBYTE Buffer,
-    _Out_ PUINT32 pcbResult,
-    _Out_ PBYTE pabResult
+    _In_reads_bytes_(BufferLength) PCBYTE Buffer,
+    _Inout_ PUINT32 pcbResult,
+    _Out_writes_bytes_to_(*pcbResult, *pcbResult) PBYTE pabResult
     );
 
 /**
@@ -104,7 +106,7 @@ FveAddPredictiveTpmProtector(
  * The FveSetupTpmCallback routine registers a callback used to communicate with the TPM.
  *
  * \param[in] TpmCallback The TPM API callback routine to register.
- * \param[in] TpmVersion The TPM version implemented by the callback.
+ * \param[in] TpmVersion The TPM version implemented by the callback, or zero to query the platform version.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -114,6 +116,21 @@ FveSetupTpmCallback(
     _In_ PFVE_TPM_API_CALLBACK TpmCallback,
     _In_ UINT32 TpmVersion
     );
+
+/**
+ * Opaque HSTI results used by the NGSCB device-encryption checks.
+ */
+typedef struct _NGSCB_HSTI_RESULTS NGSCB_HSTI_RESULTS, *PNGSCB_HSTI_RESULTS;
+
+/**
+ * Opaque name/value collection returned by the NGSCB device-encryption checks.
+ */
+typedef struct _NGSCB_NAME_VALUE_COLLECTION NGSCB_NAME_VALUE_COLLECTION, *PNGSCB_NAME_VALUE_COLLECTION;
+
+/**
+ * Opaque HSTI parsing status. Its complete layout remains unrecovered.
+ */
+typedef struct _NGSCB_HSTI_PARSING_STATUS NGSCB_HSTI_PARSING_STATUS, *PNGSCB_HSTI_PARSING_STATUS;
 
 /**
  * Forward declaration of the predictions-updated context structure.
@@ -177,6 +194,28 @@ typedef enum _FVE_SCENARIO_TYPE
     FVE_COMMIT_SCENARIO_WINRE_TRUST_REESTABLISH = 15,
     FVE_COMMIT_SCENARIO_WINRE_TRUST_UPDATE = 16
 } FVE_SCENARIO_TYPE, *PFVE_SCENARIO_TYPE;
+
+// FVE_STATUS_V1 through FVE_STATUS_V9 Flags
+#define FVE_STATUS_FLAG_INITIALIZED                 0x00000001
+#define FVE_STATUS_FLAG_FULLY_DECRYPTED             0x00000004
+#define FVE_STATUS_FLAG_FULLY_ENCRYPTED             0x00000008
+#define FVE_STATUS_FLAG_DECRYPTION_IN_PROGRESS      0x00000010
+#define FVE_STATUS_FLAG_ENCRYPTION_IN_PROGRESS      0x00000020
+#define FVE_STATUS_FLAG_CONVERSION_PAUSED_MASK      0x000000C0
+#define FVE_STATUS_FLAG_NON_TPM_PROTECTOR           0x00000100
+#define FVE_STATUS_FLAG_TPM_PROTECTOR               0x00000200
+#define FVE_STATUS_FLAG_CLEAR_KEY                   0x00000400
+#define FVE_STATUS_FLAG_LOCKED                      0x00000800
+#define FVE_STATUS_FLAG_PROTECTION_ACTIVE           0x00001000
+#define FVE_STATUS_FLAG_OS_VOLUME                   0x00004000
+#define FVE_STATUS_FLAG_EXTERNAL_KEY_PROTECTOR      0x00020000
+#define FVE_STATUS_FLAG_RECOVERY_PASSWORD_PROTECTOR 0x00040000
+#define FVE_STATUS_FLAG_TPM_PIN_PROTECTOR           0x00080000
+#define FVE_STATUS_FLAG_TPM_STARTUP_KEY_PROTECTOR   0x00100000
+#define FVE_STATUS_FLAG_PASSPHRASE_PROTECTOR        0x00200000
+#define FVE_STATUS_FLAG_REMOVABLE_DATA_VOLUME       0x00400000
+#define FVE_STATUS_FLAG_CERTIFICATE_PROTECTOR       0x00800000
+#define FVE_STATUS_FLAG_DATA_ONLY_ENCRYPTION        0x01000000
 
 /**
  * Describes the encryption status of a volume (version 1).
@@ -853,11 +892,9 @@ typedef enum _FVE_AUTH_ELEMENT_TYPE
     FVE_ELEMENT_TYPE_PRIVATE_KEY            = 0x00000006, // FVE_AUTH_PRIVATE_KEY (PrivateKey)
     FVE_ELEMENT_TYPE_PUBLIC_KEY_INFO        = 0x00000007, // FVE_AUTH_INFO_PUBLIC_KEY (PublicKeyInfo / Certificate)
     FVE_ELEMENT_TYPE_PASSPHRASE             = 0x00000008, // FVE_AUTH_PASSPHRASE (PassPhrase)
-    FVE_ELEMENT_TYPE_TPM_PIN                = 0x00000009, // Composite TPM + PIN element
-    FVE_ELEMENT_TYPE_CLEAR_KEY              = 0x0000000A, // FVE_AUTH_INFO_CLEAR_KEY (ClearKeyInfo, Suspended Protection)
-    FVE_ELEMENT_TYPE_DPAPI_NG               = 0x0000000B, // FVE_AUTH_DPAPI_NG (DpapiNgInfo)
-    FVE_ELEMENT_TYPE_NETWORK_SERVER_INFO    = 0x0000000C, // FVE_AUTH_NETWORK_SERVER_INFO (NetworkServerInfo / Network Unlock)
-    FVE_ELEMENT_TYPE_PREDICTED_TPM_INFO     = 0x0000000D  // FVE_AUTH_PREDICTED_TPM_INFO (PredictedTpmInfo / PCR7 & PCR4)
+    FVE_ELEMENT_TYPE_CLEAR_KEY              = 0x00000009, // FVE_AUTH_INFO_CLEAR_KEY (ClearKeyInfo, Suspended Protection)
+    FVE_ELEMENT_TYPE_DPAPI_NG               = 0x0000000A, // FVE_AUTH_DPAPI_NG (DpapiNgInfo)
+    FVE_ELEMENT_TYPE_PREDICTED_TPM_INFO     = 0x0000000C  // FVE_AUTH_PREDICTED_TPM_INFO (PredictedTpmInfo / PCR7 & PCR4)
 } FVE_AUTH_ELEMENT_TYPE, *PFVE_AUTH_ELEMENT_TYPE;
 
 /**
@@ -891,6 +928,19 @@ typedef struct _FVE_AUTH_ELEMENT
  * Pointer to a constant FVE_AUTH_ELEMENT structure.
  */
 typedef const FVE_AUTH_ELEMENT *PCFVE_AUTH_ELEMENT;
+
+// FVE_AUTH_INFORMATION AuthFlags: key protector values
+#define FVE_AUTH_INFORMATION_FLAG_CLEAR_KEY               0x00010000
+#define FVE_AUTH_INFORMATION_FLAG_TPM                     0x00020000
+#define FVE_AUTH_INFORMATION_FLAG_EXTERNAL_KEY            0x00040000
+#define FVE_AUTH_INFORMATION_FLAG_RECOVERY_PASSWORD       0x00080000
+#define FVE_AUTH_INFORMATION_FLAG_TPM_AND_PIN             0x00120000
+#define FVE_AUTH_INFORMATION_FLAG_TPM_AND_STARTUP_KEY     0x00060000
+#define FVE_AUTH_INFORMATION_FLAG_TPM_PIN_AND_STARTUP_KEY 0x00160000
+#define FVE_AUTH_INFORMATION_FLAG_CERTIFICATE             0x00200000
+#define FVE_AUTH_INFORMATION_FLAG_PASSPHRASE              0x00800000
+#define FVE_AUTH_INFORMATION_FLAG_TPM_AND_CERTIFICATE     0x00220000
+#define FVE_AUTH_INFORMATION_FLAG_DPAPI_NG                0x01000000
 
 /**
  * Describes the authentication information for a key protector, including its elements.
@@ -1078,6 +1128,7 @@ FveCommitChanges(
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * \remarks Reloads persisted metadata; it does not undo initialization already written to disk.
  */
 NTSYSAPI
 HRESULT
@@ -1090,7 +1141,7 @@ FveDiscardChanges(
  * The FveGetStatus routine retrieves the current encryption status of the specified volume.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] Status Receives the volume status information.
+ * \param[in,out] Status Receives the volume status information. Initialize Size and Version for the requested layout.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1098,14 +1149,14 @@ HRESULT
 NTAPI
 FveGetStatus(
     _In_ HANDLE FveVolumeHandle,
-    _Out_ PFVE_STATUS_V9 Status
+    _Inout_ PFVE_STATUS_V9 Status
     );
 
 /**
  * The FveGetStatusW routine retrieves the current encryption status of the named volume.
  *
  * \param[in] VolumeName The volume name.
- * \param[out] Status Receives the volume status information.
+ * \param[in,out] Status Receives the volume status information. Initialize Size and Version for the requested layout.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1113,7 +1164,7 @@ HRESULT
 NTAPI
 FveGetStatusW(
     _In_ PCWSTR VolumeName,
-    _Out_ PFVE_STATUS_V9 Status
+    _Inout_ PFVE_STATUS_V9 Status
     );
 
 /**
@@ -1165,17 +1216,17 @@ FveClearUserFlags(
  * The FveGetAuthMethodGuids routine retrieves the GUIDs of the authentication methods configured on the volume.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] AuthMethodGuids Receives the buffer that receives the authentication method GUIDs.
+ * \param[out] AuthMethodGuids Receives the authentication method GUIDs. May be NULL when MaxNumGuids is zero.
  * \param[in] MaxNumGuids The maximum number of GUIDs the buffer can hold.
- * \param[out] NumGuids Receives the number of GUIDs returned.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * \param[out] NumGuids Receives the number of GUIDs returned or required.
+ * \return Returns S_OK if the GUIDs were returned, S_FALSE for a count query, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
 HRESULT
 NTAPI
 FveGetAuthMethodGuids(
     _In_ HANDLE FveVolumeHandle,
-    _Out_ LPGUID AuthMethodGuids,
+    _Out_writes_to_opt_(MaxNumGuids, return == S_OK ? *NumGuids : 0) LPGUID AuthMethodGuids,
     _In_ UINT MaxNumGuids,
     _Out_ PUINT NumGuids
     );
@@ -1184,17 +1235,18 @@ FveGetAuthMethodGuids(
  * The FveGetAuthMethodInformation routine retrieves detailed information about an authentication method on the volume.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] Information Receives the authentication information.
+ * \param[in,out] Information Supplies the initialized query template and receives the authentication information.
  * \param[in] BufferSize The size, in bytes, of the buffer.
  * \param[out] RequiredSize Receives the size, in bytes, required for the buffer.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * \remarks Embedded pointers refer to the caller's buffer. Securely zero the buffer before freeing it.
  */
 NTSYSAPI
 HRESULT
 NTAPI
 FveGetAuthMethodInformation(
     _In_ HANDLE FveVolumeHandle,
-    _Out_ PFVE_AUTH_INFORMATION Information,
+    _Inout_updates_bytes_(BufferSize) PFVE_AUTH_INFORMATION Information,
     _In_ SIZE_T BufferSize,
     _Out_ PSIZE_T RequiredSize
     );
@@ -1249,16 +1301,18 @@ FveDeleteAuthMethod(
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[in] Information The authentication information.
- * \param[in] AuthMethodGuid The GUID identifying the authentication method.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * \param[out] AuthMethodGuid Receives the new authentication method GUID on S_OK.
+ * \return Returns S_OK for normal creation, S_FALSE if the clear key already exists, or an appropriate HRESULT error code otherwise.
+ * \remarks The existing-clear-key S_FALSE path leaves AuthMethodGuid unchanged.
  */
+_Success_(return == S_OK)
 NTSYSAPI
 HRESULT
 NTAPI
 FveAddAuthMethodInformation(
     _In_ HANDLE FveVolumeHandle,
     _In_ PCFVE_AUTH_INFORMATION Information,
-    _In_ LPGUID AuthMethodGuid
+    _Out_ LPGUID AuthMethodGuid
     );
 
 /**
@@ -1284,7 +1338,7 @@ FveUpdatePinW(
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[in] ExistingPin The existing PIN.
  * \param[out] ExistingPinValidates Receives a value indicating whether the existing PIN validates.
- * \param[in] GUIDProtector The GUID identifying the protector.
+ * \param[out] GUIDProtector Optionally receives the protector GUID on a match; otherwise it is not written.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1294,7 +1348,7 @@ FveValidateExistingPinW(
     _In_ HANDLE FveVolumeHandle,
     _In_ PCWSTR ExistingPin,
     _Out_ PBOOL ExistingPinValidates,
-    _In_ LPGUID GUIDProtector
+    _Out_writes_to_opt_(1, *ExistingPinValidates ? 1 : 0) LPGUID GUIDProtector
     );
 
 /**
@@ -1303,7 +1357,7 @@ FveValidateExistingPinW(
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[in] ExistingPassphrase The existing passphrase.
  * \param[out] ExistingPassphraseValidates Receives a value indicating whether the existing passphrase validates.
- * \param[in] ProtectorGuid The GUID identifying the key protector.
+ * \param[out] ProtectorGuid Optionally receives the protector GUID on a match; otherwise it is not written.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1313,7 +1367,7 @@ FveValidateExistingPassphraseW(
     _In_ HANDLE FveVolumeHandle,
     _In_ PCWSTR ExistingPassphrase,
     _Out_ PBOOL ExistingPassphraseValidates,
-    _In_ LPGUID ProtectorGuid
+    _Out_writes_to_opt_(1, *ExistingPassphraseValidates ? 1 : 0) LPGUID ProtectorGuid
     );
 
 /**
@@ -1379,7 +1433,7 @@ FveUnlockVolume(
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[in] Information The authentication information.
- * \param[in] ReadOnly A value indicating whether the volume is unlocked for read-only access.
+ * \param[in,out] ReadOnly Optional flag indicating whether the volume is unlocked for read-only access.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1451,7 +1505,7 @@ FveGetIdentity(
  * The FveGetRecoveryPasswordBackupInformation routine retrieves the recovery-password backup information for a protector.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] ProtectorGuid The GUID identifying the key protector.
+ * \param[in] ProtectorGuid The GUID identifying the key protector, or NULL to query all recovery-password protectors.
  * \param[out] BackupInfoTypeMask Receives the mask of recovery-password backup information types.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
@@ -1460,7 +1514,7 @@ HRESULT
 NTAPI
 FveGetRecoveryPasswordBackupInformation(
     _In_ HANDLE FveVolumeHandle,
-    _In_ LPCGUID ProtectorGuid,
+    _In_opt_ LPCGUID ProtectorGuid,
     _Out_ PUSHORT BackupInfoTypeMask
     );
 
@@ -1554,7 +1608,7 @@ FveSetRecoveryPasswordBackupAccountInformation(
  * The FveSelectBestRecoveryPasswordByBackupInformation routine selects the most appropriate recovery password based on backup information.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] ProtectorGuid The GUID identifying the key protector.
+ * \param[out] ProtectorGuid Receives the GUID identifying the selected key protector.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1562,7 +1616,7 @@ HRESULT
 NTAPI
 FveSelectBestRecoveryPasswordByBackupInformation(
     _In_ HANDLE FveVolumeHandle,
-    _In_ LPGUID ProtectorGuid
+    _Out_ LPGUID ProtectorGuid
     );
 
 /**
@@ -1578,7 +1632,7 @@ HRESULT
 NTAPI
 FveAuthElementToRecoveryPasswordW(
     _In_ PCFVE_AUTH_ELEMENT AuthElement,
-    _Out_ PWSTR Passphrase,
+    _Out_writes_(PassphraseLength) PWSTR Passphrase,
     _In_ SIZE_T PassphraseLength
     );
 
@@ -1586,7 +1640,7 @@ FveAuthElementToRecoveryPasswordW(
  * The FveAuthElementFromPinW routine builds an authentication element from a PIN.
  *
  * \param[in] Pin The PIN.
- * \param[out] AuthElement Receives the authentication element.
+ * \param[in,out] AuthElement Receives the authentication element. Initialize Size and Version before calling.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1594,14 +1648,14 @@ HRESULT
 NTAPI
 FveAuthElementFromPinW(
     _In_ PCWSTR Pin,
-    _Out_ PFVE_AUTH_ELEMENT AuthElement
+    _Inout_ PFVE_AUTH_ELEMENT AuthElement
     );
 
 /**
  * The FveAuthElementFromPassPhraseW routine builds an authentication element from a passphrase.
  *
  * \param[in] PassPhrase The passphrase.
- * \param[out] AuthElement Receives the authentication element.
+ * \param[in,out] AuthElement Receives the authentication element. Initialize Size and Version before calling.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1609,14 +1663,14 @@ HRESULT
 NTAPI
 FveAuthElementFromPassPhraseW(
     _In_ PCWSTR PassPhrase,
-    _Out_ PFVE_AUTH_ELEMENT AuthElement
+    _Inout_ PFVE_AUTH_ELEMENT AuthElement
     );
 
 /**
  * The FveAuthElementFromRecoveryPasswordW routine builds an authentication element from a recovery password.
  *
  * \param[in] Passphrase The recovery password (passphrase).
- * \param[out] AuthElement Receives the authentication element.
+ * \param[in,out] AuthElement Receives the authentication element. Initialize Size and Version before calling.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1624,7 +1678,7 @@ HRESULT
 NTAPI
 FveAuthElementFromRecoveryPasswordW(
     _In_ PCWSTR Passphrase,
-    _Out_ PFVE_AUTH_ELEMENT AuthElement
+    _Inout_ PFVE_AUTH_ELEMENT AuthElement
     );
 
 /**
@@ -1736,7 +1790,7 @@ HRESULT
 NTAPI
 FveAuthElementGetKeyFileNameW(
     _In_ PCFVE_AUTH_INFORMATION Information,
-    _Out_ PWSTR KeyFileName,
+    _Out_writes_(BufferLength) PWSTR KeyFileName,
     _In_ SIZE_T BufferLength
     );
 
@@ -1744,7 +1798,7 @@ FveAuthElementGetKeyFileNameW(
  * The FveInitVolumeEx routine initializes the specified volume for BitLocker with extended options.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] DiscoveryVolumeType The discovery volume type.
+ * \param[in] DiscoveryVolumeType The discovery volume type, or NULL.
  * \param[in] InitializationFlags Flags controlling volume initialization.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
@@ -1753,7 +1807,7 @@ HRESULT
 NTAPI
 FveInitVolumeEx(
     _In_ HANDLE FveVolumeHandle,
-    _In_ PCWSTR DiscoveryVolumeType,
+    _In_opt_ PCWSTR DiscoveryVolumeType,
     _In_ ULONG InitializationFlags
     );
 
@@ -1761,7 +1815,7 @@ FveInitVolumeEx(
  * The FveInitVolume routine initializes the specified volume for BitLocker.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] DiscoveryVolumeType The discovery volume type.
+ * \param[in] DiscoveryVolumeType The discovery volume type, or NULL.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -1769,7 +1823,7 @@ HRESULT
 NTAPI
 FveInitVolume(
     _In_ HANDLE FveVolumeHandle,
-    _In_ PCWSTR DiscoveryVolumeType
+    _In_opt_ PCWSTR DiscoveryVolumeType
     );
 
 /**
@@ -1818,14 +1872,14 @@ typedef const FVE_DE_SUPPORT *PCFVE_DE_SUPPORT;
 /**
  * The FveQueryDeviceEncryptionSupport routine queries whether the system supports device encryption.
  *
- * \param[out] DeviceEncryptionSupport Receives the device encryption support information.
+ * \param[in,out] DeviceEncryptionSupport Receives the device encryption support information. Initialize Size, Version and QueryFlags before calling.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
 HRESULT
 NTAPI
 FveQueryDeviceEncryptionSupport(
-    _Out_ PFVE_DE_SUPPORT DeviceEncryptionSupport
+    _Inout_ PFVE_DE_SUPPORT DeviceEncryptionSupport
     );
 
 /**
@@ -2028,7 +2082,7 @@ FveGetFveMethod(
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[out] FveMethod Receives the FVE encryption method.
- * \param[out] SelfEncryptionDriveEncryptionMethod Receives the buffer that receives the self-encrypting drive encryption method.
+ * \param[out] SelfEncryptionDriveEncryptionMethod Optional buffer of 256 WCHARs that receives the self-encrypting drive encryption method.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -2037,7 +2091,7 @@ NTAPI
 FveGetFveMethodEDrv(
     _In_ HANDLE FveVolumeHandle,
     _Out_ PINT FveMethod,
-    _Out_ LPWSTR SelfEncryptionDriveEncryptionMethod
+    _Out_writes_opt_(256) LPWSTR SelfEncryptionDriveEncryptionMethod
     );
 
 /**
@@ -2045,8 +2099,8 @@ FveGetFveMethodEDrv(
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[out] FveMethod Receives the FVE encryption method.
- * \param[out] eDriveMethod Receives the buffer that receives the eDrive (hardware) encryption method.
- * \param[out] FveMethodFlags Receives flags describing the FVE encryption method.
+ * \param[out] eDriveMethod Optional buffer of 256 WCHARs that receives the eDrive (hardware) encryption method.
+ * \param[in,out] FveMethodFlags Optional flags describing the FVE encryption method. Initialize before calling; existing bits are preserved.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -2055,8 +2109,8 @@ NTAPI
 FveGetFveMethodEx(
     _In_ HANDLE FveVolumeHandle,
     _Out_ PINT FveMethod,
-    _Out_ LPWSTR eDriveMethod,
-    _Out_ PULONG FveMethodFlags
+    _Out_writes_opt_(256) LPWSTR eDriveMethod,
+    _Inout_opt_ PULONG FveMethodFlags
     );
 
 /**
@@ -2071,7 +2125,7 @@ HRESULT
 NTAPI
 FveSetFveMethod(
     _In_ HANDLE FveVolumeHandle,
-    _In_ LONG FveMethod
+    _In_ INT FveMethod
     );
 
 /**
@@ -2096,14 +2150,14 @@ FveSetFveMethodEx(
 /**
  * The FveCheckTpmCapability routine checks the capabilities of the platform TPM.
  *
- * \param[out] Capability Receives the TPM capability information.
+ * \param[in,out] Capability Receives the TPM capability information. Initialize Size and Version for the requested layout.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
 HRESULT
 NTAPI
 FveCheckTpmCapability(
-    _Out_ PFVE_TPM_CAPS Capability
+    _Inout_ PFVE_TPM_CAPS Capability
     );
 
 /**
@@ -2217,7 +2271,7 @@ FveSetDescriptionW(
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[out] VolumeDescription Receives the volume description.
  * \param[in] BufferLength The size, in characters, of the buffer.
- * \param[out] RequiredSize Receives the size, in bytes, required for the buffer.
+ * \param[out] RequiredLength Receives the required character count, including the terminating null character.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -2251,7 +2305,7 @@ FveSetIdentificationFieldW(
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[out] IdentificationField Receives the identification field.
  * \param[in] BufferLength The size, in characters, of the buffer.
- * \param[out] RequiredSize Receives the size, in bytes, required for the buffer.
+ * \param[out] RequiredLength Receives the required character count, including the terminating null character.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -2490,7 +2544,7 @@ HRESULT
 NTAPI
 FveGetDataSet(
     _In_ HANDLE FveVolumeHandle,
-    _Out_ PUCHAR DataSetBuffer,
+    _Out_writes_bytes_(DataSetBufferSize) PUCHAR DataSetBuffer,
     _In_ SIZE_T DataSetBufferSize,
     _Out_ PSIZE_T ActualDataSetBufferSize
     );
@@ -2511,7 +2565,7 @@ NTAPI
 FveGetDataSetEx(
     _In_ HANDLE FveVolumeHandle,
     _In_ BOOL IgnoreLockVolumeCheck,
-    _Out_ PUCHAR DataSetBuffer,
+    _Out_writes_bytes_(DataSetBufferSize) PUCHAR DataSetBuffer,
     _In_ SIZE_T DataSetBufferSize,
     _Out_ PSIZE_T ActualDataSetBufferSize
     );
@@ -2965,10 +3019,10 @@ typedef struct _FVE_PREDICTION_INSTANCE_MAPPING_RESPONSE
  * The FveQuery routine performs the specified FVE query and returns the result.
  *
  * \param[in] FveQueryType The FVE query type.
- * \param[in] InputBuffer The input buffer.
+ * \param[in] InputBuffer The input buffer, or NULL for queries that do not require input.
  * \param[in] InputSize The size, in bytes, of the input buffer.
- * \param[out] OutputBuffer Receives the output buffer.
- * \param[out] OutputSize Receives the size, in bytes, of the output buffer.
+ * \param[out] OutputBuffer Receives the result. May be NULL for queries that support a size query.
+ * \param[in,out] OutputSize Supplies the buffer capacity in bytes; receives the result size or required size.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -2976,10 +3030,10 @@ HRESULT
 NTAPI
 FveQuery(
     _In_ FVE_QUERY_TYPE FveQueryType,
-    _In_ PBYTE InputBuffer,
+    _In_reads_bytes_opt_(InputSize) PBYTE InputBuffer,
     _In_ ULONG InputSize,
-    _Out_ PBYTE OutputBuffer,
-    _Out_ PULONG OutputSize
+    _Out_writes_bytes_opt_(*OutputSize) PBYTE OutputBuffer,
+    _Inout_ PULONG OutputSize
     );
 
 /**
@@ -3002,6 +3056,7 @@ typedef enum _FVE_CONTROL_TYPE
 
 /**
  * Describes a request to protect a volume with an external key.
+ * On 10.0.28000.2804 the required input is larger: 1112 bytes on x64 and 1108 on x86.
  */
 typedef struct _FVE_CTL_PROTECT_WITH_EK_REQUEST
 {
@@ -3028,6 +3083,7 @@ typedef struct _FVE_CTL_PROTECT_WITH_EK_REQUEST
 
 /**
  * Describes the response from protecting a volume with an external key.
+ * On 10.0.28000.2804 the required output is larger: 604 bytes.
  */
 typedef struct _FVE_CTL_PROTECT_WITH_EK_RESPONSE
 {
@@ -3088,10 +3144,10 @@ typedef struct _FVE_CTL_SET_PREDICTION_INSTANCE_MAPPING
  * The FveControl routine performs the specified FVE control operation.
  *
  * \param[in] FveControlType The FVE control type.
- * \param[in] InputBuffer The input buffer.
+ * \param[in] InputBuffer The input buffer, or NULL for controls that do not require input.
  * \param[in] InputSize The size, in bytes, of the input buffer.
- * \param[out] OutputBuffer Receives the output buffer.
- * \param[out] OutputSize Receives the size, in bytes, of the output buffer.
+ * \param[out] OutputBuffer Receives the result. For FVE_CONTROL_PROTECT_WITH_EK, use NULL and zero capacity to query the size.
+ * \param[in,out] OutputSize Supplies the buffer capacity in bytes; receives the result size or required size.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3099,10 +3155,10 @@ HRESULT
 NTAPI
 FveControl(
     _In_ FVE_CONTROL_TYPE FveControlType,
-    _In_ PBYTE InputBuffer,
+    _In_reads_bytes_opt_(InputSize) PBYTE InputBuffer,
     _In_ ULONG InputSize,
-    _Out_ PBYTE OutputBuffer,
-    _Out_ PULONG OutputSize
+    _Out_writes_bytes_opt_(*OutputSize) PBYTE OutputBuffer,
+    _Inout_ PULONG OutputSize
     );
 
 /**
@@ -3145,7 +3201,7 @@ NTAPI
 FveGenerateNbp(
     _In_ HANDLE FveVolumeHandle,
     _In_ ULONG CertThumbprintSize,
-    _In_ PBYTE CertThumbprint
+    _In_reads_bytes_(CertThumbprintSize) PBYTE CertThumbprint
     );
 
 /**
@@ -3208,6 +3264,7 @@ FveCheckPassphrasePolicy(
  * The FveDecrementClearKeyCounter routine decrements the clear-key reference counter for the specified volume.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
+ * \param[in] FveScenario The scenario under which the change is committed.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3257,9 +3314,9 @@ FveAddAuthMethodSid(
  * The FveGetAuthMethodSid routine retrieves the SID-based authentication methods on the specified volume.
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] Sid Receives the security identifier (SID).
- * \param[out] AuthMethodGuidArray Receives the buffer that receives the authentication method GUIDs.
- * \param[out] AuthMethodCount Receives the number of authentication methods.
+ * \param[in] Sid The security identifier (SID) to match.
+ * \param[out] AuthMethodGuidArray Receives the matching authentication method GUIDs, or NULL to query the count.
+ * \param[in,out] AuthMethodCount Supplies the array capacity in GUIDs and receives the number of matching methods.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3267,9 +3324,9 @@ HRESULT
 NTAPI
 FveGetAuthMethodSid(
     _In_ HANDLE FveVolumeHandle,
-    _Out_ PSID Sid,
-    _Out_ LPGUID AuthMethodGuidArray,
-    _Out_ PULONG AuthMethodCount
+    _In_ PSID Sid,
+    _Out_writes_opt_(*AuthMethodCount) LPGUID AuthMethodGuidArray,
+    _Inout_ PULONG AuthMethodCount
     );
 
 /**
@@ -3294,7 +3351,7 @@ FveUnlockVolumeAuthMethodSid(
  * \param[in] AuthMethodGuid The GUID identifying the authentication method.
  * \param[out] Flags Receives the operation flags.
  * \param[out] Sid Receives the security identifier (SID).
- * \param[out] SidBufferSize Receives the size, in bytes, of the SID buffer.
+ * \param[in,out] SidBufferSize Supplies the size, in bytes, of the SID buffer and receives the required or returned size.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3321,7 +3378,7 @@ typedef struct _FVE_FIND_DATA_V1
  * The FveFindFirstVolume routine begins enumeration of FVE volumes and returns the first volume.
  *
  * \param[out] FveFindHandle Receives a volume enumeration (find) handle.
- * \param[out] FindData Receives the volume find data.
+ * \param[in,out] FindData Optional volume find data. To enumerate all supported classes, set FveFindVersion to 1 and DevType to FVE_DEVICE_UNKNOWN.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3329,14 +3386,14 @@ HRESULT
 NTAPI
 FveFindFirstVolume(
     _Out_ PHANDLE FveFindHandle,
-    _Out_ PFVE_FIND_DATA_V1 FindData
+    _Inout_opt_ PFVE_FIND_DATA_V1 FindData
     );
 
 /**
  * The FveFindNextVolume routine continues enumeration of FVE volumes and returns the next volume.
  *
  * \param[in] FveFindHandle A volume enumeration (find) handle.
- * \param[out] FindData Receives the volume find data.
+ * \param[out] FindData Optionally receives the device type in DevType. FveFindVersion is unchanged.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3344,7 +3401,7 @@ HRESULT
 NTAPI
 FveFindNextVolume(
     _In_ HANDLE FveFindHandle,
-    _Out_ PFVE_FIND_DATA_V1 FindData
+    _Out_opt_ PFVE_FIND_DATA_V1 FindData
     );
 
 /**
@@ -3352,7 +3409,7 @@ FveFindNextVolume(
  *
  * \param[in] FveHandle A handle to the FVE object.
  * \param[in, out] VolumeNameBufferCchLen On input, specifies the size, in characters, of the volume name buffer; on output, receives the number of characters written or required.
- * \param[out] VolumeName Receives the volume name.
+ * \param[out] VolumeName Receives the volume name. May be NULL with zero capacity to obtain the required character count, including the terminator.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3361,7 +3418,7 @@ NTAPI
 FveGetVolumeNameW(
     _In_ HANDLE FveHandle,
     _Inout_ PULONG VolumeNameBufferCchLen,
-    _Out_ LPWSTR VolumeName
+    _Out_writes_opt_(*VolumeNameBufferCchLen) LPWSTR VolumeName
     );
 
 /**
@@ -3493,7 +3550,7 @@ FveValidateDeviceLockoutState(
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[out] PerUserData Receives the per-user device lockout data.
- * \param[out] PerUserSize Receives the size, in bytes, of the per-user device lockout data.
+ * \param[in,out] PerUserSize Supplies the buffer capacity in bytes and receives the required or returned size.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
  */
 NTSYSAPI
@@ -3518,7 +3575,7 @@ HRESULT
 NTAPI
 FveUpdateDeviceLockoutState(
     _In_ HANDLE FveVolumeHandle,
-    _In_ PBYTE PerUserData,
+    _In_reads_bytes_(PerUserSize) PBYTE PerUserData,
     _In_ ULONG PerUserSize
     );
 
@@ -3536,7 +3593,7 @@ HRESULT
 NTAPI
 FveUpdateDeviceLockoutStateEx(
     _In_ HANDLE FveVolumeHandle,
-    _In_ PBYTE PerUserData,
+    _In_reads_bytes_(PerUserSize) PBYTE PerUserData,
     _In_ ULONG PerUserSize,
     _In_ ULONG Flags
     );
@@ -3702,7 +3759,7 @@ typedef const FVE_EXTERNAL_DATA_ENTRY_SELECT_V1 *PCFVE_EXTERNAL_DATA_ENTRY_SELEC
  *
  * \param[in] FveVolumeHandle A handle to the FVE volume.
  * \param[in] CreateEntryFlags Flags controlling creation of the external data entry.
- * \param[in] NewEntryInfo The information describing the new external data entry.
+ * \param[in,out] NewEntryInfo The information describing the new external data entry. The call can update EntryId and DateTimeCreated.
  * \param[in] RawDataSizeBytes The size, in bytes, of the raw entry data.
  * \param[in] RawData The raw entry data.
  * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
@@ -3713,9 +3770,9 @@ NTAPI
 FveExternalDataCreateEntry(
     _In_ HANDLE FveVolumeHandle,
     _In_ ULONG CreateEntryFlags,
-    _In_ PFVE_EXTERNAL_DATA_ENTRY_INFO_V1 NewEntryInfo,
+    _Inout_ PFVE_EXTERNAL_DATA_ENTRY_INFO_V1 NewEntryInfo,
     _In_ USHORT RawDataSizeBytes,
-    _In_ PUCHAR RawData
+    _In_reads_bytes_(RawDataSizeBytes) PUCHAR RawData
     );
 
 /**
@@ -3781,6 +3838,157 @@ FveExternalDataDeleteEntries(
     _Out_ PUSHORT DeletedEntryCount
     );
 
+// rev: export ABIs verified on x64 and WOW64 10.0.26100.9278.
+/**
+ * Retrieves an internal encryption-state result for the specified volume.
+ *
+ * \param[in] FveVolumeHandle A handle to the FVE volume.
+ * \return A 32-bit state value or an HRESULT error. The state-value interpretation is not assigned here.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+InternalFveIsVolumeEncrypted(
+    _In_ HANDLE FveVolumeHandle
+    );
+
+/**
+ * Checks DMA security for device encryption.
+ *
+ * \param[out] IsDmaSecure Receives the DMA-security result.
+ * \param[in,out] HstiResults The opaque HSTI results.
+ * \param[out] Information Optional output for an opaque name/value collection.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckDmaSecurity(
+    _Out_ PBOOLEAN IsDmaSecure,
+    _Inout_ PNGSCB_HSTI_RESULTS HstiResults,
+    _Outptr_opt_result_maybenull_ PNGSCB_NAME_VALUE_COLLECTION *Information
+    );
+
+/**
+ * Checks DMA security and obtains additional device-encryption information.
+ *
+ * \param[out] IsDmaSecure Receives the DMA-security result.
+ * \param[in,out] HstiResults The opaque HSTI results.
+ * \param[out] Information Optional output for an opaque information collection.
+ * \param[out] Capabilities Optional output for an opaque capabilities collection.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckDmaSecurityEx(
+    _Out_ PBOOLEAN IsDmaSecure,
+    _Inout_ PNGSCB_HSTI_RESULTS HstiResults,
+    _Outptr_opt_result_maybenull_ PNGSCB_NAME_VALUE_COLLECTION *Information,
+    _Outptr_opt_result_maybenull_ PNGSCB_NAME_VALUE_COLLECTION *Capabilities
+    );
+
+/**
+ * Checks whether the HSTI prerequisites are verified.
+ *
+ * \param[out] PrerequisitesVerified Receives the prerequisite-verification result.
+ * \param[in] HstiResults The opaque HSTI results.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckHSTIPrerequisitesVerified(
+    _Out_ PBOOLEAN PrerequisitesVerified,
+    _In_ PNGSCB_HSTI_RESULTS HstiResults
+    );
+
+/**
+ * Checks whether the device supports always-on, always-connected operation.
+ *
+ * \param[out] IsAoacDevice Receives the AOAC-device result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckIsAOACDevice(
+    _Out_ PBOOLEAN IsAoacDevice
+    );
+
+/**
+ * Checks whether HSTI is verified.
+ *
+ * \param[out] IsHstiVerified Receives the HSTI-verification result.
+ * \param[out] HstiResults Optional output for opaque HSTI results.
+ * \param[out] ParsingStatus Optional opaque parsing-status buffer.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckIsHSTIVerified(
+    _Out_ PBOOLEAN IsHstiVerified,
+    _Outptr_opt_result_maybenull_ PNGSCB_HSTI_RESULTS *HstiResults,
+    _Out_opt_ PNGSCB_HSTI_PARSING_STATUS ParsingStatus
+    );
+
+/**
+ * Checks whether device encryption is prevented.
+ *
+ * \param[out] PreventDeviceEncryption Receives the device-encryption restriction result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckPreventDeviceEncryption(
+    _Out_ PBOOLEAN PreventDeviceEncryption
+    );
+
+/**
+ * Checks whether device encryption is prevented for AAD.
+ *
+ * \param[out] PreventDeviceEncryption Receives the device-encryption restriction result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbCheckPreventDeviceEncryptionForAad(
+    _Out_ PBOOLEAN PreventDeviceEncryption
+    );
+
+/**
+ * Retrieves the Windows recovery-environment configuration.
+ *
+ * \param[out] WinReAvailable Receives the Windows recovery-environment availability result.
+ * \param[out] Configuration Optional configuration buffer.
+ * \param[in] ConfigurationCch The configuration buffer capacity, in WCHARs.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbGetWinReConfiguration(
+    _Out_ PBOOLEAN WinReAvailable,
+    _Out_writes_opt_(ConfigurationCch) PWSTR Configuration,
+    _In_ ULONG ConfigurationCch
+    );
+
+/**
+ * Checks whether the host operating system resides on a roamable drive.
+ *
+ * \param[out] IsRoamable Receives the roamable-drive result.
+ * \return Returns S_OK if successful, or an HRESULT error.
+ */
+NTSYSAPI
+HRESULT
+NTAPI
+NgscbIsHostOsOnRoamableDrive(
+    _Out_ PBOOL IsRoamable
+    );
+
 /**
  * Identifies the version of a TPM key protector.
  */
@@ -3790,5 +3998,7 @@ typedef enum _FVE_TPM_PROTECTOR_VERSION
     FveTpmProtectorVersion2 = 2,
     FveTpmProtectorVersionMax = 3
 } FVE_TPM_PROTECTOR_VERSION, *PFVE_TPM_PROTECTOR_VERSION;
+
+EXTERN_C_END
 
 #endif // _FVEAPI_H
