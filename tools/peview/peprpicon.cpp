@@ -71,6 +71,26 @@ static VOID PvpDrawRoundedRectangle(
     Graphics->DrawPath(Pen, &path);
 }
 
+// A flame in the left two thirds of the 16x16 grid, leaving the lower right
+// corner for the mark that tells the hot patch and hot swap icons apart.
+static VOID PvpDrawFlame(
+    _Inout_ Graphics* Graphics,
+    _Inout_ Pen* Pen
+    )
+{
+    GraphicsPath path;
+
+    path.AddBezier(6.0f, 1.5f, 6.5f, 4.5f, 10.0f, 6.0f, 10.0f, 10.0f);
+    path.AddBezier(10.0f, 10.0f, 10.0f, 12.5f, 8.2f, 14.5f, 6.0f, 14.5f);
+    path.AddBezier(6.0f, 14.5f, 3.8f, 14.5f, 2.0f, 12.5f, 2.0f, 10.0f);
+    path.AddBezier(2.0f, 10.0f, 2.0f, 8.0f, 3.0f, 6.5f, 4.0f, 5.5f);
+    path.AddBezier(4.0f, 5.5f, 4.2f, 7.0f, 4.8f, 7.8f, 5.5f, 8.0f);
+    path.AddBezier(5.5f, 8.0f, 5.0f, 5.5f, 5.2f, 3.5f, 6.0f, 1.5f);
+    path.CloseFigure();
+
+    Graphics->DrawPath(Pen, &path);
+}
+
 EXTERN_C HICON PvGetSectionIcon(
     _In_ PV_SECTION_ICON_INDEX Index,
     _In_ LONG Width,
@@ -80,6 +100,7 @@ EXTERN_C HICON PvGetSectionIcon(
 {
     Color mainColor;
     Color accentColor;
+    Color hotColor;
     HICON icon = NULL;
 
     if (!PvpInitializeGdiPlus())
@@ -101,15 +122,18 @@ EXTERN_C HICON PvGetSectionIcon(
     {
         mainColor = Color(0xff, 0x8a, 0xb4, 0xf8);
         accentColor = Color(0xff, 0x34, 0xd3, 0x99);
+        hotColor = Color(0xff, 0xfb, 0x92, 0x3c);
     }
     else
     {
         mainColor = Color(0xff, 0x1a, 0x73, 0xe8);
         accentColor = Color(0xff, 0x05, 0x96, 0x69);
+        hotColor = Color(0xff, 0xea, 0x58, 0x0c);
     }
 
     Pen mainPen(mainColor, 1.0f);
     Pen accentPen(accentColor, 1.0f);
+    Pen hotPen(hotColor, 1.0f);
     SolidBrush mainBrush(mainColor);
     SolidBrush accentBrush(accentColor);
 
@@ -119,6 +143,9 @@ EXTERN_C HICON PvGetSectionIcon(
     accentPen.SetStartCap(LineCapRound);
     accentPen.SetEndCap(LineCapRound);
     accentPen.SetLineJoin(LineJoinRound);
+    hotPen.SetStartCap(LineCapRound);
+    hotPen.SetEndCap(LineCapRound);
+    hotPen.SetLineJoin(LineJoinRound);
 
     graphics.Clear(Color(0, 0, 0, 0));
     graphics.SetCompositingMode(CompositingModeSourceOver);
@@ -496,6 +523,25 @@ EXTERN_C HICON PvGetSectionIcon(
             graphics.DrawLines(&mainPen, functionLine, RTL_NUMBER_OF(functionLine));
             graphics.DrawLine(&mainPen, 8.0f, 8.0f, 14.0f, 8.0f);
             graphics.DrawLines(&mainPen, arrowPoints, RTL_NUMBER_OF(arrowPoints));
+        }
+        break;
+    case PV_SECTION_ICON_HOT_PATCH:
+        PvpDrawFlame(&graphics, &hotPen);
+        graphics.DrawLine(&accentPen, 13.0f, 9.5f, 13.0f, 14.5f);
+        graphics.DrawLine(&accentPen, 10.5f, 12.0f, 15.5f, 12.0f);
+        break;
+    case PV_SECTION_ICON_HOT_SWAP:
+        {
+            PointF forwardArrow[] = {
+                PointF(11.0f, 10.5f), PointF(15.5f, 10.5f), PointF(13.5f, 8.5f)
+                };
+            PointF backArrow[] = {
+                PointF(15.5f, 13.0f), PointF(11.0f, 13.0f), PointF(13.0f, 15.0f)
+                };
+
+            PvpDrawFlame(&graphics, &hotPen);
+            graphics.DrawLines(&mainPen, forwardArrow, RTL_NUMBER_OF(forwardArrow));
+            graphics.DrawLines(&mainPen, backArrow, RTL_NUMBER_OF(backArrow));
         }
         break;
     default:
