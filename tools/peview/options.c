@@ -25,6 +25,7 @@ typedef struct _PVP_PE_OPTIONS_CONTEXT
     HWND WindowHandle;
     HWND ListViewHandle;
     HWND ComboHandle;
+    HWND ThemeModeHandle;
     PH_LAYOUT_MANAGER LayoutManager;
 } PVP_PE_OPTIONS_CONTEXT, *PPVP_PE_OPTIONS_CONTEXT;
 
@@ -151,6 +152,12 @@ VOID PvLoadGeneralPage(
     SetLvItemCheckForSetting(Context->ListViewHandle, PHP_OPTIONS_INDEX_ENABLE_THEME_BORDER, L"EnableTreeListBorder");
     SetLvItemCheckForSetting(Context->ListViewHandle, PHP_OPTIONS_INDEX_ENABLE_LASTTAB_SUPPORT, L"MainWindowPageRestoreEnabled");
     SetLvItemCheckForSetting(Context->ListViewHandle, PHP_OPTIONS_INDEX_HIDE_INVALID_EXPORTS, L"HideInvalidExports");
+
+    ComboBox_AddString(Context->ThemeModeHandle, L"Automatic");
+    ComboBox_AddString(Context->ThemeModeHandle, L"Light");
+    ComboBox_AddString(Context->ThemeModeHandle, L"Dark");
+    ComboBox_SetCurSel(Context->ThemeModeHandle, PhGetIntegerSetting(L"PvThemeMode"));
+    EnableWindow(Context->ThemeModeHandle, !!PhGetIntegerSetting(L"EnableThemeSupport"));
 }
 
 VOID PvGeneralPageSave(
@@ -180,6 +187,18 @@ VOID PvGeneralPageSave(
     SetSettingForLvItemCheckRestartRequired(Context->ListViewHandle, PHP_OPTIONS_INDEX_ENABLE_LEGACY_TABS, L"EnableLegacyPropertiesDialog");
     SetSettingForLvItemCheckRestartRequired(Context->ListViewHandle, PHP_OPTIONS_INDEX_ENABLE_THEME_BORDER, L"EnableTreeListBorder");
     SetSettingForLvItemCheck(Context->ListViewHandle, PHP_OPTIONS_INDEX_HIDE_INVALID_EXPORTS, L"HideInvalidExports");
+
+    {
+        INT themeMode = ComboBox_GetCurSel(Context->ThemeModeHandle);
+
+        // Like the theme support toggle, a new mode is only applied fully at startup:
+        // phlib's control hooks are installed for the mode PE Viewer starts in.
+        if (themeMode != CB_ERR && (ULONG)themeMode != PhGetIntegerSetting(L"PvThemeMode"))
+        {
+            PhSetIntegerSetting(L"PvThemeMode", themeMode);
+            RestartRequired = TRUE;
+        }
+    }
 
     PvUpdateCachedSettings();
 
@@ -239,6 +258,7 @@ INT_PTR CALLBACK PvOptionsWndProc(
             context->WindowHandle = hwndDlg;
             context->ListViewHandle = GetDlgItem(hwndDlg, IDC_SETTINGS);
             context->ComboHandle = GetDlgItem(hwndDlg, IDC_MAXSIZEUNIT);
+            context->ThemeModeHandle = GetDlgItem(hwndDlg, IDC_THEMEMODE);
 
             PhCenterWindow(hwndDlg, GetParent(hwndDlg));
 
@@ -365,6 +385,23 @@ INT_PTR CALLBACK PvOptionsWndProc(
                             itemChecked = ListView_GetCheckState(GetDlgItem(hwndDlg, IDC_SETTINGS), itemActivate->iItem) == BST_CHECKED;
                             ListView_SetCheckState(GetDlgItem(hwndDlg, IDC_SETTINGS), itemActivate->iItem, !itemChecked);
                         }
+                    }
+                }
+                break;
+            case LVN_ITEMCHANGED:
+                {
+                    LPNMLISTVIEW listView = (LPNMLISTVIEW)header;
+
+                    if (
+                        header->hwndFrom == context->ListViewHandle &&
+                        listView->iItem == PHP_OPTIONS_INDEX_ENABLE_THEME_SUPPORT &&
+                        (listView->uChanged & LVIF_STATE) &&
+                        ((listView->uNewState ^ listView->uOldState) & LVIS_STATEIMAGEMASK)
+                        )
+                    {
+                        BOOLEAN themeSupport = ListView_GetCheckState(context->ListViewHandle, listView->iItem) == BST_CHECKED;
+
+                        EnableWindow(context->ThemeModeHandle, themeSupport);
                     }
                 }
                 break;
