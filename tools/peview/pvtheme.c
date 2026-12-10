@@ -616,6 +616,16 @@ VOID PvThemeApplyWindowFrame(
     RedrawWindow(WindowHandle, NULL, NULL, RDW_INVALIDATE | RDW_FRAME);
 }
 
+// Only a page that registers category accents (General) draws its groups as cards;
+// the other grouped pages keep their groups flush with the window.
+static BOOLEAN PvpThemeListViewHasCards(
+    _In_ HWND ListViewHandle
+    )
+{
+    return ListView_IsGroupViewEnabled(ListViewHandle) &&
+        PhGetWindowContext(ListViewHandle, PV_THEME_ACCENT_CONTEXT_TAG);
+}
+
 VOID PvThemeApplyListView(
     _In_ HWND WindowHandle
     )
@@ -645,7 +655,7 @@ VOID PvThemeApplyListView(
         // the control background stays the window color behind the gutters. Ungrouped
         // pages have no cards and sit flush with the window, so both the control and
         // the rows use the window background. (dmex)
-        if (ListView_IsGroupViewEnabled(WindowHandle))
+        if (PvpThemeListViewHasCards(WindowHandle))
         {
             ListView_SetBkColor(WindowHandle, PvpThemeColors.ListBackground);
             ListView_SetTextBkColor(WindowHandle, PvpThemeColors.CardBackground);
@@ -738,7 +748,7 @@ VOID PvThemeApplyListViewGroupMetrics(
     if (!ListViewHandle || !PvpThemeEnabled)
         return;
 
-    if (!ListView_IsGroupViewEnabled(ListViewHandle))
+    if (!PvpThemeListViewHasCards(ListViewHandle))
         return;
 
     dpiValue = PhGetWindowDpi(ListViewHandle);
@@ -777,7 +787,7 @@ LRESULT PvThemeDrawListViewCards(
             // Rows are painted on top of the card, so they must not repaint the
             // control background underneath their text. (dmex) Ungrouped list views
             // have no cards and sit flush with the window.
-            if (ListView_IsGroupViewEnabled(DrawInfo->nmcd.hdr.hwndFrom))
+            if (PvpThemeListViewHasCards(DrawInfo->nmcd.hdr.hwndFrom))
                 DrawInfo->clrTextBk = PvpThemeColors.CardBackground;
             else
                 DrawInfo->clrTextBk = ListView_GetBkColor(DrawInfo->nmcd.hdr.hwndFrom);
@@ -979,13 +989,16 @@ LRESULT PvThemeDrawListViewGroup(
                 // The card first, then the heading on top of it. Both are drawn here
                 // because the group stage is the first point after the control erases
                 // its background. (dmex)
-                PvpThemeDrawGroupCard(
-                    DrawInfo->nmcd.hdc,
-                    DrawInfo->nmcd.hdr.hwndFrom,
-                    (ULONG)DrawInfo->nmcd.dwItemSpec,
-                    !!(groupInfo.state & LVGS_COLLAPSED),
-                    dpiValue
-                    );
+                if (PvpThemeListViewHasCards(DrawInfo->nmcd.hdr.hwndFrom))
+                {
+                    PvpThemeDrawGroupCard(
+                        DrawInfo->nmcd.hdc,
+                        DrawInfo->nmcd.hdr.hwndFrom,
+                        (ULONG)DrawInfo->nmcd.dwItemSpec,
+                        !!(groupInfo.state & LVGS_COLLAPSED),
+                        dpiValue
+                        );
+                }
 
                 // No fill for the heading: the card underneath already covers it, and a
                 // second rectangular fill would square off the rounded top corners.
