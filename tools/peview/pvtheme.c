@@ -1170,24 +1170,55 @@ static VOID PvpThemeDrawButtonGlyph(
         break;
     case PvThemeButtonGlyphSecurity:
         {
-            // A shield: straight shoulders down to a point.
-            POINT shield[6];
+            // A shield with curved shoulders tapering to a point, and a check mark.
+            POINT outline[19];
+            POINT check[3];
+            LOGBRUSH strokeBrush;
+            HPEN strokePen;
+            LONG left = X + unit / 2;
+            LONG right = X + Size - unit / 2;
+            LONG middle = X + Size / 2;
+            LONG shoulder = Y + unit * 3 / 2;
+            LONG waist = Y + Size * 9 / 16;
+            LONG bottom = Y + Size;
 
-            shield[0].x = X + Size / 2;
-            shield[0].y = Y;
-            shield[1].x = X + Size;
-            shield[1].y = Y + unit * 2;
-            shield[2].x = X + Size;
-            shield[2].y = Y + Size / 2;
-            shield[3].x = X + Size / 2;
-            shield[3].y = Y + Size;
-            shield[4].x = X;
-            shield[4].y = Y + Size / 2;
-            shield[5].x = X;
-            shield[5].y = Y + unit * 2;
+            outline[0].x = middle;                  outline[0].y = Y;
+            outline[1].x = middle + unit * 3 / 2;   outline[1].y = Y + unit;
+            outline[2].x = right - unit;            outline[2].y = shoulder;
+            outline[3].x = right;                   outline[3].y = shoulder;
+            outline[4].x = right;                   outline[4].y = shoulder;
+            outline[5].x = right;                   outline[5].y = waist;
+            outline[6].x = right;                   outline[6].y = waist;
+            outline[7].x = right;                   outline[7].y = Y + Size * 13 / 16;
+            outline[8].x = middle + unit * 2;       outline[8].y = Y + Size * 15 / 16;
+            outline[9].x = middle;                  outline[9].y = bottom;
+            outline[10].x = middle - unit * 2;      outline[10].y = Y + Size * 15 / 16;
+            outline[11].x = left;                   outline[11].y = Y + Size * 13 / 16;
+            outline[12].x = left;                   outline[12].y = waist;
+            outline[13].x = left;                   outline[13].y = waist;
+            outline[14].x = left;                   outline[14].y = shoulder;
+            outline[15].x = left;                   outline[15].y = shoulder;
+            outline[16].x = left + unit;            outline[16].y = shoulder;
+            outline[17].x = middle - unit * 3 / 2;  outline[17].y = Y + unit;
+            outline[18].x = middle;                 outline[18].y = Y;
 
-            SelectBrush(Hdc, PhStockNullBrush);
-            Polygon(Hdc, shield, RTL_NUMBER_OF(shield));
+            check[0].x = middle - unit * 3 / 2;     check[0].y = Y + Size / 2;
+            check[1].x = middle - unit / 4;         check[1].y = Y + Size / 2 + unit * 5 / 4;
+            check[2].x = middle + unit * 7 / 4;     check[2].y = Y + Size / 2 - unit * 5 / 4;
+
+            strokeBrush.lbStyle = BS_SOLID;
+            strokeBrush.lbColor = Color;
+            strokeBrush.lbHatch = 0;
+
+            if (strokePen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, max(1, Size / 12), &strokeBrush, 0, NULL))
+            {
+                SelectBrush(Hdc, PhStockNullBrush);
+                SelectPen(Hdc, strokePen);
+                PolyBezier(Hdc, outline, RTL_NUMBER_OF(outline));
+                Polyline(Hdc, check, RTL_NUMBER_OF(check));
+                SelectPen(Hdc, PhGetStockPen(DC_PEN));
+                DeletePen(strokePen);
+            }
         }
         break;
     }
