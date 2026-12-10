@@ -1282,6 +1282,9 @@ LRESULT PvThemeDrawButton(
                 textColor = PvpThemeColors.SecondaryText;
             }
 
+            // The rounded corners leave the control's own erase showing, which is
+            // light, so fill them with the window color first.
+            PvThemeFillRect(DrawInfo->hdc, &DrawInfo->rc, PvpThemeColors.WindowBackground);
             PvThemeFillRoundRect(DrawInfo->hdc, &DrawInfo->rc, fillColor, borderColor, radius);
 
             if (text = PhGetWindowText(DrawInfo->hdr.hwndFrom))
