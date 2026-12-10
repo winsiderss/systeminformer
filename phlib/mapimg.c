@@ -8908,6 +8908,7 @@ NTSTATUS PhGetMappedImageHotSwapEndpoints(
     PIMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2 header;
     ULONG sectionSize;
     ULONG offset;
+    ULONG entryCapacity;
     PH_ARRAY entryArray;
 
     memset(Endpoints, 0, sizeof(PH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS));
@@ -8944,7 +8945,12 @@ NTSTATUS PhGetMappedImageHotSwapEndpoints(
     if (header->Common.Size < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2) || header->Common.Size > sectionSize)
         return STATUS_INVALID_IMAGE_FORMAT;
 
-    PhInitializeArray(&entryArray, sizeof(PH_IMAGE_HOTSWAP_ENDPOINT), header->Count);
+    entryCapacity = (sectionSize - header->Common.Size) / sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON);
+
+    if (entryCapacity > header->Count)
+        entryCapacity = header->Count;
+
+    PhInitializeArray(&entryArray, sizeof(PH_IMAGE_HOTSWAP_ENDPOINT), entryCapacity);
 
     for (offset = header->Common.Size; sectionSize - offset >= sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON); )
     {
