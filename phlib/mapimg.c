@@ -8665,6 +8665,352 @@ NTSTATUS PhGetMappedImageCHPE(
 }
 
 /**
+ * Gets the hot patch table of a hot patch image, its base images and its patch records.
+ *
+ * \param MappedImage The mapped image.
+ * \param HotPatch Receives the hot patch information. Free it with PhFreeMappedImageHotPatch.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks The table is validated the way the kernel validates it before loading a hot patch:
+ * the version decides the header size, and every base image header must lie inside the table.
+ */
+NTSTATUS PhGetMappedImageHotPatch(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _Out_ PPH_MAPPED_IMAGE_HOT_PATCH HotPatch
+    )
+{
+    NTSTATUS status;
+    ULONG tableOffset;
+    PIMAGE_HOT_PATCH_INFO info;
+    ULONG infoSize;
+    PULONG baseList;
+    ULONG recordSize;
+    PH_ARRAY baseArray;
+    PH_ARRAY recordArray;
+
+    memset(HotPatch, 0, sizeof(PH_MAPPED_IMAGE_HOT_PATCH));
+
+    if (MappedImage->Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    {
+        PIMAGE_LOAD_CONFIG_DIRECTORY32 config32;
+
+        status = PhGetMappedImageLoadConfig32(MappedImage, &config32);
+
+        if (!NT_SUCCESS(status))
+            return status;
+        if (!RTL_CONTAINS_FIELD(config32, config32->Size, HotPatchTableOffset))
+            return STATUS_INVALID_VIEW_SIZE;
+
+        tableOffset = config32->HotPatchTableOffset;
+    }
+    else if (MappedImage->Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+    {
+        PIMAGE_LOAD_CONFIG_DIRECTORY64 config64;
+
+        status = PhGetMappedImageLoadConfig64(MappedImage, &config64);
+
+        if (!NT_SUCCESS(status))
+            return status;
+        if (!RTL_CONTAINS_FIELD(config64, config64->Size, HotPatchTableOffset))
+            return STATUS_INVALID_VIEW_SIZE;
+
+        tableOffset = config64->HotPatchTableOffset;
+    }
+    else
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (tableOffset == 0)
+        return STATUS_INVALID_FILE_FOR_SECTION;
+
+    status = PhMappedImageRvaToVa(MappedImage, tableOffset, &info);
+
+    if (!NT_SUCCESS(status))
+        return status;
+    if (!info)
+        return STATUS_INVALID_PARAMETER;
+
+    __try
+    {
+        PhMappedImageProbe(MappedImage, info, RTL_SIZEOF_THROUGH_FIELD(IMAGE_HOT_PATCH_INFO, Size));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return GetExceptionCode();
+    }
+
+    switch (info->Version)
+    {
+    case 1:
+        infoSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_HOT_PATCH_INFO, BaseImageCount);
+        break;
+    case 2:
+        infoSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_HOT_PATCH_INFO, BufferOffset);
+        break;
+    case 3:
+        infoSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_HOT_PATCH_INFO, ExtraPatchSize);
+        break;
+    case 4:
+        infoSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_HOT_PATCH_INFO, Flags);
+        break;
+    default:
+        return STATUS_UNKNOWN_REVISION;
+    }
+
+    if (info->Size < infoSize)
+        return STATUS_INVALID_IMAGE_FORMAT;
+
+    __try
+    {
+        PhMappedImageProbe(MappedImage, info, info->Size);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return GetExceptionCode();
+    }
+
+    if (info->BaseImageCount > (MAXULONG - info->BaseImageList) / sizeof(ULONG))
+        return STATUS_INVALID_IMAGE_FORMAT;
+    if (info->BaseImageList + info->BaseImageCount * sizeof(ULONG) > info->Size)
+        return STATUS_INVALID_IMAGE_FORMAT;
+
+    if (info->Version >= 3)
+    {
+        if (info->ExtraPatchSize > MAXUSHORT)
+            return STATUS_INVALID_IMAGE_FORMAT;
+
+        recordSize = 2 + info->ExtraPatchSize;
+    }
+    else
+    {
+        recordSize = 2;
+    }
+
+    baseList = PTR_ADD_OFFSET(info, info->BaseImageList);
+
+    PhInitializeArray(&baseArray, sizeof(PIMAGE_HOT_PATCH_BASE), info->BaseImageCount);
+    PhInitializeArray(&recordArray, sizeof(PH_IMAGE_HOT_PATCH_RECORD), 16);
+
+    for (ULONG i = 0; i < info->BaseImageCount; i++)
+    {
+        PIMAGE_HOT_PATCH_BASE base;
+        PULONG patchTable;
+
+        if (baseList[i] == 0 || (ULONG64)baseList[i] + sizeof(IMAGE_HOT_PATCH_BASE) > info->Size)
+        {
+            status = STATUS_INVALID_IMAGE_FORMAT;
+            goto CleanupExit;
+        }
+
+        base = PTR_ADD_OFFSET(info, baseList[i]);
+        PhAddItemArray(&baseArray, &base);
+
+        if (base->PatchTable == 0)
+            continue;
+
+        patchTable = PTR_ADD_OFFSET(info, base->PatchTable);
+
+        __try
+        {
+            while (TRUE)
+            {
+                ULONG chunk;
+                ULONG count;
+
+                PhMappedImageProbe(MappedImage, patchTable, sizeof(ULONG));
+                chunk = *patchTable++;
+
+                if (chunk == 0)
+                    break;
+
+                count = chunk & IMAGE_HOT_PATCH_CHUNK_SIZE;
+                PhMappedImageProbe(MappedImage, patchTable, UInt32x32To64(count, recordSize * sizeof(ULONG)));
+
+                for (ULONG j = 0; j < count; j++)
+                {
+                    PH_IMAGE_HOT_PATCH_RECORD record;
+
+                    record.BaseIndex = i;
+                    record.Chunk = chunk;
+                    record.NumberOfValues = recordSize;
+                    record.Values = patchTable;
+                    PhAddItemArray(&recordArray, &record);
+
+                    patchTable += recordSize;
+                }
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            status = GetExceptionCode();
+            goto CleanupExit;
+        }
+    }
+
+    HotPatch->MappedImage = MappedImage;
+    HotPatch->Info = info;
+    HotPatch->InfoSize = infoSize;
+    HotPatch->NumberOfBases = (ULONG)baseArray.Count;
+    HotPatch->Bases = PhFinalArrayItems(&baseArray);
+    HotPatch->NumberOfRecords = (ULONG)recordArray.Count;
+    HotPatch->Records = PhFinalArrayItems(&recordArray);
+
+    return STATUS_SUCCESS;
+
+CleanupExit:
+    PhDeleteArray(&baseArray);
+    PhDeleteArray(&recordArray);
+
+    return status;
+}
+
+/**
+ * Frees the hot patch information returned by PhGetMappedImageHotPatch.
+ *
+ * \param HotPatch The hot patch information.
+ */
+VOID PhFreeMappedImageHotPatch(
+    _In_ PPH_MAPPED_IMAGE_HOT_PATCH HotPatch
+    )
+{
+    if (HotPatch->Bases)
+    {
+        PhFree(HotPatch->Bases);
+        HotPatch->Bases = NULL;
+    }
+
+    if (HotPatch->Records)
+    {
+        PhFree(HotPatch->Records);
+        HotPatch->Records = NULL;
+    }
+
+    HotPatch->NumberOfBases = 0;
+    HotPatch->NumberOfRecords = 0;
+}
+
+/**
+ * Gets the driver hot-swap (DriverProxy) endpoint table from the .shsept section.
+ *
+ * \param MappedImage The mapped image.
+ * \param Endpoints Receives the endpoint table. Free it with PhFreeMappedImageHotSwapEndpoints.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks Each entry's machine-specific fields follow IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON;
+ * callers pick the x64 or ARM64 layout from the image machine and check Entry->Size first.
+ */
+NTSTATUS PhGetMappedImageHotSwapEndpoints(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _Out_ PPH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS Endpoints
+    )
+{
+    NTSTATUS status;
+    PIMAGE_SECTION_HEADER section;
+    PIMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2 header;
+    ULONG sectionSize;
+    ULONG offset;
+    PH_ARRAY entryArray;
+
+    memset(Endpoints, 0, sizeof(PH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS));
+
+    if (!(section = PhMappedImageSectionByName(MappedImage, L"" IMAGE_HOTSWAP_ENDPOINT_TABLE_SECTION, FALSE)))
+        return STATUS_NOT_FOUND;
+
+    sectionSize = section->SizeOfRawData;
+
+    if (section->Misc.VirtualSize && section->Misc.VirtualSize < sectionSize)
+        sectionSize = section->Misc.VirtualSize;
+
+    if (sectionSize < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2))
+        return STATUS_INVALID_IMAGE_FORMAT;
+
+    status = PhMappedImageRvaToVa(MappedImage, section->VirtualAddress, &header);
+
+    if (!NT_SUCCESS(status))
+        return status;
+    if (!header)
+        return STATUS_INVALID_PARAMETER;
+
+    __try
+    {
+        PhMappedImageProbe(MappedImage, header, sectionSize);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return GetExceptionCode();
+    }
+
+    if (header->Common.Version != IMAGE_HOTSWAP_ENDPOINT_INFO_V2)
+        return STATUS_UNKNOWN_REVISION;
+    if (header->Common.Size < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2) || header->Common.Size > sectionSize)
+        return STATUS_INVALID_IMAGE_FORMAT;
+
+    PhInitializeArray(&entryArray, sizeof(PH_IMAGE_HOTSWAP_ENDPOINT), header->Count);
+
+    for (offset = header->Common.Size; sectionSize - offset >= sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON); )
+    {
+        PIMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON entry;
+        PH_IMAGE_HOTSWAP_ENDPOINT endpoint;
+        PCSTR name;
+
+        entry = PTR_ADD_OFFSET(header, offset);
+
+        if (entry->Size == 0)
+            break;
+
+        if (
+            entry->Size < sizeof(IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON) ||
+            entry->Size > sectionSize - offset ||
+            entry->NameSize == 0 ||
+            entry->NameOffset > entry->Size ||
+            entry->NameSize > entry->Size - entry->NameOffset
+            )
+        {
+            PhDeleteArray(&entryArray);
+            return STATUS_INVALID_IMAGE_FORMAT;
+        }
+
+        name = PTR_ADD_OFFSET(entry, entry->NameOffset);
+
+        if (name[entry->NameSize - 1] != ANSI_NULL)
+        {
+            PhDeleteArray(&entryArray);
+            return STATUS_INVALID_IMAGE_FORMAT;
+        }
+
+        endpoint.Entry = entry;
+        endpoint.Name = name;
+        PhAddItemArray(&entryArray, &endpoint);
+
+        offset += entry->Size;
+    }
+
+    Endpoints->MappedImage = MappedImage;
+    Endpoints->Header = header;
+    Endpoints->NumberOfEntries = (ULONG)entryArray.Count;
+    Endpoints->Entries = PhFinalArrayItems(&entryArray);
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Frees the endpoint table returned by PhGetMappedImageHotSwapEndpoints.
+ *
+ * \param Endpoints The endpoint table.
+ */
+VOID PhFreeMappedImageHotSwapEndpoints(
+    _In_ PPH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS Endpoints
+    )
+{
+    if (Endpoints->Entries)
+    {
+        PhFree(Endpoints->Entries);
+        Endpoints->Entries = NULL;
+    }
+
+    Endpoints->NumberOfEntries = 0;
+}
+
+/**
  * Maps PE image update hash data.
  *
  * \param HashContext The HashContext parameter.

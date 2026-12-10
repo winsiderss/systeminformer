@@ -1516,6 +1516,72 @@ PhGetMappedImageCHPE(
     _Out_ PPH_MAPPED_IMAGE_CHPE Chpe
     );
 
+typedef struct _PH_IMAGE_HOT_PATCH_RECORD
+{
+    ULONG BaseIndex;
+    ULONG Chunk; // IMAGE_HOT_PATCH_CHUNK_* bits of the chunk that holds the record.
+    ULONG NumberOfValues;
+    PULONG Values; // points into the mapped view
+} PH_IMAGE_HOT_PATCH_RECORD, *PPH_IMAGE_HOT_PATCH_RECORD;
+
+typedef struct _PH_MAPPED_IMAGE_HOT_PATCH
+{
+    PPH_MAPPED_IMAGE MappedImage;
+    PIMAGE_HOT_PATCH_INFO Info; // points into the mapped view
+    ULONG InfoSize; // Bytes of Info valid for its version.
+
+    ULONG NumberOfBases;
+    PIMAGE_HOT_PATCH_BASE* Bases; // heap-allocated, entries point into the mapped view
+
+    ULONG NumberOfRecords;
+    PPH_IMAGE_HOT_PATCH_RECORD Records; // heap-allocated
+} PH_MAPPED_IMAGE_HOT_PATCH, *PPH_MAPPED_IMAGE_HOT_PATCH;
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetMappedImageHotPatch(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _Out_ PPH_MAPPED_IMAGE_HOT_PATCH HotPatch
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhFreeMappedImageHotPatch(
+    _In_ PPH_MAPPED_IMAGE_HOT_PATCH HotPatch
+    );
+
+typedef struct _PH_IMAGE_HOTSWAP_ENDPOINT
+{
+    PIMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON Entry; // points into the mapped view
+    PCSTR Name; // points into the mapped view, null-terminated
+} PH_IMAGE_HOTSWAP_ENDPOINT, *PPH_IMAGE_HOTSWAP_ENDPOINT;
+
+typedef struct _PH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS
+{
+    PPH_MAPPED_IMAGE MappedImage;
+    PIMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2 Header; // points into the mapped view
+
+    ULONG NumberOfEntries;
+    PPH_IMAGE_HOTSWAP_ENDPOINT Entries; // heap-allocated
+} PH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS, *PPH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS;
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetMappedImageHotSwapEndpoints(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _Out_ PPH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS Endpoints
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhFreeMappedImageHotSwapEndpoints(
+    _In_ PPH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS Endpoints
+    );
+
 // ELF binary support
 
 NTSTATUS PhInitializeMappedWslImage(
