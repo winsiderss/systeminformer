@@ -29,9 +29,9 @@ static CONST PV_THEME_COLORS PvpThemeDarkColors =
     RGB(28, 28, 28),       // SplitterColor
     RGB(60, 60, 60),       // BorderColor
     RGB(0x3d, 0x8b, 0xfd), // AccentColor
-    RGB(0, 120, 215),      // AccentFill
-    RGB(26, 134, 224),     // AccentFillHot
-    RGB(0, 96, 172),       // AccentFillPressed
+    RGB(28, 44, 70),       // AccentFill
+    RGB(36, 56, 88),       // AccentFillHot
+    RGB(22, 34, 54),       // AccentFillPressed
     RGB(255, 255, 255),    // AccentText
     RGB(32, 32, 32),       // SurfaceColor
     RGB(18, 18, 18),       // ListBackground
