@@ -1317,12 +1317,16 @@ LRESULT PvThemeDrawButton(
                 // A secondary button has to separate from the window it sits on, and the
                 // card color alone is too close to it to read as a control. Lift the
                 // resting fill and use the heavier border. (dmex)
+                // In dark mode the card surface is already lighter than the window,
+                // so lifting it again reads too bright; start from the window instead.
+                COLORREF baseColor = PvpThemeDark ? PvpThemeColors.WindowBackground : PvpThemeColors.CardBackground;
+
                 if (DrawInfo->uItemState & CDIS_SELECTED)
-                    fillColor = PvpThemeBlendColor(PvpThemeColors.CardBackground, PvpThemeColors.WindowBackground, 60);
+                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowBackground, 60);
                 else if (DrawInfo->uItemState & CDIS_HOT)
-                    fillColor = PvpThemeBlendColor(PvpThemeColors.CardBackground, PvpThemeColors.WindowText, 14);
+                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowText, 14);
                 else
-                    fillColor = PvpThemeBlendColor(PvpThemeColors.CardBackground, PvpThemeColors.WindowText, 6);
+                    fillColor = PvpThemeBlendColor(baseColor, PvpThemeColors.WindowText, 6);
 
                 borderColor = PvpThemeColors.BorderColor;
                 textColor = PvpThemeColors.WindowText;
