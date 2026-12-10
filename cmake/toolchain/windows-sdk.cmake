@@ -8,8 +8,8 @@
 # does for MSBuild. Otherwise the SDK set up by vcvarsall is used, with a
 # warning.
 #
-# vcvarsall still puts its SDK in INCLUDE and LIB. Command line /external:I and
-# /LIBPATH are searched before those, so the packaged SDK takes precedence.
+# vcvarsall still puts its SDK in INCLUDE and LIB. The compiler is given /X to
+# ignore INCLUDE. The linker cannot ignore LIB, but /LIBPATH is searched first.
 #
 # Sets:
 #   SI_WINDOWS_SDK_VERSION - SDK version of the packages, e.g. 10.0.28000.0.
@@ -72,6 +72,21 @@ if(EXISTS "${_si_sdk_include_dir}/um/windows.h" AND EXISTS "${_si_sdk_lib_dir}/u
         cmake_path(NATIVE_PATH _si_sdk_include NORMALIZE _si_sdk_include)
         list(APPEND SI_COMPILE_FLAGS_INIT "/external:I\"${_si_sdk_include}\"")
     endforeach()
+
+    #
+    # INCLUDE also holds the installed SDK, which would silently supply any
+    # header the packages lack. /X drops INCLUDE, so add back the VC headers.
+    #
+    cmake_path(SET _si_vctools_dir NORMALIZE "$ENV{VCToolsInstallDir}")
+    if(NOT _si_vctools_dir)
+        message(FATAL_ERROR "VCToolsInstallDir environment variable is not set")
+    endif()
+    cmake_path(NATIVE_PATH _si_vctools_dir NORMALIZE _si_vctools_dir)
+    list(APPEND SI_COMPILE_FLAGS_INIT
+        /X
+        "/external:I\"${_si_vctools_dir}include\""
+    )
+
     set(CMAKE_RC_STANDARD_INCLUDE_DIRECTORIES ${SI_WINDOWS_SDK_INCLUDE_DIRS})
 
     foreach(_si_sdk_lib_path "ucrt/${_si_sdk_arch}" "um/${_si_sdk_arch}")
@@ -104,3 +119,4 @@ unset(_si_sdk_bin_dir)
 unset(_si_sdk_include)
 unset(_si_sdk_lib_path)
 unset(_si_sdk_lib_native)
+unset(_si_vctools_dir)
