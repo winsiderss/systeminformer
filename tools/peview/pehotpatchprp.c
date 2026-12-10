@@ -108,8 +108,6 @@ VOID PvpHotPatchAddRecord(
 
     if (Record->Chunk & IMAGE_HOT_PATCH_CHUNK_INVERSE)
         PhAppendStringBuilder2(&name, L", inverse");
-    if (Record->Chunk & IMAGE_HOT_PATCH_CHUNK_OBLIGATORY)
-        PhAppendStringBuilder2(&name, L", obligatory");
 
     PhInitializeStringBuilder(&value, 64);
 
@@ -180,21 +178,15 @@ VOID PvpHotPatchEnumerate(
         PIMAGE_HOT_PATCH_BASE base = hotPatch.Bases[i];
         INT groupId = PV_HOTPATCH_GROUP_BASE(i);
         PPH_STRING groupName;
-        LARGE_INTEGER time;
-        SYSTEMTIME systemTime;
-        PPH_STRING timeString;
 
         groupName = PhFormatString(L"Base image %lu (%s)", i + 1, PvpHotPatchMachineName(base->Flags));
         PhAddListViewGroup(ListViewHandle, groupId, groupName->Buffer);
         PhDereferenceObject(groupName);
 
-        RtlSecondsSince1970ToTime(base->OriginalTimeDateStamp, &time);
-        PhLargeIntegerToLocalSystemTime(&systemTime, &time);
-        timeString = PhFormatDateTime(&systemTime);
-
         PvpHotPatchAddValue(ListViewHandle, groupId, L"Sequence number", PhFormatString(L"%lu", base->SequenceNumber));
         PvpHotPatchAddValue(ListViewHandle, groupId, L"Flags", PvpHotPatchFormatFlags(base->Flags, baseFlags, RTL_NUMBER_OF(baseFlags)));
-        PvpHotPatchAddValue(ListViewHandle, groupId, L"Original time stamp", PhFormatString(L"0x%lx (%s)", base->OriginalTimeDateStamp, timeString->Buffer));
+        // Not shown as a time: the stamp of a reproducible base image is a hash.
+        PvpHotPatchAddValue(ListViewHandle, groupId, L"Original time stamp", PhFormatString(L"0x%lx", base->OriginalTimeDateStamp));
         PvpHotPatchAddValue(ListViewHandle, groupId, L"Original checksum", PhFormatString(L"0x%lx", base->OriginalCheckSum));
         PvpHotPatchAddValue(ListViewHandle, groupId, L"Code integrity info", PhFormatString(L"0x%lx", base->CodeIntegrityInfo));
         PvpHotPatchAddValue(ListViewHandle, groupId, L"Code integrity size", PhFormatString(L"0x%lx", base->CodeIntegritySize));
@@ -202,8 +194,6 @@ VOID PvpHotPatchEnumerate(
 
         if (info->Version >= 2)
             PvpHotPatchAddValue(ListViewHandle, groupId, L"Buffer offset", PhFormatString(L"0x%lx", base->BufferOffset));
-
-        PhDereferenceObject(timeString);
 
         groupName = PhFormatString(L"Patch records for base image %lu", i + 1);
         PhAddListViewGroup(ListViewHandle, PV_HOTPATCH_GROUP_RECORDS(i), groupName->Buffer);
