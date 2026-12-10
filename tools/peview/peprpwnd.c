@@ -932,7 +932,7 @@ VOID PvAddTreeViewSections(
                 L"Hot Patch",
                 PV_SECTION_ICON_HOT_PATCH,
                 PhInstanceHandle,
-                MAKEINTRESOURCE(IDD_PELOADCONFIG),
+                MAKEINTRESOURCE(IDD_PEDYNAMICRELOCATIONS),
                 PvpPeHotPatchDlgProc,
                 NULL
                 );
@@ -951,7 +951,7 @@ VOID PvAddTreeViewSections(
                 L"Hot Swap",
                 PV_SECTION_ICON_HOT_SWAP,
                 PhInstanceHandle,
-                MAKEINTRESOURCE(IDD_PELOADCONFIG),
+                MAKEINTRESOURCE(IDD_PEDYNAMICRELOCATIONS),
                 PvpPeHotSwapDlgProc,
                 NULL
                 );
