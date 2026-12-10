@@ -11,15 +11,15 @@
 
 #include <peview.h>
 
-typedef struct _PV_PE_DRVPROXY_CONTEXT
+typedef struct _PV_PE_HOTSWAP_CONTEXT
 {
     HWND WindowHandle;
     HWND ListViewHandle;
     PH_LAYOUT_MANAGER LayoutManager;
     PPV_PROPPAGECONTEXT PropSheetContext;
-} PV_PE_DRVPROXY_CONTEXT, *PPV_PE_DRVPROXY_CONTEXT;
+} PV_PE_HOTSWAP_CONTEXT, *PPV_PE_HOTSWAP_CONTEXT;
 
-PCWSTR PvpDrvProxyX64RegisterName(
+PCWSTR PvpHotSwapX64RegisterName(
     _In_ IMAGE_HOTSWAP_X64_ENDPOINT_INFO_CC_REG Register
     )
 {
@@ -50,7 +50,7 @@ PCWSTR PvpDrvProxyX64RegisterName(
     return L"Unknown";
 }
 
-PCWSTR PvpDrvProxyArm64ReturnName(
+PCWSTR PvpHotSwapArm64ReturnName(
     _In_ IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_CC_RETURN ReturnType
     )
 {
@@ -81,7 +81,7 @@ PCWSTR PvpDrvProxyArm64ReturnName(
     return L"Unknown";
 }
 
-VOID PvpDrvProxySetCallingConvention(
+VOID PvpHotSwapSetCallingConvention(
     _In_ HWND ListViewHandle,
     _In_ INT ItemIndex,
     _In_ USHORT Machine,
@@ -103,7 +103,7 @@ VOID PvpDrvProxySetCallingConvention(
             if (entry->ArgRegs[i] == EndpointParamRegNone)
                 continue;
 
-            PhAppendStringBuilder2(&arguments, (PWSTR)PvpDrvProxyX64RegisterName(entry->ArgRegs[i]));
+            PhAppendStringBuilder2(&arguments, (PWSTR)PvpHotSwapX64RegisterName(entry->ArgRegs[i]));
             PhAppendStringBuilder2(&arguments, L", ");
         }
 
@@ -112,7 +112,7 @@ VOID PvpDrvProxySetCallingConvention(
 
         PhSetListViewSubItem(ListViewHandle, ItemIndex, 3, arguments.String->Buffer);
         PhSetListViewSubItem(ListViewHandle, ItemIndex, 4, PhaFormatUInt64(entry->ArgStackSize, FALSE)->Buffer);
-        PhSetListViewSubItem(ListViewHandle, ItemIndex, 5, (PWSTR)PvpDrvProxyX64RegisterName(entry->RetReg));
+        PhSetListViewSubItem(ListViewHandle, ItemIndex, 5, (PWSTR)PvpHotSwapX64RegisterName(entry->RetReg));
 
         PhDeleteStringBuilder(&arguments);
     }
@@ -130,11 +130,11 @@ VOID PvpDrvProxySetCallingConvention(
             PhaFormatString(L"%lu integer, %lu floating point", entry->IntArgs, entry->FloatArgs)->Buffer
             );
         PhSetListViewSubItem(ListViewHandle, ItemIndex, 4, PhaFormatUInt64(entry->ArgStackSize, FALSE)->Buffer);
-        PhSetListViewSubItem(ListViewHandle, ItemIndex, 5, (PWSTR)PvpDrvProxyArm64ReturnName(entry->ReturnType));
+        PhSetListViewSubItem(ListViewHandle, ItemIndex, 5, (PWSTR)PvpHotSwapArm64ReturnName(entry->ReturnType));
     }
 }
 
-VOID PvpDrvProxyEnumerate(
+VOID PvpHotSwapEnumerate(
     _In_ HWND ListViewHandle
     )
 {
@@ -165,7 +165,7 @@ VOID PvpDrvProxyEnumerate(
         PhPrintPointer(value, UlongToPtr(endpoint->Entry->Rva));
         PhSetListViewSubItem(ListViewHandle, lvItemIndex, 2, value);
 
-        PvpDrvProxySetCallingConvention(ListViewHandle, lvItemIndex, machine, endpoint->Entry);
+        PvpHotSwapSetCallingConvention(ListViewHandle, lvItemIndex, machine, endpoint->Entry);
     }
 
     ExtendedListView_SortItems(ListViewHandle);
@@ -174,18 +174,18 @@ VOID PvpDrvProxyEnumerate(
     PhFreeMappedImageHotSwapEndpoints(&endpoints);
 }
 
-INT_PTR CALLBACK PvpPeDriverProxyDlgProc(
+INT_PTR CALLBACK PvpPeHotSwapDlgProc(
     _In_ HWND hwndDlg,
     _In_ UINT uMsg,
     _In_ WPARAM wParam,
     _In_ LPARAM lParam
     )
 {
-    PPV_PE_DRVPROXY_CONTEXT context;
+    PPV_PE_HOTSWAP_CONTEXT context;
 
     if (uMsg == WM_INITDIALOG)
     {
-        context = PhAllocateZero(sizeof(PV_PE_DRVPROXY_CONTEXT));
+        context = PhAllocateZero(sizeof(PV_PE_HOTSWAP_CONTEXT));
         PhSetWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT, context);
 
         if (lParam)
@@ -218,13 +218,13 @@ INT_PTR CALLBACK PvpPeDriverProxyDlgProc(
             PhAddListViewColumn(context->ListViewHandle, 4, 4, 4, LVCFMT_LEFT, 80, L"Stack size");
             PhAddListViewColumn(context->ListViewHandle, 5, 5, 5, LVCFMT_LEFT, 80, L"Return");
             PhSetExtendedListView(context->ListViewHandle);
-            PhLoadListViewColumnsFromSetting(L"ImageDriverProxyListViewColumns", context->ListViewHandle);
+            PhLoadListViewColumnsFromSetting(L"ImageHotSwapListViewColumns", context->ListViewHandle);
             PvConfigTreeBorders(context->ListViewHandle);
 
             PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
             PhAddLayoutItem(&context->LayoutManager, context->ListViewHandle, NULL, PH_ANCHOR_ALL);
 
-            PvpDrvProxyEnumerate(context->ListViewHandle);
+            PvpHotSwapEnumerate(context->ListViewHandle);
 
             PvThemeInitializePageDialog(hwndDlg, PhEnableThemeSupport);
             PvThemeApplyListView(context->ListViewHandle);
@@ -237,7 +237,7 @@ INT_PTR CALLBACK PvpPeDriverProxyDlgProc(
         break;
     case WM_DESTROY:
         {
-            PhSaveListViewColumnsToSetting(L"ImageDriverProxyListViewColumns", context->ListViewHandle);
+            PhSaveListViewColumnsToSetting(L"ImageHotSwapListViewColumns", context->ListViewHandle);
 
             PhDeleteLayoutManager(&context->LayoutManager);
             PhRemoveWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);

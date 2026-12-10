@@ -878,7 +878,7 @@ INT_PTR CALLBACK PvpPeHotPatchDlgProc(
     _In_ LPARAM lParam
     );
 
-INT_PTR CALLBACK PvpPeDriverProxyDlgProc(
+INT_PTR CALLBACK PvpPeHotSwapDlgProc(
     _In_ HWND hwndDlg,
     _In_ UINT uMsg,
     _In_ WPARAM wParam,

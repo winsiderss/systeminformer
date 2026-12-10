@@ -939,15 +939,15 @@ VOID PvAddTreeViewSections(
         }
     }
 
-    // Driver proxy page
+    // Hot swap page
     if (PhMappedImageSectionByName(&PvMappedImage, L"" IMAGE_HOTSWAP_ENDPOINT_TABLE_SECTION, FALSE))
     {
         PvCreateTabSection(
-            L"Driver Proxy",
+            L"Hot Swap",
             PV_SECTION_ICON_RELOCATIONS,
             PhInstanceHandle,
             MAKEINTRESOURCE(IDD_PELOADCONFIG),
-            PvpPeDriverProxyDlgProc,
+            PvpPeHotSwapDlgProc,
             NULL
             );
     }

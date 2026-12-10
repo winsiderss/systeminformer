@@ -183,13 +183,13 @@
     <ClCompile Include="pechpeprp.c">
       <Filter>Source Files\Pages\Windows</Filter>
     </ClCompile>
-    <ClCompile Include="pedrvproxyprp.c">
-      <Filter>Source Files\Pages\Windows</Filter>
-    </ClCompile>
     <ClCompile Include="pedynrelocprp.c">
       <Filter>Source Files\Pages\Windows</Filter>
     </ClCompile>
     <ClCompile Include="pehotpatchprp.c">
+      <Filter>Source Files\Pages\Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="pehotswapprp.c">
       <Filter>Source Files\Pages\Windows</Filter>
     </ClCompile>
     <ClCompile Include="delayhook.c">
