@@ -940,16 +940,22 @@ VOID PvAddTreeViewSections(
     }
 
     // Hot swap page
-    if (PhMappedImageSectionByName(&PvMappedImage, L"" IMAGE_HOTSWAP_ENDPOINT_TABLE_SECTION, FALSE))
     {
-        PvCreateTabSection(
-            L"Hot Swap",
-            PV_SECTION_ICON_HOT_SWAP,
-            PhInstanceHandle,
-            MAKEINTRESOURCE(IDD_PELOADCONFIG),
-            PvpPeHotSwapDlgProc,
-            NULL
-            );
+        PH_MAPPED_IMAGE_HOTSWAP_ENDPOINTS endpoints;
+
+        if (NT_SUCCESS(PhGetMappedImageHotSwapEndpoints(&PvMappedImage, &endpoints)))
+        {
+            PhFreeMappedImageHotSwapEndpoints(&endpoints);
+
+            PvCreateTabSection(
+                L"Hot Swap",
+                PV_SECTION_ICON_HOT_SWAP,
+                PhInstanceHandle,
+                MAKEINTRESOURCE(IDD_PELOADCONFIG),
+                PvpPeHotSwapDlgProc,
+                NULL
+                );
+        }
     }
 
     // Certificates page
