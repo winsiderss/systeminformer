@@ -584,7 +584,7 @@ VOID PhpColumnsResetListBox(
 
             PhInitializeStringRefLongHint(&text, Array->Items[i]);
 
-            if (PhSearchControlMatch(MatchHandle, &text))
+            if (PhSearchControlMatchResult(MatchHandle, PhSearchControlMatch(MatchHandle, &text)))
             {
                 ListBox_InsertString(ListBoxHandle, index, Array->Items[i]);
                 index++;

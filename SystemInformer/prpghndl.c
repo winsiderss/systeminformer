@@ -210,8 +210,7 @@ VOID PhShowHandleContextMenu(
     PhFree(handles);
 }
 
-_Function_class_(PH_TN_FILTER_FUNCTION)
-BOOLEAN PhpHandleTreeFilterCallback(
+static BOOLEAN PhpHandleTreeSearchMatch(
     _In_ PPH_TREENEW_NODE Node,
     _In_opt_ PVOID Context
     )
@@ -219,31 +218,6 @@ BOOLEAN PhpHandleTreeFilterCallback(
     PPH_HANDLES_CONTEXT handlesContext = Context;
     PPH_HANDLE_NODE handleNode = (PPH_HANDLE_NODE)Node;
     PPH_HANDLE_ITEM handleItem = handleNode->HandleItem;
-
-    if (handlesContext->ListContext.HideProtectedHandles && FlagOn(handleItem->Attributes, OBJ_PROTECT_CLOSE))
-        return FALSE;
-    if (handlesContext->ListContext.HideInheritHandles && FlagOn(handleItem->Attributes, OBJ_INHERIT))
-        return FALSE;
-    if (handlesContext->ListContext.HideUnnamedHandles && handleItem->NameResolved && PhIsNullOrEmptyString(handleItem->BestObjectName))
-        return FALSE;
-
-    if (handlesContext->ListContext.HideEtwHandles)
-    {
-        static PH_INITONCE initOnce = PH_INITONCE_INIT;
-        static ULONG eventTraceTypeIndex = ULONG_MAX;
-
-        if (PhBeginInitOnce(&initOnce))
-        {
-            eventTraceTypeIndex = PhGetObjectTypeNumberZ(L"EtwRegistration");
-            PhEndInitOnce(&initOnce);
-        }
-
-        if (handleItem->TypeIndex == eventTraceTypeIndex)
-            return FALSE;
-    }
-
-    if (!handlesContext->SearchMatchHandle)
-        return TRUE;
 
     // handle properties
 
@@ -310,6 +284,44 @@ BOOLEAN PhpHandleTreeFilterCallback(
     }
 
     return FALSE;
+}
+
+_Function_class_(PH_TN_FILTER_FUNCTION)
+BOOLEAN PhpHandleTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PVOID Context
+    )
+{
+    PPH_HANDLES_CONTEXT handlesContext = Context;
+    PPH_HANDLE_NODE handleNode = (PPH_HANDLE_NODE)Node;
+    PPH_HANDLE_ITEM handleItem = handleNode->HandleItem;
+
+    if (handlesContext->ListContext.HideProtectedHandles && FlagOn(handleItem->Attributes, OBJ_PROTECT_CLOSE))
+        return FALSE;
+    if (handlesContext->ListContext.HideInheritHandles && FlagOn(handleItem->Attributes, OBJ_INHERIT))
+        return FALSE;
+    if (handlesContext->ListContext.HideUnnamedHandles && handleItem->NameResolved && PhIsNullOrEmptyString(handleItem->BestObjectName))
+        return FALSE;
+
+    if (handlesContext->ListContext.HideEtwHandles)
+    {
+        static PH_INITONCE initOnce = PH_INITONCE_INIT;
+        static ULONG eventTraceTypeIndex = ULONG_MAX;
+
+        if (PhBeginInitOnce(&initOnce))
+        {
+            eventTraceTypeIndex = PhGetObjectTypeNumberZ(L"EtwRegistration");
+            PhEndInitOnce(&initOnce);
+        }
+
+        if (handleItem->TypeIndex == eventTraceTypeIndex)
+            return FALSE;
+    }
+
+    if (!handlesContext->SearchMatchHandle)
+        return TRUE;
+
+    return PhSearchControlMatchResult(handlesContext->SearchMatchHandle, PhpHandleTreeSearchMatch(Node, Context));
 }
 
 typedef struct _HANDLE_OPEN_CONTEXT

@@ -384,22 +384,13 @@ static NTSTATUS PhpCloseThreadTokenObject(
     return STATUS_SUCCESS;
 }
 
-_Function_class_(PH_TN_FILTER_FUNCTION)
-BOOLEAN PhpThreadTreeFilterCallback(
+static BOOLEAN PhpThreadTreeSearchMatch(
     _In_ PPH_TREENEW_NODE Node,
-    _In_opt_ PPH_THREADS_CONTEXT Context
+    _In_ PPH_THREADS_CONTEXT Context
     )
 {
     PPH_THREAD_NODE threadNode = (PPH_THREAD_NODE)Node;
     PPH_THREAD_ITEM threadItem = threadNode->ThreadItem;
-
-    if (Context->ListContext.HideSuspended && threadItem->WaitReason == Suspended)
-        return FALSE;
-    if (Context->ListContext.HideGuiThreads && threadItem->IsGuiThread)
-        return FALSE;
-
-    if (!Context->SearchMatchHandle)
-        return TRUE;
 
     // thread properties
 
@@ -512,6 +503,26 @@ BOOLEAN PhpThreadTreeFilterCallback(
     }
 
     return FALSE;
+}
+
+_Function_class_(PH_TN_FILTER_FUNCTION)
+BOOLEAN PhpThreadTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PPH_THREADS_CONTEXT Context
+    )
+{
+    PPH_THREAD_NODE threadNode = (PPH_THREAD_NODE)Node;
+    PPH_THREAD_ITEM threadItem = threadNode->ThreadItem;
+
+    if (Context->ListContext.HideSuspended && threadItem->WaitReason == Suspended)
+        return FALSE;
+    if (Context->ListContext.HideGuiThreads && threadItem->IsGuiThread)
+        return FALSE;
+
+    if (!Context->SearchMatchHandle)
+        return TRUE;
+
+    return PhSearchControlMatchResult(Context->SearchMatchHandle, PhpThreadTreeSearchMatch(Node, Context));
 }
 
 PPH_EMENU PhpCreateThreadMenu(

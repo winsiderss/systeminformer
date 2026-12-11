@@ -1032,21 +1032,26 @@ VOID PhpThreadStacksRestructureNodesWithSearch(
             {
                 PPH_THREAD_STACKS_NODE frameNode = threadNode->Thread.Frames->Items[k];
 
-                frameNode->Node.Visible = PhpThreadStackFrameVisible(Context, &frameNode->Frame, match);
+                if (PhSearchControlMatch(Context->SearchMatchHandle, &frameNode->Symbol->sr))
+                {
+                    match = TRUE;
+                    break;
+                }
+            }
 
-                if (match || !PhSearchControlMatch(Context->SearchMatchHandle, &frameNode->Symbol->sr))
-                    continue;
+            match = PhSearchControlMatchResult(Context->SearchMatchHandle, match);
 
-                match = TRUE;
-
+            if (match)
+            {
                 threadNode->Node.Visible = TRUE;
                 processNode->Node.Visible = TRUE;
+            }
 
-                for (ULONG l = 0; l <= k; l++)
-                {
-                    PPH_THREAD_STACKS_NODE prevFrameNode = threadNode->Thread.Frames->Items[l];
-                    prevFrameNode->Node.Visible = PhpThreadStackFrameVisible(Context, &frameNode->Frame, TRUE);
-                }
+            for (ULONG k = 0; k < threadNode->Thread.Frames->Count; k++)
+            {
+                PPH_THREAD_STACKS_NODE frameNode = threadNode->Thread.Frames->Items[k];
+
+                frameNode->Node.Visible = PhpThreadStackFrameVisible(Context, &frameNode->Frame, match);
             }
         }
     }

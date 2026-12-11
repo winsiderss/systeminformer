@@ -553,20 +553,18 @@ BOOLEAN PhRunAsPackageTreeFilterCallback(
 {
     PPH_RUNASPACKAGE_TREE_ROOT_NODE node = (PPH_RUNASPACKAGE_TREE_ROOT_NODE)Node;
     PPH_RUNAS_PACKAGE_CONTEXT context = Context;
+    BOOLEAN matched;
 
     if (!context->SearchMatchHandle)
         return TRUE;
 
-    if (node->AppUserModelId && PhSearchControlMatch(context->SearchMatchHandle, &node->AppUserModelId->sr))
-        return TRUE;
-    if (node->DisplayName && PhSearchControlMatch(context->SearchMatchHandle, &node->DisplayName->sr))
-        return TRUE;
-    if (node->PackageInstallPath && PhSearchControlMatch(context->SearchMatchHandle, &node->PackageInstallPath->sr))
-        return TRUE;
-    if (node->PackageFullName && PhSearchControlMatch(context->SearchMatchHandle, &node->PackageFullName->sr))
-        return TRUE;
+    matched =
+        (node->AppUserModelId && PhSearchControlMatch(context->SearchMatchHandle, &node->AppUserModelId->sr)) ||
+        (node->DisplayName && PhSearchControlMatch(context->SearchMatchHandle, &node->DisplayName->sr)) ||
+        (node->PackageInstallPath && PhSearchControlMatch(context->SearchMatchHandle, &node->PackageInstallPath->sr)) ||
+        (node->PackageFullName && PhSearchControlMatch(context->SearchMatchHandle, &node->PackageFullName->sr));
 
-    return FALSE;
+    return PhSearchControlMatchResult(context->SearchMatchHandle, matched);
 }
 
 /**

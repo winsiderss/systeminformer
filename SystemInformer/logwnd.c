@@ -195,7 +195,7 @@ static VOID PhpUpdateLogList(
             count--;
             entry = PhGetItemCircularBuffer_PVOID(&PhLogBuffer, count);
 
-            if (entry && PhpLogEntryMatchesSearch(entry))
+            if (entry && PhSearchControlMatchResult(SearchMatchHandle, PhpLogEntryMatchesSearch(entry)))
                 PhAddItemList(FilteredLogIndices, UlongToPtr(count));
         }
 

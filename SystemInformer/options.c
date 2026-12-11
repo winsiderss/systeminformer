@@ -3445,6 +3445,7 @@ BOOLEAN PhpOptionsAdvancedTreeFilterCallback(
 {
     PPH_OPTIONS_ADVANCED_ROOT_NODE node = (PPH_OPTIONS_ADVANCED_ROOT_NODE)Node;
     PPH_OPTIONS_ADVANCED_CONTEXT context = Context;
+    BOOLEAN matched;
 
     if (context->HideModified || context->HideDefault)
     {
@@ -3499,14 +3500,12 @@ BOOLEAN PhpOptionsAdvancedTreeFilterCallback(
     if (!context->SearchMatchHandle)
         return TRUE;
 
-    if (PhSearchControlMatch(context->SearchMatchHandle, &node->Name->sr))
-        return TRUE;
-    if (PhSearchControlMatch(context->SearchMatchHandle, &node->DefaultString->sr))
-        return TRUE;
-    if (PhSearchControlMatch(context->SearchMatchHandle, &node->ValueString->sr))
-        return TRUE;
+    matched =
+        PhSearchControlMatch(context->SearchMatchHandle, &node->Name->sr) ||
+        PhSearchControlMatch(context->SearchMatchHandle, &node->DefaultString->sr) ||
+        PhSearchControlMatch(context->SearchMatchHandle, &node->ValueString->sr);
 
-    return FALSE;
+    return PhSearchControlMatchResult(context->SearchMatchHandle, matched);
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)

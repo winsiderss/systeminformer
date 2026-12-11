@@ -190,6 +190,7 @@ EXPORTS
     PhSearchControlMatchLongHintZ
     PhSearchControlMatchPointer
     PhSearchControlMatchPointerRange
+    PhSearchControlMatchResult
     PhSearchControlMatchZ
     PhSearchOnlineString
     PhSelectAndEnsureVisibleProcessNode

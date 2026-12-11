@@ -286,19 +286,13 @@ PPH_USER_NODE PhpCreateUserNode(
     return user;
 }
 
-_Function_class_(PH_TN_FILTER_FUNCTION)
-BOOLEAN PhpUserListTreeFilterCallback(
+static BOOLEAN PhpUserListTreeSearchMatch(
     _In_ PPH_TREENEW_NODE Node,
-    _In_opt_ PVOID Context
+    _In_ PVOID Context
     )
 {
     PPH_USER_LIST_CONTEXT context = Context;
     PPH_USER_NODE user = (PPH_USER_NODE)Node;
-
-    assert(Context);
-
-    if (!context->SearchMatchHandle)
-        return TRUE;
 
     if (PhSearchControlMatchLongHintZ(context->SearchMatchHandle, user->LogonIdText))
         return TRUE;
@@ -350,6 +344,22 @@ BOOLEAN PhpUserListTreeFilterCallback(
         return TRUE;
 
     return FALSE;
+}
+
+_Function_class_(PH_TN_FILTER_FUNCTION)
+BOOLEAN PhpUserListTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PVOID Context
+    )
+{
+    PPH_USER_LIST_CONTEXT context = Context;
+
+    assert(Context);
+
+    if (!context->SearchMatchHandle)
+        return TRUE;
+
+    return PhSearchControlMatchResult(context->SearchMatchHandle, PhpUserListTreeSearchMatch(Node, Context));
 }
 
 VOID PhpDeleteUserListTree(

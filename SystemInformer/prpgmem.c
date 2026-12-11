@@ -211,8 +211,7 @@ VOID PhShowMemoryContextMenu(
     PhFree(memoryNodes);
 }
 
-_Function_class_(PH_TN_FILTER_FUNCTION)
-BOOLEAN PhpMemoryTreeFilterCallback(
+static BOOLEAN PhpMemoryTreeSearchMatch(
     _In_ PPH_TREENEW_NODE Node,
     _In_opt_ PVOID Context
     )
@@ -222,24 +221,6 @@ BOOLEAN PhpMemoryTreeFilterCallback(
     PPH_MEMORY_ITEM memoryItem = memoryNode->MemoryItem;
     PCPH_STRINGREF string;
     PPH_STRING useText;
-
-    if (memoryContext->ListContext.HideFreeRegions && FlagOn(memoryItem->State, MEM_FREE))
-        return FALSE;
-    if (memoryContext->ListContext.HideGuardRegions && FlagOn(memoryItem->Protect, PAGE_GUARD))
-        return FALSE;
-
-    if (
-        memoryContext->ListContext.HideReservedRegions &&
-        (FlagOn(memoryItem->Type, MEM_PRIVATE) || FlagOn(memoryItem->Type, MEM_MAPPED) || FlagOn(memoryItem->Type, MEM_IMAGE)) &&
-        FlagOn(memoryItem->State, MEM_RESERVE) &&
-        memoryItem->AllocationBaseItem // Ignore root nodes
-        )
-    {
-        return FALSE;
-    }
-
-    if (!memoryContext->SearchMatchHandle)
-        return TRUE;
 
     if (PhSearchControlMatchPointer(memoryContext->SearchMatchHandle, memoryNode->MemoryItem->AllocationBase))
         return TRUE;
@@ -286,6 +267,37 @@ BOOLEAN PhpMemoryTreeFilterCallback(
     }
 
     return FALSE;
+}
+
+_Function_class_(PH_TN_FILTER_FUNCTION)
+BOOLEAN PhpMemoryTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PVOID Context
+    )
+{
+    PPH_MEMORY_CONTEXT memoryContext = Context;
+    PPH_MEMORY_NODE memoryNode = (PPH_MEMORY_NODE)Node;
+    PPH_MEMORY_ITEM memoryItem = memoryNode->MemoryItem;
+
+    if (memoryContext->ListContext.HideFreeRegions && FlagOn(memoryItem->State, MEM_FREE))
+        return FALSE;
+    if (memoryContext->ListContext.HideGuardRegions && FlagOn(memoryItem->Protect, PAGE_GUARD))
+        return FALSE;
+
+    if (
+        memoryContext->ListContext.HideReservedRegions &&
+        (FlagOn(memoryItem->Type, MEM_PRIVATE) || FlagOn(memoryItem->Type, MEM_MAPPED) || FlagOn(memoryItem->Type, MEM_IMAGE)) &&
+        FlagOn(memoryItem->State, MEM_RESERVE) &&
+        memoryItem->AllocationBaseItem // Ignore root nodes
+        )
+    {
+        return FALSE;
+    }
+
+    if (!memoryContext->SearchMatchHandle)
+        return TRUE;
+
+    return PhSearchControlMatchResult(memoryContext->SearchMatchHandle, PhpMemoryTreeSearchMatch(Node, Context));
 }
 
 VOID PhpPopulateTableWithProcessMemoryNodes(

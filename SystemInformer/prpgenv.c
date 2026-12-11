@@ -1650,6 +1650,7 @@ BOOLEAN PhpProcessEnvironmentTreeFilterCallback(
 {
     PPH_ENVIRONMENT_CONTEXT context = Context;
     PPHP_PROCESS_ENVIRONMENT_TREENODE environmentNode = (PPHP_PROCESS_ENVIRONMENT_TREENODE)Node;
+    BOOLEAN matched = FALSE;
 
     if (!environmentNode->Parent && environmentNode->Children && environmentNode->Children->Count == 0)
         return FALSE;
@@ -1671,16 +1672,16 @@ BOOLEAN PhpProcessEnvironmentTreeFilterCallback(
     if (!PhIsNullOrEmptyString(environmentNode->NameText))
     {
         if (PhSearchControlMatch(context->SearchMatchHandle, &environmentNode->NameText->sr))
-            return TRUE;
+            matched = TRUE;
     }
 
-    if (!PhIsNullOrEmptyString(environmentNode->ValueText))
+    if (!matched && !PhIsNullOrEmptyString(environmentNode->ValueText))
     {
         if (PhSearchControlMatch(context->SearchMatchHandle, &environmentNode->ValueText->sr))
-            return TRUE;
+            matched = TRUE;
     }
 
-    return FALSE;
+    return PhSearchControlMatchResult(context->SearchMatchHandle, matched);
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)

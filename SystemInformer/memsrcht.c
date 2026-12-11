@@ -844,7 +844,7 @@ BOOLEAN PhpMemoryStringsTreeFilterCallback(
     if (!context->SearchMatchHandle)
         return TRUE;
 
-    return PhSearchControlMatch(context->SearchMatchHandle, &node->StringRef);
+    return PhSearchControlMatchResult(context->SearchMatchHandle, PhSearchControlMatch(context->SearchMatchHandle, &node->StringRef));
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)

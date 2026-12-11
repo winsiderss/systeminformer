@@ -355,15 +355,16 @@ static BOOLEAN EtMatchEnvironmentEntry(
     _In_ PENV_VARIABLE_ENTRY Entry
     )
 {
+    BOOLEAN matched;
+
     if (!Context->SearchMatchHandle)
         return TRUE;
 
-    if (PhSearchControlMatch(Context->SearchMatchHandle, &Entry->Name->sr))
-        return TRUE;
-    if (PhSearchControlMatch(Context->SearchMatchHandle, &Entry->Value->sr))
-        return TRUE;
+    matched =
+        PhSearchControlMatch(Context->SearchMatchHandle, &Entry->Name->sr) ||
+        PhSearchControlMatch(Context->SearchMatchHandle, &Entry->Value->sr);
 
-    return FALSE;
+    return PhSearchControlMatchResult(Context->SearchMatchHandle, matched);
 }
 
 /**

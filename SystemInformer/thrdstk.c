@@ -1032,6 +1032,36 @@ BOOLEAN GetSelectedThreadStackNodes(
     return FALSE;
 }
 
+static BOOLEAN PhpThreadStackTreeSearchMatch(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_ PVOID Context
+    )
+{
+    PPH_THREAD_STACK_CONTEXT stackContext = Context;
+    PPH_STACK_TREE_ROOT_NODE stackNode = (PPH_STACK_TREE_ROOT_NODE)Node;
+
+    if (!PhIsNullOrEmptyString(stackNode->IndexString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->IndexString->sr))
+        return TRUE;
+    if (!PhIsNullOrEmptyString(stackNode->SymbolString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->SymbolString->sr))
+        return TRUE;
+    if (!PhIsNullOrEmptyString(stackNode->FileNameString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->FileNameString->sr))
+        return TRUE;
+    if (!PhIsNullOrEmptyString(stackNode->LineTextString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->LineTextString->sr))
+        return TRUE;
+    if (!PhIsNullOrEmptyString(stackNode->LanguageString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->LanguageString->sr))
+        return TRUE;
+    if (stackNode->PcAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->PcAddressString))
+        return TRUE;
+    if (stackNode->ReturnAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->ReturnAddressString))
+        return TRUE;
+    if (stackNode->StackAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->StackAddressString))
+        return TRUE;
+    if (stackNode->FrameAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->FrameAddressString))
+        return TRUE;
+
+    return FALSE;
+}
+
 _Function_class_(PH_TN_FILTER_FUNCTION)
 BOOLEAN PhpThreadStackTreeFilterCallback(
     _In_ PPH_TREENEW_NODE Node,
@@ -1048,31 +1078,10 @@ BOOLEAN PhpThreadStackTreeFilterCallback(
     if (stackContext->HideInlineFrames && PhIsStackFrameTypeInline(stackNode->StackFrame.InlineFrameContext))
         return FALSE;
 
-    if (stackContext->SearchMatchHandle)
-    {
-        if (!PhIsNullOrEmptyString(stackNode->IndexString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->IndexString->sr))
-            return TRUE;
-        if (!PhIsNullOrEmptyString(stackNode->SymbolString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->SymbolString->sr))
-            return TRUE;
-        if (!PhIsNullOrEmptyString(stackNode->FileNameString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->FileNameString->sr))
-            return TRUE;
-        if (!PhIsNullOrEmptyString(stackNode->LineTextString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->LineTextString->sr))
-            return TRUE;
-        if (!PhIsNullOrEmptyString(stackNode->LanguageString) && PhSearchControlMatch(stackContext->SearchMatchHandle, &stackNode->LanguageString->sr))
-            return TRUE;
-        if (stackNode->PcAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->PcAddressString))
-            return TRUE;
-        if (stackNode->ReturnAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->ReturnAddressString))
-            return TRUE;
-        if (stackNode->StackAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->StackAddressString))
-            return TRUE;
-        if (stackNode->FrameAddressString[0] && PhSearchControlMatchZ(stackContext->SearchMatchHandle, stackNode->FrameAddressString))
-            return TRUE;
+    if (!stackContext->SearchMatchHandle)
+        return TRUE;
 
-        return FALSE;
-    }
-
-    return TRUE;
+    return PhSearchControlMatchResult(stackContext->SearchMatchHandle, PhpThreadStackTreeSearchMatch(Node, Context));
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)
