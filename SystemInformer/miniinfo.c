@@ -50,6 +50,8 @@ static HWND PhMipWindow = NULL;
 static HWND PhMipLayoutWindow = NULL;
 static PH_LAYOUT_MANAGER PhMipLayoutManager;
 static RECT MinimumSize;
+static LONG MinimumSizeDpi;
+static BOOLEAN PhMipPositioning;
 static PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
 static CONST PH_STRINGREF DownArrowPrefix = PH_STRINGREF_INIT(L"\u25be ");
 static LONG PhMipUpdatePosted;
@@ -58,6 +60,7 @@ static LONG PhMipUpdatePending;
 
 static PPH_LIST SectionList;
 static PH_MINIINFO_PARAMETERS CurrentParameters;
+static LONG CurrentParametersDpi;
 static PPH_MINIINFO_SECTION CurrentSection;
 
 #define PH_MIP_GRAPHS_FILL_AVAILABLE_ROW_HEIGHT 1
@@ -212,7 +215,10 @@ VOID PhPinMiniInformation(
             MinimumSize.right = 210;
             MinimumSize.bottom = 60;
             MapDialogRect(PhMipWindow, &MinimumSize);
+            MinimumSizeDpi = PhGetWindowDpi(PhMipWindow);
         }
+
+        PhMipPositioning = TRUE;
 
         if ((Flags & PH_MINIINFO_LOAD_POSITION) && PhValidWindowPlacementFromSetting(SETTING_MINI_INFO_WINDOW_POSITION))
         {
@@ -231,6 +237,14 @@ VOID PhPinMiniInformation(
                 windowRectangle.Height,
                 SWP_NOACTIVATE
                 );
+        }
+
+        PhMipPositioning = FALSE;
+
+        // The display scale may have changed while the window was hidden.
+        if (SectionList && CurrentParametersDpi != PhGetWindowDpi(PhMipWindow))
+        {
+            PhMipUpdateDpi();
         }
 
         PhInitializeWindowTheme(PhMipContainerWindow, PhEnableThemeSupport);
@@ -261,6 +275,7 @@ VOID PhPinMiniInformation(
 
             PhMipSourcePoint = *SourcePoint;
             PhMipCalculateWindowRectangle(&PhMipSourcePoint, Flags, &windowRectangle);
+            PhMipPositioning = TRUE;
             SetWindowPos(
                 PhMipContainerWindow,
                 HWND_TOPMOST,
@@ -270,6 +285,7 @@ VOID PhPinMiniInformation(
                 windowRectangle.Height,
                 SWP_NOACTIVATE
                 );
+            PhMipPositioning = FALSE;
         }
 
         if ((Flags & PH_MINIINFO_ACTIVATE_WINDOW) && PhMipContainerWindow && IsWindowVisible(PhMipContainerWindow))
@@ -353,6 +369,43 @@ LRESULT CALLBACK PhMipContainerWndProc(
             PhMipContainerOnTimer((ULONG)wParam);
         }
         break;
+    case WM_DISPLAYCHANGE:
+        {
+            RECT windowRect;
+
+            // Windows does not send WM_DPICHANGED to WS_EX_TOOLWINDOW windows when the
+            // display scale changes, only once the window moves. Nudge it so the new DPI applies.
+            if (IsWindowVisible(hWnd) && GetWindowRect(hWnd, &windowRect) &&
+                PhGetWindowDpi(hWnd) != PhGetMonitorDpi(NULL, &windowRect))
+            {
+                SetWindowPos(hWnd, NULL, windowRect.left + 1, windowRect.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                SetWindowPos(hWnd, NULL, windowRect.left, windowRect.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+        break;
+    case WM_DPICHANGED:
+        {
+            PRECT suggestedRect = (PRECT)lParam;
+
+            if (SectionList)
+                PhMipUpdateDpi();
+
+            // Our own positioning is already sized for the new DPI; only apply the
+            // suggested rectangle when the window was moved by the user.
+            if (!PhMipPositioning)
+            {
+                SetWindowPos(
+                    hWnd,
+                    NULL,
+                    suggestedRect->left,
+                    suggestedRect->top,
+                    suggestedRect->right - suggestedRect->left,
+                    suggestedRect->bottom - suggestedRect->top,
+                    SWP_NOZORDER | SWP_NOACTIVATE
+                    );
+            }
+        }
+        return 0;
     }
 
     return DefWindowProc(hWnd, uMsg, wParam, lParam);
@@ -531,12 +584,28 @@ VOID PhMipContainerOnSize(
     }
 }
 
+static VOID PhMipGetMinimumSize(
+    _In_ LONG WindowDpi,
+    _Out_ PLONG Width,
+    _Out_ PLONG Height
+    )
+{
+    LONG minimumSizeDpi = MinimumSizeDpi ? MinimumSizeDpi : USER_DEFAULT_SCREEN_DPI;
+
+    *Width = PhMultiplyDivideSigned(MinimumSize.right, WindowDpi, minimumSizeDpi);
+    *Height = PhMultiplyDivideSigned(MinimumSize.bottom, WindowDpi, minimumSizeDpi);
+}
+
 VOID PhMipContainerOnSizing(
     _In_ ULONG Edge,
     _In_ PRECT DragRectangle
     )
 {
-    PhResizingMinimumSize(DragRectangle, Edge, MinimumSize.right, MinimumSize.bottom);
+    LONG minimumWidth;
+    LONG minimumHeight;
+
+    PhMipGetMinimumSize(PhGetWindowDpi(PhMipContainerWindow), &minimumWidth, &minimumHeight);
+    PhResizingMinimumSize(DragRectangle, Edge, minimumWidth, minimumHeight);
 }
 
 VOID PhMipContainerOnExitSizeMove(
@@ -844,15 +913,37 @@ VOID PhMipCalculateWindowRectangle(
     )
 {
     RECT windowRect;
+    RECT sourceRect;
     PH_RECTANGLE windowRectangle;
     PH_RECTANGLE bounds;
     BOOLEAN haveBounds = FALSE;
     MONITORINFO monitorInfo = { sizeof(monitorInfo) };
+    PH_SCALABLE_INTEGER_PAIR savedSize;
+    LONG windowDpi;
+    LONG minimumWidth;
+    LONG minimumHeight;
 
-    PhLoadWindowPlacementFromSetting(NULL, SETTING_MINI_INFO_WINDOW_SIZE, PhMipContainerWindow);
+    // Use the DPI of the target monitor; the hidden window's own DPI may be stale.
+    sourceRect.left = SourcePoint->x;
+    sourceRect.top = SourcePoint->y;
+    sourceRect.right = SourcePoint->x + 1;
+    sourceRect.bottom = SourcePoint->y + 1;
+    windowDpi = PhGetMonitorDpi(NULL, &sourceRect);
+
     PhGetWindowRect(PhMipContainerWindow, &windowRect);
-    SendMessage(PhMipContainerWindow, WM_SIZING, WMSZ_BOTTOMRIGHT, (LPARAM)&windowRect); // Adjust for the minimum size.
     PhRectToRectangle(&windowRectangle, &windowRect);
+
+    savedSize = PhGetScalableIntegerPairSetting(SETTING_MINI_INFO_WINDOW_SIZE, TRUE, windowDpi);
+
+    if (savedSize.X && savedSize.Y)
+    {
+        windowRectangle.Width = savedSize.X;
+        windowRectangle.Height = savedSize.Y;
+    }
+
+    PhMipGetMinimumSize(windowDpi, &minimumWidth, &minimumHeight);
+    windowRectangle.Width = max(windowRectangle.Width, minimumWidth);
+    windowRectangle.Height = max(windowRectangle.Height, minimumHeight);
 
     if (GetMonitorInfo(
         MonitorFromPoint(*SourcePoint, MONITOR_DEFAULTTOPRIMARY),
@@ -919,7 +1010,7 @@ VOID PhMipCalculateWindowRectangle(
             sourceBottom = sourceWindowRect.bottom;
         }
 
-        gap = PhMultiplyDivideSigned(4, PhGetWindowDpi(PhMipContainerWindow), USER_DEFAULT_SCREEN_DPI);
+        gap = PhMultiplyDivideSigned(4, windowDpi, USER_DEFAULT_SCREEN_DPI);
         top = sourceTop - windowRectangle.Height - gap;
 
         if (haveBounds && top < bounds.Top)
@@ -961,6 +1052,7 @@ VOID PhMipInitializeParameters(
     CurrentParameters.MiniInfoWindowHandle = PhMipWindow;
 
     dpiValue = PhGetWindowDpi(PhMipWindow);
+    CurrentParametersDpi = dpiValue;
 
     if (PhGetSystemParametersInfo(SPI_GETICONTITLELOGFONT, sizeof(LOGFONT), &logFont, dpiValue))
     {
@@ -991,6 +1083,34 @@ VOID PhMipInitializeParameters(
 
     SelectFont(hdc, originalFont);
     PhReleaseDC(PhMipWindow, hdc);
+}
+
+VOID PhMipUpdateDpi(
+    VOID
+    )
+{
+    PH_MINIINFO_PARAMETERS oldParameters = CurrentParameters;
+    ULONG i;
+
+    PhMipInitializeParameters();
+    SetWindowFont(GetDlgItem(PhMipWindow, IDC_SECTION), CurrentParameters.MediumFont, FALSE);
+    SET_BUTTON_ICON(PhMipWindow, IDC_OPTIONS, PH_LOAD_SHARED_ICON_SMALL(PhInstanceHandle, MAKEINTRESOURCE(IDI_COG), CurrentParametersDpi));
+    SET_BUTTON_ICON(PhMipWindow, IDC_PINWINDOW, PH_LOAD_SHARED_ICON_SMALL(PhInstanceHandle, MAKEINTRESOURCE(IDI_PIN), CurrentParametersDpi));
+    PhLayoutManagerUpdate(&PhMipLayoutManager, CurrentParametersDpi);
+    PhMipLayout();
+
+    // Recompute the row heights from the new font metrics.
+    for (i = 0; i < SectionList->Count; i++)
+    {
+        PPH_MINIINFO_SECTION section = SectionList->Items[i];
+
+        if (section->DialogHandle)
+            SendMessage(section->DialogHandle, WM_DPICHANGED_AFTERPARENT, 0, 0);
+    }
+
+    if (oldParameters.Font != PhApplicationFont)
+        DeleteFont(oldParameters.Font);
+    DeleteFont(oldParameters.MediumFont);
 }
 
 _Function_class_(PH_MINIINFO_CREATE_SECTION)
@@ -1676,12 +1796,14 @@ INT_PTR CALLBACK PhMipListSectionDialogProc(
             listSection->DialogHandle = NULL;
         }
         break;
-    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
         {
-            PhLayoutManagerUpdate(&listSection->LayoutManager, LOWORD(wParam));
-            PhLayoutManagerLayout(&listSection->LayoutManager);
+            PhLayoutManagerUpdate(&listSection->LayoutManager, PhGetWindowDpi(hwndDlg));
+
+            if (listSection->TreeNewHandle)
+                TreeNew_SetRowHeight(listSection->TreeNewHandle, PhMipCalculateRowHeight(hwndDlg));
         }
-        break;
+        __fallthrough;
     case WM_SIZE:
         {
             // Suspend redraw across the resize so the stale-row-height scrollbar update from
