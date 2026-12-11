@@ -1153,16 +1153,13 @@ VOID PvInitializeExportTree(
     PhInitializeTreeNewFilterSupport(&Context->FilterSupport, TreeNewHandle, Context->NodeList);
 }
 
-BOOLEAN PvExportTreeFilterCallback(
+static BOOLEAN PvExportTreeFilterMatch(
     _In_ PPH_TREENEW_NODE Node,
-    _In_opt_ PVOID Context
+    _In_ PVOID Context
     )
 {
     PPV_EXPORT_CONTEXT context = Context;
     PPV_EXPORT_NODE node = (PPV_EXPORT_NODE)Node;
-
-    if (!context->SearchMatchHandle)
-        return TRUE;
 
     if (!PhIsNullOrEmptyString(node->AddressString))
     {
@@ -1214,4 +1211,17 @@ BOOLEAN PvExportTreeFilterCallback(
     }
 
     return FALSE;
+}
+
+BOOLEAN PvExportTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PVOID Context
+    )
+{
+    PPV_EXPORT_CONTEXT context = Context;
+
+    if (!context->SearchMatchHandle)
+        return TRUE;
+
+    return PvSearchControlMatchResult(context->SearchMatchHandle, PvExportTreeFilterMatch(Node, context));
 }

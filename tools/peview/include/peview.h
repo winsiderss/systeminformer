@@ -280,6 +280,16 @@ PvSearchControlMatchLongHintZ(
 
 FORCEINLINE
 BOOLEAN
+PvSearchControlMatchResult(
+    _In_ ULONG_PTR MatchHandle,
+    _In_ BOOLEAN Matched
+    )
+{
+    return PhSearchControlMatchResult(MatchHandle, Matched);
+}
+
+FORCEINLINE
+BOOLEAN
 PvSearchControlMatchPointer(
     _In_ ULONG_PTR MatchHandle,
     _In_ PVOID Pointer

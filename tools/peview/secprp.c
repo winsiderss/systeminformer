@@ -129,18 +129,13 @@ VOID PvpPeEnumerateNestedSignatures(
     _In_ PCMSG_SIGNER_INFO SignerInfo
     );
 
-BOOLEAN PvCertificateTreeFilterCallback(
+static BOOLEAN PvCertificateTreeFilterMatch(
     _In_ PPH_TREENEW_NODE Node,
-    _In_opt_ PVOID Context
+    _In_ PVOID Context
     )
 {
     PPV_CERTIFICATE_NODE certificateNode = (PPV_CERTIFICATE_NODE)Node;
     PPV_PE_CERTIFICATE_CONTEXT context = Context;
-
-    if (!context)
-        return TRUE;
-    if (!context->SearchMatchHandle)
-        return TRUE;
 
     if (!PhIsNullOrEmptyString(certificateNode->Name))
     {
@@ -173,6 +168,21 @@ BOOLEAN PvCertificateTreeFilterCallback(
     }
 
     return FALSE;
+}
+
+BOOLEAN PvCertificateTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PVOID Context
+    )
+{
+    PPV_PE_CERTIFICATE_CONTEXT context = Context;
+
+    if (!context)
+        return TRUE;
+    if (!context->SearchMatchHandle)
+        return TRUE;
+
+    return PvSearchControlMatchResult(context->SearchMatchHandle, PvCertificateTreeFilterMatch(Node, context));
 }
 
 VOID PvInitializeCertificateTree(

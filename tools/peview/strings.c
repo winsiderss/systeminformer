@@ -489,6 +489,7 @@ BOOLEAN PvpStringsTreeFilterCallback(
 {
     PPV_STRINGS_CONTEXT context = Context;
     PPV_STRINGS_NODE node = (PPV_STRINGS_NODE)Node;
+    BOOLEAN matched;
 
     assert(Context);
 
@@ -523,7 +524,9 @@ BOOLEAN PvpStringsTreeFilterCallback(
     if (!context->SearchMatchHandle)
         return TRUE;
 
-    return PvSearchControlMatch(context->SearchMatchHandle, &node->String->sr);
+    matched = PvSearchControlMatch(context->SearchMatchHandle, &node->String->sr);
+
+    return PvSearchControlMatchResult(context->SearchMatchHandle, matched);
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)

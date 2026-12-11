@@ -422,8 +422,12 @@ VOID PvRefreshRecentFileList(
         // Filter against the search box, matching both the display name and full path. (dmex)
         if (Context->SearchMatchHandle)
         {
-            if (!PvSearchControlMatch(Context->SearchMatchHandle, &fileName->sr) &&
-                !(baseName && PvSearchControlMatch(Context->SearchMatchHandle, &baseName->sr)))
+            BOOLEAN matched;
+
+            matched = PvSearchControlMatch(Context->SearchMatchHandle, &fileName->sr) ||
+                (baseName && PvSearchControlMatch(Context->SearchMatchHandle, &baseName->sr));
+
+            if (!PvSearchControlMatchResult(Context->SearchMatchHandle, matched))
             {
                 PhClearReference(&baseName);
                 continue;

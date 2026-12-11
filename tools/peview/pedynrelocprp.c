@@ -1392,16 +1392,13 @@ BOOLEAN NTAPI PvDynRelocTreeNewCallback(
     return FALSE;
 }
 
-BOOLEAN PvDynRelocTreeFilterCallback(
+static BOOLEAN PvDynRelocTreeFilterMatch(
     _In_ PPH_TREENEW_NODE Node,
     _In_ PVOID Context
     )
 {
     PPV_PE_DYNRELOC_CONTEXT context = Context;
     PPV_DYNRELOC_NODE node = (PPV_DYNRELOC_NODE)Node;
-
-    if (!context->SearchMatchHandle)
-        return TRUE;
 
     if (!PhIsNullOrEmptyString(node->Rva) && PvSearchControlMatch(context->SearchMatchHandle, &node->Rva->sr))
         return TRUE;
@@ -1415,6 +1412,19 @@ BOOLEAN PvDynRelocTreeFilterCallback(
         return TRUE;
 
     return FALSE;
+}
+
+BOOLEAN PvDynRelocTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_ PVOID Context
+    )
+{
+    PPV_PE_DYNRELOC_CONTEXT context = Context;
+
+    if (!context->SearchMatchHandle)
+        return TRUE;
+
+    return PvSearchControlMatchResult(context->SearchMatchHandle, PvDynRelocTreeFilterMatch(Node, context));
 }
 
 // Makes every filter-matched row reachable: a match can sit several levels down (override -> Patch

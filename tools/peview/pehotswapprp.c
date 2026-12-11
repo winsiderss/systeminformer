@@ -507,16 +507,13 @@ BOOLEAN NTAPI PvHotSwapTreeNewCallback(
     return FALSE;
 }
 
-BOOLEAN PvHotSwapTreeFilterCallback(
+static BOOLEAN PvHotSwapTreeFilterMatch(
     _In_ PPH_TREENEW_NODE Node,
     _In_ PVOID Context
     )
 {
     PPV_PE_HOTSWAP_CONTEXT context = Context;
     PPV_HOTSWAP_NODE node = (PPV_HOTSWAP_NODE)Node;
-
-    if (!context->SearchMatchHandle)
-        return TRUE;
 
     if (!PhIsNullOrEmptyString(node->IndexString) && PvSearchControlMatch(context->SearchMatchHandle, &node->IndexString->sr))
         return TRUE;
@@ -534,6 +531,19 @@ BOOLEAN PvHotSwapTreeFilterCallback(
         return TRUE;
 
     return FALSE;
+}
+
+BOOLEAN PvHotSwapTreeFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_ PVOID Context
+    )
+{
+    PPV_PE_HOTSWAP_CONTEXT context = Context;
+
+    if (!context->SearchMatchHandle)
+        return TRUE;
+
+    return PvSearchControlMatchResult(context->SearchMatchHandle, PvHotSwapTreeFilterMatch(Node, context));
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)

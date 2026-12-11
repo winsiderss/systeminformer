@@ -698,6 +698,7 @@ BOOLEAN PvLayoutTreeFilterCallback(
 {
     PPV_PE_LAYOUT_CONTEXT context = Context;
     PPV_LAYOUT_NODE node = (PPV_LAYOUT_NODE)Node;
+    BOOLEAN matched = FALSE;
 
     if (!context->SearchMatchHandle)
         return TRUE;
@@ -705,16 +706,16 @@ BOOLEAN PvLayoutTreeFilterCallback(
     if (!PhIsNullOrEmptyString(node->Name))
     {
         if (PvSearchControlMatch(context->SearchMatchHandle, &node->Name->sr))
-            return TRUE;
+            matched = TRUE;
     }
 
-    if (!PhIsNullOrEmptyString(node->Value))
+    if (!matched && !PhIsNullOrEmptyString(node->Value))
     {
         if (PvSearchControlMatch(context->SearchMatchHandle, &node->Value->sr))
-            return TRUE;
+            matched = TRUE;
     }
 
-    return FALSE;
+    return PvSearchControlMatchResult(context->SearchMatchHandle, matched);
 }
 
 PPH_STRING PvLayoutFormatSize(
