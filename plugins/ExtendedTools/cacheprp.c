@@ -3483,6 +3483,8 @@ VOID EtShowCacheLatencyDialog(
 {
     PET_CACHE_LATENCY_CONTEXT context;
 
+    EtCacheGraphInitialization();
+
     context = PhAllocateZero(sizeof(ET_CACHE_LATENCY_CONTEXT));
     context->ParentWindowHandle = ParentWindowHandle;
 
