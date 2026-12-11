@@ -40,7 +40,7 @@ typedef struct _PH_SEARCHCONTROL_BUTTON
     ULONG ActiveImageIndex;
 } PH_SEARCHCONTROL_BUTTON, *PPH_SEARCHCONTROL_BUTTON;
 
-#define PH_SC_BUTTON_COUNT 4
+#define PH_SC_BUTTON_COUNT 5
 
 typedef struct _PH_SEARCHCONTROL_CONTEXT
 {
@@ -75,6 +75,7 @@ typedef struct _PH_SEARCHCONTROL_CONTEXT
     PH_SEARCHCONTROL_BUTTON RegexButton;
     PH_SEARCHCONTROL_BUTTON CaseButton;
     PH_SEARCHCONTROL_BUTTON FuzzyButton;
+    PH_SEARCHCONTROL_BUTTON NegateButton;
 
     LONG ButtonWidth;
     LONG BorderSize;
@@ -203,10 +204,11 @@ VOID PhSearchControlInitializeTheme(
 
     borderSize = PhGetSystemMetrics(SM_CXBORDER, Context->WindowDpi);
 
-    Context->CaseButton.Index = 0;
-    Context->FuzzyButton.Index = 1;
-    Context->RegexButton.Index = 2;
-    Context->SearchButton.Index = 3;
+    Context->NegateButton.Index = 0;
+    Context->CaseButton.Index = 1;
+    Context->FuzzyButton.Index = 2;
+    Context->RegexButton.Index = 3;
+    Context->SearchButton.Index = 4;
 
     Context->ButtonWidth = PhScaleToDisplay(20, Context->WindowDpi);
     Context->BorderSize = borderSize;
@@ -321,6 +323,9 @@ VOID PhSearchControlInitializeImages(
             DeleteBitmap(bitmap);
         }
     }
+
+    Context->NegateButton.ImageIndex = ULONG_MAX;
+    Context->NegateButton.ActiveImageIndex = ULONG_MAX;
 }
 
 /**
@@ -564,7 +569,14 @@ VOID PhSearchControlPaintButton(
 
     if (imageIndex == ULONG_MAX)
     {
+        PCWSTR buttonText = NULL;
+
         if (Button == &Context->FuzzyButton)
+            buttonText = L"Fz";
+        else if (Button == &Context->NegateButton)
+            buttonText = L"!";
+
+        if (buttonText)
         {
             HFONT oldFont;
             COLORREF textColor = PhEnableThemeSupport ? RGB(222, 222, 222) : GetSysColor(COLOR_BTNTEXT);
@@ -573,7 +585,7 @@ VOID PhSearchControlPaintButton(
             SetBkMode(Hdc, TRANSPARENT);
             SetTextColor(Hdc, textColor);
             PhOffsetRect(&buttonRect, 0, -PhScaleToDisplay(1, Context->WindowDpi));
-            DrawText(Hdc, L"Fz", -1, &buttonRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+            DrawText(Hdc, buttonText, -1, &buttonRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
             SelectFont(Hdc, oldFont);
         }
 
@@ -608,6 +620,7 @@ VOID PhSearchControlPaintButtons(
     PhSearchControlPaintButton(Context, &Context->RegexButton, Hdc, WindowRect);
     PhSearchControlPaintButton(Context, &Context->CaseButton, Hdc, WindowRect);
     PhSearchControlPaintButton(Context, &Context->FuzzyButton, Hdc, WindowRect);
+    PhSearchControlPaintButton(Context, &Context->NegateButton, Hdc, WindowRect);
 }
 
 /**
@@ -695,6 +708,7 @@ VOID PhpSearchSyncMatchFlags(
     Context->Match.CaseActive = !!Context->CaseButton.Active;
     Context->Match.RegexActive = !!Context->RegexButton.Active;
     Context->Match.FuzzyActive = !!Context->FuzzyButton.Active;
+    Context->Match.NegateActive = !!Context->NegateButton.Active;
 }
 
 /**
@@ -1170,6 +1184,10 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             PhSearchControlButtonRect(context, &context->FuzzyButton, &windowRect, &buttonRect);
             if (PhPtInRect(&buttonRect, &windowPoint))
                 return HTBORDER;
+
+            PhSearchControlButtonRect(context, &context->NegateButton, &windowRect, &buttonRect);
+            if (PhPtInRect(&buttonRect, &windowPoint))
+                return HTBORDER;
         }
         break;
     case WM_NCLBUTTONDOWN:
@@ -1204,6 +1222,9 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
 
             PhSearchControlButtonRect(context, &context->FuzzyButton, &windowRect, &buttonRect);
             context->FuzzyButton.Pushed = PhPtInRect(&buttonRect, &windowPoint);
+
+            PhSearchControlButtonRect(context, &context->NegateButton, &windowRect, &buttonRect);
+            context->NegateButton.Pushed = PhPtInRect(&buttonRect, &windowPoint);
 
             SetCapture(WindowHandle);
 
@@ -1270,12 +1291,20 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
                 PhSearchUpdateText(WindowHandle, context, TRUE);
             }
 
+            PhSearchControlButtonRect(context, &context->NegateButton, &windowRect, &buttonRect);
+            if (PhPtInRect(&buttonRect, &windowPoint))
+            {
+                context->NegateButton.Active = !context->NegateButton.Active;
+                PhSearchUpdateText(WindowHandle, context, TRUE);
+            }
+
             if (GetCapture() == WindowHandle)
             {
                 context->SearchButton.Pushed = FALSE;
                 context->RegexButton.Pushed = FALSE;
                 context->CaseButton.Pushed = FALSE;
                 context->FuzzyButton.Pushed = FALSE;
+                context->NegateButton.Pushed = FALSE;
                 ReleaseCapture();
             }
 
@@ -1290,6 +1319,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             context->RegexButton.Pushed = FALSE;
             context->CaseButton.Pushed = FALSE;
             context->FuzzyButton.Pushed = FALSE;
+            context->NegateButton.Pushed = FALSE;
 
             if (context->TooltipHandle)
                 SendMessage(context->TooltipHandle, TTM_ACTIVATE, TRUE, 0);
@@ -1455,6 +1485,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             BOOLEAN oldRegexHot;
             BOOLEAN oldCaseHot;
             BOOLEAN oldFuzzyHot;
+            BOOLEAN oldNegateHot;
 
             if (!PhGetMessagePos(&windowPoint))
                 break;
@@ -1466,6 +1497,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             oldRegexHot = !!context->RegexButton.Hot;
             oldCaseHot = !!context->CaseButton.Hot;
             oldFuzzyHot = !!context->FuzzyButton.Hot;
+            oldNegateHot = !!context->NegateButton.Hot;
 
             context->Hot = PhPtInRect(&windowRect, &windowPoint);
 
@@ -1498,6 +1530,15 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
                 PhSearchControlCreateTooltip(context, WindowHandle, &buttonRect, L"Fuzzy Match");
             }
 
+            PhSearchControlButtonRect(context, &context->NegateButton, &windowRect, &buttonRect);
+            wasHot = !!context->NegateButton.Hot;
+            context->NegateButton.Hot = PhPtInRect(&buttonRect, &windowPoint);
+
+            if (context->NegateButton.Hot && !wasHot)
+            {
+                PhSearchControlCreateTooltip(context, WindowHandle, &buttonRect, L"Exclude Matches");
+            }
+
             PhSearchControlButtonRect(context, &context->SearchButton, &windowRect, &buttonRect);
             wasHot = !!context->SearchButton.Hot;
             context->SearchButton.Hot = PhPtInRect(&buttonRect, &windowPoint);
@@ -1528,7 +1569,8 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
                 oldSearchHot != !!context->SearchButton.Hot ||
                 oldRegexHot != !!context->RegexButton.Hot ||
                 oldCaseHot != !!context->CaseButton.Hot ||
-                oldFuzzyHot != !!context->FuzzyButton.Hot)
+                oldFuzzyHot != !!context->FuzzyButton.Hot ||
+                oldNegateHot != !!context->NegateButton.Hot)
             {
                 RedrawWindow(WindowHandle, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);
             }
@@ -1570,6 +1612,9 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
 
             PhSearchControlButtonRect(context, &context->FuzzyButton, &windowRect, &buttonRect);
             context->FuzzyButton.Hot = PhPtInRect(&buttonRect, &windowPoint);
+
+            PhSearchControlButtonRect(context, &context->NegateButton, &windowRect, &buttonRect);
+            context->NegateButton.Hot = PhPtInRect(&buttonRect, &windowPoint);
 
             if (context->TooltipHandle)
                 SendMessage(context->TooltipHandle, TTM_POP, 0, 0);
@@ -1852,6 +1897,23 @@ BOOLEAN PhSearchControlMatchLongHintZ(
     PhInitializeStringRefLongHint(&text, Text);
 
     return PhSearchControlMatch(MatchHandle, &text);
+}
+
+/**
+ * Applies the search control's exclude (negate) setting to the combined result for one item.
+ *
+ * \param MatchHandle A handle used for matching, provided by the search callback.
+ * \param Matched TRUE if any of the item's fields matched the search criteria.
+ * \return TRUE if the item should be shown, otherwise FALSE.
+ * \remarks Filters call this once per item, after combining every field match, never per field.
+ * A MatchHandle of 0 means there is no filter and every item is shown.
+ */
+BOOLEAN PhSearchControlMatchResult(
+    _In_ ULONG_PTR MatchHandle,
+    _In_ BOOLEAN Matched
+    )
+{
+    return PhSearchMatchResult(MatchHandle, Matched);
 }
 
 /**

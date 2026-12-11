@@ -93,6 +93,14 @@ PhSearchControlMatchLongHintZ(
 PHLIBAPI
 BOOLEAN
 NTAPI
+PhSearchControlMatchResult(
+    _In_ ULONG_PTR MatchHandle,
+    _In_ BOOLEAN Matched
+    );
+
+PHLIBAPI
+BOOLEAN
+NTAPI
 PhSearchControlMatchPointer(
     _In_ ULONG_PTR MatchHandle,
     _In_ PVOID Pointer

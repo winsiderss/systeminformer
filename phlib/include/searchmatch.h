@@ -33,7 +33,8 @@ typedef struct _PH_SEARCH_MATCH_STATE
             ULONG RegexActive : 1;
             ULONG FuzzyActive : 1;
             ULONG RegexError : 1;
-            ULONG Spare : 27;
+            ULONG NegateActive : 1;
+            ULONG Spare : 26;
         };
     };
 
@@ -76,6 +77,11 @@ BOOLEAN PhSearchMatchStringEx(
     _Out_writes_to_opt_(MaximumRanges, *RangeCount) PPH_SEARCHCONTROL_MATCH_RANGE Ranges,
     _In_ ULONG MaximumRanges,
     _Out_opt_ PULONG RangeCount
+    );
+
+BOOLEAN PhSearchMatchResult(
+    _In_ ULONG_PTR MatchHandle,
+    _In_ BOOLEAN Matched
     );
 
 BOOLEAN PhSearchMatchPointer(

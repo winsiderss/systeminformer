@@ -281,6 +281,31 @@ BOOLEAN PhSearchMatchStringEx(
 }
 
 /**
+ * Applies the negate setting to the combined result for one item.
+ *
+ * \param MatchHandle A handle used for matching, provided by the search callback.
+ * \param Matched TRUE if any of the item's fields matched the search criteria.
+ * \return TRUE if the item should be shown, otherwise FALSE.
+ * \remarks Call this once per item, after combining every field match, never per field:
+ * negating each field would show any item with a single field that does not match.
+ */
+BOOLEAN PhSearchMatchResult(
+    _In_ ULONG_PTR MatchHandle,
+    _In_ BOOLEAN Matched
+    )
+{
+    PPH_SEARCH_MATCH_STATE state = (PPH_SEARCH_MATCH_STATE)MatchHandle;
+
+    if (!state)
+        return TRUE;
+
+    if (state->NegateActive)
+        return !Matched;
+
+    return Matched;
+}
+
+/**
  * Checks if a pointer matches the current search criteria.
  *
  * \param MatchHandle A handle used for matching, provided by the search callback.
