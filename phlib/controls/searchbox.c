@@ -82,6 +82,8 @@ typedef struct _PH_SEARCHCONTROL_CONTEXT
     LONG ImageHeight;
     WNDPROC DefaultWindowProc;
     HFONT WindowFont;
+    HFONT NegateFont;
+    LONG NegateGlyphOffsetY;
     HIMAGELIST ImageListHandle;
     PPH_STRING CueBannerText;
     HWND TooltipHandle;
@@ -169,6 +171,96 @@ VOID PhSearchControlInitializeColors(
 }
 
 /**
+ * Measures how far a centered text label must move vertically for its ink to be centered.
+ *
+ * \param Hdc A device context compatible with the search window.
+ * \param Font The font the label is drawn with.
+ * \param Text The label.
+ * \return The offset to add to the label rectangle, in pixels.
+ * \remarks The label is rendered and scanned rather than measured from font metrics, because
+ * GDI font linking can draw the glyph from a different font than the one selected.
+ */
+static LONG PhpSearchControlGlyphOffsetY(
+    _In_ HDC Hdc,
+    _In_ HFONT Font,
+    _In_ PCWSTR Text
+    )
+{
+    LONG offset = 0;
+    HDC memoryDc;
+    HBITMAP bitmap;
+    HBITMAP oldBitmap;
+    HFONT oldFont;
+    BITMAPINFO bitmapInfo;
+    PVOID bitsBuffer;
+    PULONG bits;
+    TEXTMETRIC textMetrics;
+    RECT rect;
+    LONG width;
+    LONG height;
+    LONG top = LONG_MAX;
+    LONG bottom = LONG_MIN;
+
+    if (!(memoryDc = CreateCompatibleDC(Hdc)))
+        return 0;
+
+    oldFont = SelectFont(memoryDc, Font);
+
+    if (!GetTextMetrics(memoryDc, &textMetrics))
+        goto CleanupExit;
+
+    width = textMetrics.tmMaxCharWidth * 2;
+    height = textMetrics.tmHeight * 2;
+
+    memset(&bitmapInfo, 0, sizeof(BITMAPINFO));
+    bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bitmapInfo.bmiHeader.biWidth = width;
+    bitmapInfo.bmiHeader.biHeight = -height;
+    bitmapInfo.bmiHeader.biPlanes = 1;
+    bitmapInfo.bmiHeader.biBitCount = 32;
+    bitmapInfo.bmiHeader.biCompression = BI_RGB;
+
+    if (!(bitmap = CreateDIBSection(memoryDc, &bitmapInfo, DIB_RGB_COLORS, &bitsBuffer, NULL, 0)))
+        goto CleanupExit;
+
+    bits = bitsBuffer;
+
+    oldBitmap = SelectBitmap(memoryDc, bitmap);
+    memset(bits, 0, (SIZE_T)width * height * sizeof(ULONG));
+    SetBkMode(memoryDc, TRANSPARENT);
+    SetTextColor(memoryDc, RGB(255, 255, 255));
+
+    SetRect(&rect, 0, 0, width, height);
+    DrawText(memoryDc, Text, -1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+    GdiFlush();
+
+    for (LONG y = 0; y < height; y++)
+    {
+        for (LONG x = 0; x < width; x++)
+        {
+            if (bits[y * width + x] & 0xffffff)
+            {
+                top = __min(top, y);
+                bottom = __max(bottom, y);
+                break;
+            }
+        }
+    }
+
+    if (top <= bottom)
+        offset = height / 2 - (top + bottom + 1) / 2;
+
+    SelectBitmap(memoryDc, oldBitmap);
+    DeleteBitmap(bitmap);
+
+CleanupExit:
+    SelectFont(memoryDc, oldFont);
+    DeleteDC(memoryDc);
+
+    return offset;
+}
+
+/**
  * Initializes the font used by the search control.
  *
  * \param Context The search control context.
@@ -186,6 +278,47 @@ VOID PhSearchControlInitializeFont(
     }
 
     Context->WindowFont = PhCreateCommonFont(10, FW_MEDIUM, WindowHandle, Context->WindowDpi);
+
+    if (Context->NegateFont)
+    {
+        DeleteFont(Context->NegateFont);
+        Context->NegateFont = NULL;
+    }
+
+    Context->NegateGlyphOffsetY = 0;
+
+    // The not-equal glyph is much narrower than the two-letter labels, so it gets a larger font
+    // sized to roughly the width of "Aa". DT_VCENTER centers the font's line box, and this glyph
+    // sits low in it, so also measure its ink to center it on the button like the icons.
+    {
+        LONG negateSize = 10;
+        HDC hdc;
+
+        if (hdc = GetDC(WindowHandle))
+        {
+            HFONT oldFont;
+            SIZE labelSize;
+            SIZE glyphSize;
+
+            oldFont = SelectFont(hdc, Context->WindowFont);
+
+            if (GetTextExtentPoint32(hdc, L"Aa", 2, &labelSize) &&
+                GetTextExtentPoint32(hdc, L"\x2260", 1, &glyphSize) &&
+                glyphSize.cx > 0)
+            {
+                negateSize = MulDiv(9, labelSize.cx, glyphSize.cx);
+                negateSize = __min(__max(negateSize, 10), 16);
+            }
+
+            Context->NegateFont = PhCreateCommonFont(negateSize, FW_MEDIUM, NULL, Context->WindowDpi);
+
+            if (Context->NegateFont)
+                Context->NegateGlyphOffsetY = PhpSearchControlGlyphOffsetY(hdc, Context->NegateFont, L"\x2260");
+
+            SelectFont(hdc, oldFont);
+            ReleaseDC(WindowHandle, hdc);
+        }
+    }
 }
 
 /**
@@ -562,17 +695,26 @@ VOID PhSearchControlPaintButton(
         if (Button == &Context->FuzzyButton)
             buttonText = L"Fz";
         else if (Button == &Context->NegateButton)
-            buttonText = L"!";
+            buttonText = L"\x2260";
 
         if (buttonText)
         {
             HFONT oldFont;
+            HFONT buttonFont = Context->WindowFont;
             COLORREF textColor = PhEnableThemeSupport ? RGB(222, 222, 222) : GetSysColor(COLOR_BTNTEXT);
 
-            oldFont = SelectFont(Hdc, Context->WindowFont);
+            if (Button == &Context->NegateButton && Context->NegateFont)
+                buttonFont = Context->NegateFont;
+
+            oldFont = SelectFont(Hdc, buttonFont);
             SetBkMode(Hdc, TRANSPARENT);
             SetTextColor(Hdc, textColor);
-            PhOffsetRect(&buttonRect, 0, -PhScaleToDisplay(1, Context->WindowDpi));
+
+            if (buttonFont == Context->NegateFont)
+                PhOffsetRect(&buttonRect, 0, Context->NegateGlyphOffsetY);
+            else
+                PhOffsetRect(&buttonRect, 0, -PhScaleToDisplay(1, Context->WindowDpi));
+
             DrawText(Hdc, buttonText, -1, &buttonRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
             SelectFont(Hdc, oldFont);
         }
@@ -1085,6 +1227,12 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             {
                 DeleteFont(context->WindowFont);
                 context->WindowFont = NULL;
+            }
+
+            if (context->NegateFont)
+            {
+                DeleteFont(context->NegateFont);
+                context->NegateFont = NULL;
             }
 
             if (context->ImageListHandle)
