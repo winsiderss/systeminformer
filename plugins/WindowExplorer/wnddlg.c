@@ -1085,7 +1085,7 @@ INT_PTR CALLBACK WepWindowsDlgProc(
                 );
 
             PhInitializeLayoutManager(&context->LayoutManager, WindowHandle);
-            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_SEARCHEDIT), NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_SEARCHEDIT), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_LIST), NULL, PH_ANCHOR_ALL);
 
             if (PhValidWindowPlacementFromSetting(SETTING_NAME_WINDOWS_WINDOW_POSITION))
@@ -2087,7 +2087,7 @@ INT_PTR CALLBACK WepWindowsPageProc(
                 );
 
             PhInitializeLayoutManager(&context->LayoutManager, WindowHandle);
-            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_SEARCHEDIT), NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_SEARCHEDIT), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_LIST), NULL, PH_ANCHOR_ALL);
 
             if (PhValidWindowPlacementFromSetting(SETTING_NAME_WINDOWS_WINDOW_POSITION))
