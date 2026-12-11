@@ -338,7 +338,10 @@ static BOOLEAN ProcessTreeFilterMatch(
                 if (!PtrToUlong(Context) && (serviceNode = PhFindServiceNode(serviceItem)))
                 {
                     if (ServiceTreeFilterMatch(&serviceNode->Node, UlongToPtr(TRUE)))
-                        return TRUE;
+                    {
+                        matched = TRUE;
+                        break;
+                    }
                 }
             }
         }
