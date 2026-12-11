@@ -943,7 +943,7 @@ PPH_SYMBOL_MODULE PhGetSymbolModuleFromAddress(
  * \return The machine architecture type.
  */
 USHORT PhpGetMachineForAddress(
-    _In_ PPH_SYMBOL_PROVIDER SymbolProvider,
+    _In_opt_ PPH_SYMBOL_PROVIDER SymbolProvider,
     _In_opt_ HANDLE ProcessHandle,
     _In_ PVOID Address
     )
@@ -958,22 +958,25 @@ USHORT PhpGetMachineForAddress(
 
     machine = IMAGE_FILE_MACHINE_UNKNOWN;
 
-    PhAcquireQueuedLockShared(&SymbolProvider->ModulesListLock);
-
-    // Do an approximate search on the modules set to locate the module with the largest
-    // base address that is still smaller than the given address.
-    lookupModule.BaseAddress = Address;
-    links = PhUpperDualBoundElementAvlTree(&SymbolProvider->ModulesSet, &lookupModule.Links);
-
-    if (links)
+    if (SymbolProvider)
     {
-        module = CONTAINING_RECORD(links, PH_SYMBOL_MODULE, Links);
+        PhAcquireQueuedLockShared(&SymbolProvider->ModulesListLock);
 
-        if (module->Machine && ((ULONG_PTR)Address < (ULONG_PTR)PTR_ADD_OFFSET(module->BaseAddress, module->Size)))
-            machine = module->Machine;
+        // Do an approximate search on the modules set to locate the module with the largest
+        // base address that is still smaller than the given address.
+        lookupModule.BaseAddress = Address;
+        links = PhUpperDualBoundElementAvlTree(&SymbolProvider->ModulesSet, &lookupModule.Links);
+
+        if (links)
+        {
+            module = CONTAINING_RECORD(links, PH_SYMBOL_MODULE, Links);
+
+            if (module->Machine && ((ULONG_PTR)Address < (ULONG_PTR)PTR_ADD_OFFSET(module->BaseAddress, module->Size)))
+                machine = module->Machine;
+        }
+
+        PhReleaseQueuedLockShared(&SymbolProvider->ModulesListLock);
     }
-
-    PhReleaseQueuedLockShared(&SymbolProvider->ModulesListLock);
 
     if (!ProcessHandle)
         return machine;
