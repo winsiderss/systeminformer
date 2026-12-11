@@ -2752,13 +2752,15 @@ VOID NTAPI EtpObjectManagerSearchControlCallback(
     for (ULONG i = 0; i < Array->Count; i++)
     {
         PET_OBJECT_ENTRY entry = Array->Items[i];
+        BOOLEAN matched;
 
-        if (!MatchHandle ||
+        matched = !MatchHandle ||
             PhSearchControlMatch(MatchHandle, &entry->Name->sr) ||
             PhSearchControlMatch(MatchHandle, &entry->TypeName->sr) ||
             entry->Target && PhSearchControlMatch(MatchHandle, &entry->Target->sr) ||
-            entry->Object && PhSearchControlMatchPointer(MatchHandle, entry->Object)
-            )
+            entry->Object && PhSearchControlMatchPointer(MatchHandle, entry->Object);
+
+        if (PhSearchControlMatchResult(MatchHandle, matched))
         {
             entry->ItemIndex = PhAddListViewItem(context->ListViewHandle, MAXINT, LPSTR_TEXTCALLBACK, entry);
             PhSetListViewItemImageIndex(context->ListViewHandle, entry->ItemIndex, entry->EtObjectType);

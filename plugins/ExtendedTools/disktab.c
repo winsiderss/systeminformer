@@ -1672,21 +1672,22 @@ BOOLEAN NTAPI EtpSearchDiskListFilterCallback(
 {
     PET_DISK_NODE diskNode = (PET_DISK_NODE)Node;
     PTOOLSTATUS_WORD_MATCH wordMatch = ToolStatusInterface->WordMatch;
+    ULONG_PTR searchMatchHandle;
+    BOOLEAN matched;
 
     // Hide nodes without filenames (dmex)
     //if (PhIsNullOrEmptyString(diskNode->DiskItem->FileName))
     //    return FALSE;
 
-    if (!ToolStatusInterface->GetSearchMatchHandle())
+    if (!(searchMatchHandle = ToolStatusInterface->GetSearchMatchHandle()))
         return TRUE;
 
-    if (wordMatch(&diskNode->ProcessNameText->sr))
-        return TRUE;
+    matched = wordMatch(&diskNode->ProcessNameText->sr);
 
-    if (wordMatch(&diskNode->DiskItem->FileNameWin32->sr))
-        return TRUE;
+    if (!matched)
+        matched = wordMatch(&diskNode->DiskItem->FileNameWin32->sr);
 
-    return FALSE;
+    return PhSearchControlMatchResult(searchMatchHandle, matched);
 }
 
 /**

@@ -443,14 +443,17 @@ BOOLEAN NTAPI AtpToolsFilterCallback(
 {
     PAT_TOOLS_CONTEXT context = Context;
     PAT_TOOL_NODE node = (PAT_TOOL_NODE)Node;
+    BOOLEAN matched;
 
     if (!context || !context->SearchMatchHandle)
         return TRUE;
 
-    if (PhSearchControlMatchZ(context->SearchMatchHandle, node->Tool->DisplayName))
-        return TRUE;
+    matched = PhSearchControlMatchZ(context->SearchMatchHandle, node->Tool->DisplayName);
 
-    return PhSearchControlMatchZ(context->SearchMatchHandle, PH_AUTO_T(PH_STRING, PhZeroExtendToUtf16(node->Tool->Name))->Buffer);
+    if (!matched)
+        matched = PhSearchControlMatchZ(context->SearchMatchHandle, PH_AUTO_T(PH_STRING, PhZeroExtendToUtf16(node->Tool->Name))->Buffer);
+
+    return PhSearchControlMatchResult(context->SearchMatchHandle, matched);
 }
 
 _Function_class_(PH_SEARCHCONTROL_CALLBACK)

@@ -35,6 +35,50 @@ BOOLEAN NTAPI WepWindowTreeNewCallback(
     _In_ PVOID Context
     );
 
+static BOOLEAN WeWindowTreeFilterMatch(
+    _In_ PWE_WINDOW_NODE Node,
+    _In_ ULONG_PTR SearchMatchHandle
+    )
+{
+    if (Node->WindowHandle)
+    {
+        if (PhSearchControlMatchPointer(SearchMatchHandle, Node->WindowHandle))
+            return TRUE;
+    }
+
+    if (Node->WindowItem->WindowClassText)
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->WindowItem->WindowClassText->sr))
+            return TRUE;
+    }
+
+    if (Node->WindowHandleString[0])
+    {
+        if (PhSearchControlMatchLongHintZ(SearchMatchHandle, Node->WindowHandleString))
+            return TRUE;
+    }
+
+    if (!PhIsNullOrEmptyString(Node->WindowItem->WindowText))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->WindowItem->WindowText->sr))
+            return TRUE;
+    }
+
+    if (!PhIsNullOrEmptyString(Node->ThreadString))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->ThreadString->sr))
+            return TRUE;
+    }
+
+    if (!PhIsNullOrEmptyString(Node->ModuleString))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->ModuleString->sr))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
 /**
  * Callback for filtering window tree nodes.
  *
@@ -54,43 +98,7 @@ BOOLEAN WeWindowTreeFilterCallback(
     if (!context->SearchMatchHandle)
         return TRUE;
 
-    if (windowNode->WindowHandle)
-    {
-        if (PhSearchControlMatchPointer(context->SearchMatchHandle, windowNode->WindowHandle))
-            return TRUE;
-    }
-
-    if (windowNode->WindowItem->WindowClassText)
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &windowNode->WindowItem->WindowClassText->sr))
-            return TRUE;
-    }
-
-    if (windowNode->WindowHandleString[0])
-    {
-        if (PhSearchControlMatchLongHintZ(context->SearchMatchHandle, windowNode->WindowHandleString))
-            return TRUE;
-    }
-
-    if (!PhIsNullOrEmptyString(windowNode->WindowItem->WindowText))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &windowNode->WindowItem->WindowText->sr))
-            return TRUE;
-    }
-
-    if (!PhIsNullOrEmptyString(windowNode->ThreadString))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &windowNode->ThreadString->sr))
-            return TRUE;
-    }
-
-    if (!PhIsNullOrEmptyString(windowNode->ModuleString))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &windowNode->ModuleString->sr))
-            return TRUE;
-    }
-
-    return FALSE;
+    return PhSearchControlMatchResult(context->SearchMatchHandle, WeWindowTreeFilterMatch(windowNode, context->SearchMatchHandle));
 }
 
 /**

@@ -2284,17 +2284,12 @@ VOID NTAPI FwSearchChangedHandler(
     PhApplyTreeNewFilters(&EtFwFilterSupport);
 }
 
-_Function_class_(PH_TN_FILTER_FUNCTION)
-BOOLEAN NTAPI FwSearchFilterCallback(
-    _In_ PPH_TREENEW_NODE Node,
-    _In_opt_ PVOID Context
+static BOOLEAN FwSearchFilterMatch(
+    _In_ PFW_EVENT_ITEM Node
     )
 {
-    PFW_EVENT_ITEM fwNode = (PFW_EVENT_ITEM)Node;
+    PFW_EVENT_ITEM fwNode = Node;
     PTOOLSTATUS_WORD_MATCH wordMatch = EtFwToolStatusInterface->WordMatch;
-
-    if (!EtFwToolStatusInterface->GetSearchMatchHandle())
-        return TRUE;
 
     if (fwNode->ProcessBaseString)
     {
@@ -2466,6 +2461,21 @@ BOOLEAN NTAPI FwSearchFilterCallback(
     }
 
     return FALSE;
+}
+
+_Function_class_(PH_TN_FILTER_FUNCTION)
+BOOLEAN NTAPI FwSearchFilterCallback(
+    _In_ PPH_TREENEW_NODE Node,
+    _In_opt_ PVOID Context
+    )
+{
+    PFW_EVENT_ITEM fwNode = (PFW_EVENT_ITEM)Node;
+    ULONG_PTR searchMatchHandle;
+
+    if (!(searchMatchHandle = EtFwToolStatusInterface->GetSearchMatchHandle()))
+        return TRUE;
+
+    return PhSearchControlMatchResult(searchMatchHandle, FwSearchFilterMatch(fwNode));
 }
 
 _Function_class_(TOOLSTATUS_TAB_ACTIVATE_CONTENT)

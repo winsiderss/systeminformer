@@ -2259,6 +2259,38 @@ VOID DotNetAsmRefreshTraceQuery(
     //}
 }
 
+static BOOLEAN DotNetAsmTreeFilterMatch(
+    _In_ PDNA_NODE Node,
+    _In_ ULONG_PTR SearchMatchHandle
+    )
+{
+    if (!PhIsNullOrEmptyString(Node->IdText))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->IdText->sr))
+            return TRUE;
+    }
+
+    if (!PhIsNullOrEmptyString(Node->FlagsText))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->FlagsText->sr))
+            return TRUE;
+    }
+
+    if (!PhIsNullOrEmptyString(Node->PathText))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->PathText->sr))
+            return TRUE;
+    }
+
+    if (!PhIsNullOrEmptyString(Node->NativePathText))
+    {
+        if (PhSearchControlMatch(SearchMatchHandle, &Node->NativePathText->sr))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
 /**
  * Tree filter callback that hides dynamic or native assembly nodes and applies the search filter.
  *
@@ -2284,31 +2316,7 @@ BOOLEAN DotNetAsmTreeFilterCallback(
     if (!context->SearchMatchHandle)
         return TRUE;
 
-    if (!PhIsNullOrEmptyString(node->IdText))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &node->IdText->sr))
-            return TRUE;
-    }
-
-    if (!PhIsNullOrEmptyString(node->FlagsText))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &node->FlagsText->sr))
-            return TRUE;
-    }
-
-    if (!PhIsNullOrEmptyString(node->PathText))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &node->PathText->sr))
-            return TRUE;
-    }
-
-    if (!PhIsNullOrEmptyString(node->NativePathText))
-    {
-        if (PhSearchControlMatch(context->SearchMatchHandle, &node->NativePathText->sr))
-            return TRUE;
-    }
-
-    return FALSE;
+    return PhSearchControlMatchResult(context->SearchMatchHandle, DotNetAsmTreeFilterMatch(node, context->SearchMatchHandle));
 }
 
 /**
