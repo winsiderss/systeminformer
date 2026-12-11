@@ -3979,7 +3979,7 @@ INT_PTR CALLBACK PhpInformerDlgProc(
             PhpInformerInitializeDialog(context, hwndDlg, SETTING_PROCESS_MONITOR_TREE_LIST_COLUMNS);
             PhInitializeLayoutManager(&PhpInformerLayoutManager, hwndDlg);
             PhAddLayoutItem(&PhpInformerLayoutManager, context->TreeNewHandle, NULL, PH_ANCHOR_ALL);
-            PhAddLayoutItem(&PhpInformerLayoutManager, context->SearchboxHandle, NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhAddLayoutItem(&PhpInformerLayoutManager, context->SearchboxHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&PhpInformerLayoutManager, context->CaptureHandle, NULL, PH_ANCHOR_TOP | PH_ANCHOR_LEFT);
             PhAddLayoutItem(&PhpInformerLayoutManager, context->FilterHandle, NULL, PH_ANCHOR_TOP | PH_ANCHOR_LEFT);
             PhAddLayoutItem(&PhpInformerLayoutManager, GetDlgItem(hwndDlg, IDC_CLEAR), NULL, PH_ANCHOR_TOP | PH_ANCHOR_LEFT);
@@ -4139,7 +4139,7 @@ INT_PTR CALLBACK PhpProcessInformerDlgProc(
                 PhAddPropPageLayoutItem(hwndDlg, context->CaptureHandle, dialogItem, PH_ANCHOR_TOP | PH_ANCHOR_LEFT);
                 PhAddPropPageLayoutItem(hwndDlg, context->FilterHandle, dialogItem, PH_ANCHOR_TOP | PH_ANCHOR_LEFT);
                 PhAddPropPageLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_CLEAR), dialogItem, PH_ANCHOR_TOP | PH_ANCHOR_LEFT);
-                PhAddPropPageLayoutItem(hwndDlg, context->SearchboxHandle, dialogItem, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+                PhAddPropPageLayoutItem(hwndDlg, context->SearchboxHandle, dialogItem, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
                 PhAddPropPageLayoutItem(hwndDlg, context->TreeNewHandle, dialogItem, PH_ANCHOR_ALL);
                 PhEndPropPageLayout(hwndDlg, propPageContext);
             }
