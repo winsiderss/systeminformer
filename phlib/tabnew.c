@@ -1900,6 +1900,11 @@ VOID PhTabNewFillBackground(
     )
 {
     FillRect(Hdc, ClientRect, Context->BackgroundBrush);
+
+    // Parents that place controls directly on the page, rather than in a page
+    // window, see the page area, so it takes the selected tab's color.
+    if (Context->ActiveBrush && !Context->HasVirtualRect && !PhRectEmpty(&Context->CachedPageRect))
+        FillRect(Hdc, &Context->CachedPageRect, Context->ActiveBrush);
 }
 
 /**
