@@ -34,7 +34,6 @@ PhCreateSearchControlEx(
     _In_ PCWSTR SearchButtonActiveResource,
     _In_ PCWSTR RegexButtonResource,
     _In_ PCWSTR CaseButtonResource,
-    _In_opt_ PCWSTR FuzzyButtonResource,
     _In_ PCWSTR RegexSetting,
     _In_ PCWSTR CaseSetting,
     _In_ PCWSTR FuzzySetting,

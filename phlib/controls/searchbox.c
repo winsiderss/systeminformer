@@ -69,7 +69,6 @@ typedef struct _PH_SEARCHCONTROL_CONTEXT
     PCWSTR SearchButtonActiveResource;
     PCWSTR RegexButtonResource;
     PCWSTR CaseButtonResource;
-    PCWSTR FuzzyButtonResource;
 
     PH_SEARCHCONTROL_BUTTON SearchButton;
     PH_SEARCHCONTROL_BUTTON RegexButton;
@@ -264,7 +263,7 @@ VOID PhSearchControlInitializeImages(
             );
     }
 
-    PhImageListSetImageCount(Context->ImageListHandle, 5);
+    PhImageListSetImageCount(Context->ImageListHandle, 4);
 
     // Search Button
     Context->SearchButton.ImageIndex = ULONG_MAX;
@@ -310,20 +309,9 @@ VOID PhSearchControlInitializeImages(
         DeleteBitmap(bitmap);
     }
 
+    // The fuzzy and exclude buttons draw text labels instead of images.
     Context->FuzzyButton.ImageIndex = ULONG_MAX;
     Context->FuzzyButton.ActiveImageIndex = ULONG_MAX;
-
-    if (Context->FuzzyButtonResource)
-    {
-        bitmap = PhLoadImageFormatFromResource(Context->ImageBaseAddress, Context->FuzzyButtonResource, L"PNG", PH_IMAGE_FORMAT_TYPE_PNG, Context->ImageWidth, Context->ImageHeight);
-        if (bitmap)
-        {
-            Context->FuzzyButton.ImageIndex = 4;
-            PhImageListReplace(Context->ImageListHandle, 4, bitmap, NULL);
-            DeleteBitmap(bitmap);
-        }
-    }
-
     Context->NegateButton.ImageIndex = ULONG_MAX;
     Context->NegateButton.ActiveImageIndex = ULONG_MAX;
 }
@@ -1743,7 +1731,6 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
  * \param SearchButtonActiveResource The resource name for the active search button image.
  * \param RegexButtonResource The resource name for the regular expression button image.
  * \param CaseButtonResource The resource name for the case-sensitive button image.
- * \param FuzzyButtonResource An optional resource name for the fuzzy search button image.
  * \param RegexSetting The setting name for the regular expression state.
  * \param CaseSetting The setting name for the case-sensitive state.
  * \param FuzzySetting The setting name for the fuzzy search state.
@@ -1759,7 +1746,6 @@ VOID PhCreateSearchControlEx(
     _In_ PCWSTR SearchButtonActiveResource,
     _In_ PCWSTR RegexButtonResource,
     _In_ PCWSTR CaseButtonResource,
-    _In_opt_ PCWSTR FuzzyButtonResource,
     _In_ PCWSTR RegexSetting,
     _In_ PCWSTR CaseSetting,
     _In_ PCWSTR FuzzySetting,
@@ -1783,7 +1769,6 @@ VOID PhCreateSearchControlEx(
     context->SearchButtonActiveResource = SearchButtonActiveResource;
     context->RegexButtonResource = RegexButtonResource;
     context->CaseButtonResource = CaseButtonResource;
-    context->FuzzyButtonResource = FuzzyButtonResource;
 
     context->Callback = Callback;
     context->CallbackContext = Context;
