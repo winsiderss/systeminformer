@@ -1143,6 +1143,42 @@ static VOID PhpThemeExcludeSiblingWindows(
     }
 }
 
+/**
+ * Excludes the sibling controls inside a group box's frame from its paint DC.
+ * Dialog group boxes usually lack WS_CLIPSIBLINGS and can sit above the controls they
+ * contain, so painting the whole box would cover controls that do not repaint after it.
+ *
+ * \param WindowHandle A handle to the group box.
+ * \param Hdc The group box's client-area device context.
+ * \param ClientRect The group box's client rectangle.
+ */
+static VOID PhpThemeExcludeGroupBoxSiblings(
+    _In_ HWND WindowHandle,
+    _In_ HDC Hdc,
+    _In_ PRECT ClientRect
+    )
+{
+    RECT interiorRect;
+    TEXTMETRIC textMetric;
+    HFONT oldFont;
+
+    // The frame's top edge runs through the middle of the caption.
+    oldFont = SelectFont(Hdc, GetWindowFont(WindowHandle));
+
+    if (!GetTextMetrics(Hdc, &textMetric))
+        textMetric.tmHeight = 0;
+
+    SelectFont(Hdc, oldFont);
+
+    interiorRect = *ClientRect;
+    interiorRect.left += 1;
+    interiorRect.top += textMetric.tmHeight / 2 + 1;
+    interiorRect.right -= 1;
+    interiorRect.bottom -= 1;
+
+    PhpThemeExcludeSiblingWindows(WindowHandle, Hdc, &interiorRect);
+}
+
 static VOID CALLBACK PhpThemePaintProgressBarCallback(
     _In_ HWND WindowHandle,
     _In_ HDC PaintDc,
@@ -4799,27 +4835,7 @@ LRESULT CALLBACK PhpThemeWindowGroupBoxSubclassProc(
 
             if (PhGetClientRect(WindowHandle, &clientRect))
             {
-                RECT interiorRect;
-                TEXTMETRIC textMetric;
-                HFONT oldFont;
-
-                // The frame's top edge runs through the middle of the caption.
-                oldFont = SelectFont(hdc, GetWindowFont(WindowHandle));
-
-                if (!GetTextMetrics(hdc, &textMetric))
-                    textMetric.tmHeight = 0;
-
-                SelectFont(hdc, oldFont);
-
-                interiorRect = clientRect;
-                interiorRect.left += 1;
-                interiorRect.top += textMetric.tmHeight / 2 + 1;
-                interiorRect.right -= 1;
-                interiorRect.bottom -= 1;
-
-                // Dialog group boxes usually lack WS_CLIPSIBLINGS and sit above the controls
-                // they contain, so clip those out by hand before painting the whole box.
-                PhpThemeExcludeSiblingWindows(WindowHandle, hdc, &interiorRect);
+                PhpThemeExcludeGroupBoxSiblings(WindowHandle, hdc, &clientRect);
 
                 if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, NULL, &paintBuffer, &bufferDc))
                 {
@@ -4887,6 +4903,7 @@ LRESULT CALLBACK PhThemeWindowGroupBoxExSubclassProc(
                 return 0;
 
             GetClientRect(WindowHandle, &clientRect);
+            PhpThemeExcludeGroupBoxSiblings(WindowHandle, hdc, &clientRect);
 
             memset(&paintParams, 0, sizeof(PH_PAINTPARAMS));
             paintParams.Size = sizeof(PH_PAINTPARAMS);
