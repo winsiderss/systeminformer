@@ -687,7 +687,7 @@ VOID PhpAddPendingMemoryStringsNodes(
     {
         PhResizeList(Context->NodeList, Context->NodeList->Count + pendingCount);
 
-        hasFilter = Context->FilterSupport.NodeList && Context->SearchMatchHandle;
+        hasFilter = !!Context->FilterSupport.NodeList;
 
         for (ULONG i = pendingStart; i < pendingEnd; i++)
         {
