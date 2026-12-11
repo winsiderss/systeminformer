@@ -455,7 +455,7 @@ VOID SearchBoxUpdateRebarBand(
         height = PhScaleToDisplay(22, dpiValue);
     }
 
-    width = PhScaleToDisplay(255, dpiValue);
+    width = PhScaleToDisplay(295, dpiValue);
 
     if ((bandIndex = RebarBandToIndex(REBAR_BAND_ID_SEARCHBOX)) == ULONG_MAX)
     {
