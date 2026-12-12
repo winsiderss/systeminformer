@@ -1640,6 +1640,37 @@ BOOLEAN AtpToolDeclaresSortKey(
     return found;
 }
 
+_Ret_maybenull_
+PPH_STRING AtpToolSortKeys(
+    _In_ PCAT_TOOL Tool
+    )
+{
+    static CONST CHAR enumPrefix[] = "\"sort_by\":{\"type\":\"string\",\"enum\":[";
+    PH_STRING_BUILDER builder;
+    PSTR position;
+    PSTR end;
+
+    if (!(position = strstr(Tool->Definition, enumPrefix)))
+        return NULL;
+
+    position += sizeof(enumPrefix) - 1;
+
+    if (!(end = strchr(position, ']')))
+        return NULL;
+
+    PhInitializeStringBuilder(&builder, 0x80);
+
+    for (; position < end; position++)
+    {
+        if (*position == ',')
+            PhAppendStringBuilder2(&builder, L", ");
+        else if (*position != '"')
+            PhAppendCharStringBuilder(&builder, (WCHAR)*position);
+    }
+
+    return PhFinalStringBuilderString(&builder);
+}
+
 BOOLEAN AtpValidatePagingArguments(
     _In_ PCAT_TOOL Tool,
     _In_ PAT_TOOL_CALL Call,
@@ -1648,6 +1679,7 @@ BOOLEAN AtpValidatePagingArguments(
 {
     static CONST PSTR numeric[] = { "limit", "offset" };
     PPH_STRING sortBy;
+    PPH_STRING sortKeys;
     PVOID member;
     ULONG i;
 
@@ -1665,7 +1697,7 @@ BOOLEAN AtpValidatePagingArguments(
                 Result,
                 "invalid_arguments",
                 STATUS_INVALID_PARAMETER,
-                L"%hs must be a number, not a string or any other type.",
+                L"%hs must be an integer, not a string or a decimal.",
                 numeric[i]
                 );
             return FALSE;
@@ -1693,16 +1725,32 @@ BOOLEAN AtpValidatePagingArguments(
 
         sortBy = PhGetJsonValueAsString(Call->Arguments, "sort_by");
 
-        if (!AtpToolDeclaresSortKey(Tool, sortBy))
+        if (!sortBy || !AtpToolDeclaresSortKey(Tool, sortBy))
         {
-            AtSetToolError(
-                Result,
-                "invalid_arguments",
-                STATUS_INVALID_PARAMETER,
-                L"%hs does not sort by \"%s\"; the values it accepts are in its own sort_by schema.",
-                Tool->Name,
-                PhGetString(sortBy)
-                );
+            if (sortKeys = AtpToolSortKeys(Tool))
+            {
+                AtSetToolError(
+                    Result,
+                    "invalid_arguments",
+                    STATUS_INVALID_PARAMETER,
+                    L"%hs does not sort by \"%s\"; sort_by must be one of %s.",
+                    Tool->Name,
+                    PhGetStringOrEmpty(sortBy),
+                    sortKeys->Buffer
+                    );
+                PhDereferenceObject(sortKeys);
+            }
+            else
+            {
+                AtSetToolError(
+                    Result,
+                    "invalid_arguments",
+                    STATUS_INVALID_PARAMETER,
+                    L"%hs does not take sort_by.",
+                    Tool->Name
+                    );
+            }
+
             PhClearReference(&sortBy);
             return FALSE;
         }
