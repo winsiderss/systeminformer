@@ -31,15 +31,15 @@
     "Whether a file is signed is verify_file_signature; its reputation is get_file_scan_result_cached for verdicts " \
     "already stored here, or lookup_file_hash_virustotal to ask the service. Each takes the file's path, which for a " \
     "process is image_path from get_process. " \
-    "Lists return up to 200 rows by default, so pass a filter such as name_contains or pid, or a smaller limit, instead " \
-    "of reading everything; when truncated is true, narrow the filter or page with offset. " \
+    "Lists return up to 200 rows by default, so pass a filter such as name_contains or pid, or a smaller limit; " \
+    "when truncated is true, narrow the filter or page with offset. " \
     "Take every pid, path, hash, handle and service name from an earlier result; never guess one. " \
     "A process is identified by pid together with process_sequence_number because pids are reused; tools that change a " \
     "process require both, from list_processes or get_process. A service is named by its key name from list_services, " \
     "not its display name. " \
-    "Tools that change something and sensitive reads ask the user to confirm unless it was granted for the session, " \
-    "and any tool can be turned off in System Informer's options. " \
+    "Tools that change something and sensitive reads ask the user to confirm unless it was granted for the session. " \
     "When a response has updates_paused true, its data is stale. " \
+    "A null field was not read, not asked for or does not apply; it is not a zero or a false. " \
     "A failed call returns isError with a JSON object holding error, message and ntstatus, plus needs_elevation, " \
     "needs_driver (with ksi_level), consent_required, plugin_missing or retryable when that change would help; with " \
     "none of them, tell the user what failed instead of retrying."
