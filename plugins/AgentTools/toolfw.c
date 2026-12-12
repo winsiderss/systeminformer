@@ -262,7 +262,7 @@ VOID AtpAddFirewallEvent(
             applicationPath = PhCreateStringEx((PWCHAR)header->appId.data, dataLength);
     }
 
-    if (PathContains && !AtContainsString(applicationPath, PathContains))
+    if (PathContains && !AtContainsFileName(applicationPath, PathContains))
     {
         PhClearReference(&applicationPath);
         return;

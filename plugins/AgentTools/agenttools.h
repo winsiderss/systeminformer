@@ -907,6 +907,15 @@ BOOLEAN AtContainsString(
     _In_opt_ PPH_STRING Needle
     );
 
+/**
+ * Tests a path filter against a native file name and against its Win32 form, which is the form
+ * results report.
+ */
+BOOLEAN AtContainsFileName(
+    _In_opt_ PPH_STRING NativeFileName,
+    _In_opt_ PPH_STRING Needle
+    );
+
 PCWSTR AtModuleTypeString(
     _In_ ULONG Type
     );

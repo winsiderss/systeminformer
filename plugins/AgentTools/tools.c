@@ -1195,6 +1195,26 @@ BOOLEAN AtContainsString(
     return PhFindStringInStringRef(&String->sr, &Needle->sr, TRUE) != SIZE_MAX;
 }
 
+BOOLEAN AtContainsFileName(
+    _In_opt_ PPH_STRING NativeFileName,
+    _In_opt_ PPH_STRING Needle
+    )
+{
+    PPH_STRING fileName;
+    BOOLEAN result;
+
+    if (AtContainsString(NativeFileName, Needle))
+        return TRUE;
+    if (!NativeFileName)
+        return FALSE;
+
+    fileName = PhGetFileName(NativeFileName);
+    result = AtContainsString(fileName, Needle);
+    PhDereferenceObject(fileName);
+
+    return result;
+}
+
 PCWSTR AtKphLevelString(
     _In_ KPH_LEVEL Level
     )

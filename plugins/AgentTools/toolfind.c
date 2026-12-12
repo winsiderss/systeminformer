@@ -342,7 +342,7 @@ BOOLEAN NTAPI AtpFindModulesCallback(
 
     if (context->NameContains &&
         !AtContainsString(Module->Name, context->NameContains) &&
-        !AtContainsString(Module->FileName, context->NameContains))
+        !AtContainsFileName(Module->FileName, context->NameContains))
     {
         return TRUE;
     }

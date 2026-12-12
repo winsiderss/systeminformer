@@ -256,7 +256,7 @@ VOID AtpListKernelDrivers(
         fileName = PhConvertUtf8ToUtf16((PCSTR)module->FullPathName);
         name = PhConvertUtf8ToUtf16((PCSTR)&module->FullPathName[module->OffsetToFileName]);
 
-        if (nameContains && !AtContainsString(name, nameContains) && !AtContainsString(fileName, nameContains))
+        if (nameContains && !AtContainsString(name, nameContains) && !AtContainsFileName(fileName, nameContains))
         {
             PhClearReference(&fileName);
             PhClearReference(&name);
