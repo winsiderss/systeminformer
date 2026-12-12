@@ -523,10 +523,10 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
 #define AT_DEVICE_WRITE_NOTE "Requires the device instance id from list_devices. Can be turned off in System Informer's options; the user is asked to confirm it in System Informer or through this client unless they granted it for the session. "
 #define AT_SERVICE_WRITE_NOTE "Requires the service name (not the display name) from list_services. Can be turned off in System Informer's options; the user is asked to confirm it in System Informer or through this client unless they granted it for the session. "
 
-#define AT_BATCH_NOTE "Pass pids for a batch: results holds one entry per requested pid, in the order asked, and a pid that could not be answered becomes an entry with error and message instead of failing the call. summary makes each entry compact and only applies to a batch. "
+#define AT_BATCH_NOTE "Give pid for one process, or pids instead for a batch: results holds one entry per requested pid, in the order asked, and a pid that could not be answered becomes an entry with error and message instead of failing the call. summary makes each entry compact and only applies to a batch, where process_sequence_number is not checked. "
 
 #define AT_BATCH_INPUT_PROPERTIES \
-    "\"pids\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"minItems\":1,\"maxItems\":64,\"description\":\"Ask about these processes in one call instead of pid; at most 64\"}," \
+    "\"pids\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"minItems\":1,\"maxItems\":64,\"description\":\"Ask about these processes in one call instead of pid; at most 64. One of pid and pids is required\"}," \
     "\"summary\":{\"type\":\"boolean\",\"description\":\"With pids, return a compact entry per process instead of full detail\"}"
 
 #define AT_BATCH_RESULTS_SCHEMA(Detail) \
@@ -573,15 +573,15 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
     "\"total\":{\"type\":\"number\"}" \
     "},\"required\":[\"average\",\"maximum\",\"last\",\"total\"]}"
 
-#define AT_PAGE_NOTE "Rows are paged: limit defaults to 200, total_count is the number of matching rows and truncated says more follow this page. "
+#define AT_PAGE_NOTE "Rows are paged: limit defaults to 200, total_count is the number of matching rows, and truncated means more follow this page, so narrow the filter or page with offset. "
 
 #define AT_PAGE_INPUT_PROPERTIES \
     "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10000,\"description\":\"Maximum rows to return; default 200\"}," \
     "\"offset\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Rows to skip before returning, for paging with total_count\"}"
 
 #define AT_SORT_INPUT_PROPERTIES(Fields) \
-    "\"sort_by\":{\"type\":\"string\",\"enum\":[" Fields "],\"description\":\"Row field to sort by, before limit and offset are applied; rows whose field is null sort first\"}," \
-    "\"descending\":{\"type\":\"boolean\",\"description\":\"Sort descending instead of ascending\"}"
+    "\"sort_by\":{\"type\":\"string\",\"enum\":[" Fields "],\"description\":\"Row field to sort by, before limit and offset are applied; null sorts as the lowest value\"}," \
+    "\"descending\":{\"type\":\"boolean\",\"description\":\"With sort_by, sort descending instead of ascending\"}"
 
 #define AT_PAGE_OUTPUT_PROPERTIES \
     "\"count\":{\"type\":\"integer\",\"description\":\"Rows returned in this page\"}," \
@@ -640,7 +640,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
 
 // pid required, process_sequence_number optional: reads.
 #define AT_PROCESS_INPUT_PROPERTIES \
-    "\"pid\":{\"type\":\"integer\"}," \
+    "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"}," \
     "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given the call is refused if it no longer matches\"}"
 
 #define AT_PROCESS_INPUT_SCHEMA \
@@ -688,10 +688,11 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
     AT_SNAPSHOT_SCHEMA \
     "},\"required\":[\"pid\",\"process_sequence_number\",\"tid\",\"action\"]}"
 
+#define AT_SERVICE_INPUT_PROPERTIES \
+    "\"name\":{\"type\":\"string\",\"description\":\"Service name (the key name, not the display name) from list_services\"}"
+
 #define AT_SERVICE_INPUT_SCHEMA \
-    "{\"type\":\"object\",\"properties\":{" \
-    "\"name\":{\"type\":\"string\",\"description\":\"Service name (the key name, not the display name) from list_services\"}" \
-    "},\"required\":[\"name\"],\"examples\":[{\"name\":\"Spooler\"}],\"additionalProperties\":false}"
+    "{\"type\":\"object\",\"properties\":{" AT_SERVICE_INPUT_PROPERTIES "},\"required\":[\"name\"],\"additionalProperties\":false}"
 
 #define AT_SERVICE_ROW_PROPERTIES \
     "\"name\":{\"type\":\"string\"}," \
@@ -759,7 +760,7 @@ CONST AT_TOOL AtTools[] =
         "\"parent_pid\":{\"type\":\"integer\",\"description\":\"Only direct children of this process id\"},"
         "\"user_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the user name\"},"
         "\"include_tree\":{\"type\":\"boolean\",\"description\":\"Also include every descendant of the matched processes\"},"
-        "\"started_after\":{\"type\":\"string\",\"description\":\"Only processes started after this ISO 8601 time, as returned in start_time. Compared at millisecond resolution, so passing a process\u0027s own start_time excludes that process\"},"
+        "\"started_after\":{\"type\":\"string\",\"description\":\"Only processes started after this ISO 8601 UTC time, as returned in start_time. Compared at millisecond resolution, so passing a process\u0027s own start_time excludes that process\"},"
         "\"started_within_seconds\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Only processes started in the last this many seconds\"},"
         "\"protected_only\":{\"type\":\"boolean\",\"description\":\"Only protected processes\"},"
         "\"image_missing_only\":{\"type\":\"boolean\",\"description\":\"Only processes whose image file is no longer on disk, which cannot be checked against anything. Pseudo processes that never had an image, such as Registry, are not included\"},"
@@ -769,7 +770,7 @@ CONST AT_TOOL AtTools[] =
         AT_SORT_INPUT_PROPERTIES("\"pid\",\"parent_pid\",\"name\",\"user\",\"session_id\",\"start_time\",\"cpu_usage\",\"private_bytes\",\"working_set_bytes\",\"thread_count\",\"handle_count\"") ","
         AT_PAGE_INPUT_PROPERTIES ","
         AT_DELTA_INPUT_PROPERTY
-        "},\"examples\":[{\"name_contains\":\"discord\"},{\"started_within_seconds\":600},{\"unsigned_only\":true,\"verify_signatures\":true}],\"additionalProperties\":false},"
+        "},\"examples\":[{\"name_contains\":\"discord\"},{\"exclude_microsoft\":true,\"started_within_seconds\":3600},{\"sort_by\":\"private_bytes\",\"descending\":true,\"limit\":10}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"processes\":{\"type\":\"array\",\"items\":" AT_PROCESS_ROW_SCHEMA "},"
         AT_PAGE_OUTPUT_PROPERTIES ","
@@ -790,7 +791,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
         "\"include_statistics\":{\"type\":\"boolean\",\"description\":\"Also gather the Statistics tab figures, which need the process opened\"},"
         AT_BATCH_INPUT_PROPERTIES
-        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"examples\":[{\"pid\":4410},{\"pids\":[4410,5120]}],\"additionalProperties\":false},"
+        "},\"examples\":[{\"pid\":4410},{\"pids\":[4410,5120]}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"pid\":{\"type\":\"integer\"},"
         "\"process_sequence_number\":{\"type\":\"integer\"},"
@@ -1141,7 +1142,7 @@ CONST AT_TOOL AtTools[] =
         AT_SORT_INPUT_PROPERTIES("\"name\",\"file_path\",\"type\",\"size\",\"load_order_index\",\"load_count\",\"load_time\"") ","
         AT_PAGE_INPUT_PROPERTIES ","
         AT_BATCH_INPUT_PROPERTIES
-        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"examples\":[{\"pid\":4410}],\"additionalProperties\":false},"
+        "},\"examples\":[{\"pid\":4410}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
         "\"modules\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
@@ -1186,7 +1187,7 @@ CONST AT_TOOL AtTools[] =
         AT_SORT_INPUT_PROPERTIES("\"tid\",\"name\",\"state\",\"priority\",\"base_priority\",\"create_time\",\"kernel_time\",\"user_time\",\"context_switches\"") ","
         AT_PAGE_INPUT_PROPERTIES ","
         AT_BATCH_INPUT_PROPERTIES
-        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"additionalProperties\":false},"
+        "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
         "\"threads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
@@ -1513,7 +1514,7 @@ CONST AT_TOOL AtTools[] =
         "executable holds its own image and usually without any handle at all. handle_users is null rather than "
         "empty when the filesystem does not answer that query, because nobody having it open and nobody being "
         "able to ask are different findings. The mapped half only covers processes whose module list can be "
-        "read, so without elevation it undercounts. Takes a Win32 or native path; the file is opened "
+        "read, so without elevation it undercounts. Takes a Win32 path; the file is opened "
         "for attributes only and shared every way, so asking does not itself put the file in use. \","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path of the file to ask about, beginning with a drive letter\"},"
@@ -1669,7 +1670,7 @@ CONST AT_TOOL AtTools[] =
         "Informer driver at medium access; without it the call is refused rather than answered partially. "
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\"},"
+        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, decimal or 0x hex\"},"
         "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused instead of answered\"}"
         "},\"required\":[\"pid\",\"handle\"],\"additionalProperties\":false},"
@@ -1753,7 +1754,7 @@ CONST AT_TOOL AtTools[] =
         "other route cannot reach are null. "
         AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\"},"
+        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, decimal or 0x hex\"},"
         "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused instead of answered\"},"
         "\"type_name\":{\"type\":\"string\",\"description\":\"Optional; the call is refused if the handle is not this type, which is worth passing because handle values are reused\"}"
@@ -1828,7 +1829,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the pipe name\"},"
         "\"connect\":{\"type\":\"boolean\",\"description\":\"Open each listed pipe to report its server and state. "
-        "This connects to every pipe listed, so filter with name_contains first. Default false\"},"
+        "This connects to every pipe that name_contains leaves, whatever limit is, so filter with name_contains first. Default false\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -1909,7 +1910,7 @@ CONST AT_TOOL AtTools[] =
         "empty list. "
         AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\"},"
+        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, decimal or 0x hex\"},"
         "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused\"},"
         "\"type_name\":{\"type\":\"string\",\"description\":\"Optional; the call is refused if the handle is not this type\"},"
@@ -1947,7 +1948,7 @@ CONST AT_TOOL AtTools[] =
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
         AT_THREAD_IDENTITY_INPUT_PROPERTIES ","
-        "\"max_frames\":{\"type\":\"integer\",\"description\":\"Stop after this many frames (default 64, maximum 512)\"},"
+        "\"max_frames\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":512,\"description\":\"Stop after this many frames; default 64\"},"
         AT_STACK_LINE_INPUT_PROPERTY
         "},\"required\":[\"pid\",\"tid\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -1988,7 +1989,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
         "\"max_threads\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":64,\"description\":\"How many threads to walk (default 8, maximum 64)\"},"
         "\"order\":{\"type\":\"string\",\"enum\":[\"cpu_time\",\"newest\",\"tid\"],\"description\":\"Which threads max_threads keeps. cpu_time (the default) is the most CPU consumed since the thread started, not current usage - it finds the spinner in a busy process; newest is the most recently created, which is where injected work shows up; tid is the raw order\"},"
-        "\"max_frames\":{\"type\":\"integer\",\"description\":\"Stop after this many frames per thread (default 64, maximum 512)\"},"
+        "\"max_frames\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":512,\"description\":\"Stop after this many frames per thread; default 64\"},"
         AT_STACK_LINE_INPUT_PROPERTY
         "},\"required\":[\"pid\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -2136,7 +2137,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"pid\":{\"type\":\"integer\",\"description\":\"Resolve against this running process; give either pid or path\"},"
         "\"path\":{\"type\":\"string\",\"description\":\"Resolve against this file instead: an absolute Win32 path beginning with a drive letter\"},"
-        "\"address\":{\"type\":\"string\",\"description\":\"Hexadecimal address to name; exactly one of address, rva or name\"},"
+        "\"address\":{\"type\":\"string\",\"description\":\"Address to name, as hex with a 0x prefix or as decimal; exactly one of address, rva or name\"},"
         "\"rva\":{\"type\":\"integer\",\"description\":\"Offset from the image base, with path only\"},"
         "\"name\":{\"type\":\"string\",\"description\":\"Symbol to look up, the reverse direction. Give the bare name: a module!symbol form needs that module's symbol file, and without one only the bare name matches from the export table. A bare name is searched across every module, so check the module that comes back\"},"
         "\"include_line\":{\"type\":\"boolean\",\"description\":\"Look up the source file and line, which needs private symbols\"}"
@@ -2299,7 +2300,7 @@ CONST AT_TOOL AtTools[] =
         AT_SENSITIVE_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
         "\"module_name\":{\"type\":\"string\",\"description\":\"A module of that process, for example ntdll.dll\"},"
-        "\"base_address\":{\"type\":\"string\",\"description\":\"Hexadecimal address anywhere inside the module instead\"},"
+        "\"base_address\":{\"type\":\"string\",\"description\":\"Address anywhere inside the module instead, as hex with a 0x prefix or as decimal\"},"
         "\"resolve_symbols\":{\"type\":\"boolean\",\"description\":\"Name each modified page, which loads symbols for the process the first time\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"required\":[\"pid\"],\"additionalProperties\":false},"
@@ -2414,7 +2415,7 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"set_process_priority\",\"title\":\"Set process priority class\","
         "\"description\":\"Sets the scheduling priority class of a process. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"priority_class\":{\"type\":\"string\",\"enum\":[\"idle\",\"below_normal\",\"normal\",\"above_normal\",\"high\",\"realtime\"]}"
+        "\"priority_class\":{\"type\":\"string\",\"enum\":[\"idle\",\"below_normal\",\"normal\",\"above_normal\",\"high\",\"realtime\"],\"description\":\"The priority class to set\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"priority_class\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -2430,8 +2431,8 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"freeze_process\",\"title\":\"Freeze a process\","
         "\"description\":\"Freezes a process: every thread stops, and unlike suspend_process the freeze is held "
         "by the kernel as a state of the process rather than by a suspend count on each thread, so threads created "
-        "while it is frozen are frozen too and nothing can resume it thread by thread. THE FREEZE IS HELD BY THIS "
-        "SYSTEM INFORMER: it lasts as long as the handle does, so closing System Informer thaws everything it "
+        "while it is frozen are frozen too and nothing can resume it thread by thread. The freeze is held by this "
+        "System Informer: it lasts as long as the handle does, so closing System Informer thaws everything it "
         "froze, and a restart cannot thaw what the last one left. frozen is asked of the process itself, so it is "
         "true for a process frozen by something else as well; frozen_by_this_instance says whether thaw_process "
         "can undo it here. Freezing an already frozen process changes nothing and says so with changed false. "
@@ -2470,7 +2471,7 @@ CONST AT_TOOL AtTools[] =
         "empty_process_working_set", L"Empty a process working set", AtTierWrite, AtActionEmptyProcessWorkingSet,
         SETTING_NAME_TOOL_ACCESS(L"empty_process_working_set"), SETTING_NAME_TOOL_CONFIRM(L"empty_process_working_set"),
         "{\"name\":\"empty_process_working_set\",\"title\":\"Empty a process working set\","
-        "\"description\":\"Pushes a process's pages out of physical memory. THIS DOES NOT FREE MEMORY, and the "
+        "\"description\":\"Pushes a process's pages out of physical memory. This does not free memory, and the "
         "number it makes go down is not the memory the process is using: the pages are written to the pagefile or "
         "moved to the standby list, and the process faults back whatever it still needs as it runs, which costs "
         "time and disk. The working set is smaller afterwards and the machine has no more memory available than "
@@ -2521,11 +2522,11 @@ CONST AT_TOOL AtTools[] =
         "process that can run nowhere. The mask a process had is returned as previous_affinity_mask, which is the "
         "only record of it - nothing else remembers what it was, so keep it if the restriction is meant to be "
         "temporary; get_process reports the current mask as well. On a machine with more than 64 processors an "
-        "affinity mask covers ONE processor group, and group says which; without it the mask applies to the group "
+        "affinity mask covers one processor group, and group says which; without it the mask applies to the group "
         "the process is already in. Narrowing affinity is a blunt instrument - a process pinned to one processor "
         "runs slower rather than politely - and it survives until something sets it back. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"affinity_mask\":{\"type\":\"integer\",\"description\":\"One bit per processor, at least one bit set\"},"
+        "\"affinity_mask\":{\"type\":[\"integer\",\"string\"],\"description\":\"One bit per processor, at least one bit set: a number, or a hex string such as 0xf, which is the form previous_affinity_mask is reported in\"},"
         "\"group\":{\"type\":\"integer\",\"description\":\"The processor group the mask belongs to; omit on a machine with one group\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"affinity_mask\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -2544,7 +2545,7 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"set_process_io_priority\",\"title\":\"Set process I/O priority\","
         "\"description\":\"Sets the I/O priority hint of a process. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"io_priority\":{\"type\":\"string\",\"enum\":[\"very_low\",\"low\",\"normal\",\"high\"]}"
+        "\"io_priority\":{\"type\":\"string\",\"enum\":[\"very_low\",\"low\",\"normal\",\"high\"],\"description\":\"The I/O priority to set\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"io_priority\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -2583,7 +2584,7 @@ CONST AT_TOOL AtTools[] =
         "releasing a stuck lock on a file or a leaked handle when nothing else will. The handle is located in the live handle table "
         "and refused if it no longer refers to the object it did. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"handle\":{\"type\":\"string\",\"description\":\"Handle value from get_process_handles, hexadecimal (0x1c) or decimal\"},"
+        "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, hexadecimal (0x1c) or decimal\"},"
         "\"type_name\":{\"type\":\"string\",\"description\":\"Optional; the call is refused if the handle is not of this type\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"handle\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -2623,7 +2624,7 @@ CONST AT_TOOL AtTools[] =
         "that has gone away, a pipe nobody is answering, a device that is not responding - by failing the call it "
         "is waiting in. The thread carries on from there with an error, which is far less damaging than "
         "terminate_thread, but it is still an I/O the program believes it issued: it may handle the failure badly "
-        "or lose what it was writing. ONLY SYNCHRONOUS I/O: a thread waiting on overlapped I/O, on a lock, or on "
+        "or lose what it was writing. Only synchronous I/O: a thread waiting on overlapped I/O, on a lock, or on "
         "anything else is untouched. cancelled false means there was nothing to cancel, which is a normal answer "
         "and not a failure - get_thread_wait_chain or analyze_thread_wait says what a thread is actually waiting "
         "on. The thread must belong to pid. " AT_WRITE_NOTE "\","
@@ -2683,7 +2684,7 @@ CONST AT_TOOL AtTools[] =
         "\"description\":\"Returns detail for one service: status, configuration (binary path, account, start type, delayed start, "
         "error control, load order group, dependencies), description and signature status. Fields the service control manager "
         "refused are null. " AT_UNTRUSTED_NOTE AT_SNAPSHOT_NOTE "\","
-        "\"inputSchema\":" AT_SERVICE_INPUT_SCHEMA ","
+        "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_SERVICE_INPUT_PROPERTIES "},\"required\":[\"name\"],\"examples\":[{\"name\":\"Spooler\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{" AT_SERVICE_ROW_PROPERTIES ","
         "\"description\":{\"type\":[\"string\",\"null\"]},"
         "\"binary_path\":{\"type\":[\"string\",\"null\"],\"description\":\"Command line the service control manager runs\"},"
@@ -2733,7 +2734,7 @@ CONST AT_TOOL AtTools[] =
         "pause_service", L"Pause service", AtTierWrite, AtActionPauseService,
         SETTING_NAME_TOOL_ACCESS(L"pause_service"), SETTING_NAME_TOOL_CONFIRM(L"pause_service"),
         "{\"name\":\"pause_service\",\"title\":\"Pause service\","
-        "\"description\":\"Pauses a service. MOST SERVICES CANNOT BE PAUSED: pausing is something a service has "
+        "\"description\":\"Pauses a service. Most services cannot be paused: pausing is something a service has "
         "to implement, and what one accepts is listed by get_service as controls_accepted - a service without "
         "pause_continue there is refused here rather than being asked and failing with a message about control "
         "messages. What pausing means is the service's own decision: it keeps running and stops taking new work, "
@@ -2782,13 +2783,13 @@ CONST AT_TOOL AtTools[] =
         "description is required, and any combination is applied in that order - if one step fails the earlier "
         "ones have already happened, so read the answer rather than assuming all or nothing. The description is "
         "the text the Services console shows and nothing depends on it; changing it does not change what the "
-        "service does, and an empty string clears it. Every field in the answer is read back from the service "
+        "service does. Every field in the answer is read back from the service "
         "manager rather than echoed. " AT_SERVICE_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name\":{\"type\":\"string\",\"description\":\"Service name from list_services\"},"
-        "\"start_type\":{\"type\":\"string\",\"enum\":[\"boot\",\"system\",\"auto\",\"demand\",\"disabled\"]},"
+        "\"start_type\":{\"type\":\"string\",\"enum\":[\"boot\",\"system\",\"auto\",\"demand\",\"disabled\"],\"description\":\"auto starts with Windows, demand is the manual start the Services console shows, disabled cannot be started; boot and system are for drivers\"},"
         "\"delayed_auto_start\":{\"type\":\"boolean\",\"description\":\"Only means anything for an automatic service\"},"
-        "\"description\":{\"type\":\"string\",\"maxLength\":1024,\"description\":\"What the Services console shows; an empty string clears it\"}"
+        "\"description\":{\"type\":\"string\",\"maxLength\":1024,\"description\":\"What the Services console shows; an empty string is ignored, not applied\"}"
         "},\"required\":[\"name\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name\":{\"type\":\"string\"},"
@@ -2806,15 +2807,15 @@ CONST AT_TOOL AtTools[] =
         "close_window", L"Close a window", AtTierWrite, AtActionCloseWindow,
         SETTING_NAME_TOOL_ACCESS(L"close_window"), SETTING_NAME_TOOL_CONFIRM(L"close_window"),
         "{\"name\":\"close_window\",\"title\":\"Ask a window to close\","
-        "\"description\":\"Asks a window to close, the way clicking its close button does. THIS IS A REQUEST, NOT "
-        "A KILL: the message is posted to the window and the application decides what to do with it, which may be "
+        "\"description\":\"Asks a window to close, the way clicking its close button does. This is a request, not "
+        "a kill: the message is posted to the window and the application decides what to do with it, which may be "
         "to prompt about unsaved work, to close a document instead of the program, or to ignore it. It is the "
         "polite alternative to terminate_process for a program with a user interface, and it loses nothing. The "
         "answer is read half a second later: still_exists true usually means the application is asking the user "
         "something, not that the call failed - check again with get_window_info. The pid names the process the "
         "window must belong to, because window handles are reused. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"handle\":{\"type\":\"string\",\"description\":\"Window handle from list_windows or get_process_windows\"}"
+        "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Window handle from list_windows or get_process_windows\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"handle\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"handle\":{\"type\":\"string\"},"
@@ -2853,8 +2854,8 @@ CONST AT_TOOL AtTools[] =
         "afterwards rather than assumed, so compare it with what was asked for. The pid names the process the "
         "window must belong to, because window handles are reused. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"handle\":{\"type\":\"string\",\"description\":\"Window handle from list_windows or get_process_windows\"},"
-        "\"state\":{\"type\":\"string\",\"enum\":[\"show\",\"hide\",\"minimize\",\"maximize\",\"restore\",\"foreground\"]}"
+        "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Window handle from list_windows or get_process_windows\"},"
+        "\"state\":{\"type\":\"string\",\"enum\":[\"show\",\"hide\",\"minimize\",\"maximize\",\"restore\",\"foreground\"],\"description\":\"What to do to the window\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"handle\",\"state\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"handle\":{\"type\":\"string\"},"
@@ -2896,7 +2897,7 @@ CONST AT_TOOL AtTools[] =
         "Assembly names come from the process being inspected. "
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\"},"
+        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
         "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; fails the call if the pid has been reused\"},"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the assembly, display or module name\"},"
         "\"dynamic_only\":{\"type\":\"boolean\",\"description\":\"Only assemblies and modules the runtime generated rather than loaded from a file\"},"
@@ -2965,7 +2966,7 @@ CONST AT_TOOL AtTools[] =
         "applies to every future run of the same program. It is written to the plugin's database on disk and shows "
         "in the Comment column. Clearing a comment leaves any priority or colour saved in the same entry alone. \","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\"},"
+        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
         "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Required; fails the call if the pid has been reused\"},"
         "\"comment\":{\"type\":\"string\",\"description\":\"The comment to save; empty or omitted clears it\"},"
         "\"match_command_line\":{\"type\":\"boolean\",\"description\":\"File under this process's whole command line rather than its file name\"}"
@@ -2992,8 +2993,8 @@ CONST AT_TOOL AtTools[] =
         "tree that nothing else here reaches. Titles are attacker-controlled text. "
         AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"scope\":{\"type\":\"string\",\"enum\":[\"top_level\",\"all\",\"message_only\"],\"description\":\"Default top_level\"},"
-        "\"visible_only\":{\"type\":\"boolean\",\"description\":\"Default true; note a visible window may still be cloaked\"},"
+        "\"scope\":{\"type\":\"string\",\"enum\":[\"top_level\",\"all\",\"message_only\"],\"description\":\"Default top_level; all adds child windows; message_only lists the message-only windows instead\"},"
+        "\"visible_only\":{\"type\":\"boolean\",\"description\":\"Default true, except with scope message_only, whose windows are never visible; a visible window may still be cloaked\"},"
         "\"pid\":{\"type\":\"integer\",\"description\":\"Only windows owned by this process\"},"
         "\"title_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the window title\"},"
         "\"class_name\":{\"type\":\"string\",\"description\":\"Exact window class name\"},"
@@ -3381,8 +3382,8 @@ CONST AT_TOOL AtTools[] =
         AT_UNTRUSTED_NOTE AT_SNAPSHOT_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"pid\":{\"type\":\"integer\",\"description\":\"Only connections owned by this process\"},"
-        "\"protocol\":{\"type\":\"string\",\"enum\":[\"tcp\",\"tcp6\",\"udp\",\"udp6\",\"hyperv\"]},"
-        "\"state\":{\"type\":\"string\",\"description\":\"Only TCP connections in this state, e.g. established, listen, time_wait\"},"
+        "\"protocol\":{\"type\":\"string\",\"enum\":[\"tcp\",\"tcp6\",\"udp\",\"udp6\",\"hyperv\"],\"description\":\"Only this protocol; tcp and udp are IPv4 only, tcp6 and udp6 IPv6 only\"},"
+        "\"state\":{\"type\":\"string\",\"enum\":[\"closed\",\"listen\",\"syn sent\",\"syn received\",\"established\",\"fin wait 1\",\"fin wait 2\",\"close wait\",\"closing\",\"last ack\",\"time wait\",\"delete tcb\",\"bound\"],\"description\":\"Only TCP connections in this state, as the state field of a row reports it; case is ignored\"},"
         "\"address_contains\":{\"type\":\"string\",\"description\":\"Substring of the local or remote address or resolved host\"},"
         "\"port\":{\"type\":\"integer\",\"description\":\"Only connections with this local or remote port\"},"
         "\"exclude_listeners\":{\"type\":\"boolean\",\"description\":\"Omit listening TCP sockets and UDP endpoints\"},"
@@ -3403,11 +3404,11 @@ CONST AT_TOOL AtTools[] =
         "\"description\":\"Forcibly closes an established TCP connection owned by a process, identified by its endpoints as listed by "
         "list_network_connections. Requires System Informer to be elevated. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
-        "\"protocol\":{\"type\":\"string\",\"enum\":[\"tcp\",\"tcp6\"]},"
-        "\"local_address\":{\"type\":\"string\"},"
-        "\"local_port\":{\"type\":\"integer\"},"
-        "\"remote_address\":{\"type\":\"string\"},"
-        "\"remote_port\":{\"type\":\"integer\"}"
+        "\"protocol\":{\"type\":\"string\",\"enum\":[\"tcp\",\"tcp6\"],\"description\":\"protocol of the connection's row in list_network_connections\"},"
+        "\"local_address\":{\"type\":\"string\",\"description\":\"local_address of that row\"},"
+        "\"local_port\":{\"type\":\"integer\",\"description\":\"local_port of that row\"},"
+        "\"remote_address\":{\"type\":\"string\",\"description\":\"remote_address of that row\"},"
+        "\"remote_port\":{\"type\":\"integer\",\"description\":\"remote_port of that row\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"protocol\",\"local_address\",\"local_port\",\"remote_address\",\"remote_port\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -3609,8 +3610,8 @@ CONST AT_TOOL AtTools[] =
         "set_device_enabled", L"Enable or disable a device", AtTierWrite, AtActionSetDeviceEnabled,
         SETTING_NAME_TOOL_ACCESS(L"set_device_enabled"), SETTING_NAME_TOOL_CONFIRM(L"set_device_enabled"),
         "{\"name\":\"set_device_enabled\",\"title\":\"Enable or disable a device\","
-        "\"description\":\"Turns a device off or back on, as Device Manager does. THINK ABOUT WHAT THE DEVICE IS "
-        "BEFORE DISABLING IT: this is the disk the system is running from, the network adapter this session is "
+        "\"description\":\"Turns a device off or back on, as Device Manager does. Think about what the device is "
+        "before disabling it: this is the disk the system is running from, the network adapter this session is "
         "arriving over, or the keyboard, as readily as it is a webcam. Disabling the wrong one ends the "
         "conversation and may need physical access to undo. Read the device with list_devices first - name, class "
         "and service - and prefer disabling something the machine is not depending on. The disable is not asked to "
@@ -3917,9 +3918,9 @@ CONST AT_TOOL AtTools[] =
         AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the entry name or command\"},"
-        "\"kind\":{\"type\":\"string\",\"description\":\"Only entries of this kind; the kind field lists the values\"},"
+        "\"kind\":{\"type\":\"string\",\"enum\":[\"registry_run\",\"registry_run_once\",\"startup_folder\",\"winlogon\",\"winlogon_notify\",\"ifeo_debugger\",\"active_setup\",\"print_monitor\",\"appinit_dll\",\"lsa_package\",\"known_dll\",\"shell_hook\",\"browser_helper_object\"],\"description\":\"Only entries of this kind\"},"
         "\"verify\":{\"type\":\"boolean\",\"description\":\"Check the signature of each image that exists. Off by default "
-        "and SLOW: one catalog lookup hashes a whole image and can take a minute on a large third-party binary, so "
+        "and slow: one catalog lookup hashes a whole image and can take a minute on a large third-party binary, so "
         "narrow the list with kind or name_contains first, or verify one file with verify_file_signature\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
@@ -4032,13 +4033,13 @@ CONST AT_TOOL AtTools[] =
         "get_memory_details", L"Get memory details", AtTierRead, AtActionGetMemoryDetails,
         SETTING_NAME_TOOL_ACCESS(L"get_memory_details"), SETTING_NAME_TOOL_CONFIRM(L"get_memory_details"),
         "{\"name\":\"get_memory_details\",\"title\":\"Get memory details\","
-        "\"description\":\"Where the machine's RAM actually is. Available is not free: on a healthy machine most "
+        "\"description\":\"Reports where the machine's RAM actually is. Available is not free: on a healthy machine most "
         "memory sits on the standby list holding file and page-file contents already read once, and handing it "
         "to something else costs only the time to drop it. A machine with a gigabyte free and twenty on standby "
         "is not short of memory; one with a gigabyte free and nothing on standby is. Standby is kept in eight "
         "priority buckets and the low ones are taken first, so their shape says whether the cache is under "
         "pressure. Also reports the modified list (dirty pages waiting to be written), the paged and non-paged "
-        "pools, the file cache and the compression store. Pool LIMITS are not here: they live in kernel "
+        "pools, the file cache and the compression store. Pool limits are not here: they live in kernel "
         "variables that need symbols and the driver, and a limit read from anywhere else would be a guess. "
         "get_system_info carries the same physical and commit totals for a quick look.\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},"
@@ -4254,20 +4255,20 @@ CONST AT_TOOL AtTools[] =
         "list_logon_sessions", L"List logon sessions", AtTierSensitiveRead, AtActionListLogonSessions,
         SETTING_NAME_TOOL_ACCESS(L"list_logon_sessions"), SETTING_NAME_TOOL_CONFIRM(L"list_logon_sessions"),
         "{\"name\":\"list_logon_sessions\",\"title\":\"List logon sessions\","
-        "\"description\":\"Who is logged on, and how. Every process runs as somebody, and the logon session is "
+        "\"description\":\"Lists logon sessions: who is logged on, and how. Every process runs as somebody, and the logon session is "
         "where that somebody came from: typed at the keyboard (interactive), arrived over the network, started "
         "as a service, or came in over RDP (remote_interactive). It is the first thing to establish about a "
         "machine, because who could have started a process is answered against this list. A machine with "
         "nobody at it and a remote_interactive session is a different machine from one without. Note that "
         "there are always more sessions than people: services, the two built-in system sessions and each "
-        "network authentication get one. WITHOUT ELEVATION ONLY THIS ACCOUNT'S OWN SESSIONS CAN BE READ - "
+        "network authentication get one. Without elevation only this account's own sessions can be read - "
         "every other one, including SYSTEM and every service, is refused - so compare unreadable_count "
         "against enumerated_count before concluding who is on the machine. Fields the running Windows does "
         "not fill in are null, because the structure grows between versions and says how far it goes. "
         AT_SENSITIVE_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"user_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the account name\"},"
-        "\"logon_type\":{\"type\":\"string\",\"enum\":[\"interactive\",\"network\",\"batch\",\"service\",\"proxy\",\"unlock\",\"network_cleartext\",\"new_credentials\",\"remote_interactive\",\"cached_interactive\",\"cached_remote_interactive\",\"cached_unlock\"]},"
+        "\"logon_type\":{\"type\":\"string\",\"enum\":[\"interactive\",\"network\",\"batch\",\"service\",\"proxy\",\"unlock\",\"network_cleartext\",\"new_credentials\",\"remote_interactive\",\"cached_interactive\",\"cached_remote_interactive\",\"cached_unlock\"],\"description\":\"Only sessions of this logon type\"},"
         "\"session_id\":{\"type\":\"integer\",\"description\":\"Only sessions in this terminal services session\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
@@ -4316,7 +4317,7 @@ CONST AT_TOOL AtTools[] =
         "the two. "
         AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"state\":{\"type\":\"string\",\"enum\":[\"active\",\"connected\",\"connect_query\",\"shadow\",\"disconnected\",\"idle\",\"listen\",\"reset\",\"down\",\"init\"]},"
+        "\"state\":{\"type\":\"string\",\"enum\":[\"active\",\"connected\",\"connect_query\",\"shadow\",\"disconnected\",\"idle\",\"listen\",\"reset\",\"down\",\"init\"],\"description\":\"Only sessions in this state\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -4345,7 +4346,7 @@ CONST AT_TOOL AtTools[] =
         "lookup_account", L"Look up an account", AtTierRead, AtActionLookupAccount,
         SETTING_NAME_TOOL_ACCESS(L"lookup_account"), SETTING_NAME_TOOL_CONFIRM(L"lookup_account"),
         "{\"name\":\"lookup_account\",\"title\":\"Look up an account\","
-        "\"description\":\"A SID and a name are two spellings of the same thing, and nearly every other tool "
+        "\"description\":\"Translates between an account name and its SID. They are two spellings of the same thing, and nearly every other tool "
         "here hands back one of them: a process's user, a handle's owner, a logon session, a service's own "
         "account. This turns either into the other and says what kind of thing it names - a real user, a "
         "group, a well-known alias, a service, an application capability - because S-1-5-80-... and \\\"a "
@@ -4356,7 +4357,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sid\":{\"type\":\"string\",\"description\":\"For example S-1-5-18; exactly one of sid, name or service_name\"},"
         "\"name\":{\"type\":\"string\",\"description\":\"An account name, with or without a domain: jxy, BUILTIN\\\\Administrators, NT AUTHORITY\\\\SYSTEM\"},"
-        "\"service_name\":{\"type\":\"string\",\"description\":\"Derive the SID a service runs under from its name\"}"
+        "\"service_name\":{\"type\":\"string\",\"description\":\"Derive a service\u0027s own SID (S-1-5-80-...) from its key name\"}"
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sid\":{\"type\":\"string\"},"
@@ -4381,16 +4382,16 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"list_pool_tags\",\"title\":\"List kernel pool usage by tag\","
         "\"description\":\"Kernel memory by the four-character tag it was allocated with. A leak in the kernel "
         "has no process to blame it on - the tag is the only thing naming the owner - so this is how a machine "
-        "losing memory with no process growing is triaged. A SINGLE CALL PROVES NOTHING: every number here is a "
+        "losing memory with no process growing is triaged. A single call proves nothing: every number here is a "
         "running total, and a tag holding a lot of memory is usually a tag that is meant to. Call it, wait, call "
-        "it again, and look at which tag's total_bytes GREW; get_memory_details says whether the paged or "
+        "it again, and look at which tag's total_bytes grew; get_memory_details says whether the paged or "
         "nonpaged pool is the one growing and so which column to look at. Big allocations are tracked one by one "
         "by the kernel rather than by tag and are folded in here as big_allocations and big_bytes, which the tag "
         "table alone does not show. What a tag means is not in Windows: ExtendedTools' Pool Monitor reads "
         "pooltag.txt from the debugging tools when they are installed, and the tag is otherwise a string to "
         "search for in the driver files. " AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"tag\":{\"type\":\"string\",\"description\":\"One exact four-character tag\"},"
+        "\"tag\":{\"type\":\"string\",\"description\":\"One four-character tag; case is ignored\"},"
         "\"min_bytes\":{\"type\":\"integer\",\"description\":\"Only tags holding at least this many bytes, which is what makes the list readable\"},"
         AT_SORT_INPUT_PROPERTIES("\"total_bytes\",\"paged_bytes\",\"nonpaged_bytes\",\"big_bytes\",\"paged_current\",\"nonpaged_current\"") ","
         AT_PAGE_INPUT_PROPERTIES
@@ -4427,12 +4428,12 @@ CONST AT_TOOL AtTools[] =
         "get_object_security", L"Get object security", AtTierRead, AtActionGetObjectSecurity,
         SETTING_NAME_TOOL_ACCESS(L"get_object_security"), SETTING_NAME_TOOL_CONFIRM(L"get_object_security"),
         "{\"name\":\"get_object_security\",\"title\":\"Get object security\","
-        "\"description\":\"Who is allowed to do what to something, taken apart rather than handed over as SDDL: "
+        "\"description\":\"Reads an object's security descriptor, who is allowed to do what to it, taken apart rather than handed over as SDDL: "
         "the owner, the group, the integrity label, and one row per access control entry with the trustee named "
         "and its mask decoded into the rights that object type actually has. Names one of a file or directory "
         "(path), a registry key (path with a hive prefix), a service (service_name), a process (pid), a thread "
         "(tid), or decodes a descriptor another tool returned (sddl - get_object_info gives one for a namespace "
-        "object). What to look for: an entry granting write to a group that should not have it on something that "
+        "object). Give one: with several, sddl is used before service_name, then tid, pid and path. What to look for: an entry granting write to a group that should not have it on something that "
         "runs (a service's own image, an autostart entry's directory), dacl_protected on something that should "
         "inherit, or an owner that is not the account you expect - an object's owner can always rewrite its "
         "permissions. Absent and empty are opposite answers: dacl null with dacl_present false means no list at "
@@ -4442,8 +4443,8 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"path\":{\"type\":\"string\",\"description\":\"A file or directory, as an absolute Win32 path beginning with a drive letter, or a registry key such as HKLM\\\\Software\\\\...\"},"
         "\"type\":{\"type\":\"string\",\"description\":\"file or registry, when a path is ambiguous; with sddl, the object type whose rights the masks should be read against, e.g. File, Key, Process, Thread, Service, Section, Event. A type that is not one of the known ones is not refused: the masks are then decoded against the standard rights alone, and access_type still echoes what was asked for\"},"
-        "\"service_name\":{\"type\":\"string\"},"
-        "\"pid\":{\"type\":\"integer\"},"
+        "\"service_name\":{\"type\":\"string\",\"description\":\"A service, by its key name from list_services\"},"
+        "\"pid\":{\"type\":\"integer\",\"description\":\"A process\"},"
         "\"tid\":{\"type\":\"integer\",\"description\":\"A thread, which takes precedence over pid\"},"
         "\"sddl\":{\"type\":\"string\",\"description\":\"Decode this descriptor instead of opening anything\"}"
         "},\"additionalProperties\":false},"
@@ -4505,8 +4506,8 @@ CONST AT_TOOL AtTools[] =
         "\"path\":{\"type\":\"string\",\"description\":\"The directory, as an absolute Win32 path beginning with a drive letter\"},"
         "\"pattern\":{\"type\":\"string\",\"description\":\"A filesystem search pattern the filesystem itself applies, e.g. *.exe. Faster than name_contains on a large directory, and matches the whole name rather than part of it\"},"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the name\"},"
-        "\"directories_only\":{\"type\":\"boolean\"},"
-        "\"files_only\":{\"type\":\"boolean\"},"
+        "\"directories_only\":{\"type\":\"boolean\",\"description\":\"Only directories\"},"
+        "\"files_only\":{\"type\":\"boolean\",\"description\":\"Only files\"},"
         AT_SORT_INPUT_PROPERTIES("\"name\",\"size\",\"last_write_time\",\"creation_time\"") ","
         AT_PAGE_INPUT_PROPERTIES
         "},\"required\":[\"path\"],\"additionalProperties\":false},"
@@ -4584,8 +4585,8 @@ CONST AT_TOOL AtTools[] =
         "\"description\":\"What the System Informer driver knows about a process, which is not what user mode can "
         "ask for. The driver watches a process from the moment it is created, so it can say whether it was created "
         "before anything could tamper with it, whether its image verified, and what it has loaded since. Those "
-        "first two are in state_names, along with the rest of the driver's own state for the process. READ "
-        "state_names AS THE DRIVER'S VOCABULARY, NOT AS FACTS ABOUT THE PROCESS: securely_created, "
+        "first two are in state_names, along with the rest of the driver's own state for the process. Read "
+        "state_names as the driver's vocabulary, not as facts about the process: securely_created, "
         "verified_process and protected_process describe the trust relationship the driver has with a process it "
         "is protecting, and are set only for System Informer's own processes. protected_process in particular "
         "means the driver is protecting it and has nothing to do with a Windows protected process (PPL) - "
@@ -4632,7 +4633,7 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"list_hidden_processes\",\"title\":\"Scan for hidden processes\","
         "\"description\":\"Cross-view detection: finds processes by a route that does not go through the process "
         "list, then says which of them the process list also reports. A process the scan finds and the list does "
-        "not is what a rootkit hiding a process looks like. READ THE TYPE BEFORE CALLING ANYTHING A FINDING: most "
+        "not is what a rootkit hiding a process looks like. Read the type before calling anything a finding: most "
         "results are not rootkits. A zombie is a process that has exited while something still holds a reference "
         "to it - a handle leak, which is common and harmless - and terminated means the same thing with an exit "
         "time to prove it. A process that started or exited while the scan was running is in one view and not the "
@@ -4673,7 +4674,7 @@ CONST AT_TOOL AtTools[] =
         "list_wmi_subscriptions", L"List WMI event subscriptions", AtTierRead, AtActionListWmiSubscriptions,
         SETTING_NAME_TOOL_ACCESS(L"list_wmi_subscriptions"), SETTING_NAME_TOOL_CONFIRM(L"list_wmi_subscriptions"),
         "{\"name\":\"list_wmi_subscriptions\",\"title\":\"List WMI event subscriptions\","
-        "\"description\":\"Persistence that is not a file. A permanent WMI event subscription is three objects in "
+        "\"description\":\"Lists permanent WMI event subscriptions: persistence that is not a file. A subscription is three objects in "
         "the WMI repository - an __EventFilter holding a query, an __EventConsumer holding what to do, and a "
         "__FilterToConsumerBinding tying them together - and when the query matches, the WMI service runs the "
         "consumer, so the process that appears is WmiPrvSE.exe and nothing is in the Run keys or the task "
@@ -4686,7 +4687,7 @@ CONST AT_TOOL AtTools[] =
         "same as no subscriptions. Queries, command lines and script text are attacker-controlled. "
         AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"namespace\":{\"type\":\"string\",\"description\":\"Read this namespace only, for example root\\\\subscription. "
+        "\"namespace\":{\"type\":\"string\",\"description\":\"Read this namespace of this machine only, for example root\\\\subscription. "
         "Default is root\\\\subscription, root\\\\default and root\\\\cimv2, which is where permanent subscriptions "
         "are registered; a subscription can be created in any namespace, so name one to look elsewhere\"},"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive match on the filter or consumer name, "
@@ -4746,7 +4747,7 @@ CONST AT_TOOL AtTools[] =
         "list_scheduled_tasks", L"List scheduled tasks", AtTierRead, AtActionListScheduledTasks,
         SETTING_NAME_TOOL_ACCESS(L"list_scheduled_tasks"), SETTING_NAME_TOOL_CONFIRM(L"list_scheduled_tasks"),
         "{\"name\":\"list_scheduled_tasks\",\"title\":\"List scheduled tasks\","
-        "\"description\":\"The other half of what runs without anybody starting it. list_startup_entries "
+        "\"description\":\"Lists scheduled tasks, the other half of what runs without anybody starting it. list_startup_entries "
         "covers the Run keys and the startup folder; the task scheduler is the larger list, and a task can "
         "wait for a boot, a logon, an idle period or an event in the log, run as SYSTEM with no session, and "
         "sit in a folder nested well out of sight. Each row says what the task runs (actions), who it runs as "
@@ -4761,8 +4762,8 @@ CONST AT_TOOL AtTools[] =
         "\"folder\":{\"type\":\"string\",\"description\":\"Start at this task folder and include everything below it, for example \\\\Microsoft\\\\Windows; default is the root\"},"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive match on the task name or its full path\"},"
         "\"action_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive match on what an action runs: the image path or its arguments, or the class and data of a COM handler. Tasks whose definition cannot be read are dropped, because there is nothing to match\"},"
-        "\"state\":{\"type\":\"string\",\"enum\":[\"unknown\",\"disabled\",\"queued\",\"ready\",\"running\"]},"
-        "\"enabled_only\":{\"type\":\"boolean\"},"
+        "\"state\":{\"type\":\"string\",\"enum\":[\"unknown\",\"disabled\",\"queued\",\"ready\",\"running\"],\"description\":\"Only tasks in this state\"},"
+        "\"enabled_only\":{\"type\":\"boolean\",\"description\":\"Only tasks that are enabled\"},"
         "\"hidden_only\":{\"type\":\"boolean\",\"description\":\"Only tasks that asked not to be shown\"},"
         "\"exclude_microsoft_folder\":{\"type\":\"boolean\",\"description\":\"Skip tasks under \\\\Microsoft\\\\, where Windows keeps its own. A folder name is not a signature - anything able to write there would be skipped too\"},"
         "\"include_details\":{\"type\":\"boolean\",\"description\":\"Add triggers, registration information and the full settings to each row\"},"
@@ -4928,7 +4929,7 @@ CONST AT_TOOL AtTools[] =
         "lookup_file_hash_virustotal", L"Ask VirusTotal about a hash", AtTierNetworkEgress, AtActionLookupFileHashVirusTotal,
         SETTING_NAME_TOOL_ACCESS(L"lookup_file_hash_virustotal"), SETTING_NAME_TOOL_CONFIRM(L"lookup_file_hash_virustotal"),
         "{\"name\":\"lookup_file_hash_virustotal\",\"title\":\"Ask VirusTotal about a hash\","
-        "\"description\":\"Asks VirusTotal what it knows about a file, by SHA-256. THIS LEAVES THE MACHINE. Only the "
+        "\"description\":\"Asks VirusTotal what it knows about a file, by SHA-256. This leaves the machine. Only the "
         "hash is sent, never the file, but a hash tells whoever receives it that this machine holds that exact file. "
         "Without a personal access token configured in OnlineChecks the request goes through System Informer's proxy "
         "and carries an installation identifier; with one it goes to VirusTotal directly. A current cached verdict "
@@ -4956,7 +4957,7 @@ CONST AT_TOOL AtTools[] =
         "lookup_file_hash_hybrid_analysis", L"Ask Hybrid Analysis about a hash", AtTierNetworkEgress, AtActionLookupFileHashHybridAnalysis,
         SETTING_NAME_TOOL_ACCESS(L"lookup_file_hash_hybrid_analysis"), SETTING_NAME_TOOL_CONFIRM(L"lookup_file_hash_hybrid_analysis"),
         "{\"name\":\"lookup_file_hash_hybrid_analysis\",\"title\":\"Ask Hybrid Analysis about a hash\","
-        "\"description\":\"Asks Hybrid Analysis what it knows about a file, by SHA-256. THIS LEAVES THE MACHINE, on the "
+        "\"description\":\"Asks Hybrid Analysis what it knows about a file, by SHA-256. This leaves the machine, on the "
         "same terms as the VirusTotal lookup: the hash is sent, the file is not, and without a personal access token "
         "the request goes through System Informer's proxy with an installation identifier. A current cached verdict "
         "answers without a request unless force_refresh is set. The counts are null for anything but http_status 200. "
@@ -5315,7 +5316,7 @@ CONST AT_TOOL AtTools[] =
         AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
         "\"address\":{\"type\":\"string\",\"description\":\"Start address, hexadecimal (0x...) or decimal, e.g. from get_process_memory_regions or get_process_modules\"},"
-        "\"size\":{\"type\":\"integer\",\"description\":\"Number of bytes to read, 1 to 65536\"}"
+        "\"size\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":65536,\"description\":\"Number of bytes to read\"}"
         "},\"required\":[\"pid\",\"address\",\"size\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -5335,13 +5336,13 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"search_process_memory\",\"title\":\"Search process memory\","
         "\"description\":\"Scans a process's committed, readable memory for a byte pattern (hex) or an ASCII/UTF-16 string and returns "
         "the addresses where it occurs. Same sensitive-read gate as read_process_memory. Scanning a large process can take several "
-        "seconds and reads a lot of memory. "
+        "seconds and reads a lot of memory. Give exactly one of pattern_hex, ascii and utf16; a pattern is cut to its first 256 bytes. "
         AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
-        "\"pattern_hex\":{\"type\":\"string\",\"description\":\"Byte pattern as hex (e.g. 4d5a90); exactly one of pattern_hex, ascii, utf16 is required\"},"
-        "\"ascii\":{\"type\":\"string\",\"description\":\"ASCII string to find\"},"
+        "\"pattern_hex\":{\"type\":\"string\",\"description\":\"Byte pattern to find, as hex (e.g. 4d5a90)\"},"
+        "\"ascii\":{\"type\":\"string\",\"description\":\"Text to find as single-byte characters\"},"
         "\"utf16\":{\"type\":\"string\",\"description\":\"UTF-16 (wide) string to find\"},"
-        "\"max_results\":{\"type\":\"integer\",\"description\":\"Stop after this many matches (default 100, maximum 1000)\"}"
+        "\"max_results\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":1000,\"description\":\"Stop after this many matches; default 100\"}"
         "},\"required\":[\"pid\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -5381,7 +5382,7 @@ CONST AT_RESOURCE AtResources[] =
         "si://network/listeners", "list_network_connections", "{\"state\":\"listen\",\"limit\":500}",
         "{\"uri\":\"si://network/listeners\",\"name\":\"listeners\",\"title\":\"Listening endpoints\","
         "\"description\":\"Every TCP socket in the listen state, with the process behind it. This is what the "
-        "machine accepts connections on. UDP endpoints are NOT here - a listen state is a TCP idea - so use "
+        "machine accepts connections on. UDP endpoints are not here - a listen state is a TCP idea - so use "
         "list_network_connections with protocol udp for those.\","
         "\"mimeType\":\"application/json\"}"
     },
@@ -5428,7 +5429,7 @@ CONST AT_PROMPT AtPrompts[] =
         "- get_process_threads sorted by CPU, then get_process_stacks for the top few. Cumulative CPU is not a rate - a thread that has run for hours is not necessarily running now." AT_NL
         "- get_process_io_rates if the disk is the problem, and get_disk_performance for the queue depth." AT_NL
         "" AT_NL
-        "Distinguish a busy machine from a stuck one: a thread waiting is not a thread working. If the top process's threads are all waiting, use hang_diagnosis instead." AT_NL
+        "Distinguish a busy machine from a stuck one: a thread waiting is not a thread working. If the top process's threads are all waiting it is stuck, not busy: get_thread_wait_chain says what it is waiting on." AT_NL
         "" AT_NL
         "Report what you measured, over what window, and say plainly when the numbers do not show a single culprit - \"nothing here is unusual\" is a real answer." AT_NL
     },
