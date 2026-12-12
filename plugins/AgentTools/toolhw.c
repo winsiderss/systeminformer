@@ -844,7 +844,7 @@ VOID AtpGetHardwareSensorHistory(
             {
                 if (!(sensor = AtpHwCreateStoredSensor(componentKey, group, sensorKey)))
                 {
-                    AtSetToolError(Result, "not_found", STATUS_NOT_FOUND, L"No sensor or history has the id %s.", id->Buffer);
+                    AtSetToolError(Result, "not_found", STATUS_NOT_FOUND, L"No sensor or history has the id %s. Ids change when System Informer restarts or a plugin source re-registers, so fetch them again from get_hardware_sensors.", id->Buffer);
                     PhDereferenceObject(id);
                     goto CleanupExit;
                 }
