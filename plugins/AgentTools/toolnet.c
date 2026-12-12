@@ -403,7 +403,7 @@ BOOLEAN AtpNetworkMatchesFilter(
 
         if (isTcp && Item->State == MIB_TCP_STATE_LISTEN)
             return FALSE;
-        if (!isTcp && Item->RemoteEndpoint.Port == 0)
+        if ((Item->ProtocolType & PH_PROTOCOL_TYPE_UDP) && Item->RemoteEndpoint.Port == 0)
             return FALSE;
     }
 
