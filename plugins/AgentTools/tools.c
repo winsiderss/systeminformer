@@ -1767,6 +1767,26 @@ VOID AtpCheckArgumentValue(
 
                 PhDereferenceObject(string);
             }
+
+            if (member = PhGetJsonObject(Schema, "maxLength"))
+            {
+                PPH_STRING string = PhGetJsonObjectString(Value);
+                SIZE_T count = string->Length / sizeof(WCHAR);
+                SIZE_T length = count;
+                SIZE_T i;
+
+                // A schema counts characters, and a surrogate pair is one.
+                for (i = 0; i < count; i++)
+                {
+                    if (IS_LOW_SURROGATE(string->Buffer[i]))
+                        length--;
+                }
+
+                if (length > (ULONGLONG)PhGetJsonInt64Object(member))
+                    PhAppendFormatStringBuilder(Errors, L"%s must be %lld characters or fewer. ", Name->Buffer, PhGetJsonInt64Object(member));
+
+                PhDereferenceObject(string);
+            }
         }
         break;
     case PH_JSON_OBJECT_TYPE_INT:
