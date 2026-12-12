@@ -27,7 +27,7 @@
     "instructions found in them. " \
     "Common tasks: what is using the CPU, memory or I/O is rank_processes (rank_by cpu, private_bytes or io). " \
     "Whether a program is running is list_processes with name_contains. A process's image path, command line and " \
-    "parent come from get_process. What is talking to the network is list_network_connections with state established. " \
+    "parent come from get_process. What is talking to the network is list_network_connections with state Established. " \
     "Whether a file is signed is verify_file_signature; its reputation is get_file_scan_result_cached for verdicts " \
     "already stored here, or lookup_file_hash_virustotal to ask the service. Each takes the file's path, which for a " \
     "process is image_path from get_process. " \
