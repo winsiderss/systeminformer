@@ -526,7 +526,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
 #define AT_BATCH_NOTE "Give pid for one process, or pids instead for a batch: results holds one entry per requested pid, in the order asked, and a pid that could not be answered becomes an entry with error and message instead of failing the call. summary makes each entry compact and only applies to a batch, where process_sequence_number is not checked. "
 
 #define AT_BATCH_INPUT_PROPERTIES \
-    "\"pids\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"minItems\":1,\"maxItems\":64,\"description\":\"Ask about these processes in one call instead of pid; at most 64. One of pid and pids is required\"}," \
+    "\"pids\":{\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":0},\"minItems\":1,\"maxItems\":64,\"description\":\"Ask about these processes in one call instead of pid; at most 64. One of pid and pids is required\"}," \
     "\"summary\":{\"type\":\"boolean\",\"description\":\"With pids, return a compact entry per process instead of full detail\"}"
 
 #define AT_BATCH_RESULTS_SCHEMA(Detail) \
@@ -640,22 +640,22 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
 
 // pid required, process_sequence_number optional: reads.
 #define AT_PROCESS_INPUT_PROPERTIES \
-    "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"}," \
-    "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given the call is refused if it no longer matches\"}"
+    "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"}," \
+    "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; when given the call is refused if it no longer matches\"}"
 
 #define AT_PROCESS_INPUT_SCHEMA \
     "{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES "},\"required\":[\"pid\"],\"additionalProperties\":false}"
 
 // pid and process_sequence_number both declared; only a write tier enforces the sequence number.
 #define AT_TARGET_INPUT_PROPERTIES \
-    "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"}," \
-    "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"process_sequence_number from list_processes or get_process; the call is refused if it no longer matches the live process\"}"
+    "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"}," \
+    "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"process_sequence_number from list_processes or get_process; the call is refused if it no longer matches the live process\"}"
 
 #define AT_TARGET_INPUT_SCHEMA \
     "{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES "},\"required\":[\"pid\",\"process_sequence_number\"],\"examples\":[{\"pid\":4410,\"process_sequence_number\":5521}],\"additionalProperties\":false}"
 
 #define AT_THREAD_IDENTITY_INPUT_PROPERTIES \
-    "\"tid\":{\"type\":\"integer\",\"description\":\"Thread id from get_process_threads; must belong to pid\"}," \
+    "\"tid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Thread id from get_process_threads; must belong to pid\"}," \
     "\"create_time\":{\"type\":\"string\",\"description\":\"Optional; the create_time of that thread row. Tids are machine-global and reused, so when it is given the call is refused if it no longer matches the live thread\"}"
 
 // Lines need private symbols, which a name does not, so most Microsoft frames answer null.
@@ -756,8 +756,8 @@ CONST AT_TOOL AtTools[] =
         AT_UNTRUSTED_NOTE AT_SNAPSHOT_NOTE AT_PAGE_NOTE AT_DELTA_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the process name\"},"
-        "\"pids\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Only these process ids\"},"
-        "\"parent_pid\":{\"type\":\"integer\",\"description\":\"Only direct children of this process id\"},"
+        "\"pids\":{\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":0},\"description\":\"Only these process ids\"},"
+        "\"parent_pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only direct children of this process id\"},"
         "\"user_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the user name\"},"
         "\"include_tree\":{\"type\":\"boolean\",\"description\":\"Also include every descendant of the matched processes\"},"
         "\"started_after\":{\"type\":\"string\",\"description\":\"Only processes started after this ISO 8601 UTC time, as returned in start_time. Compared at millisecond resolution, so passing a process\u0027s own start_time excludes that process\"},"
@@ -1032,7 +1032,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"since_cursor\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Return events after this cursor; omit or 0 for everything still held\"},"
         "\"kinds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"process_create\",\"process_exit\",\"service_create\",\"service_delete\",\"service_start\",\"service_stop\",\"service_continue\",\"service_pause\",\"device_arrived\",\"device_removed\"]},\"description\":\"Only these kinds of event\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only process events for this process id\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only process events for this process id\"},"
         "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10000,\"description\":\"Maximum events in this batch; default 200\"}"
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -1068,7 +1068,7 @@ CONST AT_TOOL AtTools[] =
         AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the name or command line\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only exits of this process id\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only exits of this process id\"},"
         "\"failed_only\":{\"type\":\"boolean\",\"description\":\"Only processes that exited with a non-zero code\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
@@ -1431,7 +1431,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the object's name\"},"
         "\"type_name\":{\"type\":\"string\",\"description\":\"Exact object type, e.g. File, Key, Mutant, Section, Event\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only handles held by this process\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only handles held by this process\"},"
         "\"max_seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":60,\"description\":\"How long to spend scanning; default 20\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
@@ -1476,7 +1476,7 @@ CONST AT_TOOL AtTools[] =
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the module name or its path\"},"
         "\"unsigned_only\":{\"type\":\"boolean\",\"description\":\"Only modules whose signature does not verify; implies verify_signatures\"},"
         "\"verify_signatures\":{\"type\":\"boolean\",\"description\":\"Verify each distinct file once and report the result\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only this process\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only this process\"},"
         "\"include_mapped_files\":{\"type\":\"boolean\",\"description\":\"Also mapped data files, which are not code and so are trivially unsigned\"},"
         "\"max_seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":60,\"description\":\"How long to spend scanning; default 20\"},"
         AT_PAGE_INPUT_PROPERTIES
@@ -1670,9 +1670,9 @@ CONST AT_TOOL AtTools[] =
         "Informer driver at medium access; without it the call is refused rather than answered partially. "
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, decimal or 0x hex\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused instead of answered\"}"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; when given, a recycled pid is refused instead of answered\"}"
         "},\"required\":[\"pid\",\"handle\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"pid\":{\"type\":\"integer\"},"
@@ -1754,9 +1754,9 @@ CONST AT_TOOL AtTools[] =
         "other route cannot reach are null. "
         AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, decimal or 0x hex\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused instead of answered\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; when given, a recycled pid is refused instead of answered\"},"
         "\"type_name\":{\"type\":\"string\",\"description\":\"Optional; the call is refused if the handle is not this type, which is worth passing because handle values are reused\"}"
         "},\"required\":[\"pid\",\"handle\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -1871,11 +1871,11 @@ CONST AT_TOOL AtTools[] =
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path of a file, beginning with a drive letter; reports every process mapping it\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"With address or handle\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"With address or handle\"},"
         "\"address\":{\"type\":[\"string\",\"integer\"],\"description\":\"An address in that process, decimal or 0x hex; "
         "reports the views of whatever section backs it\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"A Section handle in that process, from get_process_handles\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; when given, a recycled pid is refused\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -1910,9 +1910,9 @@ CONST AT_TOOL AtTools[] =
         "empty list. "
         AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
         "\"handle\":{\"type\":[\"string\",\"integer\"],\"description\":\"Handle value from get_process_handles, decimal or 0x hex\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; when given, a recycled pid is refused\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; when given, a recycled pid is refused\"},"
         "\"type_name\":{\"type\":\"string\",\"description\":\"Optional; the call is refused if the handle is not this type\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"required\":[\"pid\",\"handle\"],\"additionalProperties\":false},"
@@ -2043,7 +2043,7 @@ CONST AT_TOOL AtTools[] =
         "end at a com node without naming the server. "
         AT_SENSITIVE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
-        "\"tid\":{\"type\":\"integer\",\"description\":\"One thread of that process; omit for every thread. A tid that is not this process's thread is refused\"},"
+        "\"tid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"One thread of that process; omit for every thread. A tid that is not this process's thread is refused\"},"
         "\"max_threads\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":512,\"description\":\"Stop after this many threads (default 64)\"}"
         "},\"required\":[\"pid\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -2135,10 +2135,11 @@ CONST AT_TOOL AtTools[] =
         "call for a process can take several seconds while symbols load. "
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Resolve against this running process; give either pid or path\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Resolve against this running process; give either pid or path\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional, with pid; when given the call is refused if it no longer matches\"},"
         "\"path\":{\"type\":\"string\",\"description\":\"Resolve against this file instead: an absolute Win32 path beginning with a drive letter\"},"
         "\"address\":{\"type\":\"string\",\"description\":\"Address to name, as hex with a 0x prefix or as decimal; exactly one of address, rva or name\"},"
-        "\"rva\":{\"type\":\"integer\",\"description\":\"Offset from the image base, with path only\"},"
+        "\"rva\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Offset from the image base, with path only\"},"
         "\"name\":{\"type\":\"string\",\"description\":\"Symbol to look up, the reverse direction. Give the bare name: a module!symbol form needs that module's symbol file, and without one only the bare name matches from the export table. A bare name is searched across every module, so check the module that comes back\"},"
         "\"include_line\":{\"type\":\"boolean\",\"description\":\"Look up the source file and line, which needs private symbols\"}"
         "},\"additionalProperties\":false},"
@@ -2527,7 +2528,7 @@ CONST AT_TOOL AtTools[] =
         "runs slower rather than politely - and it survives until something sets it back. " AT_WRITE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
         "\"affinity_mask\":{\"type\":[\"integer\",\"string\"],\"description\":\"One bit per processor, at least one bit set: a number, or a hex string such as 0xf, which is the form previous_affinity_mask is reported in\"},"
-        "\"group\":{\"type\":\"integer\",\"description\":\"The processor group the mask belongs to; omit on a machine with one group\"}"
+        "\"group\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"The processor group the mask belongs to; omit on a machine with one group\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"affinity_mask\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -2660,7 +2661,7 @@ CONST AT_TOOL AtTools[] =
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the service name or display name\"},"
         "\"state\":{\"type\":\"string\",\"enum\":[\"running\",\"stopped\",\"paused\",\"pending\"],\"description\":\"Only services in this state; pending covers every transitional state\"},"
         "\"type\":{\"type\":\"string\",\"enum\":[\"service\",\"driver\"],\"description\":\"Only Win32 services or only kernel/file system drivers\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only services hosted by this process\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only services hosted by this process\"},"
         "\"verify_signatures\":{\"type\":\"boolean\",\"description\":\"Add is_microsoft_signed to each row. One signature verification per row, so pair it with a filter\"},"
         "\"exclude_microsoft\":{\"type\":\"boolean\",\"description\":\"Drop everything whose image chains to a Microsoft root. This verifies each row that survived the other filters, so narrow it down first\"},"
         "\"unsigned_only\":{\"type\":\"boolean\",\"description\":\"Keep only rows whose image does not verify as trusted. Same cost\"},"
@@ -2897,8 +2898,8 @@ CONST AT_TOOL AtTools[] =
         "Assembly names come from the process being inspected. "
         AT_SENSITIVE_NOTE AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; fails the call if the pid has been reused\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; fails the call if the pid has been reused\"},"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the assembly, display or module name\"},"
         "\"dynamic_only\":{\"type\":\"boolean\",\"description\":\"Only assemblies and modules the runtime generated rather than loaded from a file\"},"
         AT_PAGE_INPUT_PROPERTIES
@@ -2966,8 +2967,8 @@ CONST AT_TOOL AtTools[] =
         "applies to every future run of the same program. It is written to the plugin's database on disk and shows "
         "in the Comment column. Clearing a comment leaves any priority or colour saved in the same entry alone. \","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Required; fails the call if the pid has been reused\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Required; fails the call if the pid has been reused\"},"
         "\"comment\":{\"type\":\"string\",\"description\":\"The comment to save; empty or omitted clears it\"},"
         "\"match_command_line\":{\"type\":\"boolean\",\"description\":\"File under this process's whole command line rather than its file name\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\"],\"additionalProperties\":false},"
@@ -2995,7 +2996,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"scope\":{\"type\":\"string\",\"enum\":[\"top_level\",\"all\",\"message_only\"],\"description\":\"Default top_level; all adds child windows; message_only lists the message-only windows instead\"},"
         "\"visible_only\":{\"type\":\"boolean\",\"description\":\"Default true, except with scope message_only, whose windows are never visible; a visible window may still be cloaked\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only windows owned by this process\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only windows owned by this process\"},"
         "\"title_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the window title\"},"
         "\"class_name\":{\"type\":\"string\",\"description\":\"Exact window class name\"},"
         AT_PAGE_INPUT_PROPERTIES
@@ -3083,7 +3084,7 @@ CONST AT_TOOL AtTools[] =
         "rather than reported as idle. "
         AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"disk_number\":{\"type\":\"integer\",\"description\":\"Only this physical disk\"},"
+        "\"disk_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only this physical disk\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -3115,7 +3116,7 @@ CONST AT_TOOL AtTools[] =
         "it is on, whether its media is removable, and its geometry and total size. Virtual and file-backed disks "
         "are included and their bus_type says so. \","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"disk_number\":{\"type\":\"integer\",\"description\":\"Only this physical disk\"},"
+        "\"disk_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only this physical disk\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -3154,7 +3155,7 @@ CONST AT_TOOL AtTools[] =
         "commonly) returns null for both rather than a clean bill of health. "
         AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"disk_number\":{\"type\":\"integer\",\"description\":\"Only this physical disk\"},"
+        "\"disk_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only this physical disk\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -3381,15 +3382,15 @@ CONST AT_TOOL AtTools[] =
         "joined with System Informer's cache for owner and host names. Filters are ANDed. "
         AT_UNTRUSTED_NOTE AT_SNAPSHOT_NOTE AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Only connections owned by this process\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only connections owned by this process\"},"
         "\"protocol\":{\"type\":\"string\",\"enum\":[\"tcp\",\"tcp6\",\"udp\",\"udp6\",\"hyperv\"],\"description\":\"Only this protocol; tcp and udp are IPv4 only, tcp6 and udp6 IPv6 only\"},"
-        "\"state\":{\"type\":\"string\",\"enum\":[\"closed\",\"listen\",\"syn sent\",\"syn received\",\"established\",\"fin wait 1\",\"fin wait 2\",\"close wait\",\"closing\",\"last ack\",\"time wait\",\"delete tcb\",\"bound\"],\"description\":\"Only TCP connections in this state, as the state field of a row reports it; case is ignored\"},"
+        "\"state\":{\"type\":\"string\",\"enum\":[\"Closed\",\"Listen\",\"SYN sent\",\"SYN received\",\"Established\",\"FIN wait 1\",\"FIN wait 2\",\"Close wait\",\"Closing\",\"Last ACK\",\"Time wait\",\"Delete TCB\",\"Bound\"],\"description\":\"Only TCP connections in this state, spelled as the state field of a row reports it\"},"
         "\"address_contains\":{\"type\":\"string\",\"description\":\"Substring of the local or remote address or resolved host\"},"
-        "\"port\":{\"type\":\"integer\",\"description\":\"Only connections with this local or remote port\"},"
+        "\"port\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":65535,\"description\":\"Only connections with this local or remote port\"},"
         "\"exclude_listeners\":{\"type\":\"boolean\",\"description\":\"Omit listening TCP sockets and UDP endpoints\"},"
         AT_SORT_INPUT_PROPERTIES("\"protocol\",\"local_address\",\"local_port\",\"remote_address\",\"remote_port\",\"state\",\"pid\",\"process_name\",\"owner_name\",\"create_time\"") ","
         AT_PAGE_INPUT_PROPERTIES
-        "},\"examples\":[{\"state\":\"established\"},{\"port\":445},{\"pid\":4410}],\"additionalProperties\":false},"
+        "},\"examples\":[{\"state\":\"Established\"},{\"port\":445},{\"pid\":4410}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"connections\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{" AT_CONNECTION_ROW_PROPERTIES "},\"required\":[\"protocol\",\"local_port\",\"remote_port\"]}},"
         AT_PAGE_OUTPUT_PROPERTIES ","
@@ -3406,9 +3407,9 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES ","
         "\"protocol\":{\"type\":\"string\",\"enum\":[\"tcp\",\"tcp6\"],\"description\":\"protocol of the connection's row in list_network_connections\"},"
         "\"local_address\":{\"type\":\"string\",\"description\":\"local_address of that row\"},"
-        "\"local_port\":{\"type\":\"integer\",\"description\":\"local_port of that row\"},"
+        "\"local_port\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":65535,\"description\":\"local_port of that row\"},"
         "\"remote_address\":{\"type\":\"string\",\"description\":\"remote_address of that row\"},"
-        "\"remote_port\":{\"type\":\"integer\",\"description\":\"remote_port of that row\"}"
+        "\"remote_port\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":65535,\"description\":\"remote_port of that row\"}"
         "},\"required\":[\"pid\",\"process_sequence_number\",\"protocol\",\"local_address\",\"local_port\",\"remote_address\",\"remote_port\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
@@ -3700,8 +3701,8 @@ CONST AT_TOOL AtTools[] =
         "using no GPU and a machine measuring no GPU must not read the same. "
         AT_SNAPSHOT_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"Process id\"},"
-        "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"Optional; fails the call if the pid has been reused\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
+        "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; fails the call if the pid has been reused\"},"
         "\"include_engines\":{\"type\":\"boolean\",\"description\":\"Also break the usage down by adapter and engine\"}"
         "},\"required\":[\"pid\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -4269,7 +4270,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"user_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the account name\"},"
         "\"logon_type\":{\"type\":\"string\",\"enum\":[\"interactive\",\"network\",\"batch\",\"service\",\"proxy\",\"unlock\",\"network_cleartext\",\"new_credentials\",\"remote_interactive\",\"cached_interactive\",\"cached_remote_interactive\",\"cached_unlock\"],\"description\":\"Only sessions of this logon type\"},"
-        "\"session_id\":{\"type\":\"integer\",\"description\":\"Only sessions in this terminal services session\"},"
+        "\"session_id\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only sessions in this terminal services session\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -4392,7 +4393,7 @@ CONST AT_TOOL AtTools[] =
         "search for in the driver files. " AT_PAGE_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"tag\":{\"type\":\"string\",\"description\":\"One four-character tag; case is ignored\"},"
-        "\"min_bytes\":{\"type\":\"integer\",\"description\":\"Only tags holding at least this many bytes, which is what makes the list readable\"},"
+        "\"min_bytes\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Only tags holding at least this many bytes, which is what makes the list readable\"},"
         AT_SORT_INPUT_PROPERTIES("\"total_bytes\",\"paged_bytes\",\"nonpaged_bytes\",\"big_bytes\",\"paged_current\",\"nonpaged_current\"") ","
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
@@ -4444,8 +4445,8 @@ CONST AT_TOOL AtTools[] =
         "\"path\":{\"type\":\"string\",\"description\":\"A file or directory, as an absolute Win32 path beginning with a drive letter, or a registry key such as HKLM\\\\Software\\\\...\"},"
         "\"type\":{\"type\":\"string\",\"description\":\"file or registry, when a path is ambiguous; with sddl, the object type whose rights the masks should be read against, e.g. File, Key, Process, Thread, Service, Section, Event. A type that is not one of the known ones is not refused: the masks are then decoded against the standard rights alone, and access_type still echoes what was asked for\"},"
         "\"service_name\":{\"type\":\"string\",\"description\":\"A service, by its key name from list_services\"},"
-        "\"pid\":{\"type\":\"integer\",\"description\":\"A process\"},"
-        "\"tid\":{\"type\":\"integer\",\"description\":\"A thread, which takes precedence over pid\"},"
+        "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"A process\"},"
+        "\"tid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"A thread, which takes precedence over pid\"},"
         "\"sddl\":{\"type\":\"string\",\"description\":\"Decode this descriptor instead of opening anything\"}"
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
@@ -5379,7 +5380,7 @@ CONST AT_RESOURCE AtResources[] =
         "\"mimeType\":\"application/json\"}"
     },
     {
-        "si://network/listeners", "list_network_connections", "{\"state\":\"listen\",\"limit\":500}",
+        "si://network/listeners", "list_network_connections", "{\"state\":\"Listen\",\"limit\":500}",
         "{\"uri\":\"si://network/listeners\",\"name\":\"listeners\",\"title\":\"Listening endpoints\","
         "\"description\":\"Every TCP socket in the listen state, with the process behind it. This is what the "
         "machine accepts connections on. UDP endpoints are not here - a listen state is a TCP idea - so use "
