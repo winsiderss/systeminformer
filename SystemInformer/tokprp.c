@@ -2914,6 +2914,7 @@ INT_PTR CALLBACK PhpTokenPageProc(
  * \param Name The tab label.
  * \param TemplateId The dialog template resource ID.
  * \param DialogProc The page dialog procedure.
+ * \param Flags PH_PROPSHEETNEW_PAGE_* flags.
  * \param Context The token page context.
  */
 static VOID PhpAddTokenAdvancedPage(
@@ -2923,6 +2924,7 @@ static VOID PhpAddTokenAdvancedPage(
     _In_ PCWSTR Name,
     _In_ USHORT TemplateId,
     _In_ DLGPROC DialogProc,
+    _In_ ULONG Flags,
     _In_ PTOKEN_PAGE_CONTEXT Context
     )
 {
@@ -2937,6 +2939,7 @@ static VOID PhpAddTokenAdvancedPage(
     page->Template = MAKEINTRESOURCE(TemplateId);
     page->DialogProc = DialogProc;
     page->Parameter = pageParameter;
+    page->Flags = Flags;
 
     (*NumberOfPages)++;
 }
@@ -2980,18 +2983,20 @@ VOID PhpShowTokenAdvancedProperties(
     memset(pageParameters, 0, sizeof(pageParameters));
     numberOfPages = 0;
 
-    PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"General", IDD_TOKGENERAL, PhpTokenGeneralPageProc, Context);
-    PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Advanced", IDD_TOKADVANCED, PhpTokenAdvancedPageProc, Context);
+    // Unthemed group boxes don't paint their interior, so a WS_CLIPCHILDREN
+    // page leaves stale control pixels inside them on resize.
+    PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"General", IDD_TOKGENERAL, PhpTokenGeneralPageProc, PH_PROPSHEETNEW_PAGE_NOCLIP, Context);
+    PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Advanced", IDD_TOKADVANCED, PhpTokenAdvancedPageProc, 0, Context);
 
     if (WindowsVersion >= WINDOWS_8)
     {
         if (ShowAppContainerPage)
-            PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Container", IDD_TOKADVANCED, PhpTokenContainerPageProc, Context);
+            PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Container", IDD_TOKADVANCED, PhpTokenContainerPageProc, 0, Context);
 
-        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Capabilities", IDD_TOKCAPABILITIES, PhpTokenCapabilitiesPageProc, Context);
-        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Claims", IDD_TOKATTRIBUTES, PhpTokenClaimsPageProc, Context);
-        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Policy", IDD_TOKAPPPOLICY, PhpTokenAppPolicyPageProc, Context);
-        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Attributes", IDD_TOKATTRIBUTES, PhpTokenAttributesPageProc, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Capabilities", IDD_TOKCAPABILITIES, PhpTokenCapabilitiesPageProc, 0, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Claims", IDD_TOKATTRIBUTES, PhpTokenClaimsPageProc, 0, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Policy", IDD_TOKAPPPOLICY, PhpTokenAppPolicyPageProc, 0, Context);
+        PhpAddTokenAdvancedPage(pages, pageParameters, &numberOfPages, L"Attributes", IDD_TOKATTRIBUTES, PhpTokenAttributesPageProc, 0, Context);
     }
 
     memset(&sheet, 0, sizeof(PH_PROPSHEETNEW));
