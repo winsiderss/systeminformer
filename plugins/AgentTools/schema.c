@@ -1829,7 +1829,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the pipe name\"},"
         "\"connect\":{\"type\":\"boolean\",\"description\":\"Open each listed pipe to report its server and state. "
-        "This connects to every pipe that name_contains leaves, whatever limit is, so filter with name_contains first. Default false\"},"
+        "This connects to every pipe on the returned page, so filter with name_contains or keep limit small. Default false\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"

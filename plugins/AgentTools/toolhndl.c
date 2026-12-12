@@ -1097,7 +1097,8 @@ VOID AtpListNamedPipes(
         else
             PhAddJsonObjectUInt64(row, "maximum_instances", entry->MaximumInstances);
 
-        if (connect)
+        // Only the rows of the page asked for are returned, so only those are connected to.
+        if (connect && i >= rows.Offset && i - rows.Offset < rows.Limit)
             AtpAddPipeDetails(row, directoryHandle, entry->Name);
 
         AtAddRow(&rows, row);
