@@ -76,7 +76,7 @@ BOOLEAN NTAPI AtpAssemblyCallback(
     if (!context)
         return FALSE;
 
-    if (context->DynamicOnly && !Assembly->IsDynamic && !Assembly->IsDynamicModule)
+    if (context->DynamicOnly && !Assembly->IsDynamic && !Assembly->IsDynamicModule && !Assembly->IsMemoryStream)
         return TRUE;
 
     if (context->NameContains &&

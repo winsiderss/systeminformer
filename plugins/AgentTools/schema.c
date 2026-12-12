@@ -2901,7 +2901,7 @@ CONST AT_TOOL AtTools[] =
         "\"pid\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Process id\"},"
         "\"process_sequence_number\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Optional; fails the call if the pid has been reused\"},"
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the assembly, display or module name\"},"
-        "\"dynamic_only\":{\"type\":\"boolean\",\"description\":\"Only assemblies and modules the runtime generated rather than loaded from a file\"},"
+        "\"dynamic_only\":{\"type\":\"boolean\",\"description\":\"Only assemblies and modules that were generated or loaded from memory rather than from a file\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"required\":[\"pid\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
