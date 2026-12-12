@@ -883,7 +883,7 @@ VOID AtpHandleToolsCall(
     {
         AtSetToolError(&result, "disabled", STATUS_SUCCESS, L"This tool is disabled in System Informer's AgentTools options.");
     }
-    else
+    else if (AtValidateToolArguments(tool, call.Arguments, &result))
     {
         BOOLEAN gate;
 

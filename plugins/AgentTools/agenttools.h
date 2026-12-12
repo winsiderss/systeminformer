@@ -654,6 +654,21 @@ VOID AtEnumTools(
     _In_ PVOID ToolsArray
     );
 
+/**
+ * Holds a call's arguments to the tool's own inputSchema: names, types, enumerations, bounds and
+ * what is required. A JSON null counts as an argument that was not given.
+ *
+ * \param Tool The tool being called.
+ * \param Arguments The arguments object of the call, if it has one.
+ * \param Result Receives an invalid_arguments error naming every problem found.
+ * \return FALSE when the arguments do not conform, and the call must not go any further.
+ */
+BOOLEAN AtValidateToolArguments(
+    _In_ PCAT_TOOL Tool,
+    _In_opt_ PVOID Arguments,
+    _Inout_ PAT_TOOL_RESULT Result
+    );
+
 VOID AtInvokeTool(
     _In_ PCAT_TOOL Tool,
     _In_ PAT_TOOL_CALL Call,

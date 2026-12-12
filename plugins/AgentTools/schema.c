@@ -5608,10 +5608,33 @@ VOID AtVerifySchema(
     for (i = 0; i < AtResourceCount; i++)
     {
         PVOID definition;
+        PVOID arguments;
 
         if (NT_SUCCESS(PhCreateJsonParser(&definition, AtResources[i].Definition)))
             PhFreeJsonObject(definition);
         else
             NT_ASSERT(FALSE); // AtResources[i].Definition does not parse
+
+        // A resource read goes straight to its tool, so the arguments it carries are held to the
+        // tool's schema here rather than on every read.
+        if (NT_SUCCESS(PhCreateJsonParser(&arguments, AtResources[i].Arguments)))
+        {
+            PPH_STRING toolName = PhZeroExtendToUtf16(AtResources[i].ToolName);
+            PCAT_TOOL tool = AtFindTool(toolName);
+            AT_TOOL_RESULT result;
+
+            memset(&result, 0, sizeof(AT_TOOL_RESULT));
+
+            if (!tool || !AtValidateToolArguments(tool, arguments, &result))
+                NT_ASSERT(FALSE); // AtResources[i].Arguments do not fit the tool
+
+            AtDeleteToolResult(&result);
+            PhDereferenceObject(toolName);
+            PhFreeJsonObject(arguments);
+        }
+        else
+        {
+            NT_ASSERT(FALSE); // AtResources[i].Arguments do not parse
+        }
     }
 }
