@@ -31,7 +31,15 @@
     "A failed call returns isError with a JSON object holding error, message and ntstatus, plus whichever " \
     "of needs_elevation, needs_driver (with the current ksi_level), consent_required, plugin_missing and " \
     "retryable apply; an absent hint means that change would not help, so route the user instead of " \
-    "retrying blindly."
+    "retrying blindly. " \
+    "Common tasks: what uses the most CPU, memory or disk is rank_processes (rank_by cpu, private_bytes, io). " \
+    "Whether a program runs is list_processes with name_contains. A process's image path, command line and parent " \
+    "come from get_process. What talks to the network is list_network_connections with state established. " \
+    "A file's reputation takes its path (for a process, image_path from get_process), then get_file_scan_result_cached " \
+    "for results already stored here, or lookup_file_hash_virustotal or lookup_file_hash_hybrid_analysis to ask the " \
+    "service. Acting on a process needs its pid and process_sequence_number from list_processes or get_process first; " \
+    "a service is named by its key name from list_services. Pass values taken from earlier results; never guess a path, " \
+    "hash or name."
 #define SIMCP_LEGACY_PROTOCOL_VERSIONS \
     "2025-11-25", \
     "2025-06-18", \
