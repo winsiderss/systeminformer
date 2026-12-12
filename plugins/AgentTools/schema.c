@@ -4369,7 +4369,7 @@ CONST AT_TOOL AtTools[] =
         "get_hardware_sensors", L"Get hardware sensors", AtTierRead, AtActionGetHardwareSensors,
         SETTING_NAME_TOOL_ACCESS(L"get_hardware_sensors"), SETTING_NAME_TOOL_CONFIRM(L"get_hardware_sensors"),
         "{\"name\":\"get_hardware_sensors\",\"title\":\"Get hardware sensors\","
-        "\"description\":\"The live readings of the hardware sensors, exactly as System Informer's Hardware "
+        "\"description\":\"Returns the live readings of the hardware sensors, exactly as System Informer's Hardware "
         "sensors window shows them: CPU and memory temperatures, power, clocks, voltages, currents, fans and "
         "limits, plus the readings Windows itself publishes and those that plugins such as HardwareDevices "
         "add for the motherboard. Values are SI units and temperatures are always Celsius, whatever the "
@@ -4384,9 +4384,9 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"component\":{\"type\":\"string\",\"enum\":[\"cpu\",\"memory\",\"chipset\",\"system\",\"windows\",\"source\"],\"description\":\"Only rows of this kind of component\"},"
         "\"group\":{\"type\":\"string\",\"enum\":[\"temperatures\",\"powers\",\"limits\",\"clocks\",\"bandwidth\",\"active_clocks\",\"multipliers\",\"voltages\",\"currents\",\"residency\",\"fans\",\"controls\",\"throttling\",\"activity\",\"noise\",\"states\",\"durations\",\"energy\",\"flows\",\"pressures\",\"conductivity\"],\"description\":\"Only rows of this group\"},"
-        "\"name_contains\":{\"type\":\"string\",\"description\":\"Only rows whose sensor or component name contains this, case-insensitive\"},"
+        "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the sensor or component name\"},"
         AT_PAGE_INPUT_PROPERTIES
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"group\":\"temperatures\"},{\"component\":\"cpu\",\"group\":\"throttling\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sensors\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
         "\"id\":{\"type\":\"string\",\"description\":\"Unique per call and stable while this System Informer runs; not stable across restarts\"},"
@@ -4418,7 +4418,7 @@ CONST AT_TOOL AtTools[] =
         "get_hardware_report", L"Get hardware report", AtTierSensitiveRead, AtActionGetHardwareReport,
         SETTING_NAME_TOOL_ACCESS(L"get_hardware_report"), SETTING_NAME_TOOL_CONFIRM(L"get_hardware_report"),
         "{\"name\":\"get_hardware_report\",\"title\":\"Get hardware report\","
-        "\"description\":\"The hardware report System Informer saves from its Hardware sensors window: the text "
+        "\"description\":\"Returns the hardware report System Informer saves from its Hardware sensors window: the text "
         "a person attaches to an issue when sensors are missing or wrong. It says whether sensors are available "
         "and why not, what the sensor provider and each plugin source found and how they are configured, the "
         "processor identification, the current sensor readings, the devices, and the SMBIOS tables, serial "
@@ -4436,7 +4436,7 @@ CONST AT_TOOL AtTools[] =
         "get_hardware_sensor_history", L"Get hardware sensor history", AtTierRead, AtActionGetHardwareSensorHistory,
         SETTING_NAME_TOOL_ACCESS(L"get_hardware_sensor_history"), SETTING_NAME_TOOL_CONFIRM(L"get_hardware_sensor_history"),
         "{\"name\":\"get_hardware_sensor_history\",\"title\":\"Get hardware sensor history\","
-        "\"description\":\"What the hardware sensors read over time: per sensor, the average, minimum, maximum "
+        "\"description\":\"Reports what the hardware sensors read over time: per sensor, the average, minimum, maximum "
         "and last reading over a window, and optionally every sample. System Informer records every sensor "
         "for as long as it has run, whether or not its Hardware sensors window is open, up to history_slots "
         "samples of update_interval_ms each. Pass ids from get_hardware_sensors to read particular sensors; "
@@ -4447,14 +4447,14 @@ CONST AT_TOOL AtTools[] =
         "what caused a spike, pair the sample times with get_system_history's max_cpu_pid. "
         AT_PAGE_NOTE AT_SNAPSHOT_NOTE "\","
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
-        "\"ids\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Sensor ids from get_hardware_sensors, returned in this order, at most 10000; the filters are ignored when given\"},"
+        "\"ids\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":10000,\"description\":\"Sensor ids from get_hardware_sensors, returned in this order, at most 10000; the filters are ignored when given\"},"
         "\"component\":{\"type\":\"string\",\"enum\":[\"cpu\",\"memory\",\"chipset\",\"system\",\"windows\",\"source\"],\"description\":\"Only rows of this kind of component\"},"
         "\"group\":{\"type\":\"string\",\"enum\":[\"temperatures\",\"powers\",\"limits\",\"clocks\",\"bandwidth\",\"active_clocks\",\"multipliers\",\"voltages\",\"currents\",\"residency\",\"fans\",\"controls\",\"throttling\",\"activity\",\"noise\",\"states\",\"durations\",\"energy\",\"flows\",\"pressures\",\"conductivity\"],\"description\":\"Only rows of this group\"},"
-        "\"name_contains\":{\"type\":\"string\",\"description\":\"Only rows whose sensor or component name contains this, case-insensitive\"},"
-        "\"window_seconds\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"How far back to look; default 60, capped by the history\"},"
+        "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the sensor or component name\"},"
+        "\"window_seconds\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"How far back to look; default 60, capped by what the history holds\"},"
         "\"include_samples\":{\"type\":\"boolean\",\"description\":\"Also return every sample in the window; a page then holds at most 65536 samples, so limit can come back lower than asked\"},"
         AT_PAGE_INPUT_PROPERTIES
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"group\":\"temperatures\",\"window_seconds\":300},{\"component\":\"cpu\",\"group\":\"throttling\",\"window_seconds\":600}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"update_interval_ms\":{\"type\":\"integer\",\"description\":\"Time between samples\"},"
         "\"history_slots\":{\"type\":\"integer\",\"description\":\"How many samples each sensor's history holds\"},"
