@@ -840,6 +840,16 @@ VOID AtpListWmiSubscriptions(
 
     requested = AtGetArgumentString(Call->Arguments, "namespace");
 
+    // A namespace path that opens with a separator names a server, and this tool reads this machine.
+    if (requested && (requested->Buffer[0] == OBJ_NAME_PATH_SEPARATOR || requested->Buffer[0] == L'/'))
+    {
+        AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER,
+            L"namespace must be a namespace of this machine, such as root\\subscription.");
+        PhClearReference(&requested);
+        PhClearReference(&context.NameContains);
+        return;
+    }
+
     structured = PhCreateJsonObject();
     namespaces = PhCreateJsonArray();
     AtInitializeRows(&rows, Call->Arguments);
