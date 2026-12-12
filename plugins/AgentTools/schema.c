@@ -652,7 +652,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
     "\"process_sequence_number\":{\"type\":\"integer\",\"description\":\"process_sequence_number from list_processes or get_process; the call is refused if it no longer matches the live process\"}"
 
 #define AT_TARGET_INPUT_SCHEMA \
-    "{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES "},\"required\":[\"pid\",\"process_sequence_number\"],\"additionalProperties\":false}"
+    "{\"type\":\"object\",\"properties\":{" AT_TARGET_INPUT_PROPERTIES "},\"required\":[\"pid\",\"process_sequence_number\"],\"examples\":[{\"pid\":4410,\"process_sequence_number\":5521}],\"additionalProperties\":false}"
 
 #define AT_THREAD_IDENTITY_INPUT_PROPERTIES \
     "\"tid\":{\"type\":\"integer\",\"description\":\"Thread id from get_process_threads; must belong to pid\"}," \
@@ -691,7 +691,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
 #define AT_SERVICE_INPUT_SCHEMA \
     "{\"type\":\"object\",\"properties\":{" \
     "\"name\":{\"type\":\"string\",\"description\":\"Service name (the key name, not the display name) from list_services\"}" \
-    "},\"required\":[\"name\"],\"additionalProperties\":false}"
+    "},\"required\":[\"name\"],\"examples\":[{\"name\":\"Spooler\"}],\"additionalProperties\":false}"
 
 #define AT_SERVICE_ROW_PROPERTIES \
     "\"name\":{\"type\":\"string\"}," \
@@ -769,7 +769,7 @@ CONST AT_TOOL AtTools[] =
         AT_SORT_INPUT_PROPERTIES("\"pid\",\"parent_pid\",\"name\",\"user\",\"session_id\",\"start_time\",\"cpu_usage\",\"private_bytes\",\"working_set_bytes\",\"thread_count\",\"handle_count\"") ","
         AT_PAGE_INPUT_PROPERTIES ","
         AT_DELTA_INPUT_PROPERTY
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"name_contains\":\"discord\"},{\"started_within_seconds\":600},{\"unsigned_only\":true,\"verify_signatures\":true}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"processes\":{\"type\":\"array\",\"items\":" AT_PROCESS_ROW_SCHEMA "},"
         AT_PAGE_OUTPUT_PROPERTIES ","
@@ -790,7 +790,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{" AT_PROCESS_INPUT_PROPERTIES ","
         "\"include_statistics\":{\"type\":\"boolean\",\"description\":\"Also gather the Statistics tab figures, which need the process opened\"},"
         AT_BATCH_INPUT_PROPERTIES
-        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"additionalProperties\":false},"
+        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"examples\":[{\"pid\":4410},{\"pids\":[4410,5120]}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"pid\":{\"type\":\"integer\"},"
         "\"process_sequence_number\":{\"type\":\"integer\"},"
@@ -993,7 +993,7 @@ CONST AT_TOOL AtTools[] =
         "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of the process name\"},"
         "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10000,\"description\":\"How many to return; default 10\"},"
         "\"offset\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Rows to skip, to walk further down the ranking\"}"
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"rank_by\":\"cpu\"},{\"rank_by\":\"io\",\"window_seconds\":300},{\"rank_by\":\"private_bytes_growth\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"ranked_by\":{\"type\":[\"string\",\"null\"],\"description\":\"The row field the ranking used\"},"
         "\"update_interval_ms\":{\"type\":\"integer\"},"
@@ -1141,7 +1141,7 @@ CONST AT_TOOL AtTools[] =
         AT_SORT_INPUT_PROPERTIES("\"name\",\"file_path\",\"type\",\"size\",\"load_order_index\",\"load_count\",\"load_time\"") ","
         AT_PAGE_INPUT_PROPERTIES ","
         AT_BATCH_INPUT_PROPERTIES
-        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"additionalProperties\":false},"
+        "},\"anyOf\":[{\"required\":[\"pid\"]},{\"required\":[\"pids\"]}],\"examples\":[{\"pid\":4410}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         AT_PROCESS_IDENTITY_SCHEMA ","
         "\"modules\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
@@ -2666,7 +2666,7 @@ CONST AT_TOOL AtTools[] =
         AT_SORT_INPUT_PROPERTIES("\"name\",\"display_name\",\"type\",\"state\",\"start_type\",\"pid\"") ","
         AT_PAGE_INPUT_PROPERTIES ","
         AT_DELTA_INPUT_PROPERTY
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"state\":\"stopped\",\"type\":\"service\"},{\"name_contains\":\"update\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"services\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{" AT_SERVICE_ROW_PROPERTIES "},\"required\":[\"name\",\"is_driver\",\"details_available\"]}},"
         AT_PAGE_OUTPUT_PROPERTIES ","
@@ -3388,7 +3388,7 @@ CONST AT_TOOL AtTools[] =
         "\"exclude_listeners\":{\"type\":\"boolean\",\"description\":\"Omit listening TCP sockets and UDP endpoints\"},"
         AT_SORT_INPUT_PROPERTIES("\"protocol\",\"local_address\",\"local_port\",\"remote_address\",\"remote_port\",\"state\",\"pid\",\"process_name\",\"owner_name\",\"create_time\"") ","
         AT_PAGE_INPUT_PROPERTIES
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"state\":\"established\"},{\"port\":445},{\"pid\":4410}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"connections\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{" AT_CONNECTION_ROW_PROPERTIES "},\"required\":[\"protocol\",\"local_port\",\"remote_port\"]}},"
         AT_PAGE_OUTPUT_PROPERTIES ","
@@ -4858,7 +4858,7 @@ CONST AT_TOOL AtTools[] =
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path of the file to verify, beginning with a drive letter\"},"
         "\"include_chain\":{\"type\":\"boolean\",\"description\":\"Return each signature's signing certificate in signatures[]; default false\"},"
         AT_PAGE_INPUT_PROPERTIES
-        "},\"required\":[\"path\"],\"additionalProperties\":false},"
+        "},\"required\":[\"path\"],\"examples\":[{\"path\":\"C:\\\\Program Files\\\\Backup\\\\backup.exe\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"path\":{\"type\":\"string\"},"
         "\"verification_ran\":{\"type\":\"boolean\",\"description\":\"The trust check actually ran. False when it could not be started at all, and then verify_result and is_trusted are null rather than a verdict the file never got\"},"
@@ -4903,7 +4903,7 @@ CONST AT_TOOL AtTools[] =
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path of the file, beginning with a drive letter\"},"
         "\"algorithms\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"md5\",\"sha1\",\"sha256\",\"sha512\"]},"
         "\"description\":\"Which file hashes to compute; default md5, sha1 and sha256\"}"
-        "},\"required\":[\"path\"],\"additionalProperties\":false},"
+        "},\"required\":[\"path\"],\"examples\":[{\"path\":\"C:\\\\Program Files\\\\Backup\\\\backup.exe\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"path\":{\"type\":\"string\"},"
         "\"size\":{\"type\":\"integer\"},"
@@ -4941,7 +4941,7 @@ CONST AT_TOOL AtTools[] =
                 "\"sha256\":{\"type\":\"string\",\"description\":\"The file's SHA-256 as hex, from get_file_hashes\"},"
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path, beginning with a drive letter, of a file to hash and then look up when the hash is not already known. The file itself is never sent\"},"
         "\"force_refresh\":{\"type\":\"boolean\",\"description\":\"Ask even when a cached verdict is still current. Default false, so a fresh cached answer is returned without a request\"}"
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"path\":\"C:\\\\Program Files\\\\Backup\\\\backup.exe\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sha256\":{\"type\":\"string\"},"
         "\"from_cache\":{\"type\":\"boolean\",\"description\":\"True when no request was made\"},"
@@ -4965,7 +4965,7 @@ CONST AT_TOOL AtTools[] =
                 "\"sha256\":{\"type\":\"string\",\"description\":\"The file's SHA-256 as hex, from get_file_hashes\"},"
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path, beginning with a drive letter, of a file to hash and then look up when the hash is not already known. The file itself is never sent\"},"
         "\"force_refresh\":{\"type\":\"boolean\",\"description\":\"Ask even when a cached verdict is still current. Default false, so a fresh cached answer is returned without a request\"}"
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"path\":\"C:\\\\Program Files\\\\Backup\\\\backup.exe\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sha256\":{\"type\":\"string\"},"
         "\"from_cache\":{\"type\":\"boolean\",\"description\":\"True when no request was made\"},"
@@ -5038,7 +5038,7 @@ CONST AT_TOOL AtTools[] =
         "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sha256\":{\"type\":\"string\",\"description\":\"The file's SHA-256 as hex, from get_file_hashes\"},"
         "\"path\":{\"type\":\"string\",\"description\":\"Absolute Win32 path, beginning with a drive letter, of a file to hash and then look up when the hash is not already known\"}"
-        "},\"additionalProperties\":false},"
+        "},\"examples\":[{\"path\":\"C:\\\\Program Files\\\\Backup\\\\backup.exe\"}],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
         "\"sha256\":{\"type\":\"string\"},"
         "\"path\":{\"type\":[\"string\",\"null\"]},"
