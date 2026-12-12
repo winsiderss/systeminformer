@@ -780,7 +780,7 @@ VOID AtpGetService(
 
     if (!(serviceItem = PhReferenceServiceItem(&name->sr)))
     {
-        AtSetToolError(Result, "not_found", STATUS_NOT_FOUND, L"No service named %s is in the provider cache.", PhGetString(name));
+        AtSetToolError(Result, "not_found", STATUS_NOT_FOUND, L"No service named %s is in the provider cache. Use list_services to find the service name; a service created a moment ago appears after the next refresh.", PhGetString(name));
         PhDereferenceObject(name);
         return;
     }
