@@ -571,7 +571,8 @@ static BOOLEAN PhpHwSensorsMatch(
     return Node->Name && PhSearchControlMatch(Context->SearchMatchHandle, &Node->Name->sr);
 }
 
-// A matching component or group shows all its sensors; a matching sensor shows its ancestors.
+// A match on a component or group covers everything under it, whether matches are shown or
+// excluded. A node with children is shown while any of them is, so excluding leaves no empty parent.
 static VOID PhpHwSensorsApplySearch(
     _In_ PPHP_HW_SENSORS_CONTEXT Context
     )
@@ -579,29 +580,30 @@ static VOID PhpHwSensorsApplySearch(
     for (ULONG i = 0; i < Context->RootList->Count; i++)
     {
         PPHP_HW_NODE component = Context->RootList->Items[i];
-        BOOLEAN componentMatch = !Context->SearchMatchHandle || PhpHwSensorsMatch(Context, component);
+        BOOLEAN componentMatch = PhpHwSensorsMatch(Context, component);
 
-        component->Node.Visible = componentMatch;
+        component->Node.Visible = !component->Children->Count && PhSearchControlMatchResult(Context->SearchMatchHandle, componentMatch);
 
         for (ULONG j = 0; j < component->Children->Count; j++)
         {
             PPHP_HW_NODE group = component->Children->Items[j];
             BOOLEAN groupMatch = componentMatch || PhpHwSensorsMatch(Context, group);
 
-            group->Node.Visible = groupMatch;
+            group->Node.Visible = !group->Children->Count && PhSearchControlMatchResult(Context->SearchMatchHandle, groupMatch);
 
             for (ULONG k = 0; k < group->Children->Count; k++)
             {
                 PPHP_HW_NODE sensor = group->Children->Items[k];
+                BOOLEAN sensorMatch = groupMatch || PhpHwSensorsMatch(Context, sensor);
 
-                sensor->Node.Visible = groupMatch || PhpHwSensorsMatch(Context, sensor);
+                sensor->Node.Visible = PhSearchControlMatchResult(Context->SearchMatchHandle, sensorMatch);
 
                 if (sensor->Node.Visible)
-                {
                     group->Node.Visible = TRUE;
-                    component->Node.Visible = TRUE;
-                }
             }
+
+            if (group->Node.Visible)
+                component->Node.Visible = TRUE;
         }
     }
 }
