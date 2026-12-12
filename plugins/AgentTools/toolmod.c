@@ -801,13 +801,25 @@ VOID AtpGetImagePageModifications(
     PVOID baseAddress = NULL;
     SIZE_T size = 0;
     ULONG64 address;
+    BOOLEAN haveAddress;
     PVOID structured;
 
     memset(&context, 0, sizeof(AT_PAGE_MODIFICATION_CONTEXT));
 
     moduleName = AtGetArgumentString(Call->Arguments, "module_name");
 
-    if (AtGetArgumentPointer(Call->Arguments, "base_address", &address) && address != 0)
+    haveAddress = AtGetArgumentPointer(Call->Arguments, "base_address", &address) && address != 0;
+
+    // An address that does not parse is not a request for the process's own image.
+    if (!haveAddress && Call->Arguments && PhGetJsonObject(Call->Arguments, "base_address"))
+    {
+        AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER,
+            L"base_address must be an address inside the module, as hex with a 0x prefix or as decimal.");
+        PhClearReference(&moduleName);
+        return;
+    }
+
+    if (haveAddress)
     {
         if (!AtFindProcessModule(Target->ProcessItem->ProcessId, Target->ProcessHandle, (PVOID)address, NULL, &baseAddress, &size, &fileName, &enumStatus))
         {
