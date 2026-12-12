@@ -5511,6 +5511,109 @@ BOOLEAN AtpJsonHasBoolean(
         PhGetJsonObjectType(value) == PH_JSON_OBJECT_TYPE_BOOLEAN;
 }
 
+/**
+ * Whether one input property, and the items of an array, asks only for what
+ * AtValidateToolArguments enforces. Anything else would be advertised and then not held to.
+ */
+BOOLEAN AtpInputPropertyIsEnforced(
+    _In_ PVOID Property
+    )
+{
+    static CONST PCSTR keywords[] =
+    {
+        "type", "description", "enum", "minimum", "maximum", "maxLength", "minItems", "maxItems", "items"
+    };
+    PPH_LIST list;
+    PVOID member;
+    BOOLEAN enforced = TRUE;
+    ULONG i;
+    ULONG j;
+
+    if (!(list = PhGetJsonObjectAsArrayList(Property)))
+        return FALSE;
+
+    for (i = 0; i < list->Count; i++)
+    {
+        PJSON_ARRAY_LIST_OBJECT entry = list->Items[i];
+
+        for (j = 0; j < RTL_NUMBER_OF(keywords); j++)
+        {
+            if (PhEqualBytesZ(entry->Key, keywords[j], FALSE))
+                break;
+        }
+
+        if (j == RTL_NUMBER_OF(keywords))
+            enforced = FALSE;
+
+        PhFree(entry);
+    }
+
+    PhDereferenceObject(list);
+
+    // An object's own properties are not descended into, so an argument cannot be one.
+    if (member = PhGetJsonObject(Property, "type"))
+    {
+        ULONG count = 1;
+
+        if (PhGetJsonObjectType(member) == PH_JSON_OBJECT_TYPE_ARRAY)
+            count = PhGetJsonArrayLength(member);
+
+        for (i = 0; i < count; i++)
+        {
+            PVOID item = member;
+            PPH_STRING typeName;
+
+            if (PhGetJsonObjectType(member) == PH_JSON_OBJECT_TYPE_ARRAY)
+                item = PhGetJsonArrayIndexObject(member, i);
+
+            typeName = PhGetJsonObjectString(item);
+
+            if (PhEqualString2(typeName, L"object", FALSE))
+                enforced = FALSE;
+
+            PhDereferenceObject(typeName);
+        }
+    }
+
+    if ((member = PhGetJsonObject(Property, "items")) && !AtpInputPropertyIsEnforced(member))
+        enforced = FALSE;
+
+    return enforced;
+}
+
+BOOLEAN AtpInputSchemaIsEnforced(
+    _In_opt_ PVOID Schema
+    )
+{
+    PPH_LIST list;
+    BOOLEAN enforced = TRUE;
+    ULONG i;
+
+    if (!Schema)
+        return FALSE;
+
+    // A name outside properties is always refused, so the schema has to say the same.
+    if (!AtpJsonHasBoolean(Schema, "additionalProperties") || PhGetJsonObjectBool(Schema, "additionalProperties"))
+        return FALSE;
+
+    if (!(list = PhGetJsonObjectAsArrayList(PhGetJsonObject(Schema, "properties"))))
+        return FALSE;
+
+    for (i = 0; i < list->Count; i++)
+    {
+        PJSON_ARRAY_LIST_OBJECT entry = list->Items[i];
+
+        if (!AtpInputPropertyIsEnforced(entry->Entry))
+            enforced = FALSE;
+
+        PhFree(entry);
+    }
+
+    PhDereferenceObject(list);
+
+    return enforced;
+}
+
 VOID AtVerifySchema(
     VOID
     )
@@ -5558,6 +5661,8 @@ VOID AtVerifySchema(
         if (NT_SUCCESS(PhCreateJsonParser(&definition, AtTools[i].Definition)))
         {
             PVOID annotations;
+
+            NT_ASSERT(AtpInputSchemaIsEnforced(PhGetJsonObject(definition, "inputSchema")));
 
             annotations = PhGetJsonObject(definition, "annotations");
 
