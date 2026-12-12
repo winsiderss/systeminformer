@@ -1313,8 +1313,8 @@ VOID ShowTracertWindowFromAddress(
     memcpy_s(
         &context->RemoteEndpoint,
         sizeof(context->RemoteEndpoint),
-        &RemoteEndpoint,
-        sizeof(RemoteEndpoint)
+        RemoteEndpoint,
+        sizeof(PH_IP_ENDPOINT)
         );
 
     if (RemoteEndpoint->Address.Type == PH_NETWORK_TYPE_IPV4)

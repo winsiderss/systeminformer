@@ -1383,8 +1383,8 @@ VOID ShowWhoisWindowFromAddress(
     memcpy_s(
         &context->RemoteEndpoint,
         sizeof(context->RemoteEndpoint),
-        &RemoteEndpoint,
-        sizeof(RemoteEndpoint)
+        RemoteEndpoint,
+        sizeof(PH_IP_ENDPOINT)
         );
 
     PhCreateThread2(NetworkWhoisDialogThreadStart, context);
