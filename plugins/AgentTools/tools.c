@@ -914,14 +914,38 @@ BOOLEAN AtCheckDriveAbsolutePath(
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
+    static CONST PH_STRINGREF volumePrefix = PH_STRINGREF_INIT(L"\\\\?\\Volume");
+    PH_STRINGREF remaining;
+    PH_STRINGREF guidString;
+    GUID guid;
+
     if (!Path || PhDetermineDosPathNameType(&Path->sr) == RtlPathTypeDriveAbsolute)
         return TRUE;
+
+    remaining = Path->sr;
+
+    if (PhStartsWithStringRef(&remaining, &volumePrefix, TRUE))
+    {
+        PhSkipStringRef(&remaining, volumePrefix.Length);
+
+        // How a file on a volume with no drive letter is reported. The separator after the name
+        // is required: without it the path is the volume device itself, not a file on the volume.
+        if (remaining.Length > RTL_GUID_STRING_SIZE * sizeof(WCHAR) &&
+            remaining.Buffer[RTL_GUID_STRING_SIZE] == OBJ_NAME_PATH_SEPARATOR)
+        {
+            guidString.Buffer = remaining.Buffer;
+            guidString.Length = RTL_GUID_STRING_SIZE * sizeof(WCHAR);
+
+            if (NT_SUCCESS(PhStringToGuid(&guidString, &guid)))
+                return TRUE;
+        }
+    }
 
     AtSetToolError(
         Result,
         "invalid_arguments",
         STATUS_INVALID_PARAMETER,
-        L"path must be an absolute path beginning with a drive letter, such as C:\\Windows\\System32\\ntdll.dll."
+        L"path must be an absolute path on a local volume: beginning with a drive letter, such as C:\\Windows\\System32\\ntdll.dll, or with \\\\?\\Volume{GUID}\\ as another tool reported it."
         );
 
     return FALSE;
