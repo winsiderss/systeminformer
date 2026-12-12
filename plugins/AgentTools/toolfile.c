@@ -420,6 +420,7 @@ VOID AtpGetFileScanResultCached(
         return;
     }
 
+    PhLowerStringRef(&sha256->sr);
     PhQuerySystemTime(&now);
 
     structured = PhCreateJsonObject();
@@ -540,6 +541,9 @@ PPH_STRING AtpResolveLookupHash(
         PhClearReference(&sha256);
         return NULL;
     }
+
+    // The verdict cache is keyed on the lower-case hash.
+    PhLowerStringRef(&sha256->sr);
 
     return sha256;
 }
