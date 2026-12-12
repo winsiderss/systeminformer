@@ -286,6 +286,10 @@ VOID AtpListWindows(
         PhDereferenceObject(scope);
     }
 
+    // A message-only window is never visible, so the default would leave that scope empty.
+    if (context.Scope == AtWindowScopeMessageOnly)
+        context.VisibleOnly = FALSE;
+
     if (visibleMember = AtJsonGetObjectMember(Call->Arguments, "visible_only", PH_JSON_OBJECT_TYPE_BOOLEAN))
         context.VisibleOnly = AtJsonGetObjectBoolean(Call->Arguments, "visible_only");
 
