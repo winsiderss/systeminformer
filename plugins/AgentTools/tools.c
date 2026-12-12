@@ -402,7 +402,16 @@ BOOLEAN AtInitializeBatch(
     memset(Batch, 0, sizeof(AT_BATCH));
 
     if (!(Batch->Pids = AtJsonGetObjectMember(Arguments, "pids", PH_JSON_OBJECT_TYPE_ARRAY)))
+    {
+        if (!AtJsonGetObjectMember(Arguments, "pid", PH_JSON_OBJECT_TYPE_INT))
+        {
+            AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER,
+                L"pid is required, or pids to ask about several processes in one call.");
+            return FALSE;
+        }
+
         return TRUE;
+    }
 
     Batch->Count = PhGetJsonArrayLength(Batch->Pids);
 
