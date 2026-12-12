@@ -1109,7 +1109,7 @@ VOID AtpControlProcess(
         break;
     case AtActionSetProcessAffinity:
         {
-            NT_VERIFY(AtGetArgumentUInt64(Call->Arguments, "affinity_mask", &affinityMask));
+            NT_VERIFY(AtGetArgumentPointer(Call->Arguments, "affinity_mask", &affinityMask));
             hasGroup = AtGetArgumentUInt64(Call->Arguments, "group", &affinityGroup);
 
             // Read before writing: nothing else records the previous mask.

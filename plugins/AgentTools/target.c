@@ -587,7 +587,7 @@ NTSTATUS AtpResolveTargetParameter(
             ULONG64 group = 0;
             BOOLEAN hasGroup;
 
-            if (!AtGetArgumentUInt64(Arguments, "affinity_mask", &mask) || mask == 0)
+            if (!AtGetArgumentPointer(Arguments, "affinity_mask", &mask) || mask == 0)
             {
                 AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER,
                     L"affinity_mask is required and must name at least one processor; a mask of zero is not "
