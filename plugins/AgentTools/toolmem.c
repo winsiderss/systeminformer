@@ -684,7 +684,8 @@ VOID AtpGetProcessMemoryRegions(
             continue;
 
         row = PhCreateJsonObject();
-        AtJsonAddPointer(row, "base_address", item->BaseAddress);
+        // Zero is where the first free region starts, not an address that could not be read.
+        AtJsonAddHex(row, "base_address", (ULONG_PTR)item->BaseAddress);
         AtJsonAddPointer(row, "allocation_base", item->AllocationBase);
         PhAddJsonObjectUInt64(row, "size", item->RegionSize);
         AtJsonAddStringZ(row, "state", AtpMemoryStateString(item->State));
