@@ -645,8 +645,8 @@ BOOLEAN AtpTaskAddDefinition(
     if (Context->HiddenOnly && !hidden)
         return FALSE;
 
-    if (Context->ActionContains)
-        return actionMatched;
+    if (Context->ActionContains && !actionMatched)
+        return FALSE;
 
     return NameMatched;
 }
