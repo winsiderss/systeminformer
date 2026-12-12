@@ -1046,12 +1046,35 @@ LRESULT CALLBACK PhPropSheetNewWndProc(
         break;
     case WM_CREATE:
         {
+            RECT windowRect;
             RECT tabArea;
             RECT buttonRect;
             ULONG tabStyle;
             ULONG i;
 
             PhPropSheetNewInitializeMinimumSize(context);
+
+            // The initial size is not derived from the minimum, so the host can
+            // be created below it and the first resize would snap it larger.
+            // RestoreState recenters after this when no placement was saved.
+            if (PhGetWindowRect(WindowHandle, &windowRect))
+            {
+                LONG width = windowRect.right - windowRect.left;
+                LONG height = windowRect.bottom - windowRect.top;
+
+                if (width < context->MinimumSize.cx || height < context->MinimumSize.cy)
+                {
+                    SetWindowPos(
+                        WindowHandle,
+                        NULL,
+                        0,
+                        0,
+                        max(width, context->MinimumSize.cx),
+                        max(height, context->MinimumSize.cy),
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+                        );
+                }
+            }
 
             // Create the chrome at its real geometry rather than 0x0. A control
             // sized 0x0 has an empty client rect, and helpers such as
