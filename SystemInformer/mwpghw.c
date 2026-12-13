@@ -18,14 +18,15 @@
 #include <emenu.h>
 #include <devprv.h>
 #include <hwprv.h>
+#include <mainwnd.h>
+#include <mainwndp.h>
 #include <procprv.h>
 #include <sysinfo.h>
 #include <sysinfop.h>
 
-#define WM_PH_HW_SENSORS_UPDATE (WM_APP + 1)
-#define WM_PH_HW_SENSORS_HISTORY (WM_APP + 2)
+#include "../plugins/include/toolstatusintf.h"
+
 #define PHP_HW_COLLAPSE_PROCESSOR_COUNT 16
-#define PHP_HW_SENSORS_SCROLL_TIMER_ID 1
 #define PHP_HW_SENSORS_GRAPH_STEP 2
 
 typedef enum _PHP_HW_SENSORS_COLUMN
@@ -90,14 +91,12 @@ typedef struct _PHP_HW_NODE
 
 typedef struct _PHP_HW_SENSORS_CONTEXT
 {
-    HWND WindowHandle;
     HWND TreeNewHandle;
-    HWND SearchWindowHandle;
     ULONG_PTR SearchMatchHandle;
     PCPH_STRINGREF EmptyText;
-    PH_LAYOUT_MANAGER LayoutManager;
     PH_CALLBACK_REGISTRATION ProviderUpdatedRegistration;
     PH_CALLBACK_REGISTRATION HistoryUpdatedRegistration;
+    PH_CALLBACK_REGISTRATION SearchChangedRegistration;
     PPH_LIST ComponentList; // all components ordered by key
     PPH_LIST RootList; // components with sensors
     PPH_LIST SensorList; // all sensors, unordered
@@ -115,80 +114,15 @@ typedef struct _PHP_HW_SENSORS_CONTEXT
     LONG GraphWidth;
     LONG GraphHeight;
     PH_GRAPH_SCROLL_STATE GraphScroll;
+    UINT_PTR GraphScrollTimerId;
 } PHP_HW_SENSORS_CONTEXT, *PPHP_HW_SENSORS_CONTEXT;
 
-static HWND PhpHwSensorsWindowHandle = NULL;
+HWND PhMwpSensorsTreeNewHandle;
 
-INT_PTR CALLBACK PhpHwSensorsDlgProc(
-    _In_ HWND hwndDlg,
-    _In_ UINT uMsg,
-    _In_ WPARAM wParam,
-    _In_ LPARAM lParam
-    );
-
-/**
- * Determines whether the hardware sensors window can show sensors: the provider gate is open or a
- * sensor source reports sensors.
- */
-BOOLEAN PhHwSensorsWindowAvailable(
-    VOID
-    )
-{
-    return PhHwSensorsEnabled() || PhHwSourceSensorsPresent() || PhHwCounterSensorsPresent();
-}
-
-VOID PhShowHardwareSensorsWindow(
-    _In_ HWND ParentWindowHandle
-    )
-{
-    if (!PhpHwSensorsWindowHandle)
-    {
-        HWND parentWindowHandle = ParentWindowHandle;
-
-        if (PhCsForceNoParent)
-            parentWindowHandle = NULL;
-
-        PhpHwSensorsWindowHandle = PhCreateDialog(
-            NtCurrentImageBase(),
-            MAKEINTRESOURCE(IDD_HWSENSORS),
-            parentWindowHandle,
-            PhpHwSensorsDlgProc,
-            NULL
-            );
-        PhRegisterDialog(PhpHwSensorsWindowHandle);
-        ShowWindow(PhpHwSensorsWindowHandle, SW_SHOW);
-    }
-
-    if (IsMinimized(PhpHwSensorsWindowHandle))
-        ShowWindow(PhpHwSensorsWindowHandle, SW_RESTORE);
-    else
-        SetForegroundWindow(PhpHwSensorsWindowHandle);
-}
-
-_Function_class_(PH_CALLBACK_FUNCTION)
-static VOID NTAPI PhpHwSensorsProviderUpdatedHandler(
-    _In_opt_ PVOID Parameter,
-    _In_opt_ PVOID Context
-    )
-{
-    PPHP_HW_SENSORS_CONTEXT context = Context;
-
-    if (context)
-        PostMessage(context->WindowHandle, WM_PH_HW_SENSORS_UPDATE, 0, 0);
-}
-
-// The histories are appended on the process provider thread, so the graphs scroll on its update.
-_Function_class_(PH_CALLBACK_FUNCTION)
-static VOID NTAPI PhpHwSensorsHistoryUpdatedHandler(
-    _In_opt_ PVOID Parameter,
-    _In_opt_ PVOID Context
-    )
-{
-    PPHP_HW_SENSORS_CONTEXT context = Context;
-
-    if (context)
-        PostMessage(context->WindowHandle, WM_PH_HW_SENSORS_HISTORY, 0, 0);
-}
+static CONST PH_STRINGREF PhpHwSensorsBannerText = PH_STRINGREF_INIT(L"Search Sensors");
+static PPH_MAIN_TAB_PAGE PhpHwSensorsPage = NULL;
+static PTOOLSTATUS_INTERFACE PhpHwSensorsToolStatus = NULL;
+static PPHP_HW_SENSORS_CONTEXT PhpHwSensorsContext = NULL; // created with the tree, on the first selection
 
 static PPHP_HW_NODE PhpHwCreateNode(
     _In_ PHP_HW_NODE_TYPE Type,
@@ -614,7 +548,7 @@ static VOID PhpHwSensorsUpdateEmptyText(
 {
     static CONST PH_STRINGREF noMatch = PH_STRINGREF_INIT(L"No sensors match the search.");
     static CONST PH_STRINGREF unavailable = PH_STRINGREF_INIT(L"Hardware sensors are unavailable.");
-    static CONST PH_STRINGREF unsupported = PH_STRINGREF_INIT(L"No supported hardware sensors were found. Use Save... to create a hardware report and attach it to a new issue to request support.");
+    static CONST PH_STRINGREF unsupported = PH_STRINGREF_INIT(L"No supported hardware sensors were found. Use View > Sensors > Save hardware report... and attach the report to a new issue to request support.");
     static CONST PH_STRINGREF waiting = PH_STRINGREF_INIT(L"Waiting for sensor readings...");
     PCPH_STRINGREF text;
 
@@ -661,13 +595,15 @@ static VOID PhpHwSensorsRestructure(
     TreeNew_NodesStructured(Context->TreeNewHandle);
 }
 
-// Sensors appear on their first current value and show an empty value while stale.
+// Sensors appear on their first current value and show an empty value while stale. While the page
+// is not selected the values and ranges are kept and the texts are left for the next shown update.
 static VOID PhpHwSensorsUpdate(
     _In_ PPHP_HW_SENSORS_CONTEXT Context
     )
 {
     ULONG capabilities;
     BOOLEAN unitChanged;
+    BOOLEAN shown = !!PhpHwSensorsPage->Selected;
 
     unitChanged = Context->TemperatureUnit != PhCsTemperatureUnitFahrenheit;
     Context->TemperatureUnit = PhCsTemperatureUnitFahrenheit;
@@ -719,7 +655,9 @@ static VOID PhpHwSensorsUpdate(
             continue;
         }
 
-        PhpHwSensorUpdateText(sensor);
+        if (shown)
+            PhpHwSensorUpdateText(sensor);
+
         i++;
     }
 
@@ -728,7 +666,7 @@ static VOID PhpHwSensorsUpdate(
         Context->StructureChanged = FALSE;
         PhpHwSensorsRestructure(Context);
     }
-    else
+    else if (shown)
     {
         InvalidateRect(Context->TreeNewHandle, NULL, FALSE);
     }
@@ -1010,6 +948,9 @@ static PPH_STRING PhpHwSensorsGetText(
 {
     PH_STRING_BUILDER builder;
 
+    for (ULONG i = 0; i < Context->SensorList->Count; i++)
+        PhpHwSensorUpdateText(Context->SensorList->Items[i]);
+
     PhInitializeStringBuilder(&builder, 0x1000);
 
     for (ULONG i = 0; i < Context->RootList->Count; i++)
@@ -1043,8 +984,24 @@ static PPH_STRING PhpHwSensorsGetText(
     return PhFinalStringBuilderString(&builder);
 }
 
-static VOID PhpHwSensorsSave(
-    _In_ PPHP_HW_SENSORS_CONTEXT Context
+/**
+ * Resets the minimum and maximum of every sensor on the sensors page to its current value.
+ */
+VOID PhMwpResetSensorsRange(
+    VOID
+    )
+{
+    if (PhpHwSensorsContext)
+        PhpHwSensorsResetRange(PhpHwSensorsContext);
+}
+
+/**
+ * Asks for a file and saves the hardware report to it.
+ *
+ * \param WindowHandle The parent of the file dialog.
+ */
+VOID PhMwpSaveHardwareReport(
+    _In_ HWND WindowHandle
     )
 {
     static PH_FILETYPE_FILTER filters[] =
@@ -1058,17 +1015,26 @@ static VOID PhpHwSensorsSave(
     PhSetFileDialogFilter(fileDialog, filters, RTL_NUMBER_OF(filters));
     PhSetFileDialogFileName(fileDialog, L"Hardware.txt");
 
-    if (PhShowFileDialog(Context->WindowHandle, fileDialog))
+    if (PhShowFileDialog(WindowHandle, fileDialog))
     {
         NTSTATUS status;
         PPH_STRING fileName;
         PPH_FILE_STREAM fileStream;
-        PPH_STRING sensors;
+        PPH_STRING sensors = NULL;
+        PCPH_STRINGREF sensorsText = NULL;
         PPH_STRING report;
 
         fileName = PH_AUTO(PhGetFileDialogFileName(fileDialog));
-        sensors = PhpHwSensorsGetText(Context);
-        report = PhHwCreateReport(&sensors->sr);
+
+        // The page's sensors carry their minimums and maximums. Before the page is first
+        // selected the report formats the current sensors itself.
+        if (PhpHwSensorsContext)
+        {
+            sensors = PhpHwSensorsGetText(PhpHwSensorsContext);
+            sensorsText = &sensors->sr;
+        }
+
+        report = PhHwCreateReport(sensorsText);
 
         if (NT_SUCCESS(status = PhCreateFileStream(
             &fileStream,
@@ -1085,18 +1051,18 @@ static VOID PhpHwSensorsSave(
         }
 
         if (!NT_SUCCESS(status))
-            PhShowStatus(Context->WindowHandle, L"Unable to create the file", status, 0);
+            PhShowStatus(WindowHandle, L"Unable to create the file", status, 0);
 
         PhDereferenceObject(report);
-        PhDereferenceObject(sensors);
+        PhClearReference(&sensors);
     }
 
     PhFreeFileDialog(fileDialog);
 }
 
-_Function_class_(PH_SEARCHCONTROL_CALLBACK)
-static VOID NTAPI PhpHwSensorsSearchControlCallback(
-    _In_ ULONG_PTR MatchHandle,
+_Function_class_(PH_CALLBACK_FUNCTION)
+static VOID NTAPI PhpHwSensorsSearchChangedHandler(
+    _In_opt_ PVOID Parameter,
     _In_opt_ PVOID Context
     )
 {
@@ -1105,9 +1071,35 @@ static VOID NTAPI PhpHwSensorsSearchControlCallback(
     if (!context)
         return;
 
-    context->SearchMatchHandle = MatchHandle;
+    context->SearchMatchHandle = (ULONG_PTR)Parameter;
     PhpHwSensorsApplySearch(context);
     TreeNew_NodesStructured(context->TreeNewHandle);
+}
+
+_Function_class_(TOOLSTATUS_TAB_ACTIVATE_CONTENT)
+static VOID NTAPI PhpHwSensorsActivateContent(
+    _In_ BOOLEAN Select
+    )
+{
+    HWND treeNewHandle = PhMwpSensorsTreeNewHandle;
+
+    SetFocus(treeNewHandle);
+
+    if (Select && TreeNew_GetFlatNodeCount(treeNewHandle) > 0)
+    {
+        PPH_TREENEW_NODE node = TreeNew_GetFlatNode(treeNewHandle, 0);
+
+        TreeNew_FocusMarkSelectNode(treeNewHandle, node);
+        TreeNew_EnsureVisible(treeNewHandle, node);
+    }
+}
+
+_Function_class_(TOOLSTATUS_GET_TREENEW_HANDLE)
+static HWND NTAPI PhpHwSensorsGetTreeNewHandle(
+    VOID
+    )
+{
+    return PhMwpSensorsTreeNewHandle;
 }
 
 static VOID PhpHwSensorsShowContextMenu(
@@ -1126,7 +1118,7 @@ static VOID PhpHwSensorsShowContextMenu(
 
     item = PhShowEMenu(
         menu,
-        Context->WindowHandle,
+        PhMainWndHandle,
         PH_EMENU_SHOW_LEFTRIGHT,
         PH_ALIGN_LEFT | PH_ALIGN_TOP,
         ContextMenu->Location.x,
@@ -1377,219 +1369,244 @@ static VOID PhpHwSensorsInitializeTree(
     PhDereferenceObject(settings);
 }
 
-static VOID PhpHwSensorsDeleteTree(
-    _In_ PPHP_HW_SENSORS_CONTEXT Context
+static VOID NTAPI PhpHwSensorsOnProviderUpdated(
+    _In_opt_ PVOID Parameter
     )
 {
-    PPH_STRING settings;
-
-    settings = PhCmSaveSettings(Context->TreeNewHandle);
-    PhSetStringSetting2(SETTING_HW_SENSORS_TREE_LIST_COLUMNS, &settings->sr);
-    PhDereferenceObject(settings);
-
-    for (ULONG i = 0; i < Context->SensorList->Count; i++)
-        PhpHwDestroyNode(Context->SensorList->Items[i]);
-
-    for (ULONG i = 0; i < Context->ComponentList->Count; i++)
-    {
-        PPHP_HW_NODE component = Context->ComponentList->Items[i];
-
-        for (ULONG group = 0; group < PhHwGroupMaximum; group++)
-        {
-            if (component->Component.Groups[group])
-                PhpHwDestroyNode(component->Component.Groups[group]);
-        }
-
-        PhpHwDestroyNode(component);
-    }
-
-    PhDereferenceObject(Context->SensorList);
-    PhDereferenceObject(Context->RootList);
-    PhDereferenceObject(Context->ComponentList);
-
-    PhpHwSensorsClearIcons(Context);
-    PhpHwSensorsDeleteGraphContext(Context);
+    PhpHwSensorsUpdate(PhpHwSensorsContext);
 }
 
-INT_PTR CALLBACK PhpHwSensorsDlgProc(
-    _In_ HWND hwndDlg,
-    _In_ UINT uMsg,
-    _In_ WPARAM wParam,
-    _In_ LPARAM lParam
+_Function_class_(PH_CALLBACK_FUNCTION)
+static VOID NTAPI PhpHwSensorsProviderUpdatedHandler(
+    _In_opt_ PVOID Parameter,
+    _In_opt_ PVOID Context
+    )
+{
+    SystemInformer_Invoke(PhpHwSensorsOnProviderUpdated, NULL);
+}
+
+static VOID CALLBACK PhpHwSensorsGraphScrollTimerProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT Message,
+    _In_ UINT_PTR TimerId,
+    _In_ ULONG Time
+    )
+{
+    PPHP_HW_SENSORS_CONTEXT context = PhpHwSensorsContext;
+    FLOAT offset;
+
+    // The last frame is drawn at offset 0.
+    if (!PhGetGraphScrollOffset(&context->GraphScroll, PHP_HW_SENSORS_GRAPH_STEP, &offset))
+    {
+        KillTimer(NULL, context->GraphScrollTimerId);
+        context->GraphScrollTimerId = 0;
+    }
+
+    PhInvalidateTreeNewColumn(context->TreeNewHandle, PhpHwSensorsColumnHistory);
+}
+
+static VOID NTAPI PhpHwSensorsOnHistoryUpdated(
+    _In_opt_ PVOID Parameter
+    )
+{
+    PPHP_HW_SENSORS_CONTEXT context = PhpHwSensorsContext;
+    HWND rootWindow;
+    ULONG interval;
+
+    PhpHwSensorsInvalidateGraphs(context);
+
+    if (IsWindowVisible(context->TreeNewHandle) &&
+        !((rootWindow = GetAncestor(context->TreeNewHandle, GA_ROOT)) && IsIconic(rootWindow)) &&
+        PhInvalidateTreeNewColumn(context->TreeNewHandle, PhpHwSensorsColumnHistory) &&
+        (interval = PhStartGraphScroll(&context->GraphScroll)))
+    {
+        context->GraphScrollTimerId = SetTimer(NULL, context->GraphScrollTimerId, interval, PhpHwSensorsGraphScrollTimerProc);
+    }
+    else
+    {
+        context->GraphScroll.StartTime = 0;
+
+        if (context->GraphScrollTimerId)
+        {
+            KillTimer(NULL, context->GraphScrollTimerId);
+            context->GraphScrollTimerId = 0;
+        }
+    }
+}
+
+// The histories are appended on the process provider thread, so the graphs scroll on its update.
+_Function_class_(PH_CALLBACK_FUNCTION)
+static VOID NTAPI PhpHwSensorsHistoryUpdatedHandler(
+    _In_opt_ PVOID Parameter,
+    _In_opt_ PVOID Context
+    )
+{
+    SystemInformer_Invoke(PhpHwSensorsOnHistoryUpdated, NULL);
+}
+
+/**
+ * Creates the sensors of the page's tree, on the page's first selection.
+ */
+static VOID PhpHwSensorsNeedTreeList(
+    VOID
     )
 {
     PPHP_HW_SENSORS_CONTEXT context;
 
-    if (uMsg == WM_INITDIALOG)
-    {
-        context = PhAllocateZero(sizeof(PHP_HW_SENSORS_CONTEXT));
-        context->WindowHandle = hwndDlg;
+    if (PhpHwSensorsContext)
+        return;
 
-        PhSetWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT, context);
+    context = PhAllocateZero(sizeof(PHP_HW_SENSORS_CONTEXT));
+    context->TreeNewHandle = PhMwpSensorsTreeNewHandle;
+    context->ComponentList = PhCreateList(2);
+    context->RootList = PhCreateList(2);
+    context->SensorList = PhCreateList(64);
+    context->ProcessorCount = PhSystemProcessorInformation.NumberOfProcessors;
+    PhpHwSensorsContext = context;
+
+    PhpHwSensorsInitializeTree(context);
+
+    if (PhpHwSensorsToolStatus)
+    {
+        context->SearchMatchHandle = PhpHwSensorsToolStatus->GetSearchMatchHandle();
+        PhRegisterCallback(
+            PhpHwSensorsToolStatus->SearchChangedEvent,
+            PhpHwSensorsSearchChangedHandler,
+            context,
+            &context->SearchChangedRegistration
+            );
     }
-    else
+
+    PhRegisterCallback(
+        PhGetGeneralCallback(GeneralCallbackHardwareProviderUpdatedEvent),
+        PhpHwSensorsProviderUpdatedHandler,
+        NULL,
+        &context->ProviderUpdatedRegistration
+        );
+    PhRegisterCallback(
+        PhGetGeneralCallback(GeneralCallbackProcessProviderUpdatedEvent),
+        PhpHwSensorsHistoryUpdatedHandler,
+        NULL,
+        &context->HistoryUpdatedRegistration
+        );
+}
+
+/**
+ * Sensors tab page callback function.
+ *
+ * \param Page The tab page.
+ * \param Message The tab page message.
+ * \param Parameter1 The first message parameter.
+ * \param Parameter2 The second message parameter.
+ * eturn TRUE if the message was handled, FALSE otherwise.
+ */
+_Function_class_(PH_MAIN_TAB_PAGE_CALLBACK)
+BOOLEAN PhMwpSensorsPageCallback(
+    _In_ PPH_MAIN_TAB_PAGE Page,
+    _In_ PH_MAIN_TAB_PAGE_MESSAGE Message,
+    _In_opt_ PVOID Parameter1,
+    _In_opt_ PVOID Parameter2
+    )
+{
+    switch (Message)
     {
-        context = PhGetWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
-    }
-
-    if (!context)
-        return FALSE;
-
-    switch (uMsg)
-    {
-    case WM_INITDIALOG:
+    case MainTabPageCreate:
         {
-            context->TreeNewHandle = GetDlgItem(hwndDlg, IDC_TREELIST);
-            context->SearchWindowHandle = GetDlgItem(hwndDlg, IDC_FILTER);
-            context->ComponentList = PhCreateList(2);
-            context->RootList = PhCreateList(2);
-            context->SensorList = PhCreateList(64);
-            context->ProcessorCount = PhSystemProcessorInformation.NumberOfProcessors;
+            PhpHwSensorsPage = Page;
 
-            PhSetApplicationWindowIcon(hwndDlg);
-
-            PhCreateSearchControl2(
-                hwndDlg,
-                context->SearchWindowHandle,
-                L"Search Hardware Sensors",
-                SETTING_SEARCH_HW_SENSORS_REGEX,
-                SETTING_SEARCH_HW_SENSORS_CASE_SENSITIVE,
-                PhpHwSensorsSearchControlCallback,
-                context
-                );
-
-            PhpHwSensorsInitializeTree(context);
-
-            PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
-            PhAddLayoutItem(&context->LayoutManager, context->SearchWindowHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
-            PhAddLayoutItem(&context->LayoutManager, context->TreeNewHandle, NULL, PH_ANCHOR_ALL);
-            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_RESET), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM);
-            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_SAVE), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM);
-            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDOK), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
-
-            PhpHwSensorsUpdate(context);
-
-            PhRegisterCallback(
-                PhGetGeneralCallback(GeneralCallbackHardwareProviderUpdatedEvent),
-                PhpHwSensorsProviderUpdatedHandler,
-                context,
-                &context->ProviderUpdatedRegistration
-                );
-            PhRegisterCallback(
-                PhGetGeneralCallback(GeneralCallbackProcessProviderUpdatedEvent),
-                PhpHwSensorsHistoryUpdatedHandler,
-                context,
-                &context->HistoryUpdatedRegistration
-                );
-
-            if (PhValidWindowPlacementFromSetting(SETTING_HW_SENSORS_WINDOW_POSITION))
-                PhLoadWindowPlacementFromSetting(SETTING_HW_SENSORS_WINDOW_POSITION, SETTING_HW_SENSORS_WINDOW_SIZE, hwndDlg);
-            else
-                PhCenterWindow(hwndDlg, GetParent(hwndDlg));
-
-            PhSetDialogFocus(hwndDlg, context->TreeNewHandle);
-
-            PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
-        }
-        break;
-    case WM_DESTROY:
-        {
-            KillTimer(hwndDlg, PHP_HW_SENSORS_SCROLL_TIMER_ID);
-
-            PhUnregisterCallback(
-                PhGetGeneralCallback(GeneralCallbackHardwareProviderUpdatedEvent),
-                &context->ProviderUpdatedRegistration
-                );
-            PhUnregisterCallback(
-                PhGetGeneralCallback(GeneralCallbackProcessProviderUpdatedEvent),
-                &context->HistoryUpdatedRegistration
-                );
-
-            PhSaveWindowPlacementToSetting(SETTING_HW_SENSORS_WINDOW_POSITION, SETTING_HW_SENSORS_WINDOW_SIZE, hwndDlg);
-
-            PhUnregisterDialog(PhpHwSensorsWindowHandle);
-            PhpHwSensorsWindowHandle = NULL;
-
-            PhRemoveWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
-
-            PhpHwSensorsDeleteTree(context);
-            PhDeleteLayoutManager(&context->LayoutManager);
-            PhFree(context);
-        }
-        break;
-    case WM_COMMAND:
-        {
-            switch (GET_WM_COMMAND_ID(wParam, lParam))
+            if (PhPluginsEnabled && (PhpHwSensorsToolStatus = PhGetPluginInterfaceZ(TOOLSTATUS_INTERFACE_NAME, TOOLSTATUS_INTERFACE_VERSION)))
             {
-            case IDCANCEL:
-            case IDOK:
-                DestroyWindow(hwndDlg);
-                break;
-            case IDC_RESET:
-                PhpHwSensorsResetRange(context);
-                break;
-            case IDC_SAVE:
-                PhpHwSensorsSave(context);
-                break;
+                PTOOLSTATUS_TAB_INFO tabInfo;
+
+                tabInfo = PhpHwSensorsToolStatus->RegisterTabInfo(Page->Index, &PhpHwSensorsBannerText);
+                tabInfo->ActivateContent = PhpHwSensorsActivateContent;
+                tabInfo->GetTreeNewHandle = PhpHwSensorsGetTreeNewHandle;
             }
         }
         break;
-    case WM_PH_HW_SENSORS_UPDATE:
+    case MainTabPageCreateWindow:
         {
-            PhpHwSensorsUpdate(context);
-        }
-        break;
-    case WM_PH_HW_SENSORS_HISTORY:
-        {
-            ULONG interval;
-
-            PhpHwSensorsInvalidateGraphs(context);
-
-            if (PhInvalidateTreeNewColumn(context->TreeNewHandle, PhpHwSensorsColumnHistory) && !IsIconic(hwndDlg) &&
-                (interval = PhStartGraphScroll(&context->GraphScroll)))
+            if (Parameter1)
             {
-                SetTimer(hwndDlg, PHP_HW_SENSORS_SCROLL_TIMER_ID, interval, NULL);
+                *(HWND*)Parameter1 = PhMwpSensorsTreeNewHandle;
             }
-            else
+        }
+        return TRUE;
+    case MainTabPageSelected:
+        {
+            BOOLEAN selected = (BOOLEAN)PtrToUlong(Parameter1);
+
+            if (selected)
             {
-                context->GraphScroll.StartTime = 0;
-                KillTimer(hwndDlg, PHP_HW_SENSORS_SCROLL_TIMER_ID);
+                PhpHwSensorsNeedTreeList();
+                PhpHwSensorsUpdate(PhpHwSensorsContext);
             }
         }
         break;
-    case WM_TIMER:
+    case MainTabPageInitializeSectionMenuItems:
         {
-            if (wParam == PHP_HW_SENSORS_SCROLL_TIMER_ID)
+            PPH_MAIN_TAB_PAGE_MENU_INFORMATION menuInfo = Parameter1;
+            PPH_EMENU menu;
+            ULONG resetFlags = 0;
+
+            // There are no minimums and maximums before the page is first selected.
+            if (!PhpHwSensorsContext)
+                resetFlags = PH_EMENU_DISABLED;
+
+            menu = PhCreateEMenuItem(0, 0, L"Sensors", NULL, NULL);
+            PhInsertEMenuItem(menuInfo->Menu, menu, menuInfo->StartIndex);
+
+            PhInsertEMenuItem(menu, PhCreateEMenuItem(resetFlags, ID_VIEW_RESETSENSORSRANGE, L"&Reset min/max", NULL, NULL), ULONG_MAX);
+            PhInsertEMenuItem(menu, PhCreateEMenuItem(0, ID_VIEW_SAVEHARDWAREREPORT, L"&Save hardware report...", NULL, NULL), ULONG_MAX);
+        }
+        return TRUE;
+    case MainTabPageSaveSettings:
+        {
+            if (PhpHwSensorsContext)
             {
-                FLOAT offset;
+                PPH_STRING settings;
 
-                // The last frame is drawn at offset 0.
-                if (!PhGetGraphScrollOffset(&context->GraphScroll, PHP_HW_SENSORS_GRAPH_STEP, &offset))
-                    KillTimer(hwndDlg, PHP_HW_SENSORS_SCROLL_TIMER_ID);
+                settings = PhCmSaveSettings(PhMwpSensorsTreeNewHandle);
+                PhSetStringSetting2(SETTING_HW_SENSORS_TREE_LIST_COLUMNS, &settings->sr);
+                PhDereferenceObject(settings);
+            }
+        }
+        return TRUE;
+    case MainTabPageExportContent:
+        {
+            PPH_MAIN_TAB_PAGE_EXPORT_CONTENT exportContent = Parameter1;
+            PPH_LIST lines;
 
-                PhInvalidateTreeNewColumn(context->TreeNewHandle, PhpHwSensorsColumnHistory);
+            lines = PhGetGenericTreeNewLines(PhMwpSensorsTreeNewHandle, exportContent->Mode);
+
+            for (ULONG i = 0; i < lines->Count; i++)
+            {
+                PPH_STRING line = lines->Items[i];
+
+                PhWriteStringAsUtf8FileStream(exportContent->FileStream, &line->sr);
+                PhDereferenceObject(line);
+                PhWriteStringAsUtf8FileStream2(exportContent->FileStream, L"\r\n");
+            }
+
+            PhDereferenceObject(lines);
+        }
+        return TRUE;
+    case MainTabPageFontChanged:
+        {
+            HFONT font = (HFONT)Parameter1;
+
+            SetWindowFont(PhMwpSensorsTreeNewHandle, font, TRUE);
+        }
+        break;
+    case MainTabPageDpiChanged:
+        {
+            if (PhpHwSensorsContext)
+            {
+                PhpHwSensorsClearIcons(PhpHwSensorsContext);
+                InvalidateRect(PhMwpSensorsTreeNewHandle, NULL, FALSE);
             }
         }
         break;
-    case WM_DPICHANGED:
-        {
-            PhLayoutManagerUpdate(&context->LayoutManager, LOWORD(wParam));
-            PhLayoutManagerLayout(&context->LayoutManager);
-            PhpHwSensorsClearIcons(context);
-            InvalidateRect(context->TreeNewHandle, NULL, FALSE);
-        }
-        break;
-    case WM_SIZE:
-        {
-            PhLayoutManagerLayout(&context->LayoutManager);
-        }
-        break;
-    case WM_CTLCOLORBTN:
-        return HANDLE_WM_CTLCOLORBTN(hwndDlg, wParam, lParam, PhWindowThemeControlColor);
-    case WM_CTLCOLORDLG:
-        return HANDLE_WM_CTLCOLORDLG(hwndDlg, wParam, lParam, PhWindowThemeControlColor);
-    case WM_CTLCOLORSTATIC:
-        return HANDLE_WM_CTLCOLORSTATIC(hwndDlg, wParam, lParam, PhWindowThemeControlColor);
     }
 
     return FALSE;

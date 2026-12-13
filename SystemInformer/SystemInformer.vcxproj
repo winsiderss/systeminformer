@@ -276,7 +276,6 @@
         <ClCompile Include="hwprvpci.c" />
         <ClCompile Include="hwreport.c" />
         <ClCompile Include="hwsensor.c" />
-        <ClCompile Include="hwsensorwnd.c" />
         <ClCompile Include="infodlg.c" />
         <ClCompile Include="itemtips.c" />
         <ClCompile Include="jobprp.c" />
@@ -305,6 +304,7 @@
         <ClCompile Include="modprv.c" />
         <ClCompile Include="mtgndlg.c" />
         <ClCompile Include="mwpgdev.c" />
+        <ClCompile Include="mwpghw.c" />
         <ClCompile Include="mwpgnet.c" />
         <ClCompile Include="mwpgproc.c" />
         <ClCompile Include="mwpgsrv.c" />

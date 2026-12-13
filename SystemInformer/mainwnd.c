@@ -702,6 +702,20 @@ VOID PhMwpInitializeControls(
         &treelistCreateParams
         );
 
+    PhMwpSensorsTreeNewHandle = PhCreateWindow(
+        MAKEINTATOM(PhTreeWindowAtom),
+        NULL,
+        WS_CHILD | WS_CLIPSIBLINGS | TN_STYLE_ICONS | TN_STYLE_DOUBLE_BUFFERED | thinRows | treelistBorder | treelistCustomColors,
+        x,
+        y,
+        width,
+        height,
+        WindowHandle,
+        NULL,
+        NULL,
+        &treelistCreateParams
+        );
+
     PageList = PhCreateList(10);
 
     PhMwpCreateInternalPage(L"Processes", 0, PhMwpProcessesPageCallback);
@@ -715,6 +729,8 @@ VOID PhMwpInitializeControls(
     PhMwpCreateInternalPage(L"Network", 0, PhMwpNetworkPageCallback);
     PhNetworkTreeListInitialization();
     PhInitializeNetworkTreeList(PhMwpNetworkTreeNewHandle);
+
+    PhMwpCreateInternalPage(L"Sensors", 0, PhMwpSensorsPageCallback);
 
     CurrentPage = PageList->Items[0];
 }
@@ -1502,6 +1518,16 @@ VOID PhMwpOnCommand(
             PhMwpToggleNetworkWaitingConnectionTreeFilter();
         }
         break;
+    case ID_VIEW_RESETSENSORSRANGE:
+        {
+            PhMwpResetSensorsRange();
+        }
+        break;
+    case ID_VIEW_SAVEHARDWAREREPORT:
+        {
+            PhMwpSaveHardwareReport(WindowHandle);
+        }
+        break;
     case ID_VIEW_ALWAYSONTOP:
         {
             AlwaysOnTop = !AlwaysOnTop;
@@ -1630,11 +1656,6 @@ VOID PhMwpOnCommand(
     case ID_TOOLS_PAGEFILES:
         {
             PhShowPagefilesDialog(WindowHandle);
-        }
-        break;
-    case ID_TOOLS_HARDWARESENSORS:
-        {
-            PhShowHardwareSensorsWindow(WindowHandle);
         }
         break;
     case ID_TOOLS_ENVIRONMENT_VARIABLES:
@@ -3796,9 +3817,6 @@ PPH_EMENU PhpCreateToolsMenu(
     PhInsertEMenuItem(ToolsMenu, PhCreateEMenuItem(
         (PhCsEnableProcessMonitor && KsiLevel() >= KphLevelMed) ? 0 : PH_EMENU_DISABLED,
         ID_TOOLS_INFORMER, L"&Process monitor", NULL, NULL), ULONG_MAX);
-    PhInsertEMenuItem(ToolsMenu, PhCreateEMenuItem(
-        PhHwSensorsWindowAvailable() ? 0 : PH_EMENU_DISABLED,
-        ID_TOOLS_HARDWARESENSORS, L"&Hardware sensors", NULL, NULL), ULONG_MAX);
     PhInsertEMenuItem(ToolsMenu, PhCreateEMenuSeparator(), ULONG_MAX);
     PhInsertEMenuItem(ToolsMenu, PhCreateEMenuItem(0, ID_TOOLS_STARTTASKMANAGER, L"Start &Task Manager", NULL, NULL), ULONG_MAX);
     PhInsertEMenuItem(ToolsMenu, PhCreateEMenuItem(0, ID_TOOLS_STARTRESOURCEMONITOR, L"Start &Resource Monitor", NULL, NULL), ULONG_MAX);
