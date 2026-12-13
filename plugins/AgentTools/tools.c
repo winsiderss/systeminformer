@@ -2094,6 +2094,8 @@ VOID AtInvokeTool(
         break;
     case AtActionFindHandles:
     case AtActionFindModules:
+    case AtActionFindFiles:
+    case AtActionFindRegistryKeys:
     case AtActionGetFileUsers:
     case AtActionListObjectDirectory:
     case AtActionGetObjectInfo:

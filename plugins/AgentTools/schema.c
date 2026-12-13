@@ -115,6 +115,14 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
         L"search every process for a loaded module", L"Allow searching processes for modules", L"find_modules"
     },
     {
+        AtActionFindFiles, AtTierRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"find_files"),
+        L"search folders for files by name", L"Allow searching for files by name", L"find_files"
+    },
+    {
+        AtActionFindRegistryKeys, AtTierRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"find_registry_keys"),
+        L"search the registry for keys and values", L"Allow searching the registry", L"find_registry_keys"
+    },
+    {
         AtActionGetFileUsers, AtTierRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"get_file_users"),
         L"find which processes are using a file", L"Allow finding which processes use a file", L"get_file_users"
     },
@@ -1504,6 +1512,81 @@ CONST AT_TOOL AtTools[] =
         AT_SNAPSHOT_SCHEMA
         "},\"required\":[\"modules\",\"count\",\"total_count\",\"truncated\",\"scanned\",\"timed_out\"]},"
         AT_ANNOTATIONS("Find modules", AT_READ_HINTS) "}"
+    },
+    {
+        "find_files", L"Find files", AtTierRead, AtActionFindFiles,
+        SETTING_NAME_TOOL_ACCESS(L"find_files"), SETTING_NAME_TOOL_CONFIRM(L"find_files"),
+        "{\"name\":\"find_files\",\"title\":\"Find files\","
+        "\"description\":\"Searches a directory tree for files by name and returns their full paths, which is how "
+        "to get from a bare name (ntdll.dll, a driver named in an event, an executable someone mentioned) to the "
+        "path every file tool takes. Walks breadth first, so the copies nearest the root come first, and does not "
+        "follow junctions or symbolic links. Only names are read; use get_file_info, get_file_hashes or "
+        "get_image_info on a path it returns. Lists with this account's rights, so a directory it may not list is "
+        "counted in denied_count rather than searched. The search stops after max_seconds, or once it has found "
+        "more rows than this page needs, and complete says whether the whole tree was searched: an empty answer "
+        "from an incomplete search means nothing. Names are chosen by whoever wrote the files. "
+        AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
+        "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
+        "\"name\":{\"type\":\"string\",\"description\":\"File name to match, case-insensitive; * and ? are wildcards, e.g. ntdll.dll or *.sys\"},"
+        "\"path\":{\"type\":\"string\",\"description\":\"The directory to search under, as an absolute Win32 path " AT_LOCAL_PATH_NOTE "; default the system drive\"},"
+        "\"include_directories\":{\"type\":\"boolean\",\"description\":\"Also match directory names\"},"
+        "\"max_seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":60,\"description\":\"How long to spend searching; default 10\"},"
+        AT_PAGE_INPUT_PROPERTIES
+        "},\"required\":[\"name\"],\"additionalProperties\":false},"
+        "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
+        "\"path\":{\"type\":\"string\",\"description\":\"The directory that was searched\"},"
+        "\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
+        "\"path\":{\"type\":\"string\"},"
+        "\"is_directory\":{\"type\":\"boolean\"},"
+        "\"size\":{\"type\":\"integer\"},"
+        "\"last_write_time\":{\"type\":[\"string\",\"null\"]}"
+        "},\"required\":[\"path\",\"is_directory\",\"size\"]}},"
+        AT_PAGE_OUTPUT_PROPERTIES ","
+        "\"directories_searched\":{\"type\":\"integer\"},"
+        "\"denied_count\":{\"type\":\"integer\",\"description\":\"Directories that could not be listed\"},"
+        "\"timed_out\":{\"type\":\"boolean\",\"description\":\"The search stopped at max_seconds\"},"
+        "\"complete\":{\"type\":\"boolean\",\"description\":\"Every directory that could be listed was searched\"}"
+        "},\"required\":[\"path\",\"files\",\"count\",\"total_count\",\"truncated\",\"directories_searched\",\"denied_count\",\"timed_out\",\"complete\"]},"
+        AT_ANNOTATIONS("Find files", AT_READ_HINTS) "}"
+    },
+    {
+        "find_registry_keys", L"Find registry keys", AtTierRead, AtActionFindRegistryKeys,
+        SETTING_NAME_TOOL_ACCESS(L"find_registry_keys"), SETTING_NAME_TOOL_CONFIRM(L"find_registry_keys"),
+        "{\"name\":\"find_registry_keys\",\"title\":\"Find registry keys\","
+        "\"description\":\"Searches a registry key and everything under it for key names, value names or string "
+        "data containing some text, which is how to find which keys mention a file, a CLSID or a service when "
+        "read_registry_key needs a path to start from. data_contains is the persistence question - every key that "
+        "points at an executable - and matches REG_SZ, REG_EXPAND_SZ and REG_MULTI_SZ data. Give name_contains, "
+        "data_contains or both. Each row names the key in the same form as path, ready for read_registry_key. "
+        "Reads with this account's rights, so a key it cannot open is counted in denied_count rather than "
+        "searched. The search stops after max_seconds, or once it has found more rows than this page needs, and "
+        "complete says whether the whole subtree was searched: an empty answer from an incomplete search means "
+        "nothing. Values can hold credentials; this returns what it is asked for. "
+        AT_UNTRUSTED_NOTE AT_PAGE_NOTE "\","
+        "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
+        "\"path\":{\"type\":\"string\",\"description\":\"The key to search under: a hive prefix (HKLM, HKCU, HKU, HKCR, or the long forms) or a native \\\\Registry path, e.g. HKLM\\\\Software\"},"
+        "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of a key or value name\"},"
+        "\"data_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring of string value data\"},"
+        "\"max_seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":60,\"description\":\"How long to spend searching; default 10\"},"
+        AT_PAGE_INPUT_PROPERTIES
+        "},\"required\":[\"path\"],\"additionalProperties\":false},"
+        "\"outputSchema\":{\"type\":\"object\",\"properties\":{"
+        "\"path\":{\"type\":\"string\"},"
+        "\"matches\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
+        "\"key\":{\"type\":\"string\"},"
+        "\"matched\":{\"type\":\"string\",\"description\":\"key_name, value_name or value_data\"},"
+        "\"value_name\":{\"type\":[\"string\",\"null\"],\"description\":\"Null for a key name match and for the key's default value\"},"
+        "\"type\":{\"type\":[\"string\",\"null\"],\"description\":\"The value's type, REG_SZ and so on; null for a key name match\"},"
+        "\"data\":{\"type\":[\"string\",\"null\"],\"description\":\"The matching string, cut to 1024 characters; null unless matched is value_data\"},"
+        "\"last_write_time\":{\"type\":[\"string\",\"null\"],\"description\":\"The key's\"}"
+        "},\"required\":[\"key\",\"matched\"]}},"
+        AT_PAGE_OUTPUT_PROPERTIES ","
+        "\"keys_searched\":{\"type\":\"integer\"},"
+        "\"denied_count\":{\"type\":\"integer\",\"description\":\"Keys that could not be opened\"},"
+        "\"timed_out\":{\"type\":\"boolean\",\"description\":\"The search stopped at max_seconds\"},"
+        "\"complete\":{\"type\":\"boolean\",\"description\":\"Every key that could be opened was searched\"}"
+        "},\"required\":[\"path\",\"matches\",\"count\",\"total_count\",\"truncated\",\"keys_searched\",\"denied_count\",\"timed_out\",\"complete\"]},"
+        AT_ANNOTATIONS("Find registry keys", AT_READ_HINTS) "}"
     },
     {
         "get_file_users", L"Find who is using a file", AtTierRead, AtActionGetFileUsers,

@@ -1748,6 +1748,500 @@ VOID AtpGetDriverObject(
     PhDereferenceObject(path);
 }
 
+#define AT_FIND_FILES_DEFAULT_SECONDS 10
+#define AT_FIND_MAX_DATA_LENGTH 1024
+
+// The page the caller asked for, plus one row so truncated can say more follow. A search walks
+// until this many rows are found rather than to the end of the tree, which may take minutes.
+ULONG AtpFindRowsWanted(
+    _In_ PAT_ROWS Rows
+    )
+{
+    ULONG64 wanted = (ULONG64)Rows->Offset + Rows->Limit + 1;
+
+    return (ULONG)min(wanted, MAXULONG);
+}
+
+ULONG64 AtpFindDeadline(
+    _In_ PAT_TOOL_CALL Call
+    )
+{
+    ULONG64 seconds = AT_FIND_FILES_DEFAULT_SECONDS;
+
+    if (AtGetArgumentUInt64(Call->Arguments, "max_seconds", &seconds))
+        seconds = min(max(seconds, 1), AT_FIND_MAXIMUM_SECONDS);
+
+    return PhQueryWaitTime() + seconds * PH_TICKS_PER_SEC;
+}
+
+VOID AtpFindFreeQueue(
+    _In_ PPH_LIST Queue,
+    _In_ ULONG Next
+    )
+{
+    for (ULONG i = Next; i < Queue->Count; i++)
+        PhDereferenceObject(Queue->Items[i]);
+
+    PhDereferenceObject(Queue);
+}
+
+typedef struct _AT_FIND_FILES_CONTEXT
+{
+    AT_ROWS Rows;
+    PPH_STRING Name;
+    PPH_STRING Directory;   // the directory being listed, without a trailing separator
+    PPH_LIST Queue;         // PPH_STRING directories still to list
+    BOOLEAN IncludeDirectories;
+    ULONG Wanted;
+    ULONG64 Deadline;
+    BOOLEAN TimedOut;
+} AT_FIND_FILES_CONTEXT, *PAT_FIND_FILES_CONTEXT;
+
+_Function_class_(PH_ENUM_DIRECTORY_FILE)
+BOOLEAN NTAPI AtpFindFilesCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PFILE_DIRECTORY_INFORMATION Information,
+    _In_opt_ PVOID Context
+    )
+{
+    PAT_FIND_FILES_CONTEXT context = Context;
+    PH_STRINGREF name;
+    PPH_STRING nameString;
+    PPH_STRING fullPath;
+    BOOLEAN isDirectory;
+
+    if (!context)
+        return FALSE;
+
+    name.Buffer = Information->FileName;
+    name.Length = Information->FileNameLength;
+
+    if (PhEqualStringRef2(&name, L".", FALSE) || PhEqualStringRef2(&name, L"..", FALSE))
+        return TRUE;
+
+    isDirectory = !!(Information->FileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+    nameString = PhCreateString2(&name);
+    fullPath = PhConcatStringRef3(&context->Directory->sr, &PhNtPathSeparatorString, &name);
+
+    if ((!isDirectory || context->IncludeDirectories) && PhMatchWildcards(context->Name->Buffer, nameString->Buffer, TRUE))
+    {
+        PVOID row = PhCreateJsonObject();
+
+        AtJsonAddString(row, "path", fullPath);
+        PhAddJsonObjectBoolean(row, "is_directory", isDirectory);
+        PhAddJsonObjectUInt64(row, "size", Information->EndOfFile.QuadPart);
+        AtJsonAddTime(row, "last_write_time", &Information->LastWriteTime);
+        AtAddRow(&context->Rows, row);
+    }
+
+    // Junctions and symbolic links lead back into the tree being walked, or out of it, or round
+    // in a loop; the directory they point at is searched where it actually is.
+    if (isDirectory && !(Information->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        PhAddItemList(context->Queue, PhReferenceObject(fullPath));
+
+    PhDereferenceObject(fullPath);
+    PhDereferenceObject(nameString);
+
+    return context->Rows.TotalCount < context->Wanted;
+}
+
+VOID AtpFindFiles(
+    _In_ PAT_TOOL_CALL Call,
+    _Inout_ PAT_TOOL_RESULT Result
+    )
+{
+    AT_FIND_FILES_CONTEXT context;
+    PPH_STRING path;
+    PVOID structured;
+    ULONG next = 0;
+    ULONG searched = 0;
+    ULONG denied = 0;
+
+    memset(&context, 0, sizeof(AT_FIND_FILES_CONTEXT));
+
+    if (!(context.Name = AtGetArgumentString(Call->Arguments, "name")) || PhIsNullOrEmptyString(context.Name) ||
+        PhFindCharInString(context.Name, 0, OBJ_NAME_PATH_SEPARATOR) != SIZE_MAX ||
+        PhFindCharInString(context.Name, 0, OBJ_NAME_ALTPATH_SEPARATOR) != SIZE_MAX)
+    {
+        AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER,
+            L"name is required: a file name such as ntdll.dll or *.sys, without a directory; put the directory in path.");
+        PhClearReference(&context.Name);
+        return;
+    }
+
+    if (path = AtGetArgumentString(Call->Arguments, "path"))
+    {
+        if (!AtCheckDriveAbsolutePath(path, Result))
+        {
+            PhDereferenceObject(path);
+            PhDereferenceObject(context.Name);
+            return;
+        }
+    }
+    else
+    {
+        PH_STRINGREF systemRoot;
+
+        // The drive Windows is on, which is where a bare name almost always lives.
+        PhGetSystemRoot(&systemRoot);
+        path = PhCreateStringEx(systemRoot.Buffer, min(systemRoot.Length, 3 * sizeof(WCHAR)));
+    }
+
+    context.IncludeDirectories = AtJsonGetObjectBoolean(Call->Arguments, "include_directories");
+    context.Deadline = AtpFindDeadline(Call);
+    context.Queue = PhCreateList(256);
+    AtInitializeRows(&context.Rows, Call->Arguments);
+    context.Wanted = AtpFindRowsWanted(&context.Rows);
+
+    {
+        PPH_STRING root = PhReferenceObject(path);
+
+        // Joined to names with a separator, so a root's own trailing one would double up.
+        if (root->Length >= sizeof(WCHAR) && root->Buffer[root->Length / sizeof(WCHAR) - 1] == OBJ_NAME_PATH_SEPARATOR)
+            PhMoveReference(&root, PhSubstring(root, 0, root->Length / sizeof(WCHAR) - 1));
+
+        PhAddItemList(context.Queue, root);
+    }
+
+    while (next < context.Queue->Count && context.Rows.TotalCount < context.Wanted)
+    {
+        PPH_STRING directory = context.Queue->Items[next++];
+        PPH_STRING openPath;
+        HANDLE directoryHandle;
+        NTSTATUS status;
+
+        if (PhQueryWaitTime() > context.Deadline)
+        {
+            context.TimedOut = TRUE;
+            next--;
+            break;
+        }
+
+        // A drive root is opened with its separator; C: alone is the drive's current directory.
+        if (directory->Length == 2 * sizeof(WCHAR) && directory->Buffer[1] == L':')
+            openPath = PhConcatStringRef2(&directory->sr, &PhNtPathSeparatorString);
+        else
+            openPath = PhReferenceObject(directory);
+
+        status = PhCreateFileWin32(
+            &directoryHandle,
+            PhGetString(openPath),
+            FILE_LIST_DIRECTORY | SYNCHRONIZE,
+            FILE_ATTRIBUTE_DIRECTORY,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT
+            );
+        PhDereferenceObject(openPath);
+
+        if (NT_SUCCESS(status))
+        {
+            context.Directory = directory;
+            PhEnumDirectoryFile(directoryHandle, NULL, AtpFindFilesCallback, &context);
+            context.Directory = NULL;
+            NtClose(directoryHandle);
+            searched++;
+        }
+        else
+        {
+            denied++;
+        }
+
+        PhDereferenceObject(directory);
+    }
+
+    structured = PhCreateJsonObject();
+    AtJsonAddString(structured, "path", path);
+    AtAddRows(structured, "files", &context.Rows);
+    PhAddJsonObjectUInt64(structured, "directories_searched", searched);
+    PhAddJsonObjectUInt64(structured, "denied_count", denied);
+    PhAddJsonObjectBoolean(structured, "timed_out", context.TimedOut);
+    PhAddJsonObjectBoolean(structured, "complete", next >= context.Queue->Count);
+
+    Result->StructuredContent = structured;
+
+    AtDeleteRows(&context.Rows);
+    AtpFindFreeQueue(context.Queue, next);
+    PhDereferenceObject(context.Name);
+    PhDereferenceObject(path);
+}
+
+typedef struct _AT_FIND_REGISTRY_CONTEXT
+{
+    AT_ROWS Rows;
+    PPH_STRING NameContains;
+    PPH_STRING DataContains;
+    PPH_STRING KeyPath;     // the key being searched, in the caller's form
+    PPH_STRING RelativeKey; // the same key relative to the search root, or empty for the root
+    PPH_LIST Queue;         // PPH_STRING keys still to search, relative to the root
+    LARGE_INTEGER LastWriteTime;
+    ULONG Wanted;
+} AT_FIND_REGISTRY_CONTEXT, *PAT_FIND_REGISTRY_CONTEXT;
+
+PPH_STRING AtpFindJoinKey(
+    _In_ PPH_STRING Parent,
+    _In_ PCPH_STRINGREF Name
+    )
+{
+    if (!Parent->Length)
+        return PhCreateString2((PPH_STRINGREF)Name);
+
+    return PhConcatStringRef3(&Parent->sr, &PhNtPathSeparatorString, Name);
+}
+
+VOID AtpFindRegistryAddMatch(
+    _In_ PAT_FIND_REGISTRY_CONTEXT Context,
+    _In_ PPH_STRING Key,
+    _In_ PCSTR Matched,
+    _In_opt_ PPH_STRING ValueName,
+    _In_ ULONG Type,
+    _In_opt_ PPH_STRING Data,
+    _In_opt_ PLARGE_INTEGER LastWriteTime
+    )
+{
+    PVOID row = PhCreateJsonObject();
+
+    AtJsonAddString(row, "key", Key);
+    PhAddJsonObject(row, "matched", Matched);
+    AtJsonAddString(row, "value_name", ValueName);
+
+    if (strcmp(Matched, "key_name"))
+        AtJsonAddStringZ(row, "type", AtpRegistryTypeString(Type));
+    else
+        AtJsonAddNull(row, "type");
+
+    if (Data && Data->Length > AT_FIND_MAX_DATA_LENGTH * sizeof(WCHAR))
+    {
+        PPH_STRING cut = PhSubstring(Data, 0, AT_FIND_MAX_DATA_LENGTH);
+        AtJsonAddString(row, "data", cut);
+        PhDereferenceObject(cut);
+    }
+    else
+    {
+        AtJsonAddString(row, "data", Data);
+    }
+
+    if (LastWriteTime)
+        AtJsonAddTime(row, "last_write_time", LastWriteTime);
+    else
+        AtJsonAddNull(row, "last_write_time");
+
+    AtAddRow(&Context->Rows, row);
+}
+
+_Function_class_(PH_ENUM_KEY_CALLBACK)
+BOOLEAN NTAPI AtpFindRegistrySubkeyCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PVOID Information,
+    _In_opt_ PVOID Context
+    )
+{
+    PAT_FIND_REGISTRY_CONTEXT context = Context;
+    PKEY_BASIC_INFORMATION information = Information;
+    PH_STRINGREF name;
+
+    if (!context)
+        return FALSE;
+
+    name.Buffer = information->Name;
+    name.Length = information->NameLength;
+
+    if (context->NameContains && PhFindStringInStringRef(&name, &context->NameContains->sr, TRUE) != SIZE_MAX)
+    {
+        PPH_STRING key = AtpFindJoinKey(context->KeyPath, &name);
+        AtpFindRegistryAddMatch(context, key, "key_name", NULL, REG_NONE, NULL, &information->LastWriteTime);
+        PhDereferenceObject(key);
+    }
+
+    PhAddItemList(context->Queue, AtpFindJoinKey(context->RelativeKey, &name));
+
+    return context->Rows.TotalCount < context->Wanted;
+}
+
+_Function_class_(PH_ENUM_KEY_CALLBACK)
+BOOLEAN NTAPI AtpFindRegistryValueCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PVOID Information,
+    _In_opt_ PVOID Context
+    )
+{
+    PAT_FIND_REGISTRY_CONTEXT context = Context;
+    PKEY_VALUE_FULL_INFORMATION information = Information;
+    PPH_STRING name;
+
+    if (!context)
+        return FALSE;
+
+    name = information->NameLength ? PhCreateStringEx(information->Name, information->NameLength) : NULL;
+
+    if (context->NameContains && name && PhFindStringInStringRef(&name->sr, &context->NameContains->sr, TRUE) != SIZE_MAX)
+    {
+        AtpFindRegistryAddMatch(context, context->KeyPath, "value_name", name, information->Type, NULL, &context->LastWriteTime);
+    }
+    else if (context->DataContains &&
+        (information->Type == REG_SZ || information->Type == REG_EXPAND_SZ || information->Type == REG_MULTI_SZ))
+    {
+        PVOID data = PTR_ADD_OFFSET(information, information->DataOffset);
+        PPH_STRING string = AtpRegistryString(data, information->DataLength);
+        PH_STRINGREF remaining = string->sr;
+        PH_STRINGREF part;
+
+        // A multi string is one value holding several; the row names the one that matched.
+        while (remaining.Length)
+        {
+            if (information->Type == REG_MULTI_SZ)
+            {
+                PhSplitStringRefAtChar(&remaining, UNICODE_NULL, &part, &remaining);
+            }
+            else
+            {
+                part = remaining;
+                remaining.Length = 0;
+            }
+
+            if (part.Length && PhFindStringInStringRef(&part, &context->DataContains->sr, TRUE) != SIZE_MAX)
+            {
+                PPH_STRING matched = PhCreateString2(&part);
+                AtpFindRegistryAddMatch(context, context->KeyPath, "value_data", name, information->Type, matched, &context->LastWriteTime);
+                PhDereferenceObject(matched);
+                break;
+            }
+        }
+
+        PhDereferenceObject(string);
+    }
+
+    PhClearReference(&name);
+
+    return context->Rows.TotalCount < context->Wanted;
+}
+
+VOID AtpFindRegistryKeys(
+    _In_ PAT_TOOL_CALL Call,
+    _Inout_ PAT_TOOL_RESULT Result
+    )
+{
+    AT_FIND_REGISTRY_CONTEXT context;
+    PPH_STRING path;
+    PPH_STRING rootSubKey = NULL;
+    HANDLE rootDirectory = NULL;
+    PCWSTR nativeRoot = NULL;
+    PVOID structured;
+    ULONG64 deadline;
+    ULONG next = 0;
+    ULONG searched = 0;
+    ULONG denied = 0;
+    BOOLEAN timedOut = FALSE;
+
+    if (!(path = AtGetArgumentString(Call->Arguments, "path")))
+    {
+        AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER, L"path is required.");
+        return;
+    }
+
+    memset(&context, 0, sizeof(AT_FIND_REGISTRY_CONTEXT));
+    context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
+    context.DataContains = AtGetArgumentString(Call->Arguments, "data_contains");
+
+    if (PhIsNullOrEmptyString(context.NameContains) && PhIsNullOrEmptyString(context.DataContains))
+    {
+        AtSetToolError(Result, "invalid_arguments", STATUS_INVALID_PARAMETER,
+            L"Give name_contains, data_contains or both; this walks every key under path.");
+        PhClearReference(&context.NameContains);
+        PhClearReference(&context.DataContains);
+        PhDereferenceObject(path);
+        return;
+    }
+
+    if (PhIsNullOrEmptyString(context.NameContains))
+        PhClearReference(&context.NameContains);
+    if (PhIsNullOrEmptyString(context.DataContains))
+        PhClearReference(&context.DataContains);
+
+    // Keys are named in the caller's form, so rows go straight back into read_registry_key.
+    if (path->Length >= sizeof(WCHAR) && path->Buffer[path->Length / sizeof(WCHAR) - 1] == OBJ_NAME_PATH_SEPARATOR)
+        PhMoveReference(&path, PhSubstring(path, 0, path->Length / sizeof(WCHAR) - 1));
+
+    AtParseRegistryPath(path, &rootDirectory, &rootSubKey, &nativeRoot);
+
+    deadline = AtpFindDeadline(Call);
+    context.Queue = PhCreateList(256);
+    AtInitializeRows(&context.Rows, Call->Arguments);
+    context.Wanted = AtpFindRowsWanted(&context.Rows);
+    PhAddItemList(context.Queue, PhReferenceEmptyString());
+
+    while (next < context.Queue->Count && context.Rows.TotalCount < context.Wanted)
+    {
+        PPH_STRING relative = context.Queue->Items[next++];
+        PPH_STRING subKey;
+        HANDLE keyHandle;
+        NTSTATUS status;
+
+        if (PhQueryWaitTime() > deadline)
+        {
+            timedOut = TRUE;
+            next--;
+            break;
+        }
+
+        if (!relative->Length)
+            subKey = PhReferenceObject(rootSubKey);
+        else if (!rootSubKey->Length)
+            subKey = PhReferenceObject(relative);
+        else
+            subKey = PhConcatStringRef3(&rootSubKey->sr, &PhNtPathSeparatorString, &relative->sr);
+
+        status = PhOpenKey(&keyHandle, KEY_READ, rootDirectory, &subKey->sr, 0);
+        PhDereferenceObject(subKey);
+
+        if (NT_SUCCESS(status))
+        {
+            if (relative->Length)
+                context.KeyPath = PhConcatStringRef3(&path->sr, &PhNtPathSeparatorString, &relative->sr);
+            else
+                context.KeyPath = PhReferenceObject(path);
+
+            context.RelativeKey = relative;
+
+            if (!NT_SUCCESS(PhQueryKeyLastWriteTime(keyHandle, &context.LastWriteTime)))
+                context.LastWriteTime.QuadPart = 0;
+
+            PhEnumerateValueKey(keyHandle, KeyValueFullInformation, AtpFindRegistryValueCallback, &context);
+
+            if (context.Rows.TotalCount < context.Wanted)
+                PhEnumerateKey(keyHandle, KeyBasicInformation, AtpFindRegistrySubkeyCallback, &context);
+
+            context.RelativeKey = NULL;
+            PhClearReference(&context.KeyPath);
+            NtClose(keyHandle);
+            searched++;
+        }
+        else
+        {
+            denied++;
+        }
+
+        PhDereferenceObject(relative);
+    }
+
+    structured = PhCreateJsonObject();
+    AtJsonAddString(structured, "path", path);
+    AtAddRows(structured, "matches", &context.Rows);
+    PhAddJsonObjectUInt64(structured, "keys_searched", searched);
+    PhAddJsonObjectUInt64(structured, "denied_count", denied);
+    PhAddJsonObjectBoolean(structured, "timed_out", timedOut);
+    PhAddJsonObjectBoolean(structured, "complete", next >= context.Queue->Count);
+
+    Result->StructuredContent = structured;
+
+    AtDeleteRows(&context.Rows);
+    AtpFindFreeQueue(context.Queue, next);
+    PhClearReference(&context.NameContains);
+    PhClearReference(&context.DataContains);
+    PhDereferenceObject(rootSubKey);
+    PhDereferenceObject(path);
+}
+
 VOID AtFindInvokeTool(
     _In_ PCAT_TOOL Tool,
     _In_ PAT_TOOL_CALL Call,
@@ -1767,6 +2261,12 @@ VOID AtFindInvokeTool(
         break;
     case AtActionFindModules:
         AtpFindModules(Call, Result);
+        break;
+    case AtActionFindFiles:
+        AtpFindFiles(Call, Result);
+        break;
+    case AtActionFindRegistryKeys:
+        AtpFindRegistryKeys(Call, Result);
         break;
     case AtActionGetFileUsers:
         AtpGetFileUsers(Call, Result);

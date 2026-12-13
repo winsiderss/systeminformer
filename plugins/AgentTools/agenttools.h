@@ -97,6 +97,8 @@ typedef enum _AT_ACTION
     AtActionGetProcessHandlesDetailed,
     AtActionFindHandles,
     AtActionFindModules,
+    AtActionFindFiles,
+    AtActionFindRegistryKeys,
     AtActionGetFileUsers,
     AtActionListObjectDirectory,
     AtActionGetObjectInfo,
@@ -1262,6 +1264,15 @@ VOID AtpGetFileInfo(
 VOID AtpListDirectory(
     _In_ PAT_TOOL_CALL Call,
     _Inout_ PAT_TOOL_RESULT Result
+    );
+
+PCWSTR AtpRegistryTypeString(
+    _In_ ULONG Type
+    );
+
+PPH_STRING AtpRegistryString(
+    _In_reads_bytes_(DataLength) PVOID Data,
+    _In_ ULONG DataLength
     );
 
 VOID AtpGetImageStrings(
