@@ -1966,9 +1966,12 @@ VOID SimcpRelayStandardInput(
 
         if (!ReadFile(SimcpStdInput, PTR_ADD_OFFSET(buffer, dataLength), bufferLength - dataLength, &bytesRead, NULL))
         {
+            ULONG error = GetLastError();
+
             // Cancelled by SimcpRelayPause, not ended by the host: whatever was copied is kept and
-            // the loop waits for the window to close before reading again.
-            if (GetLastError() != ERROR_OPERATION_ABORTED)
+            // the loop waits for the window to close before reading again. A cancelled pipe read
+            // can report either code.
+            if (error != ERROR_OPERATION_ABORTED && error != ERROR_CANCELLED)
                 break;
         }
         else if (bytesRead == 0)
