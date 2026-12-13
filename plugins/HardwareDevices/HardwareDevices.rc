@@ -206,7 +206,7 @@ CAPTION "Motherboard"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     CONTROL         "Read motherboard sensors (SuperIO) through the kernel driver",IDC_MOTHERBOARD_ENABLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,7,251,10
-    LTEXT           "Voltages, temperatures, fan speeds and fan duty are shown in the hardware sensors window. Nothing is written to the chip.",IDC_STATIC,7,22,251,18
+    LTEXT           "Voltages, temperatures, fan speeds and fan duty are shown on the Sensors tab. Nothing is written to the chip.",IDC_STATIC,7,22,251,18
     LTEXT           "",IDC_MOTHERBOARD_STATUS,7,46,251,40
 END
 
