@@ -3222,7 +3222,7 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
             PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_LINKEDTOKEN), NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_VIRTUALIZATION), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_UIACCESS), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
-            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCEGROUP), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+            PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCEGROUP), NULL, PH_ANCHOR_ALL);
             PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCENAME), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCELUID), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
 
