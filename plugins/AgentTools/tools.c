@@ -226,6 +226,8 @@ ULONG AtToolDefaultConfirm(
     case AtActionGetSmbiosInfo:
     case AtActionGetUefiVariables:
     case AtActionGetTpmInfo:
+    case AtActionFindFiles:
+    case AtActionFindRegistryKeys:
         return AT_CONFIRM_ALWAYS;
     default:
         // Everything but a plain read is asked about, network egress included.
