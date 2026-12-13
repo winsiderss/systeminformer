@@ -5283,6 +5283,9 @@ CONST AT_TOOL AtTools[] =
         "\"rich_header\",\"tls\",\"resources\",\"clr\",\"entropy\",\"all\"]},"
         "\"description\":\"Which parts of the image to parse in addition to the summary. Paging applies to whichever "
         "of imports and exports is asked for, so ask for one at a time when paging\"},"
+        "\"name_contains\":{\"type\":\"string\",\"description\":\"Case-insensitive substring: only exports with a "
+        "matching name, and only imported functions with a matching name unless the DLL's own name matches. The way to "
+        "answer whether an image exports or imports something without paging through all of them\"},"
         AT_PAGE_INPUT_PROPERTIES
         "},\"required\":[\"path\"],\"additionalProperties\":false},"
         "\"outputSchema\":{\"type\":\"object\",\"properties\":{"

@@ -349,7 +349,8 @@ VOID AtpAddImageDirectories(
 VOID AtpAddImportDllRows(
     _In_ PAT_ROWS Rows,
     _In_ PPH_MAPPED_IMAGE_IMPORTS Imports,
-    _In_ BOOLEAN Delay
+    _In_ BOOLEAN Delay,
+    _In_opt_ PPH_STRING NameContains
     )
 {
     ULONG i;
@@ -357,48 +358,53 @@ VOID AtpAddImportDllRows(
     for (i = 0; i < Imports->NumberOfDlls; i++)
     {
         PH_MAPPED_IMAGE_IMPORT_DLL importDll;
+        PPH_STRING dllName = NULL;
+        BOOLEAN filterFunctions;
         PVOID row;
         PVOID functions;
-        ULONG count;
+        ULONG added = 0;
         ULONG j;
 
         if (!NT_SUCCESS(PhGetMappedImageImportDll(Imports, i, &importDll)))
             continue;
 
-        row = PhCreateJsonObject();
-        AtJsonAddStringZ(row, "name", NULL);
-
         if (importDll.Name)
-        {
-            PPH_STRING name = AtpCreateImageString(importDll.MappedImage, (PSTR)importDll.Name);
+            dllName = AtpCreateImageString(importDll.MappedImage, (PSTR)importDll.Name);
 
-            AtJsonAddString(row, "name", name);
-            PhClearReference(&name);
-        }
+        // A DLL whose own name matches is listed whole; otherwise only the functions that match,
+        // and the DLL not at all when none do.
+        filterFunctions = NameContains && !AtContainsString(dllName, NameContains);
 
+        row = PhCreateJsonObject();
+        AtJsonAddString(row, "name", dllName);
         PhAddJsonObjectBoolean(row, "delay_loaded", Delay);
         PhAddJsonObjectUInt64(row, "function_count", importDll.NumberOfEntries);
-
-        count = min(importDll.NumberOfEntries, AT_IMAGE_MAX_FUNCTIONS);
-        PhAddJsonObjectBoolean(row, "functions_truncated", count != importDll.NumberOfEntries);
         functions = PhCreateJsonArray();
 
-        for (j = 0; j < count; j++)
+        for (j = 0; j < importDll.NumberOfEntries && added < AT_IMAGE_MAX_FUNCTIONS; j++)
         {
             PH_MAPPED_IMAGE_IMPORT_ENTRY entry;
+            PPH_STRING name = NULL;
             PVOID function;
 
             if (!NT_SUCCESS(PhGetMappedImageImportEntry(&importDll, j, &entry)))
                 continue;
 
+            if (entry.Name)
+                name = AtpCreateImageString(importDll.MappedImage, (PSTR)entry.Name);
+
+            if (filterFunctions && !AtContainsString(name, NameContains))
+            {
+                PhClearReference(&name);
+                continue;
+            }
+
             function = PhCreateJsonObject();
 
             // An import is by name or by ordinal, never both: a null name means the ordinal is what
             // the loader will bind on, which is the harder one to attribute.
-            if (entry.Name)
+            if (name)
             {
-                PPH_STRING name = AtpCreateImageString(importDll.MappedImage, (PSTR)entry.Name);
-
                 AtJsonAddString(function, "name", name);
                 PhAddJsonObjectUInt64(function, "hint", entry.NameHint);
                 AtJsonAddNull(function, "ordinal");
@@ -412,10 +418,18 @@ VOID AtpAddImportDllRows(
             }
 
             PhAddJsonArrayObject(functions, function);
+            added++;
         }
 
+        PhAddJsonObjectBoolean(row, "functions_truncated", j < importDll.NumberOfEntries);
         PhAddJsonObjectValue(row, "functions", functions);
-        AtAddRow(Rows, row);
+
+        if (filterFunctions && !added)
+            PhFreeJsonObject(row);
+        else
+            AtAddRow(Rows, row);
+
+        PhClearReference(&dllName);
     }
 }
 
@@ -429,6 +443,7 @@ VOID AtpAddImageImports(
     AT_ROWS rows;
     NTSTATUS status;
     BOOLEAN complete;
+    PPH_STRING nameContains = AtGetArgumentString(Call->Arguments, "name_contains");
 
     AtInitializeRows(&rows, Call->Arguments);
 
@@ -439,10 +454,10 @@ VOID AtpAddImageImports(
     complete = NT_SUCCESS(status) || status == STATUS_NOT_FOUND;
 
     if (NT_SUCCESS(status))
-        AtpAddImportDllRows(&rows, &imports, FALSE);
+        AtpAddImportDllRows(&rows, &imports, FALSE, nameContains);
 
     if (NT_SUCCESS(PhGetMappedImageDelayImports(&imports, MappedImage)))
-        AtpAddImportDllRows(&rows, &imports, TRUE);
+        AtpAddImportDllRows(&rows, &imports, TRUE, nameContains);
 
     PhAddJsonObjectBoolean(Structured, "imports_complete", complete);
     {
@@ -451,6 +466,7 @@ VOID AtpAddImageImports(
         AtAddRowsNamed(Structured, "imports", &keys, &rows);
     }
     AtDeleteRows(&rows);
+    PhClearReference(&nameContains);
 }
 
 VOID AtpAddImageExports(
@@ -464,6 +480,7 @@ VOID AtpAddImageExports(
     NTSTATUS status;
     BOOLEAN complete;
     ULONG i;
+    PPH_STRING nameContains = AtGetArgumentString(Call->Arguments, "name_contains");
 
     AtInitializeRows(&rows, Call->Arguments);
 
@@ -483,11 +500,16 @@ VOID AtpAddImageExports(
             if (!NT_SUCCESS(PhGetMappedImageExportEntry(&exports, i, &entry)))
                 continue;
 
-            row = PhCreateJsonObject();
-
             if (entry.Name)
                 name = AtpCreateImageString(exports.MappedImage, (PSTR)entry.Name);
 
+            if (nameContains && !AtContainsString(name, nameContains))
+            {
+                PhClearReference(&name);
+                continue;
+            }
+
+            row = PhCreateJsonObject();
             AtJsonAddString(row, "name", name);
 
             PhAddJsonObjectUInt64(row, "ordinal", entry.Ordinal);
@@ -531,6 +553,7 @@ VOID AtpAddImageExports(
         PhDeleteMappedImageExports(&exports);
     }
     AtDeleteRows(&rows);
+    PhClearReference(&nameContains);
 }
 
 VOID AtpAddImageLoadConfig(
