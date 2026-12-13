@@ -4369,8 +4369,8 @@ CONST AT_TOOL AtTools[] =
         "get_hardware_sensors", L"Get hardware sensors", AtTierRead, AtActionGetHardwareSensors,
         SETTING_NAME_TOOL_ACCESS(L"get_hardware_sensors"), SETTING_NAME_TOOL_CONFIRM(L"get_hardware_sensors"),
         "{\"name\":\"get_hardware_sensors\",\"title\":\"Get hardware sensors\","
-        "\"description\":\"Returns the live readings of the hardware sensors, exactly as System Informer's Hardware "
-        "sensors window shows them: CPU and memory temperatures, power, clocks, voltages, currents, fans and "
+        "\"description\":\"Returns the live readings of the hardware sensors, exactly as System Informer's Sensors "
+        "tab shows them: CPU and memory temperatures, power, clocks, voltages, currents, fans and "
         "limits, plus the readings Windows itself publishes and those that plugins such as HardwareDevices "
         "add for the motherboard. Values are SI units and temperatures are always Celsius, whatever the "
         "display setting. When clocks look low, the throttling group says why: throttle names each reason the "
@@ -4418,7 +4418,7 @@ CONST AT_TOOL AtTools[] =
         "get_hardware_report", L"Get hardware report", AtTierSensitiveRead, AtActionGetHardwareReport,
         SETTING_NAME_TOOL_ACCESS(L"get_hardware_report"), SETTING_NAME_TOOL_CONFIRM(L"get_hardware_report"),
         "{\"name\":\"get_hardware_report\",\"title\":\"Get hardware report\","
-        "\"description\":\"Returns the hardware report System Informer saves from its Hardware sensors window: the text "
+        "\"description\":\"Returns the hardware report System Informer saves from its Sensors tab: the text "
         "a person attaches to an issue when sensors are missing or wrong. It says whether sensors are available "
         "and why not, what the sensor provider and each plugin source found and how they are configured, the "
         "processor identification, the current sensor readings, the devices, and the SMBIOS tables, serial "
@@ -4438,7 +4438,7 @@ CONST AT_TOOL AtTools[] =
         "{\"name\":\"get_hardware_sensor_history\",\"title\":\"Get hardware sensor history\","
         "\"description\":\"Reports what the hardware sensors read over time: per sensor, the average, minimum, maximum "
         "and last reading over a window, and optionally every sample. System Informer records every sensor "
-        "for as long as it has run, whether or not its Hardware sensors window is open, up to history_slots "
+        "for as long as it has run, whether or not its Sensors tab is shown, up to history_slots "
         "samples of update_interval_ms each. Pass ids from get_hardware_sensors to read particular sensors; "
         "ids change when System Informer restarts or a plugin source re-registers, so fetch them again from "
         "get_hardware_sensors rather than keeping them. A sensor that disappeared, for example because its "
