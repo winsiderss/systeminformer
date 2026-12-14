@@ -1000,14 +1000,14 @@ BOOLEAN NTAPI PhSipCpuGraphCallback(
                         cpuKernel = PhGetItemCircularBuffer_FLOAT(&PhCpusKernelHistory[index], getTooltipText->Index);
                         cpuUser = PhGetItemCircularBuffer_FLOAT(&PhCpusUserHistory[index], getTooltipText->Index);
 
-                        // %.2f%% (K: %.2f%%, U: %.2f%%)%s\n%s
+                        // %.2f%% (K: %.2f%%, U: %.2f%%)\n%s
+                        // No top process here: it is the system-wide one, not what ran on this CPU.
                         PhInitFormatF(&format[count++], (cpuKernel + cpuUser) * 100, PhMaxPrecisionUnit);
                         PhInitFormatS(&format[count++], L"% (K: ");
                         PhInitFormatF(&format[count++], cpuKernel * 100, PhMaxPrecisionUnit);
                         PhInitFormatS(&format[count++], L"%, U: ");
                         PhInitFormatF(&format[count++], cpuUser * 100, PhMaxPrecisionUnit);
                         PhInitFormatS(&format[count++], L"%)");
-                        PhInitFormatSR(&format[count++], PH_AUTO_T(PH_STRING, PhSipGetMaxCpuString(getTooltipText->Index))->sr);
                         PhInitFormatS(&format[count++], L"\nCPU ");
 
                         if (PhSystemProcessorInformation.SingleProcessorGroup)
@@ -1083,7 +1083,8 @@ BOOLEAN NTAPI PhSipCpuGraphCallback(
 
             record = NULL;
 
-            if (mouseEvent->Message == WM_LBUTTONDBLCLK && mouseEvent->Index < mouseEvent->TotalCount)
+            // Only the combined graph: the top process is system-wide, not per CPU.
+            if (mouseEvent->Message == WM_LBUTTONDBLCLK && mouseEvent->Index < mouseEvent->TotalCount && PtrToUlong(Context) == ULONG_MAX)
             {
                 record = PhSipReferenceMaxCpuRecord(mouseEvent->Index);
             }
