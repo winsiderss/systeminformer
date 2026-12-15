@@ -652,6 +652,33 @@ PVOID KphAtomicAssignObjectReferenceIfEmpty(
 }
 
 /**
+ * \brief Checks if an atomically managed object reference is null without
+ * taking the lock.
+ *
+ * \details The result is a snapshot and may be stale when this returns. Use
+ * the other atomic routines to get the object, or to assign one only when no
+ * object is managed.
+ *
+ * \param[in] ObjectRef The object reference to check.
+ *
+ * \return TRUE if no object was managed, FALSE otherwise.
+ */
+_IRQL_requires_max_(HIGH_LEVEL)
+_Must_inspect_result_
+BOOLEAN KphAtomicObjectIsNull(
+    _In_ PKPH_ATOMIC_OBJECT_REF ObjectRef
+    )
+{
+    ULONG_PTR object;
+
+    KPH_NPAGED_CODE_HIGH_MAX();
+
+    object = ReadULongPtrNoFence(&ObjectRef->Object);
+
+    return ((object & KPH_ATOMIC_OBJECT_REF_OBJECT_MASK) == 0);
+}
+
+/**
  * \brief DPC bridge that bounces from above-DISPATCH context down to
  * DISPATCH_LEVEL where the work-queue API can be called. Its only job is
  * to queue the deferred-delete worker.
