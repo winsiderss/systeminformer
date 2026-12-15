@@ -1967,6 +1967,7 @@ NTSTATUS KphQueryInformationObject(
             if (NT_SUCCESS(status))
             {
                 SIZE_T length;
+                NTSTATUS convertStatus;
 
                 length = 0;
                 status = ZwQueryVirtualMemory(ZwCurrentProcess(),
@@ -1975,14 +1976,17 @@ NTSTATUS KphQueryInformationObject(
                                               sectionFileName,
                                               ObjectInformationLength,
                                               &length);
-                if (length > ULONG_MAX)
+
+                convertStatus = RtlSizeTToULong(length, &returnLength);
+                if (!NT_SUCCESS(convertStatus))
                 {
-                    status = STATUS_INTEGER_OVERFLOW;
+                    KphTracePrint(TRACE_LEVEL_VERBOSE,
+                                  GENERAL,
+                                  "RtlSizeTToULong failed: %!STATUS!",
+                                  convertStatus);
+
+                    status = convertStatus;
                     returnLength = 0;
-                }
-                else
-                {
-                    returnLength = (ULONG)length;
                 }
 
                 ZwUnmapViewOfSection(ZwCurrentProcess(), baseAddress);
