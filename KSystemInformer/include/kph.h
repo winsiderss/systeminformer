@@ -1863,12 +1863,6 @@ PVOID KphAtomicAssignObjectReferenceIfEmpty(
     _In_ PVOID Object
     );
 
-_IRQL_requires_max_(HIGH_LEVEL)
-_Must_inspect_result_
-BOOLEAN KphAtomicObjectIsNull(
-    _In_ PKPH_ATOMIC_OBJECT_REF ObjectRef
-    );
-
 // cid_table
 
 typedef struct _KPH_CID_TABLE_ENTRY

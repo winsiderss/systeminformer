@@ -426,6 +426,36 @@ VOID KphpAtomicReleaseObjectLockExclusive(
 //
 
 /**
+ * \brief Checks if an atomically managed object reference is null without
+ * taking the lock.
+ *
+ * \details The object only changes in a single release store made with the
+ * lock held exclusively, so an acquire read of null here is as valid as one
+ * made with the lock held. The result may be stale when this returns. Only use
+ * it to skip an operation that does nothing to a null reference. Skipping this
+ * way writes nothing to the reference and is not a full barrier.
+ *
+ * \param[in] ObjectRef The object reference to check.
+ *
+ * \return TRUE if no object was managed, FALSE otherwise.
+ */
+_IRQL_requires_max_(HIGH_LEVEL)
+_Must_inspect_result_
+FORCEINLINE
+BOOLEAN KphpAtomicObjectIsNull(
+    _In_ PKPH_ATOMIC_OBJECT_REF ObjectRef
+    )
+{
+    ULONG_PTR object;
+
+    KPH_NPAGED_CODE_HIGH_MAX();
+
+    object = ReadULongPtrAcquire(&ObjectRef->Object);
+
+    return ((object & KPH_ATOMIC_OBJECT_REF_OBJECT_MASK) == 0);
+}
+
+/**
  * \brief Retrieves an addition object reference to an atomically managed
  * object reference.
  *
@@ -449,6 +479,11 @@ PVOID KphAtomicReferenceObject(
     PVOID object;
 
     KPH_NPAGED_CODE_HIGH_MAX();
+
+    if (KphpAtomicObjectIsNull(ObjectRef))
+    {
+        return NULL;
+    }
 
     previousIrql = KeGetCurrentIrql();
     if (previousIrql < DISPATCH_LEVEL)
@@ -498,6 +533,11 @@ PVOID KphpAtomicStoreObjectReference(
     KPH_NPAGED_CODE_HIGH_MAX();
 
     NT_ASSERT(((ULONG_PTR)Object & KPH_ATOMIC_OBJECT_REF_LOCK_MASK) == 0);
+
+    if (!Object && KphpAtomicObjectIsNull(ObjectRef))
+    {
+        return NULL;
+    }
 
     previousIrql = KeGetCurrentIrql();
     if (previousIrql < DISPATCH_LEVEL)
@@ -649,33 +689,6 @@ PVOID KphAtomicAssignObjectReferenceIfEmpty(
     }
 
     return previous;
-}
-
-/**
- * \brief Checks if an atomically managed object reference is null without
- * taking the lock.
- *
- * \details The result is a snapshot and may be stale when this returns. Use
- * the other atomic routines to get the object, or to assign one only when no
- * object is managed.
- *
- * \param[in] ObjectRef The object reference to check.
- *
- * \return TRUE if no object was managed, FALSE otherwise.
- */
-_IRQL_requires_max_(HIGH_LEVEL)
-_Must_inspect_result_
-BOOLEAN KphAtomicObjectIsNull(
-    _In_ PKPH_ATOMIC_OBJECT_REF ObjectRef
-    )
-{
-    ULONG_PTR object;
-
-    KPH_NPAGED_CODE_HIGH_MAX();
-
-    object = ReadULongPtrNoFence(&ObjectRef->Object);
-
-    return ((object & KPH_ATOMIC_OBJECT_REF_OBJECT_MASK) == 0);
 }
 
 /**

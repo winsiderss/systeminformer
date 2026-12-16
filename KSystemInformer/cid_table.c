@@ -561,11 +561,6 @@ BOOLEAN KphpCidEnumerateInvokeCallback(
 
     res = FALSE;
 
-    if (KphAtomicObjectIsNull(&Entry->ObjectRef))
-    {
-        return FALSE;
-    }
-
     if (Callback)
     {
         object = KphAtomicReferenceObject(&Entry->ObjectRef);
