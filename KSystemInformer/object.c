@@ -1000,6 +1000,7 @@ NTSTATUS KphQueryNameFileObject(
     NTSTATUS status;
     PFLT_FILE_NAME_INFORMATION fileNameInfo;
     FLT_FILE_NAME_OPTIONS nameOptions;
+    USHORT nameCapacity;
 
     KPH_PAGED_CODE();
 
@@ -1037,10 +1038,12 @@ NTSTATUS KphQueryNameFileObject(
         goto Exit;
     }
 
-    Buffer->Name.Length = 0;
-    Buffer->Name.MaximumLength = (USHORT)min(BufferLength - sizeof(OBJECT_NAME_INFORMATION),
-                                             UNICODE_STRING_MAX_BYTES);
-    Buffer->Name.Buffer = (PWSTR)Add2Ptr(Buffer, sizeof(OBJECT_NAME_INFORMATION));
+    nameCapacity = (USHORT)min(BufferLength - sizeof(OBJECT_NAME_INFORMATION),
+                               UNICODE_STRING_MAX_BYTES);
+
+    RtlInitEmptyUnicodeString(&Buffer->Name,
+                              Add2Ptr(Buffer, sizeof(OBJECT_NAME_INFORMATION)),
+                              nameCapacity);
 
     RtlCopyUnicodeString(&Buffer->Name, &fileNameInfo->Name);
 

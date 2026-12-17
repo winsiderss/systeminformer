@@ -706,9 +706,9 @@ NTSTATUS KphpRegMakeObjectName(
         goto Exit;
     }
 
-    objectName->Length = 0;
-    objectName->MaximumLength = (USHORT)length;
-    objectName->Buffer = Add2Ptr(objectName, sizeof(UNICODE_STRING));
+    RtlInitEmptyUnicodeString(objectName,
+                              Add2Ptr(objectName, sizeof(UNICODE_STRING)),
+                              (USHORT)length);
 
     RtlAppendUnicodeStringToString(objectName, rootName);
 
@@ -1091,9 +1091,9 @@ VOID KphpRegCopyMultipleValueNames(
         goto Exit;
     }
 
-    valueNames->Length = 0;
-    valueNames->MaximumLength = (USHORT)length;
-    valueNames->Buffer = Add2Ptr(valueNames, sizeof(UNICODE_STRING));
+    RtlInitEmptyUnicodeString(valueNames,
+                              Add2Ptr(valueNames, sizeof(UNICODE_STRING)),
+                              (USHORT)length);
 
     __try
     {

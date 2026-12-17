@@ -294,9 +294,7 @@ NTSTATUS KphMsgDynGetUnicodeString(
                                    &entry);
     if (!NT_SUCCESS(status))
     {
-        String->Length = 0;
-        String->MaximumLength = 0;
-        String->Buffer = NULL;
+        RtlInitEmptyUnicodeString(String, NULL, 0);
 
         return status;
     }
@@ -369,9 +367,7 @@ NTSTATUS KphMsgDynGetAnsiString(
                                    &entry);
     if (!NT_SUCCESS(status))
     {
-        String->Length = 0;
-        String->MaximumLength = 0;
-        String->Buffer = NULL;
+        RtlInitEmptyAnsiString(String, NULL, 0);
 
         return status;
     }

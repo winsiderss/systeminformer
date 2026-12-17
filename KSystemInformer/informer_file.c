@@ -254,9 +254,9 @@ NTSTATUS KphFltRegister(
     NT_ASSERT(objectInfo->Name.MaximumLength >= (objectInfo->Name.Length + sizeof(WCHAR)));
     objectInfo->Name.Buffer[objectInfo->Name.Length / sizeof(WCHAR)] = UNICODE_NULL;
 
-    keyName.Buffer = instancesBuffer;
-    keyName.Length = 0;
-    keyName.MaximumLength = sizeof(instancesBuffer);
+    RtlInitEmptyUnicodeString(&keyName,
+                              instancesBuffer,
+                              sizeof(instancesBuffer));
 
     status = RtlAppendUnicodeStringToString(&keyName, RegistryPath);
     if (!NT_SUCCESS(status))

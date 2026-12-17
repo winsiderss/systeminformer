@@ -79,9 +79,9 @@ NTSTATUS KphCaptureUnicodeString(
         goto Exit;
     }
 
-    outputString->Buffer = Add2Ptr(outputString, sizeof(UNICODE_STRING));
-    outputString->Length = 0;
-    outputString->MaximumLength = inputString.Length;
+    RtlInitEmptyUnicodeString(outputString,
+                              Add2Ptr(outputString, sizeof(UNICODE_STRING)),
+                              inputString.Length);
 
     status = KphCopyFromMode(outputString->Buffer,
                              inputString.Buffer,
@@ -182,9 +182,9 @@ NTSTATUS KphCaptureAnsiString(
         goto Exit;
     }
 
-    outputString->Buffer = Add2Ptr(outputString, sizeof(ANSI_STRING));
-    outputString->Length = 0;
-    outputString->MaximumLength = inputString.Length;
+    RtlInitEmptyAnsiString(outputString,
+                           Add2Ptr(outputString, sizeof(ANSI_STRING)),
+                           inputString.Length);
 
     status = KphCopyFromMode(outputString->Buffer,
                              inputString.Buffer,
@@ -662,9 +662,9 @@ NTSTATUS KphCopyUnicodeStringToMode(
     }
     else
     {
-        destination->Length = 0;
-        destination->MaximumLength = maximumLength;
-        destination->Buffer = Add2Ptr(destination, sizeof(UNICODE_STRING));
+        RtlInitEmptyUnicodeString(destination,
+                                  Add2Ptr(destination, sizeof(UNICODE_STRING)),
+                                  maximumLength);
         RtlCopyUnicodeString(destination, String);
     }
 

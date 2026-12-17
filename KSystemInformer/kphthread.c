@@ -153,8 +153,9 @@ NTSTATUS KphCreateSystemThread(
 
     if (ThreadName)
     {
-        context->ThreadName.MaximumLength = ThreadName->Length;
-        context->ThreadName.Buffer = Add2Ptr(context, sizeof(KPH_THREAD_START_CONTEXT));
+        RtlInitEmptyUnicodeString(&context->ThreadName,
+                                  Add2Ptr(context, sizeof(KPH_THREAD_START_CONTEXT)),
+                                  ThreadName->Length);
         RtlCopyUnicodeString(&context->ThreadName, ThreadName);
     }
 

@@ -588,8 +588,9 @@ NTSTATUS KphpFltAllocateNameContext(
     RtlZeroMemory(context, sizeof(KPH_FLT_STREAMHANDLE_CONTEXT));
 
     context->State = KphFltNameContextReady;
-    context->FileName.MaximumLength = Length;
-    context->FileName.Buffer = Add2Ptr(context, sizeof(KPH_FLT_STREAMHANDLE_CONTEXT));
+    RtlInitEmptyUnicodeString(&context->FileName,
+                              Add2Ptr(context, sizeof(KPH_FLT_STREAMHANDLE_CONTEXT)),
+                              Length);
 
     *Context = context;
 
@@ -923,10 +924,9 @@ NTSTATUS KphpFltGetFileNameUseNameCache(
 
     cacheEntry->FileObject = FileObject;
 
-    cacheEntry->FileName.Length = 0;
-    cacheEntry->FileName.MaximumLength = length;
-    cacheEntry->FileName.Buffer = Add2Ptr(cacheEntry,
-                                          sizeof(KPH_FLT_FILE_NAME_CACHE_ENTRY));
+    RtlInitEmptyUnicodeString(&cacheEntry->FileName,
+                              Add2Ptr(cacheEntry, sizeof(KPH_FLT_FILE_NAME_CACHE_ENTRY)),
+                              length);
 
     KphpFltNameCacheCopyFileName(Volume, FileObject, &cacheEntry->FileName);
 
@@ -1046,10 +1046,9 @@ NTSTATUS KphpFltGetFileNameCopy(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    FltFileName->FileName->Length = 0;
-    FltFileName->FileName->MaximumLength = length;
-    FltFileName->FileName->Buffer = Add2Ptr(FltFileName->FileName,
-                                            sizeof(UNICODE_STRING));
+    RtlInitEmptyUnicodeString(FltFileName->FileName,
+                              Add2Ptr(FltFileName->FileName, sizeof(UNICODE_STRING)),
+                              length);
 
     KphpFltNameCacheCopyFileName(FltObjects->Volume,
                                  FltObjects->FileObject,
@@ -1099,10 +1098,9 @@ NTSTATUS KphpFltGetVolumeName(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    FltFileName->FileName->Length = 0;
-    FltFileName->FileName->MaximumLength = (USHORT)length;
-    FltFileName->FileName->Buffer = Add2Ptr(FltFileName->FileName,
-                                            sizeof(UNICODE_STRING));
+    RtlInitEmptyUnicodeString(FltFileName->FileName,
+                              Add2Ptr(FltFileName->FileName, sizeof(UNICODE_STRING)),
+                              (USHORT)length);
 
     (VOID)FltGetVolumeName(FltObjects->Volume, FltFileName->FileName, NULL);
 

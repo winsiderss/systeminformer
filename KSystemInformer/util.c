@@ -1943,9 +1943,7 @@ NTSTATUS KphOpenParametersKey(
 
     *KeyHandle = NULL;
 
-    parametersKeyName.Buffer = buffer;
-    parametersKeyName.Length = 0;
-    parametersKeyName.MaximumLength = sizeof(buffer);
+    RtlInitEmptyUnicodeString(&parametersKeyName, buffer, sizeof(buffer));
 
     status = RtlAppendUnicodeStringToString(&parametersKeyName, RegistryPath);
     if (!NT_SUCCESS(status))

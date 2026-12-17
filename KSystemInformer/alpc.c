@@ -368,8 +368,7 @@ NTSTATUS KphpAlpcCopyPortName(
         return STATUS_SUCCESS;
     }
 
-    String->Buffer = *Buffer;
-    String->MaximumLength = NameBuffer->Name.Length;
+    RtlInitEmptyUnicodeString(String, *Buffer, NameBuffer->Name.Length);
     *Buffer = Add2Ptr(*Buffer, NameBuffer->Name.Length);
     *RemainingLength -= NameBuffer->Name.Length;
     RtlCopyUnicodeString(String, &NameBuffer->Name);
