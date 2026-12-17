@@ -167,6 +167,10 @@ VOID PhMipInitializeParameters(
     VOID
     );
 
+VOID PhMipUpdateDpi(
+    VOID
+    );
+
 _Function_class_(PH_MINIINFO_CREATE_SECTION)
 PPH_MINIINFO_SECTION PhMipCreateSection(
     _In_ PPH_MINIINFO_SECTION Template
