@@ -56,9 +56,15 @@ typedef enum _AT_CONNECT_ANSWER
     AtConnectAnswerDeny,
 } AT_CONNECT_ANSWER;
 
-C_ASSERT(sizeof(AT_CONNECT_ANSWER) == sizeof(LONG));
+typedef struct _AT_HELD_CONNECT_ANSWER
+{
+    ULONG LauncherProcessId;
+    LARGE_INTEGER LauncherStartTime;
+    AT_CONNECT_ANSWER Answer;
+} AT_HELD_CONNECT_ANSWER, *PAT_HELD_CONNECT_ANSWER;
 
-static LONG AtpConnectAnswer = AtConnectAnswerAsk;
+static PH_QUEUED_LOCK AtpConnectAnswerLock = PH_QUEUED_LOCK_INIT;
+static PH_ARRAY AtpConnectAnswers = { 0 };
 
 VOID AtConsentInitialize(
     VOID
@@ -72,6 +78,9 @@ VOID AtConsentUninitialize(
     )
 {
     PhDeleteWorkQueue(&AtpConsentWorkQueue);
+
+    if (AtpConnectAnswers.Items)
+        PhDeleteArray(&AtpConnectAnswers);
 }
 
 VOID AtpCreateSessionPolicyControls(
@@ -241,6 +250,87 @@ BOOLEAN AtpLauncherContradictsStdio(
         Connection->StdioOrigin == AtStdioResolved &&
         !!Connection->LauncherProcessId &&
         !AtpLauncherMatchesStdio(Connection);
+}
+
+// The launcher was found alive with the start time simcp reported, and it holds the broker's
+// standard handles. Only such a launcher can be matched by a held connect answer.
+BOOLEAN AtpIsLauncherVerified(
+    _In_ PAT_CONNECTION Connection
+    )
+{
+    return Connection->LauncherStartTime.QuadPart != 0 && AtpLauncherMatchesStdio(Connection);
+}
+
+// The answer held for this connection's launcher. Must be called with the lock held.
+PAT_HELD_CONNECT_ANSWER AtpFindHeldConnectAnswer(
+    _In_ PAT_CONNECTION Connection
+    )
+{
+    SIZE_T i;
+
+    if (!AtpConnectAnswers.Items)
+        return NULL;
+
+    for (i = 0; i < AtpConnectAnswers.Count; i++)
+    {
+        PAT_HELD_CONNECT_ANSWER held = PhItemArray(&AtpConnectAnswers, i);
+
+        if (held->LauncherProcessId == Connection->LauncherProcessId &&
+            held->LauncherStartTime.QuadPart == Connection->LauncherStartTime.QuadPart)
+        {
+            return held;
+        }
+    }
+
+    return NULL;
+}
+
+AT_CONNECT_ANSWER AtpGetHeldConnectAnswer(
+    _In_ PAT_CONNECTION Connection
+    )
+{
+    AT_CONNECT_ANSWER answer = AtConnectAnswerAsk;
+    PAT_HELD_CONNECT_ANSWER held;
+
+    if (!AtpIsLauncherVerified(Connection))
+        return AtConnectAnswerAsk;
+
+    PhAcquireQueuedLockShared(&AtpConnectAnswerLock);
+
+    if (held = AtpFindHeldConnectAnswer(Connection))
+        answer = held->Answer;
+
+    PhReleaseQueuedLockShared(&AtpConnectAnswerLock);
+
+    return answer;
+}
+
+VOID AtpHoldConnectAnswer(
+    _In_ PAT_CONNECTION Connection,
+    _In_ BOOLEAN Allowed
+    )
+{
+    AT_HELD_CONNECT_ANSWER entry;
+    PAT_HELD_CONNECT_ANSWER held;
+
+    // The prompt offers the checkbox only for a verified launcher.
+    assert(AtpIsLauncherVerified(Connection));
+
+    entry.LauncherProcessId = Connection->LauncherProcessId;
+    entry.LauncherStartTime = Connection->LauncherStartTime;
+    entry.Answer = Allowed ? AtConnectAnswerAllow : AtConnectAnswerDeny;
+
+    PhAcquireQueuedLockExclusive(&AtpConnectAnswerLock);
+
+    if (!AtpConnectAnswers.Items)
+        PhInitializeArray(&AtpConnectAnswers, sizeof(AT_HELD_CONNECT_ANSWER), 4);
+
+    if (held = AtpFindHeldConnectAnswer(Connection))
+        *held = entry;
+    else
+        PhAddItemArray(&AtpConnectAnswers, &entry);
+
+    PhReleaseQueuedLockExclusive(&AtpConnectAnswerLock);
 }
 
 PPH_STRING AtpFormatRequester(
@@ -826,6 +916,7 @@ VOID AtpCompleteConnectionRequest(
     )
 {
     PAT_CONNECTION connection = Request->Connection;
+    BOOLEAN held = FALSE;
     PCWSTR reason;
 
     // The connection went away before anyone answered: nothing to record.
@@ -835,16 +926,19 @@ VOID AtpCompleteConnectionRequest(
     // TimedOut is published by the waiter before the Abandoned store the check above acquires, so
     // it is only reliable here; the worker may have computed HoldRequested against a stale FALSE.
     if (Request->HoldRequested && !Request->TimedOut)
-        WriteRelease(&AtpConnectAnswer, Request->Allowed ? AtConnectAnswerAllow : AtConnectAnswerDeny);
+    {
+        AtpHoldConnectAnswer(connection, Request->Allowed);
+        held = TRUE;
+    }
 
     if (Request->Allowed)
     {
         WriteRelease((PLONG)&connection->Approval, AtApprovalAllowed);
 
         if (Request->AnsweredByHold)
-            reason = L"allowed by the answer held for this session";
-        else if (Request->HoldRequested)
-            reason = L"allowed by the user, and held for every connection this session";
+            reason = L"allowed by the answer held for this launcher";
+        else if (held)
+            reason = L"allowed by the user, and held for this launcher's connections";
         else
             reason = L"allowed by the user";
 
@@ -859,9 +953,9 @@ VOID AtpCompleteConnectionRequest(
     else if (Request->TimedOut)
         reason = L"denied (no answer in time)";
     else if (Request->AnsweredByHold)
-        reason = L"denied by the answer held for this session";
-    else if (Request->HoldRequested)
-        reason = L"denied by the user, and held for every connection this session";
+        reason = L"denied by the answer held for this launcher";
+    else if (held)
+        reason = L"denied by the user, and held for this launcher's connections";
     else
         reason = L"denied by the user";
 
@@ -889,14 +983,14 @@ NTSTATUS NTAPI AtpConsentDialogWorker(
     TASKDIALOG_BUTTON buttons[2];
     ULONG button = IDNO;
     BOOLEAN holdAnswer = FALSE;
-    LONG held = AtConnectAnswerAsk;
+    AT_CONNECT_ANSWER held = AtConnectAnswerAsk;
 
     // Only the connection prompt offers the checkbox: nothing else publishes the answer, and the
     // controls AtpCreateSessionPolicyControls hand-places would sit on top of it.
     NT_ASSERT(!request->OfferHoldAnswer || (request->ConnectionRequest && !request->OfferPolicies));
 
     if (request->OfferHoldAnswer)
-        held = ReadAcquire(&AtpConnectAnswer);
+        held = AtpGetHeldConnectAnswer(request->Connection);
 
     // Prompts are shown one at a time, so a burst of connections queues up behind the first. An
     // answer the user chose to hold while this one waited answers it too, instead of asking again.
@@ -937,8 +1031,11 @@ NTSTATUS NTAPI AtpConsentDialogWorker(
         config.lpCallbackData = (LONG_PTR)request;
         config.cxWidth = 250;
 
+        // The checkbox shares the button row with Approve and Deny, which at cxWidth 250 leaves
+        // its label about 250 px at 100% scaling (Segoe UI 9pt). Keep the label within that so it
+        // stays on one line.
         if (request->OfferHoldAnswer)
-            config.pszVerificationText = L"Use this answer for all connections until restart";
+            config.pszVerificationText = L"Don't ask again for this agent's session";
 
         buttons[0].nButtonID = IDYES;
         buttons[0].pszButtonText = request->AcceptText ? request->AcceptText : L"Approve";
@@ -1255,22 +1352,23 @@ VOID AtConsentRequestConnection(
     }
 
     // An earlier prompt whose checkbox was ticked answers this one.
-    switch (ReadAcquire(&AtpConnectAnswer))
+    switch (AtpGetHeldConnectAnswer(Connection))
     {
     case AtConnectAnswerAllow:
         WriteRelease((PLONG)&Connection->Approval, AtApprovalAllowed);
-        AtAudit(Connection, action, NULL, L"allowed by the answer held for this session");
+        AtAudit(Connection, action, NULL, L"allowed by the answer held for this launcher");
         return;
     case AtConnectAnswerDeny:
         WriteRelease((PLONG)&Connection->Approval, AtApprovalDenied);
-        AtAudit(Connection, action, NULL, L"denied by the answer held for this session");
+        AtAudit(Connection, action, NULL, L"denied by the answer held for this launcher");
         AtConnectionClose(Connection, SimcpCloseRejected, SimcpHelloRejectedByUser);
         return;
     }
 
     request = AtpCreateConsentRequest(action, Connection);
     request->ConnectionRequest = TRUE;
-    request->OfferHoldAnswer = TRUE;
+    // Only a verified launcher can be recognised again, so only it can have an answer held.
+    request->OfferHoldAnswer = AtpIsLauncherVerified(Connection);
     request->Connection = PhReferenceObject(Connection);
     request->Instruction = PhFormatString(L"%s?", action->Headline);
     // Content is built when the dialog comes up, so the client's name can be included.

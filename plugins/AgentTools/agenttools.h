@@ -343,6 +343,7 @@ typedef struct _AT_CONNECTION
     PPH_STRING BrokerImageName;
 
     ULONG LauncherProcessId;
+    LARGE_INTEGER LauncherStartTime;
     PPH_STRING LauncherImageName;
 
     AT_STDIO_ORIGIN StdioOrigin;

@@ -571,6 +571,8 @@ VOID AtpResolveLauncher(
     {
         PPH_STRING fileName;
 
+        Connection->LauncherStartTime = times.CreateTime;
+
         // Neutralised while it is still private: the options page takes a reference to this the
         // moment the connection is visible, and a shared string is not ours to edit.
         if (NT_SUCCESS(PhGetProcessImageFileNameWin32(processHandle, &fileName)))
