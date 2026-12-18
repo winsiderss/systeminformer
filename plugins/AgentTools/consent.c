@@ -1425,8 +1425,8 @@ AT_CONSENT_RESULT AtConsentGate(
         return AtConsentAllowed;
     }
 
-    // A grant already held by this connection, chosen in the dialog (or, for reads, through the
-    // client's prompt). Revoke grants, or Disconnect, clears it from the options page.
+    // A grant already held by this connection, chosen in the dialog. Revoke grants, or Disconnect,
+    // clears it from the options page.
     policy = AtpGetSessionPolicy(connection, Action);
 
     if (policy == AtSessionAllow)
@@ -1466,16 +1466,9 @@ AT_CONSENT_RESULT AtConsentGate(
     else
     {
         // Dialogs are off for this action: the client's elicitation UI is the human check, and
-        // without one the call is refused.
+        // without one the call is refused. Every call goes to the client, because System
+        // Informer cannot see how the client asked; remembering an answer is the client's job.
         result = AtMcpElicitConsent(Call, Action, Target);
-
-        // The client's prompt offers no session choice. Its message says a read is granted for
-        // the rest of the session, so honour that; writes are asked every time.
-        if (result == AtConsentAllowed &&
-            (Action->Tier == AtTierRead || Action->Tier == AtTierSensitiveRead))
-        {
-            AtpSetSessionPolicy(connection, Action, AtSessionAllow);
-        }
     }
 
     switch (result)

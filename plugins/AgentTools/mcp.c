@@ -1455,7 +1455,7 @@ PVOID AtpCreateElicitationParams(
     else if (Action->Tier == AtTierSensitiveRead)
     {
         message = PhFormatString(
-            L"System Informer: allow the connected agent to %s for the rest of this session?\n\nFirst target: %s\n\nRequested by: %s\n\nConfirm only if you intended it.",
+            L"System Informer: allow the connected agent to %s?\n\nTarget: %s\n\nRequested by: %s\n\nConfirm only if you intended it.",
             Action->Verb,
             PhGetStringOrDefault(target, L"(none)"),
             PhGetString(caller)
@@ -1474,7 +1474,7 @@ PVOID AtpCreateElicitationParams(
     else
     {
         message = PhFormatString(
-            L"System Informer: allow the connected agent to %s for the rest of this session?\n\nRequested by: %s\n\nConfirm only if you intended it.",
+            L"System Informer: allow the connected agent to %s?\n\nRequested by: %s\n\nConfirm only if you intended it.",
             Action->Verb,
             PhGetString(caller)
             );
