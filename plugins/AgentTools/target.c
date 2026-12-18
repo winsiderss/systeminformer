@@ -1014,6 +1014,23 @@ PPH_STRING AtFormatTargetDescription(
     return PhFinalStringBuilderString(&builder);
 }
 
+// What a session grant on this target covers: the owning process for process, thread, handle
+// and connection targets, the target itself otherwise.
+PPH_STRING AtFormatTargetGrantScope(
+    _In_ PAT_TARGET Target
+    )
+{
+    PPH_STRING result;
+
+    if (!Target->ProcessItem)
+        return AtFormatTargetHeadline(Target);
+
+    result = AtpFormatProcessHeadline(Target->ProcessItem);
+    AtSanitizeDisplayString(result);
+
+    return result;
+}
+
 PPH_STRING AtFormatTargetAudit(
     _In_ PAT_TARGET Target
     )

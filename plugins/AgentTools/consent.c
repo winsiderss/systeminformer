@@ -1233,6 +1233,7 @@ AT_CONSENT_RESULT AtpAskUser(
 BOOLEAN AtpConfirmSessionPolicy(
     _In_ PAT_TOOL_CALL Call,
     _In_ PCAT_ACTION_INFO Action,
+    _In_opt_ PAT_TARGET Target,
     _In_ AT_SESSION_POLICY Policy
     )
 {
@@ -1243,6 +1244,7 @@ BOOLEAN AtpConfirmSessionPolicy(
     AT_SESSION_POLICY policy;
     AT_CONSENT_RESULT result;
     PPH_STRING content;
+    PPH_STRING target = NULL;
     PCWSTR scope;
 
     request = AtpCreateConsentRequest(Action, connection);
@@ -1264,11 +1266,18 @@ BOOLEAN AtpConfirmSessionPolicy(
     {
         request->Instruction = PhCreateString(L"Stop asking about this for this connection?");
 
+        if (Target)
+            target = AtFormatTargetGrantScope(Target);
+
         // A classed grant covers every tool in the class, and the description says so.
         if (scope = AtConsentClassDescription(Action->Class))
-            content = PhFormatString(L"This connection will be able to %s without being asked again.", scope);
+            content = PhFormatString(L"This connection will be able to %s in %s without being asked again.", scope, PhGetStringOrDefault(target, L"any process"));
+        else if (target)
+            content = PhFormatString(L"This connection will be able to %s without being asked again, for %s only.", Action->Verb, PhGetString(target));
         else
             content = PhFormatString(L"This connection will be able to %s, against any target, without being asked again.", Action->Verb);
+
+        PhClearReference(&target);
 
         request->AcceptText = L"Stop asking";
         request->DeclineText = L"Ask each time";
@@ -1425,11 +1434,11 @@ PCWSTR AtConsentClassDescription(
     switch (Class)
     {
     case AtConsentClassHandleNames:
-        return L"reading the names of the objects behind handles, in any process";
+        return L"read the names of the objects behind handles";
     case AtConsentClassThreadStacks:
-        return L"reading thread stacks and their symbols, in any process";
+        return L"read thread stacks and their symbols";
     case AtConsentClassProcessMemory:
-        return L"reading the contents of process memory, in any process";
+        return L"read the contents of process memory";
     }
 
     return NULL;
@@ -1470,6 +1479,131 @@ VOID AtpSetSessionPolicy(
     PhReleaseQueuedLockExclusive(&Connection->Lock);
 }
 
+// Fills the scope fields of Grant from Target; the strings are not set.
+VOID AtpGetGrantScope(
+    _In_opt_ PAT_TARGET Target,
+    _Out_ PAT_SESSION_GRANT Grant,
+    _Out_ PPH_STRINGREF Name
+    )
+{
+    memset(Grant, 0, sizeof(AT_SESSION_GRANT));
+    PhInitializeEmptyStringRef(Name);
+    Grant->Scope = AtTargetNone;
+
+    if (!Target)
+        return;
+
+    if (Target->ProcessItem)
+    {
+        Grant->Scope = AtTargetProcess;
+        Grant->ProcessId = HandleToUlong(Target->ProcessItem->ProcessId);
+        Grant->SequenceNumber = Target->ProcessItem->ProcessSequenceNumber;
+    }
+    else if (Target->Kind == AtTargetService)
+    {
+        Grant->Scope = AtTargetService;
+        *Name = Target->ServiceItem->Name->sr;
+    }
+    else if (Target->Kind == AtTargetDevice)
+    {
+        Grant->Scope = AtTargetDevice;
+        *Name = Target->DeviceInstanceId->sr;
+    }
+}
+
+BOOLEAN AtpFindGrant(
+    _In_ PAT_CONNECTION Connection,
+    _In_ PCAT_ACTION_INFO Action,
+    _In_opt_ PAT_TARGET Target
+    )
+{
+    AT_SESSION_GRANT key;
+    PH_STRINGREF name;
+    BOOLEAN found = FALSE;
+    ULONG i;
+
+    AtpGetGrantScope(Target, &key, &name);
+
+    PhAcquireQueuedLockExclusive(&Connection->Lock);
+
+    for (i = 0; i < Connection->Grants->Count; i++)
+    {
+        PAT_SESSION_GRANT grant = Connection->Grants->Items[i];
+
+        if (Action->Class != AtConsentClassNone ? grant->Class != Action->Class : grant->Action != Action->Action)
+            continue;
+        if (grant->Scope != key.Scope)
+            continue;
+        if (grant->Scope == AtTargetProcess &&
+            (grant->ProcessId != key.ProcessId || grant->SequenceNumber != key.SequenceNumber))
+            continue;
+        if ((grant->Scope == AtTargetService || grant->Scope == AtTargetDevice) &&
+            !PhEqualStringRef(&grant->Name->sr, &name, TRUE))
+            continue;
+
+        found = TRUE;
+        break;
+    }
+
+    PhReleaseQueuedLockExclusive(&Connection->Lock);
+
+    return found;
+}
+
+VOID AtpAddGrant(
+    _In_ PAT_CONNECTION Connection,
+    _In_ PCAT_ACTION_INFO Action,
+    _In_opt_ PAT_TARGET Target
+    )
+{
+    PAT_SESSION_GRANT grant;
+    PH_STRINGREF name;
+
+    if (AtpFindGrant(Connection, Action, Target))
+        return;
+
+    grant = PhAllocate(sizeof(AT_SESSION_GRANT));
+    AtpGetGrantScope(Target, grant, &name);
+    grant->Action = Action->Action;
+    grant->Class = Action->Class;
+
+    if (name.Length)
+        grant->Name = PhCreateString2(&name);
+
+    if (Target)
+        grant->ScopeText = AtFormatTargetGrantScope(Target);
+    else
+        grant->ScopeText = PhCreateString(L"any target");
+
+    PhAcquireQueuedLockExclusive(&Connection->Lock);
+    PhAddItemList(Connection->Grants, grant);
+    PhReleaseQueuedLockExclusive(&Connection->Lock);
+}
+
+VOID AtConsentClearGrants(
+    _In_ PAT_CONNECTION Connection
+    )
+{
+    ULONG i;
+
+    PhAcquireQueuedLockExclusive(&Connection->Lock);
+
+    for (i = 0; i < Connection->Grants->Count; i++)
+    {
+        PAT_SESSION_GRANT grant = Connection->Grants->Items[i];
+
+        PhClearReference(&grant->Name);
+        PhClearReference(&grant->ScopeText);
+        PhFree(grant);
+    }
+
+    PhClearList(Connection->Grants);
+    memset(Connection->SessionPolicy, 0, sizeof(Connection->SessionPolicy));
+    memset(Connection->ClassPolicy, 0, sizeof(Connection->ClassPolicy));
+
+    PhReleaseQueuedLockExclusive(&Connection->Lock);
+}
+
 VOID AtConsentRevokeGrants(
     _In_ ULONG ConnectionId
     )
@@ -1489,11 +1623,7 @@ VOID AtConsentRevokeGrants(
         if (connection->ConnectionId != ConnectionId)
             continue;
 
-        PhAcquireQueuedLockExclusive(&connection->Lock);
-        memset(connection->SessionPolicy, 0, sizeof(connection->SessionPolicy));
-        memset(connection->ClassPolicy, 0, sizeof(connection->ClassPolicy));
-        PhReleaseQueuedLockExclusive(&connection->Lock);
-
+        AtConsentClearGrants(connection);
         AtAudit(connection, &AtActionInfo[AtActionConnect], NULL, L"session grants revoked");
     }
 
@@ -1523,17 +1653,17 @@ AT_CONSENT_RESULT AtConsentGate(
         return AtConsentAllowed;
     }
 
-    // A grant already held by this connection, chosen in the dialog. Revoke grants, or Disconnect,
-    // clears it from the options page.
-    policy = AtpGetSessionPolicy(connection, Action);
-
-    if (policy == AtSessionAllow)
+    // A grant this connection holds for this target, chosen in the dialog. Revoke grants, or
+    // Disconnect, clears it from the options page.
+    if (AtpFindGrant(connection, Action, Target))
     {
         if (Action->Tier != AtTierRead)
             AtAudit(connection, Action, Target, L"allowed by a grant held for this connection");
 
         return AtConsentAllowed;
     }
+
+    policy = AtpGetSessionPolicy(connection, Action);
 
     if (confirm == AT_CONFIRM_ALWAYS && policy != AtSessionDelegate)
     {
@@ -1543,16 +1673,24 @@ AT_CONSENT_RESULT AtConsentGate(
         // on its own. Declining withholds only the grant: this call was already allowed.
         if (result == AtConsentAllowed && policy != AtSessionAsk)
         {
-            if (AtpConfirmSessionPolicy(Call, Action, policy))
+            if (AtpConfirmSessionPolicy(Call, Action, Target, policy))
             {
                 // The choice lasts for this connection only; Revoke grants voids it.
-                AtpSetSessionPolicy(connection, Action, policy);
-                AtAudit(
-                    connection,
-                    Action,
-                    NULL,
-                    policy == AtSessionAllow ? L"granted for this connection" : L"delegated to the client's prompt for this connection"
-                    );
+                if (policy == AtSessionAllow)
+                {
+                    PCWSTR outcome = L"granted for this connection on any target";
+
+                    if (Target)
+                        outcome = L"granted for this connection on this target";
+
+                    AtpAddGrant(connection, Action, Target);
+                    AtAudit(connection, Action, Target, outcome);
+                }
+                else
+                {
+                    AtpSetSessionPolicy(connection, Action, policy);
+                    AtAudit(connection, Action, NULL, L"delegated to the client's prompt for this connection");
+                }
             }
             else
             {

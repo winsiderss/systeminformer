@@ -56,6 +56,8 @@ VOID NTAPI AtpConnectionDeleteProcedure(
     PAT_CONNECTION connection = Object;
 
     AtMcpDeleteConnectionState(connection);
+    AtConsentClearGrants(connection);
+    PhClearReference(&connection->Grants);
 
     PhClearReference(&connection->UserName);
     PhClearReference(&connection->LauncherImageName);
@@ -930,6 +932,7 @@ PAT_CONNECTION AtpCreateConnection(
     PhInitializeQueuedLock(&connection->Lock);
     PhInitializeEvent(&connection->StartedEvent);
     InitializeListHead(&connection->DeferredRequests);
+    connection->Grants = PhCreateList(4);
     PhQuerySystemTime(&connection->ConnectTime);
     connection->ConnectTick = PhQueryWaitTime();
 
@@ -1258,11 +1261,8 @@ VOID AtServerDisconnect(
         {
             AtConnectionClose(connection, SimcpCloseUserDisconnected, 0);
 
-            // Disconnecting voids every grant held by this session, per-action and class alike.
-            PhAcquireQueuedLockExclusive(&connection->Lock);
-            memset(connection->SessionPolicy, 0, sizeof(connection->SessionPolicy));
-            memset(connection->ClassPolicy, 0, sizeof(connection->ClassPolicy));
-            PhReleaseQueuedLockExclusive(&connection->Lock);
+            // Disconnecting voids every grant and delegation held by this session.
+            AtConsentClearGrants(connection);
         }
 
         PhDereferenceObject(connection);

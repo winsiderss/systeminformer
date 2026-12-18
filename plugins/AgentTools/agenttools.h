@@ -281,6 +281,17 @@ typedef enum _AT_SESSION_POLICY
     AtSessionDelegate,
 } AT_SESSION_POLICY;
 
+typedef struct _AT_SESSION_GRANT
+{
+    AT_ACTION Action;
+    AT_CONSENT_CLASS Class;
+    AT_TARGET_KIND Scope;
+    ULONG64 ProcessId;
+    ULONG64 SequenceNumber;
+    PPH_STRING Name;
+    PPH_STRING ScopeText;
+} AT_SESSION_GRANT, *PAT_SESSION_GRANT;
+
 #define AT_MAX_PENDING_CONSENTS 16
 #define AT_MAX_DEFERRED_REQUESTS 512
 #define AT_MAX_DEFERRED_BYTES (1024 * 1024)
@@ -370,6 +381,7 @@ typedef struct _AT_CONNECTION
 
     AT_SESSION_POLICY SessionPolicy[AtActionMaximum];
     AT_SESSION_POLICY ClassPolicy[AtConsentClassMaximum];
+    PPH_LIST Grants;
     AT_PENDING_CONSENT Pending[AT_MAX_PENDING_CONSENTS];
 
     PH_QUEUED_LOCK Lock;
@@ -1355,6 +1367,10 @@ PPH_STRING AtFormatTargetAudit(
     _In_ PAT_TARGET Target
     );
 
+PPH_STRING AtFormatTargetGrantScope(
+    _In_ PAT_TARGET Target
+    );
+
 PPH_STRING AtFormatNetworkEndpoint(
     _In_ PPH_IP_ENDPOINT Endpoint,
     _In_ ULONG ProtocolType,
@@ -1420,6 +1436,10 @@ BOOLEAN AtpLauncherContradictsStdio(
 
 VOID AtConsentRevokeGrants(
     _In_ ULONG ConnectionId
+    );
+
+VOID AtConsentClearGrants(
+    _In_ PAT_CONNECTION Connection
     );
 
 VOID AtAudit(

@@ -803,35 +803,49 @@ PAT_AGENT_NODE AtpCreateAgentNode(
 
     PhInitializeStringBuilder(&grants, 64);
 
+    // Grants name the tool, or the class for a class grant, and the target they cover.
+    for (i = 0; i < Connection->Grants->Count; i++)
+    {
+        PAT_SESSION_GRANT grant = Connection->Grants->Items[i];
+
+        if (grants.String->Length)
+            PhAppendStringBuilder2(&grants, L", ");
+
+        if (grant->Class != AtConsentClassNone)
+            PhAppendStringBuilder2(&grants, (PWSTR)AtConsentClassDescription(grant->Class));
+        else
+            PhAppendStringBuilder2(&grants, AtActionInfo[grant->Action].AuditName);
+
+        PhAppendStringBuilder2(&grants, L" on ");
+        PhAppendStringBuilder(&grants, &grant->ScopeText->sr);
+    }
+
+    // Delegations are per tool, or per class, whatever the target.
     for (i = 0; i < AtActionMaximum; i++)
     {
-        // A class grant is named once, by the class, not by every action that shares it.
+        // A class delegation is named once, by the class, not by every action that shares it.
         if (AtActionInfo[i].Class != AtConsentClassNone)
             continue;
 
-        if (Connection->SessionPolicy[i] != AtSessionAsk)
+        if (Connection->SessionPolicy[i] == AtSessionDelegate)
         {
             if (grants.String->Length)
                 PhAppendStringBuilder2(&grants, L", ");
 
             PhAppendStringBuilder2(&grants, AtActionInfo[i].AuditName);
-
-            if (Connection->SessionPolicy[i] == AtSessionDelegate)
-                PhAppendStringBuilder2(&grants, L" (client)");
+            PhAppendStringBuilder2(&grants, L" (client)");
         }
     }
 
     for (i = AtConsentClassNone + 1; i < AtConsentClassMaximum; i++)
     {
-        if (Connection->ClassPolicy[i] != AtSessionAsk)
+        if (Connection->ClassPolicy[i] == AtSessionDelegate)
         {
             if (grants.String->Length)
                 PhAppendStringBuilder2(&grants, L", ");
 
             PhAppendStringBuilder2(&grants, (PWSTR)AtConsentClassDescription(i));
-
-            if (Connection->ClassPolicy[i] == AtSessionDelegate)
-                PhAppendStringBuilder2(&grants, L" (client)");
+            PhAppendStringBuilder2(&grants, L" (client)");
         }
     }
 
