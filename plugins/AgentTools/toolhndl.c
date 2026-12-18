@@ -1245,6 +1245,7 @@ VOID AtpAddFileSectionMappings(
 
 VOID AtpGetSectionMappings(
     _In_ PAT_TOOL_CALL Call,
+    _In_ PAT_TARGET Target,
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
@@ -1307,6 +1308,13 @@ VOID AtpGetSectionMappings(
             return;
         }
 
+        if (!AtCheckConsentedProcess(Target, &target, Result))
+        {
+            AtDeleteTarget(&target);
+            AtDeleteRows(&rows);
+            return;
+        }
+
         // An address can be backed by an image section, a data section, or neither.
         if (NT_SUCCESS(KphQueryVirtualMemory(target.ProcessHandle, (PVOID)(ULONG_PTR)address,
             KphMemoryImageSection, &sectionHandle, sizeof(sectionHandle), NULL)))
@@ -1332,6 +1340,13 @@ VOID AtpGetSectionMappings(
         if (!NT_SUCCESS(status = AtResolveHandleTarget(Call->Arguments, FALSE,
             PROCESS_QUERY_LIMITED_INFORMATION, &target, Result)))
         {
+            AtDeleteRows(&rows);
+            return;
+        }
+
+        if (!AtCheckConsentedProcess(Target, &target, Result))
+        {
+            AtDeleteTarget(&target);
             AtDeleteRows(&rows);
             return;
         }
@@ -1402,25 +1417,18 @@ VOID AtpGetSectionMappings(
 
 VOID AtpFindObjectHandles(
     _In_ PAT_TOOL_CALL Call,
+    _In_ PAT_TARGET Target,
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
     NTSTATUS status;
-    AT_TARGET target;
     AT_ROWS rows;
     PSYSTEM_HANDLE_INFORMATION_EX handles;
     PVOID object = NULL;
     PVOID structured;
     ULONG_PTR i;
 
-    memset(&target, 0, sizeof(AT_TARGET));
-
-    status = AtResolveHandleTarget(Call->Arguments, FALSE, 0, &target, Result);
-
-    if (!NT_SUCCESS(status))
-        return;
-
-    object = target.HandleObject;
+    object = Target->HandleObject;
 
     if (!object)
     {
@@ -1429,10 +1437,9 @@ VOID AtpFindObjectHandles(
             "access_denied",
             STATUS_ACCESS_DENIED,
             L"The kernel did not report an object address for handle 0x%llx in pid %lu, so no other handle can be matched to it. Kernel addresses are withheld from an unelevated caller.",
-            (ULONG64)(ULONG_PTR)target.HandleValue,
-            HandleToUlong(target.ProcessItem->ProcessId)
+            (ULONG64)(ULONG_PTR)Target->HandleValue,
+            HandleToUlong(Target->ProcessItem->ProcessId)
             );
-        AtDeleteTarget(&target);
         return;
     }
 
@@ -1441,7 +1448,6 @@ VOID AtpFindObjectHandles(
     if (!NT_SUCCESS(status))
     {
         AtSetToolStatusError(Result, status, L"Enumerating handles");
-        AtDeleteTarget(&target);
         return;
     }
 
@@ -1473,15 +1479,15 @@ VOID AtpFindObjectHandles(
         PhAddJsonObjectBoolean(row, "inherit", !!FlagOn(entry->HandleAttributes, OBJ_INHERIT));
         PhAddJsonObjectBoolean(row, "protect_from_close", !!FlagOn(entry->HandleAttributes, OBJ_PROTECT_CLOSE));
         PhAddJsonObjectBoolean(row, "is_reference",
-            entry->UniqueProcessId == target.ProcessItem->ProcessId &&
-            entry->HandleValue == target.HandleValue);
+            entry->UniqueProcessId == Target->ProcessItem->ProcessId &&
+            entry->HandleValue == Target->HandleValue);
 
         AtAddRow(&rows, row);
     }
 
     structured = PhCreateJsonObject();
-    AtJsonAddString(structured, "type", target.HandleTypeName);
-    AtJsonAddString(structured, "object_name", target.HandleObjectName);
+    AtJsonAddString(structured, "type", Target->HandleTypeName);
+    AtJsonAddString(structured, "object_name", Target->HandleObjectName);
     AtJsonAddPointer(structured, "object_address", object);
     AtAddRows(structured, "handles", &rows);
     AtAddSnapshot(structured);
@@ -1489,7 +1495,6 @@ VOID AtpFindObjectHandles(
 
     AtDeleteRows(&rows);
     PhFree(handles);
-    AtDeleteTarget(&target);
 }
 
 VOID AtHandleInvokeTool(
@@ -1511,10 +1516,10 @@ VOID AtHandleInvokeTool(
         AtpListNamedPipes(Call, Result);
         break;
     case AtActionGetSectionMappings:
-        AtpGetSectionMappings(Call, Result);
+        AtpGetSectionMappings(Call, Target, Result);
         break;
     case AtActionFindObjectHandles:
-        AtpFindObjectHandles(Call, Result);
+        AtpFindObjectHandles(Call, Target, Result);
         break;
     default:
         AtSetToolError(Result, "failed", STATUS_NOT_IMPLEMENTED, L"Unhandled tool.");

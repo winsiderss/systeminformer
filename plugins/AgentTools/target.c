@@ -766,6 +766,18 @@ NTSTATUS AtResolveTarget(
     case AtTargetProcess:
         status = AtResolveProcessTarget(Arguments, requireSequenceNumber, action->TargetAccess, Target, Result);
         break;
+    case AtTargetProcessOptional:
+        {
+            PPH_STRING path = AtGetArgumentString(Arguments, "path");
+
+            if (!path && AtJsonGetObjectMember(Arguments, "pid", PH_JSON_OBJECT_TYPE_INT))
+                status = AtResolveProcessTarget(Arguments, requireSequenceNumber, action->TargetAccess, Target, Result);
+            else
+                status = STATUS_SUCCESS;
+
+            PhClearReference(&path);
+        }
+        break;
     case AtTargetThread:
         status = AtpResolveThreadTarget(Arguments, requireSequenceNumber, action->TargetAccess, Tool->Tier != AtTierWrite, Target, Result);
         break;
@@ -1012,6 +1024,34 @@ PPH_STRING AtFormatTargetDescription(
     }
 
     return PhFinalStringBuilderString(&builder);
+}
+
+// For a tool that opens its process again after consent, with other access: fails the call when the
+// process opened is not the one the user approved.
+BOOLEAN AtCheckConsentedProcess(
+    _In_ PAT_TARGET Consented,
+    _In_ PAT_TARGET Opened,
+    _Inout_ PAT_TOOL_RESULT Result
+    )
+{
+    if (Consented->Kind != AtTargetProcess)
+        return TRUE;
+
+    if (Consented->ProcessItem->ProcessId == Opened->ProcessItem->ProcessId &&
+        Consented->ProcessItem->ProcessSequenceNumber == Opened->ProcessItem->ProcessSequenceNumber)
+    {
+        return TRUE;
+    }
+
+    AtSetToolError(
+        Result,
+        "identity_mismatch",
+        STATUS_PROCESS_IS_TERMINATING,
+        L"pid %lu was reused while the request waited for confirmation; the approved process has exited. Re-list and try again.",
+        HandleToUlong(Consented->ProcessItem->ProcessId)
+        );
+
+    return FALSE;
 }
 
 // What a session grant on this target covers: the owning process for process, thread, handle

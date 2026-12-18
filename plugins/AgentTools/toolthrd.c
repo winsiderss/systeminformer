@@ -1165,6 +1165,7 @@ PPH_SYMBOL_PROVIDER AtpCreateFileSymbolProvider(
 
 VOID AtpResolveSymbol(
     _In_ PAT_TOOL_CALL Call,
+    _In_ PAT_TARGET Target,
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
@@ -1254,6 +1255,13 @@ VOID AtpResolveSymbol(
 
         if (!NT_SUCCESS(status))
         {
+            PhClearReference(&name);
+            return;
+        }
+
+        if (!AtCheckConsentedProcess(Target, &target, Result))
+        {
+            AtDeleteTarget(&target);
             PhClearReference(&name);
             return;
         }
@@ -1460,7 +1468,7 @@ VOID AtThreadInvokeTool(
         AtpGetProcessStacks(Call, Target, Result);
         break;
     case AtActionResolveSymbol:
-        AtpResolveSymbol(Call, Result);
+        AtpResolveSymbol(Call, Target, Result);
         break;
     case AtActionSuspendThread:
     case AtActionResumeThread:

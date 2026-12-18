@@ -116,12 +116,12 @@ BOOLEAN NTAPI AtpAssemblyCallback(
 
 VOID AtpGetDotNetAssemblies(
     _In_ PAT_TOOL_CALL Call,
+    _In_ PAT_TARGET Target,
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
     PDOTNETTOOLS_INTERFACE pluginInterface;
     AT_ASSEMBLY_CONTEXT context;
-    AT_TARGET target;
     DOTNETTOOLS_ASSEMBLY_STATUS status;
     ULONG unreadableAppDomains = 0;
     PVOID structured;
@@ -138,16 +138,13 @@ VOID AtpGetDotNetAssemblies(
         return;
     }
 
-    if (!NT_SUCCESS(AtResolveProcessTarget(Call->Arguments, FALSE, 0, &target, Result)))
-        return;
-
     memset(&context, 0, sizeof(AT_ASSEMBLY_CONTEXT));
     AtInitializeRows(&context.Rows, Call->Arguments);
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.DynamicOnly = AtJsonGetObjectBoolean(Call->Arguments, "dynamic_only");
 
     status = pluginInterface->EnumProcessAssemblies(
-        target.ProcessItem->ProcessId,
+        Target->ProcessItem->ProcessId,
         AtpAssemblyCallback,
         &context,
         &unreadableAppDomains
@@ -182,12 +179,11 @@ VOID AtpGetDotNetAssemblies(
     {
         AtDeleteRows(&context.Rows);
         PhClearReference(&context.NameContains);
-        AtDeleteTarget(&target);
         return;
     }
 
     structured = PhCreateJsonObject();
-    AtFillProcessIdentity(structured, target.ProcessItem);
+    AtFillProcessIdentity(structured, Target->ProcessItem);
     AtAddRows(structured, "assemblies", &context.Rows);
     PhAddJsonObjectUInt64(structured, "app_domains_unreadable", unreadableAppDomains);
     AtAddSnapshot(structured);
@@ -196,7 +192,6 @@ VOID AtpGetDotNetAssemblies(
 
     AtDeleteRows(&context.Rows);
     PhClearReference(&context.NameContains);
-    AtDeleteTarget(&target);
 }
 
 VOID AtDotNetInvokeTool(
@@ -206,12 +201,10 @@ VOID AtDotNetInvokeTool(
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
-    UNREFERENCED_PARAMETER(Target);
-
     switch (Tool->Action)
     {
     case AtActionGetDotNetAssemblies:
-        AtpGetDotNetAssemblies(Call, Result);
+        AtpGetDotNetAssemblies(Call, Target, Result);
         break;
     default:
         AtSetToolError(Result, "failed", STATUS_NOT_IMPLEMENTED, L"This tool is not implemented.");

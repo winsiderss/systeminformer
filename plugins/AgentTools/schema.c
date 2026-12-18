@@ -63,7 +63,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
         L"list the memory regions of processes", L"Allow listing process memory regions", L"get_process_memory_regions"
     },
     {
-        AtActionGetProcessToken, AtTierSensitiveRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"get_process_token"),
+        AtActionGetProcessToken, AtTierSensitiveRead, AtConsentClassNone, AtTargetProcess, 0, SETTING_NAME_TOOL_CONFIRM(L"get_process_token"),
         L"read the tokens of processes", L"Read the tokens of processes", L"get_process_token"
     },
     {
@@ -87,7 +87,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
         L"show, hide or resize the following window", L"Change a window of", L"set_window_state"
     },
     {
-        AtActionGetDotNetAssemblies, AtTierSensitiveRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"get_dotnet_assemblies"),
+        AtActionGetDotNetAssemblies, AtTierSensitiveRead, AtConsentClassNone, AtTargetProcess, 0, SETTING_NAME_TOOL_CONFIRM(L"get_dotnet_assemblies"),
         L"read the managed assemblies of processes", L"Read the managed assemblies of processes", L"get_dotnet_assemblies"
     },
     {
@@ -147,11 +147,11 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
         L"list named pipes", L"Allow listing named pipes", L"list_named_pipes"
     },
     {
-        AtActionGetSectionMappings, AtTierSensitiveRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"get_section_mappings"),
+        AtActionGetSectionMappings, AtTierSensitiveRead, AtConsentClassNone, AtTargetProcessOptional, 0, SETTING_NAME_TOOL_CONFIRM(L"get_section_mappings"),
         L"list which processes map a section", L"List which processes map a section", L"get_section_mappings"
     },
     {
-        AtActionFindObjectHandles, AtTierSensitiveRead, AtConsentClassHandleNames, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"find_object_handles"),
+        AtActionFindObjectHandles, AtTierSensitiveRead, AtConsentClassHandleNames, AtTargetHandle, 0, SETTING_NAME_TOOL_CONFIRM(L"find_object_handles"),
         L"find every handle to one object", L"Find every handle to an object", L"find_object_handles"
     },
     {
@@ -171,7 +171,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
         L"analyze what a thread is waiting on", L"Analyze the wait of", L"analyze_thread_wait"
     },
     {
-        AtActionResolveSymbol, AtTierSensitiveRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"resolve_symbol"),
+        AtActionResolveSymbol, AtTierSensitiveRead, AtConsentClassNone, AtTargetProcessOptional, 0, SETTING_NAME_TOOL_CONFIRM(L"resolve_symbol"),
         L"resolve symbols", L"Resolve symbols", L"resolve_symbol"
     },
     {
@@ -191,7 +191,7 @@ CONST AT_ACTION_INFO AtActionInfo[AtActionMaximum] =
         L"find the modified pages of an image in", L"Find the modified image pages in", L"get_image_page_modifications"
     },
     {
-        AtActionGetProcessJob, AtTierSensitiveRead, AtConsentClassNone, AtTargetNone, 0, SETTING_NAME_TOOL_CONFIRM(L"get_process_job"),
+        AtActionGetProcessJob, AtTierSensitiveRead, AtConsentClassNone, AtTargetProcess, PROCESS_QUERY_LIMITED_INFORMATION, SETTING_NAME_TOOL_CONFIRM(L"get_process_job"),
         L"read job objects", L"Read job objects", L"get_process_job"
     },
     {

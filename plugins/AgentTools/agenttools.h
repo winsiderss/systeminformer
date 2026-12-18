@@ -221,6 +221,9 @@ typedef enum _AT_TARGET_KIND
     AtTargetHandle,
     AtTargetConnection,
     AtTargetDevice,
+    // Action table only: a process when the call names a pid and no path, else none. A resolved
+    // target's Kind is never this.
+    AtTargetProcessOptional,
 } AT_TARGET_KIND;
 
 typedef struct _AT_ACTION_INFO
@@ -1369,6 +1372,12 @@ PPH_STRING AtFormatTargetAudit(
 
 PPH_STRING AtFormatTargetGrantScope(
     _In_ PAT_TARGET Target
+    );
+
+BOOLEAN AtCheckConsentedProcess(
+    _In_ PAT_TARGET Consented,
+    _In_ PAT_TARGET Opened,
+    _Inout_ PAT_TOOL_RESULT Result
     );
 
 PPH_STRING AtFormatNetworkEndpoint(
