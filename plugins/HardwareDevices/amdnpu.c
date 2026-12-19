@@ -12,11 +12,12 @@
 #include "devices.h"
 
 //
-// The NPU of AMD family 1Ah models 80h to 8Fh from the metrics table of socket 0's HSMP mailbox (the hsmp script's
-// metrics) as a hardware sensor source: the table holds accumulators, so each value is the change of an accumulator
-// over the change of the table's counter between two reads AP_INTERVAL_MS apart, in Q10. Only the fields with a known
-// scale are reported. A processor the script does not list ends the source for the session; AP_STRIKE_LIMIT failures
-// in a row other than contention or missing hardware data back it off, and it is read again when the delay has passed.
+// The NPU of AMD family 1Ah models 80h to 8Fh and E0h to E3h from the metrics table of socket 0's HSMP mailbox (the
+// hsmp script's metrics) as a hardware sensor source: the table holds accumulators, so each value is the change of an
+// accumulator over the change of the table's counter between two reads AP_INTERVAL_MS apart, in Q10. Only the fields
+// with a known scale are reported. A processor the script does not list ends the source for the session;
+// AP_STRIKE_LIMIT failures in a row other than contention or missing hardware data back it off, and it is read again
+// when the delay has passed.
 //
 
 #define AP_INTERVAL_MS 2000
