@@ -884,7 +884,8 @@ static VOID PhpHwVsecProbeSst(
 }
 
 /**
- * Formats the agent types of an uncore cluster's status [26:23] as " (core, cache, memory, IO)".
+ * Formats the agent types of an uncore cluster's status [26:23] as
+ * " (core, cache, memory, IO)".
  *
  * \param Status The cluster's status qword.
  * \return The list, or an empty string when no type is set.
@@ -963,7 +964,8 @@ static VOID PhpHwVsecProbeUncore(
     if (clusterCount == 0)
         return;
 
-    // The agent types name the clusters, so the statuses are read once here as well as in each pass.
+    // The agent types name the clusters, so the statuses are read once here as
+    // well as in each pass.
     for (ULONG i = 0; i < clusterCount; i++)
     {
         ULONG offset = (ULONG)((clusterOffsets >> (i * 8)) & 0xFF) * 8;

@@ -202,8 +202,6 @@ BOOLEAN PhpHwClassifyCoreKinds(
     UCHAR highest = 0;
     UCHAR lowest = UCHAR_MAX;
 
-    memset(CoreKinds, PHP_HW_CORE_KIND_UNKNOWN, Topology->CoreCount);
-
     for (ULONG i = 0; i < Topology->ProcessorCount; i++)
     {
         highest = max(highest, Topology->Processors[i].EfficiencyClass);
@@ -212,6 +210,8 @@ BOOLEAN PhpHwClassifyCoreKinds(
 
     if (highest == lowest)
         return FALSE;
+
+    memset(CoreKinds, PHP_HW_CORE_KIND_UNKNOWN, Topology->CoreCount);
 
     for (ULONG i = 0; i < Topology->ProcessorCount; i++)
     {
@@ -233,7 +233,8 @@ BOOLEAN PhpHwClassifyCoreKinds(
  * Gives the suffix of a core's sensor names.
  *
  * \param CoreIndex The core.
- * \return " (P)" or " (E)" by the core's kind; an empty string when the cores are of one kind.
+ * \return " (P)" or " (E)" by the core's kind; an empty string when the
+ * cores are of one kind.
  */
 PCWSTR PhpHwCoreKindSuffix(
     _In_ ULONG CoreIndex

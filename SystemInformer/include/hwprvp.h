@@ -24,7 +24,8 @@ extern ULONG PhpHwPackageCount;
 extern PPH_HW_CPU_SENSOR PhpHwCpuSensors;
 extern PPH_HW_PACKAGE_SENSOR PhpHwPackageSensors;
 extern ULONG PhpHwCoreCount;
-extern PUCHAR PhpHwCoreKinds; // PHP_HW_CORE_KIND_* by core index; NULL when the cores are of one kind
+// PHP_HW_CORE_KIND_* by core index; NULL when the cores are of one kind.
+extern PUCHAR PhpHwCoreKinds;
 
 extern BOOLEAN PhpHwGateOpen;
 extern BOOLEAN PhpHwProbed;

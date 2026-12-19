@@ -12,15 +12,19 @@
 #include "devices.h"
 
 //
-// The sensor window a Lenovo ThinkStation P3's embedded controller publishes in shared memory, as a hardware sensor
-// source: its temperatures and fan speeds through the lenovoshm script every LS_INTERVAL_MS while the driver is
-// connected. A machine without the script's functions ends the source for the session; LS_STRIKE_LIMIT failures in a
-// row other than contention or missing hardware data back it off, and it is read again when the delay has passed.
+// The sensor window a Lenovo ThinkStation P3's embedded controller publishes
+// in shared memory, as a hardware sensor source: its temperatures and fan
+// speeds through the lenovoshm script every LS_INTERVAL_MS while the driver is
+// connected. A machine the script does not list, or without its functions,
+// ends the source for the session; LS_STRIKE_LIMIT failures in a row other
+// than contention or missing hardware data back it off, and it is read again
+// when the delay has passed.
 //
 
 #define LS_INTERVAL_MS 2000
 #define LS_STRIKE_LIMIT 3
-#define LS_NOINTERFACE_POLLS 10 // polls between tries while there is no hardware data yet
+// Polls between tries while there is no hardware data yet.
+#define LS_NOINTERFACE_POLLS 10
 #define LS_TEMPS 5
 #define LS_FANS 10
 
@@ -105,8 +109,9 @@ static VOID LenovoShmPoll(
         Context->Strikes = 0;
         PhHwBackoffReset(&Context->Retry);
     }
-    else if (status == STATUS_NOINTERFACE) // a later activation can supply the data
+    else if (status == STATUS_NOINTERFACE)
     {
+        // A later activation can supply the data.
         Context->Backoff = LS_NOINTERFACE_POLLS - 1;
     }
     else if (status == STATUS_NOT_SUPPORTED)
