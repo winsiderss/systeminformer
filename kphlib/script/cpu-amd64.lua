@@ -1135,7 +1135,7 @@ local ROWS = {
   {
     vendor = 'GenuineIntel',
     family = 0x12,
-    models = { { 0x01, 0x01 }, { 0x03, 0x03 } },
+    models = { { 0x01, 0x01 }, { 0x03, 0x03 }, { 0x06, 0x07 }, { 0x09, 0x0a } },
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
@@ -1199,7 +1199,7 @@ local ROWS = {
   {
     vendor = 'GenuineIntel',
     family = 0x13,
-    models = { { 0x01, 0x01 } },
+    models = { { 0x01, 0x01 }, { 0x08, 0x08 } },
     msrs = function()
       return {
         [0x19c] = { gate = { 0x6, 0, 0, 1, 0x1, 0x1 }, clear = THERM_STATUS_LOG },
