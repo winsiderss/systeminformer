@@ -1532,6 +1532,16 @@ VOID LenovoWsUninitialize(
     VOID
     );
 
+// lenovoshm.c
+
+VOID LenovoShmInitialize(
+    VOID
+    );
+
+VOID LenovoShmUninitialize(
+    VOID
+    );
+
 // gpusensor.c
 
 VOID GpuSensorInitialize(

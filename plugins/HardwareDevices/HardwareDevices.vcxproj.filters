@@ -98,6 +98,9 @@
     <ClCompile Include="gpdfan.c">
       <Filter>Source Files\Motherboard</Filter>
     </ClCompile>
+    <ClCompile Include="lenovoshm.c">
+      <Filter>Source Files\Motherboard</Filter>
+    </ClCompile>
     <ClCompile Include="lenovows.c">
       <Filter>Source Files\Motherboard</Filter>
     </ClCompile>

@@ -124,6 +124,7 @@
     <ClCompile Include="gpdfan.c" />
     <ClCompile Include="hiddevices.c" />
     <ClCompile Include="gpusensor.c" />
+    <ClCompile Include="lenovoshm.c" />
     <ClCompile Include="lenovows.c" />
     <ClCompile Include="disktemp.c" />
     <ClCompile Include="motherboard.c" />

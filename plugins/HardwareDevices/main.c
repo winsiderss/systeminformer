@@ -91,6 +91,7 @@ VOID NTAPI LoadCallback(
     GpuSensorInitialize();
     GpdFanInitialize();
     LenovoWsInitialize();
+    LenovoShmInitialize();
     DellSmmInitialize();
     AsusWmiInitialize();
     AmdNpuInitialize();
@@ -109,6 +110,7 @@ VOID NTAPI UnloadCallback(
     AmdNpuUninitialize();
     AsusWmiUninitialize();
     DellSmmUninitialize();
+    LenovoShmUninitialize();
     LenovoWsUninitialize();
     GpdFanUninitialize();
     GpuSensorUninitialize();

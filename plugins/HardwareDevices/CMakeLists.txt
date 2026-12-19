@@ -76,6 +76,7 @@ set(SOURCES_MOTHERBOARD
     "dellsmm.c"
     "gpdfan.c"
     "gpusensor.c"
+    "lenovoshm.c"
     "lenovows.c"
     "motherboard.c"
     "superio.c"
