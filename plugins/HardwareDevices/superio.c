@@ -454,7 +454,7 @@ static CONST PCWSTR Nct6126InputLabels[] =
     L"CPUVCORE", L"VIN0", L"AVSB", L"3VCC", L"VIN1", L"VIN2", L"VHIF", L"3VSB", L"VBAT", L"VTT"
 };
 
-#define NCT6126_SCALED_INPUTS 0x0000018C
+#define NCT6126_SCALED_INPUTS 0x000001CC
 
 // NCT6122D from D2A3h: the NCT6126D inputs without VHIF.
 static CONST USHORT Nct6122bInputRegisters[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x07, 0x08, 0x09 };
