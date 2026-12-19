@@ -382,15 +382,19 @@ static PPH_STRING PhpHwFormatSensorName(
     )
 {
     PCPHP_HW_SENSOR_INFO info = &PhpHwSensorInfo[Kind];
-    PH_FORMAT format[2];
+    PH_FORMAT format[3];
+    ULONG count = 0;
 
     if (!info->Indexed)
         return PhCreateString(info->Name);
 
-    PhInitFormatS(&format[0], info->Name);
-    PhInitFormatU(&format[1], Index);
+    PhInitFormatS(&format[count++], info->Name);
+    PhInitFormatU(&format[count++], Index);
 
-    return PhFormat(format, RTL_NUMBER_OF(format), 0);
+    if (Kind == PhpHwSensorCoreTemperature)
+        PhInitFormatS(&format[count++], PhpHwCoreKindSuffix(Index));
+
+    return PhFormat(format, count, 0);
 }
 
 static PPH_STRING PhpHwGetComponentName(

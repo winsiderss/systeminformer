@@ -2453,7 +2453,7 @@ static VOID PhpHwCpuPublishResidency(
 
     if (PhpHwCpuResidencyIndex[Slot] == ULONG_MAX)
     {
-        PH_FORMAT format[4];
+        PH_FORMAT format[5];
         WCHAR name[PH_HW_NAMED_SENSOR_NAME_LENGTH];
         ULONG count = 0;
         ULONG id = state;
@@ -2466,6 +2466,7 @@ static VOID PhpHwCpuPublishResidency(
         {
             PhInitFormatS(&format[count++], L"Core ");
             PhInitFormatU(&format[count++], Core);
+            PhInitFormatS(&format[count++], PhpHwCoreKindSuffix(Core));
             PhInitFormatS(&format[count++], L" C");
         }
 

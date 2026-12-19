@@ -149,9 +149,14 @@ static BOOLEAN PhpHwMapRelationship(
                     continue;
 
                 if (Relationship == RelationProcessorCore)
+                {
                     Topology->Processors[index].CoreIndex = count;
+                    Topology->Processors[index].EfficiencyClass = entry->Processor.EfficiencyClass;
+                }
                 else
+                {
                     Topology->Processors[index].PackageIndex = count;
+                }
 
                 named = TRUE;
             }

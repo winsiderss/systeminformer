@@ -51,6 +51,8 @@ ULONG PhpHwProcessorCount = 0;
 ULONG PhpHwPackageCount = 0;
 PPH_HW_CPU_SENSOR PhpHwCpuSensors = NULL;
 PPH_HW_PACKAGE_SENSOR PhpHwPackageSensors = NULL;
+ULONG PhpHwCoreCount = 0;
+PUCHAR PhpHwCoreKinds = NULL;
 
 BOOLEAN PhpHwGateOpen = FALSE;
 BOOLEAN PhpHwProbed = FALSE;
@@ -184,6 +186,74 @@ VOID PhHwProviderInitialization(
 }
 
 /**
+ * Gives each core its kind: the cores of the highest efficiency class are
+ * performance cores, the others efficient cores.
+ *
+ * \param Topology The processors.
+ * \param CoreKinds Receives a PHP_HW_CORE_KIND_* by core index.
+ * \return TRUE when the cores are of more than one efficiency class.
+ */
+_Success_(return)
+BOOLEAN PhpHwClassifyCoreKinds(
+    _In_ PPHP_HW_TOPOLOGY Topology,
+    _Out_writes_(Topology->CoreCount) PUCHAR CoreKinds
+    )
+{
+    UCHAR highest = 0;
+    UCHAR lowest = UCHAR_MAX;
+
+    memset(CoreKinds, PHP_HW_CORE_KIND_UNKNOWN, Topology->CoreCount);
+
+    for (ULONG i = 0; i < Topology->ProcessorCount; i++)
+    {
+        highest = max(highest, Topology->Processors[i].EfficiencyClass);
+        lowest = min(lowest, Topology->Processors[i].EfficiencyClass);
+    }
+
+    if (highest == lowest)
+        return FALSE;
+
+    for (ULONG i = 0; i < Topology->ProcessorCount; i++)
+    {
+        PPHP_HW_PROCESSOR processor = &Topology->Processors[i];
+
+        if (processor->CoreIndex >= Topology->CoreCount)
+            continue;
+
+        if (processor->EfficiencyClass == highest)
+            CoreKinds[processor->CoreIndex] = PHP_HW_CORE_KIND_PERFORMANCE;
+        else
+            CoreKinds[processor->CoreIndex] = PHP_HW_CORE_KIND_EFFICIENT;
+    }
+
+    return TRUE;
+}
+
+/**
+ * Gives the suffix of a core's sensor names.
+ *
+ * \param CoreIndex The core.
+ * \return " (P)" or " (E)" by the core's kind; an empty string when the cores are of one kind.
+ */
+PCWSTR PhpHwCoreKindSuffix(
+    _In_ ULONG CoreIndex
+    )
+{
+    if (!PhpHwCoreKinds || CoreIndex >= PhpHwCoreCount)
+        return L"";
+
+    switch (PhpHwCoreKinds[CoreIndex])
+    {
+    case PHP_HW_CORE_KIND_PERFORMANCE:
+        return L" (P)";
+    case PHP_HW_CORE_KIND_EFFICIENT:
+        return L" (E)";
+    }
+
+    return L"";
+}
+
+/**
  * Allocates the per-processor and per-package arrays once; the topology does not change while the process runs.
  */
 static VOID PhpHwInitializeTopology(
@@ -191,6 +261,7 @@ static VOID PhpHwInitializeTopology(
     )
 {
     PHP_HW_TOPOLOGY topology;
+    PUCHAR coreKinds;
 
     if (PhpHwTopologyQueried)
         return;
@@ -214,6 +285,18 @@ static VOID PhpHwInitializeTopology(
     {
         PhInitializeCircularBuffer_FLOAT(&PhpHwPackageSensors[i].TemperatureHistory, PhStatisticsSampleCount);
         PhInitializeCircularBuffer_FLOAT(&PhpHwPackageSensors[i].PackagePowerHistory, PhStatisticsSampleCount);
+    }
+
+    coreKinds = PhAllocateZero(topology.CoreCount);
+
+    if (PhpHwClassifyCoreKinds(&topology, coreKinds))
+    {
+        PhpHwCoreKinds = coreKinds;
+        PhpHwCoreCount = topology.CoreCount;
+    }
+    else
+    {
+        PhFree(coreKinds);
     }
 
     PhpHwProcessorCount = topology.ProcessorCount;

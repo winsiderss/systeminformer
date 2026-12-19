@@ -23,6 +23,8 @@ extern ULONG PhpHwProcessorCount;
 extern ULONG PhpHwPackageCount;
 extern PPH_HW_CPU_SENSOR PhpHwCpuSensors;
 extern PPH_HW_PACKAGE_SENSOR PhpHwPackageSensors;
+extern ULONG PhpHwCoreCount;
+extern PUCHAR PhpHwCoreKinds; // PHP_HW_CORE_KIND_* by core index; NULL when the cores are of one kind
 
 extern BOOLEAN PhpHwGateOpen;
 extern BOOLEAN PhpHwProbed;
@@ -773,7 +775,12 @@ typedef struct _PHP_HW_PROCESSOR
     PROCESSOR_NUMBER Number;
     ULONG CoreIndex;
     ULONG PackageIndex;
+    UCHAR EfficiencyClass; // of its core
 } PHP_HW_PROCESSOR, *PPHP_HW_PROCESSOR;
+
+#define PHP_HW_CORE_KIND_UNKNOWN 0
+#define PHP_HW_CORE_KIND_PERFORMANCE 1
+#define PHP_HW_CORE_KIND_EFFICIENT 2
 
 typedef struct _PHP_HW_TOPOLOGY
 {
@@ -844,6 +851,16 @@ BOOLEAN PhpHwQueryTopology(
 
 VOID PhpHwFreeTopology(
     _Inout_ PPHP_HW_TOPOLOGY Topology
+    );
+
+_Success_(return)
+BOOLEAN PhpHwClassifyCoreKinds(
+    _In_ PPHP_HW_TOPOLOGY Topology,
+    _Out_writes_(Topology->CoreCount) PUCHAR CoreKinds
+    );
+
+PCWSTR PhpHwCoreKindSuffix(
+    _In_ ULONG CoreIndex
     );
 
 _Success_(return)
