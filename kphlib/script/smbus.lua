@@ -67,7 +67,7 @@ local HOSTS = {
       },
       {
         gate_min = 0x51,
-        gate_max = 0x71,
+        gate_max = 0xff,
         pm = 0x2,
         flags = 0x0,
         pm_length = 0x8,
