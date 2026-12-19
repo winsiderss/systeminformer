@@ -510,6 +510,48 @@ local ROWS = {
   },
   {
     vendor = 'AuthenticAMD',
+    family = 0x1a,
+    models = { { 0xa0, 0xaf } },
+    class = { 0x1022, 0x060000, 0x00 },
+    pin = { 0, 0 },
+    index = 0x60,
+    data = 0x64,
+    targets = function()
+      return {
+        { 0x00059800, 0x00059c00, 0x0, 0 },
+      }, {}
+    end,
+  },
+  {
+    vendor = 'AuthenticAMD',
+    family = 0x1a,
+    models = { { 0xc0, 0xcf } },
+    class = { 0x1022, 0x060000, 0x00 },
+    pin = { 0, 0 },
+    index = 0x60,
+    data = 0x64,
+    targets = function()
+      return {
+        { 0x00059800, 0x00059c00, 0x0, 0 },
+      }, {}
+    end,
+  },
+  {
+    vendor = 'AuthenticAMD',
+    family = 0x1a,
+    models = { { 0xd8, 0xef } },
+    class = { 0x1022, 0x060000, 0x00 },
+    pin = { 0, 0 },
+    index = 0x60,
+    data = 0x64,
+    targets = function()
+      return {
+        { 0x00059800, 0x00059c00, 0x0, 0 },
+      }, {}
+    end,
+  },
+  {
+    vendor = 'AuthenticAMD',
     family = 0x15,
     models = { { 0x60, 0x6f }, { 0x70, 0x7f } },
     pci = { 0x1022, 0x1576 },
