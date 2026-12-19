@@ -1419,22 +1419,6 @@ local NCT668X_ROWS = {
     active = true,
     bank_mask = 0x00,
     config_sets = { MONITOR_ENABLE, IO_UNLOCK },
-    customers = {
-      0x0805,
-      0x0a0e,
-      0x0200,
-      0x0201,
-      0x0207,
-      0x020d,
-      0x162b,
-      0x0e2c,
-      0x0e1b,
-      0x1631,
-      0x163e,
-      0x1621,
-      0x1633,
-      0x163d,
-    },
     customer = 0x0602,
     monitor = function()
       return {
@@ -2039,7 +2023,9 @@ local function wp(s, reg, value)
   return (paged_access(s, reg, value))
 end
 
-local function customer(s)
+-- Reads the customer ID. A kept chip passes the ID it was identified with,
+-- and another ID is not found.
+local function customer(s, expected)
   local status, hi = rp(s, s.row.customer)
   if not nt.NT_SUCCESS(status) then
     return status
@@ -2050,14 +2036,12 @@ local function customer(s)
     return status
   end
   local id = (hi << 8) | lo
-  for _, listed in ipairs(s.row.customers) do
-    if listed == id then
-      s.customer = id
-      return nt.STATUS_SUCCESS
-    end
+  if expected and id ~= expected then
+    ksi.trace('customer 0x%04x, was 0x%04x', id, expected)
+    return nt.STATUS_NOT_FOUND
   end
-  ksi.trace('customer 0x%04x is not permitted', id)
-  return nt.STATUS_NOT_FOUND
+  s.customer = id
+  return nt.STATUS_SUCCESS
 end
 
 -- Whether a configuration entry { ldn, reg, mask, set, ids, boards } holds for
@@ -2919,7 +2903,7 @@ function read(input)
   end
   status = vendor(s, monitor)
   if nt.NT_SUCCESS(status) and k and s.family.paged then
-    status = customer(s)
+    status = customer(s, k.customer)
   end
   if not nt.NT_SUCCESS(status) then
     kept[s.port] = nil
@@ -3103,6 +3087,7 @@ function read(input)
       monitor = monitor,
       family = s.family,
       chip = s.chip,
+      customer = s.customer,
       ec_bits = s.ec_bits,
       enabled = enabled,
       denied = s.denied,
@@ -3785,6 +3770,7 @@ local function bus_chip(s, row)
       base = s.base,
       master = s.master,
       chip = s.chip,
+      customer = s.customer,
       devices = s.devices,
       negatives = s.negatives,
     }
@@ -3911,7 +3897,7 @@ function bus_read(input)
     s.devices = k.devices
     s.negatives = k.negatives
     if s.family.paged then
-      local status = customer(s)
+      local status = customer(s, k.customer)
       if not nt.NT_SUCCESS(status) then
         forget_bus(s)
         return status
