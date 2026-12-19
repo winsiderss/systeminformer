@@ -111,6 +111,11 @@ static CONST PHP_HW_PMT_SAMPLE PhpHwPmtSamples[] =
     { 0x0308D000, 15, 24, PhpHwPmtTemperature, L"Display engine" },
     { 0x0308D000, 15, 32, PhpHwPmtTemperature, L"VPU" },
     { 0x0308D000, 15, 40, PhpHwPmtTemperature, L"Media" },
+    // NVL PUNIT normal aggregator: SVID regulator temperatures.
+    { 0x13000001, 58, 0, PhpHwPmtTemperature, L"VCCSA regulator" },
+    { 0x13000001, 58, 8, PhpHwPmtTemperature, L"VCCLPATOM regulator" },
+    { 0x13000001, 58, 16, PhpHwPmtTemperature, L"VCCIA regulator" },
+    { 0x13000001, 58, 24, PhpHwPmtTemperature, L"VCCGT regulator" },
 };
 
 typedef struct _PHP_HW_VSEC_ENTRY
