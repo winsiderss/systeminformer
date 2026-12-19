@@ -1338,7 +1338,8 @@ NTSTATUS KphHwHsmpCommand(
 
 /**
  * Reads the metrics table of a client processor's socket (family 1Ah models
- * 80h to 8Fh) through its AMDI0097 device, after the firmware writes it.
+ * 80h to 8Fh and E0h to E3h) through its AMDI0097 device, after the firmware
+ * writes it.
  *
  * \param Socket The socket, as its AMDI0097 device's _UID names it.
  * \param Table Receives the table.

@@ -495,7 +495,7 @@ local ROWS = {
   {
     vendor = 'AuthenticAMD',
     family = 0x1a,
-    models = { { 0x80, 0x8f } },
+    models = { { 0x80, 0x8f }, { 0xe0, 0xe3 } },
     mailbox = function()
       return {
         args = 3,
