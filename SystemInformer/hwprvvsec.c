@@ -879,9 +879,45 @@ static VOID PhpHwVsecProbeSst(
 }
 
 /**
+ * Formats the agent types of an uncore cluster's status [26:23] as " (core, cache, memory, IO)".
+ *
+ * \param Status The cluster's status qword.
+ * \return The list, or an empty string when no type is set.
+ */
+static PPH_STRING PhpHwVsecFormatUncoreAgents(
+    _In_ ULONG64 Status
+    )
+{
+    static CONST PCWSTR names[4] = { L"core", L"cache", L"memory", L"IO" };
+    ULONG agents = (ULONG)(Status >> 23) & 0xF;
+    PH_STRING_BUILDER builder;
+
+    if (!agents)
+        return PhReferenceEmptyString();
+
+    PhInitializeStringBuilder(&builder, 64);
+    PhAppendStringBuilder2(&builder, L" (");
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(names); i++)
+    {
+        if (!(agents & (1UL << i)))
+            continue;
+
+        if (builder.String->Length > 2 * sizeof(WCHAR))
+            PhAppendStringBuilder2(&builder, L", ");
+
+        PhAppendStringBuilder2(&builder, names[i]);
+    }
+
+    PhAppendCharStringBuilder(&builder, L')');
+
+    return PhFinalStringBuilderString(&builder);
+}
+
+/**
  * Adds the cluster status and control registers of a TPMI uncore instance: header qword (version [7:0], cluster mask
- * [15:8]), cluster offsets at +08h (a byte per cluster, in qwords); status ratio [6:0], control (+08h) maximum
- * [14:8] and minimum [21:15], in 100 MHz.
+ * [15:8]), cluster offsets at +08h (a byte per cluster, in qwords); status ratio [6:0] and agent types [26:23],
+ * control (+08h) maximum [14:8] and minimum [21:15], in 100 MHz.
  */
 static VOID PhpHwVsecProbeUncore(
     _In_ ULONG Device,
@@ -901,6 +937,9 @@ static VOID PhpHwVsecProbeUncore(
     ULONG unmappedId = 0;
     ULONG clusterCount = 0;
     ULONG domain;
+    ULONG statusOffsets[8];
+    ULONG statusCount = 0;
+    ULONG64 statuses[8] = { 0 };
 
     PhpHwVsecReadOnce(PhpHwVsecLocators[Device], Region, offsets, 2);
 
@@ -916,7 +955,34 @@ static VOID PhpHwVsecProbeUncore(
             clusterCount++;
     }
 
-    if (clusterCount == 0 || !(region = PhpHwVsecBeginRegion(Device, Region, Ordinal, Instances)))
+    if (clusterCount == 0)
+        return;
+
+    // The agent types name the clusters, so the statuses are read once here as well as in each pass.
+    for (ULONG i = 0; i < clusterCount; i++)
+    {
+        ULONG offset = (ULONG)((clusterOffsets >> (i * 8)) & 0xFF) * 8;
+
+        if (offset != 0 && offset + 8 <= Region->Size)
+            statusOffsets[statusCount++] = offset;
+    }
+
+    if (statusCount)
+    {
+        PhpHwVsecReadOnce(PhpHwVsecLocators[Device], Region, statusOffsets, statusCount);
+
+        for (ULONG i = 0, j = 0; i < clusterCount; i++)
+        {
+            ULONG offset = (ULONG)((clusterOffsets >> (i * 8)) & 0xFF) * 8;
+
+            if (offset == 0 || offset + 8 > Region->Size)
+                continue;
+            if (!PhpHwVsecValue(j++, &statuses[i]))
+                statuses[i] = 0;
+        }
+    }
+
+    if (!(region = PhpHwVsecBeginRegion(Device, Region, Ordinal, Instances)))
         return;
 
     domain = (*DomainIndex)++;
@@ -933,16 +999,21 @@ static VOID PhpHwVsecProbeUncore(
         ULONG offset = (ULONG)((clusterOffsets >> (i * 8)) & 0xFF) * 8;
         PPHP_HW_VSEC_ENTRY entry;
         PPH_STRING name;
+        PPH_STRING agents;
 
         if (offset == 0 || offset + 8 > Region->Size)
             continue;
         if (!(entry = PhpHwVsecAddEntry(region, offset, PhpHwVsecUncoreStatus, PackageIndex)))
             break;
 
+        agents = PhpHwVsecFormatUncoreAgents(statuses[i]);
+
         if (clusterCount > 1)
-            name = PhFormatString(L"%s%lu.%lu", prefix, domain, i);
+            name = PhFormatString(L"%s%lu.%lu%s", prefix, domain, i, agents->Buffer);
         else
-            name = PhFormatString(L"%s%lu", prefix, domain);
+            name = PhFormatString(L"%s%lu%s", prefix, domain, agents->Buffer);
+
+        PhDereferenceObject(agents);
 
         // Unmapped domains share package 0 with its mapped ones; their ids are kept apart.
         entry->NamedIndex = PhpHwAddNamedSensor(
