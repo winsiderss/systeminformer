@@ -74,6 +74,7 @@ BOOLEAN KphpHandleToIndex(
  * \return The entry, NULL if no block covers the index.
  */
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 _Must_inspect_result_
 PKPH_HANDLE_TABLE_ENTRY KphpHandleLookupEntry(
     _In_ PKPH_HANDLE_TABLE Table,

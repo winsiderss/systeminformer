@@ -127,6 +127,8 @@ VOID DriverUnload(
     WPP_CLEANUP(DriverObject);
 }
 
+DRIVER_INITIALIZE DriverEntry;
+
 /**
  * \brief Driver entry point.
  *

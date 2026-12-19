@@ -65,6 +65,7 @@ static KPH_DYN_ATOMIC KphpDynData = { .Atomic = KPH_ATOMIC_OBJECT_REF_INIT };
  * caller must eventually dereference the object.
  */
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 _Must_inspect_result_
 PKPH_DYN KphReferenceDynData(
     VOID

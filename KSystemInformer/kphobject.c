@@ -159,6 +159,7 @@ NTSTATUS KphCreateObject(
  * \param[in] Object The object to reference.
  */
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 VOID KphReferenceObject(
     _In_ PVOID Object
     )
@@ -178,6 +179,7 @@ VOID KphReferenceObject(
  * \param[in] Object The object to dereference.
  */
 _IRQL_requires_max_(DISPATCH_LEVEL)
+_IRQL_requires_same_
 VOID KphDereferenceObject(
     _In_ PVOID Object
     )
@@ -469,6 +471,7 @@ BOOLEAN KphpAtomicObjectIsNull(
  * \return A referenced object, NULL if no object is managed.
  */
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 _Must_inspect_result_
 PVOID KphAtomicReferenceObject(
     _In_ PKPH_ATOMIC_OBJECT_REF ObjectRef

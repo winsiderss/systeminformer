@@ -182,6 +182,7 @@ struct _KPH_LUA_HW_BATCH
  */
 _IRQL_requires_min_(DISPATCH_LEVEL)
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 BOOLEAN KphpLuaHwBatchReadMsr(
     _In_ ULONG Index,
     _Out_ PULONG64 Value
@@ -217,6 +218,7 @@ BOOLEAN KphpLuaHwBatchReadMsr(
  */
 _IRQL_requires_min_(DISPATCH_LEVEL)
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 BOOLEAN KphpLuaHwBatchWriteMsr(
     _In_ ULONG Index,
     _In_ ULONG64 Value

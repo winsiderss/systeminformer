@@ -911,6 +911,7 @@ typedef struct _KPH_DYN
 } KPH_DYN, *PKPH_DYN;
 
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 _Must_inspect_result_
 PKPH_DYN KphReferenceDynData(
     VOID
@@ -1810,11 +1811,13 @@ NTSTATUS KphCreateObject(
     );
 
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 VOID KphReferenceObject(
     _In_ PVOID Object
     );
 
 _IRQL_requires_max_(DISPATCH_LEVEL)
+_IRQL_requires_same_
 VOID KphDereferenceObject(
     _In_ PVOID Object
     );
@@ -1838,6 +1841,7 @@ typedef struct _KPH_ATOMIC_OBJECT_REF
 #define KPH_ATOMIC_OBJECT_REF_INIT { .Object = 0 }
 
 _IRQL_requires_max_(HIGH_LEVEL)
+_IRQL_requires_same_
 _Must_inspect_result_
 PVOID KphAtomicReferenceObject(
     _In_ PKPH_ATOMIC_OBJECT_REF ObjectRef
