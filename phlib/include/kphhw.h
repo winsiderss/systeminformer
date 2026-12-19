@@ -356,6 +356,8 @@ typedef enum _KPH_HW_TSENS_ROLE
     KphHwTsensRoleNpu,
     KphHwTsensRoleGpu,
     KphHwTsensRoleCamera,
+    KphHwTsensRoleCpuLlc,
+    KphHwTsensRoleQmx,
     KphHwTsensRoleMaximum
 } KPH_HW_TSENS_ROLE;
 

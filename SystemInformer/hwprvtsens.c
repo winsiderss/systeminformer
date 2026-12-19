@@ -59,8 +59,12 @@ static PPH_STRING PhpHwTsensName(
     case KphHwTsensRoleAoss:
         return PhFormatString(L"Always-on subsystem %u", Sensor->Index);
     case KphHwTsensRoleMemory:
+        if (Sensor->Index)
+            return PhFormatString(L"Memory controller %u", Sensor->Index);
         return PhCreateString(L"Memory controller");
     case KphHwTsensRoleVideo:
+        if (Sensor->Index)
+            return PhFormatString(L"Video %u", Sensor->Index);
         return PhCreateString(L"Video");
     case KphHwTsensRoleNpu:
         return PhFormatString(L"NPU %u", Sensor->Index);
@@ -68,6 +72,10 @@ static PPH_STRING PhpHwTsensName(
         return PhFormatString(L"GPU %u", Sensor->Index);
     case KphHwTsensRoleCamera:
         return PhFormatString(L"Camera %u", Sensor->Index);
+    case KphHwTsensRoleCpuLlc:
+        return PhFormatString(L"CPU cache %u", Sensor->Index);
+    case KphHwTsensRoleQmx:
+        return PhFormatString(L"QMX %u", Sensor->Index);
     }
 
     return NULL;
