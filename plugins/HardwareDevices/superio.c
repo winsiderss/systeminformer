@@ -455,6 +455,17 @@ static CONST PCWSTR Nct6126InputLabels[] =
 };
 
 #define NCT6126_SCALED_INPUTS 0x0000018C
+
+// NCT6122D from D2A3h: the NCT6126D inputs without VHIF.
+static CONST USHORT Nct6122bInputRegisters[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x07, 0x08, 0x09 };
+static CONST USHORT Nct6122bAltInputRegisters[] = { 0x300, 0x301, 0x302, 0x303, 0x304, 0x305, 0x307, 0x308, 0x309 };
+
+static CONST PCWSTR Nct6122bInputLabels[] =
+{
+    L"CPUVCORE", L"VIN0", L"AVSB", L"3VCC", L"VIN1", L"VIN2", L"3VSB", L"VBAT", L"VTT"
+};
+
+#define NCT6122B_SCALED_INPUTS 0x000000CC
 // The half degree of 10h-15h is bit n of these.
 static CONST USHORT Nct6106FixedHalfRegisters[] = { 0x16, 0x16, 0x16, 0x16, 0x16, 0x16 };
 static CONST USHORT Nct6116FixedHalfRegisters[] = { 0x16, 0x1b, 0x1b, 0x16, 0x1b, 0x1b };
@@ -475,6 +486,7 @@ static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
 static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6106FixedHalfRegisters };
 static CONST MB_NCT610X_VARIANT Nct6116 = { 5, 5, 2, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6116FixedHalfRegisters };
 static CONST MB_NCT610X_VARIANT Nct6126 = { 5, 5, 2, RTL_NUMBER_OF(Nct6126InputRegisters), Nct6126InputRegisters, Nct6126AltInputRegisters, NCT6126_SCALED_INPUTS, Nct6126InputLabels, Nct6116FixedHalfRegisters };
+static CONST MB_NCT610X_VARIANT Nct6122b = { 5, 5, 2, RTL_NUMBER_OF(Nct6122bInputRegisters), Nct6122bInputRegisters, Nct6122bAltInputRegisters, NCT6122B_SCALED_INPUTS, Nct6122bInputLabels, Nct6116FixedHalfRegisters };
 
 // SMSC SCH311x and SCH5127: 8-bit inputs scaled reg * nominal / 192 mV.
 static CONST USHORT SmscInputRegisters[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x99, 0x9a, 0x1f };
@@ -795,6 +807,8 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_NUVOTON, 0xd283, 0xffff, L"NCT6126D", &Nct6126, MB_DECODER_NCT610X }, // inside the D280 match; first hit wins
     { MB_FAMILY_NUVOTON, 0xd284, 0xffff, L"NCT6126D", &Nct6126, MB_DECODER_NCT610X },
     { MB_FAMILY_NUVOTON, 0xd280, 0xfff8, L"NCT6112D/NCT6114D/NCT6116D", &Nct6116, MB_DECODER_NCT610X },
+    { MB_FAMILY_NUVOTON, 0xd2a3, 0xffff, L"NCT6122D", &Nct6122b, MB_DECODER_NCT610X }, // inside the D2A0 match
+    { MB_FAMILY_NUVOTON, 0xd2a4, 0xfffc, L"NCT6122D", &Nct6122b, MB_DECODER_NCT610X },
     { MB_FAMILY_NUVOTON, 0xd2a0, 0xfff8, L"NCT6122D", &Nct6126, MB_DECODER_NCT610X },
     { MB_FAMILY_NUVOTON, 0xb470, 0xfff8, L"NCT6775F", &Nct6775 },
     { MB_FAMILY_NUVOTON, 0xc330, 0xfff8, L"NCT6776D/F", &Nct6776 },
