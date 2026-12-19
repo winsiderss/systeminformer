@@ -451,7 +451,7 @@ static CONST USHORT Nct6126AltInputRegisters[] = { 0x300, 0x301, 0x302, 0x303, 0
 
 static CONST PCWSTR Nct6126InputLabels[] =
 {
-    L"CPUVCORE", L"Voltage 1", L"AVSB", L"3VCC", L"Voltage 4", L"Voltage 5", L"VHIF", L"3VSB", L"VBAT", L"VTT"
+    L"CPUVCORE", L"VIN0", L"AVSB", L"3VCC", L"VIN1", L"VIN2", L"VHIF", L"3VSB", L"VBAT", L"VTT"
 };
 
 #define NCT6126_SCALED_INPUTS 0x0000018C
