@@ -857,6 +857,7 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_ITE, 0x8625, 0xffff, L"IT8625E", &It8625 },
     { MB_FAMILY_ITE, 0x8631, 0xffff, L"IT8631E", &It8631 },
     { MB_FAMILY_ITE, 0x8638, 0xffff, L"IT8638E", &It8638 },
+    { MB_FAMILY_ITE, 0x8637, 0xffff, L"IT8637E", &It8638 },
     { MB_FAMILY_ITE, 0x8655, 0xffff, L"IT8655E", &It8655 },
     { MB_FAMILY_ITE, 0x8665, 0xffff, L"IT8665E", &It8665 },
     { MB_FAMILY_ITE, 0x8686, 0xffff, L"IT8686E", &It8686 },
