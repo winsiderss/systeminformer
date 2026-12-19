@@ -31,6 +31,8 @@ local ROLE = {
   npu = 8,
   gpu = 9,
   camera = 10,
+  cpu_llc = 11,
+  qmx = 12,
 }
 
 local CONTROLLERS_MAX = 8
@@ -53,6 +55,29 @@ local function hamoa_cluster(cluster)
   end
   s[9] = { ROLE.cluster_top, cluster }
   s[10] = { ROLE.cluster_bottom, cluster }
+  return s
+end
+
+-- The sensors of a CPU cluster's core controller (X2E88100): 0 the AOSS, 1 to
+-- 12 the six cores' two each.
+local function glymur_cores(controller, cluster)
+  local s = { [0] = { ROLE.aoss, controller } }
+  for core = 0, 5 do
+    s[1 + core * 2] = { ROLE.cpu_top, cluster, core }
+    s[2 + core * 2] = { ROLE.cpu_bottom, cluster, core }
+  end
+  return s
+end
+
+-- The sensors of a CPU cluster's second controller: 0 the AOSS, 1 and 2 its
+-- cache, then its QMX sensors from 3.
+local function glymur_cache(controller, cluster, qmx, count)
+  local s = { [0] = { ROLE.aoss, controller } }
+  s[1] = { ROLE.cpu_llc, cluster * 2 }
+  s[2] = { ROLE.cpu_llc, cluster * 2 + 1 }
+  for i = 0, count - 1 do
+    s[3 + i] = { ROLE.qmx, qmx + i }
+  end
   return s
 end
 
@@ -79,6 +104,43 @@ local ROWS = {
         { srot = 0x0c224000, tm = 0x0c273000, sensors = hamoa_cluster(2) },
         { srot = 0x0c225000, tm = 0x0c274000, sensors = c3 },
       }
+    end,
+  },
+  {
+    dsdt = 'SDM8480',
+    skus = { 'X2E88100' },
+    controllers = function()
+      local c1 = glymur_cache(1, 0, 0, 3)
+      c1[6] = { ROLE.memory, 0 }
+      c1[7] = { ROLE.video, 0 }
+      c1[8] = { ROLE.video, 1 }
+      local c6 = { [0] = { ROLE.aoss, 6 } }
+      for i = 0, 7 do
+        c6[1 + i] = { ROLE.npu, i }
+      end
+      c6[9] = { ROLE.camera, 0 }
+      c6[10] = { ROLE.camera, 1 }
+      c6[11] = { ROLE.memory, 1 }
+      c6[12] = { ROLE.memory, 2 }
+      local c7 = { [0] = { ROLE.aoss, 7 } }
+      for i = 0, 13 do
+        c7[1 + i] = { ROLE.gpu, i }
+      end
+      local c = {
+        glymur_cores(0, 0),
+        c1,
+        glymur_cores(2, 1),
+        glymur_cache(3, 1, 3, 5),
+        glymur_cores(4, 2),
+        glymur_cache(5, 2, 8, 5),
+        c6,
+        c7,
+      }
+      for i = 1, #c do
+        c[i] =
+          { srot = 0x0c222000 + (i - 1) * BLOCK, tm = 0x0c22c000 + (i - 1) * BLOCK, sensors = c[i] }
+      end
+      return c
     end,
   },
 }
