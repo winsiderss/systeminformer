@@ -872,7 +872,7 @@ ULONG NTAPI PhIntelTurboRatioCoresMsr(
     )
 {
     static const UCHAR models[] = { 0x55, 0x6A, 0x6C, 0x8F, 0xCF, 0xAD, 0xAE };
-    static const UCHAR family13Models[] = { 0x01 };
+    static const UCHAR family13Models[] = { 0x01, 0x08 };
 
     if (!PhCpuIdentityIsIntel(Identity))
         return 0;
