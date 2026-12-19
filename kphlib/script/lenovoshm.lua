@@ -84,10 +84,14 @@ local function structure_strings(smbios, at, length, ends)
 end
 
 -- The manufacturer of the first SMBIOS type 1 structure and the product of the
--- first type 2, each nil when the table has none.
+-- first type 2, each nil when the table has none; nil, nil and the status when
+-- the table cannot be read.
 local function identity_strings()
-  local smbios = ksi.hw.firmware_table('RSMB', 0)
-  if not smbios or #smbios < 8 then
+  local smbios, failed = ksi.hw.firmware_table('RSMB', 0)
+  if not smbios then
+    return nil, nil, failed
+  end
+  if #smbios < 8 then
     return nil
   end
   local last = math.min(#smbios, 8 + string.unpack('<I4', smbios, 5))
@@ -117,12 +121,16 @@ local function identity_strings()
 end
 
 -- The model of this workstation, its number from 0: from the table once in a
--- kept script, nil when there is none.
+-- kept script, nil when there is none, or nil and the status when the table
+-- cannot be read.
 local function model()
   if kept.model ~= nil then
     return kept.model or nil
   end
-  local manufacturer, product = identity_strings()
+  local manufacturer, product, unread = identity_strings()
+  if unread then
+    return nil, unread
+  end
   local found = false
   if manufacturer and product and normalized(manufacturer) == 'LENOVO' then
     local board = normalized(product)
@@ -280,10 +288,14 @@ function read(input)
     ksi.trace('input of %d bytes', #input)
     return nt.STATUS_INVALID_PARAMETER
   end
-  local number = model()
+  local number, unread = model()
+  if unread then
+    ksi.trace('SMBIOS not read: 0x%x', unread)
+    return unread
+  end
   if not number then
     ksi.trace('no row for this workstation')
-    return nt.STATUS_NOT_FOUND
+    return nt.STATUS_NOT_SUPPORTED
   end
   local bytes
   if kept.window then
