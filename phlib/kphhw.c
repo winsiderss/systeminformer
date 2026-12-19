@@ -41,6 +41,7 @@ static CONST PH_STRINGREF KphpHwTsensFileName = PH_STRINGREF_INIT(L"scripts\\tse
 static CONST PH_STRINGREF KphpHwSpbmFileName = PH_STRINGREF_INIT(L"scripts\\spbm.bin");
 static CONST PH_STRINGREF KphpHwGpdFileName = PH_STRINGREF_INIT(L"scripts\\gpd.bin");
 static CONST PH_STRINGREF KphpHwLenovoWsFileName = PH_STRINGREF_INIT(L"scripts\\lenovows.bin");
+static CONST PH_STRINGREF KphpHwLenovoShmFileName = PH_STRINGREF_INIT(L"scripts\\lenovoshm.bin");
 static CONST PH_STRINGREF KphpHwDellFileName = PH_STRINGREF_INIT(L"scripts\\dell.bin");
 static CONST PH_STRINGREF KphpHwAsusWmiFileName = PH_STRINGREF_INIT(L"scripts\\asuswmi.bin");
 static CONST PH_STRINGREF KphpHwGigabyteFileName = PH_STRINGREF_INIT(L"scripts\\gigabytewmi.bin");
@@ -72,6 +73,7 @@ static KPH_HW_SCRIPT KphpHwTsensScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT
 static KPH_HW_SCRIPT KphpHwSpbmScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwSpbmFileName };
 static KPH_HW_SCRIPT KphpHwGpdScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwGpdFileName };
 static KPH_HW_SCRIPT KphpHwLenovoWsScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwLenovoWsFileName };
+static KPH_HW_SCRIPT KphpHwLenovoShmScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwLenovoShmFileName };
 static KPH_HW_SCRIPT KphpHwDellScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwDellFileName };
 static KPH_HW_SCRIPT KphpHwAsusWmiScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwAsusWmiFileName };
 static KPH_HW_SCRIPT KphpHwGigabyteScript = { PH_QUEUED_LOCK_INIT, NULL, KPH_SCRIPT_NON_VOLATILE, &KphpHwGigabyteFileName };
@@ -259,6 +261,7 @@ VOID KphHwSetScriptMode(
         &KphpHwSpbmScript,
         &KphpHwGpdScript,
         &KphpHwLenovoWsScript,
+        &KphpHwLenovoShmScript,
         &KphpHwDellScript,
         &KphpHwAsusWmiScript,
         &KphpHwGigabyteScript,
@@ -3054,6 +3057,52 @@ NTSTATUS KphHwLenovoWsRead(
         );
 
     KphpHwReleaseEc();
+
+    if (NT_SUCCESS(status))
+        *ReturnLength = returnLength;
+
+    return status;
+}
+
+/**
+ * Reads the temperatures and fan speeds of a Lenovo ThinkStation from the
+ * sensor window its embedded controller publishes in shared memory.
+ *
+ * \param Buffer Receives the model number (4 bytes), five temperatures in
+ * degrees C (4 bytes each, signed; -1 for none) and ten fan speeds in RPM (4
+ * bytes each, -1 for none).
+ * \param Length The size of Buffer.
+ * \param ReturnLength Receives the number of bytes written.
+ * \return Successful or errant status; STATUS_NOT_FOUND on a machine the
+ * script does not list or without a plausible window; STATUS_DEVICE_BUSY when
+ * the firmware reads the window; STATUS_RETRY when another tool holds the bus.
+ */
+NTSTATUS KphHwLenovoShmRead(
+    _Out_writes_bytes_to_(Length, *ReturnLength) PVOID Buffer,
+    _In_ ULONG Length,
+    _Out_ PULONG ReturnLength
+    )
+{
+    static const ANSI_STRING routine = RTL_CONSTANT_STRING("read");
+    NTSTATUS status;
+    ULONG returnLength = 0;
+
+    *ReturnLength = 0;
+
+    if (!NT_SUCCESS(status = KphpHwAcquireBus(KphHwBusIsa, KPH_HW_BUS_TIMEOUT)))
+        return status;
+
+    status = KphpHwScriptCall(
+        &KphpHwLenovoShmScript,
+        &routine,
+        NULL,
+        0,
+        Buffer,
+        Length,
+        &returnLength
+        );
+
+    KphpHwReleaseBus(KphHwBusIsa);
 
     if (NT_SUCCESS(status))
         *ReturnLength = returnLength;
