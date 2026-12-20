@@ -759,7 +759,8 @@ KPH_PROCESS_STATE KSIAPI KphpCommsQueryInformationProcessRequires(
 
     UNREFERENCED_PARAMETER(Client);
 
-    switch (Message->User.QueryInformationProcess.ProcessInformationClass)
+    switch (KphSpeculationSwitch(Message->User.QueryInformationProcess.ProcessInformationClass,
+                                 MaxKphProcessInfoClass))
     {
         case KphProcessWSLProcessId:
         case KphProcessStateInformation:
@@ -1116,7 +1117,8 @@ KPH_PROCESS_STATE KSIAPI KphpCommsQueryInformationThreadRequires(
 
     UNREFERENCED_PARAMETER(Client);
 
-    switch (Message->User.QueryInformationThread.ThreadInformationClass)
+    switch (KphSpeculationSwitch(Message->User.QueryInformationThread.ThreadInformationClass,
+                                 MaxKphThreadInfoClass))
     {
         case KphThreadIoCounters:
         case KphThreadWSLThreadId:
@@ -1621,7 +1623,8 @@ KPH_PROCESS_STATE KSIAPI KphpCommsQueryVirtualMemoryRequires(
 
     UNREFERENCED_PARAMETER(Client);
 
-    switch (Message->User.QueryVirtualMemory.MemoryInformationClass)
+    switch (KphSpeculationSwitch(Message->User.QueryVirtualMemory.MemoryInformationClass,
+                                 MaxKphMemoryInfoClass))
     {
         case KphMemoryImageSection:
         case KphMemoryDataSection:

@@ -45,7 +45,7 @@ NTSTATUS KphSystemControl(
 
     processHandle = NULL;
 
-    switch (SystemControlClass)
+    switch (KphSpeculationSwitch(SystemControlClass, MaxKphSystemControlClass))
     {
         case KphSystemControlEmptyCompressionStore:
         {

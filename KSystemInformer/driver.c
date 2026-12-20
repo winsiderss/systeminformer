@@ -97,7 +97,7 @@ NTSTATUS KphQueryInformationDriver(
     //
 #pragma prefast(push)
 #pragma prefast(disable : 28175)
-    switch (DriverInformationClass)
+    switch (KphSpeculationSwitch(DriverInformationClass, MaxKphDriverInfoClass))
     {
         case KphDriverBasicInformation:
         {

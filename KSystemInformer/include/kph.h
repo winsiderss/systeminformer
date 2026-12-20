@@ -359,6 +359,38 @@ BOOLEAN KphIsValidMemoryRegion(
             (Region->End <= End));
 }
 
+FORCEINLINE
+VOID KphSpeculationBarrier(
+    VOID
+    )
+{
+#if defined(_M_ARM64)
+    __dsb(_ARM64_BARRIER_SY);
+    __isb(_ARM64_BARRIER_SY);
+#else
+    _mm_lfence();
+#endif
+}
+
+_Must_inspect_result_
+FORCEINLINE
+ULONG KphSpeculationSwitch(
+    _In_ ULONG Value,
+    _In_ ULONG Count
+    )
+{
+    NT_ASSERT(Count < ULONG_MAX);
+
+    if (Value >= Count)
+    {
+        return ULONG_MAX;
+    }
+
+    KphSpeculationBarrier();
+
+    return Value;
+}
+
 #if defined(_M_X64)
 
 _IRQL_requires_(DISPATCH_LEVEL)

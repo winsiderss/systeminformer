@@ -422,7 +422,7 @@ NTSTATUS KphQuerySection(
         goto Exit;
     }
 
-    switch (SectionInformationClass)
+    switch (KphSpeculationSwitch(SectionInformationClass, MaxKphSectionInfoClass))
     {
         case KphSectionMappingsInformation:
         {
@@ -538,7 +538,7 @@ NTSTATUS KphQueryVirtualMemory(
         goto Exit;
     }
 
-    switch (MemoryInformationClass)
+    switch (KphSpeculationSwitch(MemoryInformationClass, MaxKphMemoryInfoClass))
     {
         case KphMemoryImageSection:
         {

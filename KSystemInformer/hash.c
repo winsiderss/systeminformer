@@ -604,6 +604,8 @@ NTSTATUS KphpInitializeHashingContext(
             goto Exit;
         }
 
+        KphSpeculationBarrier();
+
         entry = &Context->Hash[HashInformation[i].Algorithm];
 
         if (entry->HashComplete || entry->Handle)

@@ -1134,7 +1134,7 @@ NTSTATUS KphQueryInformationObject(
         accessMode = AccessMode;
     }
 
-    switch (ObjectInformationClass)
+    switch (KphSpeculationSwitch(ObjectInformationClass, MaxKphObjectInfoClass))
     {
         case KphObjectBasicInformation:
         {
@@ -2208,7 +2208,7 @@ NTSTATUS KphSetInformationObject(
         }
     }
 
-    switch (ObjectInformationClass)
+    switch (KphSpeculationSwitch(ObjectInformationClass, MaxKphObjectInfoClass))
     {
         case KphObjectHandleFlagInformation:
         {

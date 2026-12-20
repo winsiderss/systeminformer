@@ -548,7 +548,7 @@ NTSTATUS KphQueryInformationProcess(
         goto Exit;
     }
 
-    switch (ProcessInformationClass)
+    switch (KphSpeculationSwitch(ProcessInformationClass, MaxKphProcessInfoClass))
     {
         case KphProcessBasicInformation:
         {
@@ -935,7 +935,7 @@ NTSTATUS KphSetInformationProcess(
         goto Exit;
     }
 
-    switch (ProcessInformationClass)
+    switch (KphSpeculationSwitch(ProcessInformationClass, MaxKphProcessInfoClass))
     {
         case KphProcessEmptyWorkingSet:
         {
@@ -990,7 +990,7 @@ NTSTATUS KphSetInformationProcess(
         goto Exit;
     }
 
-    switch (ProcessInformationClass)
+    switch (KphSpeculationSwitch(ProcessInformationClass, MaxKphProcessInfoClass))
     {
         case KphProcessQuotaLimits:
         {

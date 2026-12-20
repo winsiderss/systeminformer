@@ -525,7 +525,7 @@ NTSTATUS KphSetInformationThread(
         goto Exit;
     }
 
-    switch (ThreadInformationClass)
+    switch (KphSpeculationSwitch(ThreadInformationClass, MaxKphThreadInfoClass))
     {
         case KphThreadPriority:
         {
@@ -687,7 +687,7 @@ NTSTATUS KphQueryInformationThread(
         goto Exit;
     }
 
-    switch (ThreadInformationClass)
+    switch (KphSpeculationSwitch(ThreadInformationClass, MaxKphThreadInfoClass))
     {
         case KphThreadIoCounters:
         {

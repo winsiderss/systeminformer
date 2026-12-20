@@ -618,7 +618,7 @@ NTSTATUS KphAlpcQueryInformation(
         goto Exit;
     }
 
-    switch (AlpcInformationClass)
+    switch (KphSpeculationSwitch(AlpcInformationClass, MaxKphAlpcInfoClass))
     {
         case KphAlpcBasicInformation:
         {
