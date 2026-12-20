@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+    <PropertyGroup>
+        <KsiBuildPropsImported>true</KsiBuildPropsImported>
+    </PropertyGroup>
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(CRT_IncludePath);$(KM_IncludePath);$(KIT_SHARED_IncludePath)</AdditionalIncludeDirectories>
+            <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(SystemInformerRoot)phnt\include\</AdditionalIncludeDirectories>
+            <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(SystemInformerRoot)kphlib\include\</AdditionalIncludeDirectories>
+            <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(SystemInformerRoot)kphlib\bin\$(Configuration)$(PlatformArchitecture)\</AdditionalIncludeDirectories>
+            <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(ProjectDir)include\</AdditionalIncludeDirectories>
+            <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(SystemInformerRoot)tools\thirdparty\SymCrypt\inc\</AdditionalIncludeDirectories>
+            <PreprocessorDefinitions Condition="'$(Platform)'=='x64'">SYMCRYPT_IGNORE_PLATFORM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <AdditionalOptions>/kernel /utf-8 /INTEGRITYCHECK /d1nodatetime /d1import_no_registry /d1trimfile:"$(MSBuildThisFileDirectory)\" %(AdditionalOptions)</AdditionalOptions>
+            <AdditionalOptions Condition="'$(Platform)'=='x64'">/d2guardretpoline %(AdditionalOptions)</AdditionalOptions>
+            <AdditionalOptions Condition="'$(Platform)'=='ARM64'">/d2ImportCallOptimization %(AdditionalOptions)</AdditionalOptions>
+            <CallingConvention Condition="'$(Platform)'=='x64'">StdCall</CallingConvention>
+            <ConformanceMode>true</ConformanceMode>
+            <ControlFlowGuard>Guard</ControlFlowGuard>
+            <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+            <DisableSpecificWarnings>%(DisableSpecificWarnings);4201</DisableSpecificWarnings>
+            <GuardEHContMetadata>true</GuardEHContMetadata>
+            <GuardSignedReturns Condition="'$(Platform)'=='ARM64'">true</GuardSignedReturns>
+            <LanguageStandard>stdcpp20</LanguageStandard>
+            <LanguageStandard_C>stdc17</LanguageStandard_C>
+            <MultiProcessorCompilation>true</MultiProcessorCompilation>
+            <PreprocessorDefinitions>POOL_NX_OPTIN;POOL_ZERO_DOWN_LEVEL_SUPPORT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions>_WIN64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions Condition="'$(Platform)'=='x64'">_AMD64_;AMD64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions Condition="'$(Platform)'=='ARM64'">_ARM64_;ARM64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions Condition="'$(Configuration)'=='DEBUG'">_DEBUG;DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <SDLCheck>true</SDLCheck>
+            <StringPooling>true</StringPooling>
+            <UseStandardPreprocessor>true</UseStandardPreprocessor>
+            <WarningLevel>Level4</WarningLevel>
+        </ClCompile>
+        <ClCompile Condition="'$(Configuration)'=='Release'">
+            <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+            <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+            <IntrinsicFunctions>true</IntrinsicFunctions>
+            <Optimization>MaxSpeed</Optimization>
+        </ClCompile>
+        <Link>
+            <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(OutDir)</AdditionalLibraryDirectories>
+            <AdditionalOptions>/INTEGRITYCHECK /DEBUGTYPE:CV,PDATA /DEPENDENTLOADFLAG:0x800 /PDBALTPATH:%_PDB% /FILEALIGN:0x1000 %(AdditionalOptions)</AdditionalOptions>
+            <AdditionalOptions>/NATVIS:$(SystemInformerRoot)SystemInformer.natvis %(AdditionalOptions)</AdditionalOptions>
+            <AdditionalOptions Condition="'$(Platform)'=='x64'">/guard:retpoline %(AdditionalOptions)</AdditionalOptions>
+            <AdditionalOptions Condition="'$(Platform)'=='ARM64'">/IMPORTCALLOPTIMIZATION:YES %(AdditionalOptions)</AdditionalOptions>
+            <AdditionalOptions Condition="'$(Configuration)'=='Release'">/BREPRO /NOVCFEATURE /NOCOFFGRPINFO %(AdditionalOptions)</AdditionalOptions>
+            <CETCompat Condition="'$(Platform)'!='ARM64'">true</CETCompat>
+            <LinkTimeCodeGeneration Condition="'$(Configuration)'=='Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+            <RandomizedBaseAddress>true</RandomizedBaseAddress>
+            <SetChecksum Condition="'$(Configuration)'=='Release'">true</SetChecksum>
+            <UseLibraryDependencyInputs>true</UseLibraryDependencyInputs>
+        </Link>
+        <Lib>
+            <LinkTimeCodeGeneration Condition="'$(Configuration)'=='Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+            <TreatLibWarningAsErrors>true</TreatLibWarningAsErrors>
+            <UseUnicodeResponseFiles>true</UseUnicodeResponseFiles>
+        </Lib>
+        <ResourceCompile>
+            <Culture>0x0009</Culture>
+            <AdditionalOptions>/8 %(AdditionalOptions)</AdditionalOptions>
+            <PreprocessorDefinitions>%(PreprocessorDefinitions);$(ExternalPreprocessorOptions)</PreprocessorDefinitions>
+        </ResourceCompile>
+    </ItemDefinitionGroup>
+  <!-- WPP Trace
+      - Set KSI_NO_WPP to disable WPP trace compile entirely.
+  -->
+  <PropertyGroup>
+    <KsiNoWpp Condition="'$(KSI_NO_WPP)'!=''">true</KsiNoWpp>
+  </PropertyGroup>
+  <Target Name="KsiRunWpp"
+          BeforeTargets="BeforeClCompile"
+          Condition="'$(KsiNoWpp)'!='true'"
+          Inputs="@(ClInclude);@(ClCompile)"
+          Outputs="@(ClInclude->'$(IntDir)tmh\%(Filename).tmh');@(ClCompile->'$(IntDir)tmh\%(Filename).tmh')">
+      <MakeDir Directories="$(IntDir)tmh" Condition="!Exists('$(IntDir)tmh')" />
+      <PropertyGroup>
+          <KsiWppBinRoot>$(WindowsSDKVersionedBinRoot)</KsiWppBinRoot>
+          <KsiWppBinRoot Condition="'$(KsiWppBinRoot)'=='' And '$(WindowsSdkDir)'!=''">$([MSBuild]::EnsureTrailingSlash('$(WindowsSdkDir)'))bin\$(TargetPlatformVersion)</KsiWppBinRoot>
+          <KsiWppBinRoot Condition="'$(KsiWppBinRoot)'=='' And '$(WindowsSdkBinPath)'!=''">$([MSBuild]::EnsureTrailingSlash('$(WindowsSdkBinPath)'))$(TargetPlatformVersion)</KsiWppBinRoot>
+          <KsiWppBinRoot>$(KsiWppBinRoot.TrimEnd('\'))</KsiWppBinRoot>
+          <TraceWppCmd>tracewpp.exe</TraceWppCmd>
+          <TraceWppCmd>$(TraceWppCmd) -km</TraceWppCmd>
+          <TraceWppCmd>$(TraceWppCmd) -ext:.c.cpp.h.hpp</TraceWppCmd>
+          <TraceWppCmd>$(TraceWppCmd) -preserveext:.c.cpp.h.hpp</TraceWppCmd>
+          <TraceWppCmd>$(TraceWppCmd) -I"$(KsiWppBinRoot)\WppConfig\Rev1"</TraceWppCmd>
+          <TraceWppCmd>$(TraceWppCmd) -odir:"$(IntDir)tmh"</TraceWppCmd>
+          <TraceWppCmd>$(TraceWppCmd) -scan:"$(SystemInformerRoot)KSystemInformer\include\trace.h"</TraceWppCmd>
+      </PropertyGroup>
+      <Exec Command="$(TraceWppCmd) @(ClInclude->'&quot;%(FullPath)&quot;', ' ') @(ClCompile->'&quot;%(FullPath)&quot;', ' ')"/>
+  </Target>
+  <ItemDefinitionGroup Condition="'$(KsiNoWpp)'!='true'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(IntDir)tmh\</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <!-- Well-known item metadata (%(Filename), %(Extension)) is not expanded inside
+       ItemDefinitionGroup, so TMH_FILE must be applied per-item from a target. -->
+  <Target Name="KsiWppTmhFile"
+          BeforeTargets="ClCompile"
+          Condition="'$(KsiNoWpp)'!='true'">
+    <ItemGroup>
+      <ClCompile>
+        <PreprocessorDefinitions>TMH_FILE=%(Filename)%(Extension).tmh;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+  <ItemDefinitionGroup Condition="'$(KsiNoWpp)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>KSI_NO_WPP;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup>
+    <ComputeLinkInputsTargets>$(ComputeLinkInputsTargets);KsiAsmLinkInputs</ComputeLinkInputsTargets>
+  </PropertyGroup>
+  <Target Name="KsiRunAsm"
+          BeforeTargets="Link"
+          Condition="'@(KsiAsm)'!=''"
+          Inputs="@(KsiAsm);$(MSBuildThisFileFullPath);$(KIT_SHARED_IncludePath.TrimEnd('\'))\kxarm64.h"
+          Outputs="@(KsiAsm->'$(IntDir)asm\%(Filename).obj')">
+      <MakeDir Directories="$(IntDir)asm" Condition="!Exists('$(IntDir)asm')" />
+      <PropertyGroup>
+          <KsiAsmHostArch>x64</KsiAsmHostArch>
+          <KsiAsmHostArch Condition="'$(PreferredToolArchitecture)'!=''">$(PreferredToolArchitecture)</KsiAsmHostArch>
+          <KsiAsmExe Condition="'$(Platform)'=='x64'">ml64.exe</KsiAsmExe>
+          <KsiAsmExe Condition="'$(Platform)'=='ARM64'">armasm64.exe</KsiAsmExe>
+          <KsiAsmPath>$(VCToolsInstallDir)bin\Host$(KsiAsmHostArch)\$(Platform)\$(KsiAsmExe)</KsiAsmPath>
+          <KsiAsmPath Condition="!Exists('$(KsiAsmPath)')">$(KsiAsmExe)</KsiAsmPath>
+          <KsiAsmCmd Condition="'$(Platform)'=='x64'">&quot;$(KsiAsmPath)&quot; /nologo /c /Zi /W3 /WX /GuardRetpoline /Fo</KsiAsmCmd>
+          <KsiAsmCmd Condition="'$(Platform)'=='ARM64'">&quot;$(KsiAsmPath)&quot; -g -machine ARM64 -o</KsiAsmCmd>
+          <KsiAsmCppPath>$(VCToolsInstallDir)bin\Host$(KsiAsmHostArch)\$(Platform)\cl.exe</KsiAsmCppPath>
+          <KsiAsmCppPath Condition="!Exists('$(KsiAsmCppPath)')">cl.exe</KsiAsmCppPath>
+      </PropertyGroup>
+      <Exec Condition="'$(Platform)'=='ARM64'"
+            Command="&quot;$(KsiAsmCppPath)&quot; /nologo /EP /I&quot;$(KIT_SHARED_IncludePath.TrimEnd('\'))&quot; &quot;%(KsiAsm.FullPath)&quot; &gt; &quot;$(IntDir)asm\%(KsiAsm.Filename).i&quot;" />
+      <Exec Condition="'$(Platform)'=='ARM64'"
+            Command="$(KsiAsmCmd) &quot;$(IntDir)asm\%(KsiAsm.Filename).obj&quot; &quot;$(IntDir)asm\%(KsiAsm.Filename).i&quot;" />
+      <Exec Condition="'$(Platform)'!='ARM64'"
+            Command="$(KsiAsmCmd) &quot;$(IntDir)asm\%(KsiAsm.Filename).obj&quot; &quot;%(KsiAsm.FullPath)&quot;" />
+  </Target>
+  <Target Name="KsiAsmLinkInputs" Condition="'@(KsiAsm)'!=''">
+    <ItemGroup>
+      <Link Include="@(KsiAsm->'$(IntDir)asm\%(Filename).obj')" />
+    </ItemGroup>
+  </Target>
+</Project>
