@@ -102,6 +102,7 @@ typedef enum _KPH_PROCESS_INFORMATION_CLASS
     KphProcessStartKey,              // q: ULONG64
     KphProcessImageSection,          // q: HANDLE
     KphProcessImageFileName,         // q: UNICODE_STRING
+    MaxKphProcessInfoClass
 } KPH_PROCESS_INFORMATION_CLASS;
 
 typedef enum _KPH_THREAD_INFORMATION_CLASS
@@ -122,6 +123,7 @@ typedef enum _KPH_THREAD_INFORMATION_CLASS
     KphThreadWSLThreadId,            // q: ULONG
     KphThreadExplicitCaseSensitivity,// s: ULONG; s: 0 disables, otherwise enables
     KphThreadKernelStackInformation, // q: KPH_KERNEL_STACK_INFORMATION
+    MaxKphThreadInfoClass
 } KPH_THREAD_INFORMATION_CLASS;
 
 typedef struct _KPH_PROCESS_BASIC_INFORMATION
@@ -327,6 +329,7 @@ typedef enum _KPH_ALPC_INFORMATION_CLASS
     KphAlpcBasicInformation,               // q: KPH_ALPC_BASIC_INFORMATION
     KphAlpcCommunicationInformation,       // q: KPH_ALPC_COMMUNICATION_INFORMATION
     KphAlpcCommunicationNamesInformation,  // q: KPH_ALPC_COMMUNICATION_NAMES_INFORMATION
+    MaxKphAlpcInfoClass
 } KPH_ALPC_INFORMATION_CLASS;
 
 typedef struct _KPH_ALPC_BASIC_INFORMATION
@@ -378,7 +381,8 @@ typedef struct _KPH_ALPC_COMMUNICATION_NAMES_INFORMATION
 
 typedef enum _KPH_SYSTEM_CONTROL_CLASS
 {
-    KphSystemControlEmptyCompressionStore
+    KphSystemControlEmptyCompressionStore,
+    MaxKphSystemControlClass
 } KPH_SYSTEM_CONTROL_CLASS;
 
 // Section
@@ -386,6 +390,7 @@ typedef enum _KPH_SYSTEM_CONTROL_CLASS
 typedef enum _KPH_SECTION_INFORMATION_CLASS
 {
     KphSectionMappingsInformation, // q: KPH_SECTION_MAPPINGS_INFORMATION
+    MaxKphSectionInfoClass
 } KPH_SECTION_INFORMATION_CLASS;
 
 #define VIEW_MAP_TYPE_PROCESS         1
@@ -413,6 +418,7 @@ typedef enum _KPH_MEMORY_INFORMATION_CLASS
     KphMemoryImageSection,          // q: HANDLE
     KphMemoryDataSection,           // q: KPH_MEMORY_DATA_SECTION
     KphMemoryMappedInformation,     // q: KPH_MEMORY_MAPPED_INFORMATION
+    MaxKphMemoryInfoClass
 } KPH_MEMORY_INFORMATION_CLASS, *PKPH_MEMORY_INFORMATION_CLASS;
 
 typedef struct _KPH_MEMORY_DATA_SECTION
