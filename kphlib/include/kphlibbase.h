@@ -18,6 +18,7 @@
 #pragma warning(disable: 5103) // invalid preprocessing token (/Zc:preprocessor)
 #define ENABLE_INTSAFE_SIGNED_FUNCTIONS
 #include <ntifs.h>
+#include <limits.h>
 #include <ntintsafe.h>
 #include <minwindef.h>
 #include <ntstrsafe.h>

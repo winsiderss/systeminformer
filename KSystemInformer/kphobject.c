@@ -30,7 +30,7 @@
 // N.B. If more object types are added the array must be expanded.
 //
 static KPH_OBJECT_TYPE KphpObjectTypes[16] = { 0 };
-C_ASSERT(ARRAYSIZE(KphpObjectTypes) < MAXUCHAR);
+C_ASSERT(ARRAYSIZE(KphpObjectTypes) < UCHAR_MAX);
 static LONG KphpObjectTypeCount = 0;
 static KSI_KDPC KphpDeferDeleteObjectDpc;
 static KSI_WORK_QUEUE_ITEM KphpDeferDeleteObjectWorkItem;
@@ -754,7 +754,7 @@ VOID KphCreateObjectType(
     // expanded correctly to support a new type.
     //
     NT_ASSERT((index >= 0) && (index < ARRAYSIZE(KphpObjectTypes)));
-    NT_ASSERT(index < MAXUCHAR);
+    NT_ASSERT(index < UCHAR_MAX);
 
     type = &KphpObjectTypes[index];
 
