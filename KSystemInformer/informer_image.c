@@ -192,6 +192,7 @@ VOID KphpLoadImageNotifyRoutine(
  * \param[in] ImageType The type of image being verified.
  * \param[in,out] ImageInformation Information about the image being verified.
  */
+_IRQL_requires_max_(PASSIVE_LEVEL)
 _IRQL_requires_same_
 _Function_class_(SE_IMAGE_VERIFICATION_CALLBACK_FUNCTION)
 VOID
