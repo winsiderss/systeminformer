@@ -33,7 +33,7 @@
   <PropertyGroup>
     <IntDir>$(SystemInformerRoot)KSystemInformer\obj\$(Configuration)$(PlatformArchitecture)\$(ProjectName)\</IntDir>
     <OutDir>$(SystemInformerRoot)KSystemInformer\bin\$(Configuration)$(PlatformArchitecture)\</OutDir>
-    <TargetName>ksi</TargetName>
+    <TargetName>$(KsiLibraryName)</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>

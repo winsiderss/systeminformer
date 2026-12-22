@@ -21,6 +21,7 @@ set "BUILD_PLATFORMS=x64;ARM64"
 set "BUILD_TARGET=Build"
 set "PREFAST_ANALYSIS="
 set "MSBUILD_EXTRA_ARGS="
+set "KSI_VERSION_ARGS="
 
 REM Parse environment and command-line options before running the build.
 call :DetectCi
@@ -63,6 +64,9 @@ REM Configures PATH, INCLUDE, and LIB variables needed by the compiler and MSBui
 call :SetupVcVars "%VCVARS_ARCH%"
 if errorlevel 1 exit /b %errorlevel%
 
+call :ResolveDriverVersion
+if errorlevel 1 exit /b %errorlevel%
+
 REM Execute the kernel driver build across all configured platforms and configurations.
 REM Logs build parameters, invokes MSBuild with multiprocessor support, and validates success.
 echo [+] Building... [%BUILD_PLATFORMS%] (%BUILD_CONFIGURATION%) %BUILD_TARGET% %PREFAST_ANALYSIS%
@@ -81,8 +85,33 @@ REM   %~1 - Semicolon-separated platform list (e.g. "x64" or "x64;ARM64").
 REM   %~2 - BuildAll target such as Clean, Build, or Rebuild.
 REM -----------------------------------------------------------------------------
 :RunDriverBuild
-msbuild -mt -p:UseClStructuredOutput=false -t:All -p:BuildAllTarget=%~2 -p:TargetConfigurations="%BUILD_CONFIGURATION%" -p:TargetPlatforms="%~1" -p:RestoreUseStaticGraphEvaluation=true -p:ContinueOnError=False -p:ContinuousIntegrationBuild=%IsCI% -p:CopyRetryCount=10 -p:CopyRetryDelayMilliseconds=500 -terminalLogger:%TLG% -consoleLoggerParameters:Summary;Verbosity=minimal %PREFAST_ANALYSIS% %MSBUILD_EXTRA_ARGS% /m /graph KSystemInformer\KSystemInformer.sln
+msbuild -mt -p:UseClStructuredOutput=false -t:All -p:BuildAllTarget=%~2 -p:TargetConfigurations="%BUILD_CONFIGURATION%" -p:TargetPlatforms="%~1" %KSI_VERSION_ARGS% -p:RestoreUseStaticGraphEvaluation=true -p:ContinueOnError=False -p:ContinuousIntegrationBuild=%IsCI% -p:CopyRetryCount=10 -p:CopyRetryDelayMilliseconds=500 -terminalLogger:%TLG% -consoleLoggerParameters:Summary;Verbosity=minimal %PREFAST_ANALYSIS% %MSBUILD_EXTRA_ARGS% /m /graph KSystemInformer\KSystemInformer.sln
 exit /b %errorlevel%
+
+REM -----------------------------------------------------------------------------
+REM Function: ResolveDriverVersion
+REM Description: Resolves the version once for the whole build, the driver imports
+REM              ksi.dll by a name derived from it.
+REM Environment:
+REM   KSI_DRIVER_VERSION - Optional version (e.g. 4.0.26356.105) to use instead
+REM                        of the one from CustomBuildTool. A major and minor of
+REM                        0.0 (not set) use the default in Common.Kernel.props.
+REM -----------------------------------------------------------------------------
+:ResolveDriverVersion
+if not defined KSI_DRIVER_VERSION (
+    for /f "usebackq delims=" %%A in (`call "%CustomBuildTool%" -driver-version`) do set "KSI_DRIVER_VERSION=%%A"
+)
+echo(%KSI_DRIVER_VERSION%| findstr /r /x "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" >nul
+if errorlevel 1 (
+    echo [-] Invalid driver version: "%KSI_DRIVER_VERSION%"
+    exit /b 1
+)
+for /f "tokens=1-4 delims=." %%A in ("%KSI_DRIVER_VERSION%") do (
+    set "KSI_VERSION_ARGS=-p:KsiVersionBuild=%%C -p:KsiVersionRevision=%%D"
+    if not "%%A.%%B"=="0.0" set "KSI_VERSION_ARGS=!KSI_VERSION_ARGS! -p:KsiVersionMajor=%%A -p:KsiVersionMinor=%%B"
+)
+echo [+] Driver version: %KSI_DRIVER_VERSION%
+exit /b 0
 
 REM -----------------------------------------------------------------------------
 REM Function: ParseArgs

@@ -17,6 +17,13 @@
         <KsiVCToolsDirs Condition="Exists('$(KsiVCToolsRoot)')">$([System.IO.Directory]::GetDirectories('$(KsiVCToolsRoot)', '$(KsiVCToolsVersion).*'))</KsiVCToolsDirs>
         <VCToolsVersion Condition="'$(KsiVCToolsDirs)'!=''">$([System.IO.Path]::GetFileName($(KsiVCToolsDirs.Substring($([MSBuild]::Add($(KsiVCToolsDirs.LastIndexOf(';')), 1))))))</VCToolsVersion>
     </PropertyGroup>
+    <PropertyGroup Label="Version">
+        <KsiVersionMajor Condition="'$(KsiVersionMajor)'==''">4</KsiVersionMajor>
+        <KsiVersionMinor Condition="'$(KsiVersionMinor)'==''">0</KsiVersionMinor>
+        <KsiVersionBuild Condition="'$(KsiVersionBuild)'==''">0</KsiVersionBuild>
+        <KsiVersionRevision Condition="'$(KsiVersionRevision)'==''">0</KsiVersionRevision>
+        <KsiLibraryName>ksi$(KsiVersionBuild.PadLeft(5, '0'))$(KsiVersionRevision.PadLeft(4, '0'))</KsiLibraryName>
+    </PropertyGroup>
     <PropertyGroup Label="Configuration">
         <CharacterSet>Unicode</CharacterSet>
         <Driver_SpectreMitigation>Spectre</Driver_SpectreMitigation>

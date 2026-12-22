@@ -1,4 +1,3 @@
-LIBRARY ksi.dll
 EXPORTS
     DllInitialize                 PRIVATE
     DllUnload                     PRIVATE

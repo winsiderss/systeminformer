@@ -70,6 +70,7 @@ namespace CustomBuildTool
 
             // Subcommands
             rootCommand.Add(CreateWriteToolsIdCommand());
+            rootCommand.Add(CreateDriverVersionCommand());
             rootCommand.Add(CreateCleanupCommand());
             rootCommand.Add(CreateAzSignCommand());
             rootCommand.Add(CreateCleanSdkCommand());
@@ -171,6 +172,7 @@ namespace CustomBuildTool
                     { "-vtscan", "Uploads a file to VirusTotal for scanning." },
                     { "-update-copyright", "Updates per-author copyright years from git history." },
                     { "-write-tools-id", "Writes the tools id file (internal)." },
+                    { "-driver-version", "Prints the version for the kernel driver (internal)." },
                     { "-sbom", "Generates SPDX and CycloneDX SBOM files." },
                     { "-github-submit-sbom", "Submits the SBOM dependency snapshot to GitHub." },
                     { "-github-create-release", "Creates or updates a GitHub release and uploads assets." },
@@ -221,6 +223,17 @@ namespace CustomBuildTool
         {
             var cmd = new Command("-write-tools-id", "Writes the tools id file (internal).");
             cmd.SetAction(_ => BuildToolsId.WriteToolsId());
+            return cmd;
+        }
+
+        /// <summary>
+        /// Creates a command that prints the version for the kernel driver.
+        /// </summary>
+        /// <returns>A command configured to print the kernel driver version.</returns>
+        private static Command CreateDriverVersionCommand()
+        {
+            var cmd = new Command("-driver-version", "Prints the version for the kernel driver (internal).");
+            cmd.SetAction(_ => Console.WriteLine($"{Build.BuildVersionMajor}.{Build.BuildVersionMinor}.{Build.BuildVersionBuild()}.{Build.BuildVersionRevision()}"));
             return cmd;
         }
 
@@ -540,7 +553,7 @@ namespace CustomBuildTool
             cmd.SetAction(ParseResult =>
             {
                 string k = ParseResult.GetValue(arg);
-                
+
                 BuildToolsId.CheckForOutOfDateTools();
 
                 if (!BuildVerify.CreateSigFile("kph", k, Build.BuildCanary))

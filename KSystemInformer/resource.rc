@@ -4,8 +4,11 @@
 #include <windows.h>
 #include <sistatus.rc>
 
-#define VER_FILEVERSION             4,0,1,0
-#define VER_FILEVERSION_STR         "4.0.1\0"
+#define VER_STR_(x)                 #x
+#define VER_STR(x)                  VER_STR_(x)
+
+#define VER_FILEVERSION             KSI_VERSION_MAJOR,KSI_VERSION_MINOR,KSI_VERSION_BUILD,KSI_VERSION_REVISION
+#define VER_FILEVERSION_STR         VER_STR(KSI_VERSION_MAJOR.KSI_VERSION_MINOR.KSI_VERSION_BUILD.KSI_VERSION_REVISION)
 
 #define VER_PRODUCTVERSION          VER_FILEVERSION
 #define VER_PRODUCTVERSION_STR      VER_FILEVERSION_STR
