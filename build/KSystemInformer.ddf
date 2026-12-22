@@ -24,12 +24,12 @@
 KSystemInformer.inf
 Release64\systeminformer.sys
 Release64\systeminformer.pdb
-Release64\ksi.dll
-Release64\ksi.pdb
+Release64\%KsiLibraryName%.dll
+Release64\%KsiLibraryName%.pdb
 
 .Set DestinationDir=arm64
 KSystemInformer.inf
 ReleaseARM64\systeminformer.sys
 ReleaseARM64\systeminformer.pdb
-ReleaseARM64\ksi.dll
-ReleaseARM64\ksi.pdb
+ReleaseARM64\%KsiLibraryName%.dll
+ReleaseARM64\%KsiLibraryName%.pdb

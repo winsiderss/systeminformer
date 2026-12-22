@@ -649,6 +649,23 @@ namespace CustomBuildTool
         }
 
         /// <summary>
+        /// Determines whether a file is ksi.dll, with or without the nine digits of its version in the name.
+        /// </summary>
+        /// <param name="FilePath">The file name or path.</param>
+        /// <returns><c>true</c> if the file is ksi.dll; otherwise, <c>false</c>.</returns>
+        public static bool IsKernelLibrary(string FilePath)
+        {
+            string name = Path.GetFileName(FilePath);
+
+            if (!name.StartsWith("ksi", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string version = name[3..^4];
+
+            return version.Length == 0 || (version.Length == 9 && version.All(char.IsAsciiDigit));
+        }
+
+        /// <summary>
         /// Retrieves the file system path to the Windows SDK binaries directory, if available.
         /// </summary>
         /// <remarks>This method searches for the Windows SDK path using environment variables and

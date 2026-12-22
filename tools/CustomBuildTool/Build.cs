@@ -893,26 +893,50 @@ namespace CustomBuildTool
                 { (BuildFlags.BuildRelease, BuildFlags.Build64bit), ("amd64", "Release64") },
                 { (BuildFlags.BuildRelease, BuildFlags.BuildArm64bit), ("arm64", "ReleaseARM64") }
             };
-            string[] buildDriverFiles =
-            [
-                "SystemInformer.sys",
-                "ksi.dll"
-            ];
-
             string baseDirectory = GetBuildBaseDirectory(Flags);
 
             try
             {
-                foreach (string fileName in buildDriverFiles)
+                foreach (var configurationEntry in configurationsMap)
                 {
-                    foreach (var configurationEntry in configurationsMap)
+                    if (Flags.HasFlag(configurationEntry.Key.Configuration) && Flags.HasFlag(configurationEntry.Key.Architecture))
                     {
-                        if (Flags.HasFlag(configurationEntry.Key.Configuration) && Flags.HasFlag(configurationEntry.Key.Architecture))
+                        string sourceDirectory = Path.Join([Build.BuildWorkingFolder, $"\\KSystemInformer\\bin-signed\\{configurationEntry.Value.SourceArchitecture}\\"]);
+                        string targetDirectory = Path.Join([baseDirectory, configurationEntry.Value.TargetDirectory]);
+                        var libraries = Directory.EnumerateFiles(sourceDirectory, "ksi*.dll").Where(Utils.IsKernelLibrary).Select(Path.GetFileName).ToList();
+
+                        // The driver imports one ksi.dll, setup removes every other one.
+                        if (libraries.Count != 1)
+                        {
+                            Program.PrintColorMessage($"[CopyKernelDriver] Expected one ksi.dll in {sourceDirectory}, found {libraries.Count}", ConsoleColor.Red);
+                            return false;
+                        }
+
+                        foreach (string fileName in libraries.Prepend("SystemInformer.sys"))
                         {
                             Win32.CopyVersionIfNewer(
-                                Path.Join([Build.BuildWorkingFolder, $"\\KSystemInformer\\bin-signed\\{configurationEntry.Value.SourceArchitecture}\\", fileName]),
-                                Path.Join([baseDirectory, configurationEntry.Value.TargetDirectory, fileName]),
+                                Path.Join([sourceDirectory, fileName]),
+                                Path.Join([targetDirectory, fileName]),
                                 Flags);
+                        }
+
+                        if (Directory.Exists(targetDirectory))
+                        {
+                            foreach (string staleFile in Directory.GetFiles(targetDirectory, "ksi*.dll").Where(Utils.IsKernelLibrary))
+                            {
+                                if (libraries.Contains(Path.GetFileName(staleFile), StringComparer.OrdinalIgnoreCase))
+                                    continue;
+
+                                try
+                                {
+                                    File.Delete(staleFile);
+                                }
+                                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                                {
+                                    // The library stays loaded until the machine reboots.
+                                    Program.PrintColorMessage($"[CopyKernelDriver] Unable to delete {staleFile}: {exception.Message}", ConsoleColor.Yellow);
+                                }
+                            }
                         }
                     }
                 }

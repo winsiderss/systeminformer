@@ -197,7 +197,7 @@ namespace CustomBuildTool
                 {
                     if (Directory.Exists(Path))
                     {
-                        var files = Utils.EnumerateDirectory(Path, [".exe", ".dll"], ["ksi.dll"]);
+                        var files = Utils.EnumerateDirectory(Path, [".exe", ".dll"]).Where(f => !Utils.IsKernelLibrary(f));
 
                         var enumerable = files as string[] ?? files.ToArray();
                         if (!enumerable.Any())

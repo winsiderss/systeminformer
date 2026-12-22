@@ -169,16 +169,21 @@ namespace CustomBuildTool
             binaries = Path.GetFullPath(binaries);
 
             string driverPath = Path.Join([binaries, "systeminformer.sys"]);
-            string ksiPath = Path.Join([binaries, "ksi.dll"]);
+            string[] ksiPaths = Directory.Exists(binaries) ? Directory.GetFiles(binaries, "ksi*.dll").Where(Utils.IsKernelLibrary).ToArray() : [];
 
-            foreach (var file in new[] { driverPath, ksiPath })
+            if (!File.Exists(driverPath))
             {
-                if (!File.Exists(file))
-                {
-                    Console.Error.WriteLine($"Missing driver binary: {file}");
-                    return false;
-                }
+                Console.Error.WriteLine($"Missing driver binary: {driverPath}");
+                return false;
             }
+
+            if (ksiPaths.Length != 1)
+            {
+                Console.Error.WriteLine($"Expected one ksi.dll in {binaries}, found {ksiPaths.Length}");
+                return false;
+            }
+
+            string ksiPath = ksiPaths[0];
 
             string version = FileVersion(driverPath);
             string created = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
@@ -202,7 +207,7 @@ namespace CustomBuildTool
 
             string driverId = ids.Next("File-systeminformer.sys");
             graph.Add(FileElement(driverId, driverPath, "deviceDriver"));
-            string ksiId = ids.Next("File-ksi.dll");
+            string ksiId = ids.Next("File-" + Path.GetFileName(ksiPath));
             graph.Add(FileElement(ksiId, ksiPath, "library"));
 
             var dependencies = new List<string>();

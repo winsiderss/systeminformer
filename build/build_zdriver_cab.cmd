@@ -53,6 +53,17 @@ if errorlevel 1 (
     exit /b !errorlevel!
 )
 
+REM Resolve the version here so the INF and the CAB match the binaries.
+if not defined KSI_DRIVER_VERSION (
+    for /f "usebackq delims=" %%A in (`call "%~dp0..\tools\CustomBuildTool\bin\Release\%PROCESSOR_ARCHITECTURE%\CustomBuildTool.exe" -driver-version`) do set "KSI_DRIVER_VERSION=%%A"
+)
+set "KsiLibraryName="
+for /f "tokens=3,4 delims=." %%A in ("%KSI_DRIVER_VERSION%") do (
+    set "KsiBuild=0000%%A"
+    set "KsiRevision=000%%B"
+    set "KsiLibraryName=ksi!KsiBuild:~-5!!KsiRevision:~-4!"
+)
+
 call "%~dp0build_zdriver.cmd" release rebuild nopause
 if errorlevel 1 (
     echo [-] Build failed, CAB was not generated.
@@ -62,15 +73,15 @@ if errorlevel 1 (
 call :EnsureDirectory "%CabWorkDir%"
 if errorlevel 1 exit /b %errorlevel%
 
-call :RunRobocopy "%~dp0..\KSystemInformer\bin" "%CabWorkDir%" "*.sys" "*.dll" "*.pdb" /mir
+call :RunRobocopy "%~dp0..\KSystemInformer\bin" "%CabWorkDir%" "SystemInformer.*" "%KsiLibraryName%.*" /mir
 if errorlevel 1 (
     echo [-] Failed to copy build artifacts to CAB directory.
     exit /b !errorlevel!
 )
 
-call :RunRobocopy "%~dp0..\KSystemInformer" "%CabWorkDir%" "KSystemInformer.inf"
+call :StampInf
 if errorlevel 1 (
-    echo [-] Failed to copy INF to CAB directory.
+    echo [-] Failed to stamp the INF.
     exit /b !errorlevel!
 )
 
@@ -80,7 +91,7 @@ call :ResolveVcVarsArch arm64
 call :SetupVcVars "%VCVARS_ARCH%"
 if errorlevel 1 exit /b %errorlevel%
 
-set "CabDirectives=/f "%~dp0KSystemInformer.ddf""
+set "CabDirectives=/f "%CabWorkDir%\version.ddf" /f "%~dp0KSystemInformer.ddf""
 if /i "%IncludeSbom%"=="true" (
     call :GenerateDriverSbom "x64" "Release64"
     if errorlevel 1 exit /b !errorlevel!
@@ -116,6 +127,19 @@ if errorlevel 1 exit /b %errorlevel%
 
 echo [+] CAB Signed!
 exit /b 0
+
+REM -----------------------------------------------------------------------------
+REM Function: StampInf
+REM Description: Writes the INF to the CAB directory with the name of
+REM              ksi.dll and the version of the driver, and the directives that
+REM              define the name (makecab /D does not satisfy .OPTION EXPLICIT).
+REM -----------------------------------------------------------------------------
+:StampInf
+if not exist "%CabWorkDir%\Release64\%KsiLibraryName%.dll" exit /b 1
+if not exist "%CabWorkDir%\ReleaseARM64\%KsiLibraryName%.dll" exit /b 1
+>"%CabWorkDir%\version.ddf" echo .Define KsiLibraryName=%KsiLibraryName%
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $v = (Get-Item ($env:CabWorkDir + '\Release64\SystemInformer.sys')).VersionInfo.FileVersionRaw; $d = [DateTime]::UtcNow.ToString('MM/dd/yyyy', [cultureinfo]::InvariantCulture); (Get-Content ($env:ScriptDir + '..\KSystemInformer\KSystemInformer.inf')) -replace '^ksi\.dll', ($env:KsiLibraryName + '.dll') -replace '^(DriverVer\s*=).*', ('$1 ' + $d + ',' + $v) | Set-Content -Encoding ascii ($env:CabWorkDir + '\KSystemInformer.inf')"
+exit /b %errorlevel%
 
 REM -----------------------------------------------------------------------------
 REM Function: RestoreNugetPackages
