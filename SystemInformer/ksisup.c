@@ -2288,11 +2288,111 @@ PPH_STRING PhGetTemporaryKsiDirectory(
     return applicationDirectory;
 }
 
+typedef struct _KSI_COPY_LIBRARY_CONTEXT
+{
+    PPH_STRING SourceDirectory; // with a trailing separator
+    PPH_STRING TargetDirectory; // with a trailing separator
+    NTSTATUS Status;
+} KSI_COPY_LIBRARY_CONTEXT, *PKSI_COPY_LIBRARY_CONTEXT;
+
+_Function_class_(PH_ENUM_DIRECTORY_FILE)
+static BOOLEAN NTAPI KsiCopyLibraryCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PVOID Information,
+    _In_opt_ PVOID Context
+    )
+{
+    PKSI_COPY_LIBRARY_CONTEXT context = Context;
+    PFILE_DIRECTORY_INFORMATION information = Information;
+    PH_STRINGREF name;
+    PPH_STRING sourceName;
+    PPH_STRING targetName;
+    NTSTATUS status;
+
+    if (!context || FlagOn(information->FileAttributes, FILE_ATTRIBUTE_DIRECTORY))
+        return TRUE;
+
+    name.Buffer = information->FileName;
+    name.Length = information->FileNameLength;
+
+    sourceName = PhConcatStringRef2(&context->SourceDirectory->sr, &name);
+    targetName = PhConcatStringRef2(&context->TargetDirectory->sr, &name);
+
+    // A library already in the directory is still loaded and has the same version.
+    if (!PhDoesFileExistWin32(PhGetString(targetName)))
+    {
+        status = PhCopyFileWin32(PhGetString(sourceName), PhGetString(targetName), TRUE);
+
+        if (!NT_SUCCESS(status))
+            context->Status = status;
+    }
+
+    PhDereferenceObject(targetName);
+    PhDereferenceObject(sourceName);
+
+    return TRUE;
+}
+
+/**
+ * Copies the library imported by the driver to another directory. The kernel
+ * searches for the library in the directory the driver is loaded from.
+ *
+ * \param[in] FileName Driver filename, the library is next to it.
+ * \param[in] TargetDirectory Directory to copy to, with a trailing separator.
+ * \return NTSTATUS Successful or errant status.
+ */
+static NTSTATUS KsiCopyDriverLibrary(
+    _In_ PPH_STRING FileName,
+    _In_ PPH_STRING TargetDirectory
+    )
+{
+    static CONST PH_STRINGREF libraryPattern = PH_STRINGREF_INIT(L"ksi?????????.dll");
+    NTSTATUS status;
+    HANDLE directoryHandle;
+    KSI_COPY_LIBRARY_CONTEXT context;
+    ULONG_PTR index;
+
+    if ((index = PhFindLastCharInString(FileName, 0, OBJ_NAME_PATH_SEPARATOR)) == SIZE_MAX)
+        return STATUS_OBJECT_PATH_INVALID;
+
+    context.SourceDirectory = PhSubstring(FileName, 0, index + 1);
+    context.TargetDirectory = TargetDirectory;
+    context.Status = STATUS_SUCCESS;
+
+    status = PhCreateFileWin32(
+        &directoryHandle,
+        PhGetString(context.SourceDirectory),
+        FILE_LIST_DIRECTORY | SYNCHRONIZE,
+        FILE_ATTRIBUTE_DIRECTORY,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        FILE_OPEN,
+        FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        status = PhEnumDirectoryFile(directoryHandle, &libraryPattern, KsiCopyLibraryCallback, &context);
+        NtClose(directoryHandle);
+
+        // A driver that imports ksi.dll has no versioned library to copy.
+        if (status == STATUS_NO_SUCH_FILE)
+            status = STATUS_SUCCESS;
+
+        if (NT_SUCCESS(status))
+            status = context.Status;
+    }
+
+    PhDereferenceObject(context.SourceDirectory);
+
+    return status;
+}
+
 /**
  * Create a temporary copy of a driver file in the specified temporary directory.
  *
  * The function generates a filename based on the current system time, ensures
- * the directory exists and copies `FileName` into `TempDirectory`. On success
+ * the directory exists and copies `FileName`, and the library it imports, into
+ * `TempDirectory`. On success
  * returns a referenced `PPH_STRING` in `*TempFileName` (caller owns reference).
  *
  * \param[in] FileName Existing driver filename to copy.
@@ -2322,7 +2422,8 @@ NTSTATUS KsiCreateTemporaryDriverFile(
 
     tempFileName = PhFormat(format, RTL_NUMBER_OF(format), MAX_PATH);
 
-    if (NT_SUCCESS(status = PhCreateDirectoryWin32(&TempDirectory->sr)))
+    if (NT_SUCCESS(status = PhCreateDirectoryWin32(&TempDirectory->sr)) &&
+        NT_SUCCESS(status = KsiCopyDriverLibrary(FileName, TempDirectory)))
     {
         if (NT_SUCCESS(status = PhCopyFileWin32(PhGetString(FileName), PhGetString(tempFileName), TRUE)))
         {
