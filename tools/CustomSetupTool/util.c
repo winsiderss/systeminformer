@@ -2990,6 +2990,115 @@ NTSTATUS SetupFinalizeFile(
     return STATUS_SUCCESS;
 }
 
+/**
+ * Determines whether a file is ksi.dll, with or without the nine digits of its version
+ * in the name.
+ *
+ * \param FileName The file name, without a path.
+ * \return TRUE if the file is ksi.dll, otherwise FALSE.
+ */
+BOOLEAN SetupIsDriverLibrary(
+    _In_ PCPH_STRINGREF FileName
+    )
+{
+    static CONST PH_STRINGREF prefix = PH_STRINGREF_INIT(L"ksi");
+    static CONST PH_STRINGREF suffix = PH_STRINGREF_INIT(L".dll");
+    SIZE_T length = FileName->Length / sizeof(WCHAR);
+
+    if (length != 7 && length != 16)
+        return FALSE;
+
+    if (!PhStartsWithStringRef(FileName, &prefix, TRUE) || !PhEndsWithStringRef(FileName, &suffix, TRUE))
+        return FALSE;
+
+    for (SIZE_T i = 3; i < length - 4; i++)
+    {
+        if (!PhIsDigitCharacter(FileName->Buffer[i]))
+            return FALSE;
+    }
+
+    return TRUE;
+}
+
+_Function_class_(PH_ENUM_DIRECTORY_FILE)
+static BOOLEAN SetupFindDriverLibrariesCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PFILE_DIRECTORY_INFORMATION Information,
+    _In_ PVOID Context
+    )
+{
+    PH_STRINGREF fileName;
+
+    fileName.Buffer = Information->FileName;
+    fileName.Length = Information->FileNameLength;
+
+    if (!FlagOn(Information->FileAttributes, FILE_ATTRIBUTE_DIRECTORY) && SetupIsDriverLibrary(&fileName))
+        PhAddItemList(Context, PhCreateString2(&fileName));
+
+    return TRUE;
+}
+
+/**
+ * Removes each ksi.dll that is not part of the installed build.
+ *
+ * \param Context The setup context.
+ */
+VOID SetupRemoveStaleDriverLibraries(
+    _In_ PPH_SETUP_CONTEXT Context
+    )
+{
+    HANDLE directoryHandle;
+    PPH_LIST libraries;
+    PPH_STRING sessionId;
+
+    if (!Context->SetupDriverLibraryName || !(sessionId = SetupGetSessionId(Context)))
+        return;
+
+    libraries = PhCreateList(4);
+
+    if (NT_SUCCESS(PhCreateFileWin32(
+        &directoryHandle,
+        PhGetString(Context->SetupInstallPath),
+        FILE_LIST_DIRECTORY | SYNCHRONIZE,
+        FILE_ATTRIBUTE_DIRECTORY,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        FILE_OPEN,
+        FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT
+        )))
+    {
+        PhEnumDirectoryFile(directoryHandle, NULL, SetupFindDriverLibrariesCallback, libraries);
+        NtClose(directoryHandle);
+    }
+
+    for (ULONG i = 0; i < libraries->Count; i++)
+    {
+        PPH_STRING libraryName = libraries->Items[i];
+
+        if (!PhEqualString(libraryName, Context->SetupDriverLibraryName, TRUE))
+        {
+            PPH_STRING separatorName = PhConcatStringRef2(&PhNtPathSeparatorString, &libraryName->sr);
+            PPH_STRING fileName = SetupCreateFullPath(Context->SetupInstallPath, PhGetString(separatorName));
+            PPH_STRING backupName = PhConcatStrings(4, PhGetString(fileName), L".", PhGetString(sessionId), L".bak");
+
+            //
+            // The library can be loaded until the next reboot. Rename it first, a delete that is
+            // pending on the original name would remove the file of a later reinstall of that version.
+            //
+
+            if (NT_SUCCESS(PhMoveFileWin32(PhGetString(fileName), PhGetString(backupName), FALSE)))
+                SetupFinalizeFile(Context, fileName);
+
+            PhDereferenceObject(backupName);
+            PhDereferenceObject(fileName);
+            PhDereferenceObject(separatorName);
+        }
+
+        PhDereferenceObject(libraryName);
+    }
+
+    PhDereferenceObject(libraries);
+}
+
 #define SETUP_UPDATE_LOCK_FILE L"\\update.lock"
 
 /**

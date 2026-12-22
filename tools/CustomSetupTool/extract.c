@@ -188,10 +188,12 @@ static BOOLEAN SetupStageFilesCallback(
         }
         else if (NT_SUCCESS(context->Status = PhCreateDirectoryFullPathWin32(&finalName->sr)))
         {
-            if (
-                PhEndsWithString2(finalName, L"\\ksi.dll", TRUE) &&
-                SetupIsFileUnchanged(finalName, stagedName)
-                )
+            BOOLEAN isDriverLibrary = !context->RelativePath->Length && SetupIsDriverLibrary(&fileName);
+
+            if (isDriverLibrary)
+                PhMoveReference(&context->Setup->SetupDriverLibraryName, PhCreateString2(&fileName));
+
+            if (isDriverLibrary && SetupIsFileUnchanged(finalName, stagedName))
             {
                 // Don't replace an identical driver interface library that may still be loaded.
                 PhDeleteFileWin32(PhGetString(stagedName));
@@ -271,7 +273,8 @@ NTSTATUS SetupExtractBuildCommitFiles(
 
 
 /**
- * Finalizes the files committed by SetupExtractBuild (removes their .bak backups).
+ * Finalizes the files committed by SetupExtractBuild (removes their .bak backups) and
+ * removes the ksi.dll of previous versions.
  *
  * \param Context The setup context.
  */
@@ -293,6 +296,8 @@ VOID SetupFinalizeStagedFiles(
     }
 
     PhDereferenceObject(stagedFiles);
+
+    SetupRemoveStaleDriverLibraries(Context);
 }
 
 /**

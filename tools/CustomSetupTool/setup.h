@@ -113,6 +113,7 @@ typedef struct _PH_SETUP_CONTEXT
     PPH_STRING SessionId;
     PPH_STRING SetupBuildZipPath;
     PPH_LIST SetupStagedFiles; // files committed by SetupExtractBuild (see SetupDeferFinalize)
+    PPH_STRING SetupDriverLibraryName; // the ksi.dll in the extracted build
 } PH_SETUP_CONTEXT, *PPH_SETUP_CONTEXT;
 
 VOID SetupParseCommandLine(
@@ -364,6 +365,14 @@ NTSTATUS SetupCommitFile(
 NTSTATUS SetupRollbackFile(
     _In_ PPH_SETUP_CONTEXT Context,
     _In_ PPH_STRING FinalName
+    );
+
+BOOLEAN SetupIsDriverLibrary(
+    _In_ PCPH_STRINGREF FileName
+    );
+
+VOID SetupRemoveStaleDriverLibraries(
+    _In_ PPH_SETUP_CONTEXT Context
     );
 
 NTSTATUS SetupFinalizeFile(
