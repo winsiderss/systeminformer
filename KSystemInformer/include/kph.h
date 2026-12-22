@@ -2618,7 +2618,7 @@ VOID KphCleanupVerify(
 #define KSISYSAPI
 #endif
 
-#define KSIDLL_CURRENT_VERSION 2
+#define KSIDLL_CURRENT_VERSION 3
 
 KSISYSAPI
 _IRQL_requires_max_(PASSIVE_LEVEL)

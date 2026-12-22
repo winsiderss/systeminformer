@@ -19,6 +19,9 @@
 // be dangerous or impossible.
 //
 
+KPH_PROTECTED_DATA_SECTION_RO_PUSH();
+DECLARE_CONST_UNICODE_STRING(KsipSharedStateObjectName, L"\\Callback\\KsiSharedState");
+KPH_PROTECTED_DATA_SECTION_RO_POP();
 KPH_PROTECTED_DATA_SECTION_PUSH();
 static BYTE KsipProtectedSection = 0;
 static PMM_PROTECT_DRIVER_SECTION KsipMmProtectDriverSection = NULL;
@@ -28,6 +31,15 @@ KPH_PROTECTED_DATA_SECTION_POP();
 static KEVENT KsipDummyThreadEvent;
 static HANDLE KsipSystemProcessHandle = NULL;
 PEPROCESS KsiSystemProcess = NULL;
+static PCALLBACK_OBJECT KsipSharedStateObject = NULL;
+static PVOID KsipSharedStateRegistration = NULL;
+
+typedef struct _KSI_SHARED_STATE
+{
+    ULONG Size;              // size of the structure
+    ULONG Version;           // KSIDLL_CURRENT_VERSION of the caller
+    PEPROCESS SystemProcess; // referenced, NULL if it has yet to be created
+} KSI_SHARED_STATE, *PKSI_SHARED_STATE;
 
 _IRQL_requires_max_(PASSIVE_LEVEL)
 PVOID KsipGetSystemRoutineAddress(
@@ -736,6 +748,102 @@ Exit:
 // General Library Functions
 //
 
+_Function_class_(CALLBACK_FUNCTION)
+_IRQL_requires_max_(PASSIVE_LEVEL)
+VOID KsipSharedStateCallback(
+    _In_opt_ PVOID CallbackContext,
+    _In_opt_ PVOID Argument1,
+    _In_opt_ PVOID Argument2
+    )
+{
+    PKSI_SHARED_STATE state;
+
+    KPH_NPAGED_CODE_PASSIVE();
+
+    UNREFERENCED_PARAMETER(CallbackContext);
+    NT_ASSERT(Argument1);
+    UNREFERENCED_PARAMETER(Argument2);
+
+    state = Argument1;
+
+    if (!RTL_CONTAINS_FIELD(state, state->Size, Version) ||
+        (state->Version != KSIDLL_CURRENT_VERSION))
+    {
+        return;
+    }
+
+    if (RTL_CONTAINS_FIELD(state, state->Size, SystemProcess))
+    {
+        PEPROCESS systemProcess;
+
+        systemProcess = KsiSystemProcess;
+        if (!state->SystemProcess && systemProcess)
+        {
+            ObReferenceObject(systemProcess);
+            state->SystemProcess = systemProcess;
+        }
+    }
+}
+
+_IRQL_requires_max_(PASSIVE_LEVEL)
+_Must_inspect_result_
+NTSTATUS KsipSynchronizeSharedState(
+    VOID
+    )
+{
+    NTSTATUS status;
+    OBJECT_ATTRIBUTES objectAttributes;
+    KSI_SHARED_STATE state;
+
+    KPH_NPAGED_CODE_PASSIVE();
+
+    if (!KsipSharedStateObject)
+    {
+        InitializeObjectAttributes(&objectAttributes,
+                                   (PUNICODE_STRING)&KsipSharedStateObjectName,
+                                   OBJ_KERNEL_HANDLE | OBJ_DONT_REPARSE | OBJ_PERMANENT,
+                                   NULL,
+                                   NULL);
+
+        status = ExCreateCallback(&KsipSharedStateObject,
+                                  &objectAttributes,
+                                  TRUE,
+                                  TRUE);
+        if (!NT_SUCCESS(status))
+        {
+            KsipSharedStateObject = NULL;
+            goto Exit;
+        }
+    }
+
+    if (!KsipSharedStateRegistration)
+    {
+        KsipSharedStateRegistration = ExRegisterCallback(KsipSharedStateObject,
+                                                         KsipSharedStateCallback,
+                                                         NULL);
+        if (!KsipSharedStateRegistration)
+        {
+            status = STATUS_INSUFFICIENT_RESOURCES;
+            goto Exit;
+        }
+    }
+
+    RtlZeroMemory(&state, sizeof(state));
+    state.Size = sizeof(state);
+    state.Version = KSIDLL_CURRENT_VERSION;
+    state.SystemProcess = KsiSystemProcess;
+
+    ExNotifyCallback(KsipSharedStateObject, &state, NULL);
+
+    KsiSystemProcess = state.SystemProcess;
+
+    status = STATUS_SUCCESS;
+
+Exit:
+
+    return status;
+}
+
 _IRQL_requires_max_(PASSIVE_LEVEL)
 _Must_inspect_result_
 NTSTATUS KSIAPI KsiInitialize(
@@ -754,7 +862,7 @@ NTSTATUS KSIAPI KsiInitialize(
         return STATUS_SI_KSIDLL_VERSION_MISMATCH;
     }
 
-    return STATUS_SUCCESS;
+    return KsipSynchronizeSharedState();
 }
 
 _IRQL_requires_max_(PASSIVE_LEVEL)
