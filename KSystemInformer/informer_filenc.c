@@ -40,6 +40,37 @@ static SLIST_HEADER KphpFileNameCachePopulateList;
 static KSI_WORK_QUEUE_ITEM KphpFileNameCachePopulateWorkItem;
 
 /**
+ * \brief Checks if the operation names a file that is not yet open.
+ *
+ * \param[in] Data The callback data for the operation.
+ *
+ * \return TRUE if the target file object is not yet open, FALSE otherwise.
+ */
+_IRQL_requires_max_(APC_LEVEL)
+BOOLEAN KphpFltIsOpenOperation(
+    _In_ PFLT_CALLBACK_DATA Data
+    )
+{
+    KPH_NPAGED_CODE_APC_MAX_FOR_PAGING_IO();
+
+    switch (Data->Iopb->MajorFunction)
+    {
+        case IRP_MJ_CREATE:
+        case IRP_MJ_CREATE_NAMED_PIPE:
+        case IRP_MJ_CREATE_MAILSLOT:
+        case IRP_MJ_QUERY_OPEN:
+        case IRP_MJ_NETWORK_QUERY_OPEN:
+        {
+            return TRUE;
+        }
+        default:
+        {
+            return FALSE;
+        }
+    }
+}
+
+/**
  * \brief Retrieves file name information using the filter name cache.
  *
  * \param[in] Data The callback data for the operation.
@@ -61,14 +92,21 @@ NTSTATUS KphpFltGetFileNameInformation(
 
     NT_ASSERT(Data->Iopb->TargetFileObject);
 
-    flags = (FLT_FILE_NAME_NORMALIZED |
-             FLT_FILE_NAME_QUERY_ALWAYS_ALLOW_CACHE_LOOKUP);
-
-    status = FltGetFileNameInformation(Data, flags, &FltFileName->NameInfo);
-    if (NT_SUCCESS(status))
+    //
+    // Normalizing the name of a file that is not open yet makes the filter
+    // manager open the parent directory, which serializes opens within it.
+    //
+    if (!KphpFltIsOpenOperation(Data))
     {
-        FltFileName->Type = KphFltFileNameTypeNameInfo;
-        return status;
+        flags = (FLT_FILE_NAME_NORMALIZED |
+                 FLT_FILE_NAME_QUERY_ALWAYS_ALLOW_CACHE_LOOKUP);
+
+        status = FltGetFileNameInformation(Data, flags, &FltFileName->NameInfo);
+        if (NT_SUCCESS(status))
+        {
+            FltFileName->Type = KphFltFileNameTypeNameInfo;
+            return status;
+        }
     }
 
     flags = (FLT_FILE_NAME_OPENED |
