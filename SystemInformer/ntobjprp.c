@@ -655,10 +655,13 @@ VOID PhpEnumerateMappingsEntries(
         PhPrintPointer(value, info->StartVa);
         PhSetListViewSubItem(Context->ListViewHandle, lvItemIndex, 1, value);
 
-        PhPrintPointer(value, info->EndVa);
-        PhSetListViewSubItem(Context->ListViewHandle, lvItemIndex, 2, value);
+        if (info->EndVa)
+        {
+            PhPrintPointer(value, info->EndVa);
+            PhSetListViewSubItem(Context->ListViewHandle, lvItemIndex, 2, value);
 
-        PhSetListViewSubItem(Context->ListViewHandle, lvItemIndex, 3, PhaFormatSize((ULONG64)info->EndVa - (ULONG64)info->StartVa, ULONG_MAX)->Buffer);
+            PhSetListViewSubItem(Context->ListViewHandle, lvItemIndex, 3, PhaFormatSize((ULONG64)info->EndVa - (ULONG64)info->StartVa, ULONG_MAX)->Buffer);
+        }
     }
 }
 
