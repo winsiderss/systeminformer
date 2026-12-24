@@ -46,6 +46,7 @@ NTSTATUS KphpQuerySectionMappings(
 
     *ReturnLength = 0;
 
+    info = NULL;
     lock = NULL;
     returnLength = 0;
 
@@ -107,7 +108,6 @@ NTSTATUS KphpQuerySectionMappings(
 
     returnLength = UFIELD_OFFSET(KPH_SECTION_MAPPINGS_INFORMATION, Mappings);
 
-    info = NULL;
     if (SectionInformation && (SectionInformationLength >= returnLength))
     {
         info = SectionInformation;
