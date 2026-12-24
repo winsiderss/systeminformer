@@ -1462,23 +1462,6 @@ MiGetVadShortEndAddress(
 #endif
 }
 
-typedef struct _MMVAD_FLAGS2
-{
-    ULONG FileOffset : 24;
-    ULONG Large : 1;
-    ULONG TrimBehind : 1;
-    ULONG Inherit : 1;
-    ULONG NoValidationNeeded : 1;
-    ULONG PrivateDemandZero : 1;
-    ULONG Spare : 3;
-} MMVAD_FLAGS2, *PMMVAD_FLAGS2;
-
-typedef struct _MI_VAD_SEQUENTIAL_INFO
-{
-    ULONGLONG Length : 12;
-    ULONGLONG Vpn : 52;
-} MI_VAD_SEQUENTIAL_INFO, *PMI_VAD_SEQUENTIAL_INFO;
-
 typedef struct _MMEXTEND_INFO
 {
     ULONGLONG CommittedSize;
@@ -1491,129 +1474,22 @@ typedef struct _MMPTE_HIGHLOW
     ULONG HighPart;
 } MMPTE_HIGHLOW, *PMMPTE_HIGHLOW;
 
-typedef struct _MMPTE_HARDWARE
-{
-    ULONGLONG Valid : 1;
-    ULONGLONG Dirty1 : 1;
-    ULONGLONG Owner : 1;
-    ULONGLONG WriteThrough : 1;
-    ULONGLONG CacheDisable : 1;
-    ULONGLONG Accessed : 1;
-    ULONGLONG Dirty : 1;
-    ULONGLONG LargePage : 1;
-    ULONGLONG Global : 1;
-    ULONGLONG CopyOnWrite : 1;
-    ULONGLONG Unused : 1;
-    ULONGLONG Write : 1;
-    ULONGLONG PageFrameNumber : 40;
-    ULONGLONG ReservedForSoftware : 4;
-    ULONGLONG WsleAge : 4;
-    ULONGLONG WsleProtection : 3;
-    ULONGLONG NoExecute : 1;
-} MMPTE_HARDWARE, *PMMPTE_HARDWARE;
-
-typedef struct _MMPTE_PROTOTYPE
-{
-    ULONGLONG Valid : 1;
-    ULONGLONG DemandFillProto : 1;
-    ULONGLONG HiberVerifyConverted : 1;
-    ULONGLONG ReadOnly : 1;
-    ULONGLONG SwizzleBit : 1;
-    ULONGLONG Protection : 5;
-    ULONGLONG Prototype : 1;
-    ULONGLONG Combined : 1;
-    ULONGLONG Unused1 : 4;
-    LONGLONG ProtoAddress : 48;
-} MMPTE_PROTOTYPE, * PMMPTE_PROTOTYPE;
-
-typedef struct _MMPTE_SOFTWARE
-{
-    ULONGLONG Valid : 1;
-    ULONGLONG PageFileReserved : 1;
-    ULONGLONG PageFileAllocated : 1;
-    ULONGLONG ColdPage : 1;
-    ULONGLONG SwizzleBit : 1;
-    ULONGLONG Protection : 5;
-    ULONGLONG Prototype : 1;
-    ULONGLONG Transition : 1;
-    ULONGLONG PageFileLow : 4;
-    ULONGLONG UsedPageTableEntries : 10;
-    ULONGLONG ShadowStack : 1;
-    ULONGLONG OnStandbyLookaside : 1;
-    ULONGLONG Unused : 4;
-    ULONGLONG PageFileHigh : 32;
-} MMPTE_SOFTWARE, * PMMPTE_SOFTWARE;
-
-typedef struct _MMPTE_TIMESTAMP
-{
-    ULONGLONG MustBeZero : 1;
-    ULONGLONG Unused : 3;
-    ULONGLONG SwizzleBit : 1;
-    ULONGLONG Protection : 5;
-    ULONGLONG Prototype : 1;
-    ULONGLONG Transition : 1;
-    ULONGLONG PageFileLow : 4;
-    ULONGLONG Reserved : 16;
-    ULONGLONG GlobalTimeStamp : 32;
-} MMPTE_TIMESTAMP, *PMMPTE_TIMESTAMP;
-
-typedef struct _MMPTE_TRANSITION
-{
-    ULONGLONG Valid : 1;
-    ULONGLONG Write : 1;
-    ULONGLONG OnStandbyLookaside : 1;
-    ULONGLONG IoTracker : 1;
-    ULONGLONG SwizzleBit : 1;
-    ULONGLONG Protection : 5;
-    ULONGLONG Prototype : 1;
-    ULONGLONG Transition : 1;
-    ULONGLONG PageFrameNumber : 40;
-    ULONGLONG Unused : 12;
-} MMPTE_TRANSITION, *PMMPTE_TRANSITION;
-
-typedef struct _MMPTE_SUBSECTION
-{
-    ULONGLONG Valid : 1;
-    ULONGLONG Unused0 : 2;
-    ULONGLONG OnStandbyLookaside : 1;
-    ULONGLONG SwizzleBit : 1;
-    ULONGLONG Protection : 5;
-    ULONGLONG Prototype : 1;
-    ULONGLONG ColdPage : 1;
-    ULONGLONG Unused2 : 3;
-    ULONGLONG ExecutePrivilege : 1;
-    LONGLONG SubsectionAddress : 48;
-} MMPTE_SUBSECTION, * PMMPTE_SUBSECTION;
-
-typedef struct _MMPTE_LIST
-{
-    ULONGLONG Valid : 1;
-    ULONGLONG OneEntry : 1;
-    ULONGLONG filler0 : 2;
-    ULONGLONG SwizzleBit : 1;
-    ULONGLONG Protection : 5;
-    ULONGLONG Prototype : 1;
-    ULONGLONG Transition : 1;
-    ULONGLONG filler1 : 16;
-    ULONGLONG NextEntry : 36;
-} MMPTE_LIST, *PMMPTE_LIST;
-
 typedef struct _MMPTE
 {
     union
     {
         ULONGLONG Long;
-        volatile ULONGLONG VolatileLong;
+        // volatile ULONGLONG VolatileLong;
 #ifndef _WIN64
         MMPTE_HIGHLOW HighLow;
 #endif
-        MMPTE_HARDWARE Hard;
-        MMPTE_PROTOTYPE Proto;
-        MMPTE_SOFTWARE Soft;
-        MMPTE_TIMESTAMP TimeStamp;
-        MMPTE_TRANSITION Trans;
-        MMPTE_SUBSECTION Subsect;
-        MMPTE_LIST List;
+        // MMPTE_HARDWARE Hard;
+        // MMPTE_PROTOTYPE Proto;
+        // MMPTE_SOFTWARE Soft;
+        // MMPTE_TIMESTAMP TimeStamp;
+        // MMPTE_TRANSITION Trans;
+        // MMPTE_SUBSECTION Subsect;
+        // MMPTE_LIST List;
     } u;
 } MMPTE, *PMMPTE;
 
@@ -1629,7 +1505,7 @@ typedef struct _MI_REVERSE_VIEW_MAP
     union
     {
         PVOID SystemCacheVa;
-        PVOID SessionViewVa;
+        // PVOID SessionViewVa;
         PEPROCESS VadsProcess;
         ULONG_PTR Type : 2; // VIEW_MAP_TYPE_*
     };
@@ -1638,7 +1514,7 @@ typedef struct _MI_REVERSE_VIEW_MAP
         PVOID Subsection; // PSUBSECTION
         ULONG_PTR SubsectionType : 1;
     };
-    ULONGLONG SectionOffset;
+    // ULONGLONG SectionOffset;
 } MI_REVERSE_VIEW_MAP, *PMI_REVERSE_VIEW_MAP;
 
 _IRQL_requires_max_(APC_LEVEL)
