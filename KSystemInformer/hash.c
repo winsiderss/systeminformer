@@ -1274,7 +1274,7 @@ NTSTATUS KphpInitializeAuthenticodeHashing(
         Context->Authenticode.Regions[1].Start = &image.Headers32->OptionalHeader.Subsystem;
         if (!RTL_CONTAINS_FIELD(&image.Headers32->OptionalHeader,
                                 image.Headers->FileHeader.SizeOfOptionalHeader,
-                                NumberOfRvaAndSizes) ||
+                                DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY]) ||
             (image.Headers32->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_SECURITY))
         {
             Context->Authenticode.Regions[1].End = mappedEnd;
@@ -1303,7 +1303,7 @@ NTSTATUS KphpInitializeAuthenticodeHashing(
         Context->Authenticode.Regions[1].Start = &image.Headers64->OptionalHeader.Subsystem;
         if (!RTL_CONTAINS_FIELD(&image.Headers64->OptionalHeader,
                                 image.Headers->FileHeader.SizeOfOptionalHeader,
-                                NumberOfRvaAndSizes) ||
+                                DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY]) ||
             (image.Headers64->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_SECURITY))
         {
             Context->Authenticode.Regions[1].End = mappedEnd;
