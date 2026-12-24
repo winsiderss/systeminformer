@@ -1617,48 +1617,29 @@ typedef struct _MMPTE
     } u;
 } MMPTE, *PMMPTE;
 
-typedef struct _MMVAD
+// _SECTION.u1 keeps these in the low bits of the control area pointer.
+#define MI_SECTION_REMOTE_IMAGE_FILE_OBJECT ((ULONG_PTR)0x1)
+#define MI_SECTION_REMOTE_DATA_FILE_OBJECT  ((ULONG_PTR)0x2)
+#define MI_SECTION_REMOTE_FILE_OBJECT_MASK \
+    (MI_SECTION_REMOTE_IMAGE_FILE_OBJECT | MI_SECTION_REMOTE_DATA_FILE_OBJECT)
+
+typedef struct _MI_REVERSE_VIEW_MAP
 {
-    struct _MMVAD_SHORT Core;
-    union
-    {
-        ULONG LongFlags2;
-        MMVAD_FLAGS2 VadFlags2;
-    } u2;
-    PVOID Subsection; // PSUBSECTION
-    PMMPTE FirstPrototypePte;
-    PMMPTE LastContiguousPte;
     LIST_ENTRY ViewLinks;
     union
     {
+        PVOID SystemCacheVa;
+        PVOID SessionViewVa;
         PEPROCESS VadsProcess;
-        UCHAR ViewMapType : 3; // VIEW_MAP_TYPE_*
+        ULONG_PTR Type : 2; // VIEW_MAP_TYPE_*
     };
     union
     {
-        MI_VAD_SEQUENTIAL_INFO SequentialVa;
-        PMMEXTEND_INFO ExtendedInfo;
-    } u4;
-    PFILE_OBJECT FileObject; // since WIN10
-} MMVAD, *PMMVAD;
-
-FORCEINLINE
-PVOID
-MiGetVadStartAddress(
-    _In_ PMMVAD Vad
-    )
-{
-    return MiGetVadShortStartAddress(&Vad->Core);
-}
-
-FORCEINLINE
-PVOID
-MiGetVadEndAddress(
-    _In_ PMMVAD Vad
-    )
-{
-    return MiGetVadShortEndAddress(&Vad->Core);
-}
+        PVOID Subsection; // PSUBSECTION
+        ULONG_PTR SubsectionType : 1;
+    };
+    ULONGLONG SectionOffset;
+} MI_REVERSE_VIEW_MAP, *PMI_REVERSE_VIEW_MAP;
 
 _IRQL_requires_max_(APC_LEVEL)
 _Must_inspect_result_

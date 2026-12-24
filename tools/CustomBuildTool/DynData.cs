@@ -690,7 +690,8 @@ typedef struct _KPH_DYN_KERNEL_FIELDS
     USHORT KtOtherTransferCount;         // dt nt!_KTHREAD OtherTransferCount
     USHORT MmSectionControlArea;         // dt nt!_SECTION u1.ControlArea
     USHORT MmControlAreaListHead;        // dt nt!_CONTROL_AREA ListHead
-    USHORT MmControlAreaLock;            // dt nt!_CONTROL_AREA ControlAreaLock
+    USHORT MmControlAreaFileObjectLock;  // dt nt!_CONTROL_AREA FileObjectLock
+    USHORT MmVadViewLinks;               // dt nt!_MMVAD ViewLinks
     USHORT EpSectionObject;              // dt nt!_EPROCESS SectionObject
 } KPH_DYN_KERNEL_FIELDS, *PKPH_DYN_KERNEL_FIELDS;
 
@@ -806,7 +807,8 @@ typedef struct _KPH_DYN_CONFIG
             public UInt16 KtOtherTransferCount;
             public UInt16 MmSectionControlArea;
             public UInt16 MmControlAreaListHead;
-            public UInt16 MmControlAreaLock;
+            public UInt16 MmControlAreaFileObjectLock;
+            public UInt16 MmVadViewLinks;
             public UInt16 EpSectionObject;
 
             /// <summary>
@@ -849,7 +851,8 @@ typedef struct _KPH_DYN_CONFIG
                 KtOtherTransferCount = UInt16.MaxValue;
                 MmSectionControlArea = UInt16.MaxValue;
                 MmControlAreaListHead = UInt16.MaxValue;
-                MmControlAreaLock = UInt16.MaxValue;
+                MmControlAreaFileObjectLock = UInt16.MaxValue;
+                MmVadViewLinks = UInt16.MaxValue;
                 EpSectionObject = UInt16.MaxValue;
             }
         }

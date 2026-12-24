@@ -56,7 +56,8 @@ typedef struct _KPH_DYN_KERNEL_FIELDS
     USHORT KtOtherTransferCount;         // dt nt!_KTHREAD OtherTransferCount
     USHORT MmSectionControlArea;         // dt nt!_SECTION u1.ControlArea
     USHORT MmControlAreaListHead;        // dt nt!_CONTROL_AREA ListHead
-    USHORT MmControlAreaLock;            // dt nt!_CONTROL_AREA ControlAreaLock
+    USHORT MmControlAreaFileObjectLock;  // dt nt!_CONTROL_AREA FileObjectLock
+    USHORT MmVadViewLinks;               // dt nt!_MMVAD ViewLinks
     USHORT EpSectionObject;              // dt nt!_EPROCESS SectionObject
 } KPH_DYN_KERNEL_FIELDS, *PKPH_DYN_KERNEL_FIELDS;
 

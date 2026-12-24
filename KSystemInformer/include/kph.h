@@ -929,7 +929,8 @@ typedef struct _KPH_DYN
     ULONG KtOtherTransferCount;
     ULONG MmSectionControlArea;
     ULONG MmControlAreaListHead;
-    ULONG MmControlAreaLock;
+    ULONG MmControlAreaFileObjectLock;
+    ULONG MmVadViewLinks;
     ULONG EpSectionObject;
 
     ULONG LxPicoProc;

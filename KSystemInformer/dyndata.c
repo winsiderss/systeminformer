@@ -329,7 +329,8 @@ NTSTATUS KSIAPI KphpInitializeDynData(
     KPH_LOAD_DYNITEM_KERNEL(KtOtherTransferCount);
     KPH_LOAD_DYNITEM_KERNEL(MmSectionControlArea);
     KPH_LOAD_DYNITEM_KERNEL(MmControlAreaListHead);
-    KPH_LOAD_DYNITEM_KERNEL(MmControlAreaLock);
+    KPH_LOAD_DYNITEM_KERNEL(MmControlAreaFileObjectLock);
+    KPH_LOAD_DYNITEM_KERNEL(MmVadViewLinks);
     KPH_LOAD_DYNITEM_KERNEL(EpSectionObject);
 
     KPH_LOAD_DYNITEM_LXCORE(LxPicoProc);

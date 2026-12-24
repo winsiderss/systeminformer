@@ -25,7 +25,7 @@
  *
  * \return Successful or errant status.
  */
-_IRQL_requires_max_(DISPATCH_LEVEL)
+_IRQL_requires_max_(APC_LEVEL)
 _Must_inspect_result_
 NTSTATUS KphpQuerySectionMappings(
     _In_ PVOID SectionObject,
@@ -40,13 +40,13 @@ NTSTATUS KphpQuerySectionMappings(
     PVOID controlArea;
     PLIST_ENTRY listHead;
     PKPH_SECTION_MAPPINGS_INFORMATION info;
-    PEX_SPIN_LOCK lock;
-    KIRQL oldIrql;
+    PEX_PUSH_LOCK lock;
 
-    KPH_NPAGED_CODE_DISPATCH_MAX();
+    KPH_NPAGED_CODE_APC_MAX();
+
+    *ReturnLength = 0;
 
     lock = NULL;
-    oldIrql = 0;
     returnLength = 0;
 
     dyn = KphReferenceDynData();
@@ -54,14 +54,15 @@ NTSTATUS KphpQuerySectionMappings(
     if (!dyn ||
         (dyn->MmSectionControlArea == ULONG_MAX) ||
         (dyn->MmControlAreaListHead == ULONG_MAX) ||
-        (dyn->MmControlAreaLock == ULONG_MAX))
+        (dyn->MmControlAreaFileObjectLock == ULONG_MAX) ||
+        (dyn->MmVadViewLinks == ULONG_MAX))
     {
         status = STATUS_NOINTERFACE;
         goto Exit;
     }
 
     controlArea = *(PVOID*)Add2Ptr(SectionObject, dyn->MmSectionControlArea);
-    if ((ULONG_PTR)controlArea & 3)
+    if ((ULONG_PTR)controlArea & MI_SECTION_REMOTE_FILE_OBJECT_MASK)
     {
         KphTracePrint(TRACE_LEVEL_VERBOSE,
                       GENERAL,
@@ -71,7 +72,6 @@ NTSTATUS KphpQuerySectionMappings(
         goto Exit;
     }
 
-    controlArea = (PVOID)((ULONG_PTR)controlArea & ~3);
     if (!controlArea)
     {
         KphTracePrint(TRACE_LEVEL_VERBOSE,
@@ -82,8 +82,10 @@ NTSTATUS KphpQuerySectionMappings(
         goto Exit;
     }
 
-    lock = Add2Ptr(controlArea, dyn->MmControlAreaLock);
-    oldIrql = ExAcquireSpinLockShared(lock);
+    lock = Add2Ptr(controlArea, dyn->MmControlAreaFileObjectLock);
+
+    KeEnterGuardedRegion();
+    ExAcquirePushLockShared(lock);
 
     listHead = Add2Ptr(controlArea, dyn->MmControlAreaListHead);
 
@@ -105,10 +107,20 @@ NTSTATUS KphpQuerySectionMappings(
 
     returnLength = UFIELD_OFFSET(KPH_SECTION_MAPPINGS_INFORMATION, Mappings);
 
+    info = NULL;
+    if (SectionInformation && (SectionInformationLength >= returnLength))
+    {
+        info = SectionInformation;
+        info->NumberOfMappings = 0;
+    }
+
     for (PLIST_ENTRY link = listHead->Flink;
          link != listHead;
          link = link->Flink)
     {
+        PMI_REVERSE_VIEW_MAP view;
+        PKPH_SECTION_MAP_ENTRY entry;
+
         status = RtlULongAdd(returnLength,
                              sizeof(KPH_SECTION_MAP_ENTRY),
                              &returnLength);
@@ -121,42 +133,43 @@ NTSTATUS KphpQuerySectionMappings(
 
             goto Exit;
         }
-    }
 
-    if (!SectionInformation || (SectionInformationLength < returnLength))
-    {
-        status = STATUS_BUFFER_TOO_SMALL;
-        goto Exit;
-    }
+        if (!info || (returnLength > SectionInformationLength))
+        {
+            continue;
+        }
 
-    info = SectionInformation;
-
-    info->NumberOfMappings = 0;
-
-    for (PLIST_ENTRY link = listHead->Flink;
-         link != listHead;
-         link = link->Flink)
-    {
-        PMMVAD vad;
-        PKPH_SECTION_MAP_ENTRY entry;
-
-        vad = CONTAINING_RECORD(link, MMVAD, ViewLinks);
+        view = CONTAINING_RECORD(link, MI_REVERSE_VIEW_MAP, ViewLinks);
         entry = &info->Mappings[info->NumberOfMappings++];
 
-        entry->ViewMapType = vad->ViewMapType;
+        entry->ViewMapType = (UCHAR)view->Type;
         entry->ProcessId = NULL;
-        if (vad->ViewMapType == VIEW_MAP_TYPE_PROCESS)
+        if (view->Type == VIEW_MAP_TYPE_PROCESS)
         {
+            PMMVAD_SHORT vad;
             PEPROCESS process;
 
-            process = (PEPROCESS)((ULONG_PTR)vad->VadsProcess & ~VIEW_MAP_TYPE_PROCESS);
+            vad = Add2Ptr(link, -(LONG_PTR)dyn->MmVadViewLinks);
+            process = (PEPROCESS)((ULONG_PTR)view->VadsProcess & ~VIEW_MAP_TYPE_PROCESS);
             if (process)
             {
                 entry->ProcessId = PsGetProcessId(process);
             }
+
+            entry->StartVa = MiGetVadShortStartAddress(vad);
+            entry->EndVa = MiGetVadShortEndAddress(vad);
         }
-        entry->StartVa = MiGetVadStartAddress(vad);
-        entry->EndVa = MiGetVadEndAddress(vad);
+        else
+        {
+            entry->StartVa = PAGE_ALIGN(view->SystemCacheVa);
+            entry->EndVa = NULL;
+        }
+    }
+
+    if (!info || (returnLength > SectionInformationLength))
+    {
+        status = STATUS_BUFFER_TOO_SMALL;
+        goto Exit;
     }
 
     status = STATUS_SUCCESS;
@@ -167,7 +180,8 @@ Exit:
 
     if (lock)
     {
-        ExReleaseSpinLockShared(lock, oldIrql);
+        ExReleasePushLockShared(lock);
+        KeLeaveGuardedRegion();
     }
 
     if (dyn)
