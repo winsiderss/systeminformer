@@ -1988,7 +1988,7 @@ CONST AT_TOOL AtTools[] =
         "\"pid\":{\"type\":\"integer\"},"
         "\"name\":{\"type\":\"string\"},"
         "\"process_sequence_number\":{\"type\":\"integer\"},"
-        "\"start_address\":{\"type\":\"string\"},"
+        "\"start_address\":{\"type\":[\"string\",\"null\"]},"
         "\"end_address\":{\"type\":\"string\",\"description\":\"Present only for a process view\"},"
         "\"size\":{\"type\":\"integer\",\"description\":\"Present only for a process view\"}"
         "},\"required\":[\"view_type\",\"start_address\"]}},"
