@@ -1989,9 +1989,9 @@ CONST AT_TOOL AtTools[] =
         "\"name\":{\"type\":\"string\"},"
         "\"process_sequence_number\":{\"type\":\"integer\"},"
         "\"start_address\":{\"type\":\"string\"},"
-        "\"end_address\":{\"type\":\"string\"},"
-        "\"size\":{\"type\":\"integer\"}"
-        "},\"required\":[\"view_type\",\"start_address\",\"end_address\",\"size\"]}},"
+        "\"end_address\":{\"type\":\"string\",\"description\":\"Present only for a process view\"},"
+        "\"size\":{\"type\":\"integer\",\"description\":\"Present only for a process view\"}"
+        "},\"required\":[\"view_type\",\"start_address\"]}},"
         AT_PAGE_OUTPUT_PROPERTIES ","
         AT_SNAPSHOT_SCHEMA
         "},\"required\":[\"mappings\",\"count\",\"total_count\",\"truncated\"]},"

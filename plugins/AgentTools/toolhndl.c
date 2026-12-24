@@ -1176,8 +1176,11 @@ VOID AtpAddMappingEntries(
         }
 
         AtJsonAddPointer(row, "start_address", entry->StartVa);
-        AtJsonAddPointer(row, "end_address", entry->EndVa);
-        PhAddJsonObjectUInt64(row, "size", (ULONG_PTR)entry->EndVa - (ULONG_PTR)entry->StartVa);
+        if (entry->EndVa)
+        {
+            AtJsonAddPointer(row, "end_address", entry->EndVa);
+            PhAddJsonObjectUInt64(row, "size", (ULONG_PTR)entry->EndVa - (ULONG_PTR)entry->StartVa);
+        }
 
         AtAddRow(Rows, row);
     }
