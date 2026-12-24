@@ -536,6 +536,52 @@ NTSTATUS KphpZwQueryInformationThread(
 }
 #define ZwQueryInformationThread KphpZwQueryInformationThread
 
+//
+// The analyzer cannot size a string header at the start of a variable length
+// allocation.
+//
+#pragma prefast(push)
+#pragma prefast(disable: 6387) // the original sets the given buffer
+_IRQL_requires_max_(HIGH_LEVEL)
+_At_(UnicodeString->Buffer, _Post_equal_to_(Buffer))
+_When_(BufferSize != 0, _At_(UnicodeString->Buffer, _Post_notnull_))
+_At_(UnicodeString->Length, _Post_equal_to_(0))
+_At_(UnicodeString->MaximumLength, _Post_equal_to_(BufferSize))
+FORCEINLINE
+VOID KphpRtlInitEmptyUnicodeString(
+    _Pre_notnull_ _Post_valid_ PUNICODE_STRING UnicodeString,
+    _Writable_bytes_(BufferSize)
+    _When_(BufferSize != 0, _Notnull_)
+    __drv_aliasesMem PWCHAR Buffer,
+    _In_ USHORT BufferSize
+    )
+{
+    RtlInitEmptyUnicodeString(UnicodeString, Buffer, BufferSize);
+}
+#pragma prefast(pop)
+#define RtlInitEmptyUnicodeString KphpRtlInitEmptyUnicodeString
+
+#pragma prefast(push)
+#pragma prefast(disable: 6387) // the original sets the given buffer
+_IRQL_requires_max_(HIGH_LEVEL)
+_At_(AnsiString->Buffer, _Post_equal_to_(Buffer))
+_When_(BufferSize != 0, _At_(AnsiString->Buffer, _Post_notnull_))
+_At_(AnsiString->Length, _Post_equal_to_(0))
+_At_(AnsiString->MaximumLength, _Post_equal_to_(BufferSize))
+FORCEINLINE
+VOID KphpRtlInitEmptyAnsiString(
+    _Pre_notnull_ _Post_valid_ PANSI_STRING AnsiString,
+    _Pre_maybenull_ _Pre_readable_size_(BufferSize)
+    _When_(BufferSize != 0, _Notnull_)
+    __drv_aliasesMem PCHAR Buffer,
+    _In_ USHORT BufferSize
+    )
+{
+    RtlInitEmptyAnsiString(AnsiString, Buffer, BufferSize);
+}
+#pragma prefast(pop)
+#define RtlInitEmptyAnsiString KphpRtlInitEmptyAnsiString
+
 // main
 
 extern PDRIVER_OBJECT KphDriverObject;
