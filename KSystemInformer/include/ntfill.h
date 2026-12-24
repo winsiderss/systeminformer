@@ -1456,7 +1456,7 @@ MiGetVadShortEndAddress(
     ULONG_PTR higher = Vad->EndingVpnHigher;
     ULONG_PTR high = Vad->EndingVpnHigh;
     ULONG_PTR low = Vad->EndingVpn;
-    return (PVOID)(((low + 1) | ((high | (higher << 8)) << 32)) << PAGE_SHIFT);
+    return (PVOID)(((low | ((high | (higher << 8)) << 32)) + 1) << PAGE_SHIFT);
 #else
     return (PVOID)(((ULONG_PTR)Vad->EndingVpn + 1) << PAGE_SHIFT);
 #endif
