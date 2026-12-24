@@ -102,8 +102,11 @@ VOID PvAddMappingsEntry(
     PhPrintPointer(value, Entry->StartVa);
     PhSetListViewSubItem(ListViewHandle, lvItemIndex, 2, value);
 
-    PhPrintPointer(value, Entry->EndVa);
-    PhSetListViewSubItem(ListViewHandle, lvItemIndex, 3, value);
+    if (Entry->EndVa)
+    {
+        PhPrintPointer(value, Entry->EndVa);
+        PhSetListViewSubItem(ListViewHandle, lvItemIndex, 3, value);
+    }
 }
 
 VOID PvEnumerateMappingsEntries(
