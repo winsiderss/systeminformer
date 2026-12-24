@@ -1583,8 +1583,10 @@ NTSTATUS PvPeFileHashThread(
         results->ImphashString = imphashString;
         results->ImphashFuzzyString = imphashFuzzyString;
         results->ImpMsftHashString = impMsftHashString;
-        results->SsdeepHashString = PhConvertUtf8ToUtf16(ssdeepHashStringUtf8);
-        results->TlshHashString = PhConvertUtf8ToUtf16(tlshHashString);
+        if (ssdeepHashStringUtf8)
+            results->SsdeepHashString = PhConvertUtf8ToUtf16(ssdeepHashStringUtf8);
+        if (tlshHashString)
+            results->TlshHashString = PhConvertUtf8ToUtf16(tlshHashString);
         results->LsHashShortString = lsHashShortString;
         results->LsHashLongString = lsHashLongString;
         results->PageHashList = pagehashesList;
