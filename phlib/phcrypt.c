@@ -3769,7 +3769,14 @@ NTSTATUS PhSymCryptRsaImportPublicKey(
     // Bound the modulus size to keep nBitsOfModulus inside UINT32.
     //
 
-    if (ModulusLength == 0 || ModulusLength > (UINT32_MAX / 8))
+    SIZE_T bitLength;
+    UINT32 bitLength32;
+
+    if (ModulusLength == 0)
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlSIZETMult(ModulusLength, 8, &bitLength)))
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlSIZETToUInt(bitLength, &bitLength32)))
         return STATUS_INVALID_PARAMETER;
 
     //
@@ -3777,19 +3784,6 @@ NTSTATUS PhSymCryptRsaImportPublicKey(
     //
 
     {
-        SIZE_T bitLength;
-        UINT32 bitLength32;
-
-        if (!NT_SUCCESS(RtlSIZETMult(ModulusLength, 8, &bitLength)))
-        {
-            return STATUS_INTEGER_OVERFLOW;
-        }
-
-        if (!NT_SUCCESS(RtlSIZETToUInt(bitLength, &bitLength32)))
-        {
-            return STATUS_INTEGER_OVERFLOW;
-        }
-
         params.version = 1;
         params.nBitsOfModulus = bitLength32;
         params.nPrimes = 0;
@@ -5075,7 +5069,14 @@ NTSTATUS PhSymCryptRsaImportPrivateKey(
     // Modulus must be non-empty and produce a UINT32 bit count.
     //
 
-    if (header->cbModulus == 0 || header->cbModulus > (UINT32_MAX / 8))
+    SIZE_T bitLength;
+    UINT32 bitLength32;
+
+    if (header->cbModulus == 0)
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlSIZETMult(header->cbModulus, 8, &bitLength)))
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlSIZETToUInt(bitLength, &bitLength32)))
         return STATUS_INVALID_PARAMETER;
 
     //
@@ -5140,15 +5141,6 @@ NTSTATUS PhSymCryptRsaImportPrivateKey(
     //
 
     {
-        SIZE_T bitLength;
-        UINT32 bitLength32;
-
-        if (!NT_SUCCESS(RtlSIZETMult(header->cbModulus, 8, &bitLength)))
-            return STATUS_INTEGER_OVERFLOW;
-
-        if (!NT_SUCCESS(RtlSIZETToUInt(bitLength, &bitLength32)))
-            return STATUS_INTEGER_OVERFLOW;
-
         params.version = 1;
         params.nBitsOfModulus = bitLength32;
     }
@@ -6885,7 +6877,7 @@ NTSTATUS NTAPI PhSymCryptSignHash(
 {
     PPH_SYMCRYPT_KEY key = (PPH_SYMCRYPT_KEY)KeyHandle;
     SYMCRYPT_ERROR error;
-    SIZE_T resultLength;
+    ULONG resultLength;
 
     if (!ResultLength)
         return STATUS_INVALID_PARAMETER;
@@ -6897,14 +6889,14 @@ NTSTATUS NTAPI PhSymCryptSignHash(
 
     if (key->Algorithm == PhSymCryptKeyAlgorithmRsa)
     {
-        resultLength = SymCryptRsakeySizeofModulus(key->RsaKey);
+        SIZE_T modulusSize = SymCryptRsakeySizeofModulus(key->RsaKey);
 
-        if (resultLength > ULONG_MAX)
+        if (!NT_SUCCESS(RtlSizeTToULong(modulusSize, &resultLength)))
             return STATUS_INTEGER_OVERFLOW;
 
         if (!Signature)
         {
-            *ResultLength = (ULONG)resultLength;
+            *ResultLength = resultLength;
             return STATUS_SUCCESS;
         }
 
@@ -6945,10 +6937,10 @@ NTSTATUS NTAPI PhSymCryptSignHash(
             if (error != SYMCRYPT_NO_ERROR)
                 return PhSymCryptErrorToStatus(error);
 
-            if (signatureLength > ULONG_MAX)
+            if (!NT_SUCCESS(RtlSizeTToULong(signatureLength, &resultLength)))
                 return STATUS_INTEGER_OVERFLOW;
 
-            *ResultLength = (ULONG)signatureLength;
+            *ResultLength = resultLength;
             return STATUS_SUCCESS;
         }
 
@@ -6960,7 +6952,7 @@ NTSTATUS NTAPI PhSymCryptSignHash(
 
         if (!Signature)
         {
-            *ResultLength = (ULONG)resultLength;
+            *ResultLength = resultLength;
             return STATUS_SUCCESS;
         }
         if (SignatureLength < resultLength)
@@ -6981,7 +6973,7 @@ NTSTATUS NTAPI PhSymCryptSignHash(
         if (error != SYMCRYPT_NO_ERROR)
             return PhSymCryptErrorToStatus(error);
 
-        *ResultLength = (ULONG)resultLength;
+        *ResultLength = resultLength;
         return STATUS_SUCCESS;
     }
 

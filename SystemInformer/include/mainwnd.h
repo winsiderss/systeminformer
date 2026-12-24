@@ -369,7 +369,8 @@ PhShowIconNotificationEx(
 typedef enum _PH_TOAST_PRIORITY
 {
     PhToastPriorityDefault = 0,
-    PhToastPriorityHigh = 1
+    PhToastPriorityHigh = 1,
+    PhToastPriorityUrgent = 2 // scenario="urgent" (breaks through Do Not Disturb, Windows 11 22H2+; falls back to High)
 } PH_TOAST_PRIORITY;
 
 typedef struct _PH_TOAST_ENTRY *PPH_TOAST;

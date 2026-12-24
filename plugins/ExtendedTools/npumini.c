@@ -119,7 +119,7 @@ int __cdecl EtpNpuListSectionProcessCompareFunction(
     result = singlecmp(block2->NpuNodeUtilization, block1->NpuNodeUtilization);
 
     if (result == 0)
-        result = uint64cmp(block2->NpuRunningTimeDelta.Value, block1->NpuRunningTimeDelta.Value);
+        result = uint64cmp(block2->NpuRunningTime, block1->NpuRunningTime);
     if (result == 0)
         result = singlecmp(node2->ProcessItem->CpuUsage, node1->ProcessItem->CpuUsage);
 

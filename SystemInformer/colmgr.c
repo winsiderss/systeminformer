@@ -103,6 +103,7 @@ PPH_CM_COLUMN PhCmCreateColumn(
     column->SubId = SubId;
     column->Context = Context;
     column->SortFunction = SortFunction;
+    column->HeaderTextCache = Column->HeaderTextCache;
     InsertTailList(&Manager->ColumnListHead, &column->ListEntry);
 
     memset(&tnColumn, 0, sizeof(PH_TREENEW_COLUMN));

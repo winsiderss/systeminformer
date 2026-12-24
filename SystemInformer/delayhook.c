@@ -12,19 +12,20 @@
 #include <phapp.h>
 #include <apiimport.h>
 #include <mapldr.h>
+#include <settings.h>
+#include <phsettings.h>
 #include <thirdparty.h>
+
 #include <dwmapi.h>
 #include <vsstyle.h>
 #include <uxtheme.h>
 #include <Vssym32.h>
 
-#include "settings.h"
-#include <phsettings.h>
-
 // https://learn.microsoft.com/en-us/windows/win32/winmsg/about-window-procedures#window-procedure-superclassing
 static WNDPROC PhDefaultMenuWindowProcedure = NULL;
 static WNDPROC PhDefaultDialogWindowProcedure = NULL;
 static WNDPROC PhDefaultRebarWindowProcedure = NULL;
+static WNDPROC PhDefaultToolbarWindowProcedure = NULL;
 static WNDPROC PhDefaultComboBoxWindowProcedure = NULL;
 static WNDPROC PhDefaultStaticWindowProcedure = NULL;
 static WNDPROC PhDefaultStatusbarWindowProcedure = NULL;
@@ -69,23 +70,11 @@ LRESULT CALLBACK PhMenuWindowHookProcedure(
 {
     switch (WindowMessage)
     {
-    case WM_NCCREATE:
-        {
-            //CREATESTRUCT* createStruct = (CREATESTRUCT*)lParam;
-
-            if (PhEnableThemeSupport)
-            {
-                HFONT fontHandle;
-                LONG windowDpi = PhGetWindowDpi(WindowHandle);
-
-                if (fontHandle = PhCreateMessageFont(windowDpi))
-                {
-                    PhSetWindowContext(WindowHandle, (ULONG)'font', fontHandle);
-                    SetWindowFont(WindowHandle, fontHandle, TRUE);
-                }
-            }
-        }
-        break;
+    //case WM_NCCREATE:
+    //    {
+    //        //CREATESTRUCT* createStruct = (CREATESTRUCT*)lParam;
+    //    }
+    //    break;
     case WM_CREATE:
         {
             //CREATESTRUCT* createStruct = (CREATESTRUCT*)lParam;
@@ -107,6 +96,15 @@ LRESULT CALLBACK PhMenuWindowHookProcedure(
 
             if (PhEnableThemeSupport)
             {
+                HFONT fontHandle;
+                LONG windowDpi = PhGetWindowDpi(WindowHandle);
+
+                if (fontHandle = PhCreateMessageFont(windowDpi))
+                {
+                    PhSetWindowContext(WindowHandle, (ULONG)'font', fontHandle);
+                    SetWindowFont(WindowHandle, fontHandle, TRUE);
+                }
+
                 if (PhEnableThemeAcrylicSupport)
                 {
                     // Note: DWM crashes if called from WM_NCCREATE (dmex)
@@ -274,20 +272,18 @@ LRESULT CALLBACK PhRebarWindowHookProcedure(
 
             SetBkMode(hdc, TRANSPARENT);
             SetTextColor(hdc, PhThemeWindowTextColor);
-            SetDCBrushColor(hdc, PhThemeWindowBackground2Color);
-            return (INT_PTR)PhGetStockBrush(DC_BRUSH);
+            return (INT_PTR)PhThemeWindowBackground2Color;
         }
         break;
     case WM_ERASEBKGND:
-        {
-            if (!PhEnableThemeSupport)
-                break;
-        }
-        return TRUE;
+        if (PhEnableThemeSupport)
+            return TRUE;
+        break;
     case WM_PAINT:
         {
             PAINTSTRUCT paintStruct;
             PH_BUFFERED_PAINT paintBuffer;
+            PH_PAINTPARAMS paintParams = { sizeof(PH_PAINTPARAMS), BPPF_NOCLIP };
             HDC bufferDc;
             HDC hdc;
 
@@ -303,7 +299,7 @@ LRESULT CALLBACK PhRebarWindowHookProcedure(
                 return 0;
             }
 
-            if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, NULL, &paintBuffer, &bufferDc))
+            if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, &paintParams, &paintBuffer, &bufferDc))
             {
                 FillRect(bufferDc, &paintStruct.rcPaint, PhThemeWindowBackgroundBrush);
                 CallWindowProc(PhDefaultRebarWindowProcedure, WindowHandle, WM_PRINTCLIENT, (WPARAM)bufferDc, PRF_CLIENT);
@@ -321,6 +317,71 @@ LRESULT CALLBACK PhRebarWindowHookProcedure(
     }
 
     return CallWindowProc(PhDefaultRebarWindowProcedure, WindowHandle, WindowMessage, wParam, lParam);
+}
+
+/**
+ * Window hook procedure for superclassed toolbar controls (ToolbarWindow32).
+ *
+ * \param WindowHandle A handle to the toolbar control window.
+ * \param WindowMessage The window message.
+ * \param wParam Additional message-dependent information.
+ * \param lParam Additional message-dependent information.
+ * \return LRESULT The result of the message processing.
+ */
+LRESULT CALLBACK PhToolbarWindowHookProcedure(
+    _In_ HWND WindowHandle,
+    _In_ UINT WindowMessage,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    switch (WindowMessage)
+    {
+    case WM_ERASEBKGND:
+        if (PhEnableThemeSupport)
+            return TRUE;
+        break;
+    case WM_PAINT:
+        {
+            PAINTSTRUCT paintStruct;
+            PH_BUFFERED_PAINT paintBuffer;
+            PH_PAINTPARAMS paintParams = { sizeof(PH_PAINTPARAMS), BPPF_NOCLIP };
+            HDC bufferDc;
+            HDC hdc;
+
+            if (!PhEnableThemeSupport)
+                break;
+
+            // Paint through a buffer to avoid flicker. The toolbar still sends NM_CUSTOMDRAW
+            // to its parent while handling WM_PRINTCLIENT, so themed button drawing is kept.
+
+            if (!(hdc = BeginPaint(WindowHandle, &paintStruct)))
+                break;
+
+            if (PhRectEmpty(&paintStruct.rcPaint))
+            {
+                EndPaint(WindowHandle, &paintStruct);
+                return 0;
+            }
+
+            if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, &paintParams, &paintBuffer, &bufferDc))
+            {
+                FillRect(bufferDc, &paintStruct.rcPaint, PhThemeWindowBackgroundBrush);
+                CallWindowProc(PhDefaultToolbarWindowProcedure, WindowHandle, WM_PRINTCLIENT, (WPARAM)bufferDc, PRF_CLIENT);
+                PhEndBufferedPaint(&paintBuffer, TRUE);
+            }
+            else
+            {
+                FillRect(hdc, &paintStruct.rcPaint, PhThemeWindowBackgroundBrush);
+                CallWindowProc(PhDefaultToolbarWindowProcedure, WindowHandle, WM_PRINTCLIENT, (WPARAM)hdc, PRF_CLIENT);
+            }
+
+            EndPaint(WindowHandle, &paintStruct);
+        }
+        return 0;
+    }
+
+    return CallWindowProc(PhDefaultToolbarWindowProcedure, WindowHandle, WindowMessage, wParam, lParam);
 }
 
 /**
@@ -415,8 +476,10 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
         {
             WCHAR windowClassName[MAX_PATH];
             HWND ParentHandle = GetParent(WindowHandle);
+
             if (!NT_SUCCESS(PhGetClassName(ParentHandle, windowClassName, RTL_NUMBER_OF(windowClassName), NULL)))
                 windowClassName[0] = UNICODE_NULL;
+
             if (PhEqualStringZ(windowClassName, L"CHECKLIST_ACLUI", FALSE))
             {
                 RECT rectClient;
@@ -425,7 +488,7 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
                 {
                     PhInflateRect(&rectClient, 2, 2);
                     MapWindowRect(WindowHandle, ParentHandle, &rectClient);
-                    InvalidateRect(ParentHandle, &rectClient, TRUE);     // fix the annoying white border left by the previous active control
+                    PhInvalidateRect(ParentHandle, &rectClient, TRUE);     // fix the annoying white border left by the previous active control
                 }
             }
         }
@@ -454,7 +517,7 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
                     if (!hdc)
                         return 0;
 
-                    GetClientRect(WindowHandle, &clientRect);
+                    PhGetClientRect(WindowHandle, &clientRect);
                     buffered = PhBeginBufferedPaint(hdc, &clientRect, PHBF_TOPDOWNDIB, NULL, &bufferedPaint, &bufferDc);
 
                     if (!buffered)
@@ -562,17 +625,17 @@ LRESULT CALLBACK PhStaticWindowHookProcedure(
 typedef struct _PHP_THEME_WINDOW_STATUSBAR_CONTEXT
 {
     LONG WindowDpi;
-    struct
+    union
     {
-       BOOLEAN Flags;
-       union
-       {
+        BOOLEAN Flags;
+        struct
+        {
             BOOLEAN NonMouseActive : 1;
             BOOLEAN MouseActive : 1;
             BOOLEAN HotTrack : 1;
             BOOLEAN Hot : 1;
             BOOLEAN Spare : 4;
-       };
+        };
     };
 
     HTHEME ThemeHandle;
@@ -641,7 +704,6 @@ VOID ThemeWindowStatusBarDrawPart(
     ULONG textStyle;
     HICON iconHandle;
 
-    if (!CallWindowProc(PhDefaultStatusbarWindowProcedure, WindowHandle, SB_GETRECT, (WPARAM)Index, (WPARAM)&blockRect))
     if (!CallWindowProc(PhDefaultStatusbarWindowProcedure, WindowHandle, SB_GETRECT, (WPARAM)Index, (LPARAM)&blockRect))
         return;
     if (!RectVisible(bufferDc, &blockRect))
@@ -657,7 +719,7 @@ VOID ThemeWindowStatusBarDrawPart(
         SetTextColor(bufferDc, PhThemeWindowTextColor);
         SetDCBrushColor(bufferDc, PhThemeWindowHighlightColor);
         blockRect.left -= 3, blockRect.top -= 1;
-        FillRect(bufferDc, &blockRect, PhGetStockBrush(DC_BRUSH));
+        FillRect(bufferDc, &blockRect, PhStockDcBrush);
         blockRect.left += 3, blockRect.top += 1;
     }
     else
@@ -670,7 +732,7 @@ VOID ThemeWindowStatusBarDrawPart(
         separator.left = separator.right - 1;
         PhInflateRect(&separator, 0, -1);
         SetDCBrushColor(bufferDc, PhThemeWindowHighlightColor);
-        FillRect(bufferDc, &separator, PhGetStockBrush(DC_BRUSH));
+        FillRect(bufferDc, &separator, PhStockDcBrush);
     }
 
     if (textStyle & SBT_OWNERDRAW)
@@ -808,7 +870,7 @@ VOID ThemeWindowStatusBarInvalidatePart(
 
     // ThemeWindowStatusBarDrawPart extends the hot fill 3px left and 1px up.
     blockRect.left -= 3, blockRect.top -= 1;
-    InvalidateRect(WindowHandle, &blockRect, FALSE);
+    PhInvalidateRect(WindowHandle, &blockRect, FALSE);
 }
 
 /**
@@ -831,6 +893,8 @@ VOID ThemeWindowRenderStatusBar(
 
     SetBkMode(bufferDc, TRANSPARENT);
 
+    // Draw with the control font. The paint DC defaults to the System font, which
+    // doesn't match the font the part widths were measured with (SB_SETPARTS).
     if (windowFont = GetWindowFont(WindowHandle))
         oldFont = SelectFont(bufferDc, windowFont);
 
@@ -943,7 +1007,7 @@ LRESULT CALLBACK PhStatusBarWindowHookProcedure(
         case WM_DPICHANGED_AFTERPARENT:
             {
                 ThemeWindowStatusBarUpdateTheme(context, WindowHandle);
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
             break;
         case WM_ERASEBKGND:
@@ -1084,15 +1148,15 @@ LRESULT CALLBACK PhEditWindowHookProcedure(
                 {
                     // A little bit nicer and contrast color (Dart Vanya)
                     SetDCBrushColor(hdc, PhMakeColorBrighter(GetSysColor(COLOR_HOTLIGHT), 85)); // PhThemeWindowHighlightColor
-                    FrameRect(hdc, &windowRect, PhGetStockBrush(DC_BRUSH));
+                    FrameRect(hdc, &windowRect, PhStockDcBrush);
                 }
                 else
                 {
                     SetDCBrushColor(hdc, PhThemeWindowBackground2Color);
-                    FrameRect(hdc, &windowRect, PhGetStockBrush(DC_BRUSH));
+                    FrameRect(hdc, &windowRect, PhStockDcBrush);
                 }
 
-                ReleaseDC(WindowHandle, hdc);
+                PhReleaseDC(WindowHandle, hdc);
                 return 0;
             }
         }
@@ -1105,6 +1169,7 @@ LRESULT CALLBACK PhEditWindowHookProcedure(
 typedef struct _PHP_THEME_WINDOW_HEADER_CONTEXT
 {
     LONG WindowDpi;
+    LONG ItemPadding;
     HTHEME ThemeHandle;
     BOOLEAN MouseActive;
     POINT CursorPos;
@@ -1170,7 +1235,7 @@ VOID ThemeWindowRenderHeaderControl(
         {
             SetTextColor(bufferDc, PhThemeWindowTextColor);
             SetDCBrushColor(bufferDc, PhThemeWindowBackground2Color); // PhThemeWindowHighlightColor);
-            FillRect(bufferDc, &headerRect, PhGetStockBrush(DC_BRUSH));
+            FillRect(bufferDc, &headerRect, PhStockDcBrush);
         }
         else
         {
@@ -1257,8 +1322,8 @@ VOID ThemeWindowRenderHeaderControl(
             }
         }
 
-        headerRect.left += PhScaleToDisplay(3, Context->WindowDpi);
-        headerRect.right -= PhScaleToDisplay(3, Context->WindowDpi);
+        headerRect.left += Context->ItemPadding;
+        headerRect.right -= Context->ItemPadding;
 
         if ((headerItem.fmt & HDF_IMAGE) && imageList && headerItem.iImage >= 0)
         {
@@ -1329,7 +1394,7 @@ static VOID PhpHeaderInvalidateHoverChange(
             continue;
 
         if (!!PhPtInRect(&rect, &OldPoint) != !!PhPtInRect(&rect, &NewPoint))
-            InvalidateRect(WindowHandle, &rect, FALSE);
+            PhInvalidateRect(WindowHandle, &rect, FALSE);
     }
 }
 
@@ -1351,6 +1416,7 @@ static VOID PhpHeaderUpdateTheme(
     }
 
     Context->WindowDpi = PhGetWindowDpi(WindowHandle);
+    Context->ItemPadding = PhScaleToDisplay(3, Context->WindowDpi);
     Context->ThemeHandle = PhOpenThemeData(WindowHandle, VSCLASS_HEADER, Context->WindowDpi);
 }
 
@@ -1404,7 +1470,7 @@ LRESULT CALLBACK PhHeaderWindowHookProcedure(
 
         PhSetControlTheme(WindowHandle, L"DarkMode_ItemsView");
 
-        InvalidateRect(WindowHandle, NULL, FALSE);
+        PhInvalidateRect(WindowHandle, NULL, FALSE);
     }
     else
     {
@@ -1436,7 +1502,7 @@ LRESULT CALLBACK PhHeaderWindowHookProcedure(
         case WM_DPICHANGED_AFTERPARENT:
             {
                 PhpHeaderUpdateTheme(context, WindowHandle);
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
             break;
         case WM_ERASEBKGND:
@@ -1483,7 +1549,7 @@ LRESULT CALLBACK PhHeaderWindowHookProcedure(
             {
                 LRESULT result = CallWindowProc(PhDefaultHeaderWindowProcedure, WindowHandle, WindowMessage, wParam, lParam);
 
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
 
                 return result;
             }
@@ -1573,7 +1639,7 @@ VOID PhRegisterDialogSuperClass(
     UnregisterClass(L"#32770", NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1601,7 +1667,7 @@ VOID PhRegisterMenuSuperClass(
     UnregisterClass(L"#32768", NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1624,7 +1690,30 @@ VOID PhRegisterRebarSuperClass(
     UnregisterClass(REBARCLASSNAME, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
+    }
+}
+
+/**
+ * Superclasses the standard toolbar control class (ToolbarWindow32).
+ */
+VOID PhRegisterToolbarSuperClass(
+    VOID
+    )
+{
+    WNDCLASSEX wcex = { sizeof(WNDCLASSEX) };
+
+    if (!GetClassInfoEx(NULL, TOOLBARCLASSNAME, &wcex))
+        return;
+
+    PhDefaultToolbarWindowProcedure = wcex.lpfnWndProc;
+    wcex.lpfnWndProc = PhToolbarWindowHookProcedure;
+    wcex.style = wcex.style | CS_GLOBALCLASS;
+
+    UnregisterClass(TOOLBARCLASSNAME, NULL);
+    if (RegisterClassEx(&wcex) == INVALID_ATOM)
+    {
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1647,7 +1736,7 @@ VOID PhRegisterComboBoxSuperClass(
     UnregisterClass(WC_COMBOBOX, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1670,7 +1759,7 @@ VOID PhRegisterStaticSuperClass(
     UnregisterClass(WC_STATIC, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1693,7 +1782,7 @@ VOID PhRegisterStatusBarSuperClass(
     UnregisterClass(STATUSCLASSNAME, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1716,7 +1805,7 @@ VOID PhRegisterEditSuperClass(
     UnregisterClass(WC_EDIT, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1739,7 +1828,7 @@ VOID PhRegisterHeaderSuperClass(
     UnregisterClass(WC_HEADER, NULL);
     if (RegisterClassEx(&wcex) == INVALID_ATOM)
     {
-        PhShowStatus(NULL, L"Unable to register window class.", 0, GetLastError());
+        PhShowStatus(NULL, L"Unable to register window class.", 0, PhGetLastError());
     }
 }
 
@@ -1955,7 +2044,7 @@ HRESULT PhDrawThemeBackgroundHook(
                     COLORREF oldBrushColor;
 
                     oldBrushColor = SetDCBrushColor(Hdc, PhThemeWindowBorderColor);
-                    FrameRect(Hdc, Rect, PhGetStockBrush(DC_BRUSH));
+                    FrameRect(Hdc, Rect, PhStockDcBrush);
                     SetDCBrushColor(Hdc, oldBrushColor);
                 }
 
@@ -2010,8 +2099,9 @@ HRESULT PhDrawThemeBackgroundHook(
     {
         COLORREF fillColor;
 
-        // The dark item highlights are much brighter than the window palette. TVP_TREEITEM and
-        // LVP_LISTITEM share their state ids.
+        LONG selectionChannelLimit = 0;
+
+        // TVP_TREEITEM and LVP_LISTITEM share their state IDs.
         switch (StateId)
         {
         case TREIS_HOT:
@@ -2019,15 +2109,36 @@ HRESULT PhDrawThemeBackgroundHook(
             break;
         case TREIS_SELECTED:
             fillColor = PhThemeWindowHighlightColor;
+            selectionChannelLimit = 100;
             break;
         case TREIS_SELECTEDNOTFOCUS:
             fillColor = PhMakeColorBrighter(PhThemeWindowBackground2Color, 16);
+            selectionChannelLimit = 92;
             break;
         case TREIS_HOTSELECTED:
             fillColor = PhMakeColorBrighter(PhThemeWindowHighlightColor, 8);
+            selectionChannelLimit = 108;
             break;
         default:
             return DefaultDrawThemeBackground(Theme, Hdc, PartId, StateId, Rect, ClipRect);
+        }
+
+        if (selectionChannelLimit != 0)
+        {
+            LONG red = GetRValue(fillColor);
+            LONG green = GetGValue(fillColor);
+            LONG blue = GetBValue(fillColor);
+            LONG brightest = max(red, max(green, blue));
+
+            // Keep the highlight hue and limit its brightness for light row text.
+            if (brightest > selectionChannelLimit)
+            {
+                fillColor = RGB(
+                    red * selectionChannelLimit / brightest,
+                    green * selectionChannelLimit / brightest,
+                    blue * selectionChannelLimit / brightest
+                    );
+            }
         }
 
         PhpThemeFillItemRect(Hdc, Rect, ClipRect, fillColor);
@@ -2041,7 +2152,7 @@ HRESULT PhDrawThemeBackgroundHook(
         {
             FillRect(Hdc, Rect, PhThemeWindowBackgroundBrush);
             SetDCBrushColor(Hdc, RGB(0x60, 0x60, 0x60));
-            FrameRect(Hdc, Rect, PhGetStockBrush(DC_BRUSH));
+            FrameRect(Hdc, Rect, PhStockDcBrush);
             return S_OK;
         }
     }
@@ -2094,7 +2205,7 @@ HRESULT WINAPI PhDrawThemeBackgroundExHook(
         {
         case TDLG_PRIMARYPANEL:
             SetDCBrushColor(hdc, PhThemeWindowBackground2Color);
-            FillRect(hdc, pRect, PhGetStockBrush(DC_BRUSH));
+            FillRect(hdc, pRect, PhStockDcBrush);
             return S_OK;
         case TDLG_FOOTNOTEPANE:
             FillRect(hdc, pRect, PhThemeWindowBackgroundBrush);
@@ -2105,20 +2216,20 @@ HRESULT WINAPI PhDrawThemeBackgroundExHook(
             RECT rect = *pRect;
             rect.bottom = rect.top + 1;
             SetDCBrushColor(hdc, PhThemeWindowForegroundColor);
-            FillRect(hdc, &rect, PhGetStockBrush(DC_BRUSH));
+            FillRect(hdc, &rect, PhStockDcBrush);
             PhOffsetRect(&rect, 0, 1);
             SetDCBrushColor(hdc, PhThemeWindowBackground2Color);
-            FillRect(hdc, &rect, PhGetStockBrush(DC_BRUSH));
+            FillRect(hdc, &rect, PhStockDcBrush);
             return S_OK;
         }
         case TDLG_FOOTNOTESEPARATOR:
         {
             SetDCBrushColor(hdc, PhThemeWindowForegroundColor);
-            FillRect(hdc, pRect, PhGetStockBrush(DC_BRUSH));
+            FillRect(hdc, pRect, PhStockDcBrush);
             RECT rect = *pRect;
             rect.top += 1;
             SetDCBrushColor(hdc, PhThemeWindowBackground2Color);
-            FillRect(hdc, &rect, PhGetStockBrush(DC_BRUSH));
+            FillRect(hdc, &rect, PhStockDcBrush);
             return S_OK;
         }
         case TDLG_EXPANDOBUTTON:
@@ -2401,7 +2512,7 @@ HRESULT WINAPI PhDrawThemeTextExHook(
     _In_      int           iStateId,
     _In_      LPCWSTR       pszText,
     _In_      int           cchText,
-    _In_      DWORD         dwTextFlags,
+    _In_      ULONG         dwTextFlags,
     _Inout_   LPRECT        pRect,
     _In_      const DTTOPTS* pOptions
     )
@@ -2921,6 +3032,7 @@ VOID PhInitializeSuperclassControls(
 
         PhRegisterDialogSuperClass();
         PhRegisterRebarSuperClass();
+        PhRegisterToolbarSuperClass();
         PhRegisterComboBoxSuperClass();
         PhRegisterStaticSuperClass();
         PhRegisterStatusBarSuperClass();

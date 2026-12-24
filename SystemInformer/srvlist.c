@@ -1420,14 +1420,14 @@ BOOLEAN NTAPI PhpServiceTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_COPY, 0);
                 break;
             case VK_DELETE:
                 SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_DELETE, 0);
                 break;
             case VK_RETURN:
-                if (GetKeyState(VK_CONTROL) >= 0)
+                if (!PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_PROPERTIES, 0);
                 else
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_OPENFILELOCATION, 0);

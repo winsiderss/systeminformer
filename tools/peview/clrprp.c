@@ -523,7 +523,14 @@ INT_PTR CALLBACK PvpPeClrDlgProc(
                 PvpPeClrEnumSections(clrMetaData, context->ListViewHandle);
             }
 
-            PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+            PvThemeInitializePageDialog(hwndDlg, PhEnableThemeSupport);
+            PvThemeApplyListView(context->ListViewHandle);
+        }
+        break;
+    case WM_THEMECHANGED:
+        {
+            PvThemeApplyListView(context->ListViewHandle);
+            InvalidateRect(hwndDlg, NULL, TRUE);
         }
         break;
     case WM_DESTROY:
@@ -578,13 +585,8 @@ INT_PTR CALLBACK PvpPeClrDlgProc(
     case WM_CTLCOLORDLG:
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORLISTBOX:
-        {
-            SetBkMode((HDC)wParam, TRANSPARENT);
-            SetTextColor((HDC)wParam, RGB(0, 0, 0));
-            SetDCBrushColor((HDC)wParam, RGB(255, 255, 255));
-            return (INT_PTR)PhStockDcBrush;
-        }
-        break;
+    case WM_CTLCOLOREDIT:
+        return (INT_PTR)PvThemeHandleCtlColor((HDC)wParam, uMsg != WM_CTLCOLOREDIT);
     }
 
     return FALSE;

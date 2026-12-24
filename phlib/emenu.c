@@ -764,8 +764,6 @@ PPH_EMENU_ITEM PhpShowEMenuTrackPopupMenu(
     ULONG flags;
     PH_EMENU_DATA data;
     HMENU popupMenu;
-    
-    SetForegroundWindow(WindowHandle);
 
     selectedItem = NULL;
     flags = TPM_RETURNCMD | TPM_NONOTIFY;
@@ -845,14 +843,31 @@ PPH_EMENU_ITEM PhShowEMenu(
     )
 {
     PPH_EMENU_ITEM selectedItem;
+    BOOLEAN compositorClockBoosted;
+
+    // Foreground the top-level owner so clicking outside dismisses the menu,
+    // including when the caller supplies a child window.
+    SetForegroundWindow(GetAncestor(WindowHandle, GA_ROOT));
 
     // Prefer the DirectComposition menu. It returns FALSE without showing anything
     // when it can't render this menu or initialize its devices, so fall back to
     // the native menu in that case.
+    PhDCompositionBoostCompositorClock(TRUE);
+    compositorClockBoosted = TRUE;
+
     if (!PhShowEMenuDX(Menu, WindowHandle, Flags, Align, (LONG)X, (LONG)Y, PhEnableThemeSupport, &selectedItem))
     {
+        PhDCompositionBoostCompositorClock(FALSE);
+        compositorClockBoosted = FALSE;
         selectedItem = PhpShowEMenuTrackPopupMenu(Menu, WindowHandle, Flags, Align, X, Y);
     }
+
+    if (compositorClockBoosted)
+        PhDCompositionBoostCompositorClock(FALSE);
+
+    // Work around notification-icon menus immediately dismissing on subsequent invocations.
+    // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackpopupmenu
+    PostMessage(WindowHandle, WM_NULL, 0, 0);
 
     if (FlagOn(Flags, PH_EMENU_SHOW_SEND_COMMAND) && selectedItem && selectedItem->Id != 0)
     {
@@ -1108,4 +1123,45 @@ VOID PhMenuCallbackDispatch(
             }
         }
     }
+}
+
+/**
+ * Assigns an owned Fluent glyph bitmap to a newly created menu item.
+ * Existing bitmaps are preserved. CLR_DEFAULT selects the themed menu text color.
+ * IconSize is the glyph size in pixels, typically PhGetSystemMetrics(SM_CXSMICON, dpi),
+ * computed once by the caller per menu.
+ * Returns the item so this can be used directly when inserting it into a menu.
+ */
+PPH_EMENU_ITEM NTAPI PhSetEMenuItemGlyph(
+    _Inout_ PPH_EMENU_ITEM Item,
+    _In_ LONG IconSize,
+    _In_ PCWSTR Glyph,
+    _In_opt_ PCWSTR FallbackGlyph,
+    _In_ COLORREF Color
+    )
+{
+    HBITMAP bitmap;
+
+    if (Item->Bitmap)
+        return Item;
+
+    if (Color == CLR_DEFAULT)
+    {
+        Color = PhEnableThemeSupport ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x00, 0x00, 0x00);
+    }
+
+    bitmap = PhCreateEMenuGlyphBitmap(Glyph, FALSE, Color, IconSize);
+
+    //if (!bitmap && FallbackGlyph)
+    //{
+    //    bitmap = PhCreateEMenuGlyphBitmap(FallbackGlyph, FALSE, Color, IconSize);
+    //}
+
+    if (bitmap)
+    {
+        Item->Bitmap = bitmap;
+        Item->Flags |= PH_EMENU_BITMAP_OWNED;
+    }
+
+    return Item;
 }

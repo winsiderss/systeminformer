@@ -29,6 +29,10 @@
  * * Virtual mode
  */
 
+#ifndef ENABLE_INTSAFE_SIGNED_FUNCTIONS
+#define ENABLE_INTSAFE_SIGNED_FUNCTIONS
+#endif
+
 #include <ph.h>
 #include <commctrl.h>
 #include <graphscroll.h>
@@ -40,6 +44,14 @@
 
 #pragma comment(lib, "uxtheme.lib")
 
+static LONG64 PhpTnpNextNodeIdentity;
+
+
+// The header control and GDI misbehave with item coordinates beyond 16-bit ranges. (#3120)
+#define TN_COLUMN_MAXIMUM_WIDTH 0x3fff
+#define TN_AUTOSIZE_MAXIMUM_WIDTH 4096
+#define TNP_WM_COLUMNREORDERED (WM_APP + 0x4e)
+
 static BOOLEAN PhTnpGetCellPartsWithDc(
     _In_ PPH_TREENEW_CONTEXT Context,
     _In_ ULONG Index,
@@ -48,6 +60,89 @@ static BOOLEAN PhTnpGetCellPartsWithDc(
     _Out_ PPH_TREENEW_CELL_PARTS Parts,
     _In_opt_ HDC MeasureDc
     );
+
+// Entries own their text: callback buffers may be overwritten between measurements.
+static VOID PhpTnpClearTextExtentCache(
+    _In_ PPH_TREENEW_CONTEXT Context
+    )
+{
+    if (Context->TextExtentCache)
+    {
+        for (ULONG i = 0; i < TNP_TEXT_EXTENT_CACHE_COUNT; i++)
+        {
+            if (Context->TextExtentCache[i].Text)
+                PhFree(Context->TextExtentCache[i].Text);
+        }
+
+        PhFree(Context->TextExtentCache);
+        Context->TextExtentCache = NULL;
+    }
+}
+
+_Success_(return)
+static BOOLEAN PhpTnpMeasureText(
+    _In_ PPH_TREENEW_CONTEXT Context,
+    _In_ HDC Dc,
+    _In_reads_(TextLength) PCWSTR Text,
+    _In_ ULONG TextLength,
+    _Out_ PSIZE Size
+    )
+{
+    HFONT font;
+    SIZE textSize;
+    ULONG hash;
+    SIZE_T textBytes;
+    PPH_TREENEW_TEXT_EXTENT_CACHE_ENTRY entry;
+
+    // The cache is keyed on the font handle and cleared whenever our fonts change
+    // (SetFont, theme, DPI and setting changes, header WM_SETFONT).
+    font = GetCurrentObject(Dc, OBJ_FONT);
+
+    if (TextLength > TNP_TEXT_EXTENT_CACHE_MAX_LENGTH || !font)
+    {
+        if (!GetTextExtentPoint32W(Dc, Text, TextLength, &textSize))
+            return FALSE;
+
+        *Size = textSize;
+        return TRUE;
+    }
+
+    textBytes = (SIZE_T)TextLength * sizeof(WCHAR);
+    hash = PhHashBytes((PUCHAR)Text, textBytes);
+    hash = hash * FNV_32_PRIME ^ PhHashBytes((PUCHAR)&TextLength, sizeof(TextLength));
+    hash = hash * FNV_32_PRIME ^ PhHashBytes((PUCHAR)&font, sizeof(font));
+    hash = hash * FNV_32_PRIME ^ (ULONG)Context->WindowDpi;
+
+    if (!Context->TextExtentCache)
+        Context->TextExtentCache = PhAllocateZero(sizeof(PH_TREENEW_TEXT_EXTENT_CACHE_ENTRY) * TNP_TEXT_EXTENT_CACHE_COUNT);
+
+    entry = &Context->TextExtentCache[hash % TNP_TEXT_EXTENT_CACHE_COUNT];
+
+    if (entry->Text && entry->TextLength == TextLength &&
+        entry->Font == font && entry->WindowDpi == Context->WindowDpi &&
+        (!textBytes || memcmp(entry->Text, Text, textBytes) == 0))
+    {
+        *Size = entry->Size;
+        return TRUE;
+    }
+
+    if (!GetTextExtentPoint32W(Dc, Text, TextLength, &textSize))
+        return FALSE;
+
+    if (entry->Text)
+        PhFree(entry->Text);
+
+    entry->Text = PhAllocate(textBytes + sizeof(WCHAR));
+    if (textBytes)
+        memcpy(entry->Text, Text, textBytes);
+    entry->Text[TextLength] = UNICODE_NULL;
+    entry->TextLength = TextLength;
+    entry->Font = font;
+    entry->WindowDpi = Context->WindowDpi;
+    entry->Size = textSize;
+    *Size = textSize;
+    return TRUE;
+}
 
 /**
  * Saves deferred paint damage with a bounded region-operation budget.
@@ -120,7 +215,7 @@ VOID PhpTnpInvalidateRect(
         return;
     }
 
-    InvalidateRect(Context->Handle, &invalidRect, FALSE);
+    PhInvalidateRect(Context->Handle, &invalidRect, FALSE);
 }
 
 BOOLEAN PhpTnpGetContentRect(
@@ -205,6 +300,9 @@ VOID PhpTnpInvalidateSelectedRows(
     {
         PPH_TREENEW_NODE node = Context->FlatList->Items[i];
 
+        if (i + 4 < Context->FlatList->Count)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
         if (node->Selected)
         {
             if (start == ULONG_MAX)
@@ -238,6 +336,9 @@ VOID PhpTnpInvalidateSelectedRows(
     for (i = 0; i < Context->FlatList->Count; i++)
     {
         PPH_TREENEW_NODE node = Context->FlatList->Items[i];
+
+        if (i + 4 < Context->FlatList->Count)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
 
         if (node->Selected)
         {
@@ -342,9 +443,9 @@ VOID PhpTnpInvalidateHeaderColumn(
     }
 
     if (Header_GetItemRect(HeaderHandle, index, &rect))
-        InvalidateRect(HeaderHandle, &rect, FALSE);
+        PhInvalidateRect(HeaderHandle, &rect, FALSE);
     else
-        InvalidateRect(HeaderHandle, NULL, FALSE);
+        PhInvalidateRect(HeaderHandle, NULL, FALSE);
 }
 
 /**
@@ -365,8 +466,8 @@ RTL_ATOM PhTreeNewInitialization(
     wcex.cbWndExtra = sizeof(PVOID);
     wcex.hInstance = NtCurrentImageBase();
     wcex.hCursor = PhLoadCursor(NULL, IDC_ARROW);
+    wcex.hbrBackground = PhGetThemeWindowBackgroundBrush();
     wcex.lpszClassName = PH_TREENEW_CLASSNAME;
-    //wcex.hbrBackground = PhThemeWindowBackgroundBrush;
 
     return RegisterClassEx(&wcex);
 }
@@ -636,6 +737,15 @@ LRESULT CALLBACK PhTnpWndProc(
                 return result;
         }
         break;
+    case TNP_WM_COLUMNREORDERED:
+        // HDN_ENDDRAG is sent before the header finishes applying the new order.
+        PhTnpUpdateColumnHeaders(context);
+        PhTnpUpdateColumnMaps(context);
+        context->HeaderInvalidatePending = TRUE;
+        PhInvalidateRect(context->HeaderHandle, NULL, FALSE);
+        PhpTnpInvalidateContent(context);
+        context->Callback(WindowHandle, TreeNewColumnReordered, NULL, NULL, context->CallbackContext);
+        return 0;
     case WM_MEASUREITEM:
         if (context->ThemeSupport && PhThemeWindowMeasureItem(WindowHandle, (LPMEASUREITEMSTRUCT)lParam))
             return TRUE;
@@ -760,6 +870,10 @@ VOID PhTnpDestroyTreeNewContext(
         PhFree(Context->ColumnsByDisplay);
 
     PhDereferenceObject(Context->FlatList);
+    if (Context->FlatListIdentities)
+        PhFree(Context->FlatListIdentities);
+    if (Context->FlatListVisualStates)
+        PhFree(Context->FlatListVisualStates);
 
     if (Context->FontOwned)
         DeleteFont(Context->Font);
@@ -793,6 +907,7 @@ VOID PhTnpDestroyTreeNewContext(
         DeleteFont(Context->HeaderBoldFontHandle);
 
     PhTnpSelectionDestroyBufferedContext(Context);
+    PhpTnpClearTextExtentCache(Context);
 
     PhFree(Context);
 }
@@ -929,7 +1044,7 @@ BOOLEAN PhTnpOnCreate(
     if (!(Context->VScrollHandle = PhCreateWindow(
         PH_TREENEW_SCROLLBAR_CLASSNAME,
         NULL,
-        WS_CHILD | SBS_VERT,
+        WS_CHILD | WS_CLIPSIBLINGS | SBS_VERT,
         0,
         0,
         0,
@@ -946,7 +1061,7 @@ BOOLEAN PhTnpOnCreate(
     if (!(Context->HScrollHandle = PhCreateWindow(
         PH_TREENEW_SCROLLBAR_CLASSNAME,
         NULL,
-        WS_CHILD | SBS_HORZ,
+        WS_CHILD | WS_CLIPSIBLINGS | SBS_HORZ,
         0,
         0,
         0,
@@ -983,6 +1098,7 @@ BOOLEAN PhTnpOnCreate(
     Context->UniqueThread = clientId.UniqueThread;
 #endif
 
+    Context->WindowDpi = PhGetWindowDpi(WindowHandle);
     PhTnpUpdateSystemMetrics(Context);
     PhTnpSetFont(Context, NULL, FALSE); // use default font
     PhTnpInitializeHeaders(Context);
@@ -1097,10 +1213,13 @@ VOID PhTnpOnSettingChange(
     _In_ PPH_TREENEW_CONTEXT Context
     )
 {
+    PhpTnpClearTextExtentCache(Context);
+
     PhTnpUpdateSystemMetrics(Context);
     PhTnpUpdateTextMetrics(Context);
     PhTnpInvalidateLayoutCache(Context);
     PhTnpLayout(Context);
+    PhpTnpInvalidateContent(Context);
 }
 
 /**
@@ -1114,8 +1233,11 @@ VOID PhTnpOnThemeChanged(
     _In_ PPH_TREENEW_CONTEXT Context
     )
 {
+    PhpTnpClearTextExtentCache(Context);
+
     PhTnpUpdateThemeData(Context);
     PhTnpInvalidateLayoutCache(Context);
+    PhpTnpInvalidateContent(Context);
 }
 
 /**
@@ -1131,8 +1253,11 @@ VOID PhTnpOnDpiChanged(
 {
     LONG oldWindowDpi = Context->WindowDpi;
 
+    PhpTnpClearTextExtentCache(Context);
+
     PhTnpSetRedraw(Context, FALSE);
 
+    Context->WindowDpi = PhGetWindowDpi(WindowHandle);
     PhTnpUpdateSystemMetrics(Context);
     PhTnpUpdateTextMetrics(Context);
     PhTnpUpdateThemeData(Context);
@@ -1148,10 +1273,9 @@ VOID PhTnpOnDpiChanged(
         Context->Callback(Context->Handle, TreeNewDpiChanged, &dpiChangedEvent, NULL, Context->CallbackContext);
     }
 
-    PhTnpSetRedraw(Context, TRUE);
-
     PhTnpInvalidateLayoutCache(Context);
-    PhTnpLayout(Context);
+    Context->SuspendUpdateLayout = TRUE;
+    PhTnpSetRedraw(Context, TRUE);
 }
 
 /**
@@ -1204,7 +1328,7 @@ VOID PhTnpOnPaint(
     if (!deferPaint && Context->PendingFullInvalidate)
     {
         Context->PendingFullInvalidate = FALSE;
-        InvalidateRect(WindowHandle, NULL, FALSE);
+        PhInvalidateRect(WindowHandle, NULL, FALSE);
     }
 
     // The update region has to be captured before BeginPaint validates the window. It is used
@@ -1336,7 +1460,7 @@ BOOLEAN PhTnpOnNcPaint(
         if (hdc = GetDCEx(WindowHandle, UpdateRegion, flags))
         {
             PhTnpDrawThemedBorder(Context, hdc);
-            ReleaseDC(WindowHandle, hdc);
+            PhReleaseDC(WindowHandle, hdc);
             return TRUE;
         }
     }
@@ -1473,13 +1597,16 @@ VOID PhTnpOnMouseMove(
         }
     }
 
-    TRACKMOUSEEVENT trackMouseEvent;
+    if (!Context->MouseActive)
+    {
+        TRACKMOUSEEVENT trackMouseEvent;
 
-    trackMouseEvent.cbSize = sizeof(TRACKMOUSEEVENT);
-    trackMouseEvent.dwFlags = TME_LEAVE;
-    trackMouseEvent.hwndTrack = WindowHandle;
-    trackMouseEvent.dwHoverTime = 0;
-    TrackMouseEvent(&trackMouseEvent);
+        trackMouseEvent.cbSize = sizeof(TRACKMOUSEEVENT);
+        trackMouseEvent.dwFlags = TME_LEAVE;
+        trackMouseEvent.hwndTrack = WindowHandle;
+        trackMouseEvent.dwHoverTime = 0;
+        Context->MouseActive = !!TrackMouseEvent(&trackMouseEvent);
+    }
 
     if (Context->Tracking)
     {
@@ -1504,6 +1631,8 @@ VOID PhTnpOnMouseLeave(
     )
 {
     RECT rect;
+
+    Context->MouseActive = FALSE;
 
     if (Context->HotNodeIndex != ULONG_MAX && Context->ThemeData)
     {
@@ -1848,7 +1977,10 @@ VOID PhTnpOnXxxButtonXxx(
 
             if (showContextMenu)
             {
-                SendMessage(Context->Handle, WM_CONTEXTMENU, (WPARAM)Context->Handle, GetMessagePos());
+                POINT point;
+
+                PhGetMessagePos(&point);
+                SendMessage(Context->Handle, WM_CONTEXTMENU, (WPARAM)Context->Handle, MAKELPARAM(point.x, point.y));
             }
 
             return;
@@ -1976,7 +2108,7 @@ VOID PhTnpOnKeyDown(
     switch (VirtualKey)
     {
     case 'A':
-        if (GetKeyState(VK_CONTROL) < 0)
+        if (PhGetKeyState(VK_CONTROL))
             TreeNew_SelectRange(WindowHandle, 0, -1);
         return;
     }
@@ -2099,6 +2231,9 @@ VOID PhTnpOnContextMenu(
 
         for (i = 0; i < Context->FlatList->Count; i++)
         {
+            if (i + 4 < Context->FlatList->Count)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
             if (((PPH_TREENEW_NODE)Context->FlatList->Items[i])->Selected)
             {
                 found = TRUE;
@@ -2128,7 +2263,7 @@ VOID PhTnpOnContextMenu(
 
         clientPoint.x = CursorScreenX;
         clientPoint.y = CursorScreenY;
-        ScreenToClient(WindowHandle, &clientPoint);
+        PhScreenToClient(WindowHandle, &clientPoint);
 
         if (clientPoint.y < Context->HeaderHeight)
         {
@@ -2192,7 +2327,7 @@ VOID PhTnpOnVScroll(
     case SB_THUMBPOSITION:
         // Touch scrolling seems to give us Position but not nTrackPos. The problem is that Position
         // is a 16-bit value, so don't use it if we have too many rows.
-        if (Context->FlatList->Count <= 0xffff)
+        if (scrollInfo.nMax <= 0xffff)
             scrollInfo.nPos = Position;
 #if defined(TREENEW_VSCROLL_ANCHOR)
         Context->VScrollThumbTracking = TRUE;
@@ -2226,6 +2361,8 @@ VOID PhTnpOnVScroll(
     {
         Context->VScrollPosition = scrollInfo.nPos;
         PhTnpProcessScroll(Context, (LONG)scrollInfo.nPos - oldPosition, 0);
+        if (Context->EnableRedraw > 0)
+            RedrawWindow(Context->Handle, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
     }
 }
 
@@ -2267,8 +2404,8 @@ VOID PhTnpOnHScroll(
         break;
     case SB_THUMBPOSITION:
         // Touch scrolling seems to give us Position but not nTrackPos. The problem is that Position
-        // is a 16-bit value, so don't use it if we have too many rows.
-        if (Context->FlatList->Count <= 0xffff)
+        // is a 16-bit value, so don't use it if the scroll range is too large. (dmex)
+        if (scrollInfo.nMax <= 0xffff)
             scrollInfo.nPos = Position;
         break;
     case SB_THUMBTRACK:
@@ -2285,7 +2422,12 @@ VOID PhTnpOnHScroll(
     deltaX = PhTnpApplyHScrollPosition(Context, scrollInfo.nPos);
 
     if (deltaX != 0)
+    {
         PhTnpProcessScroll(Context, 0, deltaX);
+
+        if (Context->EnableRedraw > 0)
+            RedrawWindow(Context->Handle, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
+    }
 }
 
 /**
@@ -2375,7 +2517,8 @@ BOOLEAN PhTnpOnNotify(
                                 // The scroll below depends on the new width, so apply it first.
                                 PhTnpUpdateColumnWidth(Context, Context->ResizingColumn, nmHeader->pitem->cxy);
 
-                                PhTnpProcessResizeColumn(Context, Context->ResizingColumn, delta);
+                                if (!Context->ProgrammaticColumnChange)
+                                    PhTnpProcessResizeColumn(Context, Context->ResizingColumn, delta);
                                 Context->Callback(Context->Handle, TreeNewColumnResized, Context->ResizingColumn, NULL, Context->CallbackContext);
                             }
 
@@ -2420,25 +2563,26 @@ BOOLEAN PhTnpOnNotify(
         }
         break;
     case HDN_ENDDRAG:
-    case NM_RELEASEDCAPTURE:
         {
             if (Header->hwndFrom == Context->HeaderHandle)
             {
-                // Columns have been re-ordered, so refresh our information.
-                // Note: The fixed column cannot be re-ordered.
-                PhTnpUpdateColumnHeaders(Context);
-                PhTnpUpdateColumnMaps(Context);
-                Context->HeaderInvalidatePending = TRUE;
-                Context->Callback(Context->Handle, TreeNewColumnReordered, NULL, NULL, Context->CallbackContext);
-                PhpTnpInvalidateContent(Context);
+                // Let the header commit its order before reading it back.
+                PostMessage(Context->Handle, TNP_WM_COLUMNREORDERED, 0, 0);
             }
 
             // We need to invalidate the header but hwndFrom doesn't match HeaderHandle,
             // instead we'll always invalidate? (dmex)
             if (Context->ThemeSupport)
             {
-                InvalidateRect(Context->HeaderHandle, NULL, FALSE);
+                PhInvalidateRect(Context->HeaderHandle, NULL, FALSE);
             }
+        }
+        break;
+    case NM_RELEASEDCAPTURE:
+        if (Context->ThemeSupport &&
+            (Header->hwndFrom == Context->HeaderHandle || Header->hwndFrom == Context->FixedHeaderHandle))
+        {
+            PhInvalidateRect(Header->hwndFrom, NULL, FALSE);
         }
         break;
     case HDN_DIVIDERDBLCLICK:
@@ -2470,17 +2614,14 @@ BOOLEAN PhTnpOnNotify(
             if (Header->hwndFrom == Context->FixedHeaderHandle || Header->hwndFrom == Context->HeaderHandle)
             {
                 PH_TREENEW_HEADER_MOUSE_EVENT mouseEvent;
-                ULONG position;
 
-                position = GetMessagePos();
-                mouseEvent.ScreenLocation.x = GET_X_LPARAM(position);
-                mouseEvent.ScreenLocation.y = GET_Y_LPARAM(position);
+                PhGetMessagePos(&mouseEvent.ScreenLocation);
 
                 mouseEvent.Location = mouseEvent.ScreenLocation;
-                ScreenToClient(WindowHandle, &mouseEvent.Location);
+                PhScreenToClient(WindowHandle, &mouseEvent.Location);
 
                 mouseEvent.HeaderLocation = mouseEvent.ScreenLocation;
-                ScreenToClient(Header->hwndFrom, &mouseEvent.HeaderLocation);
+                PhScreenToClient(Header->hwndFrom, &mouseEvent.HeaderLocation);
 
                 mouseEvent.Column = PhTnpHitTestHeader(
                     Context,
@@ -2511,6 +2652,7 @@ BOOLEAN PhTnpOnNotify(
                 {
                     if (PhTnpGetTooltipText(Context, &point, &string))
                     {
+                        PhTnpPrepareTooltipText(Context);
                         info->lpszText = string->Buffer;
                         break;
                     }
@@ -2566,8 +2708,7 @@ BOOLEAN PhTnpOnNotify(
                                         trailingRect.left = max(trailingRect.left, itemRect.right);
                                 }
 
-                                SetDCBrushColor(customDraw->hdc, PhThemeWindowBackgroundColor);
-                                FillRect(customDraw->hdc, &trailingRect, PhGetStockBrush(DC_BRUSH));
+                                FillRect(customDraw->hdc, &trailingRect, PhThemeWindowBackgroundBrush);
                             }
                         }
                         *Result = CDRF_DODEFAULT;
@@ -2685,6 +2826,9 @@ LRESULT PhTnpOnUserMessage(
         return TRUE;
     case TNM_NODESSTRUCTURED:
         {
+#if defined(TREENEW_VSCROLL_ANCHOR)
+            BOOLEAN structureChanged;
+#endif
             if (Context->EnableRedraw <= 0)
             {
 #if defined(TREENEW_VSCROLL_ANCHOR)
@@ -2693,6 +2837,7 @@ LRESULT PhTnpOnUserMessage(
                 // Coalesce repeated structure requests while redraw is suspended.
                 Context->SuspendUpdateStructure = TRUE;
                 Context->SuspendUpdateLayout = TRUE;
+                // Node contents may change even when the rebuilt flat list is identical.
                 PhpTnpInvalidateContent(Context);
                 return TRUE;
             }
@@ -2701,7 +2846,14 @@ LRESULT PhTnpOnUserMessage(
             PhTnpPrepareVScrollAnchor(Context);
 #endif
             PhTnpRestructureNodes(Context);
+#if defined(TREENEW_VSCROLL_ANCHOR)
+            structureChanged = !!Context->FlatListStructureChanged;
+#endif
             PhTnpLayout(Context);
+#if defined(TREENEW_VSCROLL_ANCHOR)
+            if (!structureChanged)
+                PhpTnpInvalidateContent(Context);
+#endif
 #if !defined(TREENEW_VSCROLL_ANCHOR)
             // In the VSCROLL_ANCHOR path, PhTnpUpdateScrollBars (called from PhTnpLayout)
             // owns the invalidation decision for structural changes. Without the anchor
@@ -2782,6 +2934,9 @@ LRESULT PhTnpOnUserMessage(
 
             PhTnpUpdateColumnHeaders(Context);
             PhTnpUpdateColumnMaps(Context);
+            Context->HeaderInvalidatePending = TRUE;
+            PhInvalidateRect(Context->HeaderHandle, NULL, FALSE);
+            PhpTnpInvalidateContent(Context);
         }
         return TRUE;
     case TNM_SETCURSOR:
@@ -3077,6 +3232,7 @@ LRESULT PhTnpOnUserMessage(
                 return TRUE; // nothing to change
 
             Context->ThemeSupport = !!WParam;
+            PhTnpUpdateThemeData(Context);
 
             // The rows, the header and the border are all drawn differently now. (dmex)
 
@@ -3088,8 +3244,8 @@ LRESULT PhTnpOnUserMessage(
 
             Context->HeaderInvalidatePending = TRUE;
 
-            InvalidateRect(Context->FixedHeaderHandle, NULL, FALSE);
-            InvalidateRect(Context->HeaderHandle, NULL, FALSE);
+            PhInvalidateRect(Context->FixedHeaderHandle, NULL, FALSE);
+            PhInvalidateRect(Context->HeaderHandle, NULL, FALSE);
             PhpTnpInvalidateRect(Context, NULL);
         }
         return TRUE;
@@ -3099,15 +3255,6 @@ LRESULT PhTnpOnUserMessage(
             Context->ImageListHandle = (HIMAGELIST)WParam;
 
             PhpTnpInvalidateContent(Context);
-        }
-        return TRUE;
-    case TNM_SETCOLUMNTEXTCACHE:
-        {
-            PPH_TREENEW_SET_HEADER_CACHE headerCache = (PPH_TREENEW_SET_HEADER_CACHE)WParam;
-
-            Context->HeaderColumnCacheMax = headerCache->HeaderTreeColumnMax;
-            Context->HeaderStringCache = headerCache->HeaderTreeColumnStringCache;
-            Context->HeaderTextCache = headerCache->HeaderTreeColumnTextCache;
         }
         return TRUE;
     case TNM_ENSUREVISIBLEINDEX:
@@ -3298,6 +3445,8 @@ VOID PhTnpSetFont(
 {
     LOGFONT logFont;
 
+    PhpTnpClearTextExtentCache(Context);
+
     if (Context->FontOwned)
     {
         DeleteFont(Context->Font);
@@ -3321,7 +3470,6 @@ VOID PhTnpSetFont(
     if (Context->TooltipsHandle)
     {
         SetWindowFont(Context->TooltipsHandle, Context->Font, FALSE);
-        Context->TooltipFont = Context->Font;
     }
 
     PhTnpUpdateTextMetrics(Context);
@@ -3336,8 +3484,6 @@ VOID PhTnpUpdateSystemMetrics(
     _In_ PPH_TREENEW_CONTEXT Context
     )
 {
-    Context->WindowDpi = PhGetWindowDpi(Context->Handle);
-
     Context->VScrollWidth = PhGetSystemMetrics(SM_CXVSCROLL, Context->WindowDpi);
     Context->HScrollHeight = PhGetSystemMetrics(SM_CYHSCROLL, Context->WindowDpi);
     Context->SystemBorderX = PhGetSystemMetrics(SM_CXBORDER, Context->WindowDpi);
@@ -3357,6 +3503,10 @@ VOID PhTnpUpdateSystemMetrics(
     Context->HeaderTextInset = PhScaleToDisplay(3, Context->WindowDpi);
     Context->HeaderTextMargin = PhScaleToDisplay(2, Context->WindowDpi);
     Context->HeaderRowMargin = PhScaleToDisplay(1, Context->WindowDpi);
+    Context->WheelScrollFallback = PhScaleToDisplay(3, Context->WindowDpi);
+    Context->SelectionBarWidth = PhScaleToDisplay(PH_TREENEW_SELECTION_BAR_WIDTH, Context->WindowDpi);
+    Context->EmptyTextPaddingX = PhScaleToDisplay(20, Context->WindowDpi);
+    Context->EmptyTextPaddingY = PhScaleToDisplay(10, Context->WindowDpi);
 
     if (Context->SystemDragX < 2)
         Context->SystemDragX = 2;
@@ -3404,7 +3554,7 @@ VOID PhTnpUpdateTextMetrics(
                 Context->RowHeight += Context->HeaderTextMargin; // HACK
         }
 
-        ReleaseDC(Context->Handle, hdc);
+        PhReleaseDC(Context->Handle, hdc);
     }
 }
 
@@ -3427,7 +3577,12 @@ VOID PhTnpUpdateThemeData(
         Context->ThemeData = NULL;
     }
 
-    Context->ThemeData = PhOpenThemeData(Context->Handle, VSCLASS_TREEVIEW, Context->WindowDpi);
+    // Keep the Explorer selection's translucent blue fill over our dark row background.
+    // Opening without a window avoids inheriting its DarkMode_Explorer override.
+    if (Context->ThemeSupport)
+        Context->ThemeData = PhOpenThemeData(NULL, L"Explorer::TreeView", Context->WindowDpi);
+    else
+        Context->ThemeData = PhOpenThemeData(Context->Handle, VSCLASS_TREEVIEW, Context->WindowDpi);
 
     if (Context->ThemeData)
     {
@@ -3669,9 +3824,6 @@ VOID PhTnpLayout(
             );
     }
 
-    // Redraw the entire window if we are displaying empty text.
-    if (Context->FlatList->Count == 0 && Context->EmptyText.Length != 0)
-        PhpTnpInvalidateRect(Context, NULL);
 }
 
 /**
@@ -3715,7 +3867,7 @@ VOID PhTnpLayoutHeader(
                     // involves magic numbers. On Vista and above there seems to be extra padding.
 
                     headerHeight = textMetrics.tmHeight;
-                    ReleaseDC(Context->FixedHeaderHandle, hdc);
+                    PhReleaseDC(Context->FixedHeaderHandle, hdc);
                 }
 
                 headerHeight += 5; // Add magic padding
@@ -3749,7 +3901,10 @@ VOID PhTnpLayoutHeader(
             Context->FixedHeaderLastOutRect = outRect;
 
             // SWP_NOREDRAW suppresses the repaint of the moved window, so repaint it here. (dmex)
-            InvalidateRect(Context->FixedHeaderHandle, NULL, FALSE);
+            PhInvalidateRect(Context->FixedHeaderHandle, NULL, FALSE);
+
+            if (Context->EnableRedraw > 0 && IsWindowVisible(Context->FixedHeaderHandle))
+                PhUpdateWindow(Context->FixedHeaderHandle);
         }
         Context->HeaderHeight = outRect.bottom;
 
@@ -3788,8 +3943,11 @@ VOID PhTnpLayoutHeader(
                 invalidateRect.top = 0;
                 invalidateRect.right = outRect.right;
                 invalidateRect.bottom = outRect.bottom;
-                InvalidateRect(Context->HeaderHandle, &invalidateRect, FALSE);
+                PhInvalidateRect(Context->HeaderHandle, &invalidateRect, FALSE);
             }
+
+            if (Context->EnableRedraw > 0 && IsWindowVisible(Context->HeaderHandle))
+                PhUpdateWindow(Context->HeaderHandle);
         }
     }
     else
@@ -3888,34 +4046,40 @@ LONG PhTnpGetMaxVScrollPosition(
 }
 
 /**
- * Finds a node in the current flat list using pointer identity.
+ * Finds a node in the current flat list using its lifetime identity.
  *
  * \param Context Pointer to the treenew context structure.
- * \param Node Pointer to the node to locate.
+ * \param Identity Lifetime identity of the node to locate.
+ * \param Hint Index to check first, usually where the node was before the rebuild.
  * \param Index Receives the node index when found.
  * \return TRUE if the node is present in the flat list; otherwise, FALSE.
  */
 _Success_(return)
 BOOLEAN PhTnpFindFlatListNode(
     _In_ PPH_TREENEW_CONTEXT Context,
-    _In_ PPH_TREENEW_NODE Node,
+    _In_ ULONG64 Identity,
+    _In_ ULONG Hint,
     _Out_ PULONG Index
     )
 {
-    // Fast path: check if the node's cached index is still valid
-    if (
-        Node->Index < Context->FlatList->Count &&
-        Context->FlatList->Items[Node->Index] == Node
-        )
+    if (!Identity)
+        return FALSE;
+
+    // Fast path: the node usually stays at the same index. Items in the flat list are live
+    // nodes, so reading the identity at the hint is safe.
+    if (Hint < Context->FlatList->Count &&
+        ((PPH_TREENEW_NODE)Context->FlatList->Items[Hint])->Identity == Identity)
     {
-        *Index = Node->Index;
+        *Index = Hint;
         return TRUE;
     }
 
-    // Fallback to linear search if node moved
     for (ULONG i = 0; i < Context->FlatList->Count; i++)
     {
-        if (Context->FlatList->Items[i] == Node)
+        if (i + 4 < Context->FlatList->Count)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
+        if (((PPH_TREENEW_NODE)Context->FlatList->Items[i])->Identity == Identity)
         {
             *Index = i;
             return TRUE;
@@ -3944,7 +4108,7 @@ VOID PhTnpPrepareVScrollAnchor(
         return; // user is driving the position by hand; don't fight the drag
 
     Context->VScrollAnchorFlags = PH_TREENEW_VSCROLL_ANCHOR_PENDING;
-    Context->VScrollAnchorNode = NULL;
+    Context->VScrollAnchorIdentity = 0;
     Context->FlatListAnchorEnd = FALSE;
 
     if (Context->VScrollPosition <= 0 || Context->FlatList->Count == 0)
@@ -3969,8 +4133,13 @@ VOID PhTnpPrepareVScrollAnchor(
 
     if ((ULONG)Context->VScrollPosition < Context->FlatList->Count)
     {
-        Context->VScrollAnchorNode = Context->FlatList->Items[Context->VScrollPosition];
-        SetFlag(Context->VScrollAnchorFlags, PH_TREENEW_VSCROLL_ANCHOR_NODE);
+        if ((ULONG)Context->VScrollPosition < Context->FlatListIdentityCount)
+        {
+            Context->VScrollAnchorIdentity = Context->FlatListIdentities[Context->VScrollPosition];
+            Context->VScrollAnchorIndex = (ULONG)Context->VScrollPosition;
+            if (Context->VScrollAnchorIdentity)
+                SetFlag(Context->VScrollAnchorFlags, PH_TREENEW_VSCROLL_ANCHOR_NODE);
+        }
     }
 }
 
@@ -4009,8 +4178,8 @@ BOOLEAN PhTnpGetAnchoredVScrollPosition(
     }
     else if (
         FlagOn(Context->VScrollAnchorFlags, PH_TREENEW_VSCROLL_ANCHOR_NODE) &&
-        Context->VScrollAnchorNode &&
-        PhTnpFindFlatListNode(Context, Context->VScrollAnchorNode, &index)
+        Context->VScrollAnchorIdentity &&
+        PhTnpFindFlatListNode(Context, Context->VScrollAnchorIdentity, Context->VScrollAnchorIndex, &index)
         )
     {
         *Position = index;
@@ -4018,7 +4187,7 @@ BOOLEAN PhTnpGetAnchoredVScrollPosition(
     }
 
     Context->VScrollAnchorFlags = 0;
-    Context->VScrollAnchorNode = NULL;
+    Context->VScrollAnchorIdentity = 0;
 
     return anchored;
 }
@@ -4085,7 +4254,7 @@ VOID PhTnpSetRedraw(
         if (Context->PendingFullInvalidate)
         {
             Context->PendingFullInvalidate = FALSE;
-            InvalidateRect(Context->Handle, NULL, FALSE);
+            PhInvalidateRect(Context->Handle, NULL, FALSE);
         }
         Context->DeferredDamageCount = 0;
 
@@ -4365,6 +4534,9 @@ BOOLEAN PhTnpChangeColumn(
 
     addingOrRemoving = FALSE;
 
+    if (Mask & TN_COLUMN_HEADERTEXTCACHE)
+        realColumn->HeaderTextCache = Column->HeaderTextCache;
+
     if (Mask & TN_COLUMN_FLAG_VISIBLE)
     {
         if (realColumn->Visible != Column->Visible)
@@ -4402,6 +4574,7 @@ BOOLEAN PhTnpChangeColumn(
         {
             realColumn->Width = Column->Width;
             updateMaps = TRUE;
+            updateLayout = TRUE;
         }
 
         if (Mask & TN_COLUMN_ALIGNMENT)
@@ -4419,7 +4592,11 @@ BOOLEAN PhTnpChangeColumn(
 
         if (!addingOrRemoving && realColumn->Visible)
         {
+            BOOLEAN programmaticColumnChange = Context->ProgrammaticColumnChange;
+
+            Context->ProgrammaticColumnChange = TRUE;
             PhTnpChangeColumnHeader(Context, Mask, realColumn);
+            Context->ProgrammaticColumnChange = programmaticColumnChange;
 
             if (updateHeaders)
                 PhTnpUpdateColumnHeaders(Context);
@@ -4628,7 +4805,7 @@ LONG PhTnpInsertColumnHeader(
 
     memset(&item, 0, sizeof(HDITEM));
     item.mask = HDI_WIDTH | HDI_TEXT | HDI_FORMAT | HDI_LPARAM | HDI_ORDER;
-    item.cxy = Column->Width;
+    item.cxy = min(Column->Width, TN_COLUMN_MAXIMUM_WIDTH);
     item.pszText = (PWSTR)Column->Text;
     item.fmt = 0;
     item.lParam = (LPARAM)Column;
@@ -4691,7 +4868,7 @@ VOID PhTnpChangeColumnHeader(
     if (Mask & TN_COLUMN_WIDTH)
     {
         item.mask |= HDI_WIDTH;
-        item.cxy = Column->Width;
+        item.cxy = min(Column->Width, TN_COLUMN_MAXIMUM_WIDTH);
 
         if (Column->Fixed)
             item.cxy++;
@@ -4936,6 +5113,13 @@ VOID PhTnpProcessResizeColumn(
     LONG columnLeft;
     LONG oldColumnWidth;
 
+    if (Context->EnableRedraw <= 0)
+    {
+        Context->SuspendUpdateLayout = TRUE;
+        PhpTnpInvalidateContent(Context);
+        return;
+    }
+
     if (Column->Fixed)
     {
         columnLeft = 0;
@@ -4997,57 +5181,26 @@ VOID PhTnpProcessSortColumn(
     )
 {
     PH_TREENEW_SORT_CHANGED_EVENT sortOrderEvent;
+    PH_SORT_ORDER sortOrder;
 
-    if (NewColumn->Id == Context->SortColumn)
+    sortOrder = NewColumn->SortDescending ? DescendingSortOrder : AscendingSortOrder;
+
+    if (NewColumn->Id == Context->SortColumn && Context->SortOrder != NoSortOrder)
     {
-        if (Context->TriState)
-        {
-            if (!NewColumn->SortDescending)
-            {
-                // Ascending -> Descending -> None
-
-                if (Context->SortOrder == AscendingSortOrder)
-                    Context->SortOrder = DescendingSortOrder;
-                else if (Context->SortOrder == DescendingSortOrder)
-                    Context->SortOrder = NoSortOrder;
-                else
-                    Context->SortOrder = AscendingSortOrder;
-            }
-            else
-            {
-                // Descending -> Ascending -> None
-
-                if (Context->SortOrder == DescendingSortOrder)
-                    Context->SortOrder = AscendingSortOrder;
-                else if (Context->SortOrder == AscendingSortOrder)
-                    Context->SortOrder = NoSortOrder;
-                else
-                    Context->SortOrder = DescendingSortOrder;
-            }
-        }
+        if (Context->TriState && Context->SortOrder != sortOrder)
+            sortOrder = NoSortOrder;
         else
-        {
-            if (Context->SortOrder == AscendingSortOrder)
-                Context->SortOrder = DescendingSortOrder;
-            else
-                Context->SortOrder = AscendingSortOrder;
-        }
-    }
-    else
-    {
-        Context->SortColumn = NewColumn->Id;
-
-        if (!NewColumn->SortDescending)
-            Context->SortOrder = AscendingSortOrder;
-        else
-            Context->SortOrder = DescendingSortOrder;
+            sortOrder = Context->SortOrder == AscendingSortOrder ? DescendingSortOrder : AscendingSortOrder;
     }
 
-    PhTnpSetColumnHeaderSortIcon(Context, NewColumn);
+    Context->SortColumn = sortOrder == NoSortOrder ? 0 : NewColumn->Id;
+    Context->SortOrder = sortOrder;
+
+    PhTnpSetColumnHeaderSortIcon(Context, sortOrder == NoSortOrder ? NULL : NewColumn);
 
     memset(&sortOrderEvent, 0, sizeof(PH_TREENEW_SORT_CHANGED_EVENT));
     sortOrderEvent.SortColumn = Context->SortColumn;
-    sortOrderEvent.SortOrder = Context->SortOrder;
+    sortOrderEvent.SortOrder = sortOrder;
 
     Context->Callback(Context->Handle, TreeNewSortChanged, &sortOrderEvent, NULL, Context->CallbackContext);
 }
@@ -5190,7 +5343,7 @@ VOID PhTnpAutoSizeColumnHeader(
             }
         }
 
-        ReleaseDC(Context->Handle, measureDc);
+        PhReleaseDC(Context->Handle, measureDc);
 
         newWidth = maximumWidth + Context->CellMarginRight; // right padding
 
@@ -5212,13 +5365,13 @@ VOID PhTnpAutoSizeColumnHeader(
             {
                 SelectFont(hdc, Context->Font);
 
-                if (GetTextExtentPoint32(hdc, text, (ULONG)textCount, &textSize))
+                if (PhpTnpMeasureText(Context, hdc, text, (ULONG)textCount, &textSize))
                 {
                     if (newWidth < textSize.cx + Context->TextMarginPadding) // HACK: Magic values (same as our cell margins?)
                         newWidth = textSize.cx + Context->TextMarginPadding;
                 }
 
-                ReleaseDC(Context->Handle, hdc);
+                PhReleaseDC(Context->Handle, hdc);
             }
         }
 
@@ -5240,17 +5393,21 @@ VOID PhTnpAutoSizeColumnHeader(
                 {
                     SelectFont(hdc, Context->HeaderBoldFontHandle);
 
-                    if (GetTextExtentPoint32(hdc, headerString.Buffer, (ULONG)headerString.Length / sizeof(WCHAR), &textSize))
+                    if (PhpTnpMeasureText(Context, hdc, headerString.Buffer, (ULONG)(headerString.Length / sizeof(WCHAR)), &textSize))
                     {
                         if (newWidth < textSize.cx + Context->TextMarginPadding) // HACK: Magic values (same as our cell margins?)
                             newWidth = textSize.cx + Context->TextMarginPadding;
                     }
 
-                    ReleaseDC(Context->Handle, hdc);
+                    PhReleaseDC(Context->Handle, hdc);
                 }
             }
         }
     }
+
+    if (!(Flags & TN_AUTOSIZE_REMAINING_SPACE))
+        newWidth = min(newWidth, PhMultiplyDivideSigned(TN_AUTOSIZE_MAXIMUM_WIDTH, Context->WindowDpi, USER_DEFAULT_SCREEN_DPI));
+    newWidth = min(newWidth, TN_COLUMN_MAXIMUM_WIDTH);
 
     item.mask = HDI_WIDTH;
     item.cxy = newWidth;
@@ -5398,6 +5555,13 @@ VOID PhTnpRestructureNodes(
     PPH_TREENEW_NODE *children;
     ULONG numberOfChildren;
     ULONG i;
+#if defined(TREENEW_VSCROLL_ANCHOR)
+    ULONG64 *identities;
+    PPH_TREENEW_FLAT_NODE_STATE visualStates;
+    ULONG count;
+    ULONG firstChanged;
+    BOOLEAN pureAppend;
+#endif
 
     if (!PhTnpGetNodeChildren(Context, NULL, &children, &numberOfChildren))
         return;
@@ -5408,20 +5572,112 @@ VOID PhTnpRestructureNodes(
     Context->FocusNodeFound = FALSE;
 
 #if defined(TREENEW_VSCROLL_ANCHOR)
-    Context->FlatListPreCount = Context->FlatList->Count;
+    Context->FlatListPreCount = Context->FlatListIdentityCount;
 #endif
 
     PhClearList(Context->FlatList);
     Context->CanAnyExpand = FALSE;
 
-#if defined(TREENEW_VSCROLL_ANCHOR)
-    Context->FlatListStructureChanged = TRUE;
-#endif
-
     for (i = 0; i < numberOfChildren; i++)
     {
         PhTnpInsertNodeChildren(Context, children[i], 0);
     }
+
+#if defined(TREENEW_VSCROLL_ANCHOR)
+    count = Context->FlatList->Count;
+    firstChanged = 0;
+    if (Context->FlatListVisualStates)
+    {
+        ULONG compareCount = min(count, Context->FlatListIdentityCount);
+
+        for (; firstChanged < compareCount; firstChanged++)
+        {
+            PPH_TREENEW_NODE node = Context->FlatList->Items[firstChanged];
+            PPH_TREENEW_FLAT_NODE_STATE oldState = &Context->FlatListVisualStates[firstChanged];
+
+            if (firstChanged + 4 < compareCount)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[firstChanged + 4]);
+
+            if (node->Identity != oldState->Identity ||
+                node->Level != oldState->Level ||
+                node->s.IsLeaf != oldState->IsLeaf ||
+                node->Expanded != oldState->Expanded)
+                break;
+        }
+    }
+
+    Context->FlatListFirstChanged = firstChanged;
+    Context->FlatListStructureChanged =
+        firstChanged != count || count != Context->FlatListIdentityCount;
+    pureAppend = Context->FlatListIdentityCount != 0 &&
+        count > Context->FlatListIdentityCount &&
+        firstChanged == Context->FlatListIdentityCount;
+
+    if (count > Context->FlatListSnapshotCapacity)
+    {
+        SIZE_T identitiesSize;
+        SIZE_T visualStatesSize;
+
+        identities = NT_SUCCESS(RtlSizeTMult(count, sizeof(ULONG64), &identitiesSize)) ?
+            PhAllocateSafe(identitiesSize) : NULL;
+        visualStates = NT_SUCCESS(RtlSizeTMult(count, sizeof(PH_TREENEW_FLAT_NODE_STATE), &visualStatesSize)) ?
+            PhAllocateSafe(visualStatesSize) : NULL;
+
+        if (identities && visualStates)
+        {
+            if (Context->FlatListIdentities)
+                PhFree(Context->FlatListIdentities);
+            if (Context->FlatListVisualStates)
+                PhFree(Context->FlatListVisualStates);
+            Context->FlatListIdentities = identities;
+            Context->FlatListVisualStates = visualStates;
+            Context->FlatListSnapshotCapacity = count;
+        }
+        else
+        {
+            if (identities)
+                PhFree(identities);
+            if (visualStates)
+                PhFree(visualStates);
+            if (Context->FlatListIdentities)
+                PhFree(Context->FlatListIdentities);
+            if (Context->FlatListVisualStates)
+                PhFree(Context->FlatListVisualStates);
+            Context->FlatListIdentities = NULL;
+            Context->FlatListVisualStates = NULL;
+            Context->FlatListSnapshotCapacity = 0;
+        }
+    }
+
+    identities = Context->FlatListIdentities;
+    visualStates = Context->FlatListVisualStates;
+
+    if (!count || (identities && visualStates))
+    {
+        for (i = 0; i < count; i++)
+        {
+            PPH_TREENEW_NODE node = Context->FlatList->Items[i];
+
+            if (i + 4 < count)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
+            identities[i] = node->Identity;
+            visualStates[i].Identity = node->Identity;
+            visualStates[i].Level = node->Level;
+            visualStates[i].IsLeaf = !!node->s.IsLeaf;
+            visualStates[i].Expanded = !!node->Expanded;
+        }
+    }
+    else
+    {
+        Context->FlatListFirstChanged = 0;
+        Context->FlatListStructureChanged = TRUE;
+        pureAppend = FALSE;
+    }
+
+    Context->FlatListIdentityCount = identities && visualStates ? count : 0;
+    Context->FlatListPureAppend = pureAppend;
+#endif
 
     if (!Context->FocusNodeFound)
         Context->FocusNode = NULL; // focused node is no longer present
@@ -5457,11 +5713,12 @@ VOID PhTnpInsertNodeChildren(
         ULONG ChildLevel;
         BOOLEAN Entered;
     } TN_WALK_FRAME;
-    TN_WALK_FRAME *stack;
+    TN_WALK_FRAME localStack[32];
+    TN_WALK_FRAME *stack = localStack;
     ULONG depth = 1;
-    ULONG capacity = 32;
+    ULONG capacity = RTL_NUMBER_OF(localStack);
 
-    if (!Node || !(stack = PhAllocateSafe(capacity * sizeof(TN_WALK_FRAME))))
+    if (!Node)
     {
         Context->PendingFullInvalidate = TRUE;
         return;
@@ -5499,6 +5756,15 @@ VOID PhTnpInsertNodeChildren(
 
             if (frame->Node->Visible)
             {
+                if (!frame->Node->Identity)
+                {
+                    ULONG64 identity;
+
+                    identity = (ULONG64)InterlockedIncrement64(&PhpTnpNextNodeIdentity);
+                    if (!identity)
+                        identity = (ULONG64)InterlockedIncrement64(&PhpTnpNextNodeIdentity);
+                    frame->Node->Identity = identity;
+                }
                 frame->Node->Level = frame->Level;
                 frame->Node->Index = Context->FlatList->Count;
                 PhAddItemList(Context->FlatList, frame->Node);
@@ -5523,16 +5789,22 @@ VOID PhTnpInsertNodeChildren(
                     {
                         if (!count)
                             frame->Node->s.IsLeaf = TRUE;
-                        else if (NT_SUCCESS(RtlSizeTMult(count, sizeof(PPH_TREENEW_NODE), &bytes)) &&
-                            (frame->Children = PhAllocateSafe(bytes)))
-                        {
-                            memcpy(frame->Children, children, bytes);
-                            frame->Count = count;
-                        }
                         else
                         {
-                            Context->PendingFullInvalidate = TRUE;
-                            break;
+                            if (!NT_SUCCESS(RtlSizeTMult(count, sizeof(PPH_TREENEW_NODE), &bytes)))
+                            {
+                                Context->PendingFullInvalidate = TRUE;
+                                break;
+                            }
+
+                            if (!(frame->Children = PhAllocateSafe(bytes)))
+                            {
+                                Context->PendingFullInvalidate = TRUE;
+                                break;
+                            }
+
+                            memcpy(frame->Children, children, bytes);
+                            frame->Count = count;
                         }
                     }
                 }
@@ -5569,7 +5841,8 @@ VOID PhTnpInsertNodeChildren(
                 }
 
                 memcpy(newStack, stack, capacity * sizeof(TN_WALK_FRAME));
-                PhFree(stack);
+                if (stack != localStack)
+                    PhFree(stack);
 
                 stack = newStack;
                 capacity = newCapacity;
@@ -5595,7 +5868,8 @@ VOID PhTnpInsertNodeChildren(
         depth--;
     }
     
-    PhFree(stack);
+    if (stack != localStack)
+        PhFree(stack);
 }
 
 /**
@@ -5660,7 +5934,7 @@ VOID PhTnpSetExpandedNode(
             if (Node->Visible)
                 PhpTnpInvalidateRows(Context, Node->Index, Context->FlatList->Count - 1);
 
-            UpdateWindow(Context->Handle);
+            PhUpdateWindow(Context->Handle);
 #else
             Node->Expanded = Expanded;
             PhTnpRestructureNodes(Context);
@@ -5669,7 +5943,7 @@ VOID PhTnpSetExpandedNode(
             if (Node->Visible)
                 PhpTnpInvalidateRows(Context, Node->Index, Context->FlatList->Count - 1);
 
-            UpdateWindow(Context->Handle);
+            PhUpdateWindow(Context->Handle);
             PhTnpLayout(Context);
 #endif
         }
@@ -5800,7 +6074,7 @@ static BOOLEAN PhTnpGetCellPartsWithDc(
 
                 SelectFont(hdc, font);
 
-                if (GetTextExtentPoint32(hdc, text.Buffer, (ULONG)text.Length / sizeof(WCHAR), &textSize))
+                if (PhpTnpMeasureText(Context, hdc, text.Buffer, (ULONG)(text.Length / sizeof(WCHAR)), &textSize))
                 {
                     Parts->Flags |= TN_PART_TEXT;
                     Parts->TextRect.left = currentX;
@@ -6077,6 +6351,9 @@ VOID PhTnpSelectRange(
     {
         for (i = 0; i < Start; i++)
         {
+            if (i + 4 < Start)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
             node = Context->FlatList->Items[i];
 
             if (node->Selected)
@@ -6093,6 +6370,9 @@ VOID PhTnpSelectRange(
 
     for (i = Start; i <= End; i++)
     {
+        if (i + 4 <= End)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
         node = Context->FlatList->Items[i];
 
         if (!node->Unselectable && ((Flags & TN_SELECT_TOGGLE) || node->Selected != targetValue))
@@ -6110,6 +6390,9 @@ VOID PhTnpSelectRange(
     {
         for (i = End + 1; i <= maximum; i++)
         {
+            if (i + 4 <= maximum)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Context->FlatList->Items[i + 4]);
+
             node = Context->FlatList->Items[i];
 
             if (node->Selected)
@@ -6444,7 +6727,7 @@ VOID PhTnpProcessMouseVWheel(
 
     if (!PhGetSystemParametersInfo(SPI_GETWHEELSCROLLLINES, 0, &wheelScrollLines, 0))
     {
-        wheelScrollLines = PhScaleToDisplay(3, Context->WindowDpi);
+        wheelScrollLines = Context->WheelScrollFallback;
     }
 
     // If page scrolling is enabled, use the number of visible rows.
@@ -6474,6 +6757,8 @@ VOID PhTnpProcessMouseVWheel(
     {
         Context->VScrollPosition = scrollInfo.nPos;
         PhTnpProcessScroll(Context, scrollInfo.nPos - oldPosition, 0);
+        if (Context->EnableRedraw > 0)
+            RedrawWindow(Context->Handle, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
 
         if (Context->TooltipsHandle)
         {
@@ -6523,7 +6808,7 @@ VOID PhTnpProcessMouseHWheel(
 
     if (!PhGetSystemParametersInfo(SPI_GETWHEELSCROLLCHARS, 0, &wheelScrollChars, 0))
     {
-        wheelScrollChars = PhScaleToDisplay(3, Context->WindowDpi);
+        wheelScrollChars = Context->WheelScrollFallback;
     }
 
     // Zero the remainder if the direction changed.
@@ -6541,7 +6826,12 @@ VOID PhTnpProcessMouseHWheel(
     deltaX = PhTnpApplyHScrollPosition(Context, scrollInfo.nPos + wholePixelsToScroll);
 
     if (deltaX != 0)
+    {
         PhTnpProcessScroll(Context, 0, deltaX);
+
+        if (Context->EnableRedraw > 0)
+            RedrawWindow(Context->Handle, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
+    }
 }
 
 /**
@@ -6691,8 +6981,8 @@ BOOLEAN PhTnpProcessFocusKey(
 
     // Select the relevant nodes.
 
-    controlKey = GetKeyState(VK_CONTROL) < 0;
-    shiftKey = GetKeyState(VK_SHIFT) < 0;
+    controlKey = PhGetKeyState(VK_CONTROL);
+    shiftKey = PhGetKeyState(VK_SHIFT);
 
     Context->FocusNode = Context->FlatList->Items[index];
     PhTnpSetHotNode(Context, Context->FocusNode, FALSE);
@@ -6763,8 +7053,8 @@ BOOLEAN PhTnpProcessNodeKey(
     if (!Context->FocusNode)
         return TRUE;
 
-    controlKey = GetKeyState(VK_CONTROL) < 0;
-    shiftKey = GetKeyState(VK_SHIFT) < 0;
+    controlKey = PhGetKeyState(VK_CONTROL);
+    shiftKey = PhGetKeyState(VK_SHIFT);
 
     switch (VirtualKey)
     {
@@ -7076,6 +7366,37 @@ VOID PhTnpProcessSearchKey(
     PhTnpPopTooltip(Context);
 }
 
+#define TNP_INCREMENTAL_SEARCH_PROBE_ROWS 64
+#define TNP_INCREMENTAL_SEARCH_PREFETCH_DISTANCE 4
+#define TNP_INCREMENTAL_SEARCH_MIN_PREFETCH_ROWS (80 * 1024)
+
+static DECLSPEC_NOINLINE BOOLEAN PhTnpIncrementalSearchLooksScattered(
+    _In_ PPH_LIST List,
+    _In_ ULONG StartIndex
+    )
+{
+    ULONG farPairs = 0;
+    ULONG index = StartIndex;
+
+    // Sample one adjacent pair out of every four rows in the probe.
+    for (ULONG sample = 0; sample < TNP_INCREMENTAL_SEARCH_PROBE_ROWS / 4; sample++)
+    {
+        ULONG next = index + 1 == List->Count ? 0 : index + 1;
+        ULONG_PTR a = (ULONG_PTR)List->Items[index];
+        ULONG_PTR b = (ULONG_PTR)List->Items[next];
+        ULONG_PTR distance = a > b ? a - b : b - a;
+
+        if (distance >= PAGE_SIZE)
+            farPairs++;
+
+        index += 4;
+        if (index >= List->Count)
+            index -= List->Count;
+    }
+
+    return farPairs >= TNP_INCREMENTAL_SEARCH_PROBE_ROWS * 3 / 16;
+}
+
 /**
  * Performs the default incremental search in the tree view.
  *
@@ -7110,6 +7431,104 @@ BOOLEAN PhTnpDefaultIncrementalSearch(
     foundIndex = INT_ERROR;
     firstTime = TRUE;
 
+    if (!(Context->ExtendedFlags & TN_FLAG_INCREMENTAL_SEARCH_PREFETCH) ||
+        Context->FlatList->Count < TNP_INCREMENTAL_SEARCH_MIN_PREFETCH_ROWS ||
+        (ULONG)startIndex >= Context->FlatList->Count)
+        goto ContinuePlainSearch;
+
+    for (ULONG rowsScanned = 0; rowsScanned < TNP_INCREMENTAL_SEARCH_PROBE_ROWS; rowsScanned++)
+    {
+        PH_STRINGREF text;
+
+        if (currentIndex >= (LONG)Context->FlatList->Count)
+        {
+            if (Wrap)
+                currentIndex = 0;
+            else
+                goto Exit;
+        }
+
+        // We use the firstTime variable instead of a simpler check because we want to include the
+        // current item in the search. E.g. the current item is the only item beginning with "Z". If
+        // the user searches for "Z", we want to return the current item as being found.
+        if (!firstTime && currentIndex == startIndex)
+            goto Exit;
+
+        if (PhTnpGetCellText(Context, Context->FlatList->Items[currentIndex], Context->FirstColumn->Id, &text))
+        {
+            if (Partial)
+            {
+                if (PhStartsWithStringRef(&text, &SearchEvent->String, TRUE))
+                {
+                    foundIndex = currentIndex;
+                    goto Exit;
+                }
+            }
+            else
+            {
+                if (PhEqualStringRef(&text, &SearchEvent->String, TRUE))
+                {
+                    foundIndex = currentIndex;
+                    goto Exit;
+                }
+            }
+        }
+
+        currentIndex++;
+        firstTime = FALSE;
+    }
+
+    // Choose the scan loop once so ordered lists incur no per-row prefetch check.
+    if (PhTnpIncrementalSearchLooksScattered(Context->FlatList, startIndex))
+    {
+        while (TRUE)
+        {
+            PH_STRINGREF text;
+
+            if (currentIndex >= (LONG)Context->FlatList->Count)
+            {
+                if (Wrap)
+                    currentIndex = 0;
+                else
+                    break;
+            }
+
+            if (!firstTime && currentIndex == startIndex)
+                break;
+
+            if (Context->FlatList->Count - (ULONG)currentIndex > TNP_INCREMENTAL_SEARCH_PREFETCH_DISTANCE)
+                PreFetchCacheLine(
+                    PF_TEMPORAL_LEVEL_1,
+                    Context->FlatList->Items[(ULONG)currentIndex + TNP_INCREMENTAL_SEARCH_PREFETCH_DISTANCE]
+                    );
+
+            if (PhTnpGetCellText(Context, Context->FlatList->Items[currentIndex], Context->FirstColumn->Id, &text))
+            {
+                if (Partial)
+                {
+                    if (PhStartsWithStringRef(&text, &SearchEvent->String, TRUE))
+                    {
+                        foundIndex = currentIndex;
+                        break;
+                    }
+                }
+                else
+                {
+                    if (PhEqualStringRef(&text, &SearchEvent->String, TRUE))
+                    {
+                        foundIndex = currentIndex;
+                        break;
+                    }
+                }
+            }
+
+            currentIndex++;
+            firstTime = FALSE;
+        }
+        goto Exit;
+    }
+
+ContinuePlainSearch:
     while (TRUE)
     {
         PH_STRINGREF text;
@@ -7122,9 +7541,6 @@ BOOLEAN PhTnpDefaultIncrementalSearch(
                 break;
         }
 
-        // We use the firstTime variable instead of a simpler check because we want to include the
-        // current item in the search. E.g. the current item is the only item beginning with "Z". If
-        // the user searches for "Z", we want to return the current item as being found.
         if (!firstTime && currentIndex == startIndex)
             break;
 
@@ -7152,6 +7568,7 @@ BOOLEAN PhTnpDefaultIncrementalSearch(
         firstTime = FALSE;
     }
 
+Exit:
     SearchEvent->FoundIndex = foundIndex;
 
     return TRUE;
@@ -7174,6 +7591,8 @@ VOID PhTnpUpdateScrollBars(
     LONG height;
     LONG contentWidth;
     LONG contentHeight;
+    BOOLEAN vScrollVisible;
+    BOOLEAN hScrollVisible;
     SCROLLINFO scrollInfo;
     LONG oldPosition;
     LONG deltaRows;
@@ -7187,19 +7606,29 @@ VOID PhTnpUpdateScrollBars(
     clientRect = Context->ClientRect;
     // The normal columns start at NormalLeft, not FixedWidth; using the latter left the scroll
     // range one pixel wider than the area actually painted. (dmex)
-    width = clientRect.right - Context->NormalLeft;
-    height = clientRect.bottom - Context->HeaderHeight;
+    width = max(0, clientRect.right - Context->NormalLeft);
+    height = max(0, clientRect.bottom - Context->HeaderHeight);
 
     contentWidth = Context->TotalViewX;
     contentHeight = (LONG)Context->FlatList->Count * Context->RowHeight;
 
-    if (contentHeight > height)
+    vScrollVisible = contentHeight > height && contentHeight != 0;
+    hScrollVisible = contentWidth > width && contentWidth != 0;
+
+    // Either scrollbar can make the other necessary. Resolve visibility before
+    // calculating page sizes so both ranges use the final content viewport.
+    if (vScrollVisible && contentWidth > max(0, width - Context->VScrollWidth) && contentWidth != 0)
+        hScrollVisible = TRUE;
+    if (hScrollVisible && contentHeight > max(0, height - Context->HScrollHeight) && contentHeight != 0)
+        vScrollVisible = TRUE;
+
+    if (vScrollVisible)
     {
         // We need a vertical scrollbar, so we can't use that area of the screen for content.
         width -= Context->VScrollWidth;
     }
 
-    if (contentWidth > width)
+    if (hScrollVisible)
     {
         height -= Context->HScrollHeight;
     }
@@ -7249,11 +7678,12 @@ VOID PhTnpUpdateScrollBars(
     deltaRows = scrollInfo.nPos - oldPosition;
     Context->VScrollPosition = scrollInfo.nPos;
 
-    if (contentHeight > height && contentHeight != 0)
+    if (vScrollVisible)
     {
         if (!Context->VScrollVisible)
         {
             ShowWindow(Context->VScrollHandle, SW_SHOW);
+            PhUpdateWindow(Context->VScrollHandle);
             Context->VScrollVisible = TRUE;
         }
     }
@@ -7293,11 +7723,12 @@ VOID PhTnpUpdateScrollBars(
 
     oldHScrollVisible = Context->HScrollVisible;
 
-    if (contentWidth > width && contentWidth != 0)
+    if (hScrollVisible)
     {
         if (!Context->HScrollVisible)
         {
             ShowWindow(Context->HScrollHandle, SW_SHOW);
+            PhUpdateWindow(Context->HScrollHandle);
             Context->HScrollVisible = TRUE;
         }
     }
@@ -7326,8 +7757,14 @@ VOID PhTnpUpdateScrollBars(
         // only appended (pure append), the already-visible rows haven't changed content.
         // Blit them up by deltaRows and repaint only the newly exposed bottom strip, instead
         // of invalidating the entire client area.
+        // Both shortcuts leave rows above the change untouched, so they are only valid when the
+        // caller repaints rows whose content changed.
+        BOOLEAN callerInvalidates = !!(Context->ExtendedFlags & TN_FLAG_CALLER_INVALIDATES_CONTENT);
+
         if (
+            callerInvalidates &&
             Context->FlatListAnchorEnd &&
+            Context->FlatListPureAppend &&
             deltaX == 0 &&
             deltaRows > 0 &&
             Context->FlatList->Count > Context->FlatListPreCount &&
@@ -7338,11 +7775,29 @@ VOID PhTnpUpdateScrollBars(
         }
         else
         {
-            PhpTnpInvalidateRect(Context, NULL);
+            // A stable prefix can stay on screen when only later rows changed.
+            // A scroll-position change needs the existing full repaint path.
+            if (!callerInvalidates || deltaRows || deltaX ||
+                (LONG)Context->FlatListFirstChanged <= Context->VScrollPosition)
+            {
+                PhpTnpInvalidateRect(Context, NULL);
+            }
+            else
+            {
+                rect.left = 0;
+                rect.top = Context->HeaderHeight +
+                    (Context->FlatListFirstChanged - Context->VScrollPosition) * Context->RowHeight;
+                rect.right = Context->ClientRect.right;
+                rect.bottom = Context->ClientRect.bottom;
+
+                if (rect.top < rect.bottom)
+                    PhpTnpInvalidateRect(Context, &rect);
+            }
         }
 
         Context->FlatListStructureChanged = FALSE;
         Context->FlatListAnchorEnd = FALSE;
+        Context->FlatListPureAppend = FALSE;
     }
     else if (deltaRows != 0 || deltaX != 0)
     {
@@ -7360,6 +7815,7 @@ VOID PhTnpUpdateScrollBars(
         if (!Context->FillerBoxVisible)
         {
             ShowWindow(Context->FillerBoxHandle, SW_SHOW);
+            PhUpdateWindow(Context->FillerBoxHandle);
             Context->FillerBoxVisible = TRUE;
         }
     }
@@ -7493,6 +7949,13 @@ VOID PhTnpProcessScroll(
     RECT rect;
     LONG deltaY;
 
+    if (Context->EnableRedraw <= 0)
+    {
+        Context->SuspendUpdateLayout = TRUE;
+        PhpTnpInvalidateContent(Context);
+        return;
+    }
+
     rect.top = Context->HeaderHeight;
     rect.bottom = Context->ClientRect.bottom;
 
@@ -7615,17 +8078,31 @@ VOID PhTnpCreateBufferedContext(
     _In_ HDC Hdc
     )
 {
+    LONG width;
+    LONG height;
+    LONG rounded;
+
     Context->BufferedContext = CreateCompatibleDC(Hdc);
 
     if (!Context->BufferedContext)
         return;
 
+    width = Context->ClientRect.right + 1; // leave one extra pixel for divider animation
+    height = Context->ClientRect.bottom;
+
+    if (NT_SUCCESS(RtlLongAdd(width, 255, &rounded)) && rounded != MAXLONG)
+        width = (rounded / 256) * 256;
+    if (NT_SUCCESS(RtlLongAdd(height, 255, &rounded)) && rounded != MAXLONG)
+        height = (rounded / 256) * 256;
+
     Context->BufferedContextRect = Context->ClientRect;
+    Context->BufferedContextRect.right = width - 1;
+    Context->BufferedContextRect.bottom = height;
     Context->BufferedBitmap = PhCreateDIBSection(
         Hdc,
         PHBF_TOPDOWNDIB,
-        Context->BufferedContextRect.right + 1, // leave one extra pixel for divider animation
-        Context->BufferedContextRect.bottom,
+        width,
+        height,
         NULL
         );
 
@@ -7747,7 +8224,7 @@ VOID PhTnpPaint(
     if (selectionBarLeft < 0)
         selectionBarLeft = 0;
 
-    selectionBarWidth = PhScaleToDisplay(PH_TREENEW_SELECTION_BAR_WIDTH, Context->WindowDpi);
+    selectionBarWidth = Context->SelectionBarWidth;
     selectionBarVisible = selectionBarLeft < PaintRect->right && selectionBarLeft + selectionBarWidth > PaintRect->left;
 
     // The bar is a theme accent rather than a row color, so the palette accent wins over the
@@ -7847,7 +8324,7 @@ VOID PhTnpPaint(
                     node->s.DrawBackColor,
                     TNP_THEME_ROW_BLEND_ALPHA
                     ));
-                FillRect(hdc, &rowRect, PhGetStockBrush(DC_BRUSH));
+                FillRect(hdc, &rowRect, PhStockDcBrush);
             }
             else
             {
@@ -7872,7 +8349,7 @@ VOID PhTnpPaint(
                     {
                         SetTextColor(hdc, Context->CustomTextColor);
                         SetDCBrushColor(hdc, Context->CustomFocusColor);
-                        FillRect(hdc, &rowRect, PhGetStockBrush(DC_BRUSH));
+                        FillRect(hdc, &rowRect, PhStockDcBrush);
                     }
                     else
                     {
@@ -7886,7 +8363,7 @@ VOID PhTnpPaint(
                     {
                         SetTextColor(hdc, Context->CustomTextColor);
                         SetDCBrushColor(hdc, Context->CustomSelectedColor);
-                        FillRect(hdc, &rowRect, PhGetStockBrush(DC_BRUSH));
+                        FillRect(hdc, &rowRect, PhStockDcBrush);
                     }
                     else
                     {
@@ -7900,7 +8377,7 @@ VOID PhTnpPaint(
             {
                 SetTextColor(hdc, node->s.DrawForeColor);
                 SetDCBrushColor(hdc, node->s.DrawBackColor);
-                FillRect(hdc, &rowRect, PhGetStockBrush(DC_BRUSH));
+                FillRect(hdc, &rowRect, PhStockDcBrush);
             }
         }
 
@@ -7999,7 +8476,7 @@ VOID PhTnpPaint(
             selectionBarRect.bottom = rowRect.bottom;
 
             SetDCBrushColor(hdc, selectionBarColor);
-            FillRect(hdc, &selectionBarRect, PhGetStockBrush(DC_BRUSH));
+            FillRect(hdc, &selectionBarRect, PhStockDcBrush);
         }
 
         rowRect.top += Context->RowHeight;
@@ -8045,9 +8522,9 @@ VOID PhTnpPaint(
     {
         RECT textRect;
 
-        textRect.left = PhScaleToDisplay(20, Context->WindowDpi);
-        textRect.top = Context->HeaderHeight + PhScaleToDisplay(10, Context->WindowDpi);
-        textRect.right = viewRect.right - PhScaleToDisplay(20, Context->WindowDpi);
+        textRect.left = Context->EmptyTextPaddingX;
+        textRect.top = Context->HeaderHeight + Context->EmptyTextPaddingY;
+        textRect.right = viewRect.right - Context->EmptyTextPaddingX;
         textRect.bottom = viewRect.bottom - Context->HeaderTextPadding;
 
         if (Context->ThemeSupport)
@@ -8087,7 +8564,7 @@ VOID PhTnpPaint(
         Context->HeaderInvalidatePending = FALSE;
         if (Context->HeaderHandle && !Context->Tracking) // GetCapture() != Context->HeaderHandle)
         {
-            InvalidateRect(Context->HeaderHandle, NULL, FALSE);
+            PhInvalidateRect(Context->HeaderHandle, NULL, FALSE);
         }
     }
 }
@@ -8498,7 +8975,7 @@ VOID PhTnpDrawDivider(
                 tempRect.right = 1;
                 tempRect.bottom = 1;
                 SetDCBrushColor(Context->SelectionScratchDc, dividerColor);
-                FillRect(Context->SelectionScratchDc, &tempRect, PhGetStockBrush(DC_BRUSH));
+                FillRect(Context->SelectionScratchDc, &tempRect, PhStockDcBrush);
 
                 blendFunction.BlendOp = AC_SRC_OVER;
                 blendFunction.BlendFlags = 0;
@@ -8584,7 +9061,7 @@ VOID PhTnpDrawPlusMinusGlyph(
 
     SelectPen(hdc, PhGetStockPen(DC_PEN));
     SetDCPenColor(hdc, borderColor);
-    SelectBrush(hdc, PhGetStockBrush(DC_BRUSH));
+    SelectBrush(hdc, PhStockDcBrush);
     SetDCBrushColor(hdc, backColor);
 
     width = Rect->right - Rect->left;
@@ -8723,6 +9200,15 @@ VOID PhTnpDrawThemedBorder(
     // Make sure we don't paint in the client area.
     ExcludeClipRect(hdc, clientRect.left, clientRect.top, clientRect.right, clientRect.bottom);
 
+    if (Context->ThemeSupport)
+    {
+        // The visual style border is drawn from the system palette and stays light while the
+        // control is dark, so use the theme border color instead. (dmex)
+        SetDCBrushColor(hdc, PhThemeWindowBorderColor);
+        FillRect(hdc, &windowRect, PhStockDcBrush);
+        return;
+    }
+
     if (!Context->ThemeData)
         return;
 
@@ -8848,7 +9334,6 @@ VOID PhTnpInitializeTooltips(
 
     SendMessage(Context->TooltipsHandle, TTM_SETMAXTIPWIDTH, 0, MAXSHORT); // no limit
     SetWindowFont(Context->TooltipsHandle, Context->Font, FALSE);
-    Context->TooltipFont = Context->Font;
 }
 
 /**
@@ -8976,10 +9461,30 @@ BOOLEAN PhTnpGetTooltipText(
 }
 
 /**
+ * Prepares the tooltip for new text.
+ *
+ * \param Context Pointer to the treenew context structure.
+ * \remarks The font must be applied here and not from TTN_SHOW. The tooltip control measures, positions
+ * and sends TTN_SHOW in a loop until the font is unchanged by the notification. (#3195)
+ */
+VOID PhTnpPrepareTooltipText(
+    _In_ PPH_TREENEW_CONTEXT Context
+    )
+{
+    // Query the control since it replaces our font after theme and DPI changes.
+    if (GetWindowFont(Context->TooltipsHandle) != Context->NewTooltipFont)
+    {
+        SetWindowFont(Context->TooltipsHandle, Context->NewTooltipFont, FALSE);
+    }
+
+    Context->TooltipShowPending = TRUE;
+}
+
+/**
  * Prepares to show the tooltip.
  *
  * \param Context Pointer to the treenew context structure.
- * \return TRUE if the tooltip should be shown, FALSE otherwise.
+ * \return TRUE if the tooltip was positioned, FALSE to use the default position.
  */
 BOOLEAN PhTnpPrepareTooltipShow(
     _In_ PPH_TREENEW_CONTEXT Context
@@ -8987,26 +9492,16 @@ BOOLEAN PhTnpPrepareTooltipShow(
 {
     RECT rect;
 
-    if (Context->TooltipFont != Context->NewTooltipFont)
-    {
-        Context->TooltipFont = Context->NewTooltipFont;
-        SetWindowFont(Context->TooltipsHandle, Context->TooltipFont, FALSE);
-    }
-
     if (!Context->TooltipUnfolding)
-    {
-        SetWindowPos(
-            Context->TooltipsHandle,
-            NULL,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE
-            );
-
         return FALSE;
-    }
+
+    // Moving the tooltip to a monitor with a different DPI changes its font, which makes the control
+    // move it back to the cursor and send TTN_SHOW again. Moving it again would repeat this forever
+    // and hang the thread, so only position the tooltip once each time it's shown. (#3195)
+    if (!Context->TooltipShowPending)
+        return FALSE;
+
+    Context->TooltipShowPending = FALSE;
 
     rect = Context->TooltipRect;
     SendMessage(Context->TooltipsHandle, TTM_ADJUSTRECT, TRUE, (LPARAM)&rect);
@@ -9159,9 +9654,9 @@ BOOLEAN PhTnpGetHeaderTooltipText(
             return FALSE;
 
         oldFont = SelectFont(hdc, Context->Font);
-        result = GetTextExtentPoint32(hdc, text, (ULONG)textCount, &textSize);
+        result = PhpTnpMeasureText(Context, hdc, text, (ULONG)textCount, &textSize);
         if (oldFont) SelectFont(hdc, oldFont);
-        ReleaseDC(Context->Handle, hdc);
+        PhReleaseDC(Context->Handle, hdc);
 
         if (!result)
             return FALSE;
@@ -9198,33 +9693,20 @@ BOOLEAN PhTnpGetColumnHeaderText(
     _Out_ PPH_STRINGREF Text
     )
 {
-    BOOLEAN controlCache = Column->Id < Context->HeaderColumnCacheMax;
+    PPH_TREENEW_HEADER_TEXT_CACHE cache = Column->HeaderTextCache;
     PH_TREENEW_GET_HEADER_TEXT getHeaderText;
 
-    if (controlCache && Context->HeaderStringCache && Context->HeaderStringCache[Column->Id].Length)
+    if (cache && cache->Text.Buffer)
     {
-        *Text = Context->HeaderStringCache[Column->Id];
+        *Text = cache->Text;
         return TRUE;
     }
 
-    PhInitializeEmptyStringRef(&getHeaderText.Text);
-    getHeaderText.Column = Column;
     getHeaderText.Flags = 0;
-
-    if (Column->HeaderTextCache)
-    {
-        getHeaderText.TextCache = Column->HeaderTextCache->Text;
-        getHeaderText.TextCacheSize = sizeof(Column->HeaderTextCache->Text);
-    }
-    else if (controlCache && Context->HeaderTextCache)
-    {
-        getHeaderText.TextCache = (PWSTR)&((WCHAR(*)[PH_TREENEW_HEADER_TEXT_SIZE_MAX])Context->HeaderTextCache)[Column->Id]; // HACK (dmex)
-        getHeaderText.TextCacheSize = PH_TREENEW_HEADER_TEXT_SIZE_MAX * sizeof(WCHAR);
-    }
-    else
-    {
-        return FALSE;
-    }
+    getHeaderText.Column = Column;
+    PhInitializeEmptyStringRef(&getHeaderText.Text);
+    getHeaderText.TextCache = cache ? cache->Buffer : NULL;
+    getHeaderText.TextCacheSize = cache ? sizeof(cache->Buffer) : 0;
 
     if (Context->Callback(
         Context->Handle,
@@ -9236,10 +9718,8 @@ BOOLEAN PhTnpGetColumnHeaderText(
     {
         *Text = getHeaderText.Text;
 
-        if (controlCache && Context->HeaderStringCache && (getHeaderText.Flags & TN_CACHE))
-        {
-            Context->HeaderStringCache[Column->Id] = getHeaderText.Text;
-        }
+        if (cache && (getHeaderText.Flags & TN_CACHE) && getHeaderText.Text.Length)
+            cache->Text = getHeaderText.Text;
 
         return TRUE;
     }
@@ -9279,12 +9759,17 @@ BOOLEAN TnHeaderCustomPaint(
         {
             HBRUSH oldBrush;
 
-            // Highlight2Color is too light for the header text color. (dmex)
-            SetDCBrushColor(CustomDraw->hdc, PhThemeWindowBackground2Color);
-            FillRect(CustomDraw->hdc, &CustomDraw->rc, PhGetStockBrush(DC_BRUSH));
+            // Background2Color currently matches the dark background, leaving no visible
+            // hover state. Tint the actual palette background with its highlight color.
+            SetDCBrushColor(CustomDraw->hdc, PhpTnpBlendColor(
+                PhGetWindowThemePalette()->BackgroundColor,
+                PhThemeWindowHighlight2Color,
+                96
+                ));
+            FillRect(CustomDraw->hdc, &CustomDraw->rc, PhStockDcBrush);
 
             // PatBlt uses the brush selected into the device context, unlike FillRect. (dmex)
-            oldBrush = SelectBrush(CustomDraw->hdc, PhGetStockBrush(DC_BRUSH));
+            oldBrush = SelectBrush(CustomDraw->hdc, PhStockDcBrush);
 
             if (Context->HeaderDragging)
             {
@@ -9333,10 +9818,9 @@ BOOLEAN TnHeaderCustomPaint(
         {
             HBRUSH oldBrush;
 
-            SetDCBrushColor(CustomDraw->hdc, PhThemeWindowBackgroundColor);
-            FillRect(CustomDraw->hdc, &CustomDraw->rc, PhGetStockBrush(DC_BRUSH));
+            FillRect(CustomDraw->hdc, &CustomDraw->rc, PhThemeWindowBackgroundBrush);
 
-            oldBrush = SelectBrush(CustomDraw->hdc, PhGetStockBrush(DC_BRUSH));
+            oldBrush = SelectBrush(CustomDraw->hdc, PhStockDcBrush);
 
             if (Context->HeaderDragging && Context->HeaderHotColumn == column->Id)
             {
@@ -9388,17 +9872,18 @@ BOOLEAN TnHeaderCustomPaint(
         else
             SetFlag(fmt, HDF_CENTER);
 
-        if (column->Id == Context->SortColumn)
+        if (column->Id == Context->SortColumn && Context->SortOrder != NoSortOrder)
         {
             if (Context->SortOrder == AscendingSortOrder)
+            {
                 SetFlag(fmt, HDF_SORTUP);
-            else if (Context->SortOrder == DescendingSortOrder)
-                SetFlag(fmt, HDF_SORTDOWN);
-
-            if (FlagOn(fmt, HDF_SORTDOWN))
-                sdf = HSAS_SORTEDDOWN;
-            else if (FlagOn(fmt, HDF_SORTUP))
                 sdf = HSAS_SORTEDUP;
+            }
+            else
+            {
+                SetFlag(fmt, HDF_SORTDOWN);
+                sdf = HSAS_SORTEDDOWN;
+            }
         }
 
         textBuffer = column->Text;
@@ -9487,64 +9972,6 @@ BOOLEAN TnHeaderCustomPaint(
     }
 
     return TRUE;
-}
-
-/**
- * Creates a buffered paint context for the header.
- *
- * \param Context Pointer to the treenew context structure.
- * \param Hdc The device context handle.
- * \param BufferRect Pointer to the buffer rectangle.
- */
-VOID PhTnpHeaderCreateBufferedContext(
-    _In_ PPH_TREENEW_CONTEXT Context,
-    _In_ HDC Hdc,
-    _In_ PRECT BufferRect
-    )
-{
-    Context->HeaderBufferedDc = CreateCompatibleDC(Hdc);
-
-    if (!Context->HeaderBufferedDc)
-        return;
-
-    Context->HeaderBufferedContextRect = *BufferRect;
-    Context->HeaderBufferedBitmap = PhCreateDIBSection(
-        Hdc,
-        PHBF_TOPDOWNDIB,
-        Context->HeaderBufferedContextRect.right,
-        Context->HeaderBufferedContextRect.bottom,
-        NULL
-        );
-
-    Context->HeaderBufferedOldBitmap = SelectBitmap(Context->HeaderBufferedDc, Context->HeaderBufferedBitmap);
-}
-
-/**
- * Destroys the buffered paint context for the header.
- *
- * \param Context Pointer to the treenew context structure.
- */
-VOID PhTnpHeaderDestroyBufferedContext(
-    _In_ PPH_TREENEW_CONTEXT Context
-    )
-{
-    if (Context->HeaderBufferedDc && Context->HeaderBufferedOldBitmap)
-    {
-        SelectBitmap(Context->HeaderBufferedDc, Context->HeaderBufferedOldBitmap);
-        Context->HeaderBufferedOldBitmap = NULL;
-    }
-
-    if (Context->HeaderBufferedBitmap)
-    {
-        DeleteBitmap(Context->HeaderBufferedBitmap);
-        Context->HeaderBufferedBitmap = NULL;
-    }
-
-    if (Context->HeaderBufferedDc)
-    {
-        DeleteDC(Context->HeaderBufferedDc);
-        Context->HeaderBufferedDc = NULL;
-    }
 }
 
 BOOLEAN PhTnpSelectionCreateBufferedContext(
@@ -9645,6 +10072,8 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
             PAINTSTRUCT paintStruct;
             RECT clientRect;
             HDC hdc;
+            HDC paintHdc;
+            PH_BUFFERED_PAINT bufferedPaint;
 
             // BeginPaint must run before anything else can bail out: without it the update region
             // is never validated and the window is sent WM_PAINT again, forever. (dmex)
@@ -9659,24 +10088,15 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
                 return 0;
             }
 
-            if (!context->HeaderBufferedDc ||
-                context->HeaderBufferedContextRect.right != clientRect.right ||
-                context->HeaderBufferedContextRect.bottom != clientRect.bottom)
+            // WM_PRINTCLIENT paints the native header in client coordinates. A buffer sized
+            // only to rcPaint can lose items during the small hover invalidations.
+            if (PhBeginBufferedPaint(hdc, &clientRect, PHBF_TOPDOWNDIB, NULL, &bufferedPaint, &paintHdc))
             {
-                PhTnpHeaderDestroyBufferedContext(context);
-                PhTnpHeaderCreateBufferedContext(context, hdc, &clientRect);
-            }
-
-            if (context->HeaderBufferedDc)
-            {
-                INT savedDcState;
-
-                // The header renders every item in one pass. Clipping the buffer to the dirty
-                // rectangle lets the custom draw handler cull the columns outside it. (dmex)
-                savedDcState = SaveDC(context->HeaderBufferedDc);
-
+                // Keep the client-sized buffer but clip it to the dirty rectangle so the custom
+                // draw handler can skip columns outside it. The pixels outside the clip are never
+                // shown because the BeginPaint DC is clipped to the update region. (dmex)
                 IntersectClipRect(
-                    context->HeaderBufferedDc,
+                    paintHdc,
                     paintStruct.rcPaint.left,
                     paintStruct.rcPaint.top,
                     paintStruct.rcPaint.right,
@@ -9687,26 +10107,10 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
                     oldWndProc,
                     WindowHandle,
                     WM_PRINTCLIENT,
-                    (WPARAM)context->HeaderBufferedDc,
+                    (WPARAM)paintHdc,
                     PRF_CLIENT
                     );
-
-                if (savedDcState)
-                    RestoreDC(context->HeaderBufferedDc, savedDcState);
-                else
-                    SelectClipRgn(context->HeaderBufferedDc, NULL);
-
-                BitBlt(
-                    hdc,
-                    paintStruct.rcPaint.left,
-                    paintStruct.rcPaint.top,
-                    paintStruct.rcPaint.right - paintStruct.rcPaint.left,
-                    paintStruct.rcPaint.bottom - paintStruct.rcPaint.top,
-                    context->HeaderBufferedDc,
-                    paintStruct.rcPaint.left,
-                    paintStruct.rcPaint.top,
-                    SRCCOPY
-                    );
+                PhEndBufferedPaint(&bufferedPaint, TRUE);
             }
             else
             {
@@ -9721,8 +10125,6 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
             PhSetWindowProcedure(WindowHandle, oldWndProc);
 
             PhRemoveWindowContext(WindowHandle, MAXCHAR);
-
-            PhTnpHeaderDestroyBufferedContext(context);
         }
         break;
     case WM_MOUSEMOVE:
@@ -9764,6 +10166,7 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
                         {
                             if (PhTnpGetHeaderTooltipText(context, info->lParam == TNP_TOOLTIPS_FIXED_HEADER, &point, &string))
                             {
+                                PhTnpPrepareTooltipText(context);
                                 info->lpszText = string->Buffer;
                                 break;
                             }
@@ -9821,6 +10224,8 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
 
             if (!context->HeaderCustomDraw && !context->ThemeSupport)
                 break;
+
+            PhpTnpClearTextExtentCache(context);
 
             if (context->HeaderBoldFontHandle)
             {
@@ -9888,15 +10293,16 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
                     0
                 };
 
-                TrackMouseEvent(&trackEvent);
-                context->HeaderMouseActive = TRUE;
-
-                redraw = TRUE;
+                if (TrackMouseEvent(&trackEvent))
+                {
+                    context->HeaderMouseActive = TRUE;
+                    redraw = TRUE;
+                }
             }
 
             if (redraw)
             {
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
         }
         break;
@@ -9908,7 +10314,7 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
                 break;
 
             result = CallWindowProc(oldWndProc, WindowHandle, WindowMessage, wParam, lParam);
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
             return result;
         }
         break;
@@ -9945,7 +10351,7 @@ LRESULT CALLBACK PhTnpHeaderHookWndProc(
                 //redraw = TRUE;
             }
 
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
 
             result = CallWindowProc(oldWndProc, WindowHandle, WindowMessage, wParam, lParam);
             context->HeaderDragging = TRUE;

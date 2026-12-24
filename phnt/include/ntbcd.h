@@ -1367,7 +1367,29 @@ typedef enum BcdDeviceObjectElementTypes
     // Enables fallback to TFTP if multicast fails. The element data format is BcdBooleanElement.
     BcdDeviceBoolean_RamdiskMulticastTftpFallback = 0x3600000A,
     // Enables or disables the TFTP variable window size extension. The element data format is BcdBooleanElement.
-    BcdDeviceBoolean_RamdiskTftpVarWindow = 0x3600000B
+    BcdDeviceBoolean_RamdiskTftpVarWindow = 0x3600000B,
+    // Enables or disables booting a VHD as a RAM disk. The element data format is BcdBooleanElement. (BCDE_DEVICE_TYPE_VHD_RAMDISK_BOOT)
+    BcdDeviceBoolean_VhdRamdiskBoot = 0x3600000C,
+    // Specifies the expansion size in megabytes for a VHD RAM disk. The element data format is BcdIntegerElement. (BCDE_DEVICE_TYPE_VHD_RAMDISK_EXPANSION_SIZE_MB)
+    BcdDeviceInteger_VhdRamdiskExpansionSizeMb = 0x3500000D,
+    // Specifies the primary device for a composite device. The element data format is BcdDeviceElement. (BCDE_DEVICE_TYPE_COMPOSITE_PRIMARY_DEVICE)
+    BcdDeviceDevice_CompositePrimaryDevice = 0x3100000E,
+    // Specifies the secondary device for a composite device. The element data format is BcdDeviceElement. (BCDE_DEVICE_TYPE_COMPOSITE_SECONDARY_DEVICE)
+    BcdDeviceDevice_CompositeSecondaryDevice = 0x3100000F,
+    // Specifies the Storage Spaces disk device. The element data format is BcdDeviceElement. (BCDE_DEVICE_TYPE_SPACES_DISK_DEVICE)
+    BcdDeviceDevice_SpacesDiskDevice = 0x31000010,
+    // Specifies the root directory for a CimFS device. The element data format is BcdStringElement. (BCDE_DEVICE_TYPE_CIMFS_ROOT_DIRECTORY)
+    BcdDeviceString_CimfsRootDirectory = 0x32000011,
+    // Specifies the parent device for a CimFS device. The element data format is BcdDeviceElement. (BCDE_DEVICE_TYPE_CIMFS_PARENT_DEVICE)
+    BcdDeviceDevice_CimfsParentDevice = 0x31000012,
+    // Specifies the root prefix path for PrefixFS mounting (FileIoOpen / PrefixFsMount). The element data format is BcdStringElement.
+    BcdDeviceString_PrefixFsRoot = 0x32000014,
+    // Companion PrefixFS device option checked during device option merging (BmpCreateDevices / BmpOptionDeviceCreate). The element data format is BcdBooleanElement.
+    BcdDeviceBoolean_PrefixFsOption = 0x36000015,
+    // Specifies the size in megabytes for a memory disk device. The element data format is BcdIntegerElement. (BCDE_DEVICE_TYPE_MEMDISK_SIZE_MB)
+    BcdDeviceInteger_MemdiskSizeMb = 0x35000020,
+    // Enables or disables Direct Access (DAX) mode for a memory disk device (LocateUpdateMemdiskDax). The element data format is BcdBooleanElement.
+    BcdDeviceBoolean_MemdiskDax = 0x36000021
 } BcdDeviceObjectElementTypes;
 
 /**
@@ -1448,23 +1470,38 @@ typedef enum _BcdBootMgrElementTypes
     /// <summary>
     /// Indicates whether the system is in hibernation root mode.
     /// </summary>
-    /// <remarks>0x26000025 - BCDE_BOOTMGR_TYPE_NEXT_ENTRY_ON_FAILURE</remarks>
+    /// <remarks>0x26000025</remarks>
     BcdBootMgrBoolean_HiberRoot = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 37),
     /// <summary>
     /// The password override string.
     /// </summary>
-    /// <remarks>0x22000026 - BCDE_BOOTMGR_TYPE_FVE_RECOVERY_MESSAGE</remarks>
+    /// <remarks>0x22000026</remarks>
     BcdBootMgrString_PasswordOverride = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 38),
     /// <summary>
     /// The PIN/passphrase override string.
     /// </summary>
-    /// <remarks>0x22000027 - BCDE_BOOTMGR_TYPE_FVE_RECOVERY_URL</remarks>
+    /// <remarks>0x22000027</remarks>
     BcdBootMgrString_PinpassPhraseOverride = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 39),
     /// <summary>
     /// Controls whether custom actions are processed before a boot sequence. Note This value is supported starting in Windows 8 and Windows Server 2012.
     /// </summary>
     /// <remarks>0x26000028 - BCDE_BOOTMGR_TYPE_PROCESS_CUSTOM_ACTIONS_FIRST</remarks>
     BcdBootMgrBoolean_ProcessCustomActionsFirst = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 40),
+    /// <summary>
+    /// Controls whether the boot manager logs Boot Status Data event 0x19 prior to recovery BCD selection (BmMain).
+    /// </summary>
+    /// <remarks>0x2600002A</remarks>
+    BcdBootMgrBoolean_LogRecoveryBcd = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 42),
+    /// <summary>
+    /// Specifies an alternate boot device for the boot manager.
+    /// </summary>
+    /// <remarks>0x2100002B - BCDE_BOOTMGR_TYPE_ALTERNATE_BOOT_DEVICE</remarks>
+    BcdBootMgrDevice_AlternateBootDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 43),
+    /// <summary>
+    /// Indicates whether the boot manager should cache the boot BCD store.
+    /// </summary>
+    /// <remarks>0x2600002C - BCDE_BOOTMGR_TYPE_CACHE_BOOT_BCD</remarks>
+    BcdBootMgrBoolean_CacheBootBcd = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 44),
     /// <summary>
     /// Custom Bootstrap Actions.
     /// </summary>
@@ -1480,6 +1517,111 @@ typedef enum _BcdBootMgrElementTypes
     /// </summary>
     /// <remarks>0x26000032 - BCDE_BOOTMGR_TYPE_SKIP_STARTUP_SEQUENCE</remarks>
     BcdBootMgrBoolean_SkipStartupSequence = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 50),
+    /// <summary>
+    /// Indicates whether the boot manager should fall back to the next entry on failure.
+    /// </summary>
+    /// <remarks>0x26000033 - BCDE_BOOTMGR_TYPE_NEXT_ENTRY_ON_FAILURE</remarks>
+    BcdBootMgrBoolean_NextEntryOnFailure = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 51),
+    /// <summary>
+    /// Specifies a custom BitLocker recovery URL displayed on the BitLocker recovery screen.
+    /// </summary>
+    /// <remarks>0x22000040 - BCDE_BOOTMGR_TYPE_FVE_RECOVERY_URL</remarks>
+    BcdBootMgrString_FveRecoveryUrl = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 64),
+    /// <summary>
+    /// Specifies a custom BitLocker recovery message displayed on the BitLocker recovery screen.
+    /// </summary>
+    /// <remarks>0x22000041 - BCDE_BOOTMGR_TYPE_FVE_RECOVERY_MESSAGE</remarks>
+    BcdBootMgrString_FveRecoveryMessage = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 65),
+    /// <summary>
+    /// Indicates whether the flighted boot manager is enabled.
+    /// </summary>
+    /// <remarks>0x26000042 - BCDE_BOOTMGR_TYPE_BOOT_FLIGHT_BOOTMGR</remarks>
+    BcdBootMgrBoolean_BootFlightBootMgr = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 66),
+    /// <summary>
+    /// Specifies the maximum BitLocker Network Unlock retry count over IPv4 (NbpInitializeConfigurationValues -> FveMaxUnlockRetryCountIPV4).
+    /// </summary>
+    /// <remarks>0x25000043</remarks>
+    BcdBootMgrInteger_FveMaxUnlockRetryCountIpv4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 67),
+    /// <summary>
+    /// Specifies the maximum BitLocker Network Unlock retry count over IPv6 (NbpInitializeConfigurationValues -> FveMaxUnlockRetryCountIPV6).
+    /// </summary>
+    /// <remarks>0x25000044</remarks>
+    BcdBootMgrInteger_FveMaxUnlockRetryCountIpv6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 68),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock server IPv4 address string (NbpInitializeConfigurationValues -> FveServerAddressStringV4).
+    /// </summary>
+    /// <remarks>0x22000045</remarks>
+    BcdBootMgrString_FveServerAddressV4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 69),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock server IPv6 address string (NbpInitializeConfigurationValues -> FveServerAddressStringV6).
+    /// </summary>
+    /// <remarks>0x22000046</remarks>
+    BcdBootMgrString_FveServerAddressV6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 70),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock client IPv4 address string (NbpInitializeConfigurationValues -> FveStationIpStringV4).
+    /// </summary>
+    /// <remarks>0x22000047</remarks>
+    BcdBootMgrString_FveStationIpV4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 71),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock client IPv6 address string (NbpInitializeConfigurationValues -> FveStationIpStringV6).
+    /// </summary>
+    /// <remarks>0x22000048</remarks>
+    BcdBootMgrString_FveStationIpV6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 72),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock client IPv4 subnet mask string (NbpInitializeConfigurationValues -> FveSubnetMaskStringV4).
+    /// </summary>
+    /// <remarks>0x22000049</remarks>
+    BcdBootMgrString_FveSubnetMaskV4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 73),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock client IPv6 prefix string (NbpInitializeConfigurationValues -> FveStationIpPrefixStringV6).
+    /// </summary>
+    /// <remarks>0x2200004A</remarks>
+    BcdBootMgrString_FveStationIpPrefixV6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 74),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock IPv4 gateway string (NbpInitializeConfigurationValues -> FveGatewayStringV4).
+    /// </summary>
+    /// <remarks>0x2200004B</remarks>
+    BcdBootMgrString_FveGatewayV4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 75),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock IPv6 gateway string (NbpInitializeConfigurationValues -> FveGatewayStringV6).
+    /// </summary>
+    /// <remarks>0x2200004C</remarks>
+    BcdBootMgrString_FveGatewayV6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 76),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock timeout value (NbpInitializeConfigurationValues -> FveNetworkTimeout).
+    /// </summary>
+    /// <remarks>0x2500004D</remarks>
+    BcdBootMgrInteger_FveNetworkTimeout = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 77),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock remote UDP port over IPv4 (NbpInitializeConfigurationValues -> FveRemotePortV4).
+    /// </summary>
+    /// <remarks>0x2500004E</remarks>
+    BcdBootMgrInteger_FveRemotePortV4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 78),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock remote UDP port over IPv6 (NbpInitializeConfigurationValues -> FveRemotePortV6).
+    /// </summary>
+    /// <remarks>0x2500004F</remarks>
+    BcdBootMgrInteger_FveRemotePortV6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 79),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock local client UDP port over IPv4 (NbpInitializeConfigurationValues -> FveStationPortV4).
+    /// </summary>
+    /// <remarks>0x25000050</remarks>
+    BcdBootMgrInteger_FveStationPortV4 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 80),
+    /// <summary>
+    /// Specifies the BitLocker Network Unlock local client UDP port over IPv6 (NbpInitializeConfigurationValues -> FveStationPortV6).
+    /// </summary>
+    /// <remarks>0x25000051</remarks>
+    BcdBootMgrInteger_FveStationPortV6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 81),
+    /// <summary>
+    /// Specifies a custom Secure Boot policy file path/prefix string (BmpSecureBootInitializePolicy).
+    /// </summary>
+    /// <remarks>0x22000052</remarks>
+    BcdBootMgrString_SecureBootPolicyPath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 82),
+    /// <summary>
+    /// Specifies the device containing additional Code Integrity (SI) policy files (BlSIPolicyPackagePolicyFiles).
+    /// </summary>
+    /// <remarks>0x21000053</remarks>
+    BcdBootMgrDevice_AdditionalCiPolicyDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 83),
 } BcdBootMgrElementTypes;
 
 /**
@@ -1590,6 +1732,55 @@ typedef enum _BcdLibrary_BootUxPolicy
     BootUxPolicyBasic = 1,
     BootUxPolicyStandard = 2,
 } BcdLibrary_BootUxPolicy;
+
+typedef enum _BcdLibrary_SiPolicy
+{
+    SiPolicyDefault = 0,
+    SiPolicyEnable = 1,
+    SiPolicyDisable = 2
+} BcdLibrary_SiPolicy;
+
+typedef enum _BcdLibrary_GraphicsResolution
+{
+    GraphicsResolution1024x768 = 0,
+    GraphicsResolution800x600 = 1,
+    GraphicsResolution1024x600 = 2
+} BcdLibrary_GraphicsResolution;
+
+typedef enum _BcdLibrary_HttpClientPolicy
+{
+    HttpClientPolicyDefault = 0,
+    HttpClientPolicyTcp4Only = 1,
+    HttpClientPolicyNativeOnly = 2
+} BcdLibrary_HttpClientPolicy;
+
+typedef enum _BcdLibrary_BootErrorUx
+{
+    BootErrorUxLegacy = 0,
+    BootErrorUxStandard = 1,
+    BootErrorUxSimple = 2
+} BcdLibrary_BootErrorUx;
+
+typedef enum _BcdLibrary_BootMeasurementLogFormat
+{
+    BootMeasurementLogFormatDefault = 0,
+    BootMeasurementLogFormatSha1 = 1
+} BcdLibrary_BootMeasurementLogFormat;
+
+typedef enum _BcdLibrary_DisplayRotation
+{
+    DisplayRotation0 = 0,
+    DisplayRotation90 = 1,
+    DisplayRotation180 = 2,
+    DisplayRotation270 = 3
+} BcdLibrary_DisplayRotation;
+
+typedef enum _BcdLibrary_LinearAddress57Policy
+{
+    LinearAddress57PolicyDefault = 0,
+    LinearAddress57PolicyOptOut = 1,
+    LinearAddress57PolicyOptIn = 2
+} BcdLibrary_LinearAddress57Policy;
 
 // BcdLibraryElementTypes based on geoffchappell: https://www.geoffchappell.com/notes/windows/boot/bcd/elements.htm (dmex)
 typedef enum _BcdLibraryElementTypes
@@ -1763,6 +1954,11 @@ typedef enum _BcdLibraryElementTypes
     /// <remarks>0x16000020</remarks>
     BcdLibraryBoolean_EmsEnabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 32),
     /// <summary>
+    /// Defines the target IPv4 address for the network debugger.
+    /// </summary>
+    /// <remarks>0x15000021 - BCDE_LIBRARY_TYPE_DEBUGGER_NET_TARGET_IP</remarks>
+    BcdLibraryInteger_DebuggerNetTargetIP = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 33),
+    /// <summary>
     /// COM port number for EMS redirection.
     /// </summary>
     /// <remarks>0x15000022</remarks>
@@ -1772,6 +1968,16 @@ typedef enum _BcdLibraryElementTypes
     /// </summary>
     /// <remarks>0x15000023</remarks>
     BcdLibraryInteger_EmsBaudRate = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 35),
+    /// <summary>
+    /// Defines the gateway IPv4 address for the network debugger.
+    /// </summary>
+    /// <remarks>0x15000024 - BCDE_LIBRARY_TYPE_DEBUGGER_NET_GATEWAY_IP</remarks>
+    BcdLibraryInteger_DebuggerNetGatewayIP = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 36),
+    /// <summary>
+    /// Enables JTAG break during boot debugging.
+    /// </summary>
+    /// <remarks>0x16000025 - BCDE_LIBRARY_TYPE_DEBUGGER_ENABLE_JTAG_BREAK</remarks>
+    BcdLibraryBoolean_DebuggerEnableJtagBreak = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 37),
     /// <summary>
     /// String that is appended to the load options string passed to the kernel to be consumed by kernel-mode components.
     /// This is useful for communicating with kernel-mode components that are not BCD-aware.
@@ -1879,6 +2085,37 @@ typedef enum _BcdLibraryElementTypes
     /// <remarks>0x16000054</remarks>
     BcdLibraryBoolean_GraphicsForceHighestMode = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 84),
     /// <summary>
+    /// Specifies the HTTP Boot network client stack selection policy (HttppMakeRequest).
+    /// The Integer property is one of the values from the BcdLibrary_HttpClientPolicy enumeration.
+    /// </summary>
+    /// <remarks>0x15000054</remarks>
+    BcdLibraryInteger_HttpClientPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 84),
+    /// <summary>
+    /// Internal Boot UX integer element ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x15000055</remarks>
+    BcdLibraryInteger_BootUxSetting55 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 85),
+    /// <summary>
+    /// Internal Boot UX integer element ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x15000056</remarks>
+    BcdLibraryInteger_BootUxSetting56 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 86),
+    /// <summary>
+    /// Internal Boot UX integer element ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x15000057</remarks>
+    BcdLibraryInteger_BootUxSetting57 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 87),
+    /// <summary>
+    /// Internal Boot UX integer element ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x15000058</remarks>
+    BcdLibraryInteger_BootUxSetting58 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 88),
+    /// <summary>
+    /// Internal Boot UX integer element ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x15000059</remarks>
+    BcdLibraryInteger_BootUxSetting59 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 89),
+    /// <summary>
     /// This setting is used to differentiate between the Windows 7 and Windows 8 implementations of UEFI.
     /// Do not modify this setting.
     /// If this setting is removed from a Windows 8 installation, it will not boot.
@@ -1886,6 +2123,11 @@ typedef enum _BcdLibraryElementTypes
     /// </summary>
     /// <remarks>0x16000060</remarks>
     BcdLibraryBoolean_IsolatedExecutionContext = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 96),
+    /// <summary>
+    /// Forces firmware Block I/O operations above 4GB to use a low-memory bounce buffer (BlpDeviceInitialize -> BlPlatformFlags bit 0x16 / BlockIopFirmwareOperation).
+    /// </summary>
+    /// <remarks>0x16000064</remarks>
+    BcdLibraryBoolean_BlockIoForceBounceBuffer = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 100),
     /// <summary>
     /// This setting disables the progress bar and default Windows logo. If a custom text string has been defined, it is also disabled by this setting.
     /// The Integer property is one of the values from the BcdLibrary_UxDisplayMessageType enumeration.
@@ -1970,7 +2212,7 @@ typedef enum _BcdLibraryElementTypes
     /// <summary>
     /// This setting is used to configure Secure Boot policies at a low level.
     /// </summary>
-    /// <remarks>0x15000076. The bcdsrv.dll 10.0.26100.1 type library instead
+    /// <remarks>0x15000076. The Windows 11 24H2 bcdsrv.dll type library instead
     /// reports 0x18000076 (binary); the native value is not resolved by its callers.</remarks>
     BcdLibraryInteger_SecurebootRawPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 118),
     /// <summary>
@@ -1979,6 +2221,11 @@ typedef enum _BcdLibraryElementTypes
     /// </summary>
     /// <remarks>0x17000077</remarks>
     BcdLibraryIntegerList_AllowedInMemorySettings = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGERLIST, 119),
+    /// <summary>
+    /// Sets Boot Graphics / Boot UX internal flag bit 0xE (FwpConfigureBcdOptions -> BgInternal+0x70).
+    /// </summary>
+    /// <remarks>0x16000078</remarks>
+    BcdLibraryBoolean_BootUxGraphicsFlag = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 120),
     /// <summary>
     /// Specifies the duration in milliseconds for the Boot UX bitmap transition effect.
     /// </summary>
@@ -1991,11 +2238,16 @@ typedef enum _BcdLibraryElementTypes
     BcdLibraryBoolean_TwoBootImages = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 122),
     /// <summary>
     /// Force the use of FIPS cryptography checks on boot applications.
-    /// The bcdsrv.dll 10.0.26100.1 type library also reports the documented
+    /// The Windows 11 24H2 bcdsrv.dll type library also reports the documented
     /// value 0x16000079; that metadata is not proof of the native boot-element value.
     /// </summary>
     /// <remarks>0x1600007B</remarks>
     BcdLibraryBoolean_ForceFipsCrypto = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 123),
+    /// <summary>
+    /// Internal library integer element ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x1500007B</remarks>
+    BcdLibraryInteger_FveIgnored7B = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 123),
     /// <summary>
     /// Specifies the Boot UX mode for displaying boot errors.
     /// </summary>
@@ -2027,10 +2279,25 @@ typedef enum _BcdLibraryElementTypes
     /// <remarks>0x16000082</remarks>
     BcdLibraryBoolean_NoFirmwareSync = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 130),
     /// <summary>
+    /// Specifies the associated OS device unlocked via BitLocker for Trusted WIM Boot / WinRE (BmpLaunchBootEntry).
+    /// </summary>
+    /// <remarks>0x11000083</remarks>
+    BcdLibraryDevice_TrustedWimBootOsDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 131),
+    /// <summary>
     /// Specifies the Windows system device used for boot.
     /// </summary>
     /// <remarks>0x11000084</remarks>
     BcdLibraryDevice_WindowsSystemDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 132),
+    /// <summary>
+    /// Enables the Unified Write Filter (UWF) boot device filter (UWFBOOT_FILTER::deviceOpenRoutine).
+    /// </summary>
+    /// <remarks>0x16000085</remarks>
+    BcdLibraryBoolean_UwfBootFilterEnabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 133),
+    /// <summary>
+    /// Specifies the Intel TXT / DRTM MLE launch policy (1 = enabled; TxtMleLoadCallback / HbPrepareTcbLaunch / BlVsmpBcdSettings).
+    /// </summary>
+    /// <remarks>0x15000086</remarks>
+    BcdLibraryInteger_TxtMleLaunchPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 134),
     /// <summary>
     /// Enables the NumLock key during boot.
     /// </summary>
@@ -2042,10 +2309,45 @@ typedef enum _BcdLibraryElementTypes
     /// <remarks>0x12000088</remarks>
     BcdLibraryString_AdditionalCiPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 136),
     /// <summary>
-    /// Enabling the 5-Level Paging feature. 0 = Disabled, 1 = Optout, 2 = Optin
+    /// Enabling the 5-Level Paging feature. 0 = Default, 1 = OptOut, 2 = OptIn.
     /// </summary>
     /// <remarks>0x15000088</remarks>
     BcdLibraryInteger_LinearAddress57 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 136),
+    /// <summary>
+    /// Disables IPMI initialization in the boot library (BlIpmiInitialize).
+    /// </summary>
+    /// <remarks>0x1600008A</remarks>
+    BcdLibraryBoolean_DisableIpmi = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 138),
+    /// <summary>
+    /// Specifies the Microsoft Pluton security processor disable policy (1 = treat Pluton as absent; BlpIsPlutonPresent).
+    /// </summary>
+    /// <remarks>0x1500008C</remarks>
+    BcdLibraryInteger_PlutonDisablePolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 140),
+    /// <summary>
+    /// Prefers UEFI GOP Blt over direct framebuffer access (DsppInitialize -> ConsolePreferEfiGopBltOverFrameBuffer; BmpGetSelectedBootEntry).
+    /// </summary>
+    /// <remarks>0x1600008D</remarks>
+    BcdLibraryBoolean_ConsolePreferEfiGopBltOverFrameBuffer = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 141),
+    /// <summary>
+    /// Specifies the boot library heap validation interval count.
+    /// </summary>
+    /// <remarks>0x1500008E - BCDE_LIBRARY_TYPE_HEAP_VALIDATE_COUNT</remarks>
+    BcdLibraryInteger_HeapValidateCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 142),
+    /// <summary>
+    /// Specifies the Overlay / CimFS boot mode flag (IsOverlayBootInternal).
+    /// </summary>
+    /// <remarks>0x15000090</remarks>
+    BcdLibraryInteger_OverlayBootMode = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 144),
+    /// <summary>
+    /// Enables Microsoft Pluton detection on Pluton development platforms (non-zero = opt-in; BlpIsPlutonPresent).
+    /// </summary>
+    /// <remarks>0x15000091</remarks>
+    BcdLibraryInteger_PlutonDevPlatformEnable = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 145),
+    /// <summary>
+    /// Internal BitLocker (BDE) debug flag ignored by BitLocker enhanced BCD validation (fveapi.dll).
+    /// </summary>
+    /// <remarks>0x16BDEDEB</remarks>
+    BcdLibraryBoolean_FveBdeDebug = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_LIBRARY, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 0xBDEDEB),
 } BcdLibraryElementTypes;
 
 typedef enum _BcdTemplateElementTypes
@@ -2071,10 +2373,25 @@ typedef enum _BcdTemplateElementTypes
     /// <remarks>0x46000004</remarks>
     BcdSetupBoolean_OmitOsLoaderElements = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_SETUPTEMPLATE, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 4),
     /// <summary>
+    /// Specifies pairs of (ElementType, ResourceMessageId) integers formatted via FormatMessageW to populate localized string elements (bcdboot.exe::BfspSetObjectStringElements).
+    /// </summary>
+    /// <remarks>0x47000005</remarks>
+    BcdSetupIntegerList_LocalizedStringElements = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_SETUPTEMPLATE, BCD_ELEMENT_DATATYPE_FORMAT_INTEGERLIST, 5),
+    /// <summary>
     /// Specifies the list of element types to migrate from the setup template.
     /// </summary>
     /// <remarks>0x47000006</remarks>
     BcdSetupIntegerList_ElementsToMigrateList = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_SETUPTEMPLATE, BCD_ELEMENT_DATATYPE_FORMAT_INTEGERLIST, 6),
+    /// <summary>
+    /// Indicates whether all elements should be migrated from the setup template (BcdCopyObjectEx).
+    /// </summary>
+    /// <remarks>0x46000007 - BCDE_TEMPLATE_TYPE_MIGRATE_ALL_ELEMENTS</remarks>
+    BcdSetupBoolean_MigrateAllElements = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_SETUPTEMPLATE, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 7),
+    /// <summary>
+    /// Indicates whether parent device elements should be populated when setting object devices (bcdboot.exe::BfspSetObjectDeviceAndPath).
+    /// </summary>
+    /// <remarks>0x46000008</remarks>
+    BcdSetupBoolean_SetParentDevices = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_SETUPTEMPLATE, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 8),
     /// <summary>
     /// Indicates whether the setup template targets the recovery operating system.
     /// </summary>
@@ -2167,6 +2484,125 @@ typedef enum _BcdOSLoader_BootStatusPolicy
     BootStatusPolicyAlwaysDisplayStartupFailures = 8
 } BcdOSLoaderBootStatusPolicy;
 
+typedef enum _BcdOSLoader_X2ApicPolicy
+{
+    X2ApicPolicyDefault = 0,
+    X2ApicPolicyDisable = 1,
+    X2ApicPolicyEnable = 2
+} BcdOSLoader_X2ApicPolicy;
+
+typedef enum _BcdOSLoader_MsiPolicy
+{
+    MsiPolicyDefault = 0,
+    MsiPolicyForceDisable = 1
+} BcdOSLoader_MsiPolicy;
+
+typedef enum _BcdOSLoader_PciExpressPolicy
+{
+    PciExpressPolicyDefault = 0,
+    PciExpressPolicyForceDisable = 1
+} BcdOSLoader_PciExpressPolicy;
+
+typedef enum _BcdOSLoader_TscSyncPolicy
+{
+    TscSyncPolicyDefault = 0,
+    TscSyncPolicyLegacy = 1,
+    TscSyncPolicyEnhanced = 2
+} BcdOSLoader_TscSyncPolicy;
+
+typedef enum _BcdOSLoader_DriverLoadFailurePolicy
+{
+    DriverLoadFailurePolicyFatal = 0,
+    DriverLoadFailurePolicyUseErrorControl = 1
+} BcdOSLoader_DriverLoadFailurePolicy;
+
+typedef enum _BcdOSLoader_BootMenuPolicy
+{
+    BootMenuPolicyLegacy = 0,
+    BootMenuPolicyStandard = 1
+} BcdOSLoader_BootMenuPolicy;
+
+typedef enum _BcdOSLoader_HypervisorLaunchType
+{
+    HypervisorLaunchOff = 0,
+    HypervisorLaunchAuto = 1,
+    HypervisorLaunchOn = 2
+} BcdOSLoader_HypervisorLaunchType;
+
+typedef enum _BcdOSLoader_HypervisorDebuggerType
+{
+    HypervisorDebuggerSerial = 0,
+    HypervisorDebugger1394 = 1,
+    HypervisorDebuggerNone = 2,
+    HypervisorDebuggerNet = 3
+} BcdOSLoader_HypervisorDebuggerType;
+
+typedef enum _BcdOSLoader_TpmBootEntropyPolicy
+{
+    TpmBootEntropyPolicyDefault = 0,
+    TpmBootEntropyPolicyForceDisable = 1,
+    TpmBootEntropyPolicyForceEnable = 2
+} BcdOSLoader_TpmBootEntropyPolicy;
+
+typedef enum _BcdOSLoader_HypervisorIommuPolicy
+{
+    HypervisorIommuPolicyDefault = 0,
+    HypervisorIommuPolicyEnable = 1,
+    HypervisorIommuPolicyDisable = 2
+} BcdOSLoader_HypervisorIommuPolicy;
+
+typedef enum _BcdOSLoader_HypervisorMsrFilterPolicy
+{
+    HypervisorMsrFilterPolicyDisable = 0,
+    HypervisorMsrFilterPolicyEnable = 1
+} BcdOSLoader_HypervisorMsrFilterPolicy;
+
+typedef enum _BcdOSLoader_HypervisorMmioNxPolicy
+{
+    HypervisorMmioNxPolicyDisable = 0,
+    HypervisorMmioNxPolicyEnable = 1
+} BcdOSLoader_HypervisorMmioNxPolicy;
+
+typedef enum _BcdOSLoader_HypervisorSchedulerType
+{
+    HypervisorSchedulerTypeClassic = 0,
+    HypervisorSchedulerTypeCore = 1,
+    HypervisorSchedulerTypeRoot = 2
+} BcdOSLoader_HypervisorSchedulerType;
+
+typedef enum _BcdOSLoader_HypervisorPerfmon
+{
+    HypervisorPerfmonSystem = 0,
+    HypervisorPerfmonHypervisor = 1
+} BcdOSLoader_HypervisorPerfmon;
+
+typedef enum _BcdOSLoader_KernelDebuggerType
+{
+    KernelDebuggerSerial = 0,
+    KernelDebugger1394 = 1,
+    KernelDebuggerUsb = 2,
+    KernelDebuggerNet = 3
+} BcdOSLoader_KernelDebuggerType;
+
+typedef enum _BcdOSLoader_SecureKernelDebuggerType
+{
+    SecureKernelDebuggerSerial = 0,
+    SecureKernelDebuggerNet = 3
+} BcdOSLoader_SecureKernelDebuggerType;
+
+typedef enum _BcdOSLoader_VsmLaunchType
+{
+    VsmLaunchOff = 0,
+    VsmLaunchAuto = 1
+} BcdOSLoader_VsmLaunchType;
+
+typedef enum _BcdOSLoader_HypervisorEnforcedCodeIntegrity
+{
+    HypervisorEnforcedCodeIntegrityDisable = 0,
+    HypervisorEnforcedCodeIntegrityEnable = 1,
+    HypervisorEnforcedCodeIntegrityStrict = 2
+} BcdOSLoader_HypervisorEnforcedCodeIntegrity;
+
 // BcdOSLoaderElementTypes based on geoffchappell: https://www.geoffchappell.com/notes/windows/boot/bcd/elements.htm (dmex)
 typedef enum _BcdOSLoaderElementTypes
 {
@@ -2249,6 +2685,11 @@ typedef enum _BcdOSLoaderElementTypes
     /// <remarks>0x26000027</remarks>
     BcdOSLoaderBoolean_AllowPrereleaseSignatures = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 39),
     /// <summary>
+    /// Legacy BIOS/PCAT Secure Boot enabled state/override (winload.exe::SbIsEnabled2).
+    /// </summary>
+    /// <remarks>0x26000029</remarks>
+    BcdOSLoaderBoolean_SecureBootEnabledLegacy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 41),
+    /// <summary>
     /// Indicates whether the system should utilize the first 4GB of physical memory.
     /// This option requires 5GB of physical memory, and on x86 systems it requires PAE to be enabled.
     /// </summary>
@@ -2271,6 +2712,11 @@ typedef enum _BcdOSLoaderElementTypes
     /// </summary>
     /// <remarks>0x25000033 - BCDE_OSLOADER_TYPE_PERFORMANCE_DATA_MEMORY</remarks>
     BcdOSLoaderInteger_PerformaceDataMemory = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 51),
+    /// <summary>
+    /// Disables access-bit replacement (/NOACCESSBITREPLACEMENT in ArcConvertOptionToSubString).
+    /// </summary>
+    /// <remarks>0x26000034</remarks>
+    BcdOSLoaderBoolean_NoAccessBitReplacement = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 52),
     /// <summary>
     /// Indicates whether the system should use the standard VGA display driver instead of a high-performance display driver.
     /// </summary>
@@ -2490,7 +2936,17 @@ typedef enum _BcdOSLoaderElementTypes
     /// <remarks>0x260000E1</remarks>
     BcdOSLoaderBoolean_DisableElamDrivers = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 225),
     /// <summary>
-    /// Controls the hypervisor launch type. Options are HyperVisorLaunchOff (0) and HypervisorLaunchAuto (1).
+    /// Enables System Guard Secure Launch / DRTM TCB Launch (OslIsTcbLaunchEnabled / BlVsmpBcdSettings).
+    /// </summary>
+    /// <remarks>0x260000E2</remarks>
+    BcdOSLoaderBoolean_TcbLaunchEnabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 226),
+    /// <summary>
+    /// Internal/synthetic finalized ARC load options string (AhCreateLoadOptionsString).
+    /// </summary>
+    /// <remarks>0x220000E4</remarks>
+    BcdOSLoaderString_BootLoadOptions = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 228),
+    /// <summary>
+    /// Controls the hypervisor launch type. Options are HypervisorLaunchOff (0), HypervisorLaunchAuto (1), and HypervisorLaunchOn (2).
     /// </summary>
     /// <remarks>0x250000F0</remarks>
     BcdOSLoaderInteger_HypervisorLaunchType = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 240),
@@ -2499,15 +2955,15 @@ typedef enum _BcdOSLoaderElementTypes
     /// This string value typically points to the location of the hypervisor image (e.g., hvloader.efi or hvloader.exe).
     /// Used when configuring custom hypervisor binaries or alternate launch paths.
     /// </summary>
-    /// <remarks>0x250000F1</remarks>
-    BcdOSLoaderString_HypervisorPath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 241),
+    /// <remarks>0x220000F1</remarks>
+    BcdOSLoaderString_HypervisorPath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 241),
     /// <summary>
     /// Controls whether the hypervisor debugger is enabled.
     /// </summary>
     /// <remarks>0x260000F2</remarks>
     BcdOSLoaderBoolean_HypervisorDebuggerEnabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 242),
     /// <summary>
-    /// Controls the hypervisor debugger type. Can be set to SERIAL (0), 1394 (1), or NET (2).
+    /// Controls the hypervisor debugger type. Can be set to Serial (0), 1394 (1), None (2), or NET (3).
     /// </summary>
     /// <remarks>0x250000F3</remarks>
     BcdOSLoaderInteger_HypervisorDebuggerType = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 243),
@@ -2535,8 +2991,8 @@ typedef enum _BcdOSLoaderElementTypes
     /// Indicates whether Second Level Address Translation (SLAT) is disabled for the hypervisor.
     /// SLAT is a hardware virtualization feature; disabling it may impact performance or compatibility.
     /// </summary>
-    /// <remarks>0x220000F8</remarks>
-    BcdOSLoaderInteger_HypervisorSlatDisabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 248),
+    /// <remarks>0x260000F8 - BCDE_OSLOADER_TYPE_HYPERVISOR_SLAT_DISABLED</remarks>
+    BcdOSLoaderBoolean_HypervisorSlatDisabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 248),
     /// <summary>
     /// Defines the PCI bus, device, and function numbers of the debugging device used with the hypervisor.
     /// For example, 1.5.0 describes the debugging device on bus 1, device 5, function 0.
@@ -2827,6 +3283,11 @@ typedef enum _BcdOSLoaderElementTypes
     /// <remarks>0x25000139</remarks>
     BcdOSLoaderInteger_KernelDebuggerBaudrate = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 313),
     /// <summary>
+    /// Specifies the Secure Kernel (VSM/SK) debugger transport type (0 = Serial, 3 = NET; OslVsmDebugSetup / OslpVsmInitializeSecureCoreInfo).
+    /// </summary>
+    /// <remarks>0x2500013A</remarks>
+    BcdOSLoaderInteger_SecureKernelDebuggerType = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 314),
+    /// <summary>
     /// Specifies the manufacturing mode string for the OS loader.
     /// Used for OEM or factory configuration.
     /// </summary>
@@ -2842,7 +3303,7 @@ typedef enum _BcdOSLoaderElementTypes
     /// Specifies the launch type for Virtual Secure Mode (VSM).
     /// Used for configuring virtualization-based security.
     /// </summary>
-    /// <remarks>0x25000142. The bcdsrv.dll 10.0.26100.1 type library instead
+    /// <remarks>0x25000142. The Windows 11 24H2 bcdsrv.dll type library instead
     /// reports 0x25000140; the native value is not resolved by its callers.</remarks>
     BcdOSLoaderInteger_VsmLaunchType = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 322),
     /// <summary>
@@ -2871,6 +3332,11 @@ typedef enum _BcdOSLoaderElementTypes
     /// <remarks>0x21000151</remarks>
     BcdOSLoaderDevice_OsArcDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 337),
     /// <summary>
+    /// Specifies the fallback device used to save UEFI firmware capsule crash dumps to \tmpgfile.sys (OslpFwSaveCapsuleDump).
+    /// </summary>
+    /// <remarks>0x21000152</remarks>
+    BcdOSLoaderDevice_CapsuleDumpDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 338),
+    /// <summary>
     /// Specifies the OS data device for the OS loader.
     /// Used for advanced configuration or diagnostics.
     /// </summary>
@@ -2886,8 +3352,8 @@ typedef enum _BcdOSLoaderElementTypes
     /// Specifies the BSP file path for the OS loader.
     /// Used for advanced configuration or diagnostics.
     /// </summary>
-    /// <remarks>0x21000155</remarks>
-    BcdOSLoaderDevice_BspFilepath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 341),
+    /// <remarks>0x22000155 - BCDE_OSLOADER_TYPE_BSP_FILEPATH</remarks>
+    BcdOSLoaderString_BspFilepath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 341),
     /// <summary>
     /// Specifies the IPv6 address for the kernel debugger network host.
     /// Used for remote debugging over IPv6.
@@ -2895,11 +3361,257 @@ typedef enum _BcdOSLoaderElementTypes
     /// <remarks>0x22000156</remarks>
     BcdOSLoaderString_KernelDebuggerNetHostIpv6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 342),
     /// <summary>
+    /// Specifies the target IPv4 address for the kernel network debugger.
+    /// </summary>
+    /// <remarks>0x25000158 - BCDE_OSLOADER_TYPE_KERNEL_DEBUGGER_NET_TARGET_IP</remarks>
+    BcdOSLoaderInteger_KernelDebuggerNetTargetIp = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 344),
+    /// <summary>
+    /// Forces UEFI firmware capsule updates to be processed even when suppressed by application attributes (OslFwProcessUpdates).
+    /// </summary>
+    /// <remarks>0x26000158</remarks>
+    BcdOSLoaderBoolean_ForceFirmwareUpdates = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 344),
+    /// <summary>
+    /// Specifies the gateway IPv4 address for the kernel network debugger.
+    /// </summary>
+    /// <remarks>0x25000159 - BCDE_OSLOADER_TYPE_KERNEL_DEBUGGER_NET_GATEWAY_IP</remarks>
+    BcdOSLoaderInteger_KernelDebuggerNetGatewayIp = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 345),
+    /// <summary>
+    /// Resets Boot Status Data entries and clears revocation list information during boot (OslProcessBootStatusData).
+    /// </summary>
+    /// <remarks>0x26000159</remarks>
+    BcdOSLoaderBoolean_ResetBootStatusData = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 345),
+    /// <summary>
+    /// Specifies the initial system power state populated into LOADER_PARAMETER_EXTENSION.InitialSystemPowerState (OslInitializeLoaderBlock).
+    /// </summary>
+    /// <remarks>0x2500015A</remarks>
+    BcdOSLoaderInteger_InitialSystemPowerState = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 346),
+    /// <summary>
+    /// Disables the KDNET virtual network adapter (kdnic).
+    /// </summary>
+    /// <remarks>0x2600015B - BCDE_OSLOADER_TYPE_NO_KDNIC</remarks>
+    BcdOSLoaderBoolean_NoKdNic = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 347),
+    /// <summary>
+    /// Binary blob containing an embedded registry hive loaded via OuLoadHive for Overlay / CimFS boot (CreateOverlayDeviceInternal).
+    /// </summary>
+    /// <remarks>0x2800015D</remarks>
+    BcdOSLoaderBinary_OverlayHive = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BINARY, 349),
+    /// <summary>
+    /// One-shot flag to skip Trusted WIM Boot BitLocker unlock; purged from BCD once consumed (BmpLaunchBootEntry).
+    /// </summary>
+    /// <remarks>0x2600015E</remarks>
+    BcdOSLoaderBoolean_SkipTrustedWimBootUnlockOneShot = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 350),
+    /// <summary>
+    /// Specifies the ACPI device path for the hypervisor debugger (/HYPERVISORDBGACPIPATH= in HvlpLoadHypervisor / ArcConvertOptionToSubString).
+    /// </summary>
+    /// <remarks>0x22000160</remarks>
+    BcdOSLoaderString_HypervisorDebuggerAcpiPath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 352),
+    /// <summary>
     /// Specifies the IPv6 address for the hypervisor debugger network host.
     /// Used for remote debugging over IPv6.
     /// </summary>
     /// <remarks>0x22000161</remarks>
     BcdOSLoaderString_HypervisorDebuggerNetHostIpv6 = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 353),
+    /// <summary>
+    /// Specifies the target IPv4 address for the hypervisor network debugger.
+    /// </summary>
+    /// <remarks>0x25000162 - BCDE_OSLOADER_TYPE_HYPERVISOR_DEBUGGER_NET_TARGET_IP</remarks>
+    BcdOSLoaderInteger_HypervisorDebuggerNetTargetIp = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 354),
+    /// <summary>
+    /// Specifies the gateway IPv4 address for the hypervisor network debugger.
+    /// </summary>
+    /// <remarks>0x25000163 - BCDE_OSLOADER_TYPE_HYPERVISOR_DEBUGGER_NET_GATEWAY_IP</remarks>
+    BcdOSLoaderInteger_HypervisorDebuggerNetGatewayIp = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 355),
 } BcdOSLoaderElementTypes;
+
+/**
+ * BCD configuration elements for the Windows Resume Application (BCD_APPLICATION_OBJECT_WINDOWS_RESUME_APPLICATION).
+ */
+typedef enum _BcdResumeLoaderElementTypes
+{
+    /// <summary>
+    /// The device on which the hibernation file resides.
+    /// </summary>
+    /// <remarks>0x21000001 - BCDE_RESUME_LOADER_TYPE_HIBERFILE_DEVICE</remarks>
+    BcdResumeDevice_HiberFileDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 1),
+    /// <summary>
+    /// The file path to the hibernation file.
+    /// </summary>
+    /// <remarks>0x22000002 - BCDE_RESUME_LOADER_TYPE_HIBERFILE_PATH</remarks>
+    BcdResumeString_HiberFilePath = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 2),
+    /// <summary>
+    /// Indicates whether custom settings are used during resume.
+    /// </summary>
+    /// <remarks>0x26000003 - BCDE_RESUME_LOADER_TYPE_USE_CUSTOM_SETTINGS</remarks>
+    BcdResumeBoolean_UseCustomSettings = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 3),
+    /// <summary>
+    /// Indicates whether x86 PAE mode is enabled for the hibernated system.
+    /// </summary>
+    /// <remarks>0x26000004 - BCDE_RESUME_LOADER_TYPE_X86_PAE_MODE</remarks>
+    BcdResumeBoolean_X86PaeMode = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 4),
+    /// <summary>
+    /// The OS device associated with the resume application.
+    /// </summary>
+    /// <remarks>0x21000005 - BCDE_RESUME_LOADER_TYPE_ASSOCIATED_OS_DEVICE</remarks>
+    BcdResumeDevice_AssociatedOsDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 5),
+    /// <summary>
+    /// Indicates whether debug options are enabled for the resume application.
+    /// </summary>
+    /// <remarks>0x26000006 - BCDE_RESUME_LOADER_TYPE_DEBUG_OPTION_ENABLED</remarks>
+    BcdResumeBoolean_DebugOptionEnabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 6),
+    /// <summary>
+    /// Specifies the Boot UX policy for the resume application (BcdLibrary_BootUxPolicy).
+    /// </summary>
+    /// <remarks>0x25000007 - BCDE_RESUME_LOADER_TYPE_BOOTUX_POLICY</remarks>
+    BcdResumeInteger_BootUxPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 7),
+    /// <summary>
+    /// Specifies the boot menu policy for the resume application (BcdOSLoader_BootMenuPolicy).
+    /// </summary>
+    /// <remarks>0x25000008 - BCDE_RESUME_LOADER_TYPE_BOOT_MENU_POLICY</remarks>
+    BcdResumeInteger_BootMenuPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 8),
+    /// <summary>
+    /// Specifies the hiberfile option / TCB-launch ramdisk device (winresume.efi::HbpGetHiberfileOptionDevice / HbpTcbLaunchCreateRamdisk).
+    /// </summary>
+    /// <remarks>0x21000026</remarks>
+    BcdResumeDevice_HiberFileOptionDevice = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_DEVICE, 38),
+} BcdResumeLoaderElementTypes;
+
+typedef enum _BcdMemTest_TestMix
+{
+    MemTestTestMixBasic = 0,
+    MemTestTestMixExtended = 1
+} BcdMemTest_TestMix;
+
+/**
+ * BCD configuration elements for the Windows Memory Tester (BCD_APPLICATION_OBJECT_MEMORY_TESTER).
+ */
+typedef enum _BcdMemTestElementTypes
+{
+    /// <summary>
+    /// The number of memory test passes to execute.
+    /// </summary>
+    /// <remarks>0x25000001 - BCDE_MEMTEST_TYPE_PASS_COUNT</remarks>
+    BcdMemTestInteger_PassCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 1),
+    /// <summary>
+    /// The memory test mix (BcdMemTest_TestMix).
+    /// </summary>
+    /// <remarks>0x25000002 - BCDE_MEMTEST_TYPE_TESTMIX</remarks>
+    BcdMemTestInteger_TestMix = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 2),
+    /// <summary>
+    /// Indicates whether processor caching is enabled during memory testing.
+    /// </summary>
+    /// <remarks>0x26000003 - BCDE_MEMTEST_TYPE_CACHE_ENABLE</remarks>
+    BcdMemTestBoolean_CacheEnable = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 3),
+    /// <summary>
+    /// Indicates whether failure count tracking is enabled.
+    /// </summary>
+    /// <remarks>0x26000004 - BCDE_MEMTEST_TYPE_FAILURES_ENABLED</remarks>
+    BcdMemTestBoolean_FailuresEnabled = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 4),
+    /// <summary>
+    /// The stride test failure count.
+    /// </summary>
+    /// <remarks>0x25000005 - BCDE_MEMTEST_TYPE_STRIDE_FAILURE_COUNT</remarks>
+    BcdMemTestInteger_StrideFailureCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 5),
+    /// <summary>
+    /// The INVC test failure count.
+    /// </summary>
+    /// <remarks>0x25000006 - BCDE_MEMTEST_TYPE_INVC_FAILURE_COUNT</remarks>
+    BcdMemTestInteger_InvcFailureCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 6),
+    /// <summary>
+    /// The MATS+ test failure count.
+    /// </summary>
+    /// <remarks>0x25000007 - BCDE_MEMTEST_TYPE_MATS_FAILURE_COUNT</remarks>
+    BcdMemTestInteger_MatsFailureCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 7),
+    /// <summary>
+    /// The random pattern test failure count.
+    /// </summary>
+    /// <remarks>0x25000008 - BCDE_MEMTEST_TYPE_RAND_FAILURE_COUNT</remarks>
+    BcdMemTestInteger_RandFailureCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 8),
+    /// <summary>
+    /// The checkerboard test failure count.
+    /// </summary>
+    /// <remarks>0x25000009 - BCDE_MEMTEST_TYPE_CHCKR_FAILURE_COUNT</remarks>
+    BcdMemTestInteger_ChckrFailureCount = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 9),
+} BcdMemTestElementTypes;
+
+/**
+ * BCD configuration elements for the Legacy NTLDR Loader (BCD_APPLICATION_OBJECT_LEGACY_NTLDR).
+ */
+typedef enum _BcdLegacyLoaderElementTypes
+{
+    /// <summary>
+    /// The BIOS Parameter Block (BPB) string for legacy loader entries.
+    /// </summary>
+    /// <remarks>0x22000001 - BCDE_LEGACY_LOADER_TYPE_BPB_STRING</remarks>
+    BcdLegacyLoaderString_BpbString = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 1),
+} BcdLegacyLoaderElementTypes;
+
+/**
+ * BCD configuration elements for Startup Modules (BCD_APPLICATION_OBJECT_STARTUP_MODULE).
+ */
+typedef enum _BcdStartupElementTypes
+{
+    /// <summary>
+    /// Indicates whether PXE soft reboot is enabled.
+    /// </summary>
+    /// <remarks>0x26000001 - BCDE_STARTUP_TYPE_PXE_SOFT_REBOOT</remarks>
+    BcdStartupBoolean_PxeSoftReboot = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 1),
+    /// <summary>
+    /// The PXE startup application name.
+    /// </summary>
+    /// <remarks>0x22000002 - BCDE_STARTUP_TYPE_PXE_APPLICATION_NAME</remarks>
+    BcdStartupString_PxeApplicationName = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_STRING, 2),
+} BcdStartupElementTypes;
+
+/**
+ * BCD configuration elements for Mobile Startup Applications (BCD_APPLICATION_OBJECT_GENERIC_APPLICATION).
+ */
+typedef enum _BcdMobileStartupElementTypes
+{
+    /// <remarks>0x26000145 - BCDE_MOBILESTARTUP_TYPE_ENABLE_BOOT_DEBUG_POLICY</remarks>
+    BcdMobileStartupBoolean_EnableBootDebugPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 325),
+    /// <remarks>0x26000146 - BCDE_MOBILESTARTUP_TYPE_ENABLE_BOOT_ORDER_CLEAN</remarks>
+    BcdMobileStartupBoolean_EnableBootOrderClean = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 326),
+    /// <remarks>0x26000147 - BCDE_MOBILESTARTUP_TYPE_ENABLE_DEVICE_ID</remarks>
+    BcdMobileStartupBoolean_EnableDeviceId = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 327),
+    /// <remarks>0x26000148 - BCDE_MOBILESTARTUP_TYPE_ENABLE_FFU_LOADER</remarks>
+    BcdMobileStartupBoolean_EnableFfuLoader = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 328),
+    /// <remarks>0x26000149 - BCDE_MOBILESTARTUP_TYPE_ENABLE_IU_LOADER</remarks>
+    BcdMobileStartupBoolean_EnableIuLoader = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 329),
+    /// <remarks>0x2600014A - BCDE_MOBILESTARTUP_TYPE_ENABLE_MASS_STORAGE</remarks>
+    BcdMobileStartupBoolean_EnableMassStorage = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 330),
+    /// <remarks>0x2600014B - BCDE_MOBILESTARTUP_TYPE_ENABLE_RPMB_PROVISIONING</remarks>
+    BcdMobileStartupBoolean_EnableRpmbProvisioning = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 331),
+    /// <remarks>0x2600014C - BCDE_MOBILESTARTUP_TYPE_ENABLE_SECURE_BOOT_POLICY</remarks>
+    BcdMobileStartupBoolean_EnableSecureBootPolicy = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 332),
+    /// <remarks>0x2600014D - BCDE_MOBILESTARTUP_TYPE_ENABLE_START_CHARGE</remarks>
+    BcdMobileStartupBoolean_EnableStartCharge = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 333),
+    /// <remarks>0x2600014E - BCDE_MOBILESTARTUP_TYPE_ENABLE_RESET_TPM</remarks>
+    BcdMobileStartupBoolean_EnableResetTpm = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 334),
+} BcdMobileStartupElementTypes;
+
+/**
+ * BCD configuration elements for FFU Loader, Charging, and Global application settings.
+ */
+typedef enum _BcdFfuLoaderElementTypes
+{
+    /// <remarks>0x26000202 - BCDE_FFULOADER_TYPE_ONESHOTSKIP_FFU_UPDATE</remarks>
+    BcdFfuLoaderBoolean_OneShotSkipFfuUpdate = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 514),
+    /// <remarks>0x26000203 - BCDE_FFULOADER_TYPE_FORCE_FFU</remarks>
+    BcdFfuLoaderBoolean_ForceFfu = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 515),
+} BcdFfuLoaderElementTypes;
+
+typedef enum _BcdChargingElementTypes
+{
+    /// <remarks>0x25000510 - BCDE_CHARGING_TYPE_BOOT_THRESHOLD</remarks>
+    BcdChargingInteger_BootThreshold = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 1296),
+    /// <remarks>0x26000512 - BCDE_CHARGING_TYPE_OFF_MODE_CHARGING</remarks>
+    BcdChargingBoolean_OffModeCharging = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_BOOLEAN, 1298),
+} BcdChargingElementTypes;
+
+typedef enum _BcdGlobalElementTypes
+{
+    /// <remarks>0x25000AAA - BCDE_GLOBAL_TYPE_BOOTFLOW</remarks>
+    BcdGlobalInteger_BootFlow = MAKE_BCDE_DATA_TYPE(BCD_ELEMENT_DATATYPE_CLASS_APPLICATION, BCD_ELEMENT_DATATYPE_FORMAT_INTEGER, 2730),
+} BcdGlobalElementTypes;
 
 #endif // _NTBCD_H

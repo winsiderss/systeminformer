@@ -82,6 +82,11 @@ typedef struct _PH_HEADERNEW_CONTEXT
     LONG PaddingX;
     LONG PaddingY;
     LONG DividerGrip;
+    LONG MinimumHeaderHeight;
+    LONG SortArrowSize;
+    LONG InsertMarkerWidth;
+    LONG TrailingButtonWidth;
+    LONG DragThreshold;
     LONG BitmapMargin;
 
     ULONG Flags;                // PHHF_*

@@ -236,6 +236,10 @@ typedef struct _PH_MINIINFO_LIST_SECTION
     PPH_LIST NodeList;
     HANDLE SelectedRepresentativeProcessId;
     LARGE_INTEGER SelectedRepresentativeCreateTime;
+    LONG IconPadding;
+    LONG CellPadding;
+    LONG InnerPadding;
+    LONG IconRowHeight;
 // begin_phapppub
 } PH_MINIINFO_LIST_SECTION, *PPH_MINIINFO_LIST_SECTION;
 // end_phapppub

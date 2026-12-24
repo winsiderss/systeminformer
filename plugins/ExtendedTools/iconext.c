@@ -1242,7 +1242,12 @@ VOID EtpGpuMemoryIconUpdateCallback(
 
     lineDataCount = min(maxDataCount, EtGpuDedicatedHistory.Count);
     PhCopyConvertCircularBufferULONG64(&EtGpuDedicatedHistory, lineData1, lineDataCount);
-    PhDivideSinglesBySingle(lineData1, (FLOAT)EtGpuDedicatedLimit, lineDataCount);
+    // The limit stays zero on adapters without a dedicated segment; draw an empty graph instead of
+    // dividing by zero.
+    if (EtGpuDedicatedLimit != 0)
+        PhDivideSinglesBySingle(lineData1, (FLOAT)EtGpuDedicatedLimit, lineDataCount);
+    else
+        memset(lineData1, 0, lineDataCount * sizeof(FLOAT));
 
     drawInfo.LineDataCount = lineDataCount;
     drawInfo.LineData1 = lineData1;
@@ -1302,7 +1307,8 @@ VOID EtpGpuMemoryTextIconUpdateCallback(
 
     Icon->Pointers->BeginBitmap(&drawInfo.Width, &drawInfo.Height, &bitmap, &bits, &hdc, &oldBitmap);
 
-    PhInitFormatF(&format[0], (EtGpuDedicatedUsage * 100.f) / EtGpuDedicatedLimit, 0);
+    // The limit stays zero on adapters without a dedicated segment.
+    PhInitFormatFD(&format[0], EtGpuDedicatedLimit ? (DOUBLE)EtGpuDedicatedUsage * 100.0 / (DOUBLE)EtGpuDedicatedLimit : 0.0, 0);
     text = PhFormat(format, 1, 0);
 
     drawInfo.TextFont = PhNfGetTrayIconFont(0);

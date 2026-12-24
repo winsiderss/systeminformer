@@ -10,10 +10,13 @@
  */
 
 #include <ph.h>
+#include <algorithm>
 #include <utility>
 #include <guisup.h>
 #include <settings.h>
 #include <mapldr.h>
+#include <dcomp.h>
+#include <Presentation.h>
 
 #include <algorithm>
 
@@ -53,6 +56,12 @@ using namespace Gdiplus;
 //    return std::unique_ptr<Graphics>(Graphics::FromImage(image.get()));
 //}
 
+/**
+ * Initializes GDI+ for the current process.
+ *
+ * \return TRUE if GDI+ was initialized, otherwise FALSE.
+ * \remarks Initialization is performed once; subsequent calls return the cached result.
+ */
 BOOLEAN PhInitializeGDIPlus(
     VOID
     )
@@ -76,6 +85,12 @@ BOOLEAN PhInitializeGDIPlus(
     return initialized;
 }
 
+/**
+ * Creates a GDI+ bitmap which wraps the pixels of a DIB section.
+ *
+ * \param OriginalBitmap A handle to a 32bpp DIB section.
+ * \return A GDI+ bitmap, or nullptr if the bitmap is not a DIB section.
+ */
 static Bitmap* PhGdiplusCreateBitmapFromDIB(
     _In_ HBITMAP OriginalBitmap
     )
@@ -97,6 +112,15 @@ static Bitmap* PhGdiplusCreateBitmapFromDIB(
 
 // Note: This function is used to draw bitmaps with the current accent color
 // as the background of the bitmap similar to what Task Manager does (dmex)
+/**
+ * Converts a bitmap to an icon using GDI+, filling the background with the specified color.
+ *
+ * \param OriginalBitmap A handle to a 32bpp DIB section.
+ * \param Width The width of the icon.
+ * \param Height The height of the icon.
+ * \param Background The background color.
+ * \return A handle to the icon, or nullptr on failure.
+ */
 HICON PhGdiplusConvertBitmapToIcon(
     _In_ HBITMAP OriginalBitmap,
     _In_ LONG Width,
@@ -147,6 +171,12 @@ HICON PhGdiplusConvertBitmapToIcon(
     return nullptr;
 }
 
+/**
+ * Converts a bitmap to an icon using GDI+.
+ *
+ * \param BitmapHandle A handle to the bitmap.
+ * \return A handle to the icon, or nullptr on failure.
+ */
 HICON PhGdiplusConvertHBitmapToHIcon(
     _In_ HBITMAP BitmapHandle
     )
@@ -210,6 +240,15 @@ BOOLEAN PhGdiplusFillRoundRect(
     return graphics.FillPath(&brush, &path) == Status::Ok;
 }
 
+/**
+ * Converts a bitmap to an icon, filling the background with the specified color.
+ *
+ * \param OriginalBitmap A handle to a 32bpp DIB section.
+ * \param Width The width of the icon.
+ * \param Height The height of the icon.
+ * \param Background The background color.
+ * \return A handle to the icon, or nullptr on failure.
+ */
 HICON PhConvertBitmapToIcon(
     _In_ HBITMAP OriginalBitmap,
     _In_ LONG Width,
@@ -260,10 +299,7 @@ HICON PhConvertBitmapToIcon(
             (static_cast<ULONG>(GetGValue(Background)) << 8) |
             static_cast<ULONG>(GetBValue(Background));
 
-        for (ULONG i = 0; std::cmp_less(i, pixelCount); i++)
-        {
-            pixels[i] = bgArgb;
-        }
+        PhFillMemoryUlong(pixels, bgArgb, pixelCount);
     }
 
     // AlphaBlend the source bitmap onto the background
@@ -338,6 +374,12 @@ HICON PhConvertBitmapToIcon(
 #include <uxtheme.h>
 #include <algorithm>
 
+/**
+ * Renders and updates the contents of a layered transparent background window.
+ *
+ * \param WindowHandle A handle to the layered window.
+ * \param ClientRect The client rectangle of the window.
+ */
 VOID PhUpdateTransparentBackgroundWindow(
     _In_ HWND WindowHandle,
     _In_ PRECT ClientRect
@@ -428,6 +470,15 @@ VOID PhUpdateTransparentBackgroundWindow(
 }
 #endif
 
+/**
+ * Window procedure for the transparent background window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhTransparentBackgroundWindowCallback(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -509,28 +560,49 @@ LRESULT CALLBACK PhTransparentBackgroundWindowCallback(
     return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
 }
 
-RTL_ATOM PhInitializeBackgroundWindowClass(
+/**
+ * Registers the transparent background window class.
+ *
+ * \return The class atom, or INVALID_ATOM on failure.
+ */
+static RTL_ATOM PhInitializeBackgroundWindowClass(
     VOID
     )
 {
-    WNDCLASSEX wcex;
+    static RTL_ATOM windowAtom = 0;
 
-    memset(&wcex, 0, sizeof(WNDCLASSEX));
-    wcex.cbSize = sizeof(WNDCLASSEX);
-    wcex.lpfnWndProc = PhTransparentBackgroundWindowCallback;
-    wcex.hCursor = PhLoadCursor(nullptr, IDC_ARROW);
-    wcex.lpszClassName = L"TransparentBackgroundWindowClass";
+    if (std::cmp_equal(windowAtom, INVALID_ATOM))
+    {
+        WNDCLASSEX wcex;
 
-    return RegisterClassEx(&wcex);
+        RtlZeroMemory(&wcex, sizeof(WNDCLASSEX));
+        wcex.cbSize = sizeof(WNDCLASSEX);
+        wcex.lpfnWndProc = PhTransparentBackgroundWindowCallback;
+        wcex.hInstance = static_cast<HINSTANCE>(NtCurrentImageBase());
+        wcex.hCursor = PhLoadCursor(nullptr, IDC_ARROW);
+        wcex.lpszClassName = L"TransparentBackgroundWindowClass";
+
+        windowAtom = RegisterClassEx(&wcex);
+
+    }
+
+    return windowAtom;
 }
 
+/**
+ * Creates a layered transparent background window which covers the client and menu bar area of a window.
+ *
+ * \param ParentWindowHandle A handle to the window to cover.
+ * \param DesktopWindow TRUE to create a top-level popup window, FALSE to create a child window.
+ * \return A handle to the background window, or nullptr on failure.
+ * \remarks This function requires Windows 8 or later.
+ */
 HWND PhCreateBackgroundWindow(
     _In_ HWND ParentWindowHandle,
     _In_ BOOLEAN DesktopWindow
     )
 {
-    static PH_INITONCE initOnce = PH_INITONCE_INIT;
-    static RTL_ATOM windowAtom = 0;
+    RTL_ATOM windowAtom;
     HWND windowHandle;
     RECT windowRect = { 0 };
 
@@ -553,11 +625,7 @@ HWND PhCreateBackgroundWindow(
         }
     }
 
-    if (PhBeginInitOnce(&initOnce))
-    {
-        windowAtom = PhInitializeBackgroundWindowClass();
-        PhEndInitOnce(&initOnce);
-    }
+    windowAtom = PhInitializeBackgroundWindowClass();
 
     if (std::cmp_equal(windowAtom, INVALID_ATOM))
         return nullptr;
@@ -577,7 +645,7 @@ HWND PhCreateBackgroundWindow(
         windowRect.bottom,
         DesktopWindow ? nullptr : ParentWindowHandle,
         nullptr,
-        nullptr,
+        static_cast<HINSTANCE>(NtCurrentImageBase()),
         nullptr
         );
 
@@ -636,6 +704,12 @@ LRESULT CALLBACK PhWindowSnapshotSelectionWndProc(
 #define DWMWA_CLOAKED 14
 #endif
 
+/**
+ * Determines whether a window is cloaked by DWM.
+ *
+ * \param WindowHandle A handle to the window.
+ * \return TRUE if the window is cloaked, otherwise FALSE.
+ */
 BOOLEAN PhpIsWindowCloaked(
     _In_ HWND WindowHandle
     )
@@ -670,6 +744,14 @@ BOOLEAN PhpIsWindowCloaked(
     return !!windowCloaked;
 }
 
+/**
+ * Window enumeration callback which finds the topmost visible, uncloaked window containing a point,
+ * ignoring the snapshot window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param lParam A pointer to a PH_WINDOW_FROM_POINT_CONTEXT structure.
+ * \return TRUE to continue enumeration, FALSE when a window has been found.
+ */
 BOOL CALLBACK PhWindowFromPointEnumProc(
     _In_ HWND WindowHandle,
     _In_ LPARAM lParam
@@ -700,6 +782,13 @@ BOOL CALLBACK PhWindowFromPointEnumProc(
     return FALSE;
 }
 
+/**
+ * Retrieves the deepest child window which contains a point, ignoring the snapshot window.
+ *
+ * \param SnapshotWindow A handle to the snapshot window to ignore.
+ * \param Point The point, in screen coordinates.
+ * \return A handle to the window, or nullptr if no window contains the point.
+ */
 HWND PhWindowFromPointBelowSnapshot(
     _In_ HWND SnapshotWindow,
     _In_ POINT Point
@@ -739,6 +828,13 @@ HWND PhWindowFromPointBelowSnapshot(
     return windowHandle;
 }
 
+/**
+ * Captures the virtual screen and creates a full-screen snapshot window for selecting a window.
+ *
+ * \param Context A variable which receives the snapshot context.
+ * Call PhDestroyWindowSnapshotSelection() when you no longer need it.
+ * \return TRUE if successful, otherwise FALSE.
+ */
 BOOLEAN PhCreateWindowSnapshotSelection(
     _Out_ PPH_WINDOW_SNAPSHOT_CONTEXT Context
 )
@@ -802,20 +898,31 @@ BOOLEAN PhCreateWindowSnapshotSelection(
     }
 
     {
+        static PH_INITONCE initOnce = PH_INITONCE_INIT;
         static RTL_ATOM windowAtom = RTL_ATOM_INVALID_ATOM;
 
-        if (std::cmp_equal(windowAtom, RTL_ATOM_INVALID_ATOM))
+        if (PhBeginInitOnce(&initOnce))
         {
             WNDCLASSEX wcex;
 
-            memset(&wcex, 0, sizeof(WNDCLASSEX));
+            RtlZeroMemory(&wcex, sizeof(WNDCLASSEX));
             wcex.cbSize = sizeof(WNDCLASSEX);
             wcex.style = CS_HREDRAW | CS_VREDRAW;
             wcex.lpfnWndProc = PhWindowSnapshotSelectionWndProc;
+            wcex.hInstance = static_cast<HINSTANCE>(NtCurrentImageBase());
             wcex.hCursor = PhLoadCursor(nullptr, IDC_CROSS);
             wcex.hbrBackground = static_cast<HBRUSH>(PhGetStockObject(BLACK_BRUSH));
             wcex.lpszClassName = L"PhWindowSnapshotSelectionWindow";
+
             windowAtom = RegisterClassEx(&wcex);
+
+            PhEndInitOnce(&initOnce);
+        }
+
+        if (std::cmp_equal(windowAtom, RTL_ATOM_INVALID_ATOM))
+        {
+            PhDestroyWindowSnapshotSelection(Context);
+            return FALSE;
         }
 
         Context->SnapshotWindow = CreateWindowEx(
@@ -829,7 +936,7 @@ BOOLEAN PhCreateWindowSnapshotSelection(
             screenRect.bottom - screenRect.top,
             nullptr,
             nullptr,
-            nullptr,
+            static_cast<HINSTANCE>(NtCurrentImageBase()),
             Context
             );
     }
@@ -860,6 +967,11 @@ BOOLEAN PhCreateWindowSnapshotSelection(
     return TRUE;
 }
 
+/**
+ * Destroys the snapshot window and frees the resources of a snapshot context.
+ *
+ * \param Context The snapshot context.
+ */
 VOID PhDestroyWindowSnapshotSelection(
     _Inout_ PPH_WINDOW_SNAPSHOT_CONTEXT Context
     )
@@ -909,6 +1021,12 @@ VOID PhDestroyWindowSnapshotSelection(
     Context->IsActive = FALSE;
 }
 
+/**
+ * Creates a blurred copy of the captured screen bitmap.
+ *
+ * \param Context The snapshot context.
+ * \return TRUE if successful, otherwise FALSE.
+ */
 BOOLEAN PhCreateBlurredWindowSnapshotBitmap(
     _Inout_ PPH_WINDOW_SNAPSHOT_CONTEXT Context
     )
@@ -1023,6 +1141,15 @@ BOOLEAN PhCreateBlurredWindowSnapshotBitmap(
     return TRUE;
 }
 
+/**
+ * Window procedure for the window snapshot selection window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhWindowSnapshotSelectionWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -1214,6 +1341,11 @@ LRESULT CALLBACK PhWindowSnapshotSelectionWndProc(
     return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
 }
 
+/**
+ * Displays a screen snapshot and lets the user select a window.
+ *
+ * \return A handle to the selected window, or nullptr if the selection was cancelled.
+ */
 HWND PhSelectWindowFromScreenSnapshot(
     VOID
     )
@@ -1255,6 +1387,15 @@ HWND PhSelectWindowFromScreenSnapshot(
 
 #define PH_WINDOW_TARGETING_OVERLAY_CLASS L"PhWindowTargetingOverlayWindow"
 
+/**
+ * Window procedure for the window targeting overlay window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 static LRESULT CALLBACK PhWindowTargetingOverlayWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -1316,6 +1457,12 @@ static LRESULT CALLBACK PhWindowTargetingOverlayWndProc(
     return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
 }
 
+/**
+ * Creates the window targeting overlay window if it does not already exist.
+ *
+ * \param Context The window targeting context.
+ * \return TRUE if the overlay window exists, otherwise FALSE.
+ */
 BOOLEAN PhEnsureWindowTargetingOverlayWindow(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context
     )
@@ -1327,7 +1474,7 @@ BOOLEAN PhEnsureWindowTargetingOverlayWindow(
     {
         WNDCLASSEX wcex;
 
-        memset(&wcex, 0, sizeof(WNDCLASSEX));
+        RtlZeroMemory(&wcex, sizeof(WNDCLASSEX));
         wcex.cbSize = sizeof(WNDCLASSEX);
         wcex.hInstance = static_cast<HINSTANCE>(NtCurrentImageBase());
         wcex.lpfnWndProc = PhWindowTargetingOverlayWndProc;
@@ -1368,6 +1515,12 @@ BOOLEAN PhEnsureWindowTargetingOverlayWindow(
     return TRUE;
 }
 
+/**
+ * Moves the window targeting overlay over the target window, or hides it.
+ *
+ * \param Context The window targeting context.
+ * \param TargetWindowHandle A handle to the target window. If NULL, the overlay is hidden.
+ */
 VOID PhUpdateWindowTargetingOverlay(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context,
     _In_opt_ HWND TargetWindowHandle
@@ -1440,6 +1593,11 @@ VOID PhUpdateWindowTargetingOverlay(
     //InvalidateRect(Context->OverlayWindowHandle, nullptr, TRUE);
 }
 
+/**
+ * Hides the window targeting overlay so that it does not interfere with hit testing.
+ *
+ * \param Context The window targeting context.
+ */
 VOID PhHideWindowTargetingOverlayForHitTest(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context
     )
@@ -1448,6 +1606,11 @@ VOID PhHideWindowTargetingOverlayForHitTest(
         ShowWindow(Context->OverlayWindowHandle, SW_HIDE);
 }
 
+/**
+ * Destroys the window targeting overlay window.
+ *
+ * \param Context The window targeting context.
+ */
 VOID PhDestroyWindowTargetingOverlay(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context
     )
@@ -1459,6 +1622,11 @@ VOID PhDestroyWindowTargetingOverlay(
     }
 }
 
+/**
+ * Draws an inverted border around a window. Drawing the border a second time removes it.
+ *
+ * \param WindowHandle A handle to the window.
+ */
 VOID PhDrawWindowBorderForTargeting(
     _In_ HWND WindowHandle
     )
@@ -1500,6 +1668,11 @@ VOID PhDrawWindowBorderForTargeting(
     }
 }
 
+/**
+ * Removes the targeting highlight from the current target window.
+ *
+ * \param Context The window targeting context.
+ */
 VOID PhEndWindowTargetingVisuals(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context
     )
@@ -1518,6 +1691,12 @@ VOID PhEndWindowTargetingVisuals(
     memset(&Context->TargetRect, 0, sizeof(RECT));
 }
 
+/**
+ * Highlights the target window.
+ *
+ * \param Context The window targeting context.
+ * \param TargetWindowHandle A handle to the target window.
+ */
 VOID PhUpdateWindowTargetingVisuals(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context,
     _In_opt_ HWND TargetWindowHandle
@@ -1539,6 +1718,11 @@ VOID PhUpdateWindowTargetingVisuals(
     }
 }
 
+/**
+ * Restores the Z-order of the owner window after targeting.
+ *
+ * \param Context The window targeting context.
+ */
 VOID PhRestoreWindowTargetingOwner(
     _In_ PPH_WINDOW_TARGETING_CONTEXT Context
     )
@@ -1557,6 +1741,16 @@ VOID PhRestoreWindowTargetingOwner(
     }
 }
 
+/**
+ * Begins window targeting. The mouse is captured by the owner window and the cursor changes to a crosshair.
+ *
+ * \param OwnerWindowHandle An optional handle to the owner window. If NULL, the desktop window is used.
+ * \param OverlayHighlight TRUE to highlight the target window with an overlay window, FALSE to draw an inverted border.
+ * \param Callback An optional callback which filters candidate target windows.
+ * \param Context A user-defined value to pass to the callback function.
+ * \return The window targeting context. Call PhDestroyWindowTargeting() when you no longer need it.
+ * \remarks Pass mouse messages received by the owner window to PhProcessWindowTargetingMessage().
+ */
 PPH_WINDOW_TARGETING_CONTEXT PhCreateWindowTargeting(
     _In_opt_ HWND OwnerWindowHandle,
     _In_ BOOLEAN OverlayHighlight,
@@ -1599,6 +1793,15 @@ PPH_WINDOW_TARGETING_CONTEXT PhCreateWindowTargeting(
     return targetingContext;
 }
 
+/**
+ * Processes a window message for window targeting.
+ *
+ * \param Context The window targeting context.
+ * \param WindowMessage The message received by the owner window.
+ * \param TargetWindowHandle A variable which receives the selected window when targeting completes.
+ * \return PhWindowTargetingCompleted when the mouse button is released, PhWindowTargetingCancelled
+ * when mouse capture is lost, otherwise PhWindowTargetingContinue.
+ */
 PH_WINDOW_TARGETING_RESULT PhProcessWindowTargetingMessage(
     _Inout_ PPH_WINDOW_TARGETING_CONTEXT Context,
     _In_ UINT WindowMessage,
@@ -1675,6 +1878,11 @@ PH_WINDOW_TARGETING_RESULT PhProcessWindowTargetingMessage(
     return PhWindowTargetingContinue;
 }
 
+/**
+ * Ends window targeting and frees the window targeting context.
+ *
+ * \param Context The window targeting context.
+ */
 VOID PhDestroyWindowTargeting(
     _In_opt_ PPH_WINDOW_TARGETING_CONTEXT Context
     )
@@ -1692,6 +1900,13 @@ VOID PhDestroyWindowTargeting(
     PhFree(Context);
 }
 
+/**
+ * Lets the user select a window by dragging the cursor over it, using a modal message loop.
+ *
+ * \param OwnerWindowHandle An optional handle to the owner window. If NULL, the desktop window is used.
+ * \param OverlayHighlight TRUE to highlight the target window with an overlay window, FALSE to draw an inverted border.
+ * \return A handle to the selected window, or nullptr if the selection was cancelled.
+ */
 HWND PhSelectWindowFromScreenTargeting(
     _In_opt_ HWND OwnerWindowHandle,
     _In_ BOOLEAN OverlayHighlight
@@ -1819,8 +2034,6 @@ HWND PhSelectWindowFromScreenTargeting(
     return context.TargetWindowHandle;
 }
 
-//#pragma comment(lib, "d2d1.lib")
-//#pragma comment(lib, "dwrite.lib")
 //
 //#include <d2d1.h>
 //#include <dwrite.h>
@@ -1977,6 +2190,11 @@ typedef struct _PH_WINDOW_SHADOW_CONTEXT
     PVOID Bits;
 } PH_WINDOW_SHADOW_CONTEXT, *PPH_WINDOW_SHADOW_CONTEXT;
 
+/**
+ * Frees the bitmap buffer of a window shadow.
+ *
+ * \param Context The window shadow context.
+ */
 VOID PhDeleteWindowShadowBuffer(
     _Inout_ PPH_WINDOW_SHADOW_CONTEXT Context
     )
@@ -1984,24 +2202,32 @@ VOID PhDeleteWindowShadowBuffer(
     if (Context->BufferDc && Context->OldBitmap)
     {
         SelectBitmap(Context->BufferDc, Context->OldBitmap);
-        Context->OldBitmap = NULL;
+        Context->OldBitmap = nullptr;
     }
 
     if (Context->BufferBitmap)
     {
         DeleteBitmap(Context->BufferBitmap);
-        Context->BufferBitmap = NULL;
+        Context->BufferBitmap = nullptr;
     }
 
     if (Context->BufferDc)
     {
         DeleteDC(Context->BufferDc);
-        Context->BufferDc = NULL;
+        Context->BufferDc = nullptr;
     }
 
-    Context->Bits = NULL;
+    Context->Bits = nullptr;
 }
 
+/**
+ * Creates the bitmap buffer of a window shadow, freeing any existing buffer.
+ *
+ * \param Context The window shadow context.
+ * \param TotalWidth The width of the buffer, including the shadow margins.
+ * \param TotalHeight The height of the buffer, including the shadow margins.
+ * \return TRUE if successful, otherwise FALSE.
+ */
 BOOLEAN PhCreateWindowShadowBuffer(
     _Inout_ PPH_WINDOW_SHADOW_CONTEXT Context,
     _In_ LONG TotalWidth,
@@ -2010,7 +2236,7 @@ BOOLEAN PhCreateWindowShadowBuffer(
 {
     PhDeleteWindowShadowBuffer(Context);
 
-    Context->BufferDc = CreateCompatibleDC(NULL);
+    Context->BufferDc = CreateCompatibleDC(nullptr);
 
     if (!Context->BufferDc)
         return FALSE;
@@ -2053,7 +2279,7 @@ BOOLEAN PhIsPointInWindowShadowExclusion(
     for (ULONG i = 0; std::cmp_less(i, RTL_NUMBER_OF(Context->ExcludeRect)); i++)
     {
         PRECT rect = &Context->ExcludeRect[i];
-        FLOAT radius = (FLOAT)Context->ExcludeRadius[i];
+        LONG radius = Context->ExcludeRadius[i];
         FLOAT deltaX = 0.0f;
         FLOAT deltaY = 0.0f;
 
@@ -2063,26 +2289,36 @@ BOOLEAN PhIsPointInWindowShadowExclusion(
         // Windows 11 rounds the occluder corners, so the shadow stays visible
         // in the transparent corner area outside the rounded rectangle.
 
-        if (radius <= 0.0f)
+        if (radius <= 0)
             return TRUE;
 
-        if (x < rect->left + radius)
-            deltaX = (rect->left + radius) - (x + 0.5f);
-        else if (x >= rect->right - radius)
-            deltaX = (x + 0.5f) - (rect->right - radius);
+        LONG cornerLeft = rect->left + radius;
+        LONG cornerRight = rect->right - radius;
+        LONG cornerTop = rect->top + radius;
+        LONG cornerBottom = rect->bottom - radius;
 
-        if (y < rect->top + radius)
-            deltaY = (rect->top + radius) - (y + 0.5f);
-        else if (y >= rect->bottom - radius)
-            deltaY = (y + 0.5f) - (rect->bottom - radius);
+        if (x < cornerLeft)
+            deltaX = static_cast<FLOAT>(cornerLeft - x) - 0.5f;
+        else if (x >= cornerRight)
+            deltaX = static_cast<FLOAT>(x - cornerRight) + 0.5f;
 
-        if ((deltaX * deltaX) + (deltaY * deltaY) <= radius * radius)
+        if (y < cornerTop)
+            deltaY = static_cast<FLOAT>(cornerTop - y) - 0.5f;
+        else if (y >= cornerBottom)
+            deltaY = static_cast<FLOAT>(y - cornerBottom) + 0.5f;
+
+        if ((deltaX * deltaX) + (deltaY * deltaY) <= static_cast<FLOAT>(radius) * static_cast<FLOAT>(radius))
             return TRUE;
     }
 
     return FALSE;
 }
 
+/**
+ * Renders the shadow into the bitmap buffer of a window shadow.
+ *
+ * \param Context The window shadow context.
+ */
 VOID PhRenderWindowShadow(
     _In_ PPH_WINDOW_SHADOW_CONTEXT Context
     )
@@ -2095,15 +2331,23 @@ VOID PhRenderWindowShadow(
     LONG innerRight = Context->MarginLeft + Context->ContentWidth;
     LONG innerBottom = Context->MarginTop + Context->ContentHeight;
     FLOAT shadowRadius = static_cast<FLOAT>(Context->Margin);
-    FLOAT offsetY = static_cast<FLOAT>(PhScaleToDisplay(PH_WINDOW_SHADOW_OFFSET_Y, Context->WindowDpi));
-    FLOAT radius;
+    LONG offsetY = PhScaleToDisplay(PH_WINDOW_SHADOW_OFFSET_Y, Context->WindowDpi);
+    LONG radius;
     ULONG background;
     LONG maximumRadius;
 
     // Clamp the corner radius for popups smaller than the radius itself.
 
     maximumRadius = std::min(Context->ContentWidth, Context->ContentHeight) / 2;
-    radius = static_cast<FLOAT>(std::min(Context->Radius, maximumRadius));
+    radius = std::max(0L, std::min(Context->Radius, maximumRadius));
+    FLOAT radiusSquared = static_cast<FLOAT>(radius) * static_cast<FLOAT>(radius);
+
+    LONG cornerLeft = innerLeft + radius;
+    LONG cornerRight = innerRight - radius;
+    LONG cornerTop = innerTop + radius;
+    LONG cornerBottom = innerBottom - radius;
+    LONG shadowTop = cornerTop + offsetY;
+    LONG shadowBottom = cornerBottom + offsetY;
 
     // The interior is fully opaque so the color needs no pre-multiplication.
 
@@ -2112,98 +2356,130 @@ VOID PhRenderWindowShadow(
         (static_cast<ULONG>(GetGValue(Context->BackgroundColor)) << 8) |
         static_cast<ULONG>(GetBValue(Context->BackgroundColor));
 
+    FLOAT invShadowRadius = shadowRadius > 0.0f ? (1.0f / shadowRadius) : 0.0f;
+    FLOAT radiusFloat = static_cast<FLOAT>(radius);
+    LONG fillLeft = (Context->Sides & PhWindowShadowSideLeft) ? cornerLeft : 0;
+    LONG fillRight = (Context->Sides & PhWindowShadowSideRight) ? cornerRight : totalWidth;
+
     for (LONG y = 0; std::cmp_less(y, totalHeight); y++)
     {
+        PULONG row = pixels + static_cast<SIZE_T>(y) * static_cast<SIZE_T>(totalWidth);
+        FLOAT deltaY = 0.0f;
+        FLOAT shadowDeltaY = 0.0f;
+
+        if (y < cornerTop)
+        {
+            if (Context->Sides & PhWindowShadowSideTop)
+            {
+                deltaY = static_cast<FLOAT>(cornerTop - y) - 0.5f;
+            }
+        }
+        else if (y >= cornerBottom)
+        {
+            if (Context->Sides & PhWindowShadowSideBottom)
+            {
+                deltaY = static_cast<FLOAT>(y - cornerBottom) + 0.5f;
+            }
+        }
+
+        if (y < shadowTop)
+        {
+            if (Context->Sides & PhWindowShadowSideTop)
+            {
+                shadowDeltaY = static_cast<FLOAT>(shadowTop - y) - 0.5f;
+            }
+        }
+        else if (y >= shadowBottom)
+        {
+            if (Context->Sides & PhWindowShadowSideBottom)
+            {
+                shadowDeltaY = static_cast<FLOAT>(y - shadowBottom) + 0.5f;
+            }
+        }
+
+        FLOAT deltaY2 = deltaY * deltaY;
+        FLOAT shadowDeltaY2 = shadowDeltaY * shadowDeltaY;
+
         for (LONG x = 0; std::cmp_less(x, totalWidth); x++)
         {
-            LONG index = y * totalWidth + x;
-            FLOAT pixelX = static_cast<FLOAT>(x) + 0.5f;
-            FLOAT pixelY = static_cast<FLOAT>(y) + 0.5f;
+            // Fast path: interior horizontal span where deltaX == 0 and deltaY == 0
+            // (always inside the rounded content box).
+            if (deltaY2 <= radiusSquared && x == fillLeft && fillRight > fillLeft)
+            {
+                PhFillMemoryUlong(&row[fillLeft], background, static_cast<SIZE_T>(fillRight - fillLeft));
+                x = fillRight - 1;
+                continue;
+            }
+
             FLOAT deltaX = 0.0f;
-            FLOAT deltaY = 0.0f;
-            FLOAT distance;
 
             // Distance from the pixel center to the inner content box, so all
             // four edges are symmetric (sampling the pixel corner painted a 1px
             // background line past the right and bottom edges). Edges without a
             // shadow are left square so the buffer stays opaque to the edge.
 
-            if (pixelX < innerLeft + radius)
+            if (x < cornerLeft)
             {
                 if (Context->Sides & PhWindowShadowSideLeft)
-                    deltaX = (innerLeft + radius) - pixelX;
+                {
+                    deltaX = static_cast<FLOAT>(cornerLeft - x) - 0.5f;
+                }
             }
-            else if (pixelX > innerRight - radius)
+            else if (x >= cornerRight)
             {
                 if (Context->Sides & PhWindowShadowSideRight)
-                    deltaX = pixelX - (innerRight - radius);
+                {
+                    deltaX = static_cast<FLOAT>(x - cornerRight) + 0.5f;
+                }
             }
 
-            if (pixelY < innerTop + radius)
-            {
-                if (Context->Sides & PhWindowShadowSideTop)
-                    deltaY = (innerTop + radius) - pixelY;
-            }
-            else if (pixelY > innerBottom - radius)
-            {
-                if (Context->Sides & PhWindowShadowSideBottom)
-                    deltaY = pixelY - (innerBottom - radius);
-            }
+            FLOAT deltaX2 = deltaX * deltaX;
 
-            distance = sqrtf((deltaX * deltaX) + (deltaY * deltaY));
-
-            if (distance <= radius)
+            if (deltaX2 + deltaY2 <= radiusSquared)
             {
                 // Inside the inner rounded content box.
 
-                pixels[index] = background;
+                row[x] = background;
             }
             else if (PhIsPointInWindowShadowExclusion(Context, x, y))
             {
                 // Overlaps an occluder (the menu bar or a parent menu).
 
-                pixels[index] = 0;
+                row[x] = 0;
             }
             else
             {
-                FLOAT shadowDeltaY = 0.0f;
-                FLOAT shadowDistance;
-
-                if (pixelY < innerTop + offsetY + radius)
-                {
-                    if (Context->Sides & PhWindowShadowSideTop)
-                        shadowDeltaY = (innerTop + offsetY + radius) - pixelY;
-                }
-                else if (pixelY > innerBottom + offsetY - radius)
-                {
-                    if (Context->Sides & PhWindowShadowSideBottom)
-                        shadowDeltaY = pixelY - (innerBottom + offsetY - radius);
-                }
-
-                shadowDistance = sqrtf((deltaX * deltaX) + (shadowDeltaY * shadowDeltaY)) - radius;
-
-                if (shadowDistance < 0.0f)
-                    shadowDistance = 0.0f;
+                FLOAT shadowDistance = sqrtf(deltaX2 + shadowDeltaY2) - radiusFloat;
+                shadowDistance = std::max(shadowDistance, 0.0f);
 
                 if (shadowDistance < shadowRadius)
                 {
                     // Power falloff for a soft shadow edge. The shadow is
                     // black so the pre-multiplied color channels stay zero.
 
-                    FLOAT factor = 1.0f - (shadowDistance / shadowRadius);
+                    FLOAT factor = 1.0f - (shadowDistance * invShadowRadius);
                     BYTE alpha = static_cast<BYTE>(powf(factor, Context->Falloff) * Context->Opacity * 255.0f);
 
-                    pixels[index] = static_cast<ULONG>(alpha) << 24;
+                    row[x] = static_cast<ULONG>(alpha) << 24;
                 }
                 else
                 {
-                    pixels[index] = 0; // Completely transparent.
+                    row[x] = 0; // Completely transparent.
                 }
             }
         }
     }
 }
 
+/**
+ * Window procedure for the window shadow window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhWindowShadowWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -2243,7 +2519,7 @@ RTL_ATOM PhWindowShadowInitialization(
     {
         WNDCLASSEX wcex;
 
-        memset(&wcex, 0, sizeof(WNDCLASSEX));
+        RtlZeroMemory(&wcex, sizeof(WNDCLASSEX));
         wcex.cbSize = sizeof(WNDCLASSEX);
         wcex.style = CS_GLOBALCLASS;
         wcex.lpfnWndProc = PhWindowShadowWndProc;
@@ -2336,6 +2612,13 @@ typedef struct _PH_WINDOW_SHADOW_OCCLUDERS
     LONG Radius[PH_WINDOW_SHADOW_MAX_OCCLUDERS];
 } PH_WINDOW_SHADOW_OCCLUDERS, *PPH_WINDOW_SHADOW_OCCLUDERS;
 
+/**
+ * Adds an occluding rectangle which is excluded from the shadow.
+ *
+ * \param Occluders The occluder list.
+ * \param Rect The occluding rectangle. Empty rectangles are ignored.
+ * \param Radius The corner radius of the occluding rectangle.
+ */
 VOID PhAddWindowShadowOccluder(
     _Inout_ PPH_WINDOW_SHADOW_OCCLUDERS Occluders,
     _In_ PRECT Rect,
@@ -2350,6 +2633,13 @@ VOID PhAddWindowShadowOccluder(
     }
 }
 
+/**
+ * Window enumeration callback which adds other visible menu popup windows as shadow occluders.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context A pointer to a PH_WINDOW_SHADOW_OCCLUDERS structure.
+ * \return TRUE to continue enumeration.
+ */
 BOOL CALLBACK PhEnumWindowShadowMenuOccluders(
     _In_ HWND WindowHandle,
     _In_ LPARAM Context
@@ -2364,12 +2654,14 @@ BOOL CALLBACK PhEnumWindowShadowMenuOccluders(
 
     // Other open menu popups on the thread (the parent menus of a submenu).
 
-    if (NT_SUCCESS(PhGetClassName(WindowHandle, className, RTL_NUMBER_OF(className), NULL)) &&
-        PhEqualStringZ(className, L"#32768", FALSE) &&
-        PhGetWindowRect(WindowHandle, &windowRect))
-    {
-        PhAddWindowShadowOccluder(occluders, &windowRect, occluders->MenuRadius);
-    }
+    if (!NT_SUCCESS(PhGetClassName(WindowHandle, className, RTL_NUMBER_OF(className), NULL)))
+        return TRUE;
+    if (!PhEqualStringZ(className, L"#32768", FALSE))
+        return TRUE;
+    if (!PhGetWindowRect(WindowHandle, &windowRect))
+        return TRUE;
+
+    PhAddWindowShadowOccluder(occluders, &windowRect, occluders->MenuRadius);
 
     return TRUE;
 }
@@ -2397,36 +2689,39 @@ VOID PhAddWindowShadowToolbarOccluder(
         PhAddWindowShadowOccluder(Occluders, &toolbarRect, 0);
     }
 
-    if (
-        (rebarHandle = GetParent(ToolbarHandle)) &&
-        NT_SUCCESS(PhGetClassName(rebarHandle, className, RTL_NUMBER_OF(className), NULL)) &&
-        PhEqualStringZ(className, REBARCLASSNAME, TRUE)
-        )
+    rebarHandle = GetParent(ToolbarHandle);
+    if (!rebarHandle)
+        return;
+
+    if (!NT_SUCCESS(PhGetClassName(rebarHandle, className, RTL_NUMBER_OF(className), NULL)))
+        return;
+
+    if (!PhEqualStringZ(className, REBARCLASSNAME, TRUE))
+        return;
+
+    ULONG bandCount = (ULONG)SendMessage(rebarHandle, RB_GETBANDCOUNT, 0, 0);
+
+    for (ULONG i = 0; std::cmp_less(i, bandCount); i++)
     {
-        ULONG bandCount = (ULONG)SendMessage(rebarHandle, RB_GETBANDCOUNT, 0, 0);
+        REBARBANDINFO bandInfo;
+        RECT bandRect;
 
-        for (ULONG i = 0; std::cmp_less(i, bandCount); i++)
+        memset(&bandInfo, 0, sizeof(REBARBANDINFO));
+        bandInfo.cbSize = sizeof(REBARBANDINFO);
+        bandInfo.fMask = RBBIM_CHILD;
+
+        if (!SendMessage(rebarHandle, RB_GETBANDINFO, i, reinterpret_cast<LPARAM>(&bandInfo)))
+            continue;
+        if (bandInfo.hwndChild != ToolbarHandle)
+            continue;
+
+        if (SendMessage(rebarHandle, RB_GETRECT, i, reinterpret_cast<LPARAM>(&bandRect)))
         {
-            REBARBANDINFO bandInfo;
-            RECT bandRect;
-
-            memset(&bandInfo, 0, sizeof(REBARBANDINFO));
-            bandInfo.cbSize = sizeof(REBARBANDINFO);
-            bandInfo.fMask = RBBIM_CHILD;
-
-            if (!SendMessage(rebarHandle, RB_GETBANDINFO, i, reinterpret_cast<LPARAM>(&bandInfo)))
-                continue;
-            if (bandInfo.hwndChild != ToolbarHandle)
-                continue;
-
-            if (SendMessage(rebarHandle, RB_GETRECT, i, reinterpret_cast<LPARAM>(&bandRect)))
-            {
-                MapWindowRect(rebarHandle, HWND_DESKTOP, &bandRect);
-                PhAddWindowShadowOccluder(Occluders, &bandRect, 0);
-            }
-
-            break;
+            MapWindowRect(rebarHandle, HWND_DESKTOP, &bandRect);
+            PhAddWindowShadowOccluder(Occluders, &bandRect, 0);
         }
+
+        break;
     }
 }
 
@@ -2748,7 +3043,7 @@ VOID PhUpdateWindowShadow(
 
         UpdateLayeredWindow(
             shadowHandle,
-            NULL,
+            nullptr,
             &destinationPoint,
             &windowSize,
             context->BufferDc,
@@ -2812,3 +3107,288 @@ VOID PhSetWindowShadowDisplayAffinity(
     }
 }
 
+static decltype(&DCompositionCreateDevice) PhpDCompCreateDevice;
+static decltype(&DCompositionCreateDevice2) PhpDCompCreateDevice2;
+static decltype(&DCompositionCreateDevice3) PhpDCompCreateDevice3;
+static decltype(&DCompositionBoostCompositorClock) PhpDCompBoostCompositorClock;
+static decltype(&DCompositionWaitForCompositorClock) PhpDCompWaitForCompositorClock;
+static decltype(&DCompositionCreateSurfaceHandle) PhpDCompCreateSurfaceHandle;
+static decltype(&CreatePresentationFactory) PhpDCompCreatePresentationFactory;
+static decltype(&DCompositionGetStatistics) PhpDCompGetStatistics;
+static decltype(&DCompositionGetTargetStatistics) PhpDCompGetTargetStatistics;
+
+/**
+ * Loads dcomp.dll and resolves the DirectComposition functions.
+ *
+ * \return HRESULT Successful or errant status.
+ * \remarks Initialization is performed once; subsequent calls return the cached result.
+ */
+HRESULT PhDCompInitialize(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    static HRESULT status;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PVOID module;
+        NTSTATUS loadStatus;
+        
+        loadStatus = PhLoadLibraryEx(
+            &module, 
+            L"dcomp.dll", 
+            LOAD_LIBRARY_SEARCH_SYSTEM32
+            );
+
+        if (NT_SUCCESS(loadStatus))
+        {
+            PhpDCompCreateDevice = PhGetProcedureAddressT(module, DCompositionCreateDevice);
+            PhpDCompCreateDevice2 = PhGetProcedureAddressT(module, DCompositionCreateDevice2);
+            PhpDCompCreateDevice3 = PhGetProcedureAddressT(module, DCompositionCreateDevice3);
+            PhpDCompBoostCompositorClock = PhGetProcedureAddressT(module, DCompositionBoostCompositorClock);
+            PhpDCompWaitForCompositorClock = PhGetProcedureAddressT(module, DCompositionWaitForCompositorClock);
+            PhpDCompCreateSurfaceHandle = PhGetProcedureAddressT(module, DCompositionCreateSurfaceHandle);
+            PhpDCompCreatePresentationFactory = PhGetProcedureAddressT(module, CreatePresentationFactory);
+            PhpDCompGetStatistics = PhGetProcedureAddressT(module, DCompositionGetStatistics);
+            PhpDCompGetTargetStatistics = PhGetProcedureAddressT(module, DCompositionGetTargetStatistics);
+            status = S_OK;
+        }
+        else
+        {
+            status = HRESULT_FROM_WIN32(RtlNtStatusToDosError(loadStatus));
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    return status;
+}
+
+/**
+ * Creates a DirectComposition device.
+ *
+ * \param RenderingDevice An optional DXGI rendering device.
+ * \param Riid The interface identifier of the device.
+ * \param Device A variable which receives the device.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT NTAPI PhDCompCreateDevice(
+    _In_opt_ struct IDXGIDevice* RenderingDevice,
+    _In_ REFIID Riid,
+    _COM_Outptr_ PVOID* Device
+    )
+{
+    HRESULT status = PhDCompInitialize();
+
+    if (!HR_SUCCESS(status))
+        return status;
+    if (!PhpDCompCreateDevice)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    return PhpDCompCreateDevice(RenderingDevice, Riid, Device);
+}
+
+/**
+ * Creates a DirectComposition desktop device, preferring DCompositionCreateDevice3 when available.
+ *
+ * \param RenderingDevice An optional rendering device.
+ * \param Riid The interface identifier of the device.
+ * \param Device A variable which receives the device.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhDCompCreateDesktopDevice(
+    _In_opt_ IUnknown* RenderingDevice,
+    _In_ REFIID Riid,
+    _COM_Outptr_ PVOID* Device
+    )
+{
+    HRESULT status = PhDCompInitialize();
+
+    if (!HR_SUCCESS(status))
+        return HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
+    if (!PhpDCompCreateDevice2)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    // Device3 also exposes IDCompositionDevice3, which owns CreateShadowEffect.
+    if (PhpDCompCreateDevice3)
+    {
+        status = PhpDCompCreateDevice3(RenderingDevice, Riid, Device);
+
+        if (HR_SUCCESS(status))
+            return status;
+    }
+
+    return PhpDCompCreateDevice2(RenderingDevice, Riid, Device);
+}
+
+/**
+ * Enables or disables boosting of the compositor clock.
+ *
+ * \param Enable TRUE to boost the compositor clock, FALSE to stop boosting.
+ */
+VOID PhDCompositionBoostCompositorClock(
+    _In_ BOOLEAN Enable
+    )
+{
+    PhDCompInitialize();
+
+    if (PhpDCompBoostCompositorClock)
+        PhpDCompBoostCompositorClock(Enable);
+}
+
+/**
+ * Waits for compositor clock ticks for up to the specified duration.
+ *
+ * \param Duration The duration to wait, in milliseconds.
+ * \remarks If the compositor clock is not available, the function sleeps for the duration.
+ */
+VOID PhDCompWaitForCompositorClock(
+    _In_ ULONG Duration
+    )
+{
+    LARGE_INTEGER now;
+    LONGLONG deadline;
+
+    PhDCompInitialize();
+
+    if (!PhpDCompWaitForCompositorClock)
+    {
+        PhDelayExecution(Duration);
+        return;
+    }
+
+    PhQueryUnbiasedInterruptTime(&now);
+    deadline = now.QuadPart + static_cast<LONGLONG>(UInt32x32To64(Duration, PH_TIMEOUT_MS));
+
+    while (now.QuadPart < deadline)
+    {
+        // Round up so a fractional millisecond still produces a blocking wait.
+        ULONG remaining = static_cast<ULONG>(PH_TICKS_TO_MS(deadline - now.QuadPart + PH_TIMEOUT_MS - 1));
+        ULONG waitResult = PhpDCompWaitForCompositorClock(0, nullptr, remaining);
+
+        if (waitResult == WAIT_TIMEOUT || waitResult == WAIT_FAILED)
+            break;
+
+        PhQueryUnbiasedInterruptTime(&now);
+    }
+}
+
+/**
+ * Creates a DirectComposition surface handle.
+ *
+ * \param DesiredAccess The access rights for the surface handle.
+ * \param SecurityAttributes Optional security attributes for the surface handle.
+ * \param SurfaceHandle A variable which receives the surface handle.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhDCompCreateSurfaceHandle(
+    _In_ ULONG DesiredAccess,
+    _In_opt_ SECURITY_ATTRIBUTES* SecurityAttributes,
+    _Out_ HANDLE* SurfaceHandle
+    )
+{
+    PhDCompInitialize();
+
+    if (!PhpDCompCreateSurfaceHandle)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    return PhpDCompCreateSurfaceHandle(DesiredAccess, SecurityAttributes, SurfaceHandle);
+}
+
+/**
+ * Creates a composition swapchain presentation factory.
+ *
+ * \param RenderingDevice The rendering device.
+ * \param Riid The interface identifier of the factory.
+ * \param Factory A variable which receives the factory.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhDCompCreatePresentationFactory(
+    _In_ IUnknown* RenderingDevice,
+    _In_ REFIID Riid,
+    _COM_Outptr_ PVOID* Factory
+    )
+{
+    PhDCompInitialize();
+
+    if (!PhpDCompCreatePresentationFactory)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    return PhpDCompCreatePresentationFactory(RenderingDevice, Riid, Factory);
+}
+
+/**
+ * Retrieves composition statistics for the first composition target of a frame.
+ *
+ * \param FrameId The composition frame identifier.
+ * \param TargetStats A variable which receives the target statistics.
+ * \return HRESULT Successful or errant status. S_FALSE is returned if the frame has no targets.
+ */
+HRESULT PhDCompQueryFirstTargetStatistics(
+    _In_ COMPOSITION_FRAME_ID FrameId,
+    _Out_ COMPOSITION_TARGET_STATS* TargetStats
+    )
+{
+    COMPOSITION_FRAME_STATS frameStats;
+    COMPOSITION_TARGET_ID targets[COMPOSITION_STATS_MAX_TARGETS];
+    UINT targetCount = 0;
+    HRESULT status = PhDCompInitialize();
+
+    if (!HR_SUCCESS(status))
+        return status;
+    if (!PhpDCompGetStatistics || !PhpDCompGetTargetStatistics)
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+
+    status = PhpDCompGetStatistics(FrameId, &frameStats, RTL_NUMBER_OF(targets), targets, &targetCount);
+    if (!HR_SUCCESS(status))
+        return status;
+    if (!targetCount)
+        return S_FALSE;
+
+    return PhpDCompGetTargetStatistics(FrameId, &targets[0], TargetStats);
+}
+
+/**
+ * Retrieves a Windows Runtime activation factory from dcomp.dll.
+ *
+ * \param RuntimeClass The name of the runtime class.
+ * \param Riid The interface identifier of the factory.
+ * \param Factory A variable which receives the factory.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhDCompGetActivationFactory(
+    _In_ PCWSTR RuntimeClass,
+    _In_ REFIID Riid,
+    _Out_ PVOID* Factory
+    )
+{
+#ifndef PH_BUILD_MSIX
+    if (!HR_SUCCESS(PhDCompInitialize()))
+        return HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
+#endif
+
+    return PhGetActivationFactory(L"dcomp.dll", RuntimeClass, Riid, Factory);
+}
+
+/**
+ * Activates a Windows Runtime class instance from dcomp.dll.
+ *
+ * \param RuntimeClass The name of the runtime class.
+ * \param Riid The interface identifier of the instance.
+ * \param Instance A variable which receives the instance.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PhDCompActivateInstance(
+    _In_ PCWSTR RuntimeClass,
+    _In_ REFIID Riid,
+    _Out_ PVOID* Instance
+    )
+{
+#ifndef PH_BUILD_MSIX
+    if (!HR_SUCCESS(PhDCompInitialize()))
+        return HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
+#endif
+
+    return PhActivateInstance(L"dcomp.dll", RuntimeClass, Riid, Instance);
+}

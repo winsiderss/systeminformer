@@ -55,7 +55,8 @@ VOID NetworkDevicesInitialize(
  * \param RunCount Current provider update count.
  */
 VOID NetworkDevicesUpdate(
-    _In_ ULONG RunCount
+    _In_ ULONG RunCount,
+    _In_ PPH_PROVIDER_ELAPSED Elapsed
     )
 {
     PhAcquireQueuedLockShared(&NetworkDevicesListLock);
@@ -196,13 +197,13 @@ VOID NetworkDevicesUpdate(
             entry->HaveFirstSample = TRUE;
         }
 
-        if (RunCount != 0 && NetRateIntervalMs != 0)
+        if (RunCount != 0)
         {
             entry->CurrentNetworkSend = 0;
             entry->CurrentNetworkReceive = 0;
 
-            PhMultiplyDivide64(entry->NetworkSendDelta.Delta, 1000, NetRateIntervalMs, &entry->CurrentNetworkSend);
-            PhMultiplyDivide64(entry->NetworkReceiveDelta.Delta, 1000, NetRateIntervalMs, &entry->CurrentNetworkReceive);
+            PhMultiplyDivide64(entry->NetworkSendDelta.Delta, Elapsed->Frequency, Elapsed->Ticks, &entry->CurrentNetworkSend);
+            PhMultiplyDivide64(entry->NetworkReceiveDelta.Delta, Elapsed->Frequency, Elapsed->Ticks, &entry->CurrentNetworkReceive);
 
             PhAddItemCircularBuffer_ULONG64(&entry->OutboundBuffer, entry->CurrentNetworkSend);
             PhAddItemCircularBuffer_ULONG64(&entry->InboundBuffer, entry->CurrentNetworkReceive);

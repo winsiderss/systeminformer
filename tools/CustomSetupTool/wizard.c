@@ -2604,6 +2604,7 @@ INT_PTR CALLBACK SetupCompletedPageDlgProc(
 
             SetupInitializeWizardTitleFont(context, WindowHandle, TRUE);
             SetupApplyDarkModeToPage(WindowHandle);
+            CheckDlgButton(WindowHandle, IDC_STARTAPP, BST_CHECKED);
             SetupLoadWelcomeBitmap(WindowHandle);
         }
         break;
@@ -2709,7 +2710,6 @@ INT_PTR CALLBACK SetupErrorPageDlgProc(
 
             SetupInitializeWizardTitleFont(context, WindowHandle, TRUE);
             SetupApplyDarkModeToPage(WindowHandle);
-            CheckDlgButton(WindowHandle, IDC_STARTAPP, BST_CHECKED);
             SetupLoadWelcomeBitmap(WindowHandle);
         }
         break;

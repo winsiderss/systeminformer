@@ -15,6 +15,7 @@
 
 #include <phcrypt.h>
 #include <ntd3dkmt.h>
+#include <phintrin.h>
 
 EXTERN_C_START
 
@@ -833,7 +834,7 @@ PhGenerateRandomAlphaStringRef(
 {
     PhGenerateRandomAlphaString(Buffer, Count);
     String->Buffer = Buffer;
-    String->Length = (Count * sizeof(WCHAR)) - sizeof(UNICODE_NULL);
+    String->Length = Count ? (Count * sizeof(WCHAR)) - sizeof(UNICODE_NULL) : 0;
 }
 
 PHLIBAPI
@@ -1364,7 +1365,39 @@ PhConvertNtPathSeperatorToAltSeperator(
 {
     if (String)
     {
-        for (SIZE_T i = 0; i < String->Length / sizeof(WCHAR); i++)
+        SIZE_T count = String->Length / sizeof(WCHAR);
+        SIZE_T i = 0;
+
+#if defined(_M_AMD64)
+        if (PhHasIntrinsics && count >= 8)
+        {
+            __m128i vFrom = _mm_set1_epi16(OBJ_NAME_PATH_SEPARATOR);
+            __m128i vTo = _mm_set1_epi16(OBJ_NAME_ALTPATH_SEPARATOR);
+
+            for (; i + 8 <= count; i += 8)
+            {
+                __m128i v = _mm_loadu_si128((__m128i const*)&String->Buffer[i]);
+                __m128i mask = _mm_cmpeq_epi16(v, vFrom);
+                __m128i replaced = _mm_or_si128(_mm_and_si128(mask, vTo), _mm_andnot_si128(mask, v));
+                _mm_storeu_si128((__m128i*)&String->Buffer[i], replaced);
+            }
+        }
+#elif defined(_M_ARM64)
+        if (PhHasIntrinsics && count >= 8)
+        {
+            uint16x8_t vFrom = vdupq_n_u16(OBJ_NAME_PATH_SEPARATOR);
+            uint16x8_t vTo = vdupq_n_u16(OBJ_NAME_ALTPATH_SEPARATOR);
+
+            for (; i + 8 <= count; i += 8)
+            {
+                uint16x8_t v = vld1q_u16((const uint16_t*)&String->Buffer[i]);
+                uint16x8_t mask = vceqq_u16(v, vFrom);
+                vst1q_u16((uint16_t*)&String->Buffer[i], vbslq_u16(mask, vTo, v));
+            }
+        }
+#endif
+
+        for (; i < count; i++)
         {
             if (String->Buffer[i] == OBJ_NAME_PATH_SEPARATOR) // RtlNtPathSeperatorString
                 String->Buffer[i] = OBJ_NAME_ALTPATH_SEPARATOR; // RtlAlternateDosPathSeperatorString
@@ -1740,8 +1773,7 @@ typedef struct _PH_CREATE_PROCESS_INFO
     PUNICODE_STRING RuntimeData;
 } PH_CREATE_PROCESS_INFO, *PPH_CREATE_PROCESS_INFO;
 
-// Flags for PhCreateProcess / PhCreateProcessWin32(Ex). Do not mix with the
-// PH_CREATE_PROCESS_AS_USER_* flags below; the two sets are independent.
+// Flags for PhCreateProcess / PhCreateProcessWin32(Ex) and PH_CREATE_PROCESS_AS_USER_INFO.CreationFlags.
 #define PH_CREATE_PROCESS_INHERIT_HANDLES 0x1
 #define PH_CREATE_PROCESS_UNICODE_ENVIRONMENT 0x2
 #define PH_CREATE_PROCESS_SUSPENDED 0x4
@@ -1814,6 +1846,9 @@ PhCreateProcessWin32Ex(
 
 typedef struct _PH_CREATE_PROCESS_AS_USER_INFO
 {
+    _In_opt_ ULONG UserFlags;
+    _In_opt_ ULONG CreationFlags;
+    _In_opt_ PVOID StartupInfo;
     _In_opt_ PCWSTR ApplicationName;
     _In_opt_ PCWSTR CommandLine;
     _In_opt_ PCWSTR CurrentDirectory;
@@ -1836,8 +1871,7 @@ typedef struct _PH_CREATE_PROCESS_AS_USER_INFO
     };
 } PH_CREATE_PROCESS_AS_USER_INFO, *PPH_CREATE_PROCESS_AS_USER_INFO;
 
-// Flags for PhCreateProcessAsUser. Do not mix with the PH_CREATE_PROCESS_* flags
-// above; the two sets are independent (and deliberately named apart).
+// Flags for PH_CREATE_PROCESS_AS_USER_INFO.UserFlags.
 #define PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN 0x1
 #define PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN 0x2
 #define PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN 0x4
@@ -1851,8 +1885,6 @@ NTSTATUS
 NTAPI
 PhCreateProcessAsUser(
     _In_ PPH_CREATE_PROCESS_AS_USER_INFO Information,
-    _In_ ULONG Flags,
-    _In_opt_ PVOID StartupInfo,
     _Out_opt_ PCLIENT_ID ClientId,
     _Out_opt_ PHANDLE ProcessHandle,
     _Out_opt_ PHANDLE ThreadHandle
@@ -2256,6 +2288,26 @@ PhGetProcessModuleImageCoherency(
     _In_ BOOLEAN IsKernelModule,
     _In_ PH_IMAGE_COHERENCY_SCAN_TYPE Type,
     _Out_ PFLOAT ImageCoherency
+    );
+
+typedef struct _PH_IMAGE_CODE_RANGE
+{
+    ULONG Rva;
+    ULONG Length;
+    NTSTATUS Status;
+    PVOID MismatchAddress;
+} PH_IMAGE_CODE_RANGE, *PPH_IMAGE_CODE_RANGE;
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhCheckProcessImageCodeRanges(
+    _In_ PPH_STRING FileName,
+    _In_ HANDLE ProcessHandle,
+    _In_ PVOID ImageBaseAddress,
+    _In_ SIZE_T ImageSize,
+    _Inout_updates_(Count) PPH_IMAGE_CODE_RANGE Ranges,
+    _In_ ULONG Count
     );
 
 PHLIBAPI
@@ -2694,7 +2746,7 @@ PhGetMillisecondsStopwatch(
     ULONG64 elapsedTicks;
     ULONG64 elapsedMilliseconds;
 
-    if (Stopwatch->Frequency.QuadPart <= 0 || Stopwatch->EndCounter.QuadPart < Stopwatch->StartCounter.QuadPart)
+    if (PhLargeIntegerLessOrEqualToZero(Stopwatch->Frequency) || PhLargeIntegerLessThan(Stopwatch->EndCounter, Stopwatch->StartCounter))
         return 0;
 
     elapsedTicks = (ULONG64)Stopwatch->EndCounter.QuadPart - (ULONG64)Stopwatch->StartCounter.QuadPart;
@@ -2702,7 +2754,12 @@ PhGetMillisecondsStopwatch(
     if (!PhMultiplyDivide64(elapsedTicks, 1000, (ULONG64)Stopwatch->Frequency.QuadPart, &elapsedMilliseconds))
         return ULONG_MAX;
 
-    return elapsedMilliseconds > ULONG_MAX ? ULONG_MAX : (ULONG)elapsedMilliseconds;
+    ULONG milliseconds;
+
+    if (!NT_SUCCESS(RtlULongLongToULong(elapsedMilliseconds, &milliseconds)))
+        return ULONG_MAX;
+
+    return milliseconds;
 }
 
 /**

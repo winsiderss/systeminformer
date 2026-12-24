@@ -31,7 +31,15 @@
 #define PHNETLC_REMOTEHOSTNAME 11
 #define PHNETLC_TIMELINE 12
 #define PHNETLC_HV_SERVICE 13
-#define PHNETLC_MAXIMUM 14
+#define PHNETLC_MODE 14
+#define PHNETLC_FAMILY 15
+#define PHNETLC_NAGLE 16
+#define PHNETLC_APPLIEDSETTING 17
+#define PHNETLC_DURATION 18
+#define PHNETLC_SACK 19
+#define PHNETLC_SENDWINDOWSCALE 20
+#define PHNETLC_RECEIVEWINDOWSCALE 21
+#define PHNETLC_MAXIMUM 22
 
 // begin_phapppub
 typedef struct _PH_NETWORK_NODE
@@ -48,6 +56,9 @@ typedef struct _PH_NETWORK_NODE
 // end_phapppub
 
     PPH_STRING TooltipText;
+    WCHAR ConnectionDurationString[PH_INT32_STR_LEN_1];
+    WCHAR SendWindowScaleString[PH_INT32_STR_LEN_1];
+    WCHAR ReceiveWindowScaleString[PH_INT32_STR_LEN_1];
 
     ULONG64 UniqueId;
 

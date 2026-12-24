@@ -462,7 +462,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -471,7 +471,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -480,8 +480,8 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRawDelta.Delta), &number);
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRate), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -536,7 +536,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkReceiveDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkReceiveCountRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -545,7 +545,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkSendDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkSendCountRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -726,7 +726,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -735,7 +735,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -744,8 +744,8 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRawDelta.Delta), &number);
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskReadRate), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, DiskWriteRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -754,7 +754,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkReceiveRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkReceiveRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -763,7 +763,7 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkSendRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkSendRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -772,8 +772,8 @@ VOID EtProcessTreeNewMessage(
                 {
                     ULONG64 number = 0;
 
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkReceiveRawDelta.Delta), &number);
-                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkSendRawDelta.Delta), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkReceiveRate), &number);
+                    PhpAggregateFieldIfNeeded(processNode, AggregateTypeInt64, block, FIELD_OFFSET(ET_PROCESS_BLOCK, NetworkSendRate), &number);
 
                     EtFormatRate(number, block, message);
                 }
@@ -981,7 +981,7 @@ VOID EtProcessTreeNewMessage(
         PPH_TREENEW_COLUMN column = getHeaderText->Column;
         PLIST_ENTRY listEntry;
         SIZE_T returnLength;
-        FLOAT decimal = 0;
+        DOUBLE decimal = 0.0; // column totals add every visible process, so sum in double. (dmex)
         ULONG64 number = 0;
 
         getHeaderText->Flags = TN_CACHE;
@@ -1010,22 +1010,22 @@ VOID EtProcessTreeNewMessage(
                     block->GpuNodesUtilization)
                 {
                     if (nodeColumn)
-                        decimal += block->GpuNodesUtilization[valueIndex];
+                        decimal += (DOUBLE)block->GpuNodesUtilization[valueIndex];
                     else
-                        decimal += EtpGetGpuAdapterOwnValue(block, valueIndex);
+                        decimal += (DOUBLE)EtpGetGpuAdapterOwnValue(block, valueIndex);
                 }
 
                 listEntry = listEntry->Flink;
             }
 
-            if (decimal != 0.f)
+            if (decimal != 0.0)
             {
                 PH_FORMAT format[2];
 
                 if (nodeColumn)
-                    decimal = min(decimal, 1.f);
+                    decimal = min(decimal, 1.0);
 
-                PhInitFormatF(&format[0], decimal * 100.f, 2);
+                PhInitFormatFD(&format[0], decimal * 100.0, 2);
                 PhInitFormatC(&format[1], L'%');
 
                 if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), getHeaderText->TextCache, getHeaderText->TextCacheSize, &returnLength))
@@ -1187,7 +1187,7 @@ VOID EtProcessTreeNewMessage(
                 number += block->ProcessItem->PeakNumberOfThreads;
                 break;
             case ETPRTNC_GPU:
-                decimal += block->GpuNodeUtilization;
+                decimal += (DOUBLE)block->GpuNodeUtilization;
                 break;
             case ETPRTNC_GPUDEDICATEDBYTES:
                 number += block->GpuDedicatedUsage;
@@ -1202,28 +1202,28 @@ VOID EtProcessTreeNewMessage(
                 number += block->GpuSharedCommitted;
                 break;
             case ETPRTNC_DISKREADRATE:
-                number += block->DiskReadRawDelta.Delta;
+                number += block->DiskReadRate;
                 break;
             case ETPRTNC_DISKWRITERATE:
-                number += block->DiskWriteRawDelta.Delta;
+                number += block->DiskWriteRate;
                 break;
             case ETPRTNC_DISKTOTALRATE:
-                number += block->DiskReadRawDelta.Delta + block->DiskWriteRawDelta.Delta;
+                number += block->DiskReadRate + block->DiskWriteRate;
                 break;
             case ETPRTNC_NETWORKRECEIVERATE:
-                number += block->NetworkReceiveRawDelta.Delta;
+                number += block->NetworkReceiveRate;
                 break;
             case ETPRTNC_NETWORKSENDRATE:
-                number += block->NetworkSendRawDelta.Delta;
+                number += block->NetworkSendRate;
                 break;
             case ETPRTNC_NETWORKTOTALRATE:
-                number += block->NetworkReceiveRawDelta.Delta + block->NetworkSendRawDelta.Delta;
+                number += block->NetworkReceiveRate + block->NetworkSendRate;
                 break;
             case ETPRTNC_FPS:
-                decimal += block->FramesPerSecond;
+                decimal += (DOUBLE)block->FramesPerSecond;
                 break;
             case ETPRTNC_NPU:
-                decimal += block->NpuNodeUtilization;
+                decimal += (DOUBLE)block->NpuNodeUtilization;
                 break;
             case ETPRTNC_NPUDEDICATEDBYTES:
                 number += block->NpuDedicatedUsage;
@@ -1327,14 +1327,11 @@ VOID EtProcessTreeNewMessage(
         case ETPRTNC_NETWORKTOTALRATE:
             {
                 PH_FORMAT format[2];
-                ULONG64 value;
 
                 if (number == 0)
                     break;
 
-                value = EtCalculateRate(number);
-
-                PhInitFormatSize(&format[0], value);
+                PhInitFormatSize(&format[0], number);
                 PhInitFormatS(&format[1], L"/s");
 
                 if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), getHeaderText->TextCache, getHeaderText->TextCacheSize, &returnLength))
@@ -1348,11 +1345,11 @@ VOID EtProcessTreeNewMessage(
             {
                 PH_FORMAT format[2];
 
-                if (decimal == 0.f)
+                if (decimal == 0.0)
                     break;
 
-                decimal *= 100.f;
-                PhInitFormatF(&format[0], decimal, 2);
+                decimal *= 100.0;
+                PhInitFormatFD(&format[0], decimal, 2);
                 PhInitFormatC(&format[1], L'%');
 
                 if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), getHeaderText->TextCache, getHeaderText->TextCacheSize, &returnLength))
@@ -1366,10 +1363,10 @@ VOID EtProcessTreeNewMessage(
             {
                 PH_FORMAT format[1];
 
-                if (decimal == 0.f)
+                if (decimal == 0.0)
                     break;
 
-                PhInitFormatF(&format[0], decimal, 2);
+                PhInitFormatFD(&format[0], decimal, 2);
 
                 if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), getHeaderText->TextCache, getHeaderText->TextCacheSize, &returnLength))
                 {
@@ -1382,11 +1379,11 @@ VOID EtProcessTreeNewMessage(
             {
                 PH_FORMAT format[2];
 
-                if (decimal == 0.f)
+                if (decimal == 0.0)
                     break;
 
-                decimal *= 100.f;
-                PhInitFormatF(&format[0], decimal, 2);
+                decimal *= 100.0;
+                PhInitFormatFD(&format[0], decimal, 2);
                 PhInitFormatC(&format[1], L'%');
 
                 if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), getHeaderText->TextCache, getHeaderText->TextCacheSize, &returnLength))
@@ -1543,13 +1540,13 @@ LONG EtpProcessTreeNewSortFunction(
         result = ET_SORT_AGGREGATE_IF_NEEDED(DiskWriteDelta.Delta);
         break;
     case ETPRTNC_DISKREADBYTESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskReadRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskReadRate);
         break;
     case ETPRTNC_DISKWRITEBYTESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskWriteRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskWriteRate);
         break;
     case ETPRTNC_DISKTOTALBYTESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED_2(DiskReadRawDelta.Delta, DiskWriteRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED_2(DiskReadRate, DiskWriteRate);
         break;
     case ETPRTNC_NETWORKRECEIVES:
         result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveCount);
@@ -1567,19 +1564,19 @@ LONG EtpProcessTreeNewSortFunction(
         result = ET_SORT_AGGREGATE_IF_NEEDED_2(NetworkReceiveRaw, NetworkSendRaw);
         break;
     case ETPRTNC_NETWORKRECEIVESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveCountRate);
         break;
     case ETPRTNC_NETWORKSENDSDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkSendDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkSendCountRate);
         break;
     case ETPRTNC_NETWORKRECEIVEBYTESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveRate);
         break;
     case ETPRTNC_NETWORKSENDBYTESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkSendRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkSendRate);
         break;
     case ETPRTNC_NETWORKTOTALBYTESDELTA:
-        result = ET_SORT_AGGREGATE_IF_NEEDED_2(NetworkReceiveRawDelta.Delta, NetworkSendRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED_2(NetworkReceiveRate, NetworkSendRate);
         break;
     case ETPRTNC_HARDFAULTS:
         result = uintcmp(block1->ProcessItem->HardFaultsDelta.Value, block2->ProcessItem->HardFaultsDelta.Value);
@@ -1606,22 +1603,22 @@ LONG EtpProcessTreeNewSortFunction(
         result = ET_SORT_AGGREGATE_IF_NEEDED(GpuSharedCommitted);
         break;
     case ETPRTNC_DISKREADRATE:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskReadRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskReadRate);
         break;
     case ETPRTNC_DISKWRITERATE:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskWriteRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(DiskWriteRate);
         break;
     case ETPRTNC_DISKTOTALRATE:
-        result = ET_SORT_AGGREGATE_IF_NEEDED_2(DiskReadRawDelta.Delta, DiskWriteRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED_2(DiskReadRate, DiskWriteRate);
         break;
     case ETPRTNC_NETWORKRECEIVERATE:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkReceiveRate);
         break;
     case ETPRTNC_NETWORKSENDRATE:
-        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkSendRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED(NetworkSendRate);
         break;
     case ETPRTNC_NETWORKTOTALRATE:
-        result = ET_SORT_AGGREGATE_IF_NEEDED_2(NetworkReceiveRawDelta.Delta, NetworkSendRawDelta.Delta);
+        result = ET_SORT_AGGREGATE_IF_NEEDED_2(NetworkReceiveRate, NetworkSendRate);
         break;
     case ETPRTNC_FPS:
         result = ET_SORT_AGGREGATE_IF_NEEDED(FramesPerSecond);
@@ -1783,13 +1780,13 @@ VOID EtNetworkTreeNewMessage(
                 }
                 break;
             case ETNETNC_RECEIVERATE:
-                EtFormatNetworkRate(block->ReceiveRawDelta.Delta, block, message);
+                EtFormatNetworkRate(block->ReceiveRate, block, message);
                 break;
             case ETNETNC_SENDRATE:
-                EtFormatNetworkRate(block->SendRawDelta.Delta, block, message);
+                EtFormatNetworkRate(block->SendRate, block, message);
                 break;
             case ETNETNC_TOTALRATE:
-                EtFormatNetworkRate(block->ReceiveRawDelta.Delta + block->SendRawDelta.Delta, block, message);
+                EtFormatNetworkRate(block->ReceiveRate + block->SendRate, block, message);
                 break;
             }
 
@@ -1864,13 +1861,13 @@ LONG EtpNetworkTreeNewSortFunction(
         result = intcmp(block1->FirewallStatus, block2->FirewallStatus);
         break;
     case ETNETNC_RECEIVERATE:
-        result = uint64cmp(block1->ReceiveRawDelta.Delta, block2->ReceiveRawDelta.Delta);
+        result = uint64cmp(block1->ReceiveRate, block2->ReceiveRate);
         break;
     case ETNETNC_SENDRATE:
-        result = uint64cmp(block1->SendRawDelta.Delta, block2->SendRawDelta.Delta);
+        result = uint64cmp(block1->SendRate, block2->SendRate);
         break;
     case ETNETNC_TOTALRATE:
-        result = uint64cmp(block1->ReceiveRawDelta.Delta + block1->SendRawDelta.Delta, block2->ReceiveRawDelta.Delta + block2->SendRawDelta.Delta);
+        result = uint64cmp(block1->ReceiveRate + block1->SendRate, block2->ReceiveRate + block2->SendRate);
         break;
     }
 

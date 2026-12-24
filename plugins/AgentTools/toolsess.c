@@ -570,6 +570,8 @@ VOID AtpLookupAccount(
     PSID sid = NULL;
     BOOLEAN localFree = FALSE;
     PVOID structured;
+    BOOLEAN isDomainJoined;
+    NTSTATUS status;
 
     sidString = AtGetArgumentString(Call->Arguments, "sid");
     name = AtGetArgumentString(Call->Arguments, "name");
@@ -615,10 +617,18 @@ VOID AtpLookupAccount(
         }
     }
 
+    status = PhIsDomainJoined(&isDomainJoined);
+
+    if (!NT_SUCCESS(status))
+    {
+        AtSetToolError(Result, "failed", status, L"The domain join state could not be queried.");
+        goto CleanupExit;
+    }
+
     structured = PhCreateJsonObject();
     AtpAddAccountDetails(structured, sid);
     AtJsonAddString(structured, "service_name", serviceName);
-    PhAddJsonObjectBoolean(structured, "domain_joined", PhIsDomainJoined());
+    PhAddJsonObjectBoolean(structured, "domain_joined", isDomainJoined);
     AtAddSnapshot(structured);
 
     Result->StructuredContent = structured;

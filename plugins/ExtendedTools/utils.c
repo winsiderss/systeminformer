@@ -162,39 +162,17 @@ VOID EtFormatDouble(
     }
 }
 
-/**
- * Converts a per-update-period value into a per-second rate.
- *
- * \param ValuePerPeriod The value accumulated during the last provider run.
- * \return The per-second rate, or 0 when the elapsed time is unknown.
- */
-ULONG64 EtCalculateRate(
-    _In_ ULONG64 ValuePerPeriod
-    )
-{
-    ULONG64 number;
-
-    if (!PhMultiplyDivide128(ValuePerPeriod, 1000, EtRateIntervalMs, 0, &number))
-        return 0;
-
-    return number;
-}
-
 VOID EtFormatRate(
-    _In_ ULONG64 ValuePerPeriod,
+    _In_ ULONG64 Rate,
     _In_ PET_PROCESS_BLOCK Block,
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     )
 {
-    ULONG64 number;
-
-    number = EtCalculateRate(ValuePerPeriod);
-
-    if (number != 0)
+    if (Rate != 0)
     {
         PH_FORMAT format[2];
 
-        PhInitFormatSize(&format[0], number);
+        PhInitFormatSize(&format[0], Rate);
         PhInitFormatS(&format[1], L"/s");
 
         EtFormatToBuffer(format, 2, Block, Message);
@@ -206,20 +184,16 @@ VOID EtFormatRate(
 }
 
 VOID EtFormatNetworkRate(
-    _In_ ULONG64 ValuePerPeriod,
+    _In_ ULONG64 Rate,
     _In_ PET_NETWORK_BLOCK Block,
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     )
 {
-    ULONG64 number;
-
-    number = EtCalculateRate(ValuePerPeriod);
-
-    if (number != 0)
+    if (Rate != 0)
     {
         PH_FORMAT format[2];
 
-        PhInitFormatSize(&format[0], number);
+        PhInitFormatSize(&format[0], Rate);
         PhInitFormatS(&format[1], L"/s");
 
         EtFormatToBufferNetwork(format, 2, Block, Message);

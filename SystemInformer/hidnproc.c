@@ -836,7 +836,6 @@ VOID PhZombieProcessesUpdateListView(
  * \param ProcessItem Receives a pointer to the created process item object.
  * \return NTSTATUS Successful or errant status.
  */
-_Success_(NT_SUCCESS(return))
 NTSTATUS PhpCreateProcessItemForZombieProcess(
     _In_ HWND WindowHandle,
     _In_ PPH_ZOMBIE_PROCESS_ENTRY Entry,

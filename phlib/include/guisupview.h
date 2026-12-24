@@ -14,15 +14,33 @@
 #define _PH_GUISUPPVIEW_H
 
 //
-// Listview2 (Undocumented)
+// IListview (Undocumented)
 //
 
 #ifndef LVM_QUERYINTERFACE
 #define LVM_QUERYINTERFACE (LVM_FIRST + 189) // IListView, IListView2, IOleWindow, IVisualProperties, IPropertyControlSite, IListViewFooter
 #endif
 
+#ifndef LV_MAX_WORKAREAS
+#define LV_MAX_WORKAREAS 16
+#endif
+
+/**
+ * Work area rectangle with its monitor DPI (IListView::SetWorkAreasWithDpi/GetWorkAreasWithDpi).
+ * At most LV_MAX_WORKAREAS entries are used.
+ */
+typedef struct tagLVWORKAREAWITHDPI
+{
+    RECT rcWorkArea;
+    UINT dpi;
+} LVWORKAREAWITHDPI, *PLVWORKAREAWITHDPI;
+
+// {96A23E16-A1BC-11D1-B084-00C04FC33AA5}
+DEFINE_GUID(IID_ILVRange, 0x96A23E16, 0xA1BC, 0x11D1, 0xB0, 0x84, 0x00, 0xC0, 0x4F, 0xC3, 0x3A, 0xA5);
 // {E5B16AF2-3990-4681-A609-1F060CD14269}
 DEFINE_GUID(IID_IListView, 0xE5B16AF2, 0x3990, 0x4681, 0xA6, 0x09, 0x1F, 0x06, 0x0C, 0xD1, 0x42, 0x69);
+// {C327E26B-13C2-47F7-98E5-79EED1265E41} (Windows 10 1703+; same vtable as IID_IListView)
+DEFINE_GUID(IID_IListView2, 0xC327E26B, 0x13C2, 0x47F7, 0x98, 0xE5, 0x79, 0xEE, 0xD1, 0x26, 0x5E, 0x41);
 // {E6DFF6FD-BCD5-4162-9C65-A3B18C616FDB}
 DEFINE_GUID(IID_IDrawPropertyControl, 0xE6DFF6FD, 0xBCD5, 0x4162, 0x9C, 0x65, 0xA3, 0xB1, 0x8C, 0x61, 0x6F, 0xDB);
 // {1572DD51-443C-44B0-ACE4-38A005FC697E}
@@ -101,6 +119,12 @@ typedef enum tagPROPDESC_CONTROL_TYPE
     PROP_DESC_CONTROL_TYPE_CALENDAR = 2,
     PROP_DESC_CONTROL_TYPE_TEXTBOX = 3
 } PROPCTL_CONTROL_TYPE;
+
+typedef enum PROPCTL_RECT_TYPE
+{
+    PCRT_MINIMUM = 0,
+    PCRT_IDEAL = 1
+} PROPCTL_RECT_TYPE;
 
 typedef _Enum_is_bitflag_ enum _LV_SUBITEM_EDIT_MODE
 {
@@ -196,52 +220,45 @@ DEFINE_ENUM_FLAG_OPERATORS(LV_LISTVIEW_SETITEMCOUNT_FLAGS);
 
 typedef _Enum_is_bitflag_ enum _LV_LISTVIEW_ITEM_STATE_FLAGS
 {
+    // CListView::GetItemState/SetItemState pass these straight through as LVITEM.state/stateMask.
     LV_LISTVIEW_ITEM_STATE_NONE = 0x00000000,
-    LV_LISTVIEW_ITEM_STATE_SELECTED = 0x00000001,   // LVIS_SELECTED
-    LV_LISTVIEW_ITEM_STATE_FOCUSED = 0x00000002,    // LVIS_FOCUSED
-    LV_LISTVIEW_ITEM_STATE_CURRENT = 0x00000004,    // item is the current focused item
-    LV_LISTVIEW_ITEM_STATE_CHECKED = 0x00000008,    // state image mask 0x2000 (checked)
-    LV_LISTVIEW_ITEM_STATE_CHECKED2 = 0x00000010,   // state image mask 0x3000 (extended check state)
-    LV_LISTVIEW_ITEM_STATE_ACTIVATED = 0x00000020   // item activation state
+    LV_LISTVIEW_ITEM_STATE_FOCUSED = 0x00000001,        // LVIS_FOCUSED
+    LV_LISTVIEW_ITEM_STATE_SELECTED = 0x00000002,       // LVIS_SELECTED
+    LV_LISTVIEW_ITEM_STATE_CUT = 0x00000004,            // LVIS_CUT
+    LV_LISTVIEW_ITEM_STATE_DROPHILITED = 0x00000008,    // LVIS_DROPHILITED
+    LV_LISTVIEW_ITEM_STATE_GLOW = 0x00000010,           // LVIS_GLOW
+    LV_LISTVIEW_ITEM_STATE_ACTIVATING = 0x00000020,     // LVIS_ACTIVATING
+    LV_LISTVIEW_ITEM_STATE_OVERLAYMASK = 0x00000F00,    // LVIS_OVERLAYMASK
+    LV_LISTVIEW_ITEM_STATE_STATEIMAGEMASK = 0x0000F000  // LVIS_STATEIMAGEMASK
 } LV_LISTVIEW_ITEM_STATE_FLAGS;
 DEFINE_ENUM_FLAG_OPERATORS(LV_LISTVIEW_ITEM_STATE_FLAGS);
 
-#undef INTERFACE
-#define INTERFACE IOwnerDataCallback
 #ifndef __IOwnerDataCallback_INTERFACE_DEFINED__
 #define __IOwnerDataCallback_INTERFACE_DEFINED__
+
+typedef interface IOwnerDataCallback IOwnerDataCallback;
+
 /**
  * IOwnerDataCallback
  *
  * Callback interface used by owner-data list views to query and set
  * positions and grouping relations of items, and to receive cache hints.
  */
-DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("44C09D56-8D3B-419D-A462-7B956B105B47")
+IOwnerDataCallback : public IUnknown
 {
-    BEGIN_INTERFACE
-
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IOwnerDataCallback
-    //
-
+public:
     /**
      * Retrieves the current position of an item.
      *
      * \param ItemIndex The zero-based index of the item.
-     * \param pPosition Receives the item's position in view coordinates.
+     * \param Position Receives the item's position in view coordinates.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetItemPosition)(THIS_ _In_ LONG ItemIndex, _Out_ LPPOINT Position) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetItemPosition(_In_ LONG ItemIndex, _Out_ LPPOINT Position) = 0;
 
     /**
      * Sets the position of an item.
@@ -250,7 +267,7 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param Position The desired item position in view coordinates.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetItemPosition)(THIS_ _In_ LONG ItemIndex, _In_ POINT Position) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetItemPosition(_In_ LONG ItemIndex, _In_ POINT Position) = 0;
 
     /**
      * Maps a group-wide index to the control-wide item index.
@@ -260,7 +277,7 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param TotalItemIndex Receives the control-wide item index.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetItemInGroup)(THIS_ _In_ LONG GroupIndex, _In_ LONG GroupWideItemIndex, _Out_ PLONG TotalItemIndex) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetItemInGroup(_In_ LONG GroupIndex, _In_ LONG GroupWideItemIndex, _Out_ PLONG TotalItemIndex) = 0;
 
     /**
      * Retrieves the group for a specific occurrence of an item.
@@ -270,7 +287,7 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param GroupIndex Receives the group's zero-based index.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetItemGroup)(THIS_ _In_ LONG ItemIndex, _In_ LONG OccurrenceIndex, _Out_ PLONG GroupIndex) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetItemGroup(_In_ LONG ItemIndex, _In_ LONG OccurrenceIndex, _Out_ PLONG GroupIndex) = 0;
 
     /**
      * Retrieves how often an item occurs in the control.
@@ -279,18 +296,40 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
      * \param OccurrenceCount Receives the number of occurrences.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetItemGroupCount)(THIS_ _In_ LONG ItemIndex, _Out_ PLONG OccurrenceCount) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetItemGroupCount(_In_ LONG ItemIndex, _Out_ PLONG OccurrenceCount) = 0;
 
     /**
      * Provides a cache hint for a range of items.
      *
-     * \param firstItem First item to cache (group-wide index).
-     * \param lastItem Last item to cache (group-wide index).
+     * \param FirstItem First item to cache (group-wide index).
+     * \param LastItem Last item to cache (group-wide index).
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(OnCacheHint)(THIS_ _In_ LVITEMINDEX FirstItem, _In_ LVITEMINDEX LastItem) PURE;
+    virtual HRESULT STDMETHODCALLTYPE OnCacheHint(_In_ LVITEMINDEX FirstItem, _In_ LVITEMINDEX LastItem) = 0;
+};
+
+#else
+
+typedef struct IOwnerDataCallbackVtbl
+{
+    BEGIN_INTERFACE
+
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IOwnerDataCallback *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IOwnerDataCallback *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IOwnerDataCallback *This);
+    HRESULT (STDMETHODCALLTYPE *GetItemPosition)(_In_ IOwnerDataCallback *This, _In_ LONG ItemIndex, _Out_ LPPOINT Position);
+    HRESULT (STDMETHODCALLTYPE *SetItemPosition)(_In_ IOwnerDataCallback *This, _In_ LONG ItemIndex, _In_ POINT Position);
+    HRESULT (STDMETHODCALLTYPE *GetItemInGroup)(_In_ IOwnerDataCallback *This, _In_ LONG GroupIndex, _In_ LONG GroupWideItemIndex, _Out_ PLONG TotalItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetItemGroup)(_In_ IOwnerDataCallback *This, _In_ LONG ItemIndex, _In_ LONG OccurrenceIndex, _Out_ PLONG GroupIndex);
+    HRESULT (STDMETHODCALLTYPE *GetItemGroupCount)(_In_ IOwnerDataCallback *This, _In_ LONG ItemIndex, _Out_ PLONG OccurrenceCount);
+    HRESULT (STDMETHODCALLTYPE *OnCacheHint)(_In_ IOwnerDataCallback *This, _In_ LVITEMINDEX FirstItem, _In_ LVITEMINDEX LastItem);
 
     END_INTERFACE
+} IOwnerDataCallbackVtbl;
+
+interface IOwnerDataCallback
+{
+    CONST_VTBL struct IOwnerDataCallbackVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -314,12 +353,14 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
     ((This)->lpVtbl->OnCacheHint(This,FirstItem,LastItem))
 #endif
 
+#endif // C++ or C interface
 #endif // __IOwnerDataCallback_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE ISubItemCallback
 #ifndef __ISubItemCallback_INTERFACE_DEFINED__
 #define __ISubItemCallback_INTERFACE_DEFINED__
+
+typedef interface ISubItemCallback ISubItemCallback;
+
 /**
  * ISubItemCallback
  *
@@ -327,24 +368,13 @@ DECLARE_INTERFACE_(IOwnerDataCallback, IUnknown)
  * retrieving subitem titles, providing editing/controls per subitem or group,
  * and invoking custom verbs.
  */
-DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("11A66240-5489-42C2-AEBF-286FC831524C")
+ISubItemCallback : public IUnknown
 {
-    BEGIN_INTERFACE
-
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // ISubItemCallback
-    //
-
+public:
     /**
      * Retrieves the title of a subitem.
      *
@@ -353,7 +383,7 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param BufferSize Buffer size in characters.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetSubItemTitle)(THIS_ _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetSubItemTitle(_In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize) = 0;
 
     /**
      * Retrieves a control interface for a specific subitem.
@@ -364,7 +394,7 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ppObject Receives the interface pointer for the subitem control.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetSubItemControl)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) PURE; // IPropertyControl
+    virtual HRESULT STDMETHODCALLTYPE GetSubItemControl(_In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) = 0; // IPropertyControl
 
     /**
      * Begins editing a subitem.
@@ -376,7 +406,13 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ppObject Receives the interface pointer for the editing control.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(BeginSubItemEdit)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) PURE; // IPropertyControl
+    virtual HRESULT STDMETHODCALLTYPE BeginSubItemEdit(
+        _In_ LONG ItemIndex,
+        _In_ LONG SubItemIndex,
+        _In_ LV_SUBITEM_EDIT_MODE Mode,
+        _In_ REFIID RequiredInterface,
+        _COM_Outptr_ void** ppObject
+        ) = 0; // IPropertyControl
 
     /**
      * Ends editing of a subitem.
@@ -384,10 +420,10 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ItemIndex Zero-based item index.
      * \param SubItemIndex Zero-based subitem index.
      * \param Mode Edit mode flags.
-     * \param pPropertyControl The property control used during editing.
+     * \param ppObject The property control used during editing.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(EndSubItemEdit)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject) PURE; // IPropertyControl
+    virtual HRESULT STDMETHODCALLTYPE EndSubItemEdit(_In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject) = 0; // IPropertyControl
 
     /**
      * Begins editing a group.
@@ -397,17 +433,17 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param ppObject Receives the interface pointer for the editing control.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(BeginGroupEdit)(THIS_ _In_ LONG GroupIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) PURE; // IPropertyControl
+    virtual HRESULT STDMETHODCALLTYPE BeginGroupEdit(_In_ LONG GroupIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject) = 0; // IPropertyControl
 
     /**
      * Ends editing of a group.
      *
      * \param GroupIndex Zero-based group index.
      * \param Mode Edit mode flags.
-     * \param pPropertyControl The property control used during editing.
+     * \param ppObject The property control used during editing.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(EndGroupEdit)(THIS_ _In_ LONG GroupIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject) PURE; // IPropertyControl
+    virtual HRESULT STDMETHODCALLTYPE EndGroupEdit(_In_ LONG GroupIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject) = 0; // IPropertyControl
 
     /**
      * Invokes a custom verb on a subitem.
@@ -416,9 +452,32 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
      * \param Verb The verb to invoke (wide string).
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(OnInvokeVerb)(THIS_ _In_ LONG ItemIndex, _In_ LPCWSTR Verb) PURE;
+    virtual HRESULT STDMETHODCALLTYPE OnInvokeVerb(_In_ LONG ItemIndex, _In_ LPCWSTR Verb) = 0;
+};
+
+#else
+
+typedef struct ISubItemCallbackVtbl
+{
+    BEGIN_INTERFACE
+
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ ISubItemCallback *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ ISubItemCallback *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ ISubItemCallback *This);
+    HRESULT (STDMETHODCALLTYPE *GetSubItemTitle)(_In_ ISubItemCallback *This, _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize);
+    HRESULT (STDMETHODCALLTYPE *GetSubItemControl)(_In_ ISubItemCallback *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject);
+    HRESULT (STDMETHODCALLTYPE *BeginSubItemEdit)(_In_ ISubItemCallback *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject);
+    HRESULT (STDMETHODCALLTYPE *EndSubItemEdit)(_In_ ISubItemCallback *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject);
+    HRESULT (STDMETHODCALLTYPE *BeginGroupEdit)(_In_ ISubItemCallback *This, _In_ LONG GroupIndex, _In_ REFIID RequiredInterface, _COM_Outptr_ void** ppObject);
+    HRESULT (STDMETHODCALLTYPE *EndGroupEdit)(_In_ ISubItemCallback *This, _In_ LONG GroupIndex, _In_ LV_SUBITEM_EDIT_MODE Mode, _Inout_opt_ void** ppObject);
+    HRESULT (STDMETHODCALLTYPE *OnInvokeVerb)(_In_ ISubItemCallback *This, _In_ LONG ItemIndex, _In_ LPCWSTR Verb);
 
     END_INTERFACE
+} ISubItemCallbackVtbl;
+
+interface ISubItemCallback
+{
+    CONST_VTBL struct ISubItemCallbackVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -444,51 +503,137 @@ DECLARE_INTERFACE_(ISubItemCallback, IUnknown)
     ((This)->lpVtbl->OnInvokeVerb(This,ItemIndex,Verb))
 #endif
 
+#endif // C++ or C interface
 #endif // __ISubItemCallback_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IPropertyValue
 #ifndef __IPropertyValue_INTERFACE_DEFINED__
 #define __IPropertyValue_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IPropertyValue, IUnknown)
+
+typedef interface IPropertyValue IPropertyValue;
+
+/**
+ * IPropertyValue (IID_IPropertyValue).
+ *
+ * A property key and its value (or values) passed to property controls.
+ * Implemented by the Windows shell, not comctl32.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("7AF7F355-1066-4E17-B1F2-19FE2F099CD2")
+IPropertyValue : public IUnknown
+{
+public:
+    /**
+     * Sets the property key the value belongs to.
+     *
+     * \param PropertyKey The property key.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetPropertyKey(_In_ PROPERTYKEY const* PropertyKey) = 0;
+
+    /**
+     * Retrieves the property key the value belongs to.
+     *
+     * \param PropertyKey Receives the property key.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetPropertyKey(_Out_ PROPERTYKEY* PropertyKey) = 0;
+
+    /**
+     * Retrieves the value.
+     *
+     * \param Value Receives a copy of the value; the caller clears it.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetValue(_Out_ PROPVARIANT* Value) = 0;
+
+    /**
+     * Initializes the value.
+     *
+     * \param Value The initial value.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InitValue(_In_ PROPVARIANT const* Value) = 0;
+
+    /**
+     * Searches a multi-value property for a value.
+     *
+     * \param Value The value to find.
+     * \param ValueIndex Receives the index of the value.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE HasValue(_In_ PROPVARIANT const* Value, _Out_ PLONG ValueIndex) = 0;
+
+    /**
+     * Inserts a value into a multi-value property.
+     *
+     * \param ValueIndex Index the value is inserted at.
+     * \param Value The value to insert.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InsertValue(_In_ LONG ValueIndex, _In_ PROPVARIANT const* Value) = 0;
+
+    /**
+     * Appends a value to a multi-value property.
+     *
+     * \param Value The value to append.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE AppendValue(_In_ PROPVARIANT const* Value) = 0;
+
+    /**
+     * Removes a value from a multi-value property.
+     *
+     * \param Value The value to remove.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE DeleteValue(_In_ PROPVARIANT const* Value) = 0;
+
+    /**
+     * Retrieves one value of a multi-value property.
+     *
+     * \param ValueIndex Zero-based value index.
+     * \param Value Receives a copy of the value; the caller clears it.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetValueAt(_In_ LONG ValueIndex, _Out_ PROPVARIANT* Value) = 0;
+
+    /**
+     * Retrieves the number of values in a multi-value property.
+     *
+     * \param Count Receives the number of values.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetCount(_Out_ PLONG Count) = 0;
+};
+
+#else
+
+typedef struct IPropertyValueVtbl
 {
     BEGIN_INTERFACE
 
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IPropertyValue
-    //
-
-    STDMETHOD(SetPropertyKey)(THIS_ _In_ PROPERTYKEY const* PropertyKey) PURE;
-
-    STDMETHOD(GetPropertyKey)(THIS_ _Out_ PROPERTYKEY* PropertyKey) PURE;
-
-    STDMETHOD(GetValue)(THIS_ _Out_ PROPVARIANT* Value) PURE;
-
-    STDMETHOD(InitValue)(THIS_ _In_ PROPVARIANT const* Value) PURE;
-
-    STDMETHOD(HasValue)(THIS_ _In_ PROPVARIANT const* Value, _Out_ PLONG ValueIndex) PURE;
-
-    STDMETHOD(InsertValue)(THIS_ _In_ LONG ValueIndex, _In_ PROPVARIANT const* Value) PURE;
-
-    STDMETHOD(AppendValue)(THIS_ _In_ PROPVARIANT const* Value) PURE;
-
-    STDMETHOD(DeleteValue)(THIS_ _In_ PROPVARIANT const* Value) PURE;
-
-    STDMETHOD(GetValueAt)(THIS_ _In_ LONG ValueIndex, _Out_ PROPVARIANT* Value) PURE;
-
-    STDMETHOD(GetCount)(THIS_ _Out_ PLONG Count) PURE;
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IPropertyValue *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IPropertyValue *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IPropertyValue *This);
+    HRESULT (STDMETHODCALLTYPE *SetPropertyKey)(_In_ IPropertyValue *This, _In_ PROPERTYKEY const* PropertyKey);
+    HRESULT (STDMETHODCALLTYPE *GetPropertyKey)(_In_ IPropertyValue *This, _Out_ PROPERTYKEY* PropertyKey);
+    HRESULT (STDMETHODCALLTYPE *GetValue)(_In_ IPropertyValue *This, _Out_ PROPVARIANT* Value);
+    HRESULT (STDMETHODCALLTYPE *InitValue)(_In_ IPropertyValue *This, _In_ PROPVARIANT const* Value);
+    HRESULT (STDMETHODCALLTYPE *HasValue)(_In_ IPropertyValue *This, _In_ PROPVARIANT const* Value, _Out_ PLONG ValueIndex);
+    HRESULT (STDMETHODCALLTYPE *InsertValue)(_In_ IPropertyValue *This, _In_ LONG ValueIndex, _In_ PROPVARIANT const* Value);
+    HRESULT (STDMETHODCALLTYPE *AppendValue)(_In_ IPropertyValue *This, _In_ PROPVARIANT const* Value);
+    HRESULT (STDMETHODCALLTYPE *DeleteValue)(_In_ IPropertyValue *This, _In_ PROPVARIANT const* Value);
+    HRESULT (STDMETHODCALLTYPE *GetValueAt)(_In_ IPropertyValue *This, _In_ LONG ValueIndex, _Out_ PROPVARIANT* Value);
+    HRESULT (STDMETHODCALLTYPE *GetCount)(_In_ IPropertyValue *This, _Out_ PLONG Count);
 
     END_INTERFACE
+} IPropertyValueVtbl;
+
+interface IPropertyValue
+{
+    CONST_VTBL struct IPropertyValueVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -520,57 +665,166 @@ DECLARE_INTERFACE_(IPropertyValue, IUnknown)
     ((This)->lpVtbl->GetCount(This,Count))
 #endif
 
+#endif // C++ or C interface
 #endif // __IPropertyValue_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IPropertyControlBase
 #ifndef __IPropertyControlBase_INTERFACE_DEFINED__
 #define __IPropertyControlBase_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IPropertyControlBase, IUnknown)
+
+typedef interface IPropertyControlBase IPropertyControlBase;
+
+/**
+ * IPropertyControlBase (IID_IPropertyControlBase).
+ *
+ * Common methods of the shell property controls used for subitems.
+ * Implemented by the Windows shell, not comctl32.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("6E71A510-732A-4557-9596-A827E36DAF8F")
+IPropertyControlBase : public IUnknown
+{
+public:
+    /**
+     * Initializes the control.
+     *
+     * \param Site The hosting site.
+     * \param Type The control type (PROPDESC_CONTROL_TYPE).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE Initialize(_In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) = 0;
+
+    /**
+     * Calculates the size of the control.
+     *
+     * \param RectType Which rectangle to measure.
+     * \param hdc Device context used for measuring.
+     * \param Proposed Optional proposed size.
+     * \param Size Receives the size.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetSize(_In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC hdc, _In_opt_ SIZE const* Proposed, _Out_ SIZE* Size) = 0;
+
+    /**
+     * Sets the visual style used by the control.
+     *
+     * \param SubAppName Optional application name (see SetWindowTheme).
+     * \param SubIdList Optional class ID list (see SetWindowTheme).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetWindowTheme(_In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) = 0;
+
+    /**
+     * Sets the font used by the control.
+     *
+     * \param Font The font, or NULL for the default.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFont(_In_opt_ HFONT Font) = 0;
+
+    /**
+     * Sets the text color used by the control.
+     *
+     * \param ColorRef The text color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetForeColor(_In_ COLORREF ColorRef) = 0;
+
+    /**
+     * Retrieves the control flags.
+     *
+     * \param Flags Receives the flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFlags(_Out_ LV_PROPERTY_CONTROL_FLAGS* Flags) = 0;
+
+    /**
+     * Changes the control flags.
+     *
+     * \param Mask Flags to change.
+     * \param Flags New values for the flags in Mask.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFlags(_In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) = 0;
+
+    /**
+     * Calculates the window rectangle needed for a client rectangle.
+     *
+     * \param WindowHandle The control window.
+     * \param WindowRect Receives the window rectangle.
+     * \param ClientRect Optional client rectangle.
+     * \param Flags Adjustment flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE AdjustWindowRectPCB(_In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) = 0;
+
+    /**
+     * Sets the value the control displays.
+     *
+     * \param Value The value object (IPropertyValue), or NULL.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetValue(_In_opt_ IUnknown* Value) = 0;
+
+    /**
+     * Performs the control's default action.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InvokeDefaultAction(void) = 0;
+
+    /**
+     * Destroys the control's window and resources.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE Destroy(void) = 0;
+
+    /**
+     * Sets how the value is formatted for display.
+     *
+     * \param Flags Format flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFormatFlags(_In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) = 0;
+
+    /**
+     * Retrieves how the value is formatted for display.
+     *
+     * \param Flags Receives the format flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFormatFlags(_Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags) = 0;
+};
+
+#else
+
+typedef struct IPropertyControlBaseVtbl
 {
     BEGIN_INTERFACE
 
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IPropertyControlBase
-    //
-
-    STDMETHOD(Initialize)(THIS_ _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) PURE;
-
-    STDMETHOD(GetSize)(THIS_ _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC hdc, _In_opt_ SIZE const* Proposed, _Out_ SIZE* Size) PURE;
-
-    STDMETHOD(SetWindowTheme)(THIS_ _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) PURE;
-
-    STDMETHOD(SetFont)(THIS_ _In_opt_ HFONT Font) PURE;
-
-    STDMETHOD(SetForeColor)(THIS_ _In_ COLORREF ColorRef) PURE;
-
-    STDMETHOD(GetFlags)(THIS_ _Out_ LV_PROPERTY_CONTROL_FLAGS* Flags) PURE;
-
-    STDMETHOD(SetFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) PURE;
-
-    STDMETHOD(AdjustWindowRectPCB)(THIS_ _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) PURE;
-
-    STDMETHOD(SetValue)(THIS_ _In_opt_ IUnknown* Value) PURE;
-
-    STDMETHOD(InvokeDefaultAction)(THIS) PURE;
-
-    STDMETHOD(Destroy)(THIS) PURE;
-
-    STDMETHOD(SetFormatFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) PURE;
-
-    STDMETHOD(GetFormatFlags)(THIS_ _Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags) PURE;
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IPropertyControlBase *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IPropertyControlBase *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IPropertyControlBase *This);
+    HRESULT (STDMETHODCALLTYPE *Initialize)(_In_ IPropertyControlBase *This, _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type);
+    HRESULT (STDMETHODCALLTYPE *GetSize)(_In_ IPropertyControlBase *This, _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC hdc, _In_opt_ SIZE const* Proposed, _Out_ SIZE* Size);
+    HRESULT (STDMETHODCALLTYPE *SetWindowTheme)(_In_ IPropertyControlBase *This, _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList);
+    HRESULT (STDMETHODCALLTYPE *SetFont)(_In_ IPropertyControlBase *This, _In_opt_ HFONT Font);
+    HRESULT (STDMETHODCALLTYPE *SetForeColor)(_In_ IPropertyControlBase *This, _In_ COLORREF ColorRef);
+    HRESULT (STDMETHODCALLTYPE *GetFlags)(_In_ IPropertyControlBase *This, _Out_ LV_PROPERTY_CONTROL_FLAGS* Flags);
+    HRESULT (STDMETHODCALLTYPE *SetFlags)(_In_ IPropertyControlBase *This, _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *AdjustWindowRectPCB)(_In_ IPropertyControlBase *This, _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags);
+    HRESULT (STDMETHODCALLTYPE *SetValue)(_In_ IPropertyControlBase *This, _In_opt_ IUnknown* Value);
+    HRESULT (STDMETHODCALLTYPE *InvokeDefaultAction)(_In_ IPropertyControlBase *This);
+    HRESULT (STDMETHODCALLTYPE *Destroy)(_In_ IPropertyControlBase *This);
+    HRESULT (STDMETHODCALLTYPE *SetFormatFlags)(_In_ IPropertyControlBase *This, _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetFormatFlags)(_In_ IPropertyControlBase *This, _Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags);
 
     END_INTERFACE
+} IPropertyControlBaseVtbl;
+
+interface IPropertyControlBase
+{
+    CONST_VTBL struct IPropertyControlBaseVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -608,35 +862,64 @@ DECLARE_INTERFACE_(IPropertyControlBase, IUnknown)
     ((This)->lpVtbl->GetFormatFlags(This,Flags))
 #endif
 
+#endif // C++ or C interface
 #endif // __IPropertyControlBase_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IListViewFooterCallback
 #ifndef __IListViewFooterCallback_INTERFACE_DEFINED__
 #define __IListViewFooterCallback_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IListViewFooterCallback, IUnknown)
+
+typedef interface IListViewFooterCallback IListViewFooterCallback;
+
+/**
+ * IListViewFooterCallback (IID_IListViewFooterCallback).
+ *
+ * Implemented by the application to receive footer button notifications.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("88EB9442-913B-4AB4-A741-DD99DCB7558B")
+IListViewFooterCallback : public IUnknown
+{
+public:
+    /**
+     * Called when a footer button is clicked.
+     *
+     * \param ItemIndex Zero-based button index.
+     * \param ItemLParam The value passed to IListViewFooter::InsertButton.
+     * \param RemoveFooter Set to TRUE to remove the footer.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE OnButtonClicked(_In_ LONG ItemIndex, _In_ LPARAM ItemLParam, _Out_ PLONG RemoveFooter) = 0;
+
+    /**
+     * Called when a footer button is destroyed.
+     *
+     * \param ItemIndex Zero-based button index.
+     * \param ItemLParam The value passed to IListViewFooter::InsertButton.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE OnDestroyButton(_In_ LONG ItemIndex, _In_ LPARAM ItemLParam) = 0;
+};
+
+#else
+
+typedef struct IListViewFooterCallbackVtbl
 {
     BEGIN_INTERFACE
 
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IListViewFooterCallback
-    //
-
-    STDMETHOD(OnButtonClicked)(THIS_ _In_ LONG ItemIndex, _In_ LPARAM ItemLParam, _Out_ PLONG RemoveFooter) PURE;
-
-    STDMETHOD(OnDestroyButton)(THIS_ _In_ LONG ItemIndex, _In_ LPARAM ItemLParam) PURE;
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IListViewFooterCallback *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IListViewFooterCallback *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IListViewFooterCallback *This);
+    HRESULT (STDMETHODCALLTYPE *OnButtonClicked)(_In_ IListViewFooterCallback *This, _In_ LONG ItemIndex, _In_ LPARAM ItemLParam, _Out_ PLONG RemoveFooter);
+    HRESULT (STDMETHODCALLTYPE *OnDestroyButton)(_In_ IListViewFooterCallback *This, _In_ LONG ItemIndex, _In_ LPARAM ItemLParam);
 
     END_INTERFACE
+} IListViewFooterCallbackVtbl;
+
+interface IListViewFooterCallback
+{
+    CONST_VTBL struct IListViewFooterCallbackVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -652,45 +935,124 @@ DECLARE_INTERFACE_(IListViewFooterCallback, IUnknown)
     ((This)->lpVtbl->OnDestroyButton(This,ItemIndex,ItemLParam))
 #endif
 
+#endif // C++ or C interface
 #endif // __IListViewFooterCallback_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IListViewFooter
 #ifndef __IListViewFooter_INTERFACE_DEFINED__
 #define __IListViewFooter_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IListViewFooter, IUnknown)
+
+typedef interface IListViewFooter IListViewFooter;
+
+/**
+ * IListViewFooter (IID_IListViewFooter).
+ *
+ * Footer area with buttons shown below the items, returned by LVM_QUERYINTERFACE.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("F0034DA8-8A22-4151-8F16-2EBA76565BCC")
+IListViewFooter : public IUnknown
+{
+public:
+    /**
+     * Checks whether the footer area is shown.
+     *
+     * \param Visible Receives TRUE if the footer is visible.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE IsVisible(_Out_ PBOOL Visible) = 0;
+
+    /**
+     * Retrieves the footer button that has focus.
+     *
+     * \param ItemIndex Receives the focused button index, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFooterFocus(_Out_ PLONG ItemIndex) = 0;
+
+    /**
+     * Moves focus to a footer button.
+     *
+     * \param ItemIndex Zero-based button index.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFooterFocus(_In_ LONG ItemIndex) = 0;
+
+    /**
+     * Sets the text shown above the footer buttons.
+     *
+     * \param Text The text.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetIntroText(_In_ PCWSTR Text) = 0;
+
+    /**
+     * Shows the footer area.
+     *
+     * \param Callback Callback that receives button notifications.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE Show(_In_ IListViewFooterCallback* Callback) = 0;
+
+    /**
+     * Removes all footer buttons.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE RemoveAllButtons(void) = 0;
+
+    /**
+     * Inserts a footer button.
+     *
+     * \param InsertAt Index the button is inserted at.
+     * \param ButtonText The button text.
+     * \param SubText Optional secondary text.
+     * \param ImageIndex Index into the list view's image list.
+     * \param lParam Application value associated with the button.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InsertButton(
+        _In_ LONG InsertAt,
+        _In_ PCWSTR ButtonText,
+        _In_opt_ PCWSTR SubText,
+        _In_ UINT ImageIndex,
+        _In_ LONG_PTR lParam
+        ) = 0;
+
+    /**
+     * Retrieves the application value associated with a footer button.
+     *
+     * \param ItemIndex Zero-based button index.
+     * \param lParam Receives the value passed to InsertButton.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetButtonLParam(_In_ LONG ItemIndex, _Out_ LONG_PTR* lParam) = 0;
+};
+
+#else
+
+typedef struct IListViewFooterVtbl
 {
     BEGIN_INTERFACE
 
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IListViewFooter
-    //
-
-    STDMETHOD(IsVisible)(THIS_ _Out_ PLONG Visible) PURE;
-
-    STDMETHOD(GetFooterFocus)(THIS_ _Out_ PLONG ItemIndex) PURE;
-
-    STDMETHOD(SetFooterFocus)(THIS_ _In_ LONG ItemIndex) PURE;
-
-    STDMETHOD(SetIntroText)(THIS_ _In_ PCWSTR Text) PURE;
-
-    STDMETHOD(Show)(THIS_ _In_ BOOL ShowFooter) PURE;
-
-    STDMETHOD(RemoveAllButtons)(THIS) PURE;
-
-    STDMETHOD(InsertButton)(THIS_ _In_ LONG InsertAt, _In_ PCWSTR ButtonText, _In_opt_ PCWSTR SubText, _In_ LONG ImageIndex, _In_opt_ IUnknown* Context) PURE;
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IListViewFooter *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IListViewFooter *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IListViewFooter *This);
+    HRESULT (STDMETHODCALLTYPE *IsVisible)(_In_ IListViewFooter *This, _Out_ PBOOL Visible);
+    HRESULT (STDMETHODCALLTYPE *GetFooterFocus)(_In_ IListViewFooter *This, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *SetFooterFocus)(_In_ IListViewFooter *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *SetIntroText)(_In_ IListViewFooter *This, _In_ PCWSTR Text);
+    HRESULT (STDMETHODCALLTYPE *Show)(_In_ IListViewFooter *This, _In_ IListViewFooterCallback* Callback);
+    HRESULT (STDMETHODCALLTYPE *RemoveAllButtons)(_In_ IListViewFooter *This);
+    HRESULT (STDMETHODCALLTYPE *InsertButton)(_In_ IListViewFooter *This, _In_ LONG InsertAt, _In_ PCWSTR ButtonText, _In_opt_ PCWSTR SubText, _In_ UINT ImageIndex, _In_ LONG_PTR lParam);
+    HRESULT (STDMETHODCALLTYPE *GetButtonLParam)(_In_ IListViewFooter *This, _In_ LONG ItemIndex, _Out_ LONG_PTR* lParam);
 
     END_INTERFACE
+} IListViewFooterVtbl;
+
+interface IListViewFooter
+{
+    CONST_VTBL struct IListViewFooterVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -708,85 +1070,231 @@ DECLARE_INTERFACE_(IListViewFooter, IUnknown)
     ((This)->lpVtbl->SetFooterFocus(This,ItemIndex))
 #define IListViewFooter_SetIntroText(This,Text) \
     ((This)->lpVtbl->SetIntroText(This,Text))
-#define IListViewFooter_Show(This,ShowFooter) \
-    ((This)->lpVtbl->Show(This,ShowFooter))
+#define IListViewFooter_Show(This,Callback) \
+    ((This)->lpVtbl->Show(This,Callback))
 #define IListViewFooter_RemoveAllButtons(This) \
     ((This)->lpVtbl->RemoveAllButtons(This))
-#define IListViewFooter_InsertButton(This,InsertAt,ButtonText,SubText,ImageIndex,Context) \
-    ((This)->lpVtbl->InsertButton(This,InsertAt,ButtonText,SubText,ImageIndex,Context))
+#define IListViewFooter_InsertButton(This,InsertAt,ButtonText,SubText,ImageIndex,lParam) \
+    ((This)->lpVtbl->InsertButton(This,InsertAt,ButtonText,SubText,ImageIndex,lParam))
+#define IListViewFooter_GetButtonLParam(This,ItemIndex,lParam) \
+    ((This)->lpVtbl->GetButtonLParam(This,ItemIndex,lParam))
 #endif
 
+#endif // C++ or C interface
 #endif // __IListViewFooter_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IDrawPropertyControl
 #ifndef __IDrawPropertyControl_INTERFACE_DEFINED__
 #define __IDrawPropertyControl_INTERFACE_DEFINED__
+
+typedef interface IDrawPropertyControl IDrawPropertyControl;
+
 /**
  * IDrawPropertyControl
  *
  * This interface defines methods for custom drawing of property controls within the application's
  * graphical user interface. Implementers provide the logic necessary to render the visuals.
  */
-DECLARE_INTERFACE_(IDrawPropertyControl, IUnknown)
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("E6DFF6FD-BCD5-4162-9C65-A3B18C616FDB")
+IDrawPropertyControl : public IUnknown
 {
-    BEGIN_INTERFACE
-
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
+public:
     //
     // IPropertyControlBase
     //
 
-    STDMETHOD(Initialize)(THIS_ _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) PURE; // 2/calendar, 3/textbox
+    /**
+     * Initializes the control.
+     *
+     * \param Site The hosting site.
+     * \param Type The control type (PROPDESC_CONTROL_TYPE).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE Initialize(_In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) = 0; // 2/calendar, 3/textbox
 
-    STDMETHOD(GetSize)(THIS_ _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size) PURE;
+    /**
+     * Calculates the size of the control.
+     *
+     * \param RectType Which rectangle to measure.
+     * \param DeviceContext Device context used for measuring.
+     * \param ProposedSize Optional proposed size.
+     * \param Size Receives the size.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetSize(_In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size) = 0;
 
-    STDMETHOD(SetWindowTheme)(THIS_ _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) PURE;
+    /**
+     * Sets the visual style used by the control.
+     *
+     * \param SubAppName Optional application name (see SetWindowTheme).
+     * \param SubIdList Optional class ID list (see SetWindowTheme).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetWindowTheme(_In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) = 0;
 
-    STDMETHOD(SetFont)(THIS_ _In_opt_ HFONT Font) PURE;
+    /**
+     * Sets the font used by the control.
+     *
+     * \param Font The font, or NULL for the default.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFont(_In_opt_ HFONT Font) = 0;
 
-    STDMETHOD(SetForeColor)(THIS_ _In_ ULONG ColorRef) PURE;
+    /**
+     * Sets the text color used by the control.
+     *
+     * \param ColorRef The text color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetForeColor(_In_ ULONG ColorRef) = 0;
 
-    STDMETHOD(GetFlags)(THIS_ _Out_ PLONG Flags) PURE;
+    /**
+     * Retrieves the control flags.
+     *
+     * \param Flags Receives the flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFlags(_Out_ PLONG Flags) = 0;
 
-    STDMETHOD(SetFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) PURE;
+    /**
+     * Changes the control flags.
+     *
+     * \param Mask Flags to change.
+     * \param Flags New values for the flags in Mask.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFlags(_In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) = 0;
 
-    STDMETHOD(AdjustWindowRectPCB)(THIS_ _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) PURE;
+    /**
+     * Calculates the window rectangle needed for a client rectangle.
+     *
+     * \param WindowHandle The control window.
+     * \param WindowRect Receives the window rectangle.
+     * \param ClientRect Optional client rectangle.
+     * \param Flags Adjustment flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE AdjustWindowRectPCB(_In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) = 0;
 
-    STDMETHOD(SetValue)(THIS_ _In_opt_ IUnknown* Value) PURE;
+    /**
+     * Sets the value the control displays.
+     *
+     * \param Value The value object (IPropertyValue), or NULL.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetValue(_In_opt_ IUnknown* Value) = 0;
 
-    STDMETHOD(InvokeDefaultAction)(THIS) PURE;
+    /**
+     * Performs the control's default action.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InvokeDefaultAction(void) = 0;
 
-    STDMETHOD(Destroy)(THIS) PURE;
+    /**
+     * Destroys the control's window and resources.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE Destroy(void) = 0;
 
-    STDMETHOD(SetFormatFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) PURE;
+    /**
+     * Sets how the value is formatted for display.
+     *
+     * \param Flags Format flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFormatFlags(_In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) = 0;
 
-    STDMETHOD(GetFormatFlags)(THIS_ _Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags) PURE;
+    /**
+     * Retrieves how the value is formatted for display.
+     *
+     * \param Flags Receives the format flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFormatFlags(_Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags) = 0;
 
     //
     // IDrawPropertyControl
     //
 
-    STDMETHOD(GetDrawFlags)(THIS_ _Out_ PLONG Flags) PURE;
+    /**
+     * Retrieves flags describing how the control draws.
+     *
+     * \param Flags Receives the draw flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetDrawFlags(_Out_ PLONG Flags) = 0;
 
-    STDMETHOD(WindowlessDraw)(THIS_ _In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode) PURE;
+    /**
+     * Draws the control without a window.
+     *
+     * \param DeviceContext Device context to draw into.
+     * \param DrawingRectangle Rectangle to draw in.
+     * \param DrawMode Draw mode flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE WindowlessDraw(_In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode) = 0;
 
-    STDMETHOD(HasVisibleContent)(THIS) PURE;
+    /**
+     * Checks whether the control has anything to draw.
+     * \return S_OK if the control has visible content, otherwise S_FALSE.
+     */
+    virtual HRESULT STDMETHODCALLTYPE HasVisibleContent(void) = 0;
 
-    STDMETHOD(GetDisplayText)(THIS_ _Outptr_ PWSTR* Text) PURE;
+    /**
+     * Retrieves the text the control displays.
+     *
+     * \param Text Receives the text; the caller frees it with CoTaskMemFree.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetDisplayText(_Outptr_ PWSTR* Text) = 0;
 
-    STDMETHOD(GetTooltipInfo)(THIS_ _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags) PURE;
+    /**
+     * Retrieves tooltip information for the control.
+     *
+     * \param DeviceContext Device context used for measuring.
+     * \param ProposedSize Optional proposed size.
+     * \param TooltipFlags Receives tooltip flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetTooltipInfo(_In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags) = 0;
+};
+
+#else
+
+typedef struct IDrawPropertyControlVtbl
+{
+    BEGIN_INTERFACE
+
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IDrawPropertyControl *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IDrawPropertyControl *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IDrawPropertyControl *This);
+    HRESULT (STDMETHODCALLTYPE *Initialize)(_In_ IDrawPropertyControl *This, _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type);
+    HRESULT (STDMETHODCALLTYPE *GetSize)(_In_ IDrawPropertyControl *This, _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size);
+    HRESULT (STDMETHODCALLTYPE *SetWindowTheme)(_In_ IDrawPropertyControl *This, _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList);
+    HRESULT (STDMETHODCALLTYPE *SetFont)(_In_ IDrawPropertyControl *This, _In_opt_ HFONT Font);
+    HRESULT (STDMETHODCALLTYPE *SetForeColor)(_In_ IDrawPropertyControl *This, _In_ ULONG ColorRef);
+    HRESULT (STDMETHODCALLTYPE *GetFlags)(_In_ IDrawPropertyControl *This, _Out_ PLONG Flags);
+    HRESULT (STDMETHODCALLTYPE *SetFlags)(_In_ IDrawPropertyControl *This, _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *AdjustWindowRectPCB)(_In_ IDrawPropertyControl *This, _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags);
+    HRESULT (STDMETHODCALLTYPE *SetValue)(_In_ IDrawPropertyControl *This, _In_opt_ IUnknown* Value);
+    HRESULT (STDMETHODCALLTYPE *InvokeDefaultAction)(_In_ IDrawPropertyControl *This);
+    HRESULT (STDMETHODCALLTYPE *Destroy)(_In_ IDrawPropertyControl *This);
+    HRESULT (STDMETHODCALLTYPE *SetFormatFlags)(_In_ IDrawPropertyControl *This, _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetFormatFlags)(_In_ IDrawPropertyControl *This, _Out_ LV_PROPERTY_CONTROL_FORMAT_FLAGS* Flags);
+    HRESULT (STDMETHODCALLTYPE *GetDrawFlags)(_In_ IDrawPropertyControl *This, _Out_ PLONG Flags);
+    HRESULT (STDMETHODCALLTYPE *WindowlessDraw)(_In_ IDrawPropertyControl *This, _In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode);
+    HRESULT (STDMETHODCALLTYPE *HasVisibleContent)(_In_ IDrawPropertyControl *This);
+    HRESULT (STDMETHODCALLTYPE *GetDisplayText)(_In_ IDrawPropertyControl *This, _Outptr_ PWSTR* Text);
+    HRESULT (STDMETHODCALLTYPE *GetTooltipInfo)(_In_ IDrawPropertyControl *This, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags);
 
     END_INTERFACE
+} IDrawPropertyControlVtbl;
+
+interface IDrawPropertyControl
+{
+    CONST_VTBL struct IDrawPropertyControlVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -834,81 +1342,81 @@ DECLARE_INTERFACE_(IDrawPropertyControl, IUnknown)
     ((This)->lpVtbl->GetTooltipInfo(This,DeviceContext,ProposedSize,TooltipFlags))
 #endif
 
+#endif // C++ or C interface
 #endif // __IDrawPropertyControl_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IDrawPropertyControlWin10
 #ifndef __IDrawPropertyControlWin10_INTERFACE_DEFINED__
 #define __IDrawPropertyControlWin10_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IDrawPropertyControlWin10, IDrawPropertyControl)
+
+typedef interface IDrawPropertyControlWin10 IDrawPropertyControlWin10;
+
+/**
+ * IDrawPropertyControlWin10 (IID_IDrawPropertyControlWin10).
+ *
+ * IDrawPropertyControl with a windowless parent window and DPI change notification.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("1572DD51-443C-44B0-ACE4-38A005FC697E")
+IDrawPropertyControlWin10 : public IDrawPropertyControl
 {
-    BEGIN_INTERFACE
+public:
+    virtual HRESULT STDMETHODCALLTYPE GetFormatFlags(_Out_ PLONG Flags) = 0;
 
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IPropertyControlBase
-    //
-
-    STDMETHOD(Initialize)(THIS_ _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type) PURE;
-
-    STDMETHOD(GetSize)(THIS_ _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size) PURE;
-
-    STDMETHOD(SetWindowTheme)(THIS_ _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList) PURE;
-
-    STDMETHOD(SetFont)(THIS_ _In_opt_ HFONT Font) PURE;
-
-    STDMETHOD(SetForeColor)(THIS_ _In_ ULONG ColorRef) PURE;
-
-    STDMETHOD(GetFlags)(THIS_ _Out_ PLONG Flags) PURE;
-
-    STDMETHOD(SetFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags) PURE;
-
-    STDMETHOD(AdjustWindowRectPCB)(THIS_ _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags) PURE;
-
-    STDMETHOD(SetValue)(THIS_ _In_opt_ IUnknown* Value) PURE;
-
-    STDMETHOD(InvokeDefaultAction)(THIS) PURE;
-
-    STDMETHOD(Destroy)(THIS) PURE;
-
-    STDMETHOD(SetFormatFlags)(THIS_ _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags) PURE;
-
-    STDMETHOD(GetFormatFlags)(THIS_ _Out_ PLONG Flags) PURE;
-
-    //
-    // IDrawPropertyControl
-    //
-
-    STDMETHOD(GetDrawFlags)(THIS_ _Out_ PLONG Flags) PURE;
-
-    STDMETHOD(WindowlessDraw)(THIS_ _In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode) PURE;
-
-    STDMETHOD(HasVisibleContent)(THIS) PURE;
-
-    STDMETHOD(GetDisplayText)(THIS_ _Outptr_ PWSTR* Text) PURE;
-
-    STDMETHOD(GetTooltipInfo)(THIS_ _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags) PURE;
-
-    //
-    // IDrawPropertyControlWin10
-    //
-
-    STDMETHOD(SetWindowlessParentWindow)(THIS_ _In_ HWND WindowHandle) PURE;
+    /**
+     * Sets the window that hosts the windowless control.
+     *
+     * \param WindowHandle The parent window.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetWindowlessParentWindow(_In_ HWND WindowHandle) = 0;
 
     // Win11
 
-    STDMETHOD(OnDPIChanged)(THIS) PURE;
+    /**
+     * Notifies the control that the DPI changed.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE OnDPIChanged(void) = 0;
+};
+
+#else
+
+typedef struct IDrawPropertyControlWin10Vtbl
+{
+    BEGIN_INTERFACE
+
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IDrawPropertyControlWin10 *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IDrawPropertyControlWin10 *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IDrawPropertyControlWin10 *This);
+    HRESULT (STDMETHODCALLTYPE *Initialize)(_In_ IDrawPropertyControlWin10 *This, _In_ IUnknown* Site, _In_ enum tagPROPDESC_CONTROL_TYPE Type);
+    HRESULT (STDMETHODCALLTYPE *GetSize)(_In_ IDrawPropertyControlWin10 *This, _In_ enum PROPCTL_RECT_TYPE RectType, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ SIZE* Size);
+    HRESULT (STDMETHODCALLTYPE *SetWindowTheme)(_In_ IDrawPropertyControlWin10 *This, _In_opt_ PCWSTR SubAppName, _In_opt_ PCWSTR SubIdList);
+    HRESULT (STDMETHODCALLTYPE *SetFont)(_In_ IDrawPropertyControlWin10 *This, _In_opt_ HFONT Font);
+    HRESULT (STDMETHODCALLTYPE *SetForeColor)(_In_ IDrawPropertyControlWin10 *This, _In_ ULONG ColorRef);
+    HRESULT (STDMETHODCALLTYPE *GetFlags)(_In_ IDrawPropertyControlWin10 *This, _Out_ PLONG Flags);
+    HRESULT (STDMETHODCALLTYPE *SetFlags)(_In_ IDrawPropertyControlWin10 *This, _In_ LV_PROPERTY_CONTROL_FLAGS Mask, _In_ LV_PROPERTY_CONTROL_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *AdjustWindowRectPCB)(_In_ IDrawPropertyControlWin10 *This, _In_ HWND WindowHandle, _Out_ RECT* WindowRect, _In_opt_ RECT const* ClientRect, _In_ LONG Flags);
+    HRESULT (STDMETHODCALLTYPE *SetValue)(_In_ IDrawPropertyControlWin10 *This, _In_opt_ IUnknown* Value);
+    HRESULT (STDMETHODCALLTYPE *InvokeDefaultAction)(_In_ IDrawPropertyControlWin10 *This);
+    HRESULT (STDMETHODCALLTYPE *Destroy)(_In_ IDrawPropertyControlWin10 *This);
+    HRESULT (STDMETHODCALLTYPE *SetFormatFlags)(_In_ IDrawPropertyControlWin10 *This, _In_ LV_PROPERTY_CONTROL_FORMAT_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetFormatFlags)(_In_ IDrawPropertyControlWin10 *This, _Out_ PLONG Flags);
+    HRESULT (STDMETHODCALLTYPE *GetDrawFlags)(_In_ IDrawPropertyControlWin10 *This, _Out_ PLONG Flags);
+    HRESULT (STDMETHODCALLTYPE *WindowlessDraw)(_In_ IDrawPropertyControlWin10 *This, _In_ HDC DeviceContext, _In_ RECT DrawingRectangle, _In_ LV_DRAWPCTL_WINDOWLESS_DRAW_MODE DrawMode);
+    HRESULT (STDMETHODCALLTYPE *HasVisibleContent)(_In_ IDrawPropertyControlWin10 *This);
+    HRESULT (STDMETHODCALLTYPE *GetDisplayText)(_In_ IDrawPropertyControlWin10 *This, _Outptr_ PWSTR* Text);
+    HRESULT (STDMETHODCALLTYPE *GetTooltipInfo)(_In_ IDrawPropertyControlWin10 *This, _In_ HDC DeviceContext, _In_opt_ SIZE const* ProposedSize, _Out_ PLONG TooltipFlags);
+    HRESULT (STDMETHODCALLTYPE *SetWindowlessParentWindow)(_In_ IDrawPropertyControlWin10 *This, _In_ HWND WindowHandle);
+    HRESULT (STDMETHODCALLTYPE *OnDPIChanged)(_In_ IDrawPropertyControlWin10 *This);
 
     END_INTERFACE
+} IDrawPropertyControlWin10Vtbl;
+
+interface IDrawPropertyControlWin10
+{
+    CONST_VTBL struct IDrawPropertyControlWin10Vtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -960,45 +1468,112 @@ DECLARE_INTERFACE_(IDrawPropertyControlWin10, IDrawPropertyControl)
     ((This)->lpVtbl->OnDPIChanged(This))
 #endif
 
+#endif // C++ or C interface
 #endif // __IDrawPropertyControlWin10_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IPropertyControl
 #ifndef __IPropertyControl_INTERFACE_DEFINED__
 #define __IPropertyControl_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IPropertyControl, IUnknown)
+
+typedef interface IPropertyControl IPropertyControl;
+
+/**
+ * IPropertyControl (IID_IPropertyControl).
+ *
+ * In-place editing control for a subitem property.
+ * Implemented by the Windows shell, not comctl32.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("5E82A4DD-9561-476A-8634-1BEBACBA4A38")
+IPropertyControl : public IUnknown
+{
+public:
+    /**
+     * Retrieves the control's current value.
+     *
+     * \param riid IID of the interface to return (usually IID_IPropertyValue).
+     * \param ppvObject Receives the interface.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetValue(_In_ REFIID riid, _COM_Outptr_ void** ppvObject) = 0;
+
+    /**
+     * Creates the control's window.
+     *
+     * \param ParentWindowHandle The parent window.
+     * \param ItemRectangle Rectangle of the item being edited.
+     * \param ClipRectangle Optional clipping rectangle.
+     * \param CreateFlags Creation flags.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE Create(_In_ HWND ParentWindowHandle, _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle, _In_ LV_PROPERTY_CONTROL_CREATE_FLAGS CreateFlags) = 0;
+
+    /**
+     * Moves the control.
+     *
+     * \param ItemRectangle New rectangle of the item being edited.
+     * \param ClipRectangle Optional clipping rectangle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetPosition(_In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle) = 0;
+
+    /**
+     * Checks whether the value was changed.
+     *
+     * \param Modified Receives TRUE if the value was changed.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE IsModified(_Out_ PBOOL Modified) = 0;
+
+    /**
+     * Sets or clears the modified flag.
+     *
+     * \param Modified TRUE to mark the value as changed.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetModified(_In_ BOOL Modified) = 0;
+
+    /**
+     * Notifies the control that its value failed validation.
+     *
+     * \param ValidationText Text describing the failure.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE ValidationFailed(_In_ PCWSTR ValidationText) = 0;
+
+    /**
+     * Retrieves the control state.
+     *
+     * \param State Receives the state.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetState(_Out_ PULONG State) = 0;
+};
+
+#else
+
+typedef struct IPropertyControlVtbl
 {
     BEGIN_INTERFACE
 
-    //
-    // IUnknown
-    //
-
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
-
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
-
-    //
-    // IPropertyControl
-    //
-
-    STDMETHOD(GetValue)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
-
-    STDMETHOD(Create)(THIS_ _In_ HWND ParentWindowHandle, _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle, _In_ LV_PROPERTY_CONTROL_CREATE_FLAGS CreateFlags) PURE;
-
-    STDMETHOD(SetPosition)(THIS_ _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle) PURE;
-
-    STDMETHOD(IsModified)(THIS_ _Out_ PBOOL Modified) PURE;
-
-    STDMETHOD(SetModified)(THIS_ _In_ BOOL Modified) PURE;
-
-    STDMETHOD(ValidationFailed)(THIS_ _In_ PCWSTR ValidationText) PURE;
-
-    STDMETHOD(GetState)(THIS_ _Out_ PULONG State) PURE;
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IPropertyControl *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IPropertyControl *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IPropertyControl *This);
+    HRESULT (STDMETHODCALLTYPE *GetValue)(_In_ IPropertyControl *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    HRESULT (STDMETHODCALLTYPE *Create)(_In_ IPropertyControl *This, _In_ HWND ParentWindowHandle, _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle, _In_ LV_PROPERTY_CONTROL_CREATE_FLAGS CreateFlags);
+    HRESULT (STDMETHODCALLTYPE *SetPosition)(_In_ IPropertyControl *This, _In_ RECT const* ItemRectangle, _In_opt_ RECT const* ClipRectangle);
+    HRESULT (STDMETHODCALLTYPE *IsModified)(_In_ IPropertyControl *This, _Out_ PBOOL Modified);
+    HRESULT (STDMETHODCALLTYPE *SetModified)(_In_ IPropertyControl *This, _In_ BOOL Modified);
+    HRESULT (STDMETHODCALLTYPE *ValidationFailed)(_In_ IPropertyControl *This, _In_ PCWSTR ValidationText);
+    HRESULT (STDMETHODCALLTYPE *GetState)(_In_ IPropertyControl *This, _Out_ PULONG State);
 
     END_INTERFACE
+} IPropertyControlVtbl;
+
+interface IPropertyControl
+{
+    CONST_VTBL struct IPropertyControlVtbl *lpVtbl;
 };
 
 #ifdef COBJMACROS
@@ -1024,33 +1599,136 @@ DECLARE_INTERFACE_(IPropertyControl, IUnknown)
     ((This)->lpVtbl->GetState(This,State))
 #endif
 
+#endif // C++ or C interface
 #endif // __IPropertyControl_INTERFACE_DEFINED__
 
-#undef INTERFACE
-#define INTERFACE IListView
-#ifndef __IListView_INTERFACE_DEFINED__
-#define __IListView_INTERFACE_DEFINED__
-DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
+#ifndef __ILVRange_INTERFACE_DEFINED__
+#define __ILVRange_INTERFACE_DEFINED__
+
+typedef interface ILVRange ILVRange;
+
+// Tracks selected or cut item ranges for a list-view control.
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("96A23E16-A1BC-11D1-B084-00C04FC33AA5")
+ILVRange : public IUnknown
+{
+public:
+    virtual HRESULT STDMETHODCALLTYPE IncludeRange(_In_ LONG FirstItem, _In_ LONG LastItem) = 0;
+    virtual HRESULT STDMETHODCALLTYPE ExcludeRange(_In_ LONG FirstItem, _In_ LONG LastItem) = 0;
+    virtual HRESULT STDMETHODCALLTYPE InvertRange(_In_ LONG FirstItem, _In_ LONG LastItem) = 0;
+    virtual HRESULT STDMETHODCALLTYPE InsertItem(_In_ LONG ItemIndex) = 0;
+    virtual HRESULT STDMETHODCALLTYPE RemoveItem(_In_ LONG ItemIndex) = 0;
+    virtual HRESULT STDMETHODCALLTYPE Clear(void) = 0;
+    virtual HRESULT STDMETHODCALLTYPE IsSelected(_In_ LONG ItemIndex) = 0;
+    virtual HRESULT STDMETHODCALLTYPE IsEmpty(void) = 0;
+    virtual HRESULT STDMETHODCALLTYPE NextSelected(_In_ LONG ItemIndex, _Out_ PLONG NextItem) = 0;
+    virtual HRESULT STDMETHODCALLTYPE NextUnSelected(_In_ LONG ItemIndex, _Out_ PLONG NextItem) = 0;
+    virtual HRESULT STDMETHODCALLTYPE CountIncluded(_Out_ PLONG Count) = 0;
+};
+
+#else
+
+typedef struct ILVRangeVtbl
 {
     BEGIN_INTERFACE
 
-    //
-    // IUnknown
-    //
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ ILVRange *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ ILVRange *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ ILVRange *This);
+    HRESULT (STDMETHODCALLTYPE *IncludeRange)(_In_ ILVRange *This, _In_ LONG FirstItem, _In_ LONG LastItem);
+    HRESULT (STDMETHODCALLTYPE *ExcludeRange)(_In_ ILVRange *This, _In_ LONG FirstItem, _In_ LONG LastItem);
+    HRESULT (STDMETHODCALLTYPE *InvertRange)(_In_ ILVRange *This, _In_ LONG FirstItem, _In_ LONG LastItem);
+    HRESULT (STDMETHODCALLTYPE *InsertItem)(_In_ ILVRange *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *RemoveItem)(_In_ ILVRange *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *Clear)(_In_ ILVRange *This);
+    HRESULT (STDMETHODCALLTYPE *IsSelected)(_In_ ILVRange *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *IsEmpty)(_In_ ILVRange *This);
+    HRESULT (STDMETHODCALLTYPE *NextSelected)(_In_ ILVRange *This, _In_ LONG ItemIndex, _Out_ PLONG NextItem);
+    HRESULT (STDMETHODCALLTYPE *NextUnSelected)(_In_ ILVRange *This, _In_ LONG ItemIndex, _Out_ PLONG NextItem);
+    HRESULT (STDMETHODCALLTYPE *CountIncluded)(_In_ ILVRange *This, _Out_ PLONG Count);
 
-    STDMETHOD(QueryInterface)(THIS_ _In_ REFIID riid, _COM_Outptr_ void** ppvObject) PURE;
+    END_INTERFACE
+} ILVRangeVtbl;
 
-    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+interface ILVRange
+{
+    CONST_VTBL struct ILVRangeVtbl *lpVtbl;
+};
 
-    STDMETHOD_(ULONG, Release)(THIS) PURE;
+#ifdef COBJMACROS
 
+#define ILVRange_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILVRange_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILVRange_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILVRange_IncludeRange(This, FirstItem, LastItem) \
+    ((This)->lpVtbl->IncludeRange(This, FirstItem, LastItem))
+#define ILVRange_ExcludeRange(This, FirstItem, LastItem) \
+    ((This)->lpVtbl->ExcludeRange(This, FirstItem, LastItem))
+#define ILVRange_InvertRange(This, FirstItem, LastItem) \
+    ((This)->lpVtbl->InvertRange(This, FirstItem, LastItem))
+#define ILVRange_InsertItem(This, ItemIndex) \
+    ((This)->lpVtbl->InsertItem(This, ItemIndex))
+#define ILVRange_RemoveItem(This, ItemIndex) \
+    ((This)->lpVtbl->RemoveItem(This, ItemIndex))
+#define ILVRange_Clear(This) \
+    ((This)->lpVtbl->Clear(This))
+#define ILVRange_IsSelected(This, ItemIndex) \
+    ((This)->lpVtbl->IsSelected(This, ItemIndex))
+#define ILVRange_IsEmpty(This) \
+    ((This)->lpVtbl->IsEmpty(This))
+#define ILVRange_NextSelected(This, ItemIndex, NextItem) \
+    ((This)->lpVtbl->NextSelected(This, ItemIndex, NextItem))
+#define ILVRange_NextUnSelected(This, ItemIndex, NextItem) \
+    ((This)->lpVtbl->NextUnSelected(This, ItemIndex, NextItem))
+#define ILVRange_CountIncluded(This, Count) \
+    ((This)->lpVtbl->CountIncluded(This, Count))
+
+#endif // COBJMACROS
+#endif // C++ or C interface
+#endif // __ILVRange_INTERFACE_DEFINED__
+
+#ifndef __IListView_INTERFACE_DEFINED__
+#define __IListView_INTERFACE_DEFINED__
+
+typedef interface IListView IListView;
+
+/**
+ * IListView (IID_IListView, Windows 10 1507 and later; the CListView interface in comctl32 v6).
+ *
+ * Undocumented COM interface over the list view control, returned by LVM_QUERYINTERFACE.
+ * Most methods mirror an LVM_* message. Methods that need a fully created control return
+ * E_UNEXPECTED before the control is initialized.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("E5B16AF2-3990-4681-A609-1F060CD14269")
+IListView : public IUnknown
+{
+public:
     //
     // IOleWindow
     //
 
-    STDMETHOD(GetWindow)(THIS_ __RPC__in IOleWindow* window, __RPC__deref_out_opt HWND* WindowHandle) PURE;
+    /**
+     * Retrieves the list view window handle (IOleWindow).
+     *
+     * \param WindowHandle Receives the list view window handle.
+     * \return S_OK, or E_FAIL if the control has no window.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetWindow(_Out_ HWND* WindowHandle) = 0;
 
-    STDMETHOD(ContextSensitiveHelp)(THIS_ __RPC__in IOleWindow* window, _In_ BOOL fEnterMode) PURE;
+    /**
+     * Context-sensitive help mode (IOleWindow). Not implemented.
+     *
+     * \param EnterMode TRUE to enter context-sensitive help mode, FALSE to leave it.
+     * \return Always E_NOTIMPL.
+     */
+    virtual HRESULT STDMETHODCALLTYPE ContextSensitiveHelp(_In_ BOOL EnterMode) = 0;
 
     //
     // IListView
@@ -1063,7 +1741,7 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param ImageList Pointer to a variable that receives the handle to the image list.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetImageList)(THIS_ _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageList) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetImageList(_In_ LONG ImageListType, _Out_ HIMAGELIST* ImageList) = 0;
 
     /**
      * Sets a new image list for the list view and optionally retrieves the handle to the previous image list.
@@ -1073,7 +1751,7 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param OldImageList Pointer to a variable that receives the handle to the previous image list.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetImageList)(THIS_ _In_ LONG ImageListType, _In_opt_ HIMAGELIST NewImageList, _Out_opt_ HIMAGELIST* OldImageList) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetImageList(_In_ LONG ImageListType, _In_opt_ HIMAGELIST NewImageList, _Out_opt_ HIMAGELIST* OldImageList) = 0;
 
     /**
      * Retrieves the current background color of the list view.
@@ -1081,15 +1759,15 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param Color Pointer to a variable that receives the background color (COLORREF).
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetBackgroundColor)(THIS_ _Out_ COLORREF* Color) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetBackgroundColor(_Out_ COLORREF* Color) = 0;
 
     /**
      * Sets the background color of the list view.
      *
-     * \param color The new background color (COLORREF) to set.
+     * \param Color The new background color (COLORREF) to set.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetBackgroundColor)(THIS_ _In_ COLORREF Color) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetBackgroundColor(_In_ COLORREF Color) = 0;
 
     /**
      * \brief Retrieves the current text color used by the list view.
@@ -1097,7 +1775,7 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[out] Color Pointer to a COLORREF variable that receives the current text color.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetForegroundColor)(THIS_ _Out_ COLORREF* Color) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetTextColor(_Out_ COLORREF* Color) = 0;
 
     /**
      * \brief Sets the foreground (text) color for the list view.
@@ -1105,7 +1783,7 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[in] Color The COLORREF value specifying the new text color.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetForegroundColor)(THIS_ _In_ COLORREF Color) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetTextColor(_In_ COLORREF Color) = 0;
 
     /**
      * \brief Retrieves the current background color used for the text in the list view.
@@ -1113,364 +1791,1328 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
      * \param[out] Color Pointer to a COLORREF variable that receives the current text background color.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetTextBackgroundColor)(THIS_ _Out_ COLORREF* Color) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetTextBackgroundColor(_Out_ COLORREF* Color) = 0;
 
     /**
      * \brief Sets the background color for the text in the list view.
      *
-     * \param[in] color The COLORREF value specifying the new text background color.
+     * \param[in] Color The COLORREF value specifying the new text background color.
      * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetTextBackgroundColor)(THIS_ _In_ COLORREF Color) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetTextBackgroundColor(_In_ COLORREF Color) = 0;
 
-    STDMETHOD(GetHotLightColor)(THIS_ _Out_ COLORREF* Color) PURE;
+    /**
+     * Retrieves the color used to draw hot-tracked item text.
+     *
+     * \param Color Receives the hot-light color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetHotLightColor(_Out_ COLORREF* Color) = 0;
 
-    STDMETHOD(SetHotLightColor)(THIS_ _In_ COLORREF Color) PURE;
+    /**
+     * Sets the color used to draw hot-tracked item text.
+     *
+     * \param Color The new hot-light color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetHotLightColor(_In_ COLORREF Color) = 0;
 
-    STDMETHOD(GetItemCount)(THIS_ _Out_ PLONG ItemCount) PURE;
+    /**
+     * Retrieves the number of items in the list view (LVM_GETITEMCOUNT).
+     *
+     * \param ItemCount Receives the number of items.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItemCount(_Out_ PLONG ItemCount) = 0;
 
-    STDMETHOD(SetItemCount)(THIS_ _In_ LONG ItemCount, _In_ LV_LISTVIEW_SETITEMCOUNT_FLAGS Flags) PURE;
+    /**
+     * Sets the number of items in a virtual (LVS_OWNERDATA) list view (LVM_SETITEMCOUNT).
+     *
+     * \param ItemCount The new number of items.
+     * \param Flags LVSICF_* flags (LV_LISTVIEW_SETITEMCOUNT_FLAGS).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetItemCount(_In_ LONG ItemCount, _In_ LV_LISTVIEW_SETITEMCOUNT_FLAGS Flags) = 0;
 
-    STDMETHOD(GetItem)(THIS_ _Inout_ LVITEMW* Item) PURE;
+    /**
+     * Retrieves an item's or subitem's attributes (LVM_GETITEM).
+     *
+     * \param Item LVITEMW whose mask, iItem and iSubItem select what to retrieve; receives the attributes.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItem(_Inout_ LVITEMW* Item) = 0;
 
-    STDMETHOD(SetItem)(THIS_ _In_ LVITEMW* const Item) PURE;
+    /**
+     * Sets an item's or subitem's attributes (LVM_SETITEM).
+     *
+     * \param Item LVITEMW describing the item and the attributes to set.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetItem(_In_ LVITEMW* const Item) = 0;
 
-    STDMETHOD(GetItemState)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _Out_ LV_LISTVIEW_ITEM_STATE_FLAGS* State) PURE;
+    /**
+     * Retrieves the state of an item (LVM_GETITEMSTATE).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \param GroupIndex Group index (LVITEMINDEX.iGroup); 0 when the view is not grouped.
+     * \param Mask LVIS_* state bits to retrieve.
+     * \param State Receives the requested LVIS_* state bits; 0 if the item does not exist.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItemState(_In_ LONG ItemIndex, _In_ LONG GroupIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _Out_ LV_LISTVIEW_ITEM_STATE_FLAGS* State) = 0;
 
-    STDMETHOD(SetItemState)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS State) PURE;
+    /**
+     * Changes the state of an item (LVM_SETITEMSTATE).
+     *
+     * \param ItemIndex Zero-based item index, or -1 to apply the change to all items.
+     * \param GroupIndex Group index (LVITEMINDEX.iGroup); 0 when the view is not grouped.
+     * \param Mask LVIS_* state bits to change.
+     * \param State New values for the bits in Mask.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetItemState(_In_ LONG ItemIndex, _In_ LONG GroupIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS State) = 0;
 
-    STDMETHOD(GetItemText)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize) PURE;
+    /**
+     * Retrieves the text of an item or subitem (LVM_GETITEMTEXT).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \param SubItemIndex One-based subitem index, or 0 for the item label.
+     * \param Buffer Buffer that receives the text.
+     * \param BufferSize Size of Buffer in characters.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItemText(_In_ LONG ItemIndex, _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize) = 0;
 
-    STDMETHOD(SetItemText)(THIS_ _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ PCWSTR Text) PURE;
+    /**
+     * Changes the text of an item or subitem (LVM_SETITEMTEXT).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \param SubItemIndex One-based subitem index, or 0 for the item label.
+     * \param Text The new text, or LPSTR_TEXTCALLBACKW.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetItemText(_In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ PCWSTR Text) = 0;
 
-    STDMETHOD(GetBackgroundImage)(THIS_ _Inout_ LVBKIMAGEW* pBkImage) PURE;
+    /**
+     * Retrieves the background image (LVM_GETBKIMAGE).
+     *
+     * \param pBkImage LVBKIMAGEW whose ulFlags select what to retrieve; receives the image information.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetBackgroundImage(_Inout_ LVBKIMAGEW* pBkImage) = 0;
 
-    STDMETHOD(SetBackgroundImage)(THIS_ _In_ LVBKIMAGEW* const BkImage) PURE;
+    /**
+     * Sets the background image (LVM_SETBKIMAGE).
+     *
+     * \param BkImage LVBKIMAGEW describing the image.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetBackgroundImage(_In_ LVBKIMAGEW* const BkImage) = 0;
 
-    STDMETHOD(GetFocusedColumn)(THIS_ _Out_ PLONG ColumnIndex) PURE;
+    /**
+     * Retrieves the column that has keyboard focus during subitem navigation.
+     *
+     * \param ColumnIndex Receives the focused column index, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFocusedColumn(_Out_ PLONG ColumnIndex) = 0;
 
-    STDMETHOD(SetSelectionFlags)(THIS_ _In_ LV_LISTVIEW_SELECTION_FLAGS Mask, _In_ LV_LISTVIEW_SELECTION_FLAGS Flags) PURE;
+    /**
+     * Changes internal selection behavior flags.
+     *
+     * The stored flags become (Current & ~Mask) | (Flags & Mask).
+     *
+     * \param Mask Flags to change.
+     * \param Flags New values for the flags in Mask.
+     * \return Always S_OK.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetSelectionFlags(_In_ LV_LISTVIEW_SELECTION_FLAGS Mask, _In_ LV_LISTVIEW_SELECTION_FLAGS Flags) = 0;
 
-    STDMETHOD(GetSelectedColumn)(THIS_ _Out_ PLONG ColumnIndex) PURE;
+    /**
+     * Retrieves the selected (highlighted) column (LVM_GETSELECTEDCOLUMN).
+     *
+     * \param ColumnIndex Receives the selected column index, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetSelectedColumn(_Out_ PLONG ColumnIndex) = 0;
 
-    STDMETHOD(SetSelectedColumn)(THIS_ _In_ LONG ColumnIndex) PURE;
+    /**
+     * Highlights a column (LVM_SETSELECTEDCOLUMN).
+     *
+     * \param ColumnIndex Column index, or -1 to remove the highlight.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetSelectedColumn(_In_ LONG ColumnIndex) = 0;
 
-    STDMETHOD(GetView)(THIS_ _Out_ PULONG View) PURE;
+    /**
+     * Retrieves the current view (LVM_GETVIEW).
+     *
+     * \param View Receives an LV_VIEW_* value.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetView(_Out_ PULONG View) = 0;
 
-    STDMETHOD(SetView)(THIS_ _In_ ULONG View) PURE;
+    /**
+     * Sets the current view (LVM_SETVIEW).
+     *
+     * \param View An LV_VIEW_* value.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetView(_In_ ULONG View) = 0;
 
-    STDMETHOD(InsertItem)(THIS_ _In_ LVITEMW* const Item, _Out_ PLONG ItemIndex) PURE;
+    /**
+     * Inserts an item (LVM_INSERTITEM).
+     *
+     * \param Item LVITEMW describing the item; iItem is the insert position.
+     * \param ItemIndex Receives the index of the new item, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InsertItem(_In_ LVITEMW* const Item, _Out_ PLONG ItemIndex) = 0;
 
-    STDMETHOD(DeleteItem)(THIS_ _In_ LONG ItemIndex) PURE;
+    /**
+     * Removes an item (LVM_DELETEITEM).
+     *
+     * \param ItemIndex Zero-based index of the item to remove.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE DeleteItem(_In_ LONG ItemIndex) = 0;
 
-    STDMETHOD(DeleteAllItems)(THIS) PURE;
+    /**
+     * Removes all items (LVM_DELETEALLITEMS).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE DeleteAllItems(void) = 0;
 
-    STDMETHOD(UpdateItem)(THIS_ _In_ LONG ItemIndex) PURE;
+    /**
+     * Redraws an item and rearranges the view if auto-arrange is on (LVM_UPDATE).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE UpdateItem(_In_ LONG ItemIndex) = 0;
 
-    STDMETHOD(GetItemRect)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle) PURE;
+    /**
+     * Retrieves the bounding rectangle of part of an item (LVM_GETITEMINDEXRECT).
+     *
+     * \param ItemIndex The item (and group) to query.
+     * \param RectangleType LVIR_BOUNDS, LVIR_ICON, LVIR_LABEL or LVIR_SELECTBOUNDS (0-3).
+     * \param Rectangle Receives the rectangle in client coordinates.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItemRect(_In_ LVITEMINDEX ItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle) = 0;
 
-    STDMETHOD(GetSubItemRect)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle) PURE;
+    /**
+     * Retrieves the bounding rectangle of part of a subitem (LVM_GETITEMINDEXRECT).
+     *
+     * \param ItemIndex The item (and group) to query.
+     * \param SubItemIndex One-based subitem index, or 0 for the item.
+     * \param RectangleType LVIR_BOUNDS, LVIR_ICON or LVIR_LABEL.
+     * \param Rectangle Receives the rectangle in client coordinates.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetSubItemRect(_In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle) = 0;
 
-    STDMETHOD(HitTestSubItem)(THIS_ _Inout_ LVHITTESTINFO* HitTestData) PURE;
+    /**
+     * Determines which item or subitem is at a point (LVM_SUBITEMHITTEST).
+     *
+     * \param HitTestData LVHITTESTINFO with pt set; receives flags, iItem, iSubItem and iGroup.
+     * \return S_OK, or E_FAIL if nothing is at the point.
+     */
+    virtual HRESULT STDMETHODCALLTYPE HitTestSubItem(_Inout_ LVHITTESTINFO* HitTestData) = 0;
 
-    STDMETHOD(GetIncrSearchString)(THIS_ _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize, _Out_ PLONG CopiedChars) PURE;
+    /**
+     * Retrieves the incremental search string (LVM_GETISEARCHSTRING).
+     *
+     * Returns an empty string when the list view does not have focus.
+     *
+     * \param Buffer Buffer that receives the search string.
+     * \param BufferSize Size of Buffer in characters.
+     * \param CopiedChars Receives the length of the search string.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetIncrSearchString(_Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize, _Out_ PLONG CopiedChars) = 0;
 
-    STDMETHOD(GetItemSpacing)(THIS_ _In_ BOOL SmallIconView, _Out_ PLONG HorizontalSpacing, _Out_ PLONG VerticalSpacing) PURE;
+    /**
+     * Retrieves the spacing between items (LVM_GETITEMSPACING).
+     *
+     * \param SmallIconView TRUE for small icon view spacing, FALSE for icon view spacing.
+     * \param HorizontalSpacing Receives the horizontal spacing.
+     * \param VerticalSpacing Receives the vertical spacing.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItemSpacing(_In_ BOOL SmallIconView, _Out_ PLONG HorizontalSpacing, _Out_ PLONG VerticalSpacing) = 0;
 
-    STDMETHOD(SetIconSpacing)(THIS_ _In_ LONG HorizontalSpacing, _In_ LONG VerticalSpacing, _Out_opt_ PLONG OldHorizontalSpacing, _Out_opt_ PLONG OldVerticalSpacing) PURE;
+    /**
+     * Sets the spacing between icons in icon view (LVM_SETICONSPACING).
+     *
+     * May re-arrange the items in icon and small icon views.
+     *
+     * \param HorizontalSpacing Horizontal spacing in pixels (truncated to 16 bits), or -1 for the default.
+     * \param VerticalSpacing Vertical spacing in pixels (truncated to 16 bits), or -1 for the default.
+     * \param OldHorizontalSpacing Optionally receives the previous horizontal spacing.
+     * \param OldVerticalSpacing Optionally receives the previous vertical spacing.
+     * \return Always S_OK.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetIconSpacing(_In_ LONG HorizontalSpacing, _In_ LONG VerticalSpacing, _Out_opt_ PLONG OldHorizontalSpacing, _Out_opt_ PLONG OldVerticalSpacing) = 0;
 
-    STDMETHOD(GetNextItem)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ ULONG Flags, _Out_ LVITEMINDEX* NextItemIndex) PURE;
+    /**
+     * Searches for an item with the given properties (LVM_GETNEXTITEMINDEX).
+     *
+     * \param ItemIndex The item to start from; iItem -1 starts at the beginning.
+     * \param Flags LVNI_* flags.
+     * \param NextItemIndex Receives the item found; iItem is -1 if none.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetNextItem(_In_ LVITEMINDEX ItemIndex, _In_ ULONG Flags, _Out_ LVITEMINDEX* NextItemIndex) = 0;
 
-    STDMETHOD(FindItem)(THIS_ _In_ LVITEMINDEX StartItemIndex, _In_ LVFINDINFOW const* FindInfo, _Out_ LVITEMINDEX* FoundItemIndex) PURE;
+    /**
+     * Searches for an item (LVM_FINDITEM).
+     *
+     * \param StartItemIndex The item to start after; iItem -1 starts at the beginning.
+     * \param FindInfo LVFINDINFOW describing the search.
+     * \param FoundItemIndex Receives the item found; iItem is -1 if none.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE FindItem(_In_ LVITEMINDEX StartItemIndex, _In_ LVFINDINFOW const* FindInfo, _Out_ LVITEMINDEX* FoundItemIndex) = 0;
 
-    STDMETHOD(GetSelectionMark)(THIS_ _Out_ LVITEMINDEX* SelectionMark) PURE;
+    /**
+     * Retrieves the selection mark (LVM_GETSELECTIONMARK).
+     *
+     * \param SelectionMark Receives the selection mark item; iItem is -1 if none.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetSelectionMark(_Out_ LVITEMINDEX* SelectionMark) = 0;
 
-    STDMETHOD(SetSelectionMark)(THIS_ _In_ LVITEMINDEX NewSelectionMark, _Out_opt_ LVITEMINDEX* OldSelectionMark) PURE;
+    /**
+     * Sets the selection mark (LVM_SETSELECTIONMARK).
+     *
+     * \param NewSelectionMark The new selection mark item.
+     * \param OldSelectionMark Optionally receives the previous selection mark.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetSelectionMark(_In_ LVITEMINDEX NewSelectionMark, _Out_opt_ LVITEMINDEX* OldSelectionMark) = 0;
 
-    STDMETHOD(GetItemPosition)(THIS_ _In_ LVITEMINDEX ItemIndex, _Out_ POINT* Position) PURE;
+    /**
+     * Retrieves the position of an item (LVM_GETITEMPOSITION).
+     *
+     * \param ItemIndex The item to query.
+     * \param Position Receives the upper-left corner in view coordinates.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetItemPosition(_In_ LVITEMINDEX ItemIndex, _Out_ POINT* Position) = 0;
 
-    STDMETHOD(SetItemPosition)(THIS_ _In_ LONG ItemIndex, _In_ POINT const* Position) PURE;
+    /**
+     * Moves an item in icon or small icon view (LVM_SETITEMPOSITION32).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \param Position The new upper-left corner in view coordinates.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetItemPosition(_In_ LONG ItemIndex, _In_ POINT const* Position) = 0;
 
-    STDMETHOD(ScrollView)(THIS_ _In_ ULONG HorizontalScrollDistance, _In_ ULONG VerticalScrollDistance) PURE;
+    /**
+     * Scrolls the content of the view (LVM_SCROLL).
+     *
+     * \param HorizontalScrollDistance Horizontal scroll distance in pixels.
+     * \param VerticalScrollDistance Vertical scroll distance in pixels.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE ScrollView(_In_ LONG HorizontalScrollDistance, _In_ LONG VerticalScrollDistance) = 0;
 
-    STDMETHOD(EnsureItemVisible)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ BOOL PartialOk) PURE;
+    /**
+     * Scrolls an item into view (LVM_ENSUREVISIBLE).
+     *
+     * \param ItemIndex The item (and group) to show.
+     * \param PartialOk TRUE if a partially visible item is acceptable.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EnsureItemVisible(_In_ LVITEMINDEX ItemIndex, _In_ BOOL PartialOk) = 0;
 
-    STDMETHOD(EnsureSubItemVisible)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex) PURE;
+    /**
+     * Scrolls a subitem into view.
+     *
+     * \param ItemIndex The item (and group) to show.
+     * \param SubItemIndex The subitem (column) to show.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EnsureSubItemVisible(_In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex) = 0;
 
-    STDMETHOD(EditSubItem)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex) PURE;
+    /**
+     * Starts in-place editing of a subitem.
+     *
+     * \param ItemIndex The item (and group) to edit.
+     * \param SubItemIndex The subitem to edit.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EditSubItem(_In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex) = 0;
 
-    STDMETHOD(RedrawItems)(THIS_ _In_ LONG FirstItemIndex, _In_ LONG LastItemIndex) PURE;
+    /**
+     * Forces a range of items to be redrawn (LVM_REDRAWITEMS).
+     *
+     * \param FirstItemIndex Index of the first item to redraw.
+     * \param LastItemIndex Index of the last item to redraw.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE RedrawItems(_In_ LONG FirstItemIndex, _In_ LONG LastItemIndex) = 0;
 
-    STDMETHOD(ArrangeItems)(THIS_ _In_ LONG Mode) PURE;
+    /**
+     * Arranges items in icon view (LVM_ARRANGE).
+     *
+     * \param Mode An LVA_* value.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE ArrangeItems(_In_ LONG Mode) = 0;
 
-    STDMETHOD(RecomputeItems)(THIS_ _In_ LONG Mode) PURE;
+    /**
+     * Recomputes item layout, then invalidates the control and updates the scroll bars.
+     *
+     * \param Mode Passed to the current view's layout routine.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE RecomputeItems(_In_ LONG Mode) = 0;
 
-    STDMETHOD(GetEditControl)(THIS_ _Out_ HWND* EditWindowHandle) PURE;
+    /**
+     * Retrieves the label edit control (LVM_GETEDITCONTROL).
+     *
+     * \param EditWindowHandle Receives the edit control handle, or NULL if no label is being edited.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetEditControl(_Out_ HWND* EditWindowHandle) = 0;
 
-    STDMETHOD(EditLabel)(THIS_ _In_ LVITEMINDEX ItemIndex, _In_opt_ PCWSTR InitialEditText, _Out_ HWND* EditWindowHandle) PURE;
+    /**
+     * Starts in-place editing of an item label (LVM_EDITLABEL).
+     *
+     * \param ItemIndex The item (and group) to edit.
+     * \param InitialEditText Optional initial text for the edit control.
+     * \param EditWindowHandle Receives the edit control handle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EditLabel(_In_ LVITEMINDEX ItemIndex, _In_opt_ PCWSTR InitialEditText, _Out_ HWND* EditWindowHandle) = 0;
 
-    STDMETHOD(EditGroupLabel)(THIS_ _In_ LONG GroupIndex) PURE;
+    /**
+     * Starts in-place editing of a group header label.
+     *
+     * \param GroupIndex The group to edit.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EditGroupLabel(_In_ LONG GroupIndex) = 0;
 
-    STDMETHOD(CancelEditLabel)(THIS) PURE;
+    /**
+     * Cancels in-place label editing (LVM_CANCELEDITLABEL).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE CancelEditLabel(void) = 0;
 
-    STDMETHOD(GetEditItem)(THIS_ _Out_ LVITEMINDEX* ItemIndex, _Out_ PLONG SubItemIndex) PURE;
+    /**
+     * Retrieves the item and subitem being edited.
+     *
+     * \param ItemIndex Receives the item being edited.
+     * \param SubItemIndex Receives the subitem being edited.
+     * \return S_OK, or E_FAIL if nothing is being edited.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetEditItem(_Out_ LVITEMINDEX* ItemIndex, _Out_ PLONG SubItemIndex) = 0;
 
-    STDMETHOD(HitTest)(THIS_ _Inout_ LVHITTESTINFO* HitTestData) PURE;
+    /**
+     * Determines which item is at a point (LVM_HITTEST).
+     *
+     * \param HitTestData LVHITTESTINFO with pt set; receives flags, iItem and iGroup.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE HitTest(_Inout_ LVHITTESTINFO* HitTestData) = 0;
 
-    STDMETHOD(GetStringWidth)(THIS_ _In_ PCWSTR String, _Out_ PLONG Width) PURE;
+    /**
+     * Measures a string in the list view font (LVM_GETSTRINGWIDTH).
+     *
+     * \param String The string to measure.
+     * \param Width Receives the width in pixels.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetStringWidth(_In_ PCWSTR String, _Out_ PLONG Width) = 0;
 
-    STDMETHOD(GetColumn)(THIS_ _In_ LONG ColumnIndex, _Inout_ LVCOLUMNW* Column) PURE;
+    /**
+     * Retrieves column attributes (LVM_GETCOLUMN).
+     *
+     * \param ColumnIndex Zero-based column index.
+     * \param Column LVCOLUMNW whose mask selects what to retrieve; receives the attributes.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetColumn(_In_ LONG ColumnIndex, _Inout_ LVCOLUMNW* Column) = 0;
 
-    STDMETHOD(SetColumn)(THIS_ _In_ LONG ColumnIndex, _In_ LVCOLUMNW* const Column) PURE;
+    /**
+     * Changes column attributes (LVM_SETCOLUMN).
+     *
+     * \param ColumnIndex Zero-based column index.
+     * \param Column LVCOLUMNW describing the attributes to set.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetColumn(_In_ LONG ColumnIndex, _In_ LVCOLUMNW* const Column) = 0;
 
-    STDMETHOD(GetColumnOrderArray)(THIS_ _In_ LONG NumberOfColumns, _Out_ PVOID* Columns) PURE;
+    /**
+     * Retrieves the left-to-right column order (LVM_GETCOLUMNORDERARRAY).
+     *
+     * \param NumberOfColumns Number of entries in Columns.
+     * \param Columns Receives the column indexes in display order.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetColumnOrderArray(_In_ LONG NumberOfColumns, _Out_writes_(NumberOfColumns) PLONG Columns) = 0;
 
-    STDMETHOD(SetColumnOrderArray)(THIS_ _In_ LONG NumberOfColumns, _In_ PVOID Columns) PURE;
+    /**
+     * Sets the left-to-right column order (LVM_SETCOLUMNORDERARRAY).
+     *
+     * \param NumberOfColumns Number of entries in Columns.
+     * \param Columns Column indexes in display order.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetColumnOrderArray(_In_ LONG NumberOfColumns, _In_reads_(NumberOfColumns) const LONG* Columns) = 0;
 
-    STDMETHOD(GetHeaderControl)(THIS_ _Out_ HWND* HeaderWindowHandle) PURE;
+    /**
+     * Retrieves the header control (LVM_GETHEADER).
+     *
+     * \param HeaderWindowHandle Receives the header control handle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetHeaderControl(_Out_ HWND* HeaderWindowHandle) = 0;
 
-    STDMETHOD(InsertColumn)(THIS_ _In_ LONG InsertAt, _In_ LVCOLUMNW* const Column, _Out_ PLONG ColumnIndex) PURE;
+    /**
+     * Inserts a column (LVM_INSERTCOLUMN).
+     *
+     * \param InsertAt Index the new column is inserted at.
+     * \param Column LVCOLUMNW describing the column.
+     * \param ColumnIndex Receives the index of the new column, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InsertColumn(_In_ LONG InsertAt, _In_ LVCOLUMNW* const Column, _Out_ PLONG ColumnIndex) = 0;
 
-    STDMETHOD(DeleteColumn)(THIS_ _In_ LONG ColumnIndex) PURE;
+    /**
+     * Removes a column (LVM_DELETECOLUMN).
+     *
+     * \param ColumnIndex Zero-based column index.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE DeleteColumn(_In_ LONG ColumnIndex) = 0;
 
-    STDMETHOD(CreateDragImage)(THIS_ _In_ LONG ItemIndex, _In_opt_ POINT const* UpperLeft, _Out_ HIMAGELIST* ImageList) PURE;
+    /**
+     * Creates a drag image for an item (LVM_CREATEDRAGIMAGE).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \param UpperLeft Optional initial location of the upper-left corner of the image.
+     * \param ImageList Receives the drag image list; the caller destroys it.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE CreateDragImage(_In_ LONG ItemIndex, _In_opt_ POINT const* UpperLeft, _Out_ HIMAGELIST* ImageList) = 0;
 
-    STDMETHOD(GetViewRect)(THIS_ _Out_ RECT* Rectangle) PURE;
+    /**
+     * Retrieves the bounding rectangle of all items in icon or small icon view (LVM_GETVIEWRECT).
+     *
+     * \param Rectangle Receives the rectangle in view coordinates.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetViewRect(_Out_ RECT* Rectangle) = 0;
 
-    STDMETHOD(GetClientRectangle)(THIS_ _In_ BOOL StyleAndClientRect, _Out_ RECT* ClientRectangle) PURE;
+    /**
+     * Retrieves the client area available to the current view.
+     *
+     * \param UseViewRect TRUE to compute the area from the current view rectangle (accounting for the scroll bars the content needs); FALSE to use the current client area.
+     * \param ClientRectangle Receives the client rectangle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetClientRect(_In_ BOOL UseViewRect, _Out_ RECT* ClientRectangle) = 0;
 
-    STDMETHOD(GetColumnWidth)(THIS_ _In_ LONG ColumnIndex, _Out_ PLONG Width) PURE;
+    /**
+     * Retrieves the width of a column (LVM_GETCOLUMNWIDTH).
+     *
+     * \param ColumnIndex Zero-based column index; ignored in list view.
+     * \param Width Receives the width in pixels.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetColumnWidth(_In_ LONG ColumnIndex, _Out_ PLONG Width) = 0;
 
-    STDMETHOD(SetColumnWidth)(THIS_ _In_ LONG ColumnIndex, _In_ LONG Width) PURE;
+    /**
+     * Changes the width of a column (LVM_SETCOLUMNWIDTH).
+     *
+     * \param ColumnIndex Zero-based column index; must be 0 in list view.
+     * \param Width Width in pixels, or LVSCW_AUTOSIZE / LVSCW_AUTOSIZE_USEHEADER.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetColumnWidth(_In_ LONG ColumnIndex, _In_ LONG Width) = 0;
 
-    /*
-     * Gets the callback mask for a list-view control. You can send this message explicitly or by using the ListView_GetCallbackMask macro.
-     * Mask directly correspond to the LVIS_* bitmask flags from the underlying LVM_GETCALLBACKMASK/LVM_SETCALLBACKMASK.
+    /**
+     * Retrieves the callback mask (LVM_GETCALLBACKMASK).
+     *
+     * \param Mask Receives the LVIS_* state bits the application stores itself.
+     * \return HRESULT indicating success or failure.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-getcallbackmask
      */
-    STDMETHOD(GetCallbackMask)(THIS_ _Out_ PULONG Mask) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetCallbackMask(_Out_ PULONG Mask) = 0;
 
-    /*
-     * Changes the callback mask for a list-view control. You can send this message explicitly or by using the ListView_SetCallbackMask macro.
-     * Mask directly correspond to the LVIS_* bitmask flags from the underlying LVM_GETCALLBACKMASK/LVM_SETCALLBACKMASK.
-     * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-getcallbackmask
+    /**
+     * Sets the callback mask (LVM_SETCALLBACKMASK).
+     *
+     * \param Mask LVIS_* state bits the application stores itself.
+     * \return HRESULT indicating success or failure.
+     * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-setcallbackmask
      */
-    STDMETHOD(SetCallbackMask)(THIS_ _In_ ULONG Mask) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetCallbackMask(_In_ ULONG Mask) = 0;
 
-    STDMETHOD(GetTopIndex)(THIS_ _Out_ PLONG TopIndex) PURE;
+    /**
+     * Retrieves the topmost visible item in list or report view (LVM_GETTOPINDEX).
+     *
+     * \param TopIndex Receives the item index.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetTopIndex(_Out_ PLONG TopIndex) = 0;
 
-    STDMETHOD(GetCountPerPage)(THIS_ _Out_ PLONG CountPerPage) PURE;
+    /**
+     * Retrieves how many items fit vertically in list or report view (LVM_GETCOUNTPERPAGE).
+     *
+     * \param CountPerPage Receives the number of fully visible items.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetCountPerPage(_Out_ PLONG CountPerPage) = 0;
 
-    STDMETHOD(GetOrigin)(THIS_ _Out_ POINT* Origin) PURE;
+    /**
+     * Retrieves the view origin (LVM_GETORIGIN).
+     *
+     * \param Origin Receives the view origin.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetOrigin(_Out_ POINT* Origin) = 0;
 
-    STDMETHOD(GetSelectedCount)(THIS_ _Out_ PLONG SelectedCount) PURE;
+    /**
+     * Retrieves the number of selected items (LVM_GETSELECTEDCOUNT).
+     *
+     * \param SelectedCount Receives the number of selected items.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetSelectedCount(_Out_ PLONG SelectedCount) = 0;
 
-    STDMETHOD(SortItems)(THIS_ _In_ BOOL SortingByIndex, _In_ LPARAM lParam, _In_ PFNLVCOMPARE ComparisonFunction) PURE;
+    /**
+     * Sorts the items (LVM_SORTITEMS / LVM_SORTITEMSEX).
+     *
+     * \param SortingByIndex TRUE to pass item indexes to ComparisonFunction (LVM_SORTITEMSEX); FALSE to pass item lParam values (LVM_SORTITEMS).
+     * \param lParam Application value passed to ComparisonFunction.
+     * \param ComparisonFunction The comparison callback.
+     * \return S_OK, E_INVALIDARG if ComparisonFunction is NULL, or E_FAIL.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SortItems(_In_ BOOL SortingByIndex, _In_ LPARAM lParam, _In_ PFNLVCOMPARE ComparisonFunction) = 0;
 
-    /*
-     * Gets the extended styles that are currently in use for a given list-view control.
-     * You can send this message explicitly or use the ListView_GetExtendedListViewStyle macro.
+    /**
+     * Retrieves the extended list view styles (LVM_GETEXTENDEDLISTVIEWSTYLE).
+     *
+     * \param Style Receives the LVS_EX_* styles.
+     * \return HRESULT indicating success or failure.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-getextendedlistviewstyle
      */
-    STDMETHOD(GetExtendedStyle)(THIS_ _Out_ PULONG Style) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetExtendedStyle(_Out_ PULONG Style) = 0;
 
-    /*
-     * Sets extended styles in list-view controls.
-     * You can send this message explicitly or use the ListView_SetExtendedListViewStyle or ListView_SetExtendedListViewStyleEx macro.
+    /**
+     * Changes the extended list view styles (LVM_SETEXTENDEDLISTVIEWSTYLE).
+     *
+     * \param Mask LVS_EX_* styles to change, or 0 to change all styles.
+     * \param Style New values for the styles in Mask.
+     * \param OldStyle Optionally receives the previous styles.
+     * \return HRESULT indicating success or failure.
      * \sa https://learn.microsoft.com/en-us/windows/win32/controls/lvm-setextendedlistviewstyle
      */
-    STDMETHOD(SetExtendedStyle)(THIS_ _In_ ULONG Mask, _In_ ULONG Style, _Out_opt_ PULONG OldStyle) PURE;
-
-    STDMETHOD(GetHoverTime)(THIS_ _Out_ PULONG Time) PURE;
-
-    STDMETHOD(SetHoverTime)(THIS_ _In_ ULONG Time, _Out_opt_ PULONG OldSetting) PURE;
-
-    STDMETHOD(GetToolTip)(THIS_ _Out_ HWND* ToolTipWindowHandle) PURE;
-
-    STDMETHOD(SetToolTip)(THIS_ _In_ HWND ToolTipWindowHandle, _Out_opt_ HWND* OldToolTipWindowHandle) PURE;
-
-    STDMETHOD(GetHotItem)(THIS_ _Out_ LVITEMINDEX* HotItem) PURE;
-
-    STDMETHOD(SetHotItem)(THIS_ _In_ LVITEMINDEX NewHotItem, _Out_opt_ LVITEMINDEX* OldHotItem) PURE;
-
-    STDMETHOD(GetHotCursor)(THIS_ _Out_ HCURSOR* Cursor) PURE;
-
-    STDMETHOD(SetHotCursor)(THIS_ _In_ HCURSOR Cursor, _Out_opt_ HCURSOR* OldCursor) PURE;
-
-    STDMETHOD(ApproximateViewRect)(THIS_ _In_ LONG ItemCount, _Out_opt_ PLONG Width, _Out_opt_ PLONG Height) PURE;
-
-    STDMETHOD(SetRangeObject)(THIS_ _In_ LONG RangeObjectType, _Inout_ void** Object) PURE;
-
-    STDMETHOD(GetWorkAreas)(THIS_ _In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) PRECT WorkAreas) PURE;
-
-    STDMETHOD(SetWorkAreas)(THIS_ _In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) RECT const* WorkAreas) PURE;
-
-    STDMETHOD(GetWorkAreaCount)(THIS_ _Out_ PLONG NumberOfWorkAreas) PURE;
-
-    STDMETHOD(ResetEmptyText)(THIS) PURE;
-
-    STDMETHOD(EnableGroupView)(THIS_ _In_ BOOL Enable) PURE;
-
-    STDMETHOD(IsGroupViewEnabled)(THIS_ _Out_ PBOOL IsEnabled) PURE;
-
-    STDMETHOD(SortGroups)(THIS_ _In_ PFNLVGROUPCOMPARE pComparisonFunction, _In_opt_ PVOID lParam) PURE;
-
-    STDMETHOD(GetGroupInfo)(THIS_ _In_ BOOL GetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _Inout_ LVGROUP* Group) PURE;
-
-    STDMETHOD(SetGroupInfo)(THIS_ _In_ BOOL SetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _In_ LVGROUP* const Group) PURE;
-
-    STDMETHOD(GetGroupRect)(THIS_ _In_ BOOL GetGroupRectByIndex, _In_ LONG GroupIDOrIndex, _In_ LONG RectangleType, _Out_ PRECT pRectangle) PURE;
-
-    STDMETHOD(GetGroupState)(THIS_ _In_ LONG GroupID, _In_ ULONG Mask, _Out_ PULONG State) PURE;
-
-    STDMETHOD(HasGroup)(THIS_ _In_ LONG GroupID, _Out_ PBOOL HasGroup) PURE;
-
-    STDMETHOD(InsertGroup)(THIS_ _In_ LONG InsertAt, _In_ LVGROUP* const Group, _Out_ PLONG GroupID) PURE;
-
-    STDMETHOD(RemoveGroup)(THIS_ _In_ LONG GroupID) PURE;
-
-    STDMETHOD(InsertGroupSorted)(THIS_ _In_ LVINSERTGROUPSORTED const* Group, _Out_ PLONG GroupID) PURE;
-
-    STDMETHOD(GetGroupMetrics)(THIS_ _Inout_ LVGROUPMETRICS* Metrics) PURE;
-
-    STDMETHOD(SetGroupMetrics)(THIS_ _In_ LVGROUPMETRICS* const Metrics) PURE;
-
-    STDMETHOD(RemoveAllGroups)(THIS) PURE;
-
-    STDMETHOD(GetFocusedGroup)(THIS_ _Out_ PLONG GroupID) PURE;
-
-    STDMETHOD(GetGroupCount)(THIS_ _Out_ PLONG Count) PURE;
-
-    STDMETHOD(SetOwnerDataCallback)(THIS_ _In_opt_ IOwnerDataCallback* Callback) PURE;
-
-    STDMETHOD(GetTileViewInfo)(THIS_ _Inout_ LVTILEVIEWINFO* Info) PURE;
-
-    STDMETHOD(SetTileViewInfo)(THIS_ _In_ LVTILEVIEWINFO* const Info) PURE;
-
-    STDMETHOD(GetTileInfo)(THIS_ _Inout_ LVTILEINFO* TileInfo) PURE;
-
-    STDMETHOD(SetTileInfo)(THIS_ _In_ LVTILEINFO* const TileInfo) PURE;
-
-    STDMETHOD(GetInsertMark)(THIS_ _Out_ LVINSERTMARK* InsertMarkDetails) PURE;
-
-    STDMETHOD(SetInsertMark)(THIS_ _In_ LVINSERTMARK const* InsertMarkDetails) PURE;
-
-    STDMETHOD(GetInsertMarkRect)(THIS_ _Out_ LPRECT pInsertMarkRectangle) PURE;
-
-    STDMETHOD(GetInsertMarkColor)(THIS_ _Out_ COLORREF* Color) PURE;
-
-    STDMETHOD(SetInsertMarkColor)(THIS_ _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor) PURE;
-
-    STDMETHOD(HitTestInsertMark)(THIS_ _In_ POINT const* Point, _Out_ LVINSERTMARK* InsertMarkDetails) PURE;
-
-    STDMETHOD(SetInfoTip)(THIS_ _In_ LVSETINFOTIP* const InfoTip) PURE;
-
-    STDMETHOD(GetOutlineColor)(THIS_ _Out_ COLORREF* Color) PURE;
-
-    STDMETHOD(SetOutlineColor)(THIS_ _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor) PURE;
-
-    STDMETHOD(GetFrozenItem)(THIS_ _Out_ PLONG ItemIndex) PURE;
-
-    STDMETHOD(SetFrozenItem)(THIS_ _In_ LONG ItemIndexStart, _In_ LONG ItemIndexEnd) PURE;
-
-    STDMETHOD(GetFrozenSlot)(THIS_ _Out_ RECT* Rect) PURE;
-
-    STDMETHOD(SetFrozenSlot)(THIS_ _In_ LONG Slot, _In_ POINT const* Rect) PURE;
-
-    STDMETHOD(GetViewMargin)(THIS_ _Out_ RECT* Margin) PURE;
-
-    STDMETHOD(SetViewMargin)(THIS_ _In_ RECT const* Margin) PURE;
-
-    STDMETHOD(SetKeyboardSelected)(THIS_ _In_ LVITEMINDEX ItemIndex) PURE;
-
-    STDMETHOD(MapIndexToId)(THIS_ _In_ LONG ItemIndex, _Out_ PLONG ItemID) PURE;
-
-    STDMETHOD(MapIdToIndex)(THIS_ _In_ LONG ItemID, _Out_ PLONG ItemIndex) PURE;
-
-    STDMETHOD(IsItemVisible)(THIS_ _In_ LVITEMINDEX ItemIndex, _Out_ BOOL* Visible) PURE;
-
-    STDMETHOD(EnableAlphaShadow)(THIS_ _In_ BOOL Enable) PURE;
-
-    STDMETHOD(GetGroupSubsetCount)(THIS_ _Out_ PLONG NumberOfRowsDisplayed) PURE;
-
-    STDMETHOD(SetGroupSubsetCount)(THIS_ _In_ LONG NumberOfRowsToDisplay) PURE;
-
-    STDMETHOD(GetVisibleSlotCount)(THIS_ _Out_ PLONG Count) PURE;
-
-    STDMETHOD(GetColumnMargin)(THIS_ _Out_ RECT* Margin) PURE;
-
-    STDMETHOD(SetSubItemCallback)(THIS_ _In_opt_ LPVOID Callback) PURE;
-
-    STDMETHOD(GetVisibleItemRange)(THIS_ _Out_ LVITEMINDEX* FirstItem, _Out_ LVITEMINDEX* LastItem) PURE;
-
-    STDMETHOD(SetTypeAheadFlags)(THIS_ _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Mask, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Flags) PURE;
-
-    // Windows 10
+    virtual HRESULT STDMETHODCALLTYPE SetExtendedStyle(_In_ ULONG Mask, _In_ ULONG Style, _Out_opt_ PULONG OldStyle) = 0;
 
     /**
-     * \brief Sets the work areas with DPI awareness for the view.
+     * Retrieves the hover time before an item is selected (LVM_GETHOVERTIME).
      *
-     * \param [in] LONG The number of work areas to set.
-     * \param [in] struct tagLVWORKAREAWITHDPI const* Pointer to an array of LVWORKAREAWITHDPI structures that define the work areas and their associated DPI settings.
-     * \return HRESULT Returns S_OK if successful, or an error code otherwise.
+     * \param Time Receives the hover time in milliseconds.
+     * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetWorkAreasWithDpi)(THIS_ _In_ LONG Index, _In_ struct tagLVWORKAREAWITHDPI const* WorkAreasWithDpi) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetHoverTime(_Out_ PULONG Time) = 0;
 
     /**
-     * \brief Retrieves the work areas along with their associated DPI settings.
+     * Sets the hover time before an item is selected (LVM_SETHOVERTIME).
      *
-     * \param [in] LONG The index or identifier for the work area.
-     * \param [out] tagLVWORKAREAWITHDPI* Pointer to a structure that receives the work area information and its DPI.
-     *
-     * \return HRESULT indicating success or failure of the operation.
+     * \param Time Hover time in milliseconds, or -1 for the default.
+     * \param OldSetting Optionally receives the previous hover time.
+     * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetWorkAreasWithDpi)(THIS_ _In_ LONG Index, _Out_ struct tagLVWORKAREAWITHDPI* WorkAreasWithDpi) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetHoverTime(_In_ ULONG Time, _Out_opt_ PULONG OldSetting) = 0;
 
     /**
-     * Sets the image list for the work area.
+     * Retrieves the tooltip control (LVM_GETTOOLTIPS).
      *
-     * \param [in] param1 The first LONG parameter (purpose depends on implementation).
-     * \param [in] param2 The second LONG parameter (purpose depends on implementation).
-     * \param [in] hImageList Handle to the image list to be set.
-     * \param [out] phOldImageList Pointer to a variable that receives the handle to the previous image list.
-     * \return HRESULT Returns S_OK on success, or an error code otherwise.
+     * \param ToolTipWindowHandle Receives the tooltip control handle.
+     * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(SetWorkAreaImageList)(THIS_ _In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _In_opt_ HIMAGELIST ImageListHandle, _Out_opt_ HIMAGELIST* OldImageListHandle) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetToolTip(_Out_ HWND* ToolTipWindowHandle) = 0;
 
     /**
-     * Retrieves the image list associated with a specified work area.
+     * Sets the tooltip control (LVM_SETTOOLTIPS).
      *
-     * \param [in] param1 The first LONG parameter, typically representing the work area index or identifier.
-     * \param [in] param2 The second LONG parameter, usage depends on implementation context.
-     * \param [out] phImageList Pointer to a HIMAGELIST that receives the handle to the image list.
-     * \return HRESULT Returns S_OK on success, or an error code otherwise.
+     * \param ToolTipWindowHandle The new tooltip control.
+     * \param OldToolTipWindowHandle Optionally receives the previous tooltip control.
+     * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(GetWorkAreaImageList)(THIS_ _In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageListHandle) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetToolTip(_In_ HWND ToolTipWindowHandle, _Out_opt_ HWND* OldToolTipWindowHandle) = 0;
 
     /**
-     * Enables or disables the "Icon Bullying" feature.
+     * Retrieves the hot item (LVM_GETHOTITEM).
      *
-     * This method controls the behavior of icon manipulation within the interface.
-     *
-     * \param Mode Specifies the mode for icon bullying.
-     * \return HRESULT indicating success or failure of the operation.
+     * \param HotItem Receives the hot item; iItem is -1 if none.
+     * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(EnableIconBullying)(THIS_ _In_ LV_LISTVIEW_ICON_BULLYING_MODE Mode) PURE;
+    virtual HRESULT STDMETHODCALLTYPE GetHotItem(_Out_ LVITEMINDEX* HotItem) = 0;
 
     /**
-     * \brief Enables or configures specific quirks or compatibility modes.
+     * Sets the hot item (LVM_SETHOTITEM).
      *
-     * \param Flags A bitmask of flags specifying which quirks to enable.
-     * \return HRESULT indicating success or failure of the operation.
+     * \param NewHotItem The new hot item.
+     * \param OldHotItem Optionally receives the previous hot item.
+     * \return HRESULT indicating success or failure.
      */
-    STDMETHOD(EnableQuirks)(THIS_ _In_ LV_LISTVIEW_QUIRKS_FLAGS Flags) PURE;
+    virtual HRESULT STDMETHODCALLTYPE SetHotItem(_In_ LVITEMINDEX NewHotItem, _Out_opt_ LVITEMINDEX* OldHotItem) = 0;
 
-    END_INTERFACE
+    /**
+     * Retrieves the cursor shown over hot items (LVM_GETHOTCURSOR).
+     *
+     * \param Cursor Receives the cursor handle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetHotCursor(_Out_ HCURSOR* Cursor) = 0;
+
+    /**
+     * Sets the cursor shown over hot items (LVM_SETHOTCURSOR).
+     *
+     * \param Cursor The new cursor.
+     * \param OldCursor Optionally receives the previous cursor.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetHotCursor(_In_ HCURSOR Cursor, _Out_opt_ HCURSOR* OldCursor) = 0;
+
+    /**
+     * Calculates the approximate size needed to display a number of items (LVM_APPROXIMATEVIEWRECT).
+     *
+     * \param ItemCount Number of items, or -1 for all items.
+     * \param Width On input the proposed width, or -1 for the current width; receives the approximate width.
+     * \param Height On input the proposed height, or -1 for the current height; receives the approximate height.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE ApproximateViewRect(_In_ LONG ItemCount, _Inout_ PLONG Width, _Inout_ PLONG Height) = 0;
+
+    /**
+     * Replaces a selection range object (LVM_SETRANGEOBJECT).
+     *
+     * \param RangeObjectType LVSR_SELECTION (0) or LVSR_CUT (1).
+     * \param RangeObject The new range object, or NULL. The list view keeps a reference.
+     * \return S_OK, or E_FAIL for an unknown RangeObjectType.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetRangeObject(_In_ LONG RangeObjectType, _In_opt_ ILVRange* RangeObject) = 0;
+
+    /**
+     * Retrieves the work areas (LVM_GETWORKAREAS).
+     *
+     * \param NumberOfWorkAreas Number of entries in WorkAreas.
+     * \param WorkAreas Receives the work area rectangles.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetWorkAreas(_In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) PRECT WorkAreas) = 0;
+
+    /**
+     * Sets the work areas (LVM_SETWORKAREAS).
+     *
+     * \param NumberOfWorkAreas Number of entries in WorkAreas (at most LV_MAX_WORKAREAS).
+     * \param WorkAreas The work area rectangles.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetWorkAreas(_In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) RECT const* WorkAreas) = 0;
+
+    /**
+     * Retrieves the number of work areas (LVM_GETNUMBEROFWORKAREAS).
+     *
+     * \param NumberOfWorkAreas Receives the number of work areas.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetWorkAreaCount(_Out_ PLONG NumberOfWorkAreas) = 0;
+
+    /**
+     * Discards the cached empty-view text so it is requested again (LVN_GETEMPTYMARKUP).
+     *
+     * Repaints the control when it has no items.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE ResetEmptyText(void) = 0;
+
+    /**
+     * Enables or disables group view (LVM_ENABLEGROUPVIEW).
+     *
+     * \param Enable TRUE to enable group view.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EnableGroupView(_In_ BOOL Enable) = 0;
+
+    /**
+     * Checks whether group view is enabled (LVM_ISGROUPVIEWENABLED).
+     *
+     * \param IsEnabled Receives TRUE if group view is enabled.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE IsGroupViewEnabled(_Out_ PBOOL IsEnabled) = 0;
+
+    /**
+     * Sorts the groups (LVM_SORTGROUPS).
+     *
+     * \param pComparisonFunction The group comparison callback.
+     * \param lParam Application value passed to the callback.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SortGroups(_In_ PFNLVGROUPCOMPARE pComparisonFunction, _In_opt_ PVOID lParam) = 0;
+
+    /**
+     * Retrieves group information (LVM_GETGROUPINFO / LVM_GETGROUPINFOBYINDEX).
+     *
+     * \param GetGroupInfoByIndex TRUE if GroupIDOrIndex is a group index, FALSE if it is a group ID.
+     * \param GroupIDOrIndex The group ID or index.
+     * \param Group LVGROUP whose mask selects what to retrieve; receives the information.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetGroupInfo(_In_ BOOL GetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _Inout_ LVGROUP* Group) = 0;
+
+    /**
+     * Changes group information (LVM_SETGROUPINFO).
+     *
+     * \param SetGroupInfoByIndex TRUE if GroupIDOrIndex is a group index, FALSE if it is a group ID.
+     * \param GroupIDOrIndex The group ID or index.
+     * \param Group LVGROUP describing the attributes to set.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetGroupInfo(_In_ BOOL SetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _In_ LVGROUP* const Group) = 0;
+
+    /**
+     * Retrieves the rectangle of a group (LVM_GETGROUPRECT).
+     *
+     * \param GetGroupRectByIndex TRUE if GroupIDOrIndex is a group index, FALSE if it is a group ID.
+     * \param GroupIDOrIndex The group ID or index.
+     * \param RectangleType An LVGGR_* value.
+     * \param pRectangle Receives the rectangle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetGroupRect(_In_ BOOL GetGroupRectByIndex, _In_ LONG GroupIDOrIndex, _In_ LONG RectangleType, _Out_ PRECT pRectangle) = 0;
+
+    /**
+     * Retrieves the state of a group (LVM_GETGROUPSTATE).
+     *
+     * \param GroupID The group ID.
+     * \param Mask LVGS_* state bits to retrieve.
+     * \param State Receives the requested state bits; 0 if the group does not exist.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetGroupState(_In_ LONG GroupID, _In_ ULONG Mask, _Out_ PULONG State) = 0;
+
+    /**
+     * Checks whether a group exists (LVM_HASGROUP).
+     *
+     * \param GroupID The group ID.
+     * \param HasGroup Receives TRUE if the group exists.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE HasGroup(_In_ LONG GroupID, _Out_ PBOOL HasGroup) = 0;
+
+    /**
+     * Inserts a group (LVM_INSERTGROUP).
+     *
+     * \param InsertAt Index the group is inserted at, or -1 to append.
+     * \param Group LVGROUP describing the group.
+     * \param GroupID Receives the index of the new group, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InsertGroup(_In_ LONG InsertAt, _In_ LVGROUP* const Group, _Out_ PLONG GroupID) = 0;
+
+    /**
+     * Removes a group (LVM_REMOVEGROUP).
+     *
+     * \param GroupID The group ID.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE RemoveGroup(_In_ LONG GroupID) = 0;
+
+    /**
+     * Inserts a group into an ordered list of groups (LVM_INSERTGROUPSORTED).
+     *
+     * \param Group LVINSERTGROUPSORTED describing the group and the comparison callback.
+     * \param GroupID Receives the index of the new group.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE InsertGroupSorted(_In_ LVINSERTGROUPSORTED const* Group, _Out_ PLONG GroupID) = 0;
+
+    /**
+     * Retrieves group metrics (LVM_GETGROUPMETRICS).
+     *
+     * \param Metrics LVGROUPMETRICS whose mask selects what to retrieve; receives the metrics.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetGroupMetrics(_Inout_ LVGROUPMETRICS* Metrics) = 0;
+
+    /**
+     * Sets group metrics (LVM_SETGROUPMETRICS).
+     *
+     * \param Metrics LVGROUPMETRICS describing the metrics to set.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetGroupMetrics(_In_ LVGROUPMETRICS* const Metrics) = 0;
+
+    /**
+     * Removes all groups (LVM_REMOVEALLGROUPS).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE RemoveAllGroups(void) = 0;
+
+    /**
+     * Retrieves the group that has focus (LVM_GETFOCUSEDGROUP).
+     *
+     * \param GroupID Receives the focused group index, or -1.
+     * \return S_OK, or E_FAIL if no group has focus.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFocusedGroup(_Out_ PLONG GroupID) = 0;
+
+    /**
+     * Retrieves the number of groups (LVM_GETGROUPCOUNT).
+     *
+     * \param Count Receives the number of groups.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetGroupCount(_Out_ PLONG Count) = 0;
+
+    /**
+     * Sets the callback a virtual (LVS_OWNERDATA) list view uses for item positions and grouping.
+     *
+     * \param Callback The callback, or NULL to remove it.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetOwnerDataCallback(_In_opt_ IOwnerDataCallback* Callback) = 0;
+
+    /**
+     * Retrieves tile view information (LVM_GETTILEVIEWINFO).
+     *
+     * \param Info LVTILEVIEWINFO whose dwMask selects what to retrieve; receives the information.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetTileViewInfo(_Inout_ LVTILEVIEWINFO* Info) = 0;
+
+    /**
+     * Sets tile view information (LVM_SETTILEVIEWINFO).
+     *
+     * \param Info LVTILEVIEWINFO describing the settings.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetTileViewInfo(_In_ LVTILEVIEWINFO* const Info) = 0;
+
+    /**
+     * Retrieves tile information for an item (LVM_GETTILEINFO).
+     *
+     * \param TileInfo LVTILEINFO with iItem set; receives the tile information.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetTileInfo(_Inout_ LVTILEINFO* TileInfo) = 0;
+
+    /**
+     * Sets tile information for an item (LVM_SETTILEINFO).
+     *
+     * \param TileInfo LVTILEINFO describing the tile.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetTileInfo(_In_ LVTILEINFO* const TileInfo) = 0;
+
+    /**
+     * Retrieves the insertion mark position (LVM_GETINSERTMARK).
+     *
+     * \param InsertMarkDetails Receives the insertion mark information.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetInsertMark(_Out_ LVINSERTMARK* InsertMarkDetails) = 0;
+
+    /**
+     * Sets the insertion mark position (LVM_SETINSERTMARK).
+     *
+     * \param InsertMarkDetails The insertion mark information.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetInsertMark(_In_ LVINSERTMARK const* InsertMarkDetails) = 0;
+
+    /**
+     * Retrieves the rectangle around the insertion mark (LVM_GETINSERTMARKRECT).
+     *
+     * \param pInsertMarkRectangle Receives the rectangle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetInsertMarkRect(_Out_ LPRECT pInsertMarkRectangle) = 0;
+
+    /**
+     * Retrieves the insertion mark color (LVM_GETINSERTMARKCOLOR).
+     *
+     * \param Color Receives the color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetInsertMarkColor(_Out_ COLORREF* Color) = 0;
+
+    /**
+     * Sets the insertion mark color (LVM_SETINSERTMARKCOLOR).
+     *
+     * \param Color The new color.
+     * \param OldColor Optionally receives the previous color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetInsertMarkColor(_In_ COLORREF Color, _Out_opt_ COLORREF* OldColor) = 0;
+
+    /**
+     * Finds the insertion point nearest a point (LVM_INSERTMARKHITTEST).
+     *
+     * \param Point The point to test, in client coordinates.
+     * \param InsertMarkDetails Receives the nearest insertion point.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE HitTestInsertMark(_In_ POINT const* Point, _Out_ LVINSERTMARK* InsertMarkDetails) = 0;
+
+    /**
+     * Sets tooltip text for an item or subitem (LVM_SETINFOTIP).
+     *
+     * \param InfoTip LVSETINFOTIP describing the item and text.
+     * \return S_OK, E_INVALIDARG if InfoTip is NULL, or E_FAIL.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetInfoTip(_In_ LVSETINFOTIP* const InfoTip) = 0;
+
+    /**
+     * Retrieves the border color used with LVS_EX_BORDERSELECT (LVM_GETOUTLINECOLOR).
+     *
+     * \param Color Receives the color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetOutlineColor(_Out_ COLORREF* Color) = 0;
+
+    /**
+     * Sets the border color used with LVS_EX_BORDERSELECT (LVM_SETOUTLINECOLOR).
+     *
+     * \param Color The new color.
+     * \param OldColor Optionally receives the previous color.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetOutlineColor(_In_ COLORREF Color, _Out_opt_ COLORREF* OldColor) = 0;
+
+    /**
+     * Retrieves the item frozen in place in icon view.
+     *
+     * \param ItemIndex Receives the frozen item index, or -1.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFrozenItem(_Out_ PLONG ItemIndex) = 0;
+
+    /**
+     * Freezes or unfreezes an item in place in icon view.
+     *
+     * Fails with E_FAIL unless the view is LV_VIEW_ICON.
+     *
+     * \param Freeze TRUE to freeze ItemIndex, FALSE to unfreeze.
+     * \param ItemIndex Zero-based item index (used when Freeze is TRUE).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFrozenItem(_In_ BOOL Freeze, _In_ LONG ItemIndex) = 0;
+
+    /**
+     * Retrieves the rectangle of the frozen slot in icon view.
+     *
+     * \param Rect Receives the slot rectangle.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetFrozenSlot(_Out_ RECT* Rect) = 0;
+
+    /**
+     * Freezes or unfreezes the slot at a point in icon view.
+     *
+     * Fails with E_FAIL unless the view is LV_VIEW_ICON and the list view is not LVS_OWNERDATA.
+     *
+     * \param Freeze TRUE to freeze the slot at Point, FALSE to unfreeze.
+     * \param Point Point in the slot to freeze (used when Freeze is TRUE).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetFrozenSlot(_In_ BOOL Freeze, _In_opt_ POINT const* Point) = 0;
+
+    /**
+     * Retrieves the margins around the view content.
+     *
+     * \param Margin Receives the margins.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetViewMargin(_Out_ RECT* Margin) = 0;
+
+    /**
+     * Sets the margins around the view content.
+     *
+     * \param Margin The new margins.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetViewMargin(_In_ RECT const* Margin) = 0;
+
+    /**
+     * Shows the infotip for an item selected with the keyboard (LVM_KEYBOARDSELECTED).
+     *
+     * \param ItemIndex The item (and group).
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetKeyboardSelected(_In_ LVITEMINDEX ItemIndex) = 0;
+
+    /**
+     * Maps an item index to its unique ID (LVM_MAPINDEXTOID).
+     *
+     * \param ItemIndex Zero-based item index.
+     * \param ItemID Receives the item ID.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE MapIndexToId(_In_ LONG ItemIndex, _Out_ PLONG ItemID) = 0;
+
+    /**
+     * Maps an item ID to its current index (LVM_MAPIDTOINDEX).
+     *
+     * \param ItemID The item ID.
+     * \param ItemIndex Receives the item index.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE MapIdToIndex(_In_ LONG ItemID, _Out_ PLONG ItemIndex) = 0;
+
+    /**
+     * Checks whether an item is visible (LVM_ISITEMVISIBLE).
+     *
+     * \param ItemIndex The item (and group).
+     * \param Visible Receives TRUE if the item is visible.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE IsItemVisible(_In_ LVITEMINDEX ItemIndex, _Out_ BOOL* Visible) = 0;
+
+    /**
+     * Turns an internal alpha-shadow flag on or off and forwards it to the active label edit control.
+     *
+     * Only the low byte is used.
+     *
+     * \param Enable TRUE to enable.
+     * \return Always S_OK.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EnableAlphaShadow(_In_ BOOL Enable) = 0;
+
+    /**
+     * Retrieves how many rows are shown for groups displayed as a subset.
+     *
+     * \param NumberOfRowsDisplayed Receives the number of rows.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetGroupSubsetCount(_Out_ PLONG NumberOfRowsDisplayed) = 0;
+
+    /**
+     * Sets how many rows are shown for groups displayed as a subset (LVGS_SUBSETED).
+     *
+     * \param NumberOfRowsToDisplay The number of rows.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetGroupSubsetCount(_In_ LONG NumberOfRowsToDisplay) = 0;
+
+    /**
+     * Retrieves the number of item slots that fit in the client area.
+     *
+     * Uses the count per page in list and report views.
+     *
+     * \param Count Receives the slot count.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetVisibleSlotCount(_Out_ PLONG Count) = 0;
+
+    /**
+     * Retrieves the margins around column content.
+     *
+     * \param Margin Receives the margins; zeroed on failure.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetColumnMargin(_Out_ RECT* Margin) = 0;
+
+    /**
+     * Sets the callback used for subitem titles, editing and controls.
+     *
+     * \param Callback The callback, or NULL to remove it.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetSubItemCallback(_In_opt_ ISubItemCallback* Callback) = 0;
+
+    /**
+     * Retrieves the first and last items in the client area.
+     *
+     * \param FirstItem Receives the first visible item; -1 on failure.
+     * \param LastItem Receives the last visible item; -1 on failure.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetVisibleItemRange(_Out_ LVITEMINDEX* FirstItem, _Out_ LVITEMINDEX* LastItem) = 0;
+
+    /**
+     * Changes type-ahead (incremental search) flags.
+     *
+     * The stored flags become (Current & ~Mask) | (Flags & Mask).
+     *
+     * \param Mask Flags to change.
+     * \param Flags New values for the flags in Mask.
+     * \return HRESULT indicating success or failure.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetTypeAheadFlags(_In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Mask, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Flags) = 0;
 };
 
-#endif // __IListView_INTERFACE_DEFINED__
+#else
 
-#undef INTERFACE
+typedef struct IListViewVtbl
+{
+    BEGIN_INTERFACE
+
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IListView *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IListView *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IListView *This);
+    HRESULT (STDMETHODCALLTYPE *GetWindow)(_In_ IListView *This, _Out_ HWND* WindowHandle);
+    HRESULT (STDMETHODCALLTYPE *ContextSensitiveHelp)(_In_ IListView *This, _In_ BOOL EnterMode);
+    HRESULT (STDMETHODCALLTYPE *GetImageList)(_In_ IListView *This, _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageList);
+    HRESULT (STDMETHODCALLTYPE *SetImageList)(_In_ IListView *This, _In_ LONG ImageListType, _In_opt_ HIMAGELIST NewImageList, _Out_opt_ HIMAGELIST* OldImageList);
+    HRESULT (STDMETHODCALLTYPE *GetBackgroundColor)(_In_ IListView *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetBackgroundColor)(_In_ IListView *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetTextColor)(_In_ IListView *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetTextColor)(_In_ IListView *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetTextBackgroundColor)(_In_ IListView *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetTextBackgroundColor)(_In_ IListView *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetHotLightColor)(_In_ IListView *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetHotLightColor)(_In_ IListView *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetItemCount)(_In_ IListView *This, _Out_ PLONG ItemCount);
+    HRESULT (STDMETHODCALLTYPE *SetItemCount)(_In_ IListView *This, _In_ LONG ItemCount, _In_ LV_LISTVIEW_SETITEMCOUNT_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetItem)(_In_ IListView *This, _Inout_ LVITEMW* Item);
+    HRESULT (STDMETHODCALLTYPE *SetItem)(_In_ IListView *This, _In_ LVITEMW* const Item);
+    HRESULT (STDMETHODCALLTYPE *GetItemState)(_In_ IListView *This, _In_ LONG ItemIndex, _In_ LONG GroupIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _Out_ LV_LISTVIEW_ITEM_STATE_FLAGS* State);
+    HRESULT (STDMETHODCALLTYPE *SetItemState)(_In_ IListView *This, _In_ LONG ItemIndex, _In_ LONG GroupIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS State);
+    HRESULT (STDMETHODCALLTYPE *GetItemText)(_In_ IListView *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize);
+    HRESULT (STDMETHODCALLTYPE *SetItemText)(_In_ IListView *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ PCWSTR Text);
+    HRESULT (STDMETHODCALLTYPE *GetBackgroundImage)(_In_ IListView *This, _Inout_ LVBKIMAGEW* pBkImage);
+    HRESULT (STDMETHODCALLTYPE *SetBackgroundImage)(_In_ IListView *This, _In_ LVBKIMAGEW* const BkImage);
+    HRESULT (STDMETHODCALLTYPE *GetFocusedColumn)(_In_ IListView *This, _Out_ PLONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *SetSelectionFlags)(_In_ IListView *This, _In_ LV_LISTVIEW_SELECTION_FLAGS Mask, _In_ LV_LISTVIEW_SELECTION_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetSelectedColumn)(_In_ IListView *This, _Out_ PLONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *SetSelectedColumn)(_In_ IListView *This, _In_ LONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *GetView)(_In_ IListView *This, _Out_ PULONG View);
+    HRESULT (STDMETHODCALLTYPE *SetView)(_In_ IListView *This, _In_ ULONG View);
+    HRESULT (STDMETHODCALLTYPE *InsertItem)(_In_ IListView *This, _In_ LVITEMW* const Item, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *DeleteItem)(_In_ IListView *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *DeleteAllItems)(_In_ IListView *This);
+    HRESULT (STDMETHODCALLTYPE *UpdateItem)(_In_ IListView *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetItemRect)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle);
+    HRESULT (STDMETHODCALLTYPE *GetSubItemRect)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle);
+    HRESULT (STDMETHODCALLTYPE *HitTestSubItem)(_In_ IListView *This, _Inout_ LVHITTESTINFO* HitTestData);
+    HRESULT (STDMETHODCALLTYPE *GetIncrSearchString)(_In_ IListView *This, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize, _Out_ PLONG CopiedChars);
+    HRESULT (STDMETHODCALLTYPE *GetItemSpacing)(_In_ IListView *This, _In_ BOOL SmallIconView, _Out_ PLONG HorizontalSpacing, _Out_ PLONG VerticalSpacing);
+    HRESULT (STDMETHODCALLTYPE *SetIconSpacing)(_In_ IListView *This, _In_ LONG HorizontalSpacing, _In_ LONG VerticalSpacing, _Out_opt_ PLONG OldHorizontalSpacing, _Out_opt_ PLONG OldVerticalSpacing);
+    HRESULT (STDMETHODCALLTYPE *GetNextItem)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_ ULONG Flags, _Out_ LVITEMINDEX* NextItemIndex);
+    HRESULT (STDMETHODCALLTYPE *FindItem)(_In_ IListView *This, _In_ LVITEMINDEX StartItemIndex, _In_ LVFINDINFOW const* FindInfo, _Out_ LVITEMINDEX* FoundItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetSelectionMark)(_In_ IListView *This, _Out_ LVITEMINDEX* SelectionMark);
+    HRESULT (STDMETHODCALLTYPE *SetSelectionMark)(_In_ IListView *This, _In_ LVITEMINDEX NewSelectionMark, _Out_opt_ LVITEMINDEX* OldSelectionMark);
+    HRESULT (STDMETHODCALLTYPE *GetItemPosition)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _Out_ POINT* Position);
+    HRESULT (STDMETHODCALLTYPE *SetItemPosition)(_In_ IListView *This, _In_ LONG ItemIndex, _In_ POINT const* Position);
+    HRESULT (STDMETHODCALLTYPE *ScrollView)(_In_ IListView *This, _In_ LONG HorizontalScrollDistance, _In_ LONG VerticalScrollDistance);
+    HRESULT (STDMETHODCALLTYPE *EnsureItemVisible)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_ BOOL PartialOk);
+    HRESULT (STDMETHODCALLTYPE *EnsureSubItemVisible)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex);
+    HRESULT (STDMETHODCALLTYPE *EditSubItem)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex);
+    HRESULT (STDMETHODCALLTYPE *RedrawItems)(_In_ IListView *This, _In_ LONG FirstItemIndex, _In_ LONG LastItemIndex);
+    HRESULT (STDMETHODCALLTYPE *ArrangeItems)(_In_ IListView *This, _In_ LONG Mode);
+    HRESULT (STDMETHODCALLTYPE *RecomputeItems)(_In_ IListView *This, _In_ LONG Mode);
+    HRESULT (STDMETHODCALLTYPE *GetEditControl)(_In_ IListView *This, _Out_ HWND* EditWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *EditLabel)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _In_opt_ PCWSTR InitialEditText, _Out_ HWND* EditWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *EditGroupLabel)(_In_ IListView *This, _In_ LONG GroupIndex);
+    HRESULT (STDMETHODCALLTYPE *CancelEditLabel)(_In_ IListView *This);
+    HRESULT (STDMETHODCALLTYPE *GetEditItem)(_In_ IListView *This, _Out_ LVITEMINDEX* ItemIndex, _Out_ PLONG SubItemIndex);
+    HRESULT (STDMETHODCALLTYPE *HitTest)(_In_ IListView *This, _Inout_ LVHITTESTINFO* HitTestData);
+    HRESULT (STDMETHODCALLTYPE *GetStringWidth)(_In_ IListView *This, _In_ PCWSTR String, _Out_ PLONG Width);
+    HRESULT (STDMETHODCALLTYPE *GetColumn)(_In_ IListView *This, _In_ LONG ColumnIndex, _Inout_ LVCOLUMNW* Column);
+    HRESULT (STDMETHODCALLTYPE *SetColumn)(_In_ IListView *This, _In_ LONG ColumnIndex, _In_ LVCOLUMNW* const Column);
+    HRESULT (STDMETHODCALLTYPE *GetColumnOrderArray)(_In_ IListView *This, _In_ LONG NumberOfColumns, _Out_writes_(NumberOfColumns) PLONG Columns);
+    HRESULT (STDMETHODCALLTYPE *SetColumnOrderArray)(_In_ IListView *This, _In_ LONG NumberOfColumns, _In_reads_(NumberOfColumns) const LONG* Columns);
+    HRESULT (STDMETHODCALLTYPE *GetHeaderControl)(_In_ IListView *This, _Out_ HWND* HeaderWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *InsertColumn)(_In_ IListView *This, _In_ LONG InsertAt, _In_ LVCOLUMNW* const Column, _Out_ PLONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *DeleteColumn)(_In_ IListView *This, _In_ LONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *CreateDragImage)(_In_ IListView *This, _In_ LONG ItemIndex, _In_opt_ POINT const* UpperLeft, _Out_ HIMAGELIST* ImageList);
+    HRESULT (STDMETHODCALLTYPE *GetViewRect)(_In_ IListView *This, _Out_ RECT* Rectangle);
+    HRESULT (STDMETHODCALLTYPE *GetClientRect)(_In_ IListView *This, _In_ BOOL UseViewRect, _Out_ RECT* ClientRectangle);
+    HRESULT (STDMETHODCALLTYPE *GetColumnWidth)(_In_ IListView *This, _In_ LONG ColumnIndex, _Out_ PLONG Width);
+    HRESULT (STDMETHODCALLTYPE *SetColumnWidth)(_In_ IListView *This, _In_ LONG ColumnIndex, _In_ LONG Width);
+    HRESULT (STDMETHODCALLTYPE *GetCallbackMask)(_In_ IListView *This, _Out_ PULONG Mask);
+    HRESULT (STDMETHODCALLTYPE *SetCallbackMask)(_In_ IListView *This, _In_ ULONG Mask);
+    HRESULT (STDMETHODCALLTYPE *GetTopIndex)(_In_ IListView *This, _Out_ PLONG TopIndex);
+    HRESULT (STDMETHODCALLTYPE *GetCountPerPage)(_In_ IListView *This, _Out_ PLONG CountPerPage);
+    HRESULT (STDMETHODCALLTYPE *GetOrigin)(_In_ IListView *This, _Out_ POINT* Origin);
+    HRESULT (STDMETHODCALLTYPE *GetSelectedCount)(_In_ IListView *This, _Out_ PLONG SelectedCount);
+    HRESULT (STDMETHODCALLTYPE *SortItems)(_In_ IListView *This, _In_ BOOL SortingByIndex, _In_ LPARAM lParam, _In_ PFNLVCOMPARE ComparisonFunction);
+    HRESULT (STDMETHODCALLTYPE *GetExtendedStyle)(_In_ IListView *This, _Out_ PULONG Style);
+    HRESULT (STDMETHODCALLTYPE *SetExtendedStyle)(_In_ IListView *This, _In_ ULONG Mask, _In_ ULONG Style, _Out_opt_ PULONG OldStyle);
+    HRESULT (STDMETHODCALLTYPE *GetHoverTime)(_In_ IListView *This, _Out_ PULONG Time);
+    HRESULT (STDMETHODCALLTYPE *SetHoverTime)(_In_ IListView *This, _In_ ULONG Time, _Out_opt_ PULONG OldSetting);
+    HRESULT (STDMETHODCALLTYPE *GetToolTip)(_In_ IListView *This, _Out_ HWND* ToolTipWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *SetToolTip)(_In_ IListView *This, _In_ HWND ToolTipWindowHandle, _Out_opt_ HWND* OldToolTipWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *GetHotItem)(_In_ IListView *This, _Out_ LVITEMINDEX* HotItem);
+    HRESULT (STDMETHODCALLTYPE *SetHotItem)(_In_ IListView *This, _In_ LVITEMINDEX NewHotItem, _Out_opt_ LVITEMINDEX* OldHotItem);
+    HRESULT (STDMETHODCALLTYPE *GetHotCursor)(_In_ IListView *This, _Out_ HCURSOR* Cursor);
+    HRESULT (STDMETHODCALLTYPE *SetHotCursor)(_In_ IListView *This, _In_ HCURSOR Cursor, _Out_opt_ HCURSOR* OldCursor);
+    HRESULT (STDMETHODCALLTYPE *ApproximateViewRect)(_In_ IListView *This, _In_ LONG ItemCount, _Inout_ PLONG Width, _Inout_ PLONG Height);
+    HRESULT (STDMETHODCALLTYPE *SetRangeObject)(_In_ IListView *This, _In_ LONG RangeObjectType, _In_opt_ ILVRange* RangeObject);
+    HRESULT (STDMETHODCALLTYPE *GetWorkAreas)(_In_ IListView *This, _In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) PRECT WorkAreas);
+    HRESULT (STDMETHODCALLTYPE *SetWorkAreas)(_In_ IListView *This, _In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) RECT const* WorkAreas);
+    HRESULT (STDMETHODCALLTYPE *GetWorkAreaCount)(_In_ IListView *This, _Out_ PLONG NumberOfWorkAreas);
+    HRESULT (STDMETHODCALLTYPE *ResetEmptyText)(_In_ IListView *This);
+    HRESULT (STDMETHODCALLTYPE *EnableGroupView)(_In_ IListView *This, _In_ BOOL Enable);
+    HRESULT (STDMETHODCALLTYPE *IsGroupViewEnabled)(_In_ IListView *This, _Out_ PBOOL IsEnabled);
+    HRESULT (STDMETHODCALLTYPE *SortGroups)(_In_ IListView *This, _In_ PFNLVGROUPCOMPARE pComparisonFunction, _In_opt_ PVOID lParam);
+    HRESULT (STDMETHODCALLTYPE *GetGroupInfo)(_In_ IListView *This, _In_ BOOL GetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _Inout_ LVGROUP* Group);
+    HRESULT (STDMETHODCALLTYPE *SetGroupInfo)(_In_ IListView *This, _In_ BOOL SetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _In_ LVGROUP* const Group);
+    HRESULT (STDMETHODCALLTYPE *GetGroupRect)(_In_ IListView *This, _In_ BOOL GetGroupRectByIndex, _In_ LONG GroupIDOrIndex, _In_ LONG RectangleType, _Out_ PRECT pRectangle);
+    HRESULT (STDMETHODCALLTYPE *GetGroupState)(_In_ IListView *This, _In_ LONG GroupID, _In_ ULONG Mask, _Out_ PULONG State);
+    HRESULT (STDMETHODCALLTYPE *HasGroup)(_In_ IListView *This, _In_ LONG GroupID, _Out_ PBOOL HasGroup);
+    HRESULT (STDMETHODCALLTYPE *InsertGroup)(_In_ IListView *This, _In_ LONG InsertAt, _In_ LVGROUP* const Group, _Out_ PLONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *RemoveGroup)(_In_ IListView *This, _In_ LONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *InsertGroupSorted)(_In_ IListView *This, _In_ LVINSERTGROUPSORTED const* Group, _Out_ PLONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *GetGroupMetrics)(_In_ IListView *This, _Inout_ LVGROUPMETRICS* Metrics);
+    HRESULT (STDMETHODCALLTYPE *SetGroupMetrics)(_In_ IListView *This, _In_ LVGROUPMETRICS* const Metrics);
+    HRESULT (STDMETHODCALLTYPE *RemoveAllGroups)(_In_ IListView *This);
+    HRESULT (STDMETHODCALLTYPE *GetFocusedGroup)(_In_ IListView *This, _Out_ PLONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *GetGroupCount)(_In_ IListView *This, _Out_ PLONG Count);
+    HRESULT (STDMETHODCALLTYPE *SetOwnerDataCallback)(_In_ IListView *This, _In_opt_ IOwnerDataCallback* Callback);
+    HRESULT (STDMETHODCALLTYPE *GetTileViewInfo)(_In_ IListView *This, _Inout_ LVTILEVIEWINFO* Info);
+    HRESULT (STDMETHODCALLTYPE *SetTileViewInfo)(_In_ IListView *This, _In_ LVTILEVIEWINFO* const Info);
+    HRESULT (STDMETHODCALLTYPE *GetTileInfo)(_In_ IListView *This, _Inout_ LVTILEINFO* TileInfo);
+    HRESULT (STDMETHODCALLTYPE *SetTileInfo)(_In_ IListView *This, _In_ LVTILEINFO* const TileInfo);
+    HRESULT (STDMETHODCALLTYPE *GetInsertMark)(_In_ IListView *This, _Out_ LVINSERTMARK* InsertMarkDetails);
+    HRESULT (STDMETHODCALLTYPE *SetInsertMark)(_In_ IListView *This, _In_ LVINSERTMARK const* InsertMarkDetails);
+    HRESULT (STDMETHODCALLTYPE *GetInsertMarkRect)(_In_ IListView *This, _Out_ LPRECT pInsertMarkRectangle);
+    HRESULT (STDMETHODCALLTYPE *GetInsertMarkColor)(_In_ IListView *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetInsertMarkColor)(_In_ IListView *This, _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor);
+    HRESULT (STDMETHODCALLTYPE *HitTestInsertMark)(_In_ IListView *This, _In_ POINT const* Point, _Out_ LVINSERTMARK* InsertMarkDetails);
+    HRESULT (STDMETHODCALLTYPE *SetInfoTip)(_In_ IListView *This, _In_ LVSETINFOTIP* const InfoTip);
+    HRESULT (STDMETHODCALLTYPE *GetOutlineColor)(_In_ IListView *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetOutlineColor)(_In_ IListView *This, _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor);
+    HRESULT (STDMETHODCALLTYPE *GetFrozenItem)(_In_ IListView *This, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *SetFrozenItem)(_In_ IListView *This, _In_ BOOL Freeze, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetFrozenSlot)(_In_ IListView *This, _Out_ RECT* Rect);
+    HRESULT (STDMETHODCALLTYPE *SetFrozenSlot)(_In_ IListView *This, _In_ BOOL Freeze, _In_opt_ POINT const* Point);
+    HRESULT (STDMETHODCALLTYPE *GetViewMargin)(_In_ IListView *This, _Out_ RECT* Margin);
+    HRESULT (STDMETHODCALLTYPE *SetViewMargin)(_In_ IListView *This, _In_ RECT const* Margin);
+    HRESULT (STDMETHODCALLTYPE *SetKeyboardSelected)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *MapIndexToId)(_In_ IListView *This, _In_ LONG ItemIndex, _Out_ PLONG ItemID);
+    HRESULT (STDMETHODCALLTYPE *MapIdToIndex)(_In_ IListView *This, _In_ LONG ItemID, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *IsItemVisible)(_In_ IListView *This, _In_ LVITEMINDEX ItemIndex, _Out_ BOOL* Visible);
+    HRESULT (STDMETHODCALLTYPE *EnableAlphaShadow)(_In_ IListView *This, _In_ BOOL Enable);
+    HRESULT (STDMETHODCALLTYPE *GetGroupSubsetCount)(_In_ IListView *This, _Out_ PLONG NumberOfRowsDisplayed);
+    HRESULT (STDMETHODCALLTYPE *SetGroupSubsetCount)(_In_ IListView *This, _In_ LONG NumberOfRowsToDisplay);
+    HRESULT (STDMETHODCALLTYPE *GetVisibleSlotCount)(_In_ IListView *This, _Out_ PLONG Count);
+    HRESULT (STDMETHODCALLTYPE *GetColumnMargin)(_In_ IListView *This, _Out_ RECT* Margin);
+    HRESULT (STDMETHODCALLTYPE *SetSubItemCallback)(_In_ IListView *This, _In_opt_ ISubItemCallback* Callback);
+    HRESULT (STDMETHODCALLTYPE *GetVisibleItemRange)(_In_ IListView *This, _Out_ LVITEMINDEX* FirstItem, _Out_ LVITEMINDEX* LastItem);
+    HRESULT (STDMETHODCALLTYPE *SetTypeAheadFlags)(_In_ IListView *This, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Mask, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Flags);
+
+    END_INTERFACE
+} IListViewVtbl;
+
+interface IListView
+{
+    CONST_VTBL struct IListViewVtbl *lpVtbl;
+};
+
 
 #ifdef COBJMACROS
 
@@ -1480,22 +3122,22 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->AddRef(This))
 #define IListView_Release(This) \
     ((This)->lpVtbl->Release(This))
-#define IListView_GetWindow(This, OleWindow, WindowHandle) \
-    ((This)->lpVtbl->GetWindow(This, OleWindow, WindowHandle))
+#define IListView_GetWindow(This, WindowHandle) \
+    ((This)->lpVtbl->GetWindow(This, WindowHandle))
 #define IListView_ContextSensitiveHelp(This, EnterMode) \
     ((This)->lpVtbl->ContextSensitiveHelp(This, EnterMode))
-#define IListView_GetImageList(This, ImageList, NewImageList) \
-    ((This)->lpVtbl->GetImageList(This, ImageList, ImageList))
-#define IListView_SetImageList(This, ImageList, NewImageList, OldImageList) \
-    ((This)->lpVtbl->SetImageList(This, ImageList, NewImageList, OldImageList))
+#define IListView_GetImageList(This, ImageListType, ImageList) \
+    ((This)->lpVtbl->GetImageList(This, ImageListType, ImageList))
+#define IListView_SetImageList(This, ImageListType, NewImageList, OldImageList) \
+    ((This)->lpVtbl->SetImageList(This, ImageListType, NewImageList, OldImageList))
 #define IListView_GetBackgroundColor(This, Color) \
     ((This)->lpVtbl->GetBackgroundColor(This, Color))
 #define IListView_SetBackgroundColor(This, Color) \
     ((This)->lpVtbl->SetBackgroundColor(This, Color))
-#define IListView_GetForegroundColor(This, Color) \
-    ((This)->lpVtbl->GetForegroundColor(This, Color))
-#define IListView_SetForegroundColor(This, Color) \
-    ((This)->lpVtbl->SetForegroundColor(This, Color))
+#define IListView_GetTextColor(This, Color) \
+    ((This)->lpVtbl->GetTextColor(This, Color))
+#define IListView_SetTextColor(This, Color) \
+    ((This)->lpVtbl->SetTextColor(This, Color))
 #define IListView_GetTextBackgroundColor(This, Color) \
     ((This)->lpVtbl->GetTextBackgroundColor(This, Color))
 #define IListView_SetTextBackgroundColor(This, Color) \
@@ -1506,18 +3148,18 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->SetHotLightColor(This, Color))
 #define IListView_GetItemCount(This, ItemCount) \
     ((This)->lpVtbl->GetItemCount(This, ItemCount))
-#define IListView_SetItemCount(This, ItemCount, Dlags) \
+#define IListView_SetItemCount(This, ItemCount, Flags) \
     ((This)->lpVtbl->SetItemCount(This, ItemCount, Flags))
 #define IListView_GetItem(This, Item) \
     ((This)->lpVtbl->GetItem(This, Item))
 #define IListView_SetItem(This, Item) \
     ((This)->lpVtbl->SetItem(This, Item))
-#define IListView_GetItemState(This, ItemCount, SubItemIndex, Mask, State) \
-    ((This)->lpVtbl->GetItemState(This, ItemCount, SubItemIndex, Mask, State))
-#define IListView_SetItemState(This, ItemIndex, SubItemIndex, Mask, State) \
-    ((This)->lpVtbl->SetItemState(This, ItemIndex, SubItemIndex, Mask, State))
-#define IListView_GetItemText(This, ItemCount, SbItemIndex, Buffer, BufferSize) \
-    ((This)->lpVtbl->GetItemText(This, ItemCount, SubItemIndex, Buffer, BufferSize))
+#define IListView_GetItemState(This, ItemIndex, GroupIndex, Mask, State) \
+    ((This)->lpVtbl->GetItemState(This, ItemIndex, GroupIndex, Mask, State))
+#define IListView_SetItemState(This, ItemIndex, GroupIndex, Mask, State) \
+    ((This)->lpVtbl->SetItemState(This, ItemIndex, GroupIndex, Mask, State))
+#define IListView_GetItemText(This, ItemIndex, SubItemIndex, Buffer, BufferSize) \
+    ((This)->lpVtbl->GetItemText(This, ItemIndex, SubItemIndex, Buffer, BufferSize))
 #define IListView_SetItemText(This, ItemIndex, SubItemIndex, Text) \
     ((This)->lpVtbl->SetItemText(This, ItemIndex, SubItemIndex, Text))
 #define IListView_GetBackgroundImage(This, BkImage) \
@@ -1564,14 +3206,14 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->GetSelectionMark(This, SelectionMark))
 #define IListView_SetSelectionMark(This, newSelectionMark, OldSelectionMark) \
     ((This)->lpVtbl->SetSelectionMark(This, newSelectionMark, OldSelectionMark))
-#define IListView_GetItemPosition(This, ItemIndex, osition) \
-    ((This)->lpVtbl->GetItemPosition(This, ItemIndex, osition))
-#define IListView_SetItemPosition(This, ItemIndex, osition) \
-    ((This)->lpVtbl->SetItemPosition(This, ItemIndex, osition))
+#define IListView_GetItemPosition(This, ItemIndex, Position) \
+    ((This)->lpVtbl->GetItemPosition(This, ItemIndex, Position))
+#define IListView_SetItemPosition(This, ItemIndex, Position) \
+    ((This)->lpVtbl->SetItemPosition(This, ItemIndex, Position))
 #define IListView_ScrollView(This, HorizontalScrollDistance, VerticalScrollDistance) \
     ((This)->lpVtbl->ScrollView(This, HorizontalScrollDistance, VerticalScrollDistance))
-#define IListView_EnsureItemVisible(This, ItemIndex, artialOk) \
-    ((This)->lpVtbl->EnsureItemVisible(This, ItemIndex, artialOk))
+#define IListView_EnsureItemVisible(This, ItemIndex, PartialOk) \
+    ((This)->lpVtbl->EnsureItemVisible(This, ItemIndex, PartialOk))
 #define IListView_EnsureSubItemVisible(This, ItemIndex, SubItemIndex) \
     ((This)->lpVtbl->EnsureSubItemVisible(This, ItemIndex, SubItemIndex))
 #define IListView_EditSubItem(This, ItemIndex, SubItemIndex) \
@@ -1580,8 +3222,8 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->RedrawItems(This, FirstItemIndex, LastItemIndex))
 #define IListView_ArrangeItems(This, mode) \
     ((This)->lpVtbl->ArrangeItems(This, mode))
-#define IListView_RecomputeItems(This, unknown) \
-    ((This)->lpVtbl->RecomputeItems(This, unknown))
+#define IListView_RecomputeItems(This, Mode) \
+    ((This)->lpVtbl->RecomputeItems(This, Mode))
 #define IListView_GetEditControl(This, EditWindowHandle) \
     ((This)->lpVtbl->GetEditControl(This, EditWindowHandle))
 #define IListView_EditLabel(This, ItemIndex, initialEditText, EditWindowHandle) \
@@ -1614,8 +3256,8 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->CreateDragImage(This, ItemIndex, UpperLeft, HImageList))
 #define IListView_GetViewRect(This, Rectangle) \
     ((This)->lpVtbl->GetViewRect(This, Rectangle))
-#define IListView_GetClientRectangle(This, unknown, ClientRectangle) \
-    ((This)->lpVtbl->GetClientRectangle(This, unknown, ClientRectangle))
+#define IListView_GetClientRect(This, UseViewRect, ClientRectangle) \
+    ((This)->lpVtbl->GetClientRect(This, UseViewRect, ClientRectangle))
 #define IListView_GetColumnWidth(This, columnIndex, Width) \
     ((This)->lpVtbl->GetColumnWidth(This, columnIndex, Width))
 #define IListView_SetColumnWidth(This, columnIndex, width) \
@@ -1656,8 +3298,8 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->SetHotCursor(This, hCursor, HOldCursor))
 #define IListView_ApproximateViewRect(This, itemCount, Width, Height) \
     ((This)->lpVtbl->ApproximateViewRect(This, itemCount, Width, Height))
-#define IListView_SetRangeObject(This, unknown, Object) \
-    ((This)->lpVtbl->SetRangeObject(This, unknown, Object))
+#define IListView_SetRangeObject(This, RangeObjectType, RangeObject) \
+    ((This)->lpVtbl->SetRangeObject(This, RangeObjectType, RangeObject))
 #define IListView_GetWorkAreas(This, numberOfWorkAreas, WorkAreas) \
     ((This)->lpVtbl->GetWorkAreas(This, numberOfWorkAreas, WorkAreas))
 #define IListView_SetWorkAreas(This, numberOfWorkAreas, WorkAreas) \
@@ -1728,12 +3370,12 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->SetOutlineColor(This, color, OldColor))
 #define IListView_GetFrozenItem(This, ItemIndex) \
     ((This)->lpVtbl->GetFrozenItem(This, ItemIndex))
-#define IListView_SetFrozenItem(This, unknown1, unknown2) \
-    ((This)->lpVtbl->SetFrozenItem(This, unknown1, unknown2))
-#define IListView_GetFrozenSlot(This, Unknown) \
-    ((This)->lpVtbl->GetFrozenSlot(This, Unknown))
-#define IListView_SetFrozenSlot(This, unknown1, Unknown2) \
-    ((This)->lpVtbl->SetFrozenSlot(This, unknown1, Unknown2))
+#define IListView_SetFrozenItem(This, Freeze, ItemIndex) \
+    ((This)->lpVtbl->SetFrozenItem(This, Freeze, ItemIndex))
+#define IListView_GetFrozenSlot(This, Rect) \
+    ((This)->lpVtbl->GetFrozenSlot(This, Rect))
+#define IListView_SetFrozenSlot(This, Freeze, Point) \
+    ((This)->lpVtbl->SetFrozenSlot(This, Freeze, Point))
 #define IListView_GetViewMargin(This, Margin) \
     ((This)->lpVtbl->GetViewMargin(This, Margin))
 #define IListView_SetViewMargin(This, Margin) \
@@ -1764,5 +3406,567 @@ DECLARE_INTERFACE_(IListView, IUnknown) // real name is IListView2
     ((This)->lpVtbl->SetTypeAheadFlags(This, mask, flags))
 
 #endif // COBJMACROS
+
+#endif // C++ or C interface
+#endif // __IListView_INTERFACE_DEFINED__
+
+#ifndef __IListView2_INTERFACE_DEFINED__
+#define __IListView2_INTERFACE_DEFINED__
+
+typedef interface IListView2 IListView2;
+
+/**
+ * IListView2 (Windows 10 1703 and later, IID_IListView2).
+ *
+ * Extends IListView with per-work-area DPI and image lists. CListView answers
+ * QueryInterface for both IID_IListView and IID_IListView2 with the same vtable.
+ */
+
+#if defined(__cplusplus) && !defined(CINTERFACE)
+
+MIDL_INTERFACE("C327E26B-13C2-47F7-98E5-79EED1265E41")
+IListView2 : public IListView
+{
+public:
+    /**
+     * \brief Sets the work areas with DPI awareness for the view.
+     *
+     * \param [in] NumberOfWorkAreas The number of work areas to set (clamped to LV_MAX_WORKAREAS).
+     * \param [in] WorkAreasWithDpi Array of LVWORKAREAWITHDPI structures that define the work areas and their DPI.
+     * \return HRESULT Returns S_OK if successful, or an error code otherwise.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetWorkAreasWithDpi(_In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) LVWORKAREAWITHDPI const* WorkAreasWithDpi) = 0;
+
+    /**
+     * \brief Retrieves the work areas along with their associated DPI settings.
+     *
+     * \param [in] NumberOfWorkAreas The number of entries in WorkAreasWithDpi (the buffer is zeroed first).
+     * \param [out] WorkAreasWithDpi Array that receives the work areas and their DPI.
+     *
+     * \return HRESULT indicating success or failure of the operation.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetWorkAreasWithDpi(_In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) LVWORKAREAWITHDPI* WorkAreasWithDpi) = 0;
+
+    /**
+     * Sets the image list for the work area.
+     *
+     * \param [in] WorkAreaIndex The work area index.
+     * \param [in] ImageListType The type of image list (LVSIL_*).
+     * \param [in] ImageListHandle Handle to the image list to be set.
+     * \param [out] OldImageListHandle Receives the handle to the previous image list.
+     * \return HRESULT Returns S_OK on success, or an error code otherwise.
+     */
+    virtual HRESULT STDMETHODCALLTYPE SetWorkAreaImageList(_In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _In_opt_ HIMAGELIST ImageListHandle, _Out_opt_ HIMAGELIST* OldImageListHandle) = 0;
+
+    /**
+     * Retrieves the image list associated with a specified work area.
+     *
+     * \param [in] WorkAreaIndex The work area index.
+     * \param [in] ImageListType The type of image list (LVSIL_*).
+     * \param [out] ImageListHandle Receives the handle to the image list.
+     * \return HRESULT Returns S_OK on success, or an error code otherwise.
+     */
+    virtual HRESULT STDMETHODCALLTYPE GetWorkAreaImageList(_In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageListHandle) = 0;
+
+    /**
+     * Enables or disables the "Icon Bullying" feature.
+     *
+     * This method controls the behavior of icon manipulation within the interface.
+     *
+     * \param Mode Specifies the mode for icon bullying.
+     * \return HRESULT indicating success or failure of the operation.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EnableIconBullying(_In_ LV_LISTVIEW_ICON_BULLYING_MODE Mode) = 0;
+
+    // Windows 11 22H2 and later (added without a new IID).
+
+    /**
+     * \brief Enables or configures specific quirks or compatibility modes.
+     *
+     * \param Flags A bitmask of flags specifying which quirks to enable.
+     * \return HRESULT indicating success or failure of the operation.
+     */
+    virtual HRESULT STDMETHODCALLTYPE EnableQuirks(_In_ LV_LISTVIEW_QUIRKS_FLAGS Flags) = 0;
+};
+
+#else
+
+typedef struct IListView2Vtbl
+{
+    BEGIN_INTERFACE
+
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(_In_ IListView2 *This, _In_ REFIID riid, _COM_Outptr_ void** ppvObject);
+    ULONG (STDMETHODCALLTYPE *AddRef)(_In_ IListView2 *This);
+    ULONG (STDMETHODCALLTYPE *Release)(_In_ IListView2 *This);
+    HRESULT (STDMETHODCALLTYPE *GetWindow)(_In_ IListView2 *This, _Out_ HWND* WindowHandle);
+    HRESULT (STDMETHODCALLTYPE *ContextSensitiveHelp)(_In_ IListView2 *This, _In_ BOOL EnterMode);
+    HRESULT (STDMETHODCALLTYPE *GetImageList)(_In_ IListView2 *This, _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageList);
+    HRESULT (STDMETHODCALLTYPE *SetImageList)(_In_ IListView2 *This, _In_ LONG ImageListType, _In_opt_ HIMAGELIST NewImageList, _Out_opt_ HIMAGELIST* OldImageList);
+    HRESULT (STDMETHODCALLTYPE *GetBackgroundColor)(_In_ IListView2 *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetBackgroundColor)(_In_ IListView2 *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetTextColor)(_In_ IListView2 *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetTextColor)(_In_ IListView2 *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetTextBackgroundColor)(_In_ IListView2 *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetTextBackgroundColor)(_In_ IListView2 *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetHotLightColor)(_In_ IListView2 *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetHotLightColor)(_In_ IListView2 *This, _In_ COLORREF Color);
+    HRESULT (STDMETHODCALLTYPE *GetItemCount)(_In_ IListView2 *This, _Out_ PLONG ItemCount);
+    HRESULT (STDMETHODCALLTYPE *SetItemCount)(_In_ IListView2 *This, _In_ LONG ItemCount, _In_ LV_LISTVIEW_SETITEMCOUNT_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetItem)(_In_ IListView2 *This, _Inout_ LVITEMW* Item);
+    HRESULT (STDMETHODCALLTYPE *SetItem)(_In_ IListView2 *This, _In_ LVITEMW* const Item);
+    HRESULT (STDMETHODCALLTYPE *GetItemState)(_In_ IListView2 *This, _In_ LONG ItemIndex, _In_ LONG GroupIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _Out_ LV_LISTVIEW_ITEM_STATE_FLAGS* State);
+    HRESULT (STDMETHODCALLTYPE *SetItemState)(_In_ IListView2 *This, _In_ LONG ItemIndex, _In_ LONG GroupIndex, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS Mask, _In_ LV_LISTVIEW_ITEM_STATE_FLAGS State);
+    HRESULT (STDMETHODCALLTYPE *GetItemText)(_In_ IListView2 *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize);
+    HRESULT (STDMETHODCALLTYPE *SetItemText)(_In_ IListView2 *This, _In_ LONG ItemIndex, _In_ LONG SubItemIndex, _In_ PCWSTR Text);
+    HRESULT (STDMETHODCALLTYPE *GetBackgroundImage)(_In_ IListView2 *This, _Inout_ LVBKIMAGEW* pBkImage);
+    HRESULT (STDMETHODCALLTYPE *SetBackgroundImage)(_In_ IListView2 *This, _In_ LVBKIMAGEW* const BkImage);
+    HRESULT (STDMETHODCALLTYPE *GetFocusedColumn)(_In_ IListView2 *This, _Out_ PLONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *SetSelectionFlags)(_In_ IListView2 *This, _In_ LV_LISTVIEW_SELECTION_FLAGS Mask, _In_ LV_LISTVIEW_SELECTION_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *GetSelectedColumn)(_In_ IListView2 *This, _Out_ PLONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *SetSelectedColumn)(_In_ IListView2 *This, _In_ LONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *GetView)(_In_ IListView2 *This, _Out_ PULONG View);
+    HRESULT (STDMETHODCALLTYPE *SetView)(_In_ IListView2 *This, _In_ ULONG View);
+    HRESULT (STDMETHODCALLTYPE *InsertItem)(_In_ IListView2 *This, _In_ LVITEMW* const Item, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *DeleteItem)(_In_ IListView2 *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *DeleteAllItems)(_In_ IListView2 *This);
+    HRESULT (STDMETHODCALLTYPE *UpdateItem)(_In_ IListView2 *This, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetItemRect)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle);
+    HRESULT (STDMETHODCALLTYPE *GetSubItemRect)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex, _In_ LONG RectangleType, _Out_ PRECT Rectangle);
+    HRESULT (STDMETHODCALLTYPE *HitTestSubItem)(_In_ IListView2 *This, _Inout_ LVHITTESTINFO* HitTestData);
+    HRESULT (STDMETHODCALLTYPE *GetIncrSearchString)(_In_ IListView2 *This, _Out_writes_(BufferSize) PWSTR Buffer, _In_ LONG BufferSize, _Out_ PLONG CopiedChars);
+    HRESULT (STDMETHODCALLTYPE *GetItemSpacing)(_In_ IListView2 *This, _In_ BOOL SmallIconView, _Out_ PLONG HorizontalSpacing, _Out_ PLONG VerticalSpacing);
+    HRESULT (STDMETHODCALLTYPE *SetIconSpacing)(_In_ IListView2 *This, _In_ LONG HorizontalSpacing, _In_ LONG VerticalSpacing, _Out_opt_ PLONG OldHorizontalSpacing, _Out_opt_ PLONG OldVerticalSpacing);
+    HRESULT (STDMETHODCALLTYPE *GetNextItem)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_ ULONG Flags, _Out_ LVITEMINDEX* NextItemIndex);
+    HRESULT (STDMETHODCALLTYPE *FindItem)(_In_ IListView2 *This, _In_ LVITEMINDEX StartItemIndex, _In_ LVFINDINFOW const* FindInfo, _Out_ LVITEMINDEX* FoundItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetSelectionMark)(_In_ IListView2 *This, _Out_ LVITEMINDEX* SelectionMark);
+    HRESULT (STDMETHODCALLTYPE *SetSelectionMark)(_In_ IListView2 *This, _In_ LVITEMINDEX NewSelectionMark, _Out_opt_ LVITEMINDEX* OldSelectionMark);
+    HRESULT (STDMETHODCALLTYPE *GetItemPosition)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _Out_ POINT* Position);
+    HRESULT (STDMETHODCALLTYPE *SetItemPosition)(_In_ IListView2 *This, _In_ LONG ItemIndex, _In_ POINT const* Position);
+    HRESULT (STDMETHODCALLTYPE *ScrollView)(_In_ IListView2 *This, _In_ LONG HorizontalScrollDistance, _In_ LONG VerticalScrollDistance);
+    HRESULT (STDMETHODCALLTYPE *EnsureItemVisible)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_ BOOL PartialOk);
+    HRESULT (STDMETHODCALLTYPE *EnsureSubItemVisible)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex);
+    HRESULT (STDMETHODCALLTYPE *EditSubItem)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_ LONG SubItemIndex);
+    HRESULT (STDMETHODCALLTYPE *RedrawItems)(_In_ IListView2 *This, _In_ LONG FirstItemIndex, _In_ LONG LastItemIndex);
+    HRESULT (STDMETHODCALLTYPE *ArrangeItems)(_In_ IListView2 *This, _In_ LONG Mode);
+    HRESULT (STDMETHODCALLTYPE *RecomputeItems)(_In_ IListView2 *This, _In_ LONG Mode);
+    HRESULT (STDMETHODCALLTYPE *GetEditControl)(_In_ IListView2 *This, _Out_ HWND* EditWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *EditLabel)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _In_opt_ PCWSTR InitialEditText, _Out_ HWND* EditWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *EditGroupLabel)(_In_ IListView2 *This, _In_ LONG GroupIndex);
+    HRESULT (STDMETHODCALLTYPE *CancelEditLabel)(_In_ IListView2 *This);
+    HRESULT (STDMETHODCALLTYPE *GetEditItem)(_In_ IListView2 *This, _Out_ LVITEMINDEX* ItemIndex, _Out_ PLONG SubItemIndex);
+    HRESULT (STDMETHODCALLTYPE *HitTest)(_In_ IListView2 *This, _Inout_ LVHITTESTINFO* HitTestData);
+    HRESULT (STDMETHODCALLTYPE *GetStringWidth)(_In_ IListView2 *This, _In_ PCWSTR String, _Out_ PLONG Width);
+    HRESULT (STDMETHODCALLTYPE *GetColumn)(_In_ IListView2 *This, _In_ LONG ColumnIndex, _Inout_ LVCOLUMNW* Column);
+    HRESULT (STDMETHODCALLTYPE *SetColumn)(_In_ IListView2 *This, _In_ LONG ColumnIndex, _In_ LVCOLUMNW* const Column);
+    HRESULT (STDMETHODCALLTYPE *GetColumnOrderArray)(_In_ IListView2 *This, _In_ LONG NumberOfColumns, _Out_writes_(NumberOfColumns) PLONG Columns);
+    HRESULT (STDMETHODCALLTYPE *SetColumnOrderArray)(_In_ IListView2 *This, _In_ LONG NumberOfColumns, _In_reads_(NumberOfColumns) const LONG* Columns);
+    HRESULT (STDMETHODCALLTYPE *GetHeaderControl)(_In_ IListView2 *This, _Out_ HWND* HeaderWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *InsertColumn)(_In_ IListView2 *This, _In_ LONG InsertAt, _In_ LVCOLUMNW* const Column, _Out_ PLONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *DeleteColumn)(_In_ IListView2 *This, _In_ LONG ColumnIndex);
+    HRESULT (STDMETHODCALLTYPE *CreateDragImage)(_In_ IListView2 *This, _In_ LONG ItemIndex, _In_opt_ POINT const* UpperLeft, _Out_ HIMAGELIST* ImageList);
+    HRESULT (STDMETHODCALLTYPE *GetViewRect)(_In_ IListView2 *This, _Out_ RECT* Rectangle);
+    HRESULT (STDMETHODCALLTYPE *GetClientRect)(_In_ IListView2 *This, _In_ BOOL UseViewRect, _Out_ RECT* ClientRectangle);
+    HRESULT (STDMETHODCALLTYPE *GetColumnWidth)(_In_ IListView2 *This, _In_ LONG ColumnIndex, _Out_ PLONG Width);
+    HRESULT (STDMETHODCALLTYPE *SetColumnWidth)(_In_ IListView2 *This, _In_ LONG ColumnIndex, _In_ LONG Width);
+    HRESULT (STDMETHODCALLTYPE *GetCallbackMask)(_In_ IListView2 *This, _Out_ PULONG Mask);
+    HRESULT (STDMETHODCALLTYPE *SetCallbackMask)(_In_ IListView2 *This, _In_ ULONG Mask);
+    HRESULT (STDMETHODCALLTYPE *GetTopIndex)(_In_ IListView2 *This, _Out_ PLONG TopIndex);
+    HRESULT (STDMETHODCALLTYPE *GetCountPerPage)(_In_ IListView2 *This, _Out_ PLONG CountPerPage);
+    HRESULT (STDMETHODCALLTYPE *GetOrigin)(_In_ IListView2 *This, _Out_ POINT* Origin);
+    HRESULT (STDMETHODCALLTYPE *GetSelectedCount)(_In_ IListView2 *This, _Out_ PLONG SelectedCount);
+    HRESULT (STDMETHODCALLTYPE *SortItems)(_In_ IListView2 *This, _In_ BOOL SortingByIndex, _In_ LPARAM lParam, _In_ PFNLVCOMPARE ComparisonFunction);
+    HRESULT (STDMETHODCALLTYPE *GetExtendedStyle)(_In_ IListView2 *This, _Out_ PULONG Style);
+    HRESULT (STDMETHODCALLTYPE *SetExtendedStyle)(_In_ IListView2 *This, _In_ ULONG Mask, _In_ ULONG Style, _Out_opt_ PULONG OldStyle);
+    HRESULT (STDMETHODCALLTYPE *GetHoverTime)(_In_ IListView2 *This, _Out_ PULONG Time);
+    HRESULT (STDMETHODCALLTYPE *SetHoverTime)(_In_ IListView2 *This, _In_ ULONG Time, _Out_opt_ PULONG OldSetting);
+    HRESULT (STDMETHODCALLTYPE *GetToolTip)(_In_ IListView2 *This, _Out_ HWND* ToolTipWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *SetToolTip)(_In_ IListView2 *This, _In_ HWND ToolTipWindowHandle, _Out_opt_ HWND* OldToolTipWindowHandle);
+    HRESULT (STDMETHODCALLTYPE *GetHotItem)(_In_ IListView2 *This, _Out_ LVITEMINDEX* HotItem);
+    HRESULT (STDMETHODCALLTYPE *SetHotItem)(_In_ IListView2 *This, _In_ LVITEMINDEX NewHotItem, _Out_opt_ LVITEMINDEX* OldHotItem);
+    HRESULT (STDMETHODCALLTYPE *GetHotCursor)(_In_ IListView2 *This, _Out_ HCURSOR* Cursor);
+    HRESULT (STDMETHODCALLTYPE *SetHotCursor)(_In_ IListView2 *This, _In_ HCURSOR Cursor, _Out_opt_ HCURSOR* OldCursor);
+    HRESULT (STDMETHODCALLTYPE *ApproximateViewRect)(_In_ IListView2 *This, _In_ LONG ItemCount, _Inout_ PLONG Width, _Inout_ PLONG Height);
+    HRESULT (STDMETHODCALLTYPE *SetRangeObject)(_In_ IListView2 *This, _In_ LONG RangeObjectType, _In_opt_ ILVRange* RangeObject);
+    HRESULT (STDMETHODCALLTYPE *GetWorkAreas)(_In_ IListView2 *This, _In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) PRECT WorkAreas);
+    HRESULT (STDMETHODCALLTYPE *SetWorkAreas)(_In_ IListView2 *This, _In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) RECT const* WorkAreas);
+    HRESULT (STDMETHODCALLTYPE *GetWorkAreaCount)(_In_ IListView2 *This, _Out_ PLONG NumberOfWorkAreas);
+    HRESULT (STDMETHODCALLTYPE *ResetEmptyText)(_In_ IListView2 *This);
+    HRESULT (STDMETHODCALLTYPE *EnableGroupView)(_In_ IListView2 *This, _In_ BOOL Enable);
+    HRESULT (STDMETHODCALLTYPE *IsGroupViewEnabled)(_In_ IListView2 *This, _Out_ PBOOL IsEnabled);
+    HRESULT (STDMETHODCALLTYPE *SortGroups)(_In_ IListView2 *This, _In_ PFNLVGROUPCOMPARE pComparisonFunction, _In_opt_ PVOID lParam);
+    HRESULT (STDMETHODCALLTYPE *GetGroupInfo)(_In_ IListView2 *This, _In_ BOOL GetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _Inout_ LVGROUP* Group);
+    HRESULT (STDMETHODCALLTYPE *SetGroupInfo)(_In_ IListView2 *This, _In_ BOOL SetGroupInfoByIndex, _In_ LONG GroupIDOrIndex, _In_ LVGROUP* const Group);
+    HRESULT (STDMETHODCALLTYPE *GetGroupRect)(_In_ IListView2 *This, _In_ BOOL GetGroupRectByIndex, _In_ LONG GroupIDOrIndex, _In_ LONG RectangleType, _Out_ PRECT pRectangle);
+    HRESULT (STDMETHODCALLTYPE *GetGroupState)(_In_ IListView2 *This, _In_ LONG GroupID, _In_ ULONG Mask, _Out_ PULONG State);
+    HRESULT (STDMETHODCALLTYPE *HasGroup)(_In_ IListView2 *This, _In_ LONG GroupID, _Out_ PBOOL HasGroup);
+    HRESULT (STDMETHODCALLTYPE *InsertGroup)(_In_ IListView2 *This, _In_ LONG InsertAt, _In_ LVGROUP* const Group, _Out_ PLONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *RemoveGroup)(_In_ IListView2 *This, _In_ LONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *InsertGroupSorted)(_In_ IListView2 *This, _In_ LVINSERTGROUPSORTED const* Group, _Out_ PLONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *GetGroupMetrics)(_In_ IListView2 *This, _Inout_ LVGROUPMETRICS* Metrics);
+    HRESULT (STDMETHODCALLTYPE *SetGroupMetrics)(_In_ IListView2 *This, _In_ LVGROUPMETRICS* const Metrics);
+    HRESULT (STDMETHODCALLTYPE *RemoveAllGroups)(_In_ IListView2 *This);
+    HRESULT (STDMETHODCALLTYPE *GetFocusedGroup)(_In_ IListView2 *This, _Out_ PLONG GroupID);
+    HRESULT (STDMETHODCALLTYPE *GetGroupCount)(_In_ IListView2 *This, _Out_ PLONG Count);
+    HRESULT (STDMETHODCALLTYPE *SetOwnerDataCallback)(_In_ IListView2 *This, _In_opt_ IOwnerDataCallback* Callback);
+    HRESULT (STDMETHODCALLTYPE *GetTileViewInfo)(_In_ IListView2 *This, _Inout_ LVTILEVIEWINFO* Info);
+    HRESULT (STDMETHODCALLTYPE *SetTileViewInfo)(_In_ IListView2 *This, _In_ LVTILEVIEWINFO* const Info);
+    HRESULT (STDMETHODCALLTYPE *GetTileInfo)(_In_ IListView2 *This, _Inout_ LVTILEINFO* TileInfo);
+    HRESULT (STDMETHODCALLTYPE *SetTileInfo)(_In_ IListView2 *This, _In_ LVTILEINFO* const TileInfo);
+    HRESULT (STDMETHODCALLTYPE *GetInsertMark)(_In_ IListView2 *This, _Out_ LVINSERTMARK* InsertMarkDetails);
+    HRESULT (STDMETHODCALLTYPE *SetInsertMark)(_In_ IListView2 *This, _In_ LVINSERTMARK const* InsertMarkDetails);
+    HRESULT (STDMETHODCALLTYPE *GetInsertMarkRect)(_In_ IListView2 *This, _Out_ LPRECT pInsertMarkRectangle);
+    HRESULT (STDMETHODCALLTYPE *GetInsertMarkColor)(_In_ IListView2 *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetInsertMarkColor)(_In_ IListView2 *This, _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor);
+    HRESULT (STDMETHODCALLTYPE *HitTestInsertMark)(_In_ IListView2 *This, _In_ POINT const* Point, _Out_ LVINSERTMARK* InsertMarkDetails);
+    HRESULT (STDMETHODCALLTYPE *SetInfoTip)(_In_ IListView2 *This, _In_ LVSETINFOTIP* const InfoTip);
+    HRESULT (STDMETHODCALLTYPE *GetOutlineColor)(_In_ IListView2 *This, _Out_ COLORREF* Color);
+    HRESULT (STDMETHODCALLTYPE *SetOutlineColor)(_In_ IListView2 *This, _In_ COLORREF Color, _Out_opt_ COLORREF* OldColor);
+    HRESULT (STDMETHODCALLTYPE *GetFrozenItem)(_In_ IListView2 *This, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *SetFrozenItem)(_In_ IListView2 *This, _In_ BOOL Freeze, _In_ LONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *GetFrozenSlot)(_In_ IListView2 *This, _Out_ RECT* Rect);
+    HRESULT (STDMETHODCALLTYPE *SetFrozenSlot)(_In_ IListView2 *This, _In_ BOOL Freeze, _In_opt_ POINT const* Point);
+    HRESULT (STDMETHODCALLTYPE *GetViewMargin)(_In_ IListView2 *This, _Out_ RECT* Margin);
+    HRESULT (STDMETHODCALLTYPE *SetViewMargin)(_In_ IListView2 *This, _In_ RECT const* Margin);
+    HRESULT (STDMETHODCALLTYPE *SetKeyboardSelected)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *MapIndexToId)(_In_ IListView2 *This, _In_ LONG ItemIndex, _Out_ PLONG ItemID);
+    HRESULT (STDMETHODCALLTYPE *MapIdToIndex)(_In_ IListView2 *This, _In_ LONG ItemID, _Out_ PLONG ItemIndex);
+    HRESULT (STDMETHODCALLTYPE *IsItemVisible)(_In_ IListView2 *This, _In_ LVITEMINDEX ItemIndex, _Out_ BOOL* Visible);
+    HRESULT (STDMETHODCALLTYPE *EnableAlphaShadow)(_In_ IListView2 *This, _In_ BOOL Enable);
+    HRESULT (STDMETHODCALLTYPE *GetGroupSubsetCount)(_In_ IListView2 *This, _Out_ PLONG NumberOfRowsDisplayed);
+    HRESULT (STDMETHODCALLTYPE *SetGroupSubsetCount)(_In_ IListView2 *This, _In_ LONG NumberOfRowsToDisplay);
+    HRESULT (STDMETHODCALLTYPE *GetVisibleSlotCount)(_In_ IListView2 *This, _Out_ PLONG Count);
+    HRESULT (STDMETHODCALLTYPE *GetColumnMargin)(_In_ IListView2 *This, _Out_ RECT* Margin);
+    HRESULT (STDMETHODCALLTYPE *SetSubItemCallback)(_In_ IListView2 *This, _In_opt_ ISubItemCallback* Callback);
+    HRESULT (STDMETHODCALLTYPE *GetVisibleItemRange)(_In_ IListView2 *This, _Out_ LVITEMINDEX* FirstItem, _Out_ LVITEMINDEX* LastItem);
+    HRESULT (STDMETHODCALLTYPE *SetTypeAheadFlags)(_In_ IListView2 *This, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Mask, _In_ LV_LISTVIEW_TYPEAHEAD_FLAGS Flags);
+    HRESULT (STDMETHODCALLTYPE *SetWorkAreasWithDpi)(_In_ IListView2 *This, _In_ LONG NumberOfWorkAreas, _In_reads_(NumberOfWorkAreas) LVWORKAREAWITHDPI const* WorkAreasWithDpi);
+    HRESULT (STDMETHODCALLTYPE *GetWorkAreasWithDpi)(_In_ IListView2 *This, _In_ LONG NumberOfWorkAreas, _Out_writes_(NumberOfWorkAreas) LVWORKAREAWITHDPI* WorkAreasWithDpi);
+    HRESULT (STDMETHODCALLTYPE *SetWorkAreaImageList)(_In_ IListView2 *This, _In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _In_opt_ HIMAGELIST ImageListHandle, _Out_opt_ HIMAGELIST* OldImageListHandle);
+    HRESULT (STDMETHODCALLTYPE *GetWorkAreaImageList)(_In_ IListView2 *This, _In_ LONG WorkAreaIndex, _In_ LONG ImageListType, _Out_ HIMAGELIST* ImageListHandle);
+    HRESULT (STDMETHODCALLTYPE *EnableIconBullying)(_In_ IListView2 *This, _In_ LV_LISTVIEW_ICON_BULLYING_MODE Mode);
+    HRESULT (STDMETHODCALLTYPE *EnableQuirks)(_In_ IListView2 *This, _In_ LV_LISTVIEW_QUIRKS_FLAGS Flags);
+
+    END_INTERFACE
+} IListView2Vtbl;
+
+interface IListView2
+{
+    CONST_VTBL struct IListView2Vtbl *lpVtbl;
+};
+
+
+#ifdef COBJMACROS
+
+#define IListView2_QueryInterface(This,riid,ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This,riid,ppvObject))
+#define IListView2_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define IListView2_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define IListView2_GetWindow(This, WindowHandle) \
+    ((This)->lpVtbl->GetWindow(This, WindowHandle))
+#define IListView2_ContextSensitiveHelp(This, EnterMode) \
+    ((This)->lpVtbl->ContextSensitiveHelp(This, EnterMode))
+#define IListView2_GetImageList(This, ImageListType, ImageList) \
+    ((This)->lpVtbl->GetImageList(This, ImageListType, ImageList))
+#define IListView2_SetImageList(This, ImageListType, NewImageList, OldImageList) \
+    ((This)->lpVtbl->SetImageList(This, ImageListType, NewImageList, OldImageList))
+#define IListView2_GetBackgroundColor(This, Color) \
+    ((This)->lpVtbl->GetBackgroundColor(This, Color))
+#define IListView2_SetBackgroundColor(This, Color) \
+    ((This)->lpVtbl->SetBackgroundColor(This, Color))
+#define IListView2_GetTextColor(This, Color) \
+    ((This)->lpVtbl->GetTextColor(This, Color))
+#define IListView2_SetTextColor(This, Color) \
+    ((This)->lpVtbl->SetTextColor(This, Color))
+#define IListView2_GetTextBackgroundColor(This, Color) \
+    ((This)->lpVtbl->GetTextBackgroundColor(This, Color))
+#define IListView2_SetTextBackgroundColor(This, Color) \
+    ((This)->lpVtbl->SetTextBackgroundColor(This, Color))
+#define IListView2_GetHotLightColor(This, Color) \
+    ((This)->lpVtbl->GetHotLightColor(This, Color))
+#define IListView2_SetHotLightColor(This, Color) \
+    ((This)->lpVtbl->SetHotLightColor(This, Color))
+#define IListView2_GetItemCount(This, ItemCount) \
+    ((This)->lpVtbl->GetItemCount(This, ItemCount))
+#define IListView2_SetItemCount(This, ItemCount, Flags) \
+    ((This)->lpVtbl->SetItemCount(This, ItemCount, Flags))
+#define IListView2_GetItem(This, Item) \
+    ((This)->lpVtbl->GetItem(This, Item))
+#define IListView2_SetItem(This, Item) \
+    ((This)->lpVtbl->SetItem(This, Item))
+#define IListView2_GetItemState(This, ItemIndex, GroupIndex, Mask, State) \
+    ((This)->lpVtbl->GetItemState(This, ItemIndex, GroupIndex, Mask, State))
+#define IListView2_SetItemState(This, ItemIndex, GroupIndex, Mask, State) \
+    ((This)->lpVtbl->SetItemState(This, ItemIndex, GroupIndex, Mask, State))
+#define IListView2_GetItemText(This, ItemIndex, SubItemIndex, Buffer, BufferSize) \
+    ((This)->lpVtbl->GetItemText(This, ItemIndex, SubItemIndex, Buffer, BufferSize))
+#define IListView2_SetItemText(This, ItemIndex, SubItemIndex, Text) \
+    ((This)->lpVtbl->SetItemText(This, ItemIndex, SubItemIndex, Text))
+#define IListView2_GetBackgroundImage(This, BkImage) \
+    ((This)->lpVtbl->GetBackgroundImage(This, BkImage))
+#define IListView2_SetBackgroundImage(This, BkImage) \
+    ((This)->lpVtbl->SetBackgroundImage(This, BkImage))
+#define IListView2_GetFocusedColumn(This, ColumnIndex) \
+    ((This)->lpVtbl->GetFocusedColumn(This, ColumnIndex))
+#define IListView2_SetSelectionFlags(This, Mask, flags) \
+    ((This)->lpVtbl->SetSelectionFlags(This, Mask, flags))
+#define IListView2_GetSelectedColumn(This, ColumnIndex) \
+    ((This)->lpVtbl->GetSelectedColumn(This, ColumnIndex))
+#define IListView2_SetSelectedColumn(This, ColumnIndex) \
+    ((This)->lpVtbl->SetSelectedColumn(This, ColumnIndex))
+#define IListView2_GetView(This, View) \
+    ((This)->lpVtbl->GetView(This, View))
+#define IListView2_SetView(This, View) \
+    ((This)->lpVtbl->SetView(This, View))
+#define IListView2_InsertItem(This,Item, ItemIndex) \
+    ((This)->lpVtbl->InsertItem(This, Item, ItemIndex))
+#define IListView2_DeleteItem(This, ItemIndex) \
+    ((This)->lpVtbl->DeleteItem(This, ItemIndex))
+#define IListView2_DeleteAllItems(This) \
+    ((This)->lpVtbl->DeleteAllItems(This))
+#define IListView2_UpdateItem(This, ItemIndex) \
+    ((This)->lpVtbl->UpdateItem(This, ItemIndex))
+#define IListView2_GetItemRect(This, ItemIndex, rectangleType, Rectangle) \
+    ((This)->lpVtbl->GetItemRect(This, ItemIndex, rectangleType, Rectangle))
+#define IListView2_GetSubItemRect(This, ItemIndex, SubItemIndex, rectangleType, Rectangle) \
+    ((This)->lpVtbl->GetSubItemRect(This, ItemIndex, SubItemIndex, rectangleType, Rectangle))
+#define IListView2_HitTestSubItem(This, HitTestData) \
+    ((This)->lpVtbl->HitTestSubItem(This, HitTestData))
+#define IListView2_GetIncrSearchString(This, Buffer, bufferSize, CopiedChars) \
+    ((This)->lpVtbl->GetIncrSearchString(This, Buffer, bufferSize, CopiedChars))
+#define IListView2_GetItemSpacing(This, smallIconView, HorizontalSpacing, VerticalSpacing) \
+    ((This)->lpVtbl->GetItemSpacing(This, smallIconView, HorizontalSpacing, VerticalSpacing))
+#define IListView2_SetIconSpacing(This, horizontalSpacing, verticalSpacing, HorizontalSpacing, VerticalSpacing) \
+    ((This)->lpVtbl->SetIconSpacing(This, horizontalSpacing, verticalSpacing, HorizontalSpacing, VerticalSpacing))
+#define IListView2_GetNextItem(This, ItemIndex, flags, NextItemIndex) \
+    ((This)->lpVtbl->GetNextItem(This, ItemIndex, flags, NextItemIndex))
+#define IListView2_FindItem(This, startItemIndex, FindInfo, FoundItemIndex) \
+    ((This)->lpVtbl->FindItem(This, startItemIndex, FindInfo, FoundItemIndex))
+#define IListView2_GetSelectionMark(This, SelectionMark) \
+    ((This)->lpVtbl->GetSelectionMark(This, SelectionMark))
+#define IListView2_SetSelectionMark(This, newSelectionMark, OldSelectionMark) \
+    ((This)->lpVtbl->SetSelectionMark(This, newSelectionMark, OldSelectionMark))
+#define IListView2_GetItemPosition(This, ItemIndex, Position) \
+    ((This)->lpVtbl->GetItemPosition(This, ItemIndex, Position))
+#define IListView2_SetItemPosition(This, ItemIndex, Position) \
+    ((This)->lpVtbl->SetItemPosition(This, ItemIndex, Position))
+#define IListView2_ScrollView(This, HorizontalScrollDistance, VerticalScrollDistance) \
+    ((This)->lpVtbl->ScrollView(This, HorizontalScrollDistance, VerticalScrollDistance))
+#define IListView2_EnsureItemVisible(This, ItemIndex, PartialOk) \
+    ((This)->lpVtbl->EnsureItemVisible(This, ItemIndex, PartialOk))
+#define IListView2_EnsureSubItemVisible(This, ItemIndex, SubItemIndex) \
+    ((This)->lpVtbl->EnsureSubItemVisible(This, ItemIndex, SubItemIndex))
+#define IListView2_EditSubItem(This, ItemIndex, SubItemIndex) \
+    ((This)->lpVtbl->EditSubItem(This, ItemIndex, SubItemIndex))
+#define IListView2_RedrawItems(This, FirstItemIndex, LastItemIndex) \
+    ((This)->lpVtbl->RedrawItems(This, FirstItemIndex, LastItemIndex))
+#define IListView2_ArrangeItems(This, mode) \
+    ((This)->lpVtbl->ArrangeItems(This, mode))
+#define IListView2_RecomputeItems(This, Mode) \
+    ((This)->lpVtbl->RecomputeItems(This, Mode))
+#define IListView2_GetEditControl(This, EditWindowHandle) \
+    ((This)->lpVtbl->GetEditControl(This, EditWindowHandle))
+#define IListView2_EditLabel(This, ItemIndex, initialEditText, EditWindowHandle) \
+    ((This)->lpVtbl->EditLabel(This, ItemIndex, initialEditText, EditWindowHandle))
+#define IListView2_EditGroupLabel(This, groupIndex) \
+    ((This)->lpVtbl->EditGroupLabel(This, groupIndex))
+#define IListView2_CancelEditLabel(This) \
+    ((This)->lpVtbl->CancelEditLabel(This))
+#define IListView2_GetEditItem(This, ItemIndex, SubItemIndex) \
+    ((This)->lpVtbl->GetEditItem(This, ItemIndex, SubItemIndex))
+#define IListView2_HitTest(This, HitTestData) \
+    ((This)->lpVtbl->HitTest(This, HitTestData))
+#define IListView2_GetStringWidth(This, String, Width) \
+    ((This)->lpVtbl->GetStringWidth(This, String, Width))
+#define IListView2_GetColumn(This, columnIndex, Column) \
+    ((This)->lpVtbl->GetColumn(This, columnIndex, Column))
+#define IListView2_SetColumn(This, columnIndex, Column) \
+    ((This)->lpVtbl->SetColumn(This, columnIndex, Column))
+#define IListView2_GetColumnOrderArray(This, numberOfColumns, Columns) \
+    ((This)->lpVtbl->GetColumnOrderArray(This, numberOfColumns, Columns))
+#define IListView2_SetColumnOrderArray(This, numberOfColumns, Columns) \
+    ((This)->lpVtbl->SetColumnOrderArray(This, numberOfColumns, Columns))
+#define IListView2_GetHeaderControl(This, HeaderWindowHandle) \
+    ((This)->lpVtbl->GetHeaderControl(This, HeaderWindowHandle))
+#define IListView2_InsertColumn(This, insertAt, Column, ColumnIndex) \
+    ((This)->lpVtbl->InsertColumn(This, insertAt, Column, ColumnIndex))
+#define IListView2_DeleteColumn(This, columnIndex) \
+    ((This)->lpVtbl->DeleteColumn(This, columnIndex))
+#define IListView2_CreateDragImage(This, ItemIndex, UpperLeft, HImageList) \
+    ((This)->lpVtbl->CreateDragImage(This, ItemIndex, UpperLeft, HImageList))
+#define IListView2_GetViewRect(This, Rectangle) \
+    ((This)->lpVtbl->GetViewRect(This, Rectangle))
+#define IListView2_GetClientRect(This, UseViewRect, ClientRectangle) \
+    ((This)->lpVtbl->GetClientRect(This, UseViewRect, ClientRectangle))
+#define IListView2_GetColumnWidth(This, columnIndex, Width) \
+    ((This)->lpVtbl->GetColumnWidth(This, columnIndex, Width))
+#define IListView2_SetColumnWidth(This, columnIndex, width) \
+    ((This)->lpVtbl->SetColumnWidth(This, columnIndex, width))
+#define IListView2_GetCallbackMask(This, Mask) \
+    ((This)->lpVtbl->GetCallbackMask(This, Mask))
+#define IListView2_SetCallbackMask(This, mask) \
+    ((This)->lpVtbl->SetCallbackMask(This, mask))
+#define IListView2_GetTopIndex(This, TopIndex) \
+    ((This)->lpVtbl->GetTopIndex(This, TopIndex))
+#define IListView2_GetCountPerPage(This, CountPerPage) \
+    ((This)->lpVtbl->GetCountPerPage(This, CountPerPage))
+#define IListView2_GetOrigin(This, Origin) \
+    ((This)->lpVtbl->GetOrigin(This, Origin))
+#define IListView2_GetSelectedCount(This, SelectedCount) \
+    ((This)->lpVtbl->GetSelectedCount(This, SelectedCount))
+#define IListView2_SortItems(This, SortingByIndex, lParam, ComparisonFunction) \
+    ((This)->lpVtbl->SortItems(This, SortingByIndex, lParam, ComparisonFunction))
+#define IListView2_GetExtendedStyle(This, Style) \
+    ((This)->lpVtbl->GetExtendedStyle(This, Style))
+#define IListView2_SetExtendedStyle(This, mask, style, OldStyle) \
+    ((This)->lpVtbl->SetExtendedStyle(This, mask, style, OldStyle))
+#define IListView2_GetHoverTime(This, Time) \
+    ((This)->lpVtbl->GetHoverTime(This, Time))
+#define IListView2_SetHoverTime(This, time, OldSetting) \
+    ((This)->lpVtbl->SetHoverTime(This, time, OldSetting))
+#define IListView2_GetToolTip(This, ToolTipWindowHandle) \
+    ((This)->lpVtbl->GetToolTip(This, ToolTipWindowHandle))
+#define IListView2_SetToolTip(This, ToolTipWindowHandle, OldToolTipWindowHandle) \
+    ((This)->lpVtbl->SetToolTip(This, ToolTipWindowHandle, OldToolTipWindowHandle))
+#define IListView2_GetHotItem(This, HotItem) \
+    ((This)->lpVtbl->GetHotItem(This, HotItem))
+#define IListView2_SetHotItem(This, newHotItem, OldHotItem) \
+    ((This)->lpVtbl->SetHotItem(This, newHotItem, OldHotItem))
+#define IListView2_GetHotCursor(This, HCursor) \
+    ((This)->lpVtbl->GetHotCursor(This, HCursor))
+#define IListView2_SetHotCursor(This, hCursor, HOldCursor) \
+    ((This)->lpVtbl->SetHotCursor(This, hCursor, HOldCursor))
+#define IListView2_ApproximateViewRect(This, itemCount, Width, Height) \
+    ((This)->lpVtbl->ApproximateViewRect(This, itemCount, Width, Height))
+#define IListView2_SetRangeObject(This, RangeObjectType, RangeObject) \
+    ((This)->lpVtbl->SetRangeObject(This, RangeObjectType, RangeObject))
+#define IListView2_GetWorkAreas(This, numberOfWorkAreas, WorkAreas) \
+    ((This)->lpVtbl->GetWorkAreas(This, numberOfWorkAreas, WorkAreas))
+#define IListView2_SetWorkAreas(This, numberOfWorkAreas, WorkAreas) \
+    ((This)->lpVtbl->SetWorkAreas(This, numberOfWorkAreas, WorkAreas))
+#define IListView2_GetWorkAreaCount(This, NumberOfWorkAreas) \
+    ((This)->lpVtbl->GetWorkAreaCount(This, NumberOfWorkAreas))
+#define IListView2_ResetEmptyText(This) \
+    ((This)->lpVtbl->ResetEmptyText(This))
+#define IListView2_EnableGroupView(This, enable) \
+    ((This)->lpVtbl->EnableGroupView(This, enable))
+#define IListView2_IsGroupViewEnabled(This, IsEnabled) \
+    ((This)->lpVtbl->IsGroupViewEnabled(This, IsEnabled))
+#define IListView2_SortGroups(This, ComparisonFunction, lParam) \
+    ((This)->lpVtbl->SortGroups(This, ComparisonFunction, lParam))
+#define IListView2_GetGroupInfo(This, GetGroupInfoByIndex, GroupIDOrIndex, Group) \
+    ((This)->lpVtbl->GetGroupInfo(This, GetGroupInfoByIndex, GroupIDOrIndex, Group))
+#define IListView2_SetGroupInfo(This, SetGroupInfoByIndex, GroupIDOrIndex, Group) \
+    ((This)->lpVtbl->SetGroupInfo(This, SetGroupInfoByIndex, GroupIDOrIndex, Group))
+#define IListView2_GetGroupRect(This, GetGroupRectByIndex, GroupIDOrIndex, rectangleType, Rectangle) \
+    ((This)->lpVtbl->GetGroupRect(This, GetGroupRectByIndex, GroupIDOrIndex, rectangleType, Rectangle))
+#define IListView2_GetGroupState(This, groupID, mask, State) \
+    ((This)->lpVtbl->GetGroupState(This, groupID, mask, State))
+#define IListView2_HasGroup(This, groupID, HasGroup) \
+    ((This)->lpVtbl->HasGroup(This, groupID, HasGroup))
+#define IListView2_InsertGroup(This, insertAt, Group, GroupID) \
+    ((This)->lpVtbl->InsertGroup(This, insertAt, Group, GroupID))
+#define IListView2_RemoveGroup(This, groupID) \
+    ((This)->lpVtbl->RemoveGroup(This, groupID))
+#define IListView2_InsertGroupSorted(This, Group, GroupID) \
+    ((This)->lpVtbl->InsertGroupSorted(This, Group, GroupID))
+#define IListView2_GetGroupMetrics(This, Metrics) \
+    ((This)->lpVtbl->GetGroupMetrics(This, Metrics))
+#define IListView2_SetGroupMetrics(This, Metrics) \
+    ((This)->lpVtbl->SetGroupMetrics(This, Metrics))
+#define IListView2_RemoveAllGroups(This) \
+    ((This)->lpVtbl->RemoveAllGroups(This))
+#define IListView2_GetFocusedGroup(This, GroupID) \
+    ((This)->lpVtbl->GetFocusedGroup(This, GroupID))
+#define IListView2_GetGroupCount(This, Count) \
+    ((This)->lpVtbl->GetGroupCount(This, Count))
+#define IListView2_SetOwnerDataCallback(This, Callback) \
+    ((This)->lpVtbl->SetOwnerDataCallback(This, Callback))
+#define IListView2_GetTileViewInfo(This, Info) \
+    ((This)->lpVtbl->GetTileViewInfo(This, Info))
+#define IListView2_SetTileViewInfo(This, Info) \
+    ((This)->lpVtbl->SetTileViewInfo(This, Info))
+#define IListView2_GetTileInfo(This, TileInfo) \
+    ((This)->lpVtbl->GetTileInfo(This, TileInfo))
+#define IListView2_SetTileInfo(This, TileInfo) \
+    ((This)->lpVtbl->SetTileInfo(This, TileInfo))
+#define IListView2_GetInsertMark(This, InsertMarkDetails) \
+    ((This)->lpVtbl->GetInsertMark(This, InsertMarkDetails))
+#define IListView2_SetInsertMark(This, InsertMarkDetails) \
+    ((This)->lpVtbl->SetInsertMark(This, InsertMarkDetails))
+#define IListView2_GetInsertMarkRect(This, InsertMarkRectangle) \
+    ((This)->lpVtbl->GetInsertMarkRect(This, InsertMarkRectangle))
+#define IListView2_GetInsertMarkColor(This, Color) \
+    ((This)->lpVtbl->GetInsertMarkColor(This, Color))
+#define IListView2_SetInsertMarkColor(This, color, OldColor) \
+    ((This)->lpVtbl->SetInsertMarkColor(This, color, OldColor))
+#define IListView2_HitTestInsertMark(This, Point, InsertMarkDetails) \
+    ((This)->lpVtbl->HitTestInsertMark(This, Point, InsertMarkDetails))
+#define IListView2_SetInfoTip(This, InfoTip) \
+    ((This)->lpVtbl->SetInfoTip(This, InfoTip))
+#define IListView2_GetOutlineColor(This, Color) \
+    ((This)->lpVtbl->GetOutlineColor(This, Color))
+#define IListView2_SetOutlineColor(This, color, OldColor) \
+    ((This)->lpVtbl->SetOutlineColor(This, color, OldColor))
+#define IListView2_GetFrozenItem(This, ItemIndex) \
+    ((This)->lpVtbl->GetFrozenItem(This, ItemIndex))
+#define IListView2_SetFrozenItem(This, Freeze, ItemIndex) \
+    ((This)->lpVtbl->SetFrozenItem(This, Freeze, ItemIndex))
+#define IListView2_GetFrozenSlot(This, Rect) \
+    ((This)->lpVtbl->GetFrozenSlot(This, Rect))
+#define IListView2_SetFrozenSlot(This, Freeze, Point) \
+    ((This)->lpVtbl->SetFrozenSlot(This, Freeze, Point))
+#define IListView2_GetViewMargin(This, Margin) \
+    ((This)->lpVtbl->GetViewMargin(This, Margin))
+#define IListView2_SetViewMargin(This, Margin) \
+    ((This)->lpVtbl->SetViewMargin(This, Margin))
+#define IListView2_SetKeyboardSelected(This, ItemIndex) \
+    ((This)->lpVtbl->SetKeyboardSelected(This, ItemIndex))
+#define IListView2_MapIndexToId(This, ItemIndex, ItemID) \
+    ((This)->lpVtbl->MapIndexToId(This, ItemIndex, ItemID))
+#define IListView2_MapIdToIndex(This, itemID, ItemIndex) \
+    ((This)->lpVtbl->MapIdToIndex(This, itemID, ItemIndex))
+#define IListView2_IsItemVisible(This, ItemIndex, Visible) \
+    ((This)->lpVtbl->IsItemVisible(This, ItemIndex, Visible))
+#define IListView2_EnableAlphaShadow(This, enable) \
+    ((This)->lpVtbl->EnableAlphaShadow(This, enable))
+#define IListView2_GetGroupSubsetCount(This, NumberOfRowsDisplayed) \
+    ((This)->lpVtbl->GetGroupSubsetCount(This, NumberOfRowsDisplayed))
+#define IListView2_SetGroupSubsetCount(This, numberOfRowsToDisplay) \
+    ((This)->lpVtbl->SetGroupSubsetCount(This, numberOfRowsToDisplay))
+#define IListView2_GetVisibleSlotCount(This, Count) \
+    ((This)->lpVtbl->GetVisibleSlotCount(This, Count))
+#define IListView2_GetColumnMargin(This, Margin) \
+    ((This)->lpVtbl->GetColumnMargin(This, Margin))
+#define IListView2_SetSubItemCallback(This, Callback) \
+    ((This)->lpVtbl->SetSubItemCallback(This, Callback))
+#define IListView2_GetVisibleItemRange(This, FirstItem, LastItem) \
+    ((This)->lpVtbl->GetVisibleItemRange(This, FirstItem, LastItem))
+#define IListView2_SetTypeAheadFlags(This, mask, flags) \
+    ((This)->lpVtbl->SetTypeAheadFlags(This, mask, flags))
+#define IListView2_SetWorkAreasWithDpi(This, NumberOfWorkAreas, WorkAreasWithDpi) \
+    ((This)->lpVtbl->SetWorkAreasWithDpi(This, NumberOfWorkAreas, WorkAreasWithDpi))
+#define IListView2_GetWorkAreasWithDpi(This, NumberOfWorkAreas, WorkAreasWithDpi) \
+    ((This)->lpVtbl->GetWorkAreasWithDpi(This, NumberOfWorkAreas, WorkAreasWithDpi))
+#define IListView2_SetWorkAreaImageList(This, WorkAreaIndex, ImageListType, ImageListHandle, OldImageListHandle) \
+    ((This)->lpVtbl->SetWorkAreaImageList(This, WorkAreaIndex, ImageListType, ImageListHandle, OldImageListHandle))
+#define IListView2_GetWorkAreaImageList(This, WorkAreaIndex, ImageListType, ImageListHandle) \
+    ((This)->lpVtbl->GetWorkAreaImageList(This, WorkAreaIndex, ImageListType, ImageListHandle))
+#define IListView2_EnableIconBullying(This, Mode) \
+    ((This)->lpVtbl->EnableIconBullying(This, Mode))
+#define IListView2_EnableQuirks(This, Flags) \
+    ((This)->lpVtbl->EnableQuirks(This, Flags))
+
+#endif // COBJMACROS
+
+#endif // C++ or C interface
+#endif // __IListView2_INTERFACE_DEFINED__
+
+#if !defined(__cplusplus) || defined(CINTERFACE)
+// comctl32 CListView vtables: IListView = 144 entries (1507+), IListView2 = 149 (1703+) + EnableQuirks (11 22H2+).
+C_ASSERT(sizeof(IListViewVtbl) == 144 * sizeof(PVOID));
+C_ASSERT(sizeof(IListView2Vtbl) == 150 * sizeof(PVOID));
+#endif
 
 #endif

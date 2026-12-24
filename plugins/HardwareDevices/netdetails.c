@@ -414,7 +414,7 @@ VOID NETIOAPI_API_ NetAdapterChangeCallback(
     }
     else if (NotificationType == MibParameterNotification)
     {
-        if (Row && (Row->InterfaceLuid.Value = context->AdapterId.InterfaceLuid.Value))
+        if (Row && Row->InterfaceLuid.Value == context->AdapterId.InterfaceLuid.Value)
         {
             NetAdapterLookupConfig(context);
         }
@@ -431,6 +431,8 @@ VOID NetAdapterUpdateDetails(
     NDIS_STATISTICS_INFO interfaceStats = { 0 };
     NDIS_MEDIA_CONNECT_STATE mediaState = MediaConnectStateUnknown;
     HANDLE deviceHandle = NULL;
+    LARGE_INTEGER sampleTime;
+    LARGE_INTEGER sampleFrequency;
 
     if (NetAdapterEnableNdis)
     {
@@ -519,25 +521,30 @@ VOID NetAdapterUpdateDetails(
     interfaceRcvSpeed = 0;
     interfaceXmitSpeed = 0;
 
+    // The counters are read here on the window's thread, at a different moment from the device
+    // provider's own sample, so the rate uses the time between this window's own reads.
+    PhQueryPerformanceCounter(&sampleTime);
+    PhQueryPerformanceFrequency(&sampleFrequency);
+
     if (Context->HaveFirstSample)
     {
-        if (interfaceStats.ifHCInOctets >= Context->LastDetailsInboundValue)
+        ULONG64 sampleTicks = (ULONG64)sampleTime.QuadPart - Context->LastDetailsSampleTime;
+
+        if (sampleTicks != 0 && interfaceStats.ifHCInOctets >= Context->LastDetailsInboundValue)
         {
-            PhMultiplyDivide128(
-                interfaceStats.ifHCInOctets - Context->LastDetailsInboundValue, 
-                1000, 
-                NetRateIntervalMs,
-                0, 
+            PhMultiplyDivide64(
+                interfaceStats.ifHCInOctets - Context->LastDetailsInboundValue,
+                sampleFrequency.QuadPart,
+                sampleTicks,
                 &interfaceRcvSpeed
                 );
         }
-        if (interfaceStats.ifHCOutOctets >= Context->LastDetailsOutboundValue)
+        if (sampleTicks != 0 && interfaceStats.ifHCOutOctets >= Context->LastDetailsOutboundValue)
         {
-            PhMultiplyDivide128(
+            PhMultiplyDivide64(
                 interfaceStats.ifHCOutOctets - Context->LastDetailsOutboundValue,
-                1000, 
-                NetRateIntervalMs, 
-                0,
+                sampleFrequency.QuadPart,
+                sampleTicks,
                 &interfaceXmitSpeed
                 );
         }
@@ -546,6 +553,8 @@ VOID NetAdapterUpdateDetails(
     {
         Context->HaveFirstSample = TRUE;
     }
+
+    Context->LastDetailsSampleTime = (ULONG64)sampleTime.QuadPart;
 
     PhSetListViewSubItem(Context->ListViewHandle, NETADAPTER_DETAILS_INDEX_STATE, 1, mediaState == MediaConnectStateConnected ? L"Connected" : L"Disconnected");
     PhSetListViewSubItem(Context->ListViewHandle, NETADAPTER_DETAILS_INDEX_LINKSPEED, 1, PhaFormatString(
@@ -569,7 +578,7 @@ VOID NetAdapterUpdateDetails(
 
     if (interfaceLinkSpeed > 0)
     {
-        FLOAT utilization = (FLOAT)(interfaceRcvSpeed + interfaceXmitSpeed) / (interfaceLinkSpeed / BITS_IN_ONE_BYTE);
+        DOUBLE utilization = (DOUBLE)(interfaceRcvSpeed + interfaceXmitSpeed) * BITS_IN_ONE_BYTE / (DOUBLE)interfaceLinkSpeed;
 
         PhSetListViewSubItem(Context->ListViewHandle, NETADAPTER_DETAILS_INDEX_UTILIZATION, 1, PhaFormatString(L"%.2f%%", 100.0 * utilization)->Buffer);
     }

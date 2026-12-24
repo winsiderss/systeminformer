@@ -45,6 +45,8 @@ typedef struct _RTL_BITMAP* PRTL_BITMAP;
  * treat STATUS_NO_YIELD_PERFORMED as failure or as a count of ready threads.
  * \see https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepex
  * \see RtlDelayExecution
+ * \remarks In the x64 implementation, KeDelayExecutionThread accounts for
+ * negative relative intervals using unbiased interrupt time. Absolute intervals use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -758,7 +760,7 @@ NtResetEvent(
  * \remarks Requires EVENT_MODIFY_STATE (0x2). Optionally reports the state before the pulse.
  * The signal is transient: when no eligible waiter is released immediately, the event
  * is left nonsignaled; a later wait cannot consume a saved pulse. Do not use this as a
- * persistent notification or as proof that another thread observed the event.
+ * persistent notification or as proof that another thread received the signal.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1383,9 +1385,16 @@ NtOpenTimer(
  * not an armed-state indicator or a count of pending expirations.
  * \return NTSTATUS. STATUS_TIMER_RESUME_IGNORED (0x40000025) is informational:
  * the timer was set, but its wake request could not be honored.
- * \remarks Ordinary timers created by NtCreateTimer are described here. Timer2/IR
- * compatibility paths have additional restrictions on callbacks, context and state
- * output; do not assume those object types support the complete ordinary-timer contract.
+ * \remarks In the x64 implementation, the ordinary path (ExpSetTimerObject) and
+ * the Timer2-compatible path (ExpSetTimerObject2) both calculate relative due
+ * times from biased interrupt time. Both interpret absolute due times against
+ * UTC system time and convert them to interrupt-time queue deadlines. The
+ * kernel adjusts pending absolute timers when system time changes.
+ * On a DRIPS exit that triggers rebasing, ordinary relative timers and non-IR
+ * Timer2 relative timers have their deadlines moved forward by the recorded
+ * idle interval, so that interval does not consume the remaining delay. The
+ * relative IR timer path skips that adjustment and counts the interval.
+ * Timer2/IR objects have additional restrictions on callbacks, context and state output.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1421,7 +1430,15 @@ NtSetTimer(
  * \remarks Native user-mode input must be 4-byte aligned. The
  * WoW64 thunk copies an unaligned x86 record into an aligned native local,
  * so the original x86 buffer does not receive the same alignment check. Supply a
- * naturally aligned record for portability. Timer2/IR objects have additional restrictions.
+ * naturally aligned record for portability.
+ * In the x64 implementation, both the ordinary timer and Timer2-compatible paths
+ * calculate relative due times from biased interrupt time. Both interpret
+ * absolute due times against UTC system time, convert them to interrupt-time
+ * queue deadlines, and adjust pending absolute timers when system time changes.
+ * On a DRIPS exit that triggers rebasing, the recorded idle interval does not
+ * consume the remaining delay for ordinary or non-IR Timer2 relative timers.
+ * Relative IR timers skip that rebase and count the interval. Timer2/IR objects
+ * have additional restrictions.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1475,6 +1492,9 @@ NtCancelTimer(
  * RemainingTime is a signed 100-nanosecond difference, not clamped to zero when
  * inactive. The state and due time are sampled separately and can change concurrently;
  * this information is diagnostic, not a substitute for waiting on the timer.
+ * \remarks In the x64 implementation, RemainingTime is the current queued due time
+ * minus biased interrupt time. The queued deadline can already reflect an
+ * absolute system-time adjustment or a relative sleep rebase.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1565,6 +1585,8 @@ NtCreateIRTimer(
  * \remarks Shares the Timer2 set/cancel helper. A NULL DueTime selects cancellation, unlike NtSetTimer2,
  * which rejects NULL. The wrapper supplies no periodic interval or parameter block; it does not provide a general
  * interface for changing the IR timer identity or ownership.
+ * \remarks In the x64 implementation, the relative IR timer deadline uses biased
+ * interrupt time and is skipped by the relative-timer rebase after DRIPS.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1636,7 +1658,8 @@ typedef union _TIMER2_ATTRIBUTES
  * \param DesiredAccess The access mask that specifies the requested access to the timer object.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw
- * \remarks Use for an unnamed second-generation timer, not for opening a named legacy timer. The attribute validator accepts base combinations 0, 2, 4, 8, 6 and 12, optionally with bit 0x80000000.
+ * \remarks Use for an unnamed second-generation timer, not for opening a named legacy timer.
+ * The attribute validator accepts base combinations 0, 2, 4, 8, 6 and 12, optionally with bit 0x80000000.
  * The IR bit 0x2 adds TimerId access checks. Successful creation does not arm the timer; close its handle with NtClose.
  */
 _Kernel_entry_
@@ -1692,6 +1715,10 @@ typedef PVOID PT2_CANCEL_PARAMETERS;
  * The optional parameter block is 16 bytes; Version must be zero and NoWakeTolerance must be at least -1.
  * The native helper rejects an invalid block with STATUS_INVALID_PARAMETER_3. Period and due time use
  * 100-nanosecond units; no APC routine or callback pointer is present in T2_SET_PARAMETERS.
+ * \remarks In the x64 implementation, KeSetTimer2 computes relative deadlines from
+ * biased interrupt time and interprets positive absolute due times as UTC
+ * system time. Eligible non-IR relative timers retain their remaining delay
+ * after a DRIPS rebase. Relative IR timers are excluded from that rebase.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1713,8 +1740,8 @@ NtSetTimer2(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-cancelwaitabletimer
  * \remarks Cancels the timer using the same modify access 0x2 as NtSetTimer2. The native entry clears the
  * due-time, period and parameter arguments before calling the common helper, without consuming Parameters.
- * Pass NULL for portability. Cancellation does not close the handle or undo an expiration that was already
- * observed.
+ * Pass NULL for portability. Cancellation does not close the handle or undo an expiration already detected
+ * by a waiter.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1943,6 +1970,8 @@ NtOpenKeyedEvent(
  * and STATUS_USER_APC are nonnegative. A successful release pairs with one waiter,
  * not all waiters for the key. If the match wins a timeout/APC race, the kernel
  * completes the rendezvous and may return STATUS_SUCCESS instead of the interrupt.
+ * \remarks In the x64 implementation, the dispatcher accounts for negative relative timeouts
+ * using unbiased interrupt time. Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1979,6 +2008,8 @@ NtReleaseKeyedEvent(
  * from timeout or interruption. A successful wait consumes one matching release.
  * If the match wins a timeout/APC race, the kernel completes the rendezvous and
  * may return STATUS_SUCCESS instead of the interrupt.
+ * \remarks In the x64 implementation, the dispatcher accounts for negative relative timeouts
+ * using unbiased interrupt time. Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2400,7 +2431,7 @@ NtSetWnfProcessNotificationEvent(
 /**
  * Selects worker-factory configuration and status operations.
  * NtQueryInformationWorkerFactory accepts only
- * WorkerFactoryBasicInformation (7); individual configuration selectors are not query classes.
+ * WorkerFactoryBasicInformation (7); individual configuration Infoclass are not query classes.
  * NtSetInformationWorkerFactory requires WORKER_FACTORY_SET_INFORMATION;
  * the basic query requires WORKER_FACTORY_QUERY_INFORMATION.
  */
@@ -2475,6 +2506,8 @@ typedef struct _WORKER_FACTORY_BASIC_INFORMATION
  * \param StackReserve The amount of stack space to reserve for each worker thread, in bytes. This parameter is optional.
  * \param StackCommit The amount of stack space to commit for each worker thread, in bytes. This parameter is optional.
  * \return NTSTATUS Successful or errant status.
+ * \remarks The x64 implementation initializes a separate factory policy timer
+ * through KeSetTimer2. The relative timer path uses biased interrupt time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2527,6 +2560,8 @@ NtQueryInformationWorkerFactory(
  * \param WorkerFactoryInformation A pointer to a buffer that contains the information to set.
  * \param WorkerFactoryInformationLength The size of the \c WorkerFactoryInformation buffer, in bytes.
  * \return NTSTATUS Successful or errant status.
+ * \remarks In the x64 implementation, the policy timer path calls KeSetTimer2, whose relative
+ * due-time path uses biased interrupt time. This timer is separate from the worker dequeue wait.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2545,6 +2580,8 @@ NtSetInformationWorkerFactory(
  * \param WorkerFactoryHandle A handle to the worker factory object.
  * \param PendingWorkerCount A pointer to a variable that receives the number of worker threads that are still pending.
  * \return NTSTATUS Successful or errant status.
+ * \remarks The x64 implementation waits for rundown protection to drain
+ * without a caller-supplied timeout.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2729,11 +2766,19 @@ NtSetTimerResolution(
  * \param PerformanceCounter A pointer to a variable that receives the current performance-counter value, in 100-nanosecond units.
  * \param PerformanceFrequency A pointer to a variable that receives the current performance-frequency value, in 100-nanosecond units.
  * \return NTSTATUS Successful or errant status.
- * \remarks On systems that run Windows XP or later, the function will always succeed and will thus never return zero. Use RtlQueryPerformanceCounter instead since no system calls are required.
+ * \remarks On systems that run Windows XP or later, the function will always succeed and will thus never return zero.
+ * Use RtlQueryPerformanceCounter instead since no system calls are required.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter
  * \remarks Returns a counter with an optional frequency, each in an 8-byte LARGE_INTEGER.
  * Use the frequency to interpret deltas; these values are not system-time timestamps. The native
  * entry checks 4-byte pointer alignment and forwards to KeQueryPerformanceCounter.
+ * \remarks In the x64 implementation, KeQueryPerformanceCounter can use platform-specific
+ * fast paths or dispatch through the selected HAL timer descriptor. The
+ * resolved HPET branch is one possible provider. The syscall interface does
+ * not specify the active hardware counter.
+ * \remarks The HAL branches include an ordered processor TSC,
+ * a hypervisor reference counter, and HPET. The hypervisor branch can obtain
+ * reference time from the shared reference TSC page.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -5743,7 +5788,7 @@ typedef struct _SM_STORE_BASIC_PARAMS
             ULONG VdlNotSet : 1; // SM_STORE_FLAG_VDL_NOT_SET
             ULONG UseIntermediateAddBuffer : 1; // SM_STORE_FLAG_USE_INTERMEDIATE_ADD_BUFFER
             ULONG CompressNoHuff : 1; // SM_STORE_FLAG_COMPRESS_NO_HUFF
-            ULONG LockActiveRegions : 1; // SM_STORE_FLAG_LOCK_ACTIVE_REGIONS // required for the in-memory create path observed in SmProcessCreateRequest
+            ULONG LockActiveRegions : 1; // SM_STORE_FLAG_LOCK_ACTIVE_REGIONS // required for the in-memory create path in SmProcessCreateRequest
             ULONG VirtualRegions : 1; // SM_STORE_FLAG_VIRTUAL_REGIONS
             ULONG Spare : 13;
         } DUMMYSTRUCTNAME;
@@ -6694,7 +6739,11 @@ typedef union _PEBS_DS_SAVE_AREA
  */
 typedef struct _PROCESSOR_PROFILE_CONTROL_AREA
 {
-    PEBS_DS_SAVE_AREA PebsDsSaveArea;
+    union
+    {
+        PEBS_DS_SAVE_AREA PebsDsSaveArea;
+        PVOID RawBuffer;
+    } DUMMYUNIONNAME;
 } PROCESSOR_PROFILE_CONTROL_AREA, *PPROCESSOR_PROFILE_CONTROL_AREA;
 
 // private
@@ -8015,9 +8064,57 @@ typedef struct _SYSTEM_CODE_INTEGRITY_POLICY_FULL_INFORMATION
     // UCHAR IndexTables[ANYSIZE_ARRAY]; // Followed by NumericTables (Signers, FileRules, etc.)
 } SYSTEM_CODE_INTEGRITY_POLICY_FULL_INFORMATION, *PSYSTEM_CODE_INTEGRITY_POLICY_FULL_INFORMATION;
 
+// The number of processor groups a KAFFINITY_EX holds, one ULONG_PTR each.
+#define KAFFINITY_EX_MAXIMUM_BITMAP_WIN7 4
+#define KAFFINITY_EX_MAXIMUM_BITMAP_WIN8 20
+#define KAFFINITY_EX_MAXIMUM_BITMAP_WIN11 32
+#define KAFFINITY_EX_MAXIMUM_BITMAP 64
+
+// private
+/**
+ * The KAFFINITY_EX_WIN7 structure is the Windows 7 layout of KAFFINITY_EX.
+ */
+typedef struct _KAFFINITY_EX_WIN7
+{
+    USHORT Count;
+    USHORT Size;
+    ULONG Reserved;
+    ULONG_PTR Bitmap[KAFFINITY_EX_MAXIMUM_BITMAP_WIN7];
+} KAFFINITY_EX_WIN7, *PKAFFINITY_EX_WIN7;
+
+// private
+/**
+ * The KAFFINITY_EX_WIN10 structure is the Windows 8 to Windows 10 layout of KAFFINITY_EX.
+ */
+typedef struct _KAFFINITY_EX_WIN10
+{
+    USHORT Count;
+    USHORT Size;
+    ULONG Reserved;
+    ULONG_PTR Bitmap[KAFFINITY_EX_MAXIMUM_BITMAP_WIN8];
+} KAFFINITY_EX_WIN10, *PKAFFINITY_EX_WIN10;
+
+// private
+/**
+ * The KAFFINITY_EX_WIN11 structure is the Windows 11 layout of KAFFINITY_EX.
+ */
+typedef struct _KAFFINITY_EX_WIN11
+{
+    USHORT Count;
+    USHORT Size;
+    ULONG Reserved;
+    union
+    {
+        ULONG_PTR Bitmap[ANYSIZE_ARRAY];
+        ULONG_PTR StaticBitmap[KAFFINITY_EX_MAXIMUM_BITMAP_WIN11];
+    } DUMMYUNIONNAME;
+} KAFFINITY_EX_WIN11, *PKAFFINITY_EX_WIN11;
+
 // private
 /**
  * The KAFFINITY_EX structure represents an extended processor affinity mask that spans multiple processor groups.
+ * \remarks The bitmap holds Size ULONG_PTRs, one per processor group.
+ * Earlier kernels use KAFFINITY_EX_WIN11, KAFFINITY_EX_WIN10 and KAFFINITY_EX_WIN7.
  */
 typedef struct _KAFFINITY_EX
 {
@@ -8026,8 +8123,8 @@ typedef struct _KAFFINITY_EX
     ULONG Reserved;
     union
     {
-        ULONG_PTR Bitmap[1];
-        ULONG_PTR StaticBitmap[32];
+        ULONG_PTR Bitmap[ANYSIZE_ARRAY];
+        ULONG_PTR StaticBitmap[KAFFINITY_EX_MAXIMUM_BITMAP];
     } DUMMYUNIONNAME;
 } KAFFINITY_EX, *PKAFFINITY_EX;
 
@@ -9043,7 +9140,7 @@ typedef struct _SYSTEM_POINTER_AUTH_INFORMATION
 /**
  * Query interface for checking whether a named Windows feature flag is enabled for an image's
  * "born-on" Windows version — the OS version the image was originally built or linked against.
- * In observed logic, the decision is based on OriginalImageVersion for the image context plus the
+ * The decision is based on OriginalImageVersion for the image context plus the
  * caller-provided BornOnVersion. This is image-compat metadata, not simply current OS version.
  * A plain OS upgrade does not automatically guarantee the result flips to enabled for an existing
  * old image. It can become enabled if the relevant image/component is updated or replaced so its
@@ -9054,7 +9151,7 @@ typedef struct _SYSTEM_POINTER_AUTH_INFORMATION
 typedef struct _SYSTEM_ORIGINAL_IMAGE_FEATURE_INFORMATION_INPUT
 {
     ULONG Version;       // Must be set to SYSTEM_ORIGINAL_IMAGE_FEATURE_INFORMATION_VERSION (1).
-    PWSTR FeatureName;   // Wide string naming the feature to query. Not consulted by the kernel in observed builds; reserved for future use.
+    PWSTR FeatureName;   // Wide string naming the feature to query. Reserved for future use.
     ULONG BornOnVersion; // Windows version number the image was originally targeted at; compared against OriginalImageVersion.
 } SYSTEM_ORIGINAL_IMAGE_FEATURE_INFORMATION_INPUT, *PSYSTEM_ORIGINAL_IMAGE_FEATURE_INFORMATION_INPUT;
 
@@ -11235,7 +11332,32 @@ typedef struct _KUSER_SHARED_DATA
     // Extended processor state configuration (AMD64 and x86).
     //
 
-#if (PHNT_VERSION == PHNT_WINDOWS_11_24H2)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+    //
+    // Since 26H1, XState is 0x10 bytes larger and takes the slot of
+    // FeatureConfigurationChangeStamp, which moved to the end of the structure.
+    // UserPointerAuthMask stays at 0x730.
+    //
+
+    XSTATE_CONFIGURATION XState;
+
+    ULONG64 UserPointerAuthMask;
+
+    //
+    // Extended processor state configuration (ARM64). The reserved space for
+    // other architectures is not available for reuse.
+    //
+
+#if defined(_ARM64_)
+    XSTATE_CONFIGURATION XStateArm64;
+#else
+    ULONG Reserved10[214];
+#endif
+
+    KSYSTEM_TIME FeatureConfigurationChangeStamp;
+    ULONG Spare;
+#else
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
     XSTATE_CONFIGURATION_24H2 XState;
 #else
     XSTATE_CONFIGURATION XState;
@@ -11252,7 +11374,7 @@ typedef struct _KUSER_SHARED_DATA
     //
 
 #if defined(_ARM64_)
-#if (PHNT_VERSION == PHNT_WINDOWS_11_24H2)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
     XSTATE_CONFIGURATION_24H2 XStateArm64;
 #else
     XSTATE_CONFIGURATION XStateArm64;
@@ -11260,12 +11382,18 @@ typedef struct _KUSER_SHARED_DATA
 #else
     ULONG Reserved10[210];
 #endif
+#endif // PHNT_VERSION >= PHNT_WINDOWS_11_26H1
 
 } KUSER_SHARED_DATA, *PKUSER_SHARED_DATA;
 
-#if (PHNT_VERSION == PHNT_WINDOWS_11_24H2)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, UserPointerAuthMask) == 0x730, "KUSER_SHARED_DATA pointer auth mask offset is incorrect");
+static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, FeatureConfigurationChangeStamp) == 0xa90, "KUSER_SHARED_DATA feature stamp offset is incorrect");
+static_assert(sizeof(KUSER_SHARED_DATA) == 0xaa0, "KUSER_SHARED_DATA size is incorrect");
+#elif (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, FeatureConfigurationChangeStamp) == 0x720, "KUSER_SHARED_DATA feature stamp offset is incorrect");
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, UserPointerAuthMask) == 0x730, "KUSER_SHARED_DATA pointer auth mask offset is incorrect");
+static_assert(sizeof(KUSER_SHARED_DATA) == 0xa80, "KUSER_SHARED_DATA size is incorrect");
 #endif
 
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, TickCountLowDeprecated)               == 0x000, "KUSER_SHARED_DATA.TickCountLowDeprecated offset is incorrect");
@@ -11372,9 +11500,16 @@ static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, XState)                           
  * The NtGetTickCount64 routine retrieves the number of milliseconds that have elapsed since the system was started.
  *
  * \return ULONGLONG The return value is the number of milliseconds that have elapsed since the system was started.
- * \remarks The resolution of the NtGetTickCount64 function is limited to the resolution of the system timer,
- * which is typically in the range of 10 milliseconds to 16 milliseconds. The resolution of the NtGetTickCount64
- * function is not affected by adjustments made by the GetSystemTimeAdjustment function.
+ * \remarks The value is computed from the TickCount and TickCountMultiplier fields of USER_SHARED_DATA without
+ * a system call. On 64-bit builds TickCountQuad is read directly; on 32-bit builds the High1Time, LowPart and
+ * High2Time fields are read with acquire ordering and the read is retried until both high parts match.
+ *
+ * The count is biased: it includes time the system has spent in sleep, hibernation or connected standby.
+ * It does not share a time domain with relative wait timeouts on Windows 8 and later, which exclude that time.
+ * Use PhQueryWaitTime for deadlines that bound a wait, and RtlQueryUnbiasedInterruptTime for elapsed working time.
+ *
+ * The resolution is limited to the system clock tick, typically 10 to 16 milliseconds (15.625 ms by default),
+ * and is not affected by system time adjustments. The 64-bit value does not wrap in practice.
  * \see https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-gettickcount64
  */
 FORCEINLINE

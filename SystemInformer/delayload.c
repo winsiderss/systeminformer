@@ -13,75 +13,58 @@
 #include <mapldr.h>
 
 // CRT delayload support
-// The msvc delayload handler throws exceptions when
-// imports are unavailable instead of returning NULL (dmex)
+// The msvc delayload helper resolves imports using the CRT loader and
+// reports failures through its own hooks. This helper resolves imports
+// with the phlib loader and raises the NTSTATUS on failure. (dmex)
+//
+// Plugins forward their __delayLoadHelper2 to PhDelayLoadResolve with
+// their own image base (see plugins/include/delayhlp.c). (dmex)
 
 #ifndef PH_NATIVE_DELAYLOAD
-PH_QUEUED_LOCK PhDelayLoadImportLock = PH_QUEUED_LOCK_INIT;
-ULONG PhDelayLoadOldProtection = PAGE_WRITECOPY;
-ULONG PhDelayLoadLockCount = 0;
+static PH_QUEUED_LOCK PhDelayLoadImportLock = PH_QUEUED_LOCK_INIT;
 
-// based on \MSVC\14.31.31103\include\dloadsup.h (dmex)
-VOID PhDelayLoadImportAcquire(
+_Must_inspect_result_
+static NTSTATUS PhDelayLoadWriteImport(
     _In_ PVOID ImportDirectorySectionAddress,
-    _In_ SIZE_T ImportDirectorySectionSize
+    _In_ SIZE_T ImportDirectorySectionSize,
+    _In_ PIMAGE_THUNK_DATA ThunkAddress,
+    _In_ PVOID ProcedureAddress
     )
 {
+    NTSTATUS status;
+    ULONG oldProtection;
+
     PhAcquireQueuedLockExclusive(&PhDelayLoadImportLock);
-    PhDelayLoadLockCount += 1;
 
-    if (PhDelayLoadLockCount == 1)
+    status = PhProtectVirtualMemory(
+        NtCurrentProcess(),
+        ImportDirectorySectionAddress,
+        ImportDirectorySectionSize,
+        PAGE_READWRITE,
+        &oldProtection
+        );
+
+    if (NT_SUCCESS(status))
     {
-        NTSTATUS status;
+        InterlockedExchangePointer((PVOID*)ThunkAddress, ProcedureAddress);
 
-        if (!NT_SUCCESS(status = PhProtectVirtualMemory(
-            NtCurrentProcess(),
-            ImportDirectorySectionAddress,
-            ImportDirectorySectionSize,
-            PAGE_READWRITE,
-            &PhDelayLoadOldProtection
-            )))
-        {
-            PhRaiseStatus(status);
-        }
-    }
-
-    PhReleaseQueuedLockExclusive(&PhDelayLoadImportLock);
-}
-
-VOID PhDelayLoadImportRelease(
-    _In_ PVOID ImportDirectorySectionAddress,
-    _In_ SIZE_T ImportDirectorySectionSize
-    )
-{
-    PhAcquireQueuedLockExclusive(&PhDelayLoadImportLock);
-    PhDelayLoadLockCount -= 1;
-
-    if (PhDelayLoadLockCount == 0)
-    {
-        ULONG importSectionOldProtection;
         PhProtectVirtualMemory(
             NtCurrentProcess(),
             ImportDirectorySectionAddress,
             ImportDirectorySectionSize,
-            PhDelayLoadOldProtection,
-            &importSectionOldProtection
+            oldProtection,
+            &oldProtection
             );
-
-#ifdef _M_ARM64
-        NtFlushInstructionCache(
-            NtCurrentProcess(),
-            ImportDirectorySectionAddress,
-            ImportDirectorySectionSize
-            );
-#endif
     }
 
     PhReleaseQueuedLockExclusive(&PhDelayLoadImportLock);
+
+    return status;
 }
 #endif
 
-PVOID WINAPI __delayLoadHelper2(
+PVOID NTAPI PhDelayLoadResolve(
+    _In_ PVOID ImageBase,
     _In_ PIMAGE_DELAYLOAD_DESCRIPTOR DelayloadDescriptor,
     _In_ PIMAGE_THUNK_DATA ThunkAddress
     )
@@ -100,10 +83,10 @@ PVOID WINAPI __delayLoadHelper2(
     SIZE_T importDirectorySectionSize;
     PVOID importDirectorySectionAddress;
 
-    importDllName = PTR_ADD_OFFSET(NtCurrentImageBase(), DelayloadDescriptor->DllNameRVA);
-    importHandle = PTR_ADD_OFFSET(NtCurrentImageBase(), DelayloadDescriptor->ModuleHandleRVA);
-    importTable = PTR_ADD_OFFSET(NtCurrentImageBase(), DelayloadDescriptor->ImportAddressTableRVA);
-    importNameTable = PTR_ADD_OFFSET(NtCurrentImageBase(), DelayloadDescriptor->ImportNameTableRVA);
+    importDllName = PTR_ADD_OFFSET(ImageBase, DelayloadDescriptor->DllNameRVA);
+    importHandle = PTR_ADD_OFFSET(ImageBase, DelayloadDescriptor->ModuleHandleRVA);
+    importTable = PTR_ADD_OFFSET(ImageBase, DelayloadDescriptor->ImportAddressTableRVA);
+    importNameTable = PTR_ADD_OFFSET(ImageBase, DelayloadDescriptor->ImportNameTableRVA);
 
     if (!(moduleHandle = InterlockedCompareExchangePointer(importHandle, NULL, NULL)))
     {
@@ -128,7 +111,7 @@ PVOID WINAPI __delayLoadHelper2(
     }
     else
     {
-        PIMAGE_IMPORT_BY_NAME importByName = PTR_ADD_OFFSET(NtCurrentImageBase(), importEntry->u1.AddressOfData);
+        PIMAGE_IMPORT_BY_NAME importByName = PTR_ADD_OFFSET(ImageBase, importEntry->u1.AddressOfData);
         procedureAddress = PhGetDllBaseProcedureAddressWithHint(moduleHandle, importByName->Name, importByName->Hint);
     }
 
@@ -139,7 +122,7 @@ PVOID WINAPI __delayLoadHelper2(
     }
 
     status = PhGetLoaderEntryImageNtHeaders(
-        NtCurrentImageBase(),
+        ImageBase,
         &imageNtHeaders
         );
     if (!NT_SUCCESS(status))
@@ -148,7 +131,7 @@ PVOID WINAPI __delayLoadHelper2(
     }
 
     status = PhGetLoaderEntryImageVaToSection(
-        NtCurrentImageBase(),
+        ImageBase,
         imageNtHeaders,
         importTable,
         &importDirectorySectionAddress,
@@ -159,9 +142,16 @@ PVOID WINAPI __delayLoadHelper2(
         goto FailureExit;
     }
 
-    PhDelayLoadImportAcquire(importDirectorySectionAddress, importDirectorySectionSize);
-    InterlockedExchangePointer((PVOID)ThunkAddress, procedureAddress);
-    PhDelayLoadImportRelease(importDirectorySectionAddress, importDirectorySectionSize);
+    status = PhDelayLoadWriteImport(
+        importDirectorySectionAddress,
+        importDirectorySectionSize,
+        ThunkAddress,
+        procedureAddress
+        );
+    if (!NT_SUCCESS(status))
+    {
+        goto FailureExit;
+    }
 
     if ((InterlockedExchangePointer(importHandle, moduleHandle) == moduleHandle) && importNeedsFree)
     {
@@ -190,7 +180,7 @@ FailureExit:
     }
 
     return LdrResolveDelayLoadedAPI(
-        NtCurrentImageBase(),
+        ImageBase,
         DelayloadDescriptor,
         NULL,
         DelayLoadFailureHook,
@@ -198,4 +188,12 @@ FailureExit:
         0
         );
 #endif
+}
+
+PVOID WINAPI __delayLoadHelper2(
+    _In_ PIMAGE_DELAYLOAD_DESCRIPTOR DelayloadDescriptor,
+    _In_ PIMAGE_THUNK_DATA ThunkAddress
+    )
+{
+    return PhDelayLoadResolve(NtCurrentImageBase(), DelayloadDescriptor, ThunkAddress);
 }

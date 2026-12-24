@@ -79,10 +79,22 @@ static PH_TN_FILTER_SUPPORT FilterSupport;
 
 CONST BOOLEAN PhProcessTreeListStateHighlighting = TRUE;
 static PPH_POINTER_LIST ProcessNodeStateList = NULL; // list of nodes which need to be processed
-static ULONG PhProcessTreeColumnHeaderCacheLength = 0;
-static PVOID PhProcessTreeColumnHeaderCache = NULL;
-static ULONG PhProcessTreeColumnHeaderTextCacheLength = 0;
-static PVOID PhProcessTreeColumnHeaderTextCache = NULL;
+static const ULONG PhpProcessHeaderColumnIds[] =
+{
+    PHPRTLC_CPU, PHPRTLC_IOTOTALRATE, PHPRTLC_PRIVATEBYTES, PHPRTLC_PEAKPRIVATEBYTES,
+    PHPRTLC_WORKINGSET, PHPRTLC_PEAKWORKINGSET, PHPRTLC_PRIVATEWS, PHPRTLC_VIRTUALSIZE,
+    PHPRTLC_PEAKVIRTUALSIZE, PHPRTLC_PAGEFAULTS, PHPRTLC_THREADS, PHPRTLC_HANDLES,
+    PHPRTLC_GDIHANDLES, PHPRTLC_USERHANDLES, PHPRTLC_IORORATE, PHPRTLC_IOWRATE,
+    PHPRTLC_CYCLES, PHPRTLC_CYCLESDELTA, PHPRTLC_CONTEXTSWITCHES,
+    PHPRTLC_CONTEXTSWITCHESDELTA, PHPRTLC_IOREADS, PHPRTLC_IOWRITES, PHPRTLC_IOOTHER,
+    PHPRTLC_IOREADBYTES, PHPRTLC_IOWRITEBYTES, PHPRTLC_IOOTHERBYTES,
+    PHPRTLC_IOTOTALBYTES, PHPRTLC_IOREADSDELTA, PHPRTLC_IOWRITESDELTA,
+    PHPRTLC_IOOTHERDELTA, PHPRTLC_PAGEDPOOL, PHPRTLC_PEAKPAGEDPOOL,
+    PHPRTLC_NONPAGEDPOOL, PHPRTLC_PEAKNONPAGEDPOOL, PHPRTLC_PRIVATEBYTESDELTA,
+    PHPRTLC_CPUCORECYCLES, PHPRTLC_COMMITSIZE, PHPRTLC_CPUAVERAGE,
+    PHPRTLC_CPUKERNEL, PHPRTLC_CPUUSER
+};
+static PPH_TREENEW_HEADER_TEXT_CACHE PhpProcessHeaderTextCaches = NULL;
 
 static HDC GraphContext = NULL;
 static LONG GraphContextWidth = 0;
@@ -256,27 +268,23 @@ VOID PhInitializeProcessTreeList(
     }
 }
 
-VOID PhInitializeProcessTreeColumnHeaderCache(
+VOID PhpInitializeProcessTreeColumnHeaderCache(
     VOID
     )
 {
-    PH_TREENEW_SET_HEADER_CACHE processTreeColumnHeaderCache;
-    ULONG columnCount = TreeNew_GetColumnCount(ProcessTreeListHandle);
+    if (!PhpProcessHeaderTextCaches)
+        PhpProcessHeaderTextCaches = PhAllocateZero(sizeof(PH_TREENEW_HEADER_TEXT_CACHE) * RTL_NUMBER_OF(PhpProcessHeaderColumnIds));
 
-    // TODO: This creates a text cache for all columns wasting space since
-    // only some provide header text support. We should switch to the same treenode
-    // caching where nodes provide the cache instead of the control. (dmex)
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpProcessHeaderColumnIds); i++)
+    {
+        PH_TREENEW_COLUMN column;
 
-    PhProcessTreeColumnHeaderCacheLength = columnCount * sizeof(PH_STRINGREF);
-    PhProcessTreeColumnHeaderCache = PhAllocateZero(PhProcessTreeColumnHeaderCacheLength);
-
-    PhProcessTreeColumnHeaderTextCacheLength = columnCount * (PH_TREENEW_HEADER_TEXT_SIZE_MAX * sizeof(WCHAR));
-    PhProcessTreeColumnHeaderTextCache = PhAllocateZero(PhProcessTreeColumnHeaderTextCacheLength);
-
-    processTreeColumnHeaderCache.HeaderTreeColumnMax = columnCount;
-    processTreeColumnHeaderCache.HeaderTreeColumnStringCache = PhProcessTreeColumnHeaderCache;
-    processTreeColumnHeaderCache.HeaderTreeColumnTextCache = PhProcessTreeColumnHeaderTextCache;
-    TreeNew_SetColumnTextCache(ProcessTreeListHandle, &processTreeColumnHeaderCache);
+        if (TreeNew_GetColumn(ProcessTreeListHandle, PhpProcessHeaderColumnIds[i], &column))
+        {
+            column.HeaderTextCache = &PhpProcessHeaderTextCaches[i];
+            TreeNew_SetColumn(ProcessTreeListHandle, TN_COLUMN_HEADERTEXTCACHE, &column);
+        }
+    }
 }
 
 VOID PhLoadSettingsProcessTreeUpdateMask(
@@ -323,7 +331,7 @@ VOID PhLoadSettingsProcessTreeUpdateMask(
         ClearFlag(PhProcessProviderFlagsMask, PH_PROCESS_PROVIDER_FLAG_AVERAGE);
 #endif
 
-    PhInitializeProcessTreeColumnHeaderCache();
+    PhpInitializeProcessTreeColumnHeaderCache();
 }
 
 VOID PhLoadSettingsProcessTreeList(
@@ -810,9 +818,22 @@ VOID PhTickProcessNodes(
 
     // Header text invalidation (dmex)
 
-    if (PhProcessTreeColumnHeaderCache)
+    if (PhpProcessHeaderTextCaches)
     {
-        memset(PhProcessTreeColumnHeaderCache, 0, PhProcessTreeColumnHeaderCacheLength);
+        for (ULONG j = 0; j < RTL_NUMBER_OF(PhpProcessHeaderColumnIds); j++)
+            PhInitializeEmptyStringRef(&PhpProcessHeaderTextCaches[j].Text);
+    }
+
+    for (PLIST_ENTRY entry = ProcessTreeListCm.ColumnListHead.Flink;
+        entry != &ProcessTreeListCm.ColumnListHead;
+        entry = entry->Flink)
+    {
+        PPH_CM_COLUMN column;
+
+        column = CONTAINING_RECORD(entry, PH_CM_COLUMN, ListEntry);
+
+        if (column->HeaderTextCache)
+            PhInitializeEmptyStringRef(&column->HeaderTextCache->Text);
     }
 
     // Node text invalidation, node updates
@@ -3250,6 +3271,15 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
 
     switch (Message)
     {
+    case TreeNewDestroying:
+        if (PhpProcessHeaderTextCaches)
+        {
+            PhFree(PhpProcessHeaderTextCaches);
+            PhpProcessHeaderTextCaches = NULL;
+        }
+        PhCmDeleteManager(&ProcessTreeListCm);
+        ProcessTreeListHandle = NULL;
+        return TRUE;
     case TreeNewGetChildren:
         {
             PPH_TREENEW_GET_CHILDREN getChildren = Parameter1;
@@ -5525,11 +5555,19 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
         return TRUE;
     case TreeNewGetHeaderText:
         {
-            PPH_TREENEW_GET_HEADER_TEXT getHeaderText = Parameter1;
-            PPH_TREENEW_COLUMN column = getHeaderText->Column;
+            PPH_TREENEW_GET_HEADER_TEXT getHeaderText;
+            PPH_TREENEW_COLUMN column;
             SIZE_T returnLength;
-            FLOAT decimal = 0;
-            ULONG64 number = 0;
+            FLOAT decimal;
+            ULONG64 number;
+
+            getHeaderText = Parameter1;
+            column = getHeaderText->Column;
+            decimal = 0;
+            number = 0;
+
+            if (!getHeaderText->TextCache)
+                return FALSE;
 
             switch (column->Id)
             {

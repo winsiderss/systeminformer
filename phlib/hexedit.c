@@ -11,6 +11,7 @@
  */
 
 #include <ph.h>
+#include <phintrin.h>
 #include <ntintsafe.h>
 #include <hexedit.h>
 #include <guisup.h>
@@ -1646,13 +1647,42 @@ VOID PhpHexEditCopyEdit(
                 if (hexMemory)
                 {
                     PWCHAR pw;
-                    ULONG i;
+                    ULONG i = 0;
+                    const UCHAR* src = (const UCHAR*)&Context->Data[Context->SelStart];
 
                     pw = GlobalLock(hexMemory);
 
-                    for (i = 0; i < length; i++)
+                    if (PhHasShuffleBytes && length >= 16)
                     {
-                        TO_HEX(pw, Context->Data[Context->SelStart + i]);
+                        PH_INT128 vHexLut = PhLoadINT128U((PLONG)"0123456789abcdef");
+                        PH_INT128 vMask = PhSetINT128by8(0x0f);
+
+                        for (; i + 16 <= length; i += 16)
+                        {
+                            PH_INT128 vBytes = PhLoadINT128U((PLONG)(src + i));
+                            PH_INT128 vLo = PhAndINT128(vBytes, vMask);
+                            PH_INT128 vHi = PhAndINT128(PhShiftRight4INT128by16(vBytes), vMask);
+                            PH_INT128 vHexHi = PhShuffleINT128by8(vHexLut, vHi);
+                            PH_INT128 vHexLo = PhShuffleINT128by8(vHexLut, vLo);
+                            PH_INT128 vFirst = PhUnpackLowINT128by8(vHexHi, vHexLo);
+                            PH_INT128 vSecond = PhUnpackHighINT128by8(vHexHi, vHexLo);
+                            UCHAR hexBuf[32];
+
+                            PhStoreINT128U((PLONG)hexBuf, vFirst);
+                            PhStoreINT128U((PLONG)(hexBuf + 16), vSecond);
+
+                            for (ULONG j = 0; j < 16; j++)
+                            {
+                                *pw++ = hexBuf[j * 2];
+                                *pw++ = hexBuf[j * 2 + 1];
+                                *pw++ = L' ';
+                            }
+                        }
+                    }
+
+                    for (; i < length; i++)
+                    {
+                        TO_HEX(pw, src[i]);
                         *pw++ = ' ';
                     }
                     *pw = 0;
@@ -1682,12 +1712,68 @@ VOID PhpHexEditCopyEdit(
 
                 if (asciiMemory)
                 {
-                    ULONG i;
+                    ULONG i = 0;
 
                     p = GlobalLock(asciiMemory);
                     memcpy(p, &Context->Data[Context->SelStart], length);
 
-                    for (i = 0; i < length; i++)
+                    if (!Context->ExtendedUnicode)
+                    {
+#ifndef _ARM64_
+                        if (PhHasAVX && length >= 32)
+                        {
+                            __m256i vLow = _mm256_set1_epi8(0x1f);
+                            __m256i vHigh = _mm256_set1_epi8(0x7f);
+                            __m256i vDot = _mm256_set1_epi8('.');
+
+                            for (; i + 32 <= length; i += 32)
+                            {
+                                __m256i v = _mm256_loadu_si256((__m256i const*)(p + i));
+                                __m256i printable = _mm256_and_si256(
+                                    _mm256_cmpgt_epi8(v, vLow),
+                                    _mm256_cmpgt_epi8(vHigh, v)
+                                    );
+                                _mm256_storeu_si256((__m256i*)(p + i), _mm256_blendv_epi8(vDot, v, printable));
+                            }
+
+                            PhZeroUpper();
+                        }
+                        else if (PhHasIntrinsics && length >= 16)
+                        {
+                            __m128i vLow = _mm_set1_epi8(0x1f);
+                            __m128i vHigh = _mm_set1_epi8(0x7f);
+                            __m128i vDot = _mm_set1_epi8('.');
+
+                            for (; i + 16 <= length; i += 16)
+                            {
+                                __m128i v = _mm_loadu_si128((__m128i const*)(p + i));
+                                __m128i printable = _mm_and_si128(
+                                    _mm_cmpgt_epi8(v, vLow),
+                                    _mm_cmpgt_epi8(vHigh, v)
+                                    );
+                                __m128i out = _mm_or_si128(_mm_and_si128(printable, v), _mm_andnot_si128(printable, vDot));
+                                _mm_storeu_si128((__m128i*)(p + i), out);
+                            }
+                        }
+#else
+                        if (length >= 16)
+                        {
+                            uint8x16_t vLow = vdupq_n_u8(0x20);
+                            uint8x16_t vHigh = vdupq_n_u8(0x7e);
+                            uint8x16_t vDot = vdupq_n_u8('.');
+
+                            for (; i + 16 <= length; i += 16)
+                            {
+                                uint8x16_t v = vld1q_u8(p + i);
+                                uint8x16_t printable = vandq_u8(vcgeq_u8(v, vLow), vcleq_u8(v, vHigh));
+                                vst1q_u8(p + i, vbslq_u8(printable, v, vDot));
+                            }
+                        }
+#endif
+                    }
+
+                    p += i;
+                    for (; i < length; i++)
                     {
                         if (!PhpIsPrintable(Context, *p))
                             *p = '.';

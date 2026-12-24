@@ -283,6 +283,8 @@ INT_PTR CALLBACK DevicePropGeneralDlgProc(
                 PhInitializeWindowTheme(GetParent(WindowHandle), !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
             else
                 PhInitializeWindowTheme(WindowHandle, FALSE);
+
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
         }
         break;
     case WM_DESTROY:

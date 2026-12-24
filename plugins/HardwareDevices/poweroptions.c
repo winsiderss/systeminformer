@@ -648,9 +648,9 @@ VOID FindRaplDevices(
             deviceEntry->DeviceName = PhCreateString2(&deviceDescription->sr);
         }
 
-        if (NT_SUCCESS(PhCreateFile(
+        if (NT_SUCCESS(PhCreateFileWin32(
             &deviceHandle,
-            &deviceId.DevicePath->sr,
+            PhGetString(deviceId.DevicePath),
             FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
             FILE_ATTRIBUTE_NORMAL,
             FILE_SHARE_READ | FILE_SHARE_WRITE,

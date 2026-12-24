@@ -53,10 +53,8 @@ VOID GraphicsDeviceEntryDeleteProcedure(
         PhFree(entry->GpuNodesHistory);
     }
 
-    if (entry->TotalRunningTimeNodesDelta)
-        PhFree(entry->TotalRunningTimeNodesDelta);
-    if (entry->SystemRunningTimeNodesDelta)
-        PhFree(entry->SystemRunningTimeNodesDelta);
+    if (entry->GpuNodeSamples)
+        PhFree(entry->GpuNodeSamples);
 }
 
 /**
@@ -175,29 +173,21 @@ VOID GraphicsDevicesUpdate(
                         )))
                     {
                         entry->NumberOfSegments = numberOfSegments;
-                        entry->NumberOfNodes = numberOfNodes;
                         entry->SharedLimit = sharedTotal;
                         entry->DedicatedLimit = dedicatedTotal;
                         entry->CommitLimit = sharedCommitTotal + dedicatedCommitTotal;
 
-                        if (entry->TotalRunningTimeNodesDelta)
-                        {
-                            PhFree(entry->TotalRunningTimeNodesDelta);
-                            entry->TotalRunningTimeNodesDelta = NULL;
-                        }
-                        if (entry->SystemRunningTimeNodesDelta)
-                        {
-                            PhFree(entry->SystemRunningTimeNodesDelta);
-                            entry->SystemRunningTimeNodesDelta = NULL;
-                        }
+                        if (entry->GpuNodeSamples)
+                            PhFree(entry->GpuNodeSamples);
                         if (entry->GpuNodesHistory)
                         {
+                            for (ULONG node = 0; node < entry->NumberOfNodes; node++)
+                                PhDeleteCircularBuffer_FLOAT(&entry->GpuNodesHistory[node]);
                             PhFree(entry->GpuNodesHistory);
-                            entry->GpuNodesHistory = NULL;
                         }
 
-                        entry->TotalRunningTimeNodesDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * numberOfNodes);
-                        entry->SystemRunningTimeNodesDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * numberOfNodes);
+                        entry->NumberOfNodes = numberOfNodes;
+                        entry->GpuNodeSamples = PhAllocateZero(sizeof(DV_GPU_NODE_SAMPLE) * numberOfNodes);
                         entry->GpuNodesHistory = PhAllocateZero(sizeof(PH_CIRCULAR_BUFFER_FLOAT) * numberOfNodes);
 
                         {
@@ -205,7 +195,6 @@ VOID GraphicsDevicesUpdate(
 
                             for (ULONG node = 0; node < entry->NumberOfNodes; node++)
                             {
-                                PhDeleteCircularBuffer_FLOAT(&entry->GpuNodesHistory[node]);
                                 PhInitializeCircularBuffer_FLOAT(&entry->GpuNodesHistory[node], sampleCount);
                             }
                         }
@@ -306,71 +295,62 @@ VOID GraphicsDevicesUpdate(
                 entry->DevicePresent = FALSE;
             }
 
-            if (entry->DeviceSupported && entry->TotalRunningTimeNodesDelta)
+            if (entry->DeviceSupported)
             {
-                FLOAT value;
+                FLOAT adapterUsage = GraphicsDevicePluginInterfaceGetGpuAdapterUtilization(adapterLuid);
+                FLOAT maxNodeUsage = 0.0f;
 
-                if (value = GraphicsDevicePluginInterfaceGetGpuAdapterUtilization(adapterLuid))
+                for (ULONG node = 0; node < entry->NumberOfNodes; node++)
                 {
-                    entry->CurrentGpuUsage = value;
+                    PDV_GPU_NODE_SAMPLE sample = &entry->GpuNodeSamples[node];
+                    FLOAT usage = 0.0f;
 
-                    for (ULONG n = 0; n < entry->NumberOfNodes; n++)
+                    if (adapterUsage > 0.0f)
                     {
-                        value = GraphicsDevicePluginInterfaceGetGpuAdapterEngineUtilization(adapterLuid, n);
-                        PhAddItemCircularBuffer_FLOAT(&entry->GpuNodesHistory[n], value);
-                    }
-                }
-                else
-                {
-                    ULONG64 maxSystemDelta = 0;
-
-                    for (ULONG n = 0; n < entry->NumberOfNodes; n++)
-                    {
-                        ULONG64 runningTime = 0;
-                        ULONG64 systemRunningTime = 0;
-
-                        GraphicsQueryAdapterNodeRunningTime(adapterLuid, n, &runningTime, &systemRunningTime);
-                        PhUpdateDelta(&entry->TotalRunningTimeNodesDelta[n], runningTime);
-                        PhUpdateDelta(&entry->SystemRunningTimeNodesDelta[n], systemRunningTime);
-
-                        if (entry->SystemRunningTimeNodesDelta[n].Delta > maxSystemDelta)
-                            maxSystemDelta = entry->SystemRunningTimeNodesDelta[n].Delta;
-                    }
-
-                    FLOAT elapsedTime = (FLOAT)maxSystemDelta;
-                    FLOAT tempValue = 0.0f;
-
-                    if (elapsedTime != 0)
-                    {
-                        for (ULONG node = 0; node < entry->NumberOfNodes; node++)
-                        {
-                            FLOAT usage = (FLOAT)(entry->TotalRunningTimeNodesDelta[node].Delta / elapsedTime);
-
-                            if (usage > 1)
-                                usage = 1;
-                            if (usage > tempValue)
-                                tempValue = usage;
-
-                            if (RunCount != 0)
-                            {
-                                PhAddItemCircularBuffer_FLOAT(&entry->GpuNodesHistory[node], usage);
-                            }
-                        }
-
-                        entry->CurrentGpuUsage = tempValue;
+                        usage = GraphicsDevicePluginInterfaceGetGpuAdapterEngineUtilization(adapterLuid, node);
+                        sample->Timestamp = 0;
                     }
                     else
                     {
-                        if (RunCount != 0)
-                        {
-                            for (ULONG node = 0; node < entry->NumberOfNodes; node++)
-                            {
-                                PhAddItemCircularBuffer_FLOAT(&entry->GpuNodesHistory[node], 0);
-                            }
-                        }
+                        ULONG64 runningTime;
 
-                        entry->CurrentGpuUsage = 0.0f;
+                        if (NT_SUCCESS(GraphicsQueryAdapterNodeRunningTime(adapterLuid, node, &runningTime)))
+                        {
+                            // Both counters are in 100-nanosecond units.
+                            ULONG64 timestamp = PhQueryInterruptTimeUnbiased();
+
+                            if (sample->Timestamp && timestamp > sample->Timestamp && runningTime >= sample->RunningTime)
+                            {
+                                usage = (FLOAT)((DOUBLE)(runningTime - sample->RunningTime) /
+                                    (DOUBLE)(timestamp - sample->Timestamp));
+                                usage = min(usage, 1.0f);
+                            }
+
+                            sample->RunningTime = runningTime;
+                            sample->Timestamp = timestamp;
+                        }
+                        else
+                        {
+                            sample->Timestamp = 0;
+                        }
                     }
+
+                    maxNodeUsage = max(maxNodeUsage, usage);
+
+                    if (RunCount != 0)
+                        PhAddItemCircularBuffer_FLOAT(&entry->GpuNodesHistory[node], usage);
+                }
+
+                entry->CurrentGpuUsage = adapterUsage > 0.0f ? adapterUsage : maxNodeUsage;
+            }
+            else
+            {
+                entry->CurrentGpuUsage = 0.0f;
+
+                if (RunCount != 0)
+                {
+                    for (ULONG node = 0; node < entry->NumberOfNodes; node++)
+                        PhAddItemCircularBuffer_FLOAT(&entry->GpuNodesHistory[node], 0.0f);
                 }
             }
 

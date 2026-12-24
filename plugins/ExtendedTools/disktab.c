@@ -586,8 +586,8 @@ BEGIN_SORT_FUNCTION(ReadRate)
     ULONG64 readRate1;
     ULONG64 readRate2;
 
-    readRate1 = diskItem1->HistoryCount != 0 ? diskItem1->ReadHistory[diskItem1->HistoryPosition] : 0;
-    readRate2 = diskItem2->HistoryCount != 0 ? diskItem2->ReadHistory[diskItem2->HistoryPosition] : 0;
+    readRate1 = diskItem1->ReadRate;
+    readRate2 = diskItem2->ReadRate;
     sortResult = uint64cmp(readRate1, readRate2);
 }
 END_SORT_FUNCTION
@@ -597,8 +597,8 @@ BEGIN_SORT_FUNCTION(WriteRate)
     ULONG64 writeRate1;
     ULONG64 writeRate2;
 
-    writeRate1 = diskItem1->HistoryCount != 0 ? diskItem1->WriteHistory[diskItem1->HistoryPosition] : 0;
-    writeRate2 = diskItem2->HistoryCount != 0 ? diskItem2->WriteHistory[diskItem2->HistoryPosition] : 0;
+    writeRate1 = diskItem1->WriteRate;
+    writeRate2 = diskItem2->WriteRate;
     sortResult = uint64cmp(writeRate1, writeRate2);
 }
 END_SORT_FUNCTION
@@ -608,8 +608,8 @@ BEGIN_SORT_FUNCTION(TotalRate)
     ULONG64 totalRate1;
     ULONG64 totalRate2;
 
-    totalRate1 = diskItem1->HistoryCount != 0 ? diskItem1->ReadHistory[diskItem1->HistoryPosition] + diskItem1->WriteHistory[diskItem1->HistoryPosition] : 0;
-    totalRate2 = diskItem2->HistoryCount != 0 ? diskItem2->ReadHistory[diskItem2->HistoryPosition] + diskItem2->WriteHistory[diskItem2->HistoryPosition] : 0;
+    totalRate1 = diskItem1->ReadRate + diskItem1->WriteRate;
+    totalRate2 = diskItem2->ReadRate + diskItem2->WriteRate;
     sortResult = uint64cmp(totalRate1, totalRate2);
 }
 END_SORT_FUNCTION
@@ -744,7 +744,7 @@ BOOLEAN NTAPI EtpDiskTreeNewCallback(
                 {
                     ULONG64 number;
 
-                    number = EtCalculateRate(diskItem->ReadAverage);
+                    number = diskItem->ReadAverage;
 
                     if (number != 0)
                     {
@@ -766,7 +766,7 @@ BOOLEAN NTAPI EtpDiskTreeNewCallback(
                 {
                     ULONG64 number;
 
-                    number = EtCalculateRate(diskItem->WriteAverage);
+                    number = diskItem->WriteAverage;
 
                     if (number != 0)
                     {
@@ -788,7 +788,7 @@ BOOLEAN NTAPI EtpDiskTreeNewCallback(
                 {
                     ULONG64 number;
 
-                    number = EtCalculateRate(diskItem->ReadAverage + diskItem->WriteAverage);
+                    number = diskItem->ReadAverage + diskItem->WriteAverage;
 
                     if (number != 0)
                     {
@@ -810,8 +810,7 @@ BOOLEAN NTAPI EtpDiskTreeNewCallback(
                 {
                     ULONG64 number;
 
-                    number = EtCalculateRate(diskItem->HistoryCount != 0 ?
-                        diskItem->ReadHistory[diskItem->HistoryPosition] : 0);
+                    number = diskItem->ReadRate;
 
                     if (number != 0)
                     {
@@ -833,8 +832,7 @@ BOOLEAN NTAPI EtpDiskTreeNewCallback(
                 {
                     ULONG64 number;
 
-                    number = EtCalculateRate(diskItem->HistoryCount != 0 ?
-                        diskItem->WriteHistory[diskItem->HistoryPosition] : 0);
+                    number = diskItem->WriteRate;
 
                     if (number != 0)
                     {
@@ -856,9 +854,7 @@ BOOLEAN NTAPI EtpDiskTreeNewCallback(
                 {
                     ULONG64 number;
 
-                    number = EtCalculateRate(diskItem->HistoryCount != 0 ?
-                        diskItem->ReadHistory[diskItem->HistoryPosition] +
-                        diskItem->WriteHistory[diskItem->HistoryPosition] : 0);
+                    number = diskItem->ReadRate + diskItem->WriteRate;
 
                     if (number != 0)
                     {

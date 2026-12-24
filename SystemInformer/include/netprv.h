@@ -66,7 +66,7 @@ typedef struct _PH_NETWORK_ITEM
     BOOLEAN ProcessIconValid;
     PPH_STRING OwnerName;
 
-    LONG JustResolved;
+    LONG JustProcessed; // Pending hostname or statistics changes.
 
     PPH_STRING LocalAddressString;
     WCHAR LocalPortString[PH_INT32_STR_LEN_1];
@@ -250,7 +250,7 @@ NTSTATUS
 PhSetPerTcpConnectionEStats(
     _In_ PMIB_TCPROW Row,
     _In_ TCP_ESTATS_TYPE EstatsType,
-    _In_reads_bytes_opt_(RwSize) PUCHAR Rw,
+    _In_reads_bytes_opt_(RwSize) PVOID Rw,
     _In_ ULONG RwVersion,
     _In_ ULONG RwSize,
     _In_ ULONG Offset
@@ -261,11 +261,63 @@ NTSTATUS
 PhSetPerTcp6ConnectionEStats(
     _In_ PMIB_TCP6ROW Row,
     _In_ TCP_ESTATS_TYPE EstatsType,
-    _In_reads_bytes_opt_(RwSize) PUCHAR Rw,
+    _In_reads_bytes_opt_(RwSize) PVOID Rw,
     _In_ ULONG RwVersion,
     _In_ ULONG RwSize,
     _In_ ULONG Offset
     );
+
+/**
+ * Converts an IPv4 TCP network item to a MIB_TCPROW.
+ *
+ * \param Row The row to initialize.
+ * \param NetworkItem The network item to convert.
+ * \return STATUS_SUCCESS.
+ */
+FORCEINLINE
+NTSTATUS
+NTAPI
+PhNetworkItemToTcpRow(
+    _Out_ PMIB_TCPROW Row,
+    _In_ PPH_NETWORK_ITEM NetworkItem
+    )
+{
+    RtlZeroMemory(Row, sizeof(MIB_TCPROW));
+    Row->State = (MIB_TCP_STATE)NetworkItem->State;
+    Row->dwLocalAddr = NetworkItem->LocalEndpoint.Address.InAddr.s_addr;
+    Row->dwLocalPort = _byteswap_ushort((USHORT)NetworkItem->LocalEndpoint.Port);
+    Row->dwRemoteAddr = NetworkItem->RemoteEndpoint.Address.InAddr.s_addr;
+    Row->dwRemotePort = _byteswap_ushort((USHORT)NetworkItem->RemoteEndpoint.Port);
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Converts an IPv6 TCP network item to a MIB_TCP6ROW.
+ *
+ * \param Row The row to initialize.
+ * \param NetworkItem The network item to convert.
+ * \return STATUS_SUCCESS.
+ */
+FORCEINLINE
+NTSTATUS
+NTAPI
+PhNetworkItemToTcp6Row(
+    _Out_ PMIB_TCP6ROW Row,
+    _In_ PPH_NETWORK_ITEM NetworkItem
+    )
+{
+    RtlZeroMemory(Row, sizeof(MIB_TCP6ROW));
+    Row->State = (MIB_TCP_STATE)NetworkItem->State;
+    Row->LocalAddr = NetworkItem->LocalEndpoint.Address.In6Addr;
+    Row->dwLocalScopeId = NetworkItem->LocalScopeId;
+    Row->dwLocalPort = _byteswap_ushort((USHORT)NetworkItem->LocalEndpoint.Port);
+    Row->RemoteAddr = NetworkItem->RemoteEndpoint.Address.In6Addr;
+    Row->dwRemoteScopeId = NetworkItem->RemoteScopeId;
+    Row->dwRemotePort = _byteswap_ushort((USHORT)NetworkItem->RemoteEndpoint.Port);
+
+    return STATUS_SUCCESS;
+}
 // end_phapppub
 
 PHAPPAPI

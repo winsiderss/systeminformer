@@ -816,7 +816,7 @@ PPH_STRING EtpGpuTemperatureGraphLabelYFunction(
 
     if (EtGpuFahrenheitEnabled)
     {
-        PhInitFormatF(&format[0], (ULONG)(Value * Parameter) * 1.8f + 32.f, 1);
+        PhInitFormatF(&format[0], (Value * Parameter) * 1.8f + 32.f, 1);
         PhInitFormatS(&format[1], L"\u00b0F");
     }
     else

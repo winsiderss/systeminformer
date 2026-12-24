@@ -103,6 +103,8 @@ INT_PTR CALLBACK OptionsDlgProc(
             PhAddLayoutItem(&OptionsLayoutManager, GetDlgItem(WindowHandle, IDC_EXCLUDE_REMOVE), NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&OptionsLayoutManager, GetDlgItem(WindowHandle, IDC_EXCLUDE_TEXT), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&OptionsLayoutManager, GetDlgItem(WindowHandle, IDC_EXCLUDE_ADD), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
+
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
         }
         break;
     case WM_DESTROY:

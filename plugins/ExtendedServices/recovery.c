@@ -336,6 +336,7 @@ INT_PTR CALLBACK EspServiceRecoveryDlgProc(
             context->Ready = TRUE;
 
             PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
         }
         break;
     case WM_DESTROY:

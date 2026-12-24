@@ -638,9 +638,9 @@ VOID RaplDevicesUpdate(
                 {
                     HANDLE deviceHandle;
 
-                    if (NT_SUCCESS(PhCreateFile(
+                    if (NT_SUCCESS(PhCreateFileWin32(
                         &deviceHandle,
-                        &source->DevicePath->sr,
+                        PhGetString(source->DevicePath),
                         FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
                         FILE_ATTRIBUTE_NORMAL,
                         FILE_SHARE_READ | FILE_SHARE_WRITE,

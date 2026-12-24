@@ -173,6 +173,9 @@ FORCEINLINE T* PTR_SUB_OFFSET(
 #define PH_TICKS_PER_MIN  (PH_TICKS_PER_SEC  * LONG64_C(60))   // 10,000,000 * 60
 #define PH_TICKS_PER_HOUR (PH_TICKS_PER_MIN  * LONG64_C(60))   // previous * 60
 #define PH_TICKS_PER_DAY  (PH_TICKS_PER_HOUR * LONG64_C(24))   // previous * 24
+// Mean Gregorian year (365.2425 days) in ticks; divisible by 12 for months. (dmex)
+#define PH_TICKS_PER_YEAR  (PH_TICKS_PER_DAY * LONG64_C(3652425) / LONG64_C(10000))
+#define PH_TICKS_PER_MONTH (PH_TICKS_PER_YEAR / LONG64_C(12))  // mean month, 30.436875 days
 
 #define PH_TICKS_PARTIAL_US(Ticks)    ((((ULONG64)(Ticks)) / ((ULONG64)PH_TICKS_PER_US))   % ULONG64_C(1000))
 #define PH_TICKS_PARTIAL_MS(Ticks)    ((((ULONG64)(Ticks)) / ((ULONG64)PH_TICKS_PER_MS))   % ULONG64_C(1000))
@@ -203,6 +206,23 @@ FORCEINLINE T* PTR_SUB_OFFSET(
 #define PH_TICKS_TO_UNIX_MS(Ticks) ((((ULONG64)(Ticks)) - PH_TICKS_TO_UNIX_EPOCH) / (ULONG64)PH_TICKS_PER_MS)
 // Convert UNIX Epoch (Milliseconds) to Windows NT Ticks
 #define PH_UNIX_MS_TO_TICKS(UnixMs) ((((ULONG64)(UnixMs)) * (ULONG64)PH_TICKS_PER_MS) + PH_TICKS_TO_UNIX_EPOCH)
+
+//
+// Large integer comparison
+//
+
+#define PhLargeIntegerGreaterThan(X,Y) ((X).QuadPart > (Y).QuadPart)
+#define PhLargeIntegerGreaterThanOrEqualTo(X,Y) ((X).QuadPart >= (Y).QuadPart)
+#define PhLargeIntegerEqualTo(X,Y) ((X).QuadPart == (Y).QuadPart)
+#define PhLargeIntegerNotEqualTo(X,Y) ((X).QuadPart != (Y).QuadPart)
+#define PhLargeIntegerLessThan(X,Y) ((X).QuadPart < (Y).QuadPart)
+#define PhLargeIntegerLessThanOrEqualTo(X,Y) ((X).QuadPart <= (Y).QuadPart)
+#define PhLargeIntegerGreaterThanZero(X) ((X).QuadPart > 0)
+#define PhLargeIntegerGreaterOrEqualToZero(X) ((X).QuadPart >= 0)
+#define PhLargeIntegerEqualToZero(X) ((X).QuadPart == 0)
+#define PhLargeIntegerNotEqualToZero(X) ((X).QuadPart != 0)
+#define PhLargeIntegerLessThanZero(X) ((X).QuadPart < 0)
+#define PhLargeIntegerLessOrEqualToZero(X) ((X).QuadPart <= 0)
 
 //
 // Annotations
@@ -988,6 +1008,66 @@ PhMultiply128(
 }
 
 FORCEINLINE
+BOOLEAN
+PhBitScanForward32(
+    _Out_ PULONG Index,
+    _In_ ULONG Mask
+    )
+{
+    return _BitScanForward(Index, Mask) != 0;
+}
+
+FORCEINLINE
+BOOLEAN
+PhBitScanReverse32(
+    _Out_ PULONG Index,
+    _In_ ULONG Mask
+    )
+{
+    return _BitScanReverse(Index, Mask) != 0;
+}
+
+FORCEINLINE
+BOOLEAN
+PhBitScanForward64(
+    _Out_ PULONG Index,
+    _In_ ULONG64 Mask
+    )
+{
+#ifdef _WIN64
+    return _BitScanForward64(Index, Mask) != 0;
+#else
+    if ((ULONG)Mask)
+        return _BitScanForward(Index, (ULONG)Mask) != 0;
+    if (_BitScanForward(Index, (ULONG)(Mask >> 32)))
+    {
+        *Index += 32;
+        return TRUE;
+    }
+    return FALSE;
+#endif
+}
+
+FORCEINLINE
+BOOLEAN
+PhBitScanReverse64(
+    _Out_ PULONG Index,
+    _In_ ULONG64 Mask
+    )
+{
+#ifdef _WIN64
+    return _BitScanReverse64(Index, Mask) != 0;
+#else
+    if (_BitScanReverse(Index, (ULONG)(Mask >> 32)))
+    {
+        *Index += 32;
+        return TRUE;
+    }
+    return _BitScanReverse(Index, (ULONG)Mask) != 0;
+#endif
+}
+
+FORCEINLINE
 ULONG64
 PhDivide128(
     _In_ CONST ULONG64 DividendHigh,
@@ -997,9 +1077,40 @@ PhDivide128(
     )
 {
 #if !defined(WIDEMATHAPI)
+#if defined(_M_X64) && !defined(_M_ARM64EC)
+#if defined(__clang__)
+    if (DividendHigh == 0)
+    {
+        *Remainder = DividendLow % Divisor;
+        return DividendLow / Divisor;
+    }
+    else
+    {
+        ULONG64 quotient = DividendLow;
+        ULONG64 remainder = DividendHigh;
+
+        __asm__(
+            "divq %[divisor]"
+            : "+a"(quotient), "+d"(remainder)
+            : [divisor] "rm"(Divisor)
+            );
+
+        *Remainder = remainder;
+        return quotient;
+    }
+#else
+    return _udiv128(DividendHigh, DividendLow, Divisor, Remainder);
+#endif
+#else
     ULONG64 remainder;
     ULONG64 quotient;
     LONG shift;
+
+    if (DividendHigh == 0)
+    {
+        *Remainder = DividendLow % Divisor;
+        return DividendLow / Divisor;
+    }
 
     remainder = DividendHigh;
     quotient = 0;
@@ -1019,6 +1130,7 @@ PhDivide128(
 
     *Remainder = remainder;
     return quotient;
+#endif
 #else
     return UDIV128(DividendHigh, DividendLow, Divisor, Remainder);
 #endif
@@ -1046,10 +1158,15 @@ PhMultiplyDivide128(
 
     if (Addend != 0)
     {
+#if defined(_M_X64) && !defined(_M_ARM64EC)
+        unsigned char carry = _addcarry_u64(0, productLow, Addend, &productLow);
+        productHigh += carry;
+#else
         ULONG64 previousLow = productLow;
 
         productLow += Addend;
         productHigh += productLow < previousLow;
+#endif
     }
 
     if (productHigh >= Denominator)
@@ -1199,11 +1316,8 @@ PhProbeForRead(
         *((volatile UCHAR*)p);
 
         // Stop if rounding up by one page would wrap the address space.
-        if (p > (ULONG_PTR_MAX - PAGE_SIZE))
+        if (!NT_SUCCESS(RtlULongPtrAdd((ULONG_PTR)PAGE_ALIGN(p), PAGE_SIZE, &p)))
             return;
-
-        // Round up to the first byte of the next page.
-        p = (ULONG_PTR)PAGE_ALIGN(p) + PAGE_SIZE;
 
         // Probe the first byte of each remaining page that intersects the range.
         while (p < endAddress)
@@ -1212,11 +1326,8 @@ PhProbeForRead(
             *(volatile UCHAR*)p;
 
             // Stop before adding another page would wrap the address space.
-            if (p > (ULONG_PTR_MAX - PAGE_SIZE))
+            if (!NT_SUCCESS(RtlULongPtrAdd(p, PAGE_SIZE, &p)))
                 break;
-
-            // Advance to the first byte of the next page.
-            p += PAGE_SIZE;
         }
     }
 }
@@ -1258,11 +1369,8 @@ PhProbeForWrite(
         *(volatile UCHAR*)p = *(volatile UCHAR*)p;
 
         // Stop if rounding up by one page would wrap the address space.
-        if (p > (ULONG_PTR_MAX - PAGE_SIZE))
+        if (!NT_SUCCESS(RtlULongPtrAdd((ULONG_PTR)PAGE_ALIGN(p), PAGE_SIZE, &p)))
             return;
-
-        // Round up to the first byte of the next page.
-        p = (ULONG_PTR)PAGE_ALIGN(p) + PAGE_SIZE; //  p = (p + PAGE_SIZE) & ~((ULONG_PTR)PAGE_MASK);
 
         // Probe the first byte of each remaining page that intersects the range.
         while (p < endAddress)
@@ -1271,11 +1379,8 @@ PhProbeForWrite(
             *(volatile UCHAR*)p = *(volatile UCHAR*)p;
 
             // Prevent wraparound before adding PAGE_SIZE.
-            if (p > (ULONG_PTR_MAX - PAGE_SIZE))
+            if (!NT_SUCCESS(RtlULongPtrAdd(p, PAGE_SIZE, &p)))
                 break;
-
-            // Advance to the first byte of the next page.
-            p += PAGE_SIZE;
         }
     }
 }

@@ -1015,13 +1015,19 @@ typedef struct _PEB
     // NULL when not initialized or the feature is disabled. OS-owned; do not free.
     // PEB offset 0x7D0 on x64, 0x488 on x86 for the layout declared here.
     //
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1)
     PCLIENTPROCINFO Win32ClientProcInfo;
+#endif
 } PEB, *PPEB;
 
 #ifdef _WIN64
 static_assert(FIELD_OFFSET(PEB, SessionId) == 0x2C0, "FIELD_OFFSET(PEB, SessionId) is incorrect");
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1
+static_assert(sizeof(PEB) == 0x7D0, "Size of PEB is incorrect");
+#else
 static_assert(FIELD_OFFSET(PEB, Win32ClientProcInfo) == 0x7D0, "PEB.Win32ClientProcInfo offset is incorrect");
 static_assert(sizeof(PEB) == 0x7D8, "Size of PEB is incorrect");
+#endif
 #else
 static_assert(FIELD_OFFSET(PEB, SessionId) == 0x1D4, "FIELD_OFFSET(PEB, SessionId) is incorrect");
 static_assert(FIELD_OFFSET(PEB, Win32ClientProcInfo) == 0x488, "PEB.Win32ClientProcInfo offset is incorrect");
@@ -1035,9 +1041,16 @@ static_assert(sizeof(PEB) == 0x490, "Size of PEB is incorrect"); // Matches the 
  */
 typedef struct _GDI_TEB_BATCH
 {
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
     ULONG Offset : 30;
     ULONG InProcessing : 1;
     ULONG HasRenderingCommand : 1;
+#elif (PHNT_VERSION >= PHNT_WINDOWS_8_1)
+    ULONG Offset : 31;
+    ULONG HasRenderingCommand : 1;
+#else
+    ULONG Offset;
+#endif
     ULONG_PTR HDC;
     ULONG Buffer[GDI_BATCH_BUFFER_SIZE];
 } GDI_TEB_BATCH, *PGDI_TEB_BATCH;
@@ -1669,7 +1682,16 @@ typedef struct _TEB
     union
     {
         USHORT CrossTebFlags;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_11_27H2
+        struct
+        {
+            USHORT LoaderWait : 1;
+            USHORT LoadOwner : 1;
+            USHORT SpareCrossTebBits : 14;
+        };
+#else
         USHORT SpareCrossTebBits : 16;
+#endif
     };
 
     //
@@ -1692,7 +1714,11 @@ typedef struct _TEB
             USHORT RtlExceptionAttached : 1;
             USHORT InitialThread : 1;           // Indicates if the thread is the initial thread of the process.
             USHORT SessionAware : 1;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_11_27H2
+            USHORT UnusedBit : 1;
+#else
             USHORT LoadOwner : 1;               // Indicates if the thread is the owner of the process loader lock.
+#endif
             USHORT LoaderWorker : 1;
             USHORT SkipLoaderInit : 1;
             USHORT SkipFileAPIBrokering : 1;
@@ -1786,12 +1812,15 @@ typedef struct _TEB
     //
     // Reserved.
     //
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_24H2)
     PVOID SchedulerSharedDataSlot; // since 24H2
 
     //
     // Reserved.
     //
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_26H1 && PHNT_VERSION <= PHNT_WINDOWS_11_27H2)
     PVOID HeapWalkContext;
+#endif
 
     //
     // The primary processor group affinity of the thread.
@@ -1802,11 +1831,20 @@ typedef struct _TEB
     // Read-copy-update (RCU) synchronization context.
     //
     ULONG Rcu[2];
+#endif
 } TEB, *PTEB;
 
 #ifdef _WIN64
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_24H2
+static_assert(sizeof(TEB) == 0x1850, "Size of TEB is incorrect");
+#elif defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_26H1 && PHNT_VERSION <= PHNT_WINDOWS_11_27H2
+static_assert(FIELD_OFFSET(TEB, PrimaryGroupAffinity) == 0x1858, "TEB.PrimaryGroupAffinity offset is incorrect");
+static_assert(FIELD_OFFSET(TEB, Rcu) == 0x1868, "TEB.Rcu offset is incorrect");
+static_assert(sizeof(TEB) == 0x1870, "Size of TEB is incorrect");
+#else
 static_assert(FIELD_OFFSET(TEB, SchedulerSharedDataSlot) == 0x1850, "Size of TEB is incorrect"); // WIN11
 static_assert(sizeof(TEB) == 0x1878, "Size of TEB is incorrect"); // 24H2
+#endif
 #else
 static_assert(FIELD_OFFSET(TEB, SchedulerSharedDataSlot) == 0x1018, "Size of TEB is incorrect"); // WIN11
 static_assert(sizeof(TEB) == 0x1038, "Size of TEB is incorrect"); // 24H2

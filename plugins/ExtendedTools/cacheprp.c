@@ -10,6 +10,7 @@
  */
 
 #include "exttools.h"
+#include <ntstrsafe.h>
 
 #define ET_CACHE_LATENCY_SERIALIZE 1
 #define ET_CACHE_LATENCY_TRIALS 10
@@ -40,6 +41,8 @@
 #define ET_CACHE_LATENCY_LISTVIEW_CONTEXT 0xE
 #define ET_CACHE_LATENCY_MENU_COLUMNS_1 1
 #define ET_CACHE_LATENCY_MENU_COLUMNS_2 2
+#define ET_CACHE_LATENCY_MENU_PREFETCH 3
+#define ET_CACHE_LATENCY_PREFETCH_LOOKAHEAD 4
 
 // Overview tab: one graph per memory hierarchy level (L1, L2, L3, DRAM).
 #define ET_CACHE_LATENCY_LEVELS 4
@@ -57,6 +60,7 @@
 typedef struct _ET_CACHE_GRAPH_DATA
 {
     DOUBLE Values[ET_CACHE_LATENCY_MSIZE_ROWS];
+    DOUBLE PrefetchValues[ET_CACHE_LATENCY_MSIZE_ROWS];
     ULONG Count;
     DOUBLE Maximum;
     ULONG HighlightStart;
@@ -65,6 +69,7 @@ typedef struct _ET_CACHE_GRAPH_DATA
     DOUBLE CyclesToNanoseconds;
     BOOLEAN HighlightValid;
     BOOLEAN CurrentValid;
+    BOOLEAN PrefetchValid;
 } ET_CACHE_GRAPH_DATA, *PET_CACHE_GRAPH_DATA;
 
 typedef struct _ET_CACHE_GRAPH_CONTEXT
@@ -72,6 +77,12 @@ typedef struct _ET_CACHE_GRAPH_CONTEXT
     HWND WindowHandle;
     HWND TooltipHandle;
     LONG WindowDpi;
+    LONG PlotPadding;
+    LONG LegendGap;
+    LONG AxisLabelOffset;
+    LONG AxisLabelFallbackWidth;
+    LONG MinimumBarWidth;
+    LONG LineWidth;
     ET_CACHE_GRAPH_DATA Data;
     COLORREF LineColor;
     COLORREF BackColor;
@@ -106,10 +117,13 @@ typedef struct _ET_CACHE_LATENCY_RESULT
     ULONG NtCacheCount;
     ULONG Results[ET_CACHE_LATENCY_MSIZE_ROWS][ET_CACHE_LATENCY_MAX_STRIDE_COLS];
     DOUBLE Trials[ET_CACHE_LATENCY_MSIZE_ROWS][ET_CACHE_LATENCY_MAX_STRIDE_COLS][ET_CACHE_LATENCY_TRIALS];
+    ULONG PrefetchResults[ET_CACHE_LATENCY_MSIZE_ROWS][ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+    DOUBLE PrefetchTrials[ET_CACHE_LATENCY_MSIZE_ROWS][ET_CACHE_LATENCY_MAX_STRIDE_COLS][ET_CACHE_LATENCY_TRIALS];
     DOUBLE TscFrequency;
     ULONG ProcessorNumber;
     BOOLEAN Succeeded;
     BOOLEAN LargePages;
+    BOOLEAN PrefetchEnabled;
 } ET_CACHE_LATENCY_RESULT, *PET_CACHE_LATENCY_RESULT;
 
 typedef struct _ET_CACHE_LATENCY_ROW
@@ -118,6 +132,8 @@ typedef struct _ET_CACHE_LATENCY_ROW
     WCHAR SizeText[PH_INT32_STR_LEN_1];
     WCHAR Text[ET_CACHE_LATENCY_MAX_STRIDE_COLS][64];
     DOUBLE Median[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+    WCHAR PrefetchText[ET_CACHE_LATENCY_MAX_STRIDE_COLS][64];
+    DOUBLE PrefetchMedian[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
 } ET_CACHE_LATENCY_ROW, *PET_CACHE_LATENCY_ROW;
 
 typedef struct _ET_CACHE_LATENCY_CONTEXT
@@ -125,6 +141,7 @@ typedef struct _ET_CACHE_LATENCY_CONTEXT
     HWND WindowHandle;
     HWND ParentWindowHandle;
     HWND ListViewHandle;
+    HFONT WindowFont;
     WNDPROC ListViewWindowProcedure;
     PPH_LISTVIEW_CONTEXT ListViewContext;
     HWND TabControlHandle;
@@ -144,6 +161,7 @@ typedef struct _ET_CACHE_LATENCY_CONTEXT
     // owns the span of size rows between RegionStart and RegionEnd, which is drawn
     // in the level color while the remainder of the curve is drawn muted.
     DOUBLE Curve[ET_CACHE_LATENCY_MSIZE_ROWS];
+    DOUBLE PrefetchCurve[ET_CACHE_LATENCY_MSIZE_ROWS];
     DOUBLE CurveMaximum;
     DOUBLE CyclesToNanoseconds;
     DOUBLE LevelLatency[ET_CACHE_LATENCY_LEVELS];
@@ -155,8 +173,14 @@ typedef struct _ET_CACHE_LATENCY_CONTEXT
     // level. When it does not, the slot still shows the largest working set tested, but
     // it must not be labelled as memory latency.
     BOOLEAN DramDetected;
+    BOOLEAN PrefetchEnabled;
+    BOOLEAN PrefetchValid;
+    BOOLEAN PrefetchColumnsAdded;
 
     LONG WindowDpi;
+    LONG PanelMargin;
+    LONG CaptionHeight;
+    LONG LabelHeight;
     LONG TabIndex;
     LONG GraphColumns;
     ULONG PassCount;
@@ -166,6 +190,7 @@ typedef struct _ET_CACHE_LATENCY_CONTEXT
 typedef struct _ET_CACHE_LATENCY_WORKER_CONTEXT
 {
     HWND WindowHandle;
+    BOOLEAN PrefetchEnabled;
 } ET_CACHE_LATENCY_WORKER_CONTEXT, *PET_CACHE_LATENCY_WORKER_CONTEXT;
 
 #define ET_CACHE_LATENCY_CHASE_STEP(p) ((p) = *(volatile ULONG_PTR *)(ULONG_PTR)(p))
@@ -177,6 +202,49 @@ typedef struct _ET_CACHE_LATENCY_WORKER_CONTEXT
 #define ET_CACHE_LATENCY_CHASE100(p) \
     ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); \
     ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p); ET_CACHE_LATENCY_CHASE10(p)
+
+#define ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead) \
+    do { \
+        PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, (PVOID)((base) + ((((p) - (base)) - (lookahead)) & (mask)))); \
+        (p) = *(volatile ULONG_PTR *)(ULONG_PTR)(p); \
+    } while (0)
+
+#define ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead) \
+    ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF_STEP(p, base, mask, lookahead)
+
+#define ET_CACHE_LATENCY_CHASE_PF100(p, base, mask, lookahead) \
+    ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); \
+    ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead); ET_CACHE_LATENCY_CHASE_PF10(p, base, mask, lookahead)
+
+/**
+ * Gets the graph color setting name for a memory hierarchy level.
+ *
+ * \param Level Level index (0 = L1, 3 = DRAM).
+ * \return Color setting name.
+ */
+PCWSTR EtCacheLatencyLevelColorSetting(
+    _In_ ULONG Level
+    )
+{
+    switch (Level)
+    {
+    case 0:
+        return SETTING_COLOR_CPU_KERNEL;
+    case 1:
+        return SETTING_COLOR_PRIVATE;
+    case 2:
+        return SETTING_COLOR_IO_WRITE;
+    default:
+        return SETTING_COLOR_PHYSICAL;
+    }
+}
 
 /**
  * Gets the display string for a cache type identifier.
@@ -458,6 +526,26 @@ LONG EtCacheLatencyCompareRows(
     case 7:
         return EtCacheLatencyCompareStride512(Row1, Row2, Context);
     default:
+        {
+            ULONG strides[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+            ULONG strideCount;
+
+            EtCacheLatencyGetStrideList(strides, &strideCount);
+
+            if (SortColumn > strideCount && SortColumn <= strideCount * 2)
+            {
+                ULONG pfCol = SortColumn - strideCount - 1;
+                DOUBLE value1 = Row1->PrefetchMedian[pfCol];
+                DOUBLE value2 = Row2->PrefetchMedian[pfCol];
+
+                if (value1 < value2)
+                    return -1;
+                if (value1 > value2)
+                    return 1;
+
+                return uintptrcmp(Row1->Index, Row2->Index);
+            }
+        }
         return 0;
     }
 }
@@ -545,7 +633,7 @@ LRESULT CALLBACK EtCacheLatencyListViewWndProc(
                 if (header->code == HDN_ITEMCLICK)
                 {
                     EtCacheLatencySortRows(context);
-                    InvalidateRect(WindowHandle, NULL, FALSE);
+                    PhInvalidateRect(WindowHandle, NULL, FALSE);
                 }
             }
             break;
@@ -679,10 +767,8 @@ NTSTATUS EtCacheLatencyBuildRing(
         *(PULONG_PTR)PTR_ADD_OFFSET(Base, offset) = (ULONG_PTR)PTR_ADD_OFFSET(Base, last);
         last = offset;
 
-        if (ULONG_MAX - offset < Stride)
+        if (!NT_SUCCESS(RtlULongAdd(offset, Stride, &offset)))
             break;
-
-        offset += Stride;
     }
 
     //
@@ -747,7 +833,8 @@ ULONG EtCacheLatencyCalibrateIterations(
         return ET_CACHE_LATENCY_OUTER_ITERS;
 
     elapsed = stop - start;
-    iterations = ((ULONG64)ET_CACHE_LATENCY_TRIAL_BUDGET_CYCLES * ET_CACHE_LATENCY_CALIBRATE_ITERS) / elapsed;
+    iterations = ET_CACHE_LATENCY_OUTER_ITERS;
+    PhMultiplyDivide128(ET_CACHE_LATENCY_TRIAL_BUDGET_CYCLES, ET_CACHE_LATENCY_CALIBRATE_ITERS, elapsed, 0, &iterations);
 
     if (iterations > ET_CACHE_LATENCY_OUTER_ITERS)
         return ET_CACHE_LATENCY_OUTER_ITERS;
@@ -806,6 +893,58 @@ DOUBLE EtCacheLatencyMeasure(
     }
 
     return EtCacheLatencyMedian(Result->Trials[Row][Column], ET_CACHE_LATENCY_TRIALS);
+}
+
+/**
+ * Measures cache latency with software lookahead prefetch for one size/stride configuration.
+ *
+ * \param Result Benchmark result storage.
+ * \param Base Base address of the ring buffer.
+ * \param Size Working-set size in bytes (power of two).
+ * \param Stride Stride size in bytes.
+ * \param Row Result row index.
+ * \param Column Result column index.
+ * \return Median latency in cycles per load.
+ */
+DOUBLE EtCacheLatencyMeasurePrefetch(
+    _Inout_ PET_CACHE_LATENCY_RESULT Result,
+    _In_ PVOID Base,
+    _In_ ULONG Size,
+    _In_ ULONG Stride,
+    _In_ ULONG Row,
+    _In_ ULONG Column
+    )
+{
+    ULONG outerIterations;
+    DOUBLE totalDereferences;
+    ULONG_PTR baseAddr = (ULONG_PTR)Base;
+    ULONG_PTR mask = (ULONG_PTR)Size - 1;
+    ULONG_PTR lookahead = (ULONG_PTR)Stride * ET_CACHE_LATENCY_PREFETCH_LOOKAHEAD;
+
+    EtCacheLatencyWarmupRing(Base);
+
+    outerIterations = EtCacheLatencyCalibrateIterations(Base);
+    totalDereferences = (DOUBLE)outerIterations * ET_CACHE_LATENCY_DEREF_UNROLL;
+
+    for (ULONG trial = 0; trial < ET_CACHE_LATENCY_TRIALS; trial++)
+    {
+        ULONG_PTR pointer = baseAddr;
+        ULONG64 start;
+        ULONG64 stop;
+
+        start = PhReadTimeStampCounter();
+
+        for (ULONG i = 0; i < outerIterations; i++)
+        {
+            ET_CACHE_LATENCY_CHASE_PF100(pointer, baseAddr, mask, lookahead);
+        }
+
+        stop = PhReadTimeStampCounter();
+
+        Result->PrefetchTrials[Row][Column][trial] = (DOUBLE)(stop - start) / totalDereferences;
+    }
+
+    return EtCacheLatencyMedian(Result->PrefetchTrials[Row][Column], ET_CACHE_LATENCY_TRIALS);
 }
 
 /**
@@ -1074,6 +1213,20 @@ BOOLEAN EtCacheLatencyRunBenchmark(
                 );
 
             Result->Results[row][column] = (ULONG)(latency + 0.5);
+
+            if (Result->PrefetchEnabled)
+            {
+                DOUBLE pfLatency = EtCacheLatencyMeasurePrefetch(
+                    Result,
+                    aligned,
+                    size,
+                    strides[column],
+                    row,
+                    column
+                    );
+
+                Result->PrefetchResults[row][column] = (ULONG)(pfLatency + 0.5);
+            }
         }
     }
 
@@ -1134,13 +1287,58 @@ VOID EtCacheLatencyUpdateBenchmarkRows(
         {
             cacheRow->Median[column] = EtCacheLatencyMedian(Result->Trials[row][column], ET_CACHE_LATENCY_TRIALS);
 
-            wcsncpy_s(cacheRow->Text[column], RTL_NUMBER_OF(cacheRow->Text[column]), PhaFormatString(
-                L"%.2f (%.2f)",
-                cacheRow->Median[column],
-                EtCacheLatencyStdDev(Result->Trials[row][column], ET_CACHE_LATENCY_TRIALS)
-                )->Buffer,
-                _TRUNCATE
-                );
+            if (Result->PrefetchEnabled)
+            {
+                WCHAR left[32];
+                WCHAR right[32];
+
+                cacheRow->PrefetchMedian[column] = EtCacheLatencyMedian(Result->PrefetchTrials[row][column], ET_CACHE_LATENCY_TRIALS);
+
+                RtlStringCchPrintf(
+                    left,
+                    RTL_NUMBER_OF(left),
+                    L"%6.2f (\x00b1%5.2f)",
+                    cacheRow->Median[column],
+                    EtCacheLatencyStdDev(Result->Trials[row][column], ET_CACHE_LATENCY_TRIALS)
+                    );
+                RtlStringCchPrintf(
+                    right,
+                    RTL_NUMBER_OF(right),
+                    L"%6.2f (\x00b1%5.2f)",
+                    cacheRow->PrefetchMedian[column],
+                    EtCacheLatencyStdDev(Result->PrefetchTrials[row][column], ET_CACHE_LATENCY_TRIALS)
+                    );
+
+                // Use figure spaces (U+2007, digit width) for numeric padding so '-' aligns in proportional UI fonts.
+                for (PWSTR p = left; *p; p++)
+                {
+                    if (*p == L' ' && (p == left || p[1] == L' ' || (p[1] >= L'0' && p[1] <= L'9')))
+                        *p = L'\x2007';
+                }
+                for (PWSTR p = right; *p; p++)
+                {
+                    if (*p == L' ' && (p == right || p[1] == L' ' || (p[1] >= L'0' && p[1] <= L'9')))
+                        *p = L'\x2007';
+                }
+
+                RtlStringCchPrintf(
+                    cacheRow->Text[column],
+                    RTL_NUMBER_OF(cacheRow->Text[column]),
+                    L"%s - PF %s",
+                    left,
+                    right
+                    );
+            }
+            else
+            {
+                cacheRow->PrefetchMedian[column] = 0;
+
+                RtlStringCchCopy(cacheRow->Text[column], RTL_NUMBER_OF(cacheRow->Text[column]), PhaFormatString(
+                    L"%.2f (\x00b1%.2f)",
+                    cacheRow->Median[column],
+                    EtCacheLatencyStdDev(Result->Trials[row][column], ET_CACHE_LATENCY_TRIALS)
+                    )->Buffer);
+            }
         }
     }
 }
@@ -1157,6 +1355,8 @@ VOID EtCacheLatencyGetDispInfo(
     )
 {
     PET_CACHE_LATENCY_ROW cacheRow;
+    ULONG strides[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+    ULONG strideCount;
 
     if (DispInfo->item.iItem < 0 || DispInfo->item.iItem >= ET_CACHE_LATENCY_MSIZE_ROWS)
         return;
@@ -1174,14 +1374,102 @@ VOID EtCacheLatencyGetDispInfo(
     if (!FlagOn(DispInfo->item.mask, LVIF_TEXT))
         return;
 
+    EtCacheLatencyGetStrideList(strides, &strideCount);
+
     if (DispInfo->item.iSubItem == 0)
     {
-        wcsncpy_s(DispInfo->item.pszText, DispInfo->item.cchTextMax, cacheRow->SizeText, _TRUNCATE);
+        RtlStringCchCopy(DispInfo->item.pszText, DispInfo->item.cchTextMax, cacheRow->SizeText);
     }
-    else if ((ULONG)DispInfo->item.iSubItem <= ET_CACHE_LATENCY_MAX_STRIDE_COLS)
+    else if ((ULONG)DispInfo->item.iSubItem <= strideCount)
     {
-        wcsncpy_s(DispInfo->item.pszText, DispInfo->item.cchTextMax, cacheRow->Text[DispInfo->item.iSubItem - 1], _TRUNCATE);
+        RtlStringCchCopy(DispInfo->item.pszText, DispInfo->item.cchTextMax, cacheRow->Text[DispInfo->item.iSubItem - 1]);
     }
+    else if ((ULONG)DispInfo->item.iSubItem <= strideCount * 2)
+    {
+        RtlStringCchCopy(DispInfo->item.pszText, DispInfo->item.cchTextMax, cacheRow->PrefetchText[DispInfo->item.iSubItem - strideCount - 1]);
+    }
+}
+
+/**
+ * Custom-draw handler for the benchmark list-view control.
+ *
+ * Colors column 0 (and stride columns when prefetch is off) by cache hierarchy level,
+ * and colors stride columns green/red by prefetch delta when software prefetch is enabled.
+ *
+ * \param Context Cache latency dialog context.
+ * \param CustomDraw List-view custom draw structure.
+ * \return CDRF_* result code.
+ */
+LRESULT EtCacheLatencyListViewCustomDraw(
+    _In_ PET_CACHE_LATENCY_CONTEXT Context,
+    _Inout_ LPNMLVCUSTOMDRAW CustomDraw
+    )
+{
+    switch (CustomDraw->nmcd.dwDrawStage)
+    {
+    case CDDS_PREPAINT:
+        return CDRF_NOTIFYITEMDRAW;
+    case CDDS_ITEMPREPAINT:
+        return CDRF_NOTIFYSUBITEMDRAW;
+    case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+        {
+            ULONG_PTR itemIndex = CustomDraw->nmcd.dwItemSpec;
+            PET_CACHE_LATENCY_ROW cacheRow;
+            COLORREF defaultTextColor = ListView_GetTextColor(Context->ListViewHandle);
+            BOOLEAN darkTheme = !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT);
+            ULONG strides[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+            ULONG strideCount;
+
+            CustomDraw->clrText = defaultTextColor;
+
+            if (itemIndex >= ET_CACHE_LATENCY_MSIZE_ROWS)
+                return CDRF_DODEFAULT;
+
+            cacheRow = Context->Rows[itemIndex];
+
+            if (!cacheRow)
+                return CDRF_DODEFAULT;
+
+            EtCacheLatencyGetStrideList(strides, &strideCount);
+
+            if (CustomDraw->iSubItem == 0 || !Context->PrefetchValid)
+            {
+                for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
+                {
+                    if (Context->LevelValid[level] &&
+                        cacheRow->Index >= Context->RegionStart[level] &&
+                        cacheRow->Index <= Context->RegionEnd[level])
+                    {
+                        COLORREF levelColor = (COLORREF)PhGetIntegerSetting(EtCacheLatencyLevelColorSetting(level));
+
+                        if (!darkTheme)
+                            levelColor = PhHalveColorBrightness(levelColor);
+
+                        CustomDraw->clrText = levelColor;
+                        break;
+                    }
+                }
+            }
+            else if ((ULONG)CustomDraw->iSubItem <= strideCount)
+            {
+                ULONG col = (ULONG)CustomDraw->iSubItem - 1;
+                DOUBLE base = cacheRow->Median[col];
+                DOUBLE pf = cacheRow->PrefetchMedian[col];
+
+                if (base > 0 && pf > 0)
+                {
+                    if (pf < base * 0.95)
+                        CustomDraw->clrText = darkTheme ? RGB(0x4a, 0xde, 0x80) : RGB(0x15, 0x80, 0x3d);
+                    else if (pf > base * 1.05)
+                        CustomDraw->clrText = darkTheme ? RGB(0xf8, 0x71, 0x71) : RGB(0xb9, 0x1c, 0x1c);
+                }
+            }
+
+            return CDRF_NEWFONT;
+        }
+    }
+
+    return CDRF_DODEFAULT;
 }
 
 /**
@@ -1219,6 +1507,31 @@ DOUBLE EtCacheLatencyAverageTailColumns(
     return samples ? (DOUBLE)sum / samples : 0;
 }
 
+DOUBLE EtCacheLatencyAverageTailPrefetchColumns(
+    _In_ PET_CACHE_LATENCY_RESULT Result,
+    _In_ ULONG Row
+    )
+{
+    ULONG strides[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+    ULONG strideCount;
+    ULONG column;
+    ULONG64 sum = 0;
+    ULONG samples = 0;
+
+    EtCacheLatencyGetStrideList(strides, &strideCount);
+
+    if (!strideCount || Row >= ET_CACHE_LATENCY_MSIZE_ROWS)
+        return 0;
+
+    for (column = strideCount >= 3 ? strideCount - 3 : 0; column < strideCount; column++)
+    {
+        sum += Result->PrefetchResults[Row][column];
+        samples++;
+    }
+
+    return samples ? (DOUBLE)sum / samples : 0;
+}
+
 /**
  * Sets a group box caption, but only when it actually changes.
  *
@@ -1243,7 +1556,7 @@ VOID EtCacheLatencySetGroupBoxText(
         return;
 
     PhSetWindowText(WindowHandle, Text);
-    InvalidateRect(WindowHandle, NULL, TRUE);
+    PhInvalidateRect(WindowHandle, NULL, TRUE);
 }
 
 /**
@@ -1425,12 +1738,26 @@ VOID EtCacheLatencyBuildOverview(
     else
         Context->CyclesToNanoseconds = 0;
 
+    Context->PrefetchValid = Result->PrefetchEnabled;
+
     for (row = 0; row < ET_CACHE_LATENCY_MSIZE_ROWS; row++)
     {
         Context->Curve[row] = EtCacheLatencyAverageTailColumns(Result, row);
 
         if (Context->Curve[row] > Context->CurveMaximum)
             Context->CurveMaximum = Context->Curve[row];
+
+        if (Result->PrefetchEnabled)
+        {
+            Context->PrefetchCurve[row] = EtCacheLatencyAverageTailPrefetchColumns(Result, row);
+
+            if (Context->PrefetchCurve[row] > Context->CurveMaximum)
+                Context->CurveMaximum = Context->PrefetchCurve[row];
+        }
+        else
+        {
+            Context->PrefetchCurve[row] = 0;
+        }
     }
 
     // Prefer CPUID topology; fall back to the NT logical processor information when CPUID is unavailable.
@@ -1614,40 +1941,19 @@ VOID EtCacheLatencyClearOverview(
     )
 {
     memset(Context->Curve, 0, sizeof(Context->Curve));
+    memset(Context->PrefetchCurve, 0, sizeof(Context->PrefetchCurve));
     memset(Context->RegionStart, 0, sizeof(Context->RegionStart));
     memset(Context->RegionEnd, 0, sizeof(Context->RegionEnd));
     memset(Context->LevelValid, 0, sizeof(Context->LevelValid));
     memset(Context->LevelLatency, 0, sizeof(Context->LevelLatency));
     Context->DramDetected = FALSE;
+    Context->PrefetchValid = FALSE;
     Context->CurveMaximum = 1;
 
     for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
     {
         PhSetWindowText(Context->InfoLabelHandles[level], L"");
         PhSetWindowText(Context->ValueLabelHandles[level], L"");
-    }
-}
-
-/**
- * Gets the graph color setting name for a memory hierarchy level.
- *
- * \param Level Level index (0 = L1, 3 = DRAM).
- * \return Color setting name.
- */
-PCWSTR EtCacheLatencyLevelColorSetting(
-    _In_ ULONG Level
-    )
-{
-    switch (Level)
-    {
-    case 0:
-        return SETTING_COLOR_CPU_KERNEL;
-    case 1:
-        return SETTING_COLOR_PRIVATE;
-    case 2:
-        return SETTING_COLOR_IO_WRITE;
-    default:
-        return SETTING_COLOR_PHYSICAL;
     }
 }
 
@@ -1723,7 +2029,7 @@ static VOID EtpCgEnsureBuffer(
     hdc = GetDC(Context->WindowHandle);
     Context->BufferedDc = CreateCompatibleDC(hdc);
     Context->BufferedBitmap = PhCreateDIBSection(hdc, PHBF_TOPDOWNDIB, Width, Height, NULL);
-    ReleaseDC(Context->WindowHandle, hdc);
+    PhReleaseDC(Context->WindowHandle, hdc);
 
     Context->BufferedOldBitmap = SelectBitmap(Context->BufferedDc, Context->BufferedBitmap);
     Context->BufferedWidth = Width;
@@ -1814,12 +2120,11 @@ static VOID EtpCgFormatLatency(
 {
     if (Context->Data.CyclesToNanoseconds > 0)
     {
-        _snwprintf_s(Buffer, Count, _TRUNCATE, L"%.2f cycles (%.1f ns)",
-            Cycles, Cycles * Context->Data.CyclesToNanoseconds);
+        RtlStringCchPrintf(Buffer, Count, L"%.2f cycles (%.1f ns)", Cycles, Cycles * Context->Data.CyclesToNanoseconds);
     }
     else
     {
-        _snwprintf_s(Buffer, Count, _TRUNCATE, L"%.2f cycles", Cycles);
+        RtlStringCchPrintf(Buffer, Count, L"%.2f cycles", Cycles);
     }
 }
 
@@ -1850,11 +2155,11 @@ static VOID EtpCgGetPlotRect(
     if (GetTextMetrics(Hdc, &textMetric))
         height = textMetric.tmHeight;
 
-    pad = PhScaleToDisplay(4, Context->WindowDpi);
+    pad = Context->PlotPadding;
 
-    _snwprintf_s(label, RTL_NUMBER_OF(label), _TRUNCATE, L"%.0f", EtpCgNiceMaximum(Context->Data.Maximum));
+    RtlStringCchPrintf(label, RTL_NUMBER_OF(label), L"%.0f", EtpCgNiceMaximum(Context->Data.Maximum));
 
-    if (GetTextExtentPoint32(Hdc, label, (int)wcslen(label), &size))
+    if (GetTextExtentPoint32(Hdc, label, (int)PhCountStringZ(label), &size))
         labelWidth = size.cx;
 
     // The top gutter carries the current value and the bottom gutter the size labels.
@@ -1938,7 +2243,7 @@ static VOID EtpCgDrawSizeLabels(
     )
 {
     ULONG count = Context->Data.Count;
-    LONG gap = PhScaleToDisplay(8, Context->WindowDpi);
+    LONG gap = Context->LegendGap;
     LONG limit;
     LONG previousRight;
     RECT labelRect;
@@ -1950,7 +2255,7 @@ static VOID EtpCgDrawSizeLabels(
     if (!count)
         return;
 
-    labelRect.top = Plot->bottom + PhScaleToDisplay(2, Context->WindowDpi);
+    labelRect.top = Plot->bottom + Context->AxisLabelOffset;
     labelRect.bottom = labelRect.top + TextHeight;
 
     // The largest size is anchored to the right edge and reserves its space.
@@ -1960,7 +2265,7 @@ static VOID EtpCgDrawSizeLabels(
         return;
 
     if (!GetTextExtentPoint32(Hdc, text, (int)((returnLength - sizeof(UNICODE_NULL)) / sizeof(WCHAR)), &size))
-        size.cx = PhScaleToDisplay(40, Context->WindowDpi);
+        size.cx = Context->AxisLabelFallbackWidth;
 
     labelRect.left = Plot->right - size.cx;
     labelRect.right = Plot->right;
@@ -2066,7 +2371,7 @@ static VOID EtpCgPaint(
     if (Context->Data.HighlightValid && Context->Data.HighlightEnd < count)
     {
         RECT band;
-        LONG minimumWidth = PhScaleToDisplay(6, Context->WindowDpi);
+        LONG minimumWidth = Context->MinimumBarWidth;
 
         band.left = EtpCgRowToX(&plot, Context->Data.HighlightStart, count);
         band.right = EtpCgRowToX(&plot, Context->Data.HighlightEnd, count);
@@ -2095,10 +2400,10 @@ static VOID EtpCgPaint(
         MoveToEx(Hdc, plot.left, y, NULL);
         LineTo(Hdc, plot.right, y);
 
-        _snwprintf_s(label, RTL_NUMBER_OF(label), _TRUNCATE, L"%.0f", maximum * i / 4);
+        RtlStringCchPrintf(label, RTL_NUMBER_OF(label), L"%.0f", maximum * i / 4);
 
         labelRect.left = 0;
-        labelRect.right = plot.left - PhScaleToDisplay(4, Context->WindowDpi);
+        labelRect.right = plot.left - Context->PlotPadding;
         labelRect.top = y - textHeight / 2;
         labelRect.bottom = labelRect.top + textHeight;
         DrawText(Hdc, label, -1, &labelRect, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
@@ -2132,7 +2437,7 @@ static VOID EtpCgPaint(
         points[row].y = plot.bottom - (LONG)(plotHeight * value);
     }
 
-    penWidth = max(1, PhScaleToDisplay(1, Context->WindowDpi));
+    penWidth = max(1, Context->LineWidth);
     pen = CreatePen(PS_SOLID, penWidth, lineColor);
     oldPen = SelectPen(Hdc, pen);
     Polyline(Hdc, points, (int)count);
@@ -2140,7 +2445,7 @@ static VOID EtpCgPaint(
     // Markers on the points this level owns.
     if (Context->Data.HighlightValid && Context->Data.HighlightEnd < count)
     {
-        LONG radius = max(2, PhScaleToDisplay(2, Context->WindowDpi));
+        LONG radius = max(2, Context->AxisLabelOffset);
         HBRUSH markerBrush = CreateSolidBrush(lineColor);
         HBRUSH oldBrush = SelectBrush(Hdc, markerBrush);
 
@@ -2161,6 +2466,32 @@ static VOID EtpCgPaint(
 
     SelectPen(Hdc, oldPen);
     DeletePen(pen);
+
+    // Software prefetch overlay curve.
+    if (Context->Data.PrefetchValid)
+    {
+        POINT pfPoints[ET_CACHE_LATENCY_MSIZE_ROWS];
+        COLORREF pfColor = EtCacheGraphBlendColor(Context->TextColor, lineColor, 50);
+
+        for (ULONG row = 0; row < count; row++)
+        {
+            DOUBLE value = Context->Data.PrefetchValues[row] / maximum;
+
+            if (value < 0)
+                value = 0;
+            if (value > 1)
+                value = 1;
+
+            pfPoints[row].x = EtpCgRowToX(&plot, row, count);
+            pfPoints[row].y = plot.bottom - (LONG)(plotHeight * value);
+        }
+
+        pen = CreatePen(PS_DOT, 1, pfColor);
+        oldPen = SelectPen(Hdc, pen);
+        Polyline(Hdc, pfPoints, (int)count);
+        SelectPen(Hdc, oldPen);
+        DeletePen(pen);
+    }
 
     // Current value, aligned with the group box caption above it.
     if (Context->Data.CurrentValid)
@@ -2238,17 +2569,37 @@ static VOID EtpCgUpdateHover(
 
     if (!Context->HasHover || Context->HoverRow != (LONG)row)
     {
-        PH_FORMAT format[3];
         WCHAR latency[64];
-        WCHAR tip[128];
+        WCHAR tip[192];
 
         EtpCgFormatLatency(Context, Context->Data.Values[row], latency, RTL_NUMBER_OF(latency));
-        PhInitFormatSize(&format[0], (ULONG64)1024 << row);
-        PhInitFormatC(&format[1], L'\n');
-        PhInitFormatS(&format[2], latency);
 
-        if (!PhFormatToBuffer(format, RTL_NUMBER_OF(format), tip, sizeof(tip), NULL))
-            return;
+        if (Context->Data.PrefetchValid)
+        {
+            PH_FORMAT format[5];
+            WCHAR pfLatency[64];
+
+            EtpCgFormatLatency(Context, Context->Data.PrefetchValues[row], pfLatency, RTL_NUMBER_OF(pfLatency));
+            PhInitFormatSize(&format[0], (ULONG64)1024 << row);
+            PhInitFormatC(&format[1], L'\n');
+            PhInitFormatS(&format[2], latency);
+            PhInitFormatS(&format[3], L"\nPrefetch: ");
+            PhInitFormatS(&format[4], pfLatency);
+
+            if (!PhFormatToBuffer(format, RTL_NUMBER_OF(format), tip, sizeof(tip), NULL))
+                return;
+        }
+        else
+        {
+            PH_FORMAT format[3];
+
+            PhInitFormatSize(&format[0], (ULONG64)1024 << row);
+            PhInitFormatC(&format[1], L'\n');
+            PhInitFormatS(&format[2], latency);
+
+            if (!PhFormatToBuffer(format, RTL_NUMBER_OF(format), tip, sizeof(tip), NULL))
+                return;
+        }
 
         toolInfo.lpszText = tip;
         SendMessage(Context->TooltipHandle, TTM_UPDATETIPTEXT, 0, (LPARAM)&toolInfo);
@@ -2258,7 +2609,7 @@ static VOID EtpCgUpdateHover(
     {
         POINT point = { X, Y };
 
-        ClientToScreen(Context->WindowHandle, &point);
+        PhClientToScreen(Context->WindowHandle, &point);
         SendMessage(Context->TooltipHandle, TTM_TRACKPOSITION, 0, MAKELONG(point.x + 12, point.y + 12));
     }
 
@@ -2294,6 +2645,12 @@ static LRESULT CALLBACK EtpCgWndProc(
             context = PhAllocateZero(sizeof(ET_CACHE_GRAPH_CONTEXT));
             context->WindowHandle = WindowHandle;
             context->WindowDpi = PhGetWindowDpi(WindowHandle);
+            context->PlotPadding = PhScaleToDisplay(4, context->WindowDpi);
+            context->LegendGap = PhScaleToDisplay(8, context->WindowDpi);
+            context->AxisLabelOffset = PhScaleToDisplay(2, context->WindowDpi);
+            context->AxisLabelFallbackWidth = PhScaleToDisplay(40, context->WindowDpi);
+            context->MinimumBarWidth = PhScaleToDisplay(6, context->WindowDpi);
+            context->LineWidth = PhScaleToDisplay(1, context->WindowDpi);
             context->LineColor = RGB(0x3b, 0x82, 0xf6);
             context->HoverRow = -1;
 
@@ -2352,7 +2709,7 @@ static LRESULT CALLBACK EtpCgWndProc(
 
             hdc = BeginPaint(WindowHandle, &paintStruct);
 
-            if (context && GetClientRect(WindowHandle, &clientRect))
+            if (context && PhGetClientRect(WindowHandle, &clientRect))
             {
                 EtpCgEnsureBuffer(context, clientRect.right, clientRect.bottom);
 
@@ -2380,7 +2737,7 @@ static LRESULT CALLBACK EtpCgWndProc(
         return 0;
     case WM_SIZE:
         {
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         return 0;
     case WM_MOUSEMOVE:
@@ -2414,9 +2771,9 @@ static LRESULT CALLBACK EtpCgWndProc(
         {
             if (context && lParam)
             {
-                memcpy(&context->Data, (PVOID)lParam, sizeof(ET_CACHE_GRAPH_DATA));
+                RtlCopyMemory(&context->Data, (PVOID)lParam, sizeof(ET_CACHE_GRAPH_DATA));
                 context->HoverRow = -1;
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
         }
         return TRUE;
@@ -2425,7 +2782,7 @@ static LRESULT CALLBACK EtpCgWndProc(
             if (context)
             {
                 context->LineColor = (COLORREF)wParam;
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
         }
         return TRUE;
@@ -2434,7 +2791,13 @@ static LRESULT CALLBACK EtpCgWndProc(
             if (context)
             {
                 context->WindowDpi = (LONG)wParam;
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                context->PlotPadding = PhScaleToDisplay(4, context->WindowDpi);
+                context->LegendGap = PhScaleToDisplay(8, context->WindowDpi);
+                context->AxisLabelOffset = PhScaleToDisplay(2, context->WindowDpi);
+                context->AxisLabelFallbackWidth = PhScaleToDisplay(40, context->WindowDpi);
+                context->MinimumBarWidth = PhScaleToDisplay(6, context->WindowDpi);
+                context->LineWidth = PhScaleToDisplay(1, context->WindowDpi);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
         }
         return TRUE;
@@ -2465,6 +2828,7 @@ RTL_ATOM EtCacheGraphInitialization(
     windowClass.cbWndExtra = sizeof(PVOID);
     windowClass.hInstance = NULL;
     windowClass.hCursor = PhLoadCursor(NULL, IDC_ARROW);
+    windowClass.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     windowClass.lpszClassName = ET_CACHE_GRAPH_CLASSNAME;
 
     atom = RegisterClassEx(&windowClass);
@@ -2491,7 +2855,10 @@ VOID EtCacheLatencyUpdateGraph(
     memset(&data, 0, sizeof(ET_CACHE_GRAPH_DATA));
 
     for (ULONG row = 0; row < ET_CACHE_LATENCY_MSIZE_ROWS; row++)
+    {
         data.Values[row] = Context->Curve[row];
+        data.PrefetchValues[row] = Context->PrefetchCurve[row];
+    }
 
     data.Count = ET_CACHE_LATENCY_MSIZE_ROWS;
     data.Maximum = Context->CurveMaximum;
@@ -2500,6 +2867,7 @@ VOID EtCacheLatencyUpdateGraph(
     data.HighlightValid = Context->LevelValid[Level];
     data.CurrentValue = Context->LevelLatency[Level];
     data.CurrentValid = Context->LevelValid[Level];
+    data.PrefetchValid = Context->PrefetchValid;
     data.CyclesToNanoseconds = Context->CyclesToNanoseconds;
 
     SendMessage(Context->GraphHandles[Level], ET_CGM_SETDATA, 0, (LPARAM)&data);
@@ -2564,7 +2932,7 @@ LONG EtCacheLatencyGetTextHeight(
     if (oldFont)
         SelectFont(hdc, oldFont);
 
-    ReleaseDC(WindowHandle, hdc);
+    PhReleaseDC(WindowHandle, hdc);
 
     return height > 0 ? height : 16;
 }
@@ -2595,7 +2963,7 @@ BOOLEAN EtCacheLatencyGetGraphRects(
     if (!EtpCacheLatencyGetPageRect(Context, &clientRect))
         return FALSE;
 
-    margin = PhScaleToDisplay(6, Context->WindowDpi);
+    margin = Context->PanelMargin;
 
     // The group box caption must not be covered by the chart, so the inset is measured
     // from the dialog font rather than assumed.
@@ -2793,12 +3161,12 @@ VOID EtCacheLatencyLayoutPanel(
     if (!Context->PanelHandle)
         return;
 
-    GetWindowRect(Context->PanelHandle, &panelRect);
+    PhGetWindowRect(Context->PanelHandle, &panelRect);
     PhScreenToClientRect(Context->WindowHandle, &panelRect);
 
-    margin = PhScaleToDisplay(6, Context->WindowDpi);
-    captionHeight = PhScaleToDisplay(14, Context->WindowDpi);
-    labelHeight = PhScaleToDisplay(11, Context->WindowDpi);
+    margin = Context->PanelMargin;
+    captionHeight = Context->CaptionHeight;
+    labelHeight = Context->LabelHeight;
     labelWidth = (panelRect.right - panelRect.left - margin * 2) / ET_CACHE_LATENCY_LEVELS;
     labelTop = panelRect.top + captionHeight;
 
@@ -2931,10 +3299,16 @@ static VOID EtpCacheLatencySetPageVisibility(
         for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
         {
             ShowWindow(Context->GroupBoxHandles[level], Overview ? SW_SHOW : SW_HIDE);
+            if (Overview)
+                PhUpdateWindow(Context->GroupBoxHandles[level]);
             ShowWindow(Context->GraphHandles[level], Overview ? SW_SHOW : SW_HIDE);
+            if (Overview)
+                PhUpdateWindow(Context->GraphHandles[level]);
         }
 
         ShowWindow(Context->ListViewHandle, Overview ? SW_HIDE : SW_SHOW);
+        if (!Overview)
+            PhUpdateWindow(Context->ListViewHandle);
     }
 }
 
@@ -2959,38 +3333,9 @@ VOID EtCacheLatencySelectTab(
     else
         EtpCacheLatencyLayoutTable(Context);
 
-    if (overview)
-    {
-        for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
-        {
-            SendMessage(Context->GroupBoxHandles[level], WM_SETREDRAW, FALSE, 0);
-            SendMessage(Context->GraphHandles[level], WM_SETREDRAW, FALSE, 0);
-        }
-    }
-    else
-    {
-        SendMessage(Context->ListViewHandle, WM_SETREDRAW, FALSE, 0);
-    }
-
-    SendMessage(Context->WindowHandle, WM_SETREDRAW, FALSE, 0);
     EtpCacheLatencySetPageVisibility(Context, overview);
 
-    SendMessage(Context->WindowHandle, WM_SETREDRAW, TRUE, 0);
-
-    if (overview)
-    {
-        for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
-        {
-            SendMessage(Context->GroupBoxHandles[level], WM_SETREDRAW, TRUE, 0);
-            SendMessage(Context->GraphHandles[level], WM_SETREDRAW, TRUE, 0);
-        }
-    }
-    else
-    {
-        SendMessage(Context->ListViewHandle, WM_SETREDRAW, TRUE, 0);
-    }
-
-    if (GetWindowRect(Context->TabControlHandle, &tabRect))
+    if (PhGetWindowRect(Context->TabControlHandle, &tabRect))
     {
         PhScreenToClientRect(Context->WindowHandle, &tabRect);
         RedrawWindow(
@@ -3013,7 +3358,11 @@ VOID EtCacheLatencyApplyResult(
     _In_ PET_CACHE_LATENCY_RESULT Result
     )
 {
-    ExtendedListView_SetRedraw(Context->ListViewHandle, FALSE);
+    BOOLEAN tableVisible = Context->TabIndex == ET_CACHE_LATENCY_TAB_TABLE;
+
+    // Re-enabling redraw makes a hidden list view visible again.
+    if (tableVisible)
+        ExtendedListView_SetRedraw(Context->ListViewHandle, FALSE);
 
     if (Result->Succeeded)
     {
@@ -3021,7 +3370,7 @@ VOID EtCacheLatencyApplyResult(
         PhListView_SetItemCount(Context->ListViewContext, ET_CACHE_LATENCY_MSIZE_ROWS, LVSICF_NOINVALIDATEALL);
         EtCacheLatencyBuildOverview(Context, Result);
         EtCacheLatencySortRows(Context);
-        InvalidateRect(Context->ListViewHandle, NULL, FALSE);
+        PhInvalidateRect(Context->ListViewHandle, NULL, FALSE);
     }
     else
     {
@@ -3029,7 +3378,8 @@ VOID EtCacheLatencyApplyResult(
         EtCacheLatencyClearOverview(Context);
     }
 
-    ExtendedListView_SetRedraw(Context->ListViewHandle, TRUE);
+    if (tableVisible)
+        ExtendedListView_SetRedraw(Context->ListViewHandle, TRUE);
 
     EtCacheLatencyRedrawGraphs(Context);
 
@@ -3065,6 +3415,7 @@ NTSTATUS EtCacheLatencyRefreshThreadStart(
     PET_CACHE_LATENCY_RESULT result;
 
     result = PhAllocateZero(sizeof(ET_CACHE_LATENCY_RESULT));
+    result->PrefetchEnabled = workerContext->PrefetchEnabled;
 
     EtCacheLatencyDetectCpuid(result);
     EtCacheLatencyDetectNt(result);
@@ -3076,6 +3427,61 @@ NTSTATUS EtCacheLatencyRefreshThreadStart(
     PhFree(workerContext);
 
     return STATUS_SUCCESS;
+}
+
+/**
+ * Adds or removes software-prefetch columns in the list view to match PrefetchEnabled.
+ *
+ * \param Context Cache latency dialog context.
+ */
+VOID EtCacheLatencySyncPrefetchColumns(
+    _Inout_ PET_CACHE_LATENCY_CONTEXT Context
+    )
+{
+    ULONG strides[ET_CACHE_LATENCY_MAX_STRIDE_COLS];
+    ULONG strideCount;
+
+    if (!Context->ListViewHandle)
+        return;
+
+    EtCacheLatencyGetStrideList(strides, &strideCount);
+
+    if (Context->PrefetchEnabled && !Context->PrefetchColumnsAdded)
+    {
+        for (ULONG column = 0; column < strideCount; column++)
+        {
+            ULONG colIndex = strideCount + column + 1;
+
+            PhAddListViewColumn(
+                Context->ListViewHandle,
+                colIndex,
+                colIndex,
+                colIndex,
+                LVCFMT_LEFT,
+                105,
+                PhaFormatString(L"%lu (PF)", strides[column])->Buffer
+                );
+        }
+
+        Context->PrefetchColumnsAdded = TRUE;
+    }
+    else if (!Context->PrefetchEnabled && Context->PrefetchColumnsAdded)
+    {
+        ULONG sortColumn;
+        PH_SORT_ORDER sortOrder;
+
+        ExtendedListView_GetSort(Context->ListViewHandle, &sortColumn, &sortOrder);
+
+        if (sortColumn > strideCount)
+            ExtendedListView_SetSort(Context->ListViewHandle, 0, AscendingSortOrder);
+
+        for (LONG column = (LONG)(strideCount * 2); column >= (LONG)(strideCount + 1); column--)
+        {
+            ListView_DeleteColumn(Context->ListViewHandle, column);
+        }
+
+        Context->PrefetchColumnsAdded = FALSE;
+    }
 }
 
 /**
@@ -3096,8 +3502,31 @@ VOID EtCacheLatencyStartRefresh(
 
     workerContext = PhAllocateZero(sizeof(ET_CACHE_LATENCY_WORKER_CONTEXT));
     workerContext->WindowHandle = Context->WindowHandle;
+    workerContext->PrefetchEnabled = Context->PrefetchEnabled;
 
     PhCreateThread2(EtCacheLatencyRefreshThreadStart, workerContext);
+}
+
+/**
+ * Toggles software prefetch measurement, list-view columns, and graph overlay.
+ *
+ * \param Context Cache latency dialog context.
+ */
+VOID EtCacheLatencyTogglePrefetch(
+    _Inout_ PET_CACHE_LATENCY_CONTEXT Context
+    )
+{
+    Context->PrefetchEnabled = !Context->PrefetchEnabled;
+
+    if (!Context->PrefetchEnabled)
+    {
+        Context->PrefetchValid = FALSE;
+        memset(Context->PrefetchCurve, 0, sizeof(Context->PrefetchCurve));
+        EtCacheLatencyRedrawGraphs(Context);
+    }
+
+    PhInvalidateRect(Context->ListViewHandle, NULL, FALSE);
+    EtCacheLatencyStartRefresh(Context);
 }
 
 /**
@@ -3137,6 +3566,9 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
         {
             context->WindowHandle = WindowHandle;
             context->WindowDpi = PhGetWindowDpi(WindowHandle);
+            context->PanelMargin = PhScaleToDisplay(6, context->WindowDpi);
+            context->CaptionHeight = PhScaleToDisplay(14, context->WindowDpi);
+            context->LabelHeight = PhScaleToDisplay(11, context->WindowDpi);
             context->ListViewHandle = GetDlgItem(WindowHandle, IDC_CACHE_LATENCY_LIST);
             context->TabControlHandle = GetDlgItem(WindowHandle, IDC_CACHE_LATENCY_TAB);
             context->StatusLabelHandle = GetDlgItem(WindowHandle, IDC_CACHE_LATENCY_STATUS);
@@ -3161,6 +3593,8 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
             PhSetListViewStyle(context->ListViewHandle, TRUE, TRUE);
             PhSetControlTheme(context->ListViewHandle, L"explorer");
             PhSetExtendedListView(context->ListViewHandle);
+            context->WindowFont = PhCreateTreeWindowFont(context->WindowDpi);
+            SetWindowFont(context->ListViewHandle, context->WindowFont, FALSE);
 
             context->ListViewContext = PhListView_Initialize(context->ListViewHandle);
             context->ListViewWindowProcedure = PhGetWindowProcedure(context->ListViewHandle);
@@ -3237,11 +3671,14 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
             PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
 
-            // The double-buffered group box painter avoids caption artifacts while
-            // the overview cells are moved during a resize.
-            for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
-                PhInitializeThemeWindowGroupBoxEx(context->GroupBoxHandles[level]);
-            PhInitializeThemeWindowGroupBoxEx(context->PanelHandle);
+            if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+            {
+                // The double-buffered group box painter avoids caption artifacts while
+                // the overview cells are moved during a resize.
+                for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
+                    PhInitializeThemeWindowGroupBoxEx(context->GroupBoxHandles[level]);
+                PhInitializeThemeWindowGroupBoxEx(context->PanelHandle);
+            }
 
             SendMessage(context->TabControlHandle, WM_THEMECHANGED, 0, 0);
             SetWindowPos(
@@ -3264,7 +3701,7 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
         break;
     case WM_DESTROY:
         {
-            KillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
+            PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
             PhSaveListViewColumnsToSetting(SETTING_NAME_CACHE_LATENCY_LISTVIEW_COLUMNS, context->ListViewHandle);
             PhSaveWindowPlacementToSetting(SETTING_NAME_CACHE_LATENCY_WINDOW_POSITION, SETTING_NAME_CACHE_LATENCY_WINDOW_SIZE, WindowHandle);
             PhSetIntegerSetting(SETTING_NAME_CACHE_LATENCY_WINDOW_TAB, (ULONG)context->TabIndex);
@@ -3279,6 +3716,9 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
             if (context->ListViewContext)
                 PhListView_Destroy(context->ListViewContext);
 
+            if (context->WindowFont)
+                DeleteFont(context->WindowFont);
+
             PhRemoveWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT);
             PhFree(context);
         }
@@ -3292,12 +3732,21 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
             // The dialog clips its children, so this erases only newly exposed parent
             // background without forcing every child through a separate erase pass.
-            InvalidateRect(WindowHandle, NULL, TRUE);
+            PhInvalidateRect(WindowHandle, NULL, TRUE);
         }
         break;
     case WM_DPICHANGED:
         {
+            HFONT windowFont;
+
             context->WindowDpi = LOWORD(wParam);
+            context->PanelMargin = PhScaleToDisplay(6, context->WindowDpi);
+            context->CaptionHeight = PhScaleToDisplay(14, context->WindowDpi);
+            context->LabelHeight = PhScaleToDisplay(11, context->WindowDpi);
+
+            if (windowFont = PhCreateTreeWindowFont(LOWORD(wParam)))
+                PhSwapReferenceFont(&context->WindowFont, context->ListViewHandle, windowFont, TRUE);
+
             PhLayoutManagerUpdate(&context->LayoutManager, context->WindowDpi);
             PhLayoutManagerLayout(&context->LayoutManager);
             EtCacheLatencyLayoutOverview(context);
@@ -3307,8 +3756,8 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
             for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
                 SendMessage(context->GraphHandles[level], ET_CGM_SETDPI, context->WindowDpi, 0);
 
-            InvalidateRect(context->TabControlHandle, NULL, FALSE);
-            InvalidateRect(WindowHandle, NULL, TRUE);
+            PhInvalidateRect(context->TabControlHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, TRUE);
         }
         break;
     case WM_TIMER:
@@ -3316,7 +3765,7 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
             switch (wParam)
             {
             case PH_WINDOW_TIMER_DEFAULT:
-                KillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
+                PhKillTimer(WindowHandle, PH_WINDOW_TIMER_DEFAULT);
                 EtCacheLatencyStartRefresh(context);
                 break;
             }
@@ -3327,9 +3776,9 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
             SendMessage(context->TabControlHandle, WM_THEMECHANGED, 0, 0);
 
             for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
-                InvalidateRect(context->GraphHandles[level], NULL, FALSE);
+                PhInvalidateRect(context->GraphHandles[level], NULL, FALSE);
 
-            InvalidateRect(WindowHandle, NULL, TRUE);
+            PhInvalidateRect(WindowHandle, NULL, TRUE);
         }
         break;
     case ET_WM_CACHE_LATENCY_UPDATE:
@@ -3366,6 +3815,9 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
                 case LVN_GETDISPINFO:
                     EtCacheLatencyGetDispInfo(context, (NMLVDISPINFO*)header);
                     break;
+                case NM_CUSTOMDRAW:
+                    SetWindowLongPtr(WindowHandle, DWLP_MSGRESULT, EtCacheLatencyListViewCustomDraw(context, (LPNMLVCUSTOMDRAW)header));
+                    return TRUE;
                 }
             }
         }
@@ -3397,6 +3849,14 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
                 menu = PhCreateEMenu();
                 PhInsertCopyListViewEMenuItem(menu, PHAPP_IDC_COPY, context->ListViewHandle);
+                PhInsertEMenuItem(menu, PhCreateEMenuSeparator(), ULONG_MAX);
+                PhInsertEMenuItem(menu, PhCreateEMenuItem(
+                    context->PrefetchEnabled ? PH_EMENU_CHECKED : 0,
+                    ET_CACHE_LATENCY_MENU_PREFETCH,
+                    L"&Software prefetch",
+                    NULL,
+                    NULL
+                    ), ULONG_MAX);
 
                 item = PhShowEMenu(
                     menu,
@@ -3408,7 +3868,12 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
                     );
 
                 if (item)
-                    PhHandleCopyListViewEMenuItem(item);
+                {
+                    if (item->Id == ET_CACHE_LATENCY_MENU_PREFETCH)
+                        EtCacheLatencyTogglePrefetch(context);
+                    else
+                        PhHandleCopyListViewEMenuItem(item);
+                }
 
                 PhDestroyEMenu(menu);
             }
@@ -3423,7 +3888,7 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
                 // The menu key reports no position, so fall back to the cursor.
                 if (point.x == -1 && point.y == -1)
-                    GetCursorPos(&point);
+                    PhGetCursorPos(&point);
 
                 menu = PhCreateEMenu();
                 PhInsertEMenuItem(menu, PhCreateEMenuItem(0, ET_CACHE_LATENCY_MENU_COLUMNS_1, L"&One graph per row", NULL, NULL), ULONG_MAX);
@@ -3434,6 +3899,14 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
                     PH_EMENU_CHECKED | PH_EMENU_RADIOCHECK,
                     PH_EMENU_CHECKED | PH_EMENU_RADIOCHECK
                     );
+                PhInsertEMenuItem(menu, PhCreateEMenuSeparator(), ULONG_MAX);
+                PhInsertEMenuItem(menu, PhCreateEMenuItem(
+                    context->PrefetchEnabled ? PH_EMENU_CHECKED : 0,
+                    ET_CACHE_LATENCY_MENU_PREFETCH,
+                    L"&Software prefetch",
+                    NULL,
+                    NULL
+                    ), ULONG_MAX);
 
                 item = PhShowEMenu(
                     menu,
@@ -3446,14 +3919,21 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
                 if (item)
                 {
-                    LONG columns = item->Id == ET_CACHE_LATENCY_MENU_COLUMNS_1 ? 1 : 2;
-
-                    if (columns != context->GraphColumns)
+                    if (item->Id == ET_CACHE_LATENCY_MENU_PREFETCH)
                     {
-                        context->GraphColumns = columns;
-                        PhSetIntegerSetting(SETTING_NAME_CACHE_LATENCY_GRAPH_COLUMNS, (ULONG)columns);
-                        EtCacheLatencyLayoutOverview(context);
-                        InvalidateRect(WindowHandle, NULL, TRUE);
+                        EtCacheLatencyTogglePrefetch(context);
+                    }
+                    else
+                    {
+                        LONG columns = item->Id == ET_CACHE_LATENCY_MENU_COLUMNS_1 ? 1 : 2;
+
+                        if (columns != context->GraphColumns)
+                        {
+                            context->GraphColumns = columns;
+                            PhSetIntegerSetting(SETTING_NAME_CACHE_LATENCY_GRAPH_COLUMNS, (ULONG)columns);
+                            EtCacheLatencyLayoutOverview(context);
+                            PhInvalidateRect(WindowHandle, NULL, TRUE);
+                        }
                     }
                 }
 
@@ -3462,11 +3942,17 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
         }
         break;
     case WM_CTLCOLORBTN:
-        return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+            return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+        break;
     case WM_CTLCOLORDLG:
-        return HANDLE_WM_CTLCOLORDLG(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+            return HANDLE_WM_CTLCOLORDLG(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+        break;
     case WM_CTLCOLORSTATIC:
-        return HANDLE_WM_CTLCOLORSTATIC(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+            return HANDLE_WM_CTLCOLORSTATIC(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
+        break;
     }
 
     return FALSE;

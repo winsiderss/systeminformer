@@ -12,6 +12,12 @@
 
 #include <phbase.h>
 
+#ifndef NDEBUG
+#include <assert.h>
+#include <wchar.h>
+#include <phutil.h>
+#endif
+
 #ifndef PH_NATIVE_NTSTATUS_TO_DOS_ERROR
 #define PH_NATIVE_NTSTATUS_TO_DOS_ERROR 1
 #endif
@@ -186,7 +192,27 @@ NTSTATUS PhDosErrorToNtStatus(
             return PhpDosErrorStatusTable[i].Status;
     }
 
-    assert(FALSE); // Update the table. (dmex)
+#ifndef NDEBUG
+    {
+        WCHAR assertion[512];
+        PPH_STRING message = PhGetWin32Message(DosError);
+
+        _snwprintf_s(
+            assertion,
+            RTL_NUMBER_OF(assertion),
+            _TRUNCATE,
+            L"PhDosErrorToNtStatus: unmapped Win32 error %lu (0x%08lX). %ls",
+            DosError,
+            DosError,
+            message ? message->Buffer : L"No system message is available."
+            );
+
+        if (message)
+            PhDereferenceObject(message);
+
+        _wassert(assertion, _CRT_WIDE(__FILE__), __LINE__);
+    }
+#endif
     return NTSTATUS_FROM_WIN32(DosError);
 }
 

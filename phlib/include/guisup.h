@@ -3107,6 +3107,7 @@ typedef struct _PH_LISTVIEW_CONTEXT
     HWND ListViewHandle;
     IListView* ListViewInterface;
     HANDLE ThreadId;
+    HWND HeaderHandle;
 } PH_LISTVIEW_CONTEXT, *PPH_LISTVIEW_CONTEXT;
 
 PHLIBAPI
@@ -3271,6 +3272,13 @@ PhListView_SetColumnWidth(
     _In_ PPH_LISTVIEW_CONTEXT Context,
     _In_ ULONG ColumnIndex,
     _In_ ULONG Width
+    );
+
+PHLIBAPI
+COLORREF
+NTAPI
+PhListView_GetBackgroundColor(
+    _In_ PPH_LISTVIEW_CONTEXT Context
     );
 
 _Success_(return)
@@ -5023,6 +5031,22 @@ VOID PhPaintBufferAddDirtyRect(
     );
 
 // directdraw.cpp
+
+VOID PhDCompositionBoostCompositorClock(
+    _In_ BOOLEAN Enable
+    );
+
+HRESULT PhDCompGetActivationFactory(
+    _In_ PCWSTR RuntimeClass,
+    _In_ REFIID Riid,
+    _Out_ PVOID* Factory
+    );
+
+HRESULT PhDCompActivateInstance(
+    _In_ PCWSTR RuntimeClass,
+    _In_ REFIID Riid,
+    _Out_ PVOID* Instance
+    );
 
 HBITMAP PhCreateBitmapHandle(
     _In_ LONG Width,

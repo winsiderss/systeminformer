@@ -215,7 +215,6 @@ SIZE_T PhCountStringZ(
  * Allocates space for and copies a byte string.
  *
  * \param String The string to duplicate.
- *
  * \return The new string, which can be freed using PhFree().
  */
 _Use_decl_annotations_
@@ -238,9 +237,7 @@ PSTR PhDuplicateBytesZ(
  * Allocates space for and copies a byte string.
  *
  * \param String The string to duplicate.
- *
- * \return The new string, which can be freed using PhFree(), or NULL if storage could not be
- * allocated.
+ * \return The new string, which can be freed using PhFree(), or NULL if storage could not be allocated.
  */
 _Use_decl_annotations_
 PSTR PhDuplicateBytesZSafe(
@@ -290,16 +287,16 @@ PWSTR PhDuplicateStringZ(
  *
  * \param InputBuffer A pointer to the input string.
  * \param InputCount The maximum number of characters to copy, not including the null terminator.
- * Specify -1 for no limit.
+ * Specify SIZE_MAX for a NUL-terminated input.
  * \param OutputBuffer A pointer to the output buffer.
  * \param OutputCount The number of characters in the output buffer, including the null terminator.
  * \param ReturnCount A variable which receives the number of characters required to contain the
- * input string, including the null terminator. If the function returns TRUE, this variable contains
+ * input string, including the null terminator. On success, this variable contains
  * the number of characters written to the output buffer.
- * \return TRUE if the input string was copied to the output string, otherwise FALSE.
+ * \return STATUS_SUCCESS on success or STATUS_BUFFER_TOO_SMALL for insufficient space.
  * \remarks The function stops copying when it encounters the first null character in the input
  * string. It will also stop copying when it reaches the character count specified in \a InputCount,
- * if \a InputCount is not -1.
+ * if \a InputCount is not SIZE_MAX.
  */
 NTSTATUS PhCopyBytesZ(
     _In_ PCSTR PH_RESTRICT InputBuffer,
@@ -316,10 +313,19 @@ NTSTATUS PhCopyBytesZ(
 
     if (InputCount != SIZE_MAX)
     {
-        i = 0;
+        // Use an inline loop for short counts below the CRT's 32-element SIMD threshold.
+        // Test via bitmask rather than '< 32' to avoid a spurious /Qspectre lfence before the CRT call.
+        if ((InputCount & ~(SIZE_T)31) == 0)
+        {
+            i = 0;
 
-        while (i < InputCount && InputBuffer[i])
-            i++;
+            while (i < InputCount && InputBuffer[i])
+                i++;
+        }
+        else
+        {
+            i = strnlen(InputBuffer, InputCount);
+        }
     }
     else
     {
@@ -352,16 +358,16 @@ NTSTATUS PhCopyBytesZ(
  *
  * \param InputBuffer A pointer to the input string.
  * \param InputCount The maximum number of characters to copy, not including the null terminator.
- * Specify -1 for no limit.
+ * Specify SIZE_MAX for a NUL-terminated input.
  * \param OutputBuffer A pointer to the output buffer.
  * \param OutputCount The number of characters in the output buffer, including the null terminator.
  * \param ReturnCount A variable which receives the number of characters required to contain the
- * input string, including the null terminator. If the function returns TRUE, this variable contains
- * the number of characters written to the output buffer.
- * \return TRUE if the input string was copied to the output string, otherwise FALSE.
+ * input string, including the null terminator. On success, this variable contains
+ * the number of characters written to the output buffer. On overflow, it receives SIZE_MAX.
+ * \return STATUS_SUCCESS on success, STATUS_BUFFER_TOO_SMALL for insufficient space, or STATUS_INTEGER_OVERFLOW.
  * \remarks The function stops copying when it encounters the first null character in the input
  * string. It will also stop copying when it reaches the character count specified in \a InputCount,
- * if \a InputCount is not -1.
+ * if \a InputCount is not SIZE_MAX.
  */
 NTSTATUS PhCopyStringZ(
     _In_ PCWSTR PH_RESTRICT InputBuffer,
@@ -373,26 +379,56 @@ NTSTATUS PhCopyStringZ(
 {
     NTSTATUS status;
     SIZE_T i;
+    SIZE_T inputBytes;
+    SIZE_T requiredBytes;
+    SIZE_T requiredCount;
 
     // Determine the length of the input string.
 
     if (InputCount != SIZE_MAX)
     {
-        i = 0;
+        // Use an inline loop for short counts below the CRT's 32-element SIMD threshold.
+        // Test via bitmask rather than '< 32' to avoid a spurious /Qspectre lfence before the CRT call.
+        if ((InputCount & ~(SIZE_T)31) == 0)
+        {
+            i = 0;
 
-        while (i < InputCount && InputBuffer[i])
-            i++;
+            while (i < InputCount && InputBuffer[i])
+                i++;
+        }
+        else
+        {
+            i = wcsnlen(InputBuffer, InputCount);
+        }
     }
     else
     {
         i = PhCountStringZ(InputBuffer);
     }
 
-    // Copy the string if there is enough room.
+    // Ensure the terminated UTF-16 string fits in a SIZE_T byte count.
 
-    if (OutputBuffer && OutputCount >= i + 1) // need one character for null terminator
+    status = RtlSizeTMult(i, sizeof(WCHAR), &inputBytes);
+
+    if (!NT_SUCCESS(status))
     {
-        memcpy(OutputBuffer, InputBuffer, i * sizeof(WCHAR));
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
+    }
+
+    status = RtlSizeTAdd(inputBytes, sizeof(UNICODE_NULL), &requiredBytes);
+
+    if (!NT_SUCCESS(status))
+    {
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
+    }
+
+    requiredCount = requiredBytes / sizeof(WCHAR);
+
+    if (OutputBuffer && OutputCount >= requiredCount)
+    {
+        RtlCopyMemory(OutputBuffer, InputBuffer, inputBytes);
         OutputBuffer[i] = UNICODE_NULL;
         status = STATUS_SUCCESS;
     }
@@ -401,9 +437,10 @@ NTSTATUS PhCopyStringZ(
         status = STATUS_BUFFER_TOO_SMALL;
     }
 
+CleanupExit:
     if (ReturnCount)
     {
-        *ReturnCount = i + 1;
+        *ReturnCount = requiredCount;
     }
 
     return status;
@@ -414,16 +451,16 @@ NTSTATUS PhCopyStringZ(
  *
  * \param InputBuffer A pointer to the input string.
  * \param InputCount The maximum number of characters to copy, not including the null terminator.
- * Specify -1 for no limit.
+ * Specify SIZE_MAX for a NUL-terminated input.
  * \param OutputBuffer A pointer to the output buffer.
  * \param OutputCount The number of characters in the output buffer, including the null terminator.
  * \param ReturnCount A variable which receives the number of characters required to contain the
- * input string, including the null terminator. If the function returns TRUE, this variable contains
- * the number of characters written to the output buffer.
- * \return TRUE if the input string was copied to the output string, otherwise FALSE.
+ * input string, including the null terminator. On success, this variable contains
+ * the number of characters written to the output buffer. On overflow, it receives SIZE_MAX.
+ * \return STATUS_SUCCESS on success, STATUS_BUFFER_TOO_SMALL for insufficient space, or STATUS_INTEGER_OVERFLOW.
  * \remarks The function stops copying when it encounters the first null character in the input
  * string. It will also stop copying when it reaches the character count specified in \a InputCount,
- * if \a InputCount is not -1.
+ * if \a InputCount is not SIZE_MAX.
  */
 NTSTATUS PhCopyStringZFromBytes(
     _In_ PCSTR InputBuffer,
@@ -435,24 +472,54 @@ NTSTATUS PhCopyStringZFromBytes(
 {
     NTSTATUS status;
     SIZE_T i;
+    SIZE_T inputBytes;
+    SIZE_T requiredBytes;
+    SIZE_T requiredCount;
 
     // Determine the length of the input string.
 
     if (InputCount != SIZE_MAX)
     {
-        i = 0;
+        // Use an inline loop for short counts below the CRT's 32-element SIMD threshold.
+        // Test via bitmask rather than '< 32' to avoid a spurious /Qspectre lfence before the CRT call.
+        if ((InputCount & ~(SIZE_T)31) == 0)
+        {
+            i = 0;
 
-        while (i < InputCount && InputBuffer[i])
-            i++;
+            while (i < InputCount && InputBuffer[i])
+                i++;
+        }
+        else
+        {
+            i = strnlen(InputBuffer, InputCount);
+        }
     }
     else
     {
         i = strlen(InputBuffer);
     }
 
-    // Copy the string if there is enough room.
+    // Ensure the terminated UTF-16 string fits in a SIZE_T byte count.
 
-    if (OutputBuffer && OutputCount >= i + 1) // need one character for null terminator
+    status = RtlSizeTMult(i, sizeof(WCHAR), &inputBytes);
+
+    if (!NT_SUCCESS(status))
+    {
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
+    }
+
+    status = RtlSizeTAdd(inputBytes, sizeof(UNICODE_NULL), &requiredBytes);
+
+    if (!NT_SUCCESS(status))
+    {
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
+    }
+
+    requiredCount = requiredBytes / sizeof(WCHAR);
+
+    if (OutputBuffer && OutputCount >= requiredCount)
     {
         PhZeroExtendToUtf16Buffer(InputBuffer, i, OutputBuffer);
         OutputBuffer[i] = UNICODE_NULL;
@@ -463,9 +530,10 @@ NTSTATUS PhCopyStringZFromBytes(
         status = STATUS_BUFFER_TOO_SMALL;
     }
 
+CleanupExit:
     if (ReturnCount)
     {
-        *ReturnCount = i + 1;
+        *ReturnCount = requiredCount;
     }
 
     return status;
@@ -476,16 +544,16 @@ NTSTATUS PhCopyStringZFromBytes(
  *
  * \param InputBuffer A pointer to the input string.
  * \param InputCount The maximum number of characters to copy, not including the null terminator.
- * Specify -1 for no limit.
+ * Specify SIZE_MAX for a NUL-terminated input.
  * \param OutputBuffer A pointer to the output buffer.
  * \param OutputCount The number of characters in the output buffer, including the null terminator.
  * \param ReturnCount A variable which receives the number of characters required to contain the
- * input string, including the null terminator. If the function returns TRUE, this variable contains
+ * input string, including the null terminator. On success, this variable contains
  * the number of characters written to the output buffer.
- * \return TRUE if the input string was copied to the output string, otherwise FALSE.
+ * \return STATUS_SUCCESS on success, STATUS_BUFFER_TOO_SMALL for insufficient space, or a conversion error.
  * \remarks The function stops copying when it encounters the first null character in the input
  * string. It will also stop copying when it reaches the character count specified in \a InputCount,
- * if \a InputCount is not -1.
+ * if \a InputCount is not SIZE_MAX.
  */
 NTSTATUS PhCopyStringZFromMultiByte(
     _In_ PCSTR InputBuffer,
@@ -499,15 +567,26 @@ NTSTATUS PhCopyStringZFromMultiByte(
     SIZE_T i;
     ULONG inputBytes;
     ULONG unicodeBytes;
+    SIZE_T requiredBytes;
+    SIZE_T requiredCount;
 
     // Determine the length of the input string.
 
     if (InputCount != SIZE_MAX)
     {
-        i = 0;
+        // Use an inline loop for short counts below the CRT's 32-element SIMD threshold.
+        // Test via bitmask rather than '< 32' to avoid a spurious /Qspectre lfence before the CRT call.
+        if ((InputCount & ~(SIZE_T)31) == 0)
+        {
+            i = 0;
 
-        while (i < InputCount && InputBuffer[i])
-            i++;
+            while (i < InputCount && InputBuffer[i])
+                i++;
+        }
+        else
+        {
+            i = strnlen(InputBuffer, InputCount);
+        }
     }
     else
     {
@@ -518,10 +597,8 @@ NTSTATUS PhCopyStringZFromMultiByte(
 
     if (!NT_SUCCESS(status))
     {
-        if (ReturnCount)
-            *ReturnCount = SIZE_MAX;
-
-        return status;
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
     }
 
     // Determine the length of the output string.
@@ -534,15 +611,23 @@ NTSTATUS PhCopyStringZFromMultiByte(
 
     if (!NT_SUCCESS(status))
     {
-        if (ReturnCount)
-            *ReturnCount = SIZE_MAX;
-
-        return status;
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
     }
+
+    status = RtlSizeTAdd(unicodeBytes, sizeof(UNICODE_NULL), &requiredBytes);
+
+    if (!NT_SUCCESS(status))
+    {
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
+    }
+
+    requiredCount = requiredBytes / sizeof(WCHAR);
 
     // Convert the string to Unicode if there is enough room.
 
-    if (OutputBuffer && OutputCount >= (unicodeBytes + sizeof(UNICODE_NULL)) / sizeof(WCHAR))
+    if (OutputBuffer && OutputCount >= requiredCount)
     {
         status = RtlMultiByteToUnicodeN(
             OutputBuffer,
@@ -563,9 +648,10 @@ NTSTATUS PhCopyStringZFromMultiByte(
         status = STATUS_BUFFER_TOO_SMALL;
     }
 
+CleanupExit:
     if (ReturnCount)
     {
-        *ReturnCount = (unicodeBytes + sizeof(UNICODE_NULL)) / sizeof(WCHAR);
+        *ReturnCount = requiredCount;
     }
 
     return status;
@@ -575,12 +661,12 @@ NTSTATUS PhCopyStringZFromMultiByte(
  * Copies a UTF-8 encoded string to a wide-character (UTF-16) string buffer.
  *
  * \param InputBuffer Pointer to the input UTF-8 string buffer.
- * \param InputCount Size, in bytes, of the input buffer.
+ * \param InputCount Maximum bytes to scan up to the first NUL, or SIZE_MAX for a NUL-terminated string.
  * \param OutputBuffer Pointer to the output wide-character string buffer. Can be NULL if OutputCount is 0.
  * \param OutputCount Size, in characters, of the output buffer.
- * \param ReturnCount Optional pointer to receive the number of characters written to the output buffer (excluding the null terminator).
+ * \param ReturnCount Optional pointer to receive the required character count including the terminator, or SIZE_MAX if sizing fails.
  * \return NTSTATUS Successful or errant status.
- * \remarks The output buffer will be null-terminated if OutputCount is greater than zero.
+ * \remarks The output buffer is null-terminated on success.
  */
 NTSTATUS PhCopyStringZFromUtf8(
     _In_ PCSTR InputBuffer,
@@ -594,15 +680,26 @@ NTSTATUS PhCopyStringZFromUtf8(
     SIZE_T i;
     ULONG inputBytes;
     ULONG unicodeBytes;
+    SIZE_T requiredBytes;
+    SIZE_T requiredCount;
 
     // Determine the length of the input string.
 
     if (InputCount != SIZE_MAX)
     {
-        i = 0;
+        // Use an inline loop for short counts below the CRT's 32-element SIMD threshold.
+        // Test via bitmask rather than '< 32' to avoid a spurious /Qspectre lfence before the CRT call.
+        if ((InputCount & ~(SIZE_T)31) == 0)
+        {
+            i = 0;
 
-        while (i < InputCount && InputBuffer[i])
-            i++;
+            while (i < InputCount && InputBuffer[i])
+                i++;
+        }
+        else
+        {
+            i = strnlen(InputBuffer, InputCount);
+        }
     }
     else
     {
@@ -613,10 +710,8 @@ NTSTATUS PhCopyStringZFromUtf8(
 
     if (!NT_SUCCESS(status))
     {
-        if (ReturnCount)
-            *ReturnCount = SIZE_MAX;
-
-        return status;
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
     }
 
     // Determine the length of the output string.
@@ -631,15 +726,23 @@ NTSTATUS PhCopyStringZFromUtf8(
 
     if (!NT_SUCCESS(status))
     {
-        if (ReturnCount)
-            *ReturnCount = SIZE_MAX;
-
-        return status;
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
     }
+
+    status = RtlSizeTAdd(unicodeBytes, sizeof(UNICODE_NULL), &requiredBytes);
+
+    if (!NT_SUCCESS(status))
+    {
+        requiredCount = SIZE_MAX;
+        goto CleanupExit;
+    }
+
+    requiredCount = requiredBytes / sizeof(WCHAR);
 
     // Convert the string to Unicode if there is enough room.
 
-    if (OutputBuffer && OutputCount >= (unicodeBytes + sizeof(UNICODE_NULL)) / sizeof(WCHAR))
+    if (OutputBuffer && OutputCount >= requiredCount)
     {
         status = RtlUTF8ToUnicodeN(
             OutputBuffer,
@@ -660,14 +763,22 @@ NTSTATUS PhCopyStringZFromUtf8(
         status = STATUS_BUFFER_TOO_SMALL;
     }
 
+CleanupExit:
     if (ReturnCount)
     {
-        *ReturnCount = (unicodeBytes + sizeof(UNICODE_NULL)) / sizeof(WCHAR);
+        *ReturnCount = requiredCount;
     }
 
     return status;
 }
 
+/**
+ * Compares the remaining digits of two natural-order string components.
+ *
+ * \param A The first string component.
+ * \param B The second string component.
+ * \return A signed value indicating the ordering of \a A and \a B.
+ */
 FORCEINLINE LONG PhpCompareRightNatural(
     _In_ PCWSTR A,
     _In_ PCWSTR B
@@ -708,6 +819,13 @@ FORCEINLINE LONG PhpCompareRightNatural(
     return 0;
 }
 
+/**
+ * Compares corresponding digits in two natural-order string components.
+ *
+ * \param A The first string component.
+ * \param B The second string component.
+ * \return A signed value indicating the ordering of \a A and \a B.
+ */
 FORCEINLINE LONG PhpCompareLeftNatural(
     _In_ PCWSTR A,
     _In_ PCWSTR B
@@ -740,6 +858,14 @@ FORCEINLINE LONG PhpCompareLeftNatural(
     return 0;
 }
 
+/**
+ * Compares two null-terminated strings using natural ordering.
+ *
+ * \param A The first string.
+ * \param B The second string.
+ * \param IgnoreCase TRUE to perform a case-insensitive comparison, otherwise FALSE.
+ * \return A signed value indicating the ordering of \a A and \a B.
+ */
 FORCEINLINE LONG PhpCompareStringZNatural(
     _In_ PCWSTR A,
     _In_ PCWSTR B,
@@ -2163,14 +2289,424 @@ ULONG_PTR PhFindLastCharInStringRef(
     return SIZE_MAX;
 }
 
+#if defined(PH_NATIVE_STRING_IN_STRING)
+/**
+ * Locates a string in a string using a case-insensitive search.
+ *
+ * \param String The string to search.
+ * \param SubString The string to search for.
+ * \param Length1 The length of \a String, in characters.
+ * \param Length2 The length of \a SubString, in characters.
+ * \return The index, in characters, of the first occurrence of \a SubString in \a String, or SIZE_MAX if it is not found.
+ */
+DECLSPEC_NOINLINE
+ULONG_PTR PhFindStringInStringRefIgnoreCase(
+    _In_ PCPH_STRINGREF String,
+    _In_ PCPH_STRINGREF SubString,
+    _In_ SIZE_T Length1,
+    _In_ SIZE_T Length2
+    )
+{
+    PH_STRINGREF haystackRef;
+    PH_STRINGREF sr1;
+    PH_STRINGREF sr2;
+    WCHAR c;
+    WCHAR lastChar;
+    PWSTR haystack;
+    SIZE_T haystackCount;
+
+    haystack = String->Buffer;
+    haystackCount = Length1 - Length2 + 1;
+
+    sr2.Buffer = SubString->Buffer + 1;
+    sr2.Length = SubString->Length - sizeof(WCHAR);
+    sr1.Length = sr2.Length;
+
+    c = PhUpcaseUnicodeChar(SubString->Buffer[0]);
+    lastChar = PhUpcaseUnicodeChar(SubString->Buffer[Length2 - 1]);
+
+    // Simultaneous first+last character SIMD filter when both endpoints are Latin-1 (<= 0xFE, != 0xDF).
+    if (c <= 0xFE && c != 0x00DF && lastChar <= 0xFE && lastChar != 0x00DF)
+    {
+#ifndef _ARM64_
+#ifdef _WIN64
+        if (PhHasAVX512 && haystackCount >= 32)
+        {
+            __m512i firstVec = _mm512_set1_epi16(c);
+            __m512i lastVec = _mm512_set1_epi16(lastChar);
+
+            while (haystackCount >= 32)
+            {
+                ULONG firstMask = 0;
+
+                for (; haystackCount >= 32; haystack += 32, haystackCount -= 32)
+                {
+                    __m512i firstBlock = PhUppercaseLatin1INT512by16(_mm512_loadu_si512((void const*)haystack));
+                    firstMask = (ULONG)_mm512_cmpeq_epi16_mask(firstBlock, firstVec);
+
+                    if (firstMask != 0)
+                        break;
+                }
+
+                if (firstMask == 0)
+                    break;
+
+                {
+                    __m512i lastBlock = PhUppercaseLatin1INT512by16(_mm512_loadu_si512((void const*)(haystack + Length2 - 1)));
+                    ULONG mask = firstMask & (ULONG)_mm512_cmpeq_epi16_mask(lastBlock, lastVec);
+
+                    while (mask)
+                    {
+                        ULONG bit;
+
+                        _BitScanForward(&bit, mask);
+                        sr1.Buffer = haystack + bit + 1;
+
+                        if (PhEqualStringRef(&sr1, &sr2, TRUE))
+                        {
+                            PhZeroUpper();
+                            return (ULONG_PTR)((haystack + bit) - String->Buffer);
+                        }
+
+                        mask &= mask - 1;
+                    }
+                }
+
+                haystack += 32;
+                haystackCount -= 32;
+            }
+
+            PhZeroUpper();
+        }
+#endif
+        if (PhHasAVX && haystackCount >= 16)
+        {
+            __m256i firstVec = _mm256_set1_epi16(c);
+            __m256i lastVec = _mm256_set1_epi16(lastChar);
+
+            while (haystackCount >= 16)
+            {
+                ULONG firstMask = 0;
+
+                for (; haystackCount >= 16; haystack += 16, haystackCount -= 16)
+                {
+                    __m256i firstBlock = PhUppercaseLatin1INT256by16(_mm256_loadu_si256((__m256i const*)haystack));
+                    firstMask = (ULONG)_mm256_movemask_epi8(_mm256_cmpeq_epi16(firstBlock, firstVec));
+
+                    if (firstMask != 0)
+                        break;
+                }
+
+                if (firstMask == 0)
+                    break;
+
+                {
+                    __m256i lastBlock = PhUppercaseLatin1INT256by16(_mm256_loadu_si256((__m256i const*)(haystack + Length2 - 1)));
+                    ULONG mask = firstMask & (ULONG)_mm256_movemask_epi8(_mm256_cmpeq_epi16(lastBlock, lastVec));
+
+                    while (mask)
+                    {
+                        ULONG bit;
+
+                        _BitScanForward(&bit, mask);
+                        sr1.Buffer = haystack + (bit >> 1) + 1;
+
+                        if (PhEqualStringRef(&sr1, &sr2, TRUE))
+                        {
+                            PhZeroUpper();
+                            return (ULONG_PTR)((haystack + (bit >> 1)) - String->Buffer);
+                        }
+
+                        mask &= ~(3UL << bit);
+                    }
+                }
+
+                haystack += 16;
+                haystackCount -= 16;
+            }
+
+            PhZeroUpper();
+        }
+#endif
+        if (PhHasIntrinsics && haystackCount >= 8)
+        {
+            PH_INT128 firstVec = PhSetINT128by16(c);
+            PH_INT128 lastVec = PhSetINT128by16(lastChar);
+
+            while (haystackCount >= 8)
+            {
+                ULONG firstMask = 0;
+
+                for (; haystackCount >= 8; haystack += 8, haystackCount -= 8)
+                {
+                    PH_INT128 firstBlock = PhUppercaseLatin1INT128by16(PhLoadINT128U((PLONG)haystack));
+                    firstMask = PhMoveMaskINT128by8(PhCompareEqINT128by16(firstBlock, firstVec));
+
+                    if (firstMask != 0)
+                        break;
+                }
+
+                if (firstMask == 0)
+                    break;
+
+                {
+                    PH_INT128 lastBlock = PhUppercaseLatin1INT128by16(PhLoadINT128U((PLONG)(haystack + Length2 - 1)));
+                    ULONG mask = firstMask & PhMoveMaskINT128by8(PhCompareEqINT128by16(lastBlock, lastVec));
+
+                    while (mask)
+                    {
+                        ULONG bit;
+
+                        _BitScanForward(&bit, mask);
+                        sr1.Buffer = haystack + (bit >> 1) + 1;
+
+                        if (PhEqualStringRef(&sr1, &sr2, TRUE))
+                            return (ULONG_PTR)((haystack + (bit >> 1)) - String->Buffer);
+
+                        mask &= ~(3UL << bit);
+                    }
+                }
+
+                haystack += 8;
+                haystackCount -= 8;
+            }
+        }
+    }
+
+    while (haystackCount > 0)
+    {
+        haystackRef.Buffer = haystack;
+        haystackRef.Length = haystackCount * sizeof(WCHAR);
+
+        ULONG_PTR offset = PhFindCharInStringRef(&haystackRef, c, TRUE);
+        if (offset == SIZE_MAX)
+            break;
+
+        haystack += offset;
+        haystackCount -= offset;
+
+        sr1.Buffer = haystack + 1;
+        if (PhUpcaseUnicodeChar(haystack[Length2 - 1]) == lastChar &&
+            PhEqualStringRef(&sr1, &sr2, TRUE))
+            return (ULONG_PTR)(haystack - String->Buffer);
+
+        haystack++;
+        haystackCount--;
+    }
+
+    return SIZE_MAX;
+}
+
+/**
+ * Locates a string in a string using a case-sensitive search.
+ *
+ * \param String The string to search.
+ * \param SubString The string to search for.
+ * \param Length1 The length of \a String, in characters.
+ * \param Length2 The length of \a SubString, in characters.
+ * \return The index, in characters, of the first occurrence of \a SubString in \a String, or SIZE_MAX if it is not found.
+ */
+DECLSPEC_NOINLINE
+ULONG_PTR PhFindStringInStringRefCaseSensitive(
+    _In_ PCPH_STRINGREF String,
+    _In_ PCPH_STRINGREF SubString,
+    _In_ SIZE_T Length1,
+    _In_ SIZE_T Length2
+    )
+{
+    PH_STRINGREF haystackRef;
+    PH_STRINGREF sr1;
+    PH_STRINGREF sr2;
+    WCHAR c;
+    WCHAR lastChar;
+    PWSTR haystack;
+    SIZE_T haystackCount;
+
+    haystack = String->Buffer;
+    haystackCount = Length1 - Length2 + 1;
+
+    sr2.Buffer = SubString->Buffer + 1;
+    sr2.Length = SubString->Length - sizeof(WCHAR);
+    sr1.Length = sr2.Length;
+    c = SubString->Buffer[0];
+    lastChar = SubString->Buffer[Length2 - 1];
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && haystackCount >= 32)
+    {
+        __m512i firstVec = _mm512_set1_epi16(c);
+        __m512i lastVec = _mm512_set1_epi16(lastChar);
+
+        while (haystackCount >= 32)
+        {
+            ULONG firstMask = 0;
+
+            for (; haystackCount >= 32; haystack += 32, haystackCount -= 32)
+            {
+                __m512i firstBlock = _mm512_loadu_si512((void const*)haystack);
+                firstMask = (ULONG)_mm512_cmpeq_epi16_mask(firstBlock, firstVec);
+
+                if (firstMask != 0)
+                    break;
+            }
+
+            if (firstMask == 0)
+                break;
+
+            {
+                __m512i lastBlock = _mm512_loadu_si512((void const*)(haystack + Length2 - 1));
+                ULONG mask = firstMask & (ULONG)_mm512_cmpeq_epi16_mask(lastBlock, lastVec);
+
+                while (mask)
+                {
+                    ULONG bit;
+
+                    _BitScanForward(&bit, mask);
+                    sr1.Buffer = haystack + bit + 1;
+
+                    if (PhEqualStringRef(&sr1, &sr2, FALSE))
+                    {
+                        PhZeroUpper();
+                        return (ULONG_PTR)((haystack + bit) - String->Buffer);
+                    }
+
+                    mask &= mask - 1;
+                }
+            }
+
+            haystack += 32;
+            haystackCount -= 32;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && haystackCount >= 16)
+    {
+        __m256i firstVec = _mm256_set1_epi16(c);
+        __m256i lastVec = _mm256_set1_epi16(lastChar);
+
+        while (haystackCount >= 16)
+        {
+            ULONG firstMask = 0;
+
+            for (; haystackCount >= 16; haystack += 16, haystackCount -= 16)
+            {
+                __m256i firstBlock = _mm256_loadu_si256((__m256i const*)haystack);
+                firstMask = (ULONG)_mm256_movemask_epi8(_mm256_cmpeq_epi16(firstBlock, firstVec));
+
+                if (firstMask != 0)
+                    break;
+            }
+
+            if (firstMask == 0)
+                break;
+
+            {
+                __m256i lastBlock = _mm256_loadu_si256((__m256i const*)(haystack + Length2 - 1));
+                ULONG mask = firstMask & (ULONG)_mm256_movemask_epi8(_mm256_cmpeq_epi16(lastBlock, lastVec));
+
+                while (mask)
+                {
+                    ULONG bit;
+
+                    _BitScanForward(&bit, mask);
+                    sr1.Buffer = haystack + (bit >> 1) + 1;
+
+                    if (PhEqualStringRef(&sr1, &sr2, FALSE))
+                    {
+                        PhZeroUpper();
+                        return (ULONG_PTR)((haystack + (bit >> 1)) - String->Buffer);
+                    }
+
+                    mask &= ~(3UL << bit);
+                }
+            }
+
+            haystack += 16;
+            haystackCount -= 16;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && haystackCount >= 8)
+    {
+        PH_INT128 firstVec = PhSetINT128by16(c);
+        PH_INT128 lastVec = PhSetINT128by16(lastChar);
+
+        while (haystackCount >= 8)
+        {
+            ULONG firstMask = 0;
+
+            for (; haystackCount >= 8; haystack += 8, haystackCount -= 8)
+            {
+                PH_INT128 firstBlock = PhLoadINT128U((PLONG)haystack);
+                firstMask = PhMoveMaskINT128by8(PhCompareEqINT128by16(firstBlock, firstVec));
+
+                if (firstMask != 0)
+                    break;
+            }
+
+            if (firstMask == 0)
+                break;
+
+            {
+                PH_INT128 lastBlock = PhLoadINT128U((PLONG)(haystack + Length2 - 1));
+                ULONG mask = firstMask & PhMoveMaskINT128by8(PhCompareEqINT128by16(lastBlock, lastVec));
+
+                while (mask)
+                {
+                    ULONG bit;
+
+                    _BitScanForward(&bit, mask);
+                    sr1.Buffer = haystack + (bit >> 1) + 1;
+
+                    if (PhEqualStringRef(&sr1, &sr2, FALSE))
+                        return (ULONG_PTR)((haystack + (bit >> 1)) - String->Buffer);
+
+                    mask &= ~(3UL << bit);
+                }
+            }
+
+            haystack += 8;
+            haystackCount -= 8;
+        }
+    }
+
+    while (haystackCount > 0)
+    {
+        haystackRef.Buffer = haystack;
+        haystackRef.Length = haystackCount * sizeof(WCHAR);
+
+        ULONG_PTR offset = PhFindCharInStringRef(&haystackRef, c, FALSE);
+        if (offset == SIZE_MAX)
+            break;
+
+        haystack += offset;
+        haystackCount -= offset;
+
+        sr1.Buffer = haystack + 1;
+        if (haystack[Length2 - 1] == lastChar &&
+            PhEqualStringRef(&sr1, &sr2, FALSE))
+            return (ULONG_PTR)(haystack - String->Buffer);
+
+        haystack++;
+        haystackCount--;
+    }
+
+    return SIZE_MAX;
+}
+#endif
+
 /**
  * Locates a string in a string.
  *
  * \param String The string to search.
  * \param SubString The string to search for.
  * \param IgnoreCase TRUE to perform a case-insensitive search, otherwise FALSE.
- * \return The index, in characters, of the first occurrence of \a SubString in \a String. If
- * \a SubString was not found, -1 is returned.
+ * \return The index, in characters, of the first occurrence of \a SubString in \a String, or SIZE_MAX if it is not found.
  */
 ULONG_PTR PhFindStringInStringRef(
     _In_ PCPH_STRINGREF String,
@@ -2192,78 +2728,13 @@ ULONG_PTR PhFindStringInStringRef(
         return 0;
 
 #if defined(PH_NATIVE_STRING_IN_STRING)
-    {
-        PH_STRINGREF haystackRef;
-        PH_STRINGREF sr1;
-        PH_STRINGREF sr2;
-        WCHAR c;
-        WCHAR lastChar;
-        PWSTR haystack;
-        SIZE_T haystackCount;
+    if (length2 == 1)
+        return PhFindCharInStringRef(String, SubString->Buffer[0], IgnoreCase);
 
-        if (length2 == 1)
-            return PhFindCharInStringRef(String, SubString->Buffer[0], IgnoreCase);
+    if (IgnoreCase)
+        return PhFindStringInStringRefIgnoreCase(String, SubString, length1, length2);
 
-        haystack = String->Buffer;
-        haystackCount = length1 - length2 + 1;
-
-        sr2.Buffer = SubString->Buffer + 1;
-        sr2.Length = SubString->Length - sizeof(WCHAR);
-        sr1.Length = sr2.Length;
-        lastChar = SubString->Buffer[length2 - 1];
-
-        if (IgnoreCase)
-        {
-            c = PhUpcaseUnicodeChar(SubString->Buffer[0]);
-            lastChar = PhUpcaseUnicodeChar(lastChar);
-
-            while (haystackCount > 0)
-            {
-                haystackRef.Buffer = haystack;
-                haystackRef.Length = haystackCount * sizeof(WCHAR);
-
-                ULONG_PTR offset = PhFindCharInStringRef(&haystackRef, c, TRUE);
-                if (offset == SIZE_MAX)
-                    break;
-
-                haystack += offset;
-                haystackCount -= offset;
-
-                sr1.Buffer = haystack + 1;
-                if (PhUpcaseUnicodeChar(haystack[length2 - 1]) == lastChar &&
-                    PhEqualStringRef(&sr1, &sr2, TRUE))
-                    return (ULONG_PTR)(haystack - String->Buffer);
-
-                haystack++;
-                haystackCount--;
-            }
-        }
-        else
-        {
-            c = SubString->Buffer[0];
-
-            while (haystackCount > 0)
-            {
-                haystackRef.Buffer = haystack;
-                haystackRef.Length = haystackCount * sizeof(WCHAR);
-
-                ULONG_PTR offset = PhFindCharInStringRef(&haystackRef, c, FALSE);
-                if (offset == SIZE_MAX)
-                    break;
-
-                haystack += offset;
-                haystackCount -= offset;
-
-                sr1.Buffer = haystack + 1;
-                if (haystack[length2 - 1] == lastChar &&
-                    PhEqualStringRef(&sr1, &sr2, FALSE))
-                    return (ULONG_PTR)(haystack - String->Buffer);
-
-                haystack++;
-                haystackCount--;
-            }
-        }
-    }
+    return PhFindStringInStringRefCaseSensitive(String, SubString, length1, length2);
 #else
     {
         PH_STRINGREF sr1;
@@ -2696,6 +3167,15 @@ SeparatorNotFound:
     return FALSE;
 }
 
+/**
+ * Splits a string into an array of strings.
+ *
+ * \param Input The input string.
+ * \param Separator The character to split at.
+ * \param Strings Receives the allocated array of string pointers.
+ * \param NumberOfStrings Receives the number of strings in the array.
+ * \remarks The returned array and strings must be freed using PhFreeStringArray().
+ */
 VOID PhSplitStringRef(
     _In_ PCPH_STRINGREF Input,
     _In_ WCHAR Separator,
@@ -2729,6 +3209,12 @@ VOID PhSplitStringRef(
     *Strings = (PVOID *)PhFinalArrayItems(&array);
 }
 
+/**
+ * Frees an array created by PhSplitStringRef().
+ *
+ * \param Strings The array of string pointers.
+ * \param NumberOfStrings The number of strings in the array.
+ */
 VOID PhFreeStringArray(
     _In_ PVOID *Strings,
     _In_ ULONG NumberOfStrings
@@ -2935,6 +3421,189 @@ PPH_STRING PhCreateStringEx(
     return string;
 }
 
+VOID PhUpperStringRefInto(
+    _Inout_ PPH_STRINGREF Destination,
+    _In_ PCPH_STRINGREF Source
+    )
+{
+    SIZE_T count;
+    SIZE_T i;
+    SIZE_T j;
+
+    assert(Destination->Length >= Source->Length);
+    count = Source->Length / sizeof(WCHAR);
+    i = 0;
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && count >= 32)
+    {
+        __m512i latin1Max, chunk;
+
+        latin1Max = _mm512_set1_epi16(SHORT_C(0x00FE));
+
+        for (; i + 32 <= count; i += 32)
+        {
+            chunk = _mm512_loadu_si512((void const*)&Source->Buffer[i]);
+
+            if (_mm512_cmple_epu16_mask(chunk, latin1Max) == 0xffffffffU)
+            {
+                _mm512_storeu_si512(&Destination->Buffer[i], PhUppercaseLatin1INT512by16(chunk));
+            }
+            else
+            {
+                for (j = 0; j < 32; j++)
+                    Destination->Buffer[i + j] = PhUpcaseUnicodeChar(Source->Buffer[i + j]);
+            }
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && count - i >= 16)
+    {
+        __m256i latin1Max, chunk;
+
+        latin1Max = _mm256_set1_epi16(SHORT_C(0x00FE));
+
+        for (; i + 16 <= count; i += 16)
+        {
+            chunk = _mm256_loadu_si256((__m256i const*)&Source->Buffer[i]);
+
+            if ((ULONG)_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_max_epu16(chunk, latin1Max), latin1Max)) == 0xffffffffU)
+            {
+                _mm256_storeu_si256((__m256i*)&Destination->Buffer[i], PhUppercaseLatin1INT256by16(chunk));
+            }
+            else
+            {
+                for (j = 0; j < 16; j++)
+                    Destination->Buffer[i + j] = PhUpcaseUnicodeChar(Source->Buffer[i + j]);
+            }
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && count - i >= 8)
+    {
+        PH_INT128 chunk, latin1;
+
+        for (; i + 8 <= count; i += 8)
+        {
+            chunk = PhLoadINT128U((PLONG)&Source->Buffer[i]);
+            latin1 = PhAndNotINT128(
+                PhCompareEqINT128by16(chunk, PhSetINT128by16(SHORT_C(0x00FF))),
+                PhCompareEqINT128by16(PhAndINT128(chunk, PhSetINT128by16(SHORT_C(0xFF00))), PhSetZeroINT128())
+                );
+
+            if (PhMoveMaskINT128by8(latin1) == 0xffff)
+            {
+                PhStoreINT128U((PLONG)&Destination->Buffer[i], PhUppercaseLatin1INT128by16(chunk));
+            }
+            else
+            {
+                for (j = 0; j < 8; j++)
+                    Destination->Buffer[i + j] = PhUpcaseUnicodeChar(Source->Buffer[i + j]);
+            }
+        }
+    }
+
+    for (; i < count; i++)
+        Destination->Buffer[i] = PhUpcaseUnicodeChar(Source->Buffer[i]);
+
+    Destination->Length = Source->Length;
+}
+
+VOID PhLowerStringRefInto(
+    _Inout_ PPH_STRINGREF Destination,
+    _In_ PCPH_STRINGREF Source
+    )
+{
+    SIZE_T count;
+    SIZE_T i;
+    SIZE_T j;
+
+    assert(Destination->Length >= Source->Length);
+    count = Source->Length / sizeof(WCHAR);
+    i = 0;
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && count >= 32)
+    {
+        __m512i latin1Max, chunk;
+
+        latin1Max = _mm512_set1_epi16(SHORT_C(0x00FF));
+
+        for (; i + 32 <= count; i += 32)
+        {
+            chunk = _mm512_loadu_si512((void const*)&Source->Buffer[i]);
+
+            if (_mm512_cmple_epu16_mask(chunk, latin1Max) == 0xffffffffU)
+            {
+                _mm512_storeu_si512(&Destination->Buffer[i], PhLowercaseLatin1INT512by16(chunk));
+            }
+            else
+            {
+                for (j = 0; j < 32; j++)
+                    Destination->Buffer[i + j] = PhDowncaseUnicodeChar(Source->Buffer[i + j]);
+            }
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && count - i >= 16)
+    {
+        __m256i latin1Max, chunk;
+
+        latin1Max = _mm256_set1_epi16(SHORT_C(0x00FF));
+
+        for (; i + 16 <= count; i += 16)
+        {
+            chunk = _mm256_loadu_si256((__m256i const*)&Source->Buffer[i]);
+
+            if ((ULONG)_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_max_epu16(chunk, latin1Max), latin1Max)) == 0xffffffffU)
+            {
+                _mm256_storeu_si256((__m256i*)&Destination->Buffer[i], PhLowercaseLatin1INT256by16(chunk));
+            }
+            else
+            {
+                for (j = 0; j < 16; j++)
+                    Destination->Buffer[i + j] = PhDowncaseUnicodeChar(Source->Buffer[i + j]);
+            }
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && count - i >= 8)
+    {
+        PH_INT128 chunk, latin1;
+
+        for (; i + 8 <= count; i += 8)
+        {
+            chunk = PhLoadINT128U((PLONG)&Source->Buffer[i]);
+            latin1 = PhCompareEqINT128by16(PhAndINT128(chunk, PhSetINT128by16(SHORT_C(0xFF00))), PhSetZeroINT128());
+
+            if (PhMoveMaskINT128by8(latin1) == 0xffff)
+            {
+                PhStoreINT128U((PLONG)&Destination->Buffer[i], PhLowercaseLatin1INT128by16(chunk));
+            }
+            else
+            {
+                for (j = 0; j < 8; j++)
+                    Destination->Buffer[i + j] = PhDowncaseUnicodeChar(Source->Buffer[i + j]);
+            }
+        }
+    }
+
+    for (; i < count; i++)
+        Destination->Buffer[i] = PhDowncaseUnicodeChar(Source->Buffer[i]);
+
+    Destination->Length = Source->Length;
+}
+
 /**
  * Creates a string object using a specified length and mode.
  *
@@ -2981,7 +3650,7 @@ PPH_STRING PhCreateString3(
 
     if (!(Flags & PH_STRING_CASE_MASK))
     {
-        memcpy(string->Buffer, sr.Buffer, sr.Length);
+        RtlCopyMemory(string->Buffer, sr.Buffer, sr.Length);
         return string;
     }
 
@@ -3066,7 +3735,7 @@ PPH_STRING PhConcatStrings_V(
 {
     va_list argptr;
     ULONG i;
-    SIZE_T totalLength = 0;
+    SIZE_T totalLength;
     SIZE_T stringLength;
     SIZE_T cachedLengths[PH_CONCAT_STRINGS_LENGTH_CACHE_SIZE];
     PWSTR arg;
@@ -3074,16 +3743,23 @@ PPH_STRING PhConcatStrings_V(
 
     // Compute the total length, in bytes, of the strings.
 
+    totalLength = 0;
     argptr = ArgPtr;
 
     for (i = 0; i < Count; i++)
     {
         arg = va_arg(argptr, PWSTR);
         stringLength = PhCountStringZ(arg) * sizeof(WCHAR);
-        totalLength += stringLength;
+
+        if (!NT_SUCCESS(RtlSizeTAdd(totalLength, stringLength, &totalLength)))
+        {
+            PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+        }
 
         if (i < PH_CONCAT_STRINGS_LENGTH_CACHE_SIZE)
+        {
             cachedLengths[i] = stringLength;
+        }
     }
 
     // Create the string.
@@ -3130,10 +3806,18 @@ PPH_STRING PhConcatStrings2(
     PPH_STRING string;
     SIZE_T length1;
     SIZE_T length2;
+    SIZE_T length;
 
     length1 = PhCountStringZ(String1) * sizeof(WCHAR);
     length2 = PhCountStringZ(String2) * sizeof(WCHAR);
-    string = PhCreateStringEx(NULL, length1 + length2);
+
+    if (!NT_SUCCESS(RtlSizeTAdd(length1, length2, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    string = PhCreateStringEx(NULL, length);
+
     memcpy(
         string->Buffer,
         String1,
@@ -3161,11 +3845,17 @@ PPH_STRING PhConcatStringRef2(
     )
 {
     PPH_STRING string;
+    SIZE_T length;
 
     assert(!(String1->Length & 1));
     assert(!(String2->Length & 1));
 
-    string = PhCreateStringEx(NULL, String1->Length + String2->Length);
+    if (!NT_SUCCESS(RtlSizeTAdd(String1->Length, String2->Length, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    string = PhCreateStringEx(NULL, length);
 
     memcpy(
         string->Buffer,
@@ -3196,13 +3886,24 @@ PPH_STRING PhConcatStringRef3(
     )
 {
     PPH_STRING string;
+    SIZE_T length;
     PUCHAR buffer;
 
     assert(!(String1->Length & 1));
     assert(!(String2->Length & 1));
     assert(!(String3->Length & 1));
 
-    string = PhCreateStringEx(NULL, String1->Length + String2->Length + String3->Length);
+    if (!NT_SUCCESS(RtlSizeTAdd(String1->Length, String2->Length, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    if (!NT_SUCCESS(RtlSizeTAdd(length, String3->Length, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    string = PhCreateStringEx(NULL, length);
 
     buffer = (PUCHAR)string->Buffer;
     memcpy(buffer, String1->Buffer, String1->Length);
@@ -3233,6 +3934,7 @@ PPH_STRING PhConcatStringRef4(
     )
 {
     PPH_STRING string;
+    SIZE_T length;
     PUCHAR buffer;
 
     assert(!(String1->Length & 1));
@@ -3240,7 +3942,22 @@ PPH_STRING PhConcatStringRef4(
     assert(!(String3->Length & 1));
     assert(!(String4->Length & 1));
 
-    string = PhCreateStringEx(NULL, String1->Length + String2->Length + String3->Length + String4->Length);
+    if (!NT_SUCCESS(RtlSizeTAdd(String1->Length, String2->Length, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    if (!NT_SUCCESS(RtlSizeTAdd(length, String3->Length, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    if (!NT_SUCCESS(RtlSizeTAdd(length, String4->Length, &length)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    string = PhCreateStringEx(NULL, length);
 
     buffer = (PUCHAR)string->Buffer;
     memcpy(buffer, String1->Buffer, String1->Length);
@@ -3292,15 +4009,33 @@ PPH_STRING PhFormatString_V(
     )
 {
     PPH_STRING string;
+    SIZE_T lengthInBytes;
     LONG length;
 
     length = _vscwprintf(Format, ArgPtr);
 
-    if (length == INT_ERROR)
+    if (length < 0 || (SIZE_T)length >= NTSTRSAFE_MAX_CCH)
+    {
         return NULL;
+    }
 
-    string = PhCreateStringEx(NULL, length * sizeof(WCHAR));
-    _vsnwprintf(string->Buffer, length, Format, ArgPtr);
+    if (!NT_SUCCESS(RtlSizeTMult((SIZE_T)length, sizeof(WCHAR), &lengthInBytes)))
+    {
+        return NULL;
+    }
+
+    string = PhCreateStringEx(NULL, lengthInBytes);
+
+    if (!NT_SUCCESS(RtlStringCchVPrintfW(
+        string->Buffer,
+        (SIZE_T)length + 1,
+        Format,
+        ArgPtr
+        )))
+    {
+        PhDereferenceObject(string);
+        return NULL;
+    }
 
     return string;
 }
@@ -3362,11 +4097,21 @@ PPH_BYTES PhFormatBytes_V(
 
     length = _vscprintf(Format, ArgPtr);
 
-    if (length == INT_ERROR)
+    if (length < 0 || (SIZE_T)length >= NTSTRSAFE_MAX_CCH)
         return NULL;
 
-    string = PhCreateBytesEx(NULL, length * sizeof(CHAR));
-    _vsnprintf(string->Buffer, length, Format, ArgPtr);
+    string = PhCreateBytesEx(NULL, (SIZE_T)length);
+
+    if (!NT_SUCCESS(RtlStringCchVPrintfA(
+        string->Buffer,
+        (SIZE_T)length + 1,
+        Format,
+        ArgPtr
+        )))
+    {
+        PhDereferenceObject(string);
+        return NULL;
+    }
 
     return string;
 }
@@ -3393,6 +4138,13 @@ PPH_BYTES PhFormatBytes(
     return string;
 }
 
+/**
+ * Writes a code unit to a Unicode decoder.
+ *
+ * \param Decoder The Unicode decoder.
+ * \param CodeUnit The code unit to write.
+ * \return TRUE if the code unit was accepted, otherwise FALSE.
+ */
 BOOLEAN PhWriteUnicodeDecoder(
     _Inout_ PPH_UNICODE_DECODER Decoder,
     _In_ ULONG CodeUnit
@@ -3423,6 +4175,13 @@ BOOLEAN PhWriteUnicodeDecoder(
     }
 }
 
+/**
+ * Reads the next buffered code unit from a Unicode decoder.
+ *
+ * \param Decoder The Unicode decoder.
+ * \param CodeUnit Receives the code unit.
+ * \return TRUE if a code unit was read, otherwise FALSE.
+ */
 _Success_(return)
 BOOLEAN PhpReadUnicodeDecoder(
     _Inout_ PPH_UNICODE_DECODER Decoder,
@@ -3458,6 +4217,12 @@ BOOLEAN PhpReadUnicodeDecoder(
     }
 }
 
+/**
+ * Pushes a code unit back into a Unicode decoder.
+ *
+ * \param Decoder The Unicode decoder.
+ * \param CodeUnit The code unit to restore.
+ */
 VOID PhpUnreadUnicodeDecoder(
     _Inout_ PPH_UNICODE_DECODER Decoder,
     _In_ ULONG CodeUnit
@@ -3492,6 +4257,14 @@ VOID PhpUnreadUnicodeDecoder(
     }
 }
 
+/**
+ * Handles an invalid UTF-8 sequence by returning its lead byte as a code point.
+ *
+ * \param Decoder The Unicode decoder.
+ * \param CodePoint Receives the replacement code point.
+ * \param Which The number of buffered code units in the invalid sequence.
+ * \return TRUE.
+ */
 BOOLEAN PhpDecodeUtf8Error(
     _Inout_ PPH_UNICODE_DECODER Decoder,
     _Out_ PULONG CodePoint,
@@ -3511,6 +4284,13 @@ BOOLEAN PhpDecodeUtf8Error(
     return TRUE;
 }
 
+/**
+ * Decodes the next available Unicode code point.
+ *
+ * \param Decoder The Unicode decoder.
+ * \param CodePoint Receives the decoded code point.
+ * \return TRUE if a code point was decoded, otherwise FALSE.
+ */
 _Use_decl_annotations_
 BOOLEAN PhDecodeUnicodeDecoder(
     _Inout_ PPH_UNICODE_DECODER Decoder,
@@ -3709,6 +4489,15 @@ BOOLEAN PhDecodeUnicodeDecoder(
     }
 }
 
+/**
+ * Encodes a Unicode code point as a sequence of code units.
+ *
+ * \param Encoding The target encoding, specified by a \c PH_UNICODE_* value.
+ * \param CodePoint The Unicode code point to encode.
+ * \param CodeUnits A buffer that receives the encoded code units, or NULL to query the required count.
+ * \param NumberOfCodeUnits Receives the number of code units produced.
+ * \return TRUE if the code point was encoded, otherwise FALSE.
+ */
 _Use_decl_annotations_
 BOOLEAN PhEncodeUnicode(
     _In_ UCHAR Encoding,
@@ -3835,6 +4624,19 @@ VOID PhZeroExtendToUtf16Buffer(
             InputLength -= 16;
         }
 #else
+#ifdef _WIN64
+        if (PhHasAVX512 && InputLength >= 64)
+        {
+            do
+            {
+                _mm512_storeu_si512(Output, _mm512_cvtepu8_epi16(_mm256_loadu_si256((const __m256i*)Input)));
+                Input += 32;
+                Output += 32;
+                InputLength -= 32;
+            } while (InputLength >= 32);
+            PhZeroUpper();
+        }
+#endif
         if (PhHasAVX && InputLength >= 16)
         {
             do
@@ -3934,6 +4736,19 @@ VOID PhTruncateToAsciiBuffer(
         (ULONG_PTR)Input - (ULONG_PTR)Output >= InputLength)
     {
 #ifndef _ARM64_
+#ifdef _WIN64
+        if (PhHasAVX512 && InputLength >= 64)
+        {
+            do
+            {
+                _mm256_storeu_si256((__m256i*)Output, _mm512_cvtepi16_epi8(_mm512_loadu_si512((const void*)Input)));
+                Input += 32;
+                Output += 32;
+                InputLength -= 32;
+            } while (InputLength >= 32);
+            PhZeroUpper();
+        }
+#endif
         if (PhHasAVX && InputLength >= 32)
         {
             do
@@ -3991,6 +4806,45 @@ VOID PhTruncateToAsciiBuffer(
     }
 }
 
+#ifndef _ARM64_
+/**
+ * Narrows leading ASCII UTF-16 characters to bytes (AVX2).
+ *
+ * \param Buffer Pointer to the UTF-16 characters.
+ * \param Length Number of characters available in Buffer.
+ * \param Output Receives the narrowed bytes.
+ * \return The number of characters converted, a multiple of 16. Conversion stops
+ * before the first 16-character block that contains a non-ASCII character.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register used by PhInitializeUnicodeDecoder) into the
+ * caller ahead of the PhHasAVX check.
+ */
+DECLSPEC_NOINLINE
+SIZE_T PhpConvertUtf16ToAsciiAvx2(
+    _In_reads_(Length) PCWCH Buffer,
+    _In_ SIZE_T Length,
+    _Out_writes_(Length) PCH Output
+    )
+{
+    SIZE_T converted = 0;
+
+    while (Length - converted >= 16)
+    {
+        __m256i value = _mm256_loadu_si256((const __m256i*)(Buffer + converted));
+
+        if (!_mm256_testz_si256(value, _mm256_set1_epi16((SHORT)0xff80)))
+            break;
+
+        PhStoreINT128U((PLONG)(Output + converted), _mm_packus_epi16(
+            _mm256_castsi256_si128(value), _mm256_extracti128_si256(value, 1)));
+        converted += 16;
+    }
+
+    PhZeroUpper();
+    return converted;
+}
+#endif
+
 /**
  * Converts a UTF-16 string to an ASCII byte array.
  *
@@ -4024,19 +4878,13 @@ PPH_BYTES PhConvertUtf16ToAsciiEx(
 #ifndef _ARM64_
     if (PhHasAVX && inRemaining >= 16)
     {
-        while (inRemaining >= 16)
-        {
-            __m256i value = _mm256_loadu_si256((const __m256i*)in);
-            if (!_mm256_testz_si256(value, _mm256_set1_epi16((SHORT)0xff80)))
-                break;
-            PhStoreINT128U((PLONG)(out), _mm_packus_epi16(
-                _mm256_castsi256_si128(value), _mm256_extracti128_si256(value, 1)));
-            in += 16;
-            inRemaining -= 16;
-            out += 16;
-            outLength += 16;
-        }
-        PhZeroUpper();
+        SIZE_T converted;
+
+        converted = PhpConvertUtf16ToAsciiAvx2(in, inRemaining, out);
+        in += converted;
+        inRemaining -= converted;
+        out += converted;
+        outLength += converted;
     }
 #endif
     if (PhHasIntrinsics)
@@ -4226,21 +5074,102 @@ NTSTATUS PhConvertUtf8ToUtf16Size(
 {
 #if defined(PH_NATIVE_STRING_CONVERSION)
     NTSTATUS status;
-    ULONG bytesInUtf16String = 0;
+    ULONG bytesInUtf16String;
+    ULONG bytesInUtf8String;
+    SIZE_T i = 0;
+
+    status = RtlSizeTToULong(BytesInUtf8String, &bytesInUtf8String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && BytesInUtf8String >= 64)
+    {
+        while (BytesInUtf8String - i >= 64)
+        {
+            __m512i v = _mm512_loadu_si512((void const*)(Utf8String + i));
+
+            if (_mm512_movepi8_mask(v) != 0)
+            {
+                PhZeroUpper();
+                goto FallbackRtl;
+            }
+
+            i += 64;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && BytesInUtf8String - i >= 32)
+    {
+        while (BytesInUtf8String - i >= 32)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)(Utf8String + i));
+
+            if (_mm256_movemask_epi8(v) != 0)
+            {
+                PhZeroUpper();
+                goto FallbackRtl;
+            }
+
+            i += 32;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && BytesInUtf8String - i >= 16)
+    {
+        while (BytesInUtf8String - i >= 16)
+        {
+            PH_INT128 v = PhLoadINT128U((PLONG)(Utf8String + i));
+
+            if (PhMoveMaskINT128by8(v) != 0)
+                goto FallbackRtl;
+
+            i += 16;
+        }
+    }
+
+    while (i < BytesInUtf8String)
+    {
+        if ((UCHAR)Utf8String[i] >= 0x80)
+            goto FallbackRtl;
+
+        i++;
+    }
+
+    if (BytesInUtf16String)
+        *BytesInUtf16String = i * sizeof(WCHAR);
+
+    return STATUS_SUCCESS;
+
+FallbackRtl:
+    status = RtlSizeTToULong(BytesInUtf8String - i, &bytesInUtf8String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
 
     status = RtlUTF8ToUnicodeN(
         NULL,
         0,
         &bytesInUtf16String,
-        Utf8String,
-        (ULONG)BytesInUtf8String
+        Utf8String + i,
+        bytesInUtf8String
         );
 
     if (NT_SUCCESS(status))
     {
         if (BytesInUtf16String)
         {
-            *BytesInUtf16String = bytesInUtf16String;
+            *BytesInUtf16String = i * sizeof(WCHAR) + bytesInUtf16String;
         }
     }
 
@@ -4309,21 +5238,133 @@ NTSTATUS PhConvertUtf8ToUtf16Buffer(
 {
 #if defined(PH_NATIVE_STRING_CONVERSION)
     NTSTATUS status;
-    ULONG bytesInUtf16String = 0;
+    ULONG bytesInUtf16String;
+    ULONG bytesInUtf8String;
+    ULONG maxBytesInUtf16String;
+    SIZE_T i = 0;
+    SIZE_T maxChars;
+
+    status = RtlSizeTToULong(BytesInUtf8String, &bytesInUtf8String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    status = RtlSizeTToULong(MaxBytesInUtf16String, &maxBytesInUtf16String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    maxChars = MaxBytesInUtf16String / sizeof(WCHAR);
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && BytesInUtf8String >= 32 && maxChars >= 32)
+    {
+        while (BytesInUtf8String - i >= 32 && maxChars - i >= 32)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)(Utf8String + i));
+
+            if (_mm256_movemask_epi8(v) != 0)
+            {
+                PhZeroUpper();
+                goto FallbackRtlBuffer;
+            }
+
+            _mm512_storeu_si512(Utf16String + i, _mm512_cvtepu8_epi16(v));
+            i += 32;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && BytesInUtf8String - i >= 16 && maxChars - i >= 16)
+    {
+        while (BytesInUtf8String - i >= 16 && maxChars - i >= 16)
+        {
+            __m128i v = _mm_loadu_si128((__m128i const*)(Utf8String + i));
+
+            if (_mm_movemask_epi8(v) != 0)
+            {
+                PhZeroUpper();
+                goto FallbackRtlBuffer;
+            }
+
+            _mm256_storeu_si256((__m256i*)(Utf16String + i), _mm256_cvtepu8_epi16(v));
+            i += 16;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && BytesInUtf8String - i >= 16 && maxChars - i >= 16)
+    {
+        while (BytesInUtf8String - i >= 16 && maxChars - i >= 16)
+        {
+            PH_INT128 v = PhLoadINT128U((PLONG)(Utf8String + i));
+
+            if (PhMoveMaskINT128by8(v) != 0)
+                goto FallbackRtlBuffer;
+
+#ifdef _ARM64_
+            PhStoreINT256U(Utf16String + i, PhZeroExtendINT128ToINT256(v));
+#else
+            PhStoreINT128U((PLONG)(Utf16String + i), PhUnpackLowINT128by8(v, PhSetZeroINT128()));
+            PhStoreINT128U((PLONG)(Utf16String + i + 8), PhUnpackHighINT128by8(v, PhSetZeroINT128()));
+#endif
+            i += 16;
+        }
+    }
+
+    while (i < BytesInUtf8String && i < maxChars)
+    {
+        UCHAR b0 = (UCHAR)Utf8String[i];
+
+        if (b0 >= 0x80)
+            goto FallbackRtlBuffer;
+
+        Utf16String[i++] = (WCHAR)b0;
+    }
+
+    if (i == BytesInUtf8String)
+    {
+        if (BytesInUtf16String)
+            *BytesInUtf16String = i * sizeof(WCHAR);
+
+        return STATUS_SUCCESS;
+    }
+
+FallbackRtlBuffer:
+    status = RtlSizeTToULong(MaxBytesInUtf16String - i * sizeof(WCHAR), &maxBytesInUtf16String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    status = RtlSizeTToULong(BytesInUtf8String - i, &bytesInUtf8String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
 
     status = RtlUTF8ToUnicodeN(
-        Utf16String,
-        (ULONG)MaxBytesInUtf16String,
+        Utf16String + i,
+        maxBytesInUtf16String,
         &bytesInUtf16String,
-        Utf8String,
-        (ULONG)BytesInUtf8String
+        Utf8String + i,
+        bytesInUtf8String
         );
 
     if (NT_SUCCESS(status))
     {
         if (BytesInUtf16String)
         {
-            *BytesInUtf16String = bytesInUtf16String;
+            *BytesInUtf16String = i * sizeof(WCHAR) + bytesInUtf16String;
         }
     }
 
@@ -4472,21 +5513,115 @@ NTSTATUS PhConvertUtf16ToUtf8Size(
 {
 #if defined(PH_NATIVE_STRING_CONVERSION)
     NTSTATUS status;
-    ULONG bytesInUtf8String = 0;
+    ULONG bytesInUtf8String;
+    ULONG bytesInUtf16String;
+    SIZE_T charCount;
+    SIZE_T i = 0;
+
+    status = RtlSizeTToULong(BytesInUtf16String, &bytesInUtf16String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    if (BytesInUtf16String & 1)
+        goto FallbackRtlSize16;
+
+    charCount = BytesInUtf16String / sizeof(WCHAR);
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && charCount >= 32)
+    {
+        __m512i nonAscii = _mm512_set1_epi16((SHORT)0xff80);
+
+        while (charCount - i >= 32)
+        {
+            __m512i v = _mm512_loadu_si512((void const*)(Utf16String + i));
+
+            if (_mm512_test_epi16_mask(v, nonAscii) != 0)
+            {
+                PhZeroUpper();
+                goto FallbackRtlSize16;
+            }
+
+            i += 32;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && charCount - i >= 16)
+    {
+        __m256i nonAscii = _mm256_set1_epi16((SHORT)0xff80);
+
+        while (charCount - i >= 16)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)(Utf16String + i));
+
+            if (!_mm256_testz_si256(v, nonAscii))
+            {
+                PhZeroUpper();
+                goto FallbackRtlSize16;
+            }
+
+            i += 16;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && charCount - i >= 8)
+    {
+        PH_INT128 nonAscii = PhSetINT128by16((SHORT)0xff80);
+        PH_INT128 zero = PhSetZeroINT128();
+
+        while (charCount - i >= 8)
+        {
+            PH_INT128 v = PhLoadINT128U((PLONG)(Utf16String + i));
+
+            if (PhMoveMaskINT128by8(PhCompareEqINT128by16(PhAndINT128(v, nonAscii), zero)) != 0xffff)
+                goto FallbackRtlSize16;
+
+            i += 8;
+        }
+    }
+
+    while (i < charCount)
+    {
+        if (Utf16String[i] >= 0x80)
+            goto FallbackRtlSize16;
+
+        i++;
+    }
+
+    if (BytesInUtf8String)
+        *BytesInUtf8String = i;
+
+    return STATUS_SUCCESS;
+
+FallbackRtlSize16:
+    status = RtlSizeTToULong(BytesInUtf16String - i * sizeof(WCHAR), &bytesInUtf16String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
 
     status = RtlUnicodeToUTF8N(
         NULL,
         0,
         &bytesInUtf8String,
-        Utf16String,
-        (ULONG)BytesInUtf16String
+        Utf16String + i,
+        bytesInUtf16String
         );
 
     if (NT_SUCCESS(status))
     {
         if (BytesInUtf8String)
         {
-            *BytesInUtf8String = bytesInUtf8String;
+            *BytesInUtf8String = i + bytesInUtf8String;
         }
     }
 
@@ -4555,21 +5690,140 @@ NTSTATUS PhConvertUtf16ToUtf8Buffer(
 {
 #if defined(PH_NATIVE_STRING_CONVERSION)
     NTSTATUS status;
-    ULONG bytesInUtf8String = 0;
+    ULONG bytesInUtf8String;
+    ULONG bytesInUtf16String;
+    ULONG maxBytesInUtf8String;
+    SIZE_T charCount;
+    SIZE_T i = 0;
+
+    status = RtlSizeTToULong(BytesInUtf16String, &bytesInUtf16String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    status = RtlSizeTToULong(MaxBytesInUtf8String, &maxBytesInUtf8String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    if (BytesInUtf16String & 1)
+        goto FallbackRtlBuf16;
+
+    charCount = BytesInUtf16String / sizeof(WCHAR);
+
+#ifndef _ARM64_
+#ifdef _WIN64
+    if (PhHasAVX512 && charCount >= 32 && MaxBytesInUtf8String >= 32)
+    {
+        __m512i nonAscii = _mm512_set1_epi16((SHORT)0xff80);
+
+        while (charCount - i >= 32 && MaxBytesInUtf8String - i >= 32)
+        {
+            __m512i v = _mm512_loadu_si512((void const*)(Utf16String + i));
+
+            if (_mm512_test_epi16_mask(v, nonAscii) != 0)
+            {
+                PhZeroUpper();
+                goto FallbackRtlBuf16;
+            }
+
+            _mm256_storeu_si256((__m256i*)(Utf8String + i), _mm512_cvtepi16_epi8(v));
+            i += 32;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && charCount - i >= 16 && MaxBytesInUtf8String - i >= 16)
+    {
+        __m256i nonAscii = _mm256_set1_epi16((SHORT)0xff80);
+
+        while (charCount - i >= 16 && MaxBytesInUtf8String - i >= 16)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)(Utf16String + i));
+
+            if (!_mm256_testz_si256(v, nonAscii))
+            {
+                PhZeroUpper();
+                goto FallbackRtlBuf16;
+            }
+
+            _mm_storeu_si128((__m128i*)(Utf8String + i), _mm_packus_epi16(
+                _mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1)));
+            i += 16;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasIntrinsics && charCount - i >= 16 && MaxBytesInUtf8String - i >= 16)
+    {
+        PH_INT128 nonAscii = PhSetINT128by16((SHORT)0xff80);
+        PH_INT128 zero = PhSetZeroINT128();
+
+        while (charCount - i >= 16 && MaxBytesInUtf8String - i >= 16)
+        {
+            PH_INT128 lo = PhLoadINT128U((PLONG)(Utf16String + i));
+            PH_INT128 hi = PhLoadINT128U((PLONG)(Utf16String + i + 8));
+
+            if (PhMoveMaskINT128by8(PhCompareEqINT128by16(PhAndINT128(PhOrINT128(lo, hi), nonAscii), zero)) != 0xffff)
+                goto FallbackRtlBuf16;
+
+            PhStoreINT128U((PLONG)(Utf8String + i), PhTruncateINT128by16To8(lo, hi));
+            i += 16;
+        }
+    }
+
+    while (i < charCount && i < MaxBytesInUtf8String)
+    {
+        WCHAR c = Utf16String[i];
+
+        if (c >= 0x80)
+            goto FallbackRtlBuf16;
+
+        Utf8String[i++] = (CHAR)c;
+    }
+
+    if (i == charCount)
+    {
+        if (BytesInUtf8String)
+            *BytesInUtf8String = i;
+
+        return STATUS_SUCCESS;
+    }
+
+FallbackRtlBuf16:
+    status = RtlSizeTToULong(MaxBytesInUtf8String - i, &maxBytesInUtf8String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    status = RtlSizeTToULong(BytesInUtf16String - i * sizeof(WCHAR), &bytesInUtf16String);
+
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
 
     status = RtlUnicodeToUTF8N(
-        Utf8String,
-        (ULONG)MaxBytesInUtf8String,
+        Utf8String + i,
+        maxBytesInUtf8String,
         &bytesInUtf8String,
-        Utf16String,
-        (ULONG)BytesInUtf16String
+        Utf16String + i,
+        bytesInUtf16String
         );
 
     if (NT_SUCCESS(status))
     {
         if (BytesInUtf8String)
         {
-            *BytesInUtf8String = bytesInUtf8String;
+            *BytesInUtf8String = i + bytesInUtf8String;
         }
     }
 
@@ -4662,6 +5916,13 @@ PPH_BYTES PhConvertUtf16ToUtf8(
         );
 }
 
+/**
+ * Converts a UTF-16 string to a UTF-8 encoded byte array.
+ *
+ * \param Buffer The UTF-16 string to convert.
+ * \param Length The length of \a Buffer, in bytes.
+ * \return The UTF-8 encoded byte array, or NULL if the conversion fails.
+ */
 _Use_decl_annotations_
 PPH_BYTES PhConvertUtf16ToUtf8Ex(
     _In_ PCWCH Buffer,
@@ -4711,8 +5972,11 @@ VOID PhInitializeStringBuilder(
     )
 {
     // Make sure the initial capacity is even, as required for all string objects.
-    if (InitialCapacity & 1)
-        InitialCapacity++;
+
+    if ((InitialCapacity & 1) && !NT_SUCCESS(RtlSizeTAdd(InitialCapacity, 1, &InitialCapacity)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
 
     StringBuilder->AllocatedLength = InitialCapacity;
 
@@ -4794,6 +6058,11 @@ VOID PhpResizeStringBuilder(
     PHLIB_INC_STATISTIC(BaseStringBuildersResized);
 }
 
+/**
+ * Writes the null terminator for a string builder string.
+ *
+ * \param StringBuilder A string builder object.
+ */
 FORCEINLINE VOID PhpWriteNullTerminatorStringBuilder(
     _In_ PPH_STRING_BUILDER StringBuilder
     )
@@ -4828,7 +6097,7 @@ VOID PhAppendStringBuilderEx(
 
     if (String)
     {
-        memcpy(
+        RtlCopyMemory(
             PTR_ADD_OFFSET(StringBuilder->String->Buffer, StringBuilder->String->Length),
             String,
             Length
@@ -5018,7 +6287,7 @@ VOID PhInsertStringBuilderEx(
     if (Index * sizeof(WCHAR) < StringBuilder->String->Length)
     {
         // Create some space for the string.
-        memmove(
+        RtlMoveMemory(
             &StringBuilder->String->Buffer[Index + Length / sizeof(WCHAR)],
             &StringBuilder->String->Buffer[Index],
             StringBuilder->String->Length - Index * sizeof(WCHAR)
@@ -5028,7 +6297,7 @@ VOID PhInsertStringBuilderEx(
     if (String)
     {
         // Copy the new string.
-        memcpy(
+        RtlCopyMemory(
             &StringBuilder->String->Buffer[Index],
             String,
             Length
@@ -5055,7 +6324,13 @@ VOID PhRemoveStringBuilder(
     // Overwrite the removed part with the part
     // behind it.
 
-    memmove(
+    SIZE_T characters;
+
+    characters = StringBuilder->String->Length / sizeof(WCHAR);
+    if (StartIndex > characters || Count > characters - StartIndex)
+        PhRaiseStatus(STATUS_INVALID_PARAMETER);
+
+    RtlMoveMemory(
         &StringBuilder->String->Buffer[StartIndex],
         &StringBuilder->String->Buffer[StartIndex + Count],
         StringBuilder->String->Length - (Count + StartIndex) * sizeof(WCHAR)
@@ -5108,6 +6383,12 @@ PPH_BYTES PhFinalBytesBuilderBytes(
     return BytesBuilder->Bytes;
 }
 
+/**
+ * Resizes a byte string builder, preserving its contents.
+ *
+ * \param BytesBuilder A byte string builder object.
+ * \param NewCapacity The required capacity, in bytes.
+ */
 VOID PhpResizeBytesBuilder(
     _In_ PPH_BYTES_BUILDER BytesBuilder,
     _In_ SIZE_T NewCapacity
@@ -5139,6 +6420,11 @@ VOID PhpResizeBytesBuilder(
     PhMoveReference(&BytesBuilder->Bytes, newBytes);
 }
 
+/**
+ * Writes the null terminator for a byte string builder.
+ *
+ * \param BytesBuilder A byte string builder object.
+ */
 FORCEINLINE VOID PhpWriteNullTerminatorBytesBuilder(
     _In_ PPH_BYTES_BUILDER BytesBuilder
     )
@@ -5172,7 +6458,7 @@ VOID PhAppendBytesBuilder(
  * \param BytesBuilder A byte string builder object.
  * \param Buffer The byte string to append. Specify NULL to simply reserve \a Length bytes.
  * \param Length The number of bytes to append.
- * \param Alignment The required alignment. This should not be greater than 8.
+ * \param Alignment The required power-of-two alignment, or zero for no alignment.
  * \param Offset A variable which receives the byte offset of the appended or reserved bytes in the
  * byte string builder string.
  *
@@ -5548,7 +6834,9 @@ ULONG PhHashStringRefEx(
                         else
                         {
                             for (ULONG j = 0; j < 16; j++)
+                            {
                                 hash = 65599 * hash + (ULONG)PhUpcaseUnicodeChar(p[j]);
+                            }
                         }
 
                         p += 16;
@@ -5662,7 +6950,7 @@ BOOLEAN PhHexStringToBufferEx(
     SIZE_T length;
     SIZE_T i;
 
-    if ((String->Length / sizeof(WCHAR)) & 1)
+    if (String->Length % (2 * sizeof(WCHAR)))
         return FALSE;
 
     length = String->Length / sizeof(WCHAR) / 2;
@@ -5672,21 +6960,84 @@ BOOLEAN PhHexStringToBufferEx(
 
     i = 0;
 
-#ifndef _ARM64_
-    if (PhHasAVX && length >= 16)
+#ifdef _ARM64_
+    if (length >= 8)
     {
-        // AVX2: decode 32 source WCHARs -> 16 bytes per iteration. Same low-byte
-        // take / hex classification / maddubs nibble combine as the SSSE3 tier,
-        // widened to 256 bits. AVX2 pack/maddubs operate per 128-bit lane, so a
-        // permute4x64 (0xD8) restores source order after each cross-lane pack.
         PCWCH src = String->Buffer;
-        __m256i lowByteMask = _mm256_set1_epi16(0x00ff);
+
+        while (i + 8 <= length)
+        {
+            uint16x8_t w0 = vld1q_u16((const uint16_t*)&src[i * 2]);
+            uint16x8_t w1 = vld1q_u16((const uint16_t*)&src[i * 2 + 8]);
+            uint8x16_t chars = vcombine_u8(vqmovn_u16(w0), vqmovn_u16(w1));
+            uint8x16_t lower = vorrq_u8(chars, vdupq_n_u8(0x20));
+            uint8x16_t isDigit = vandq_u8(vcgeq_u8(chars, vdupq_n_u8('0')), vcleq_u8(chars, vdupq_n_u8('9')));
+            uint8x16_t isAlpha = vandq_u8(vcgeq_u8(lower, vdupq_n_u8('a')), vcleq_u8(lower, vdupq_n_u8('f')));
+            uint8x16_t valid = vorrq_u8(isDigit, isAlpha);
+            uint8x16_t nib;
+            uint8x8x2_t paired;
+            uint8x8_t packed;
+
+            if (vminvq_u8(valid) == 0)
+                break;
+
+            nib = vorrq_u8(
+                vandq_u8(isDigit, vsubq_u8(chars, vdupq_n_u8('0'))),
+                vandq_u8(isAlpha, vsubq_u8(lower, vdupq_n_u8('a' - 10)))
+                );
+            paired = vuzp_u8(vget_low_u8(nib), vget_high_u8(nib));
+            packed = vorr_u8(vshl_n_u8(paired.val[0], 4), paired.val[1]);
+            vst1_u8(&((PBYTE)Buffer)[i], packed);
+            i += 8;
+        }
+    }
+#else
+#ifdef _WIN64
+    if (PhHasAVX512 && length >= 32)
+    {
+        PCWCH src = String->Buffer;
+        __m512i weights = _mm512_set1_epi16(0x0110);
+
+        while (i + 32 <= length)
+        {
+            __m512i w0 = _mm512_loadu_si512((void const*)&src[i * 2]);
+            __m512i w1 = _mm512_loadu_si512((void const*)&src[i * 2 + 32]);
+            __m256i c0 = _mm512_cvtusepi16_epi8(w0);
+            __m256i c1 = _mm512_cvtusepi16_epi8(w1);
+            __m512i chars = _mm512_inserti64x4(_mm512_castsi256_si512(c0), c1, 1);
+            __m512i lower = _mm512_or_si512(chars, _mm512_set1_epi8(0x20));
+            __mmask64 isDigit = _mm512_cmple_epu8_mask(_mm512_sub_epi8(chars, _mm512_set1_epi8('0')), _mm512_set1_epi8(9));
+            __mmask64 isAlpha = _mm512_cmple_epu8_mask(_mm512_sub_epi8(lower, _mm512_set1_epi8('a')), _mm512_set1_epi8(5));
+            __m512i nib;
+            __m512i bytes32;
+
+            if ((isDigit | isAlpha) != ~0ULL)
+                break;
+
+            nib = _mm512_mask_sub_epi8(
+                _mm512_sub_epi8(chars, _mm512_set1_epi8('0')),
+                isAlpha,
+                lower,
+                _mm512_set1_epi8('a' - 10)
+                );
+            bytes32 = _mm512_maddubs_epi16(nib, weights);
+            _mm256_storeu_si256((__m256i*)&((PBYTE)Buffer)[i], _mm512_cvtepi16_epi8(bytes32));
+            i += 32;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && length - i >= 16)
+    {
+        // Saturating packing maps non-ASCII WCHARs outside the hex digit ranges.
+        PCWCH src = String->Buffer;
         __m256i weights = _mm256_set1_epi16(0x0110); // [hi*16 + lo*1] per byte pair
 
         while (i + 16 <= length)
         {
-            __m256i w0 = _mm256_and_si256(_mm256_loadu_si256((__m256i const*)&src[i * 2]), lowByteMask);
-            __m256i w1 = _mm256_and_si256(_mm256_loadu_si256((__m256i const*)&src[i * 2 + 16]), lowByteMask);
+            __m256i w0 = _mm256_loadu_si256((__m256i const*)&src[i * 2]);
+            __m256i w1 = _mm256_loadu_si256((__m256i const*)&src[i * 2 + 16]);
             __m256i chars = _mm256_permute4x64_epi64(_mm256_packus_epi16(w0, w1), 0xD8); // 32 ASCII chars in source order
             __m256i lower = _mm256_or_si256(chars, _mm256_set1_epi8(0x20));
             __m256i isDigit = _mm256_and_si256(_mm256_cmpgt_epi8(chars, _mm256_set1_epi8(0x2f)), _mm256_cmpgt_epi8(_mm256_set1_epi8(0x3a), chars));
@@ -5714,20 +7065,14 @@ BOOLEAN PhHexStringToBufferEx(
 
     if (PhHasSSSE3 && (length - i) >= 8)
     {
-        // SSSE3: decode 16 source WCHARs -> 8 bytes per iteration. The low byte of
-        // each WCHAR is taken (matching the scalar (BYTE) cast), classified as a
-        // hex digit, converted to a nibble, and adjacent nibbles are combined via
-        // maddubs. Any chunk containing a non-hex character falls through to the
-        // scalar table path so output stays byte-identical for all inputs.
         PCWCH src = String->Buffer;
-        __m128i lowByteMask = _mm_set1_epi16(0x00ff);
-        __m128i weights = _mm_set1_epi16(0x0110); // [hi*16 + lo*1] per byte pair
+        __m128i weights = _mm_set1_epi16(SHORT_C(0x0110)); // [hi*16 + lo*1] per byte pair
         __m128i zero = _mm_setzero_si128();
 
         while (i + 8 <= length)
         {
-            __m128i w0 = _mm_and_si128(_mm_loadu_si128((__m128i const*)&src[i * 2]), lowByteMask);
-            __m128i w1 = _mm_and_si128(_mm_loadu_si128((__m128i const*)&src[i * 2 + 8]), lowByteMask);
+            __m128i w0 = _mm_loadu_si128((__m128i const*)&src[i * 2]);
+            __m128i w1 = _mm_loadu_si128((__m128i const*)&src[i * 2 + 8]);
             __m128i chars = _mm_packus_epi16(w0, w1); // 16 ASCII chars
             __m128i lower = _mm_or_si128(chars, _mm_set1_epi8(0x20));
             __m128i isDigit = _mm_and_si128(_mm_cmpgt_epi8(chars, _mm_set1_epi8(0x2f)), _mm_cmpgt_epi8(_mm_set1_epi8(0x3a), chars));
@@ -5753,9 +7098,22 @@ BOOLEAN PhHexStringToBufferEx(
 
     for (; i < length; i++)
     {
-        ((PBYTE)Buffer)[i] =
-            (BYTE)(PhCharToInteger[(BYTE)String->Buffer[i * sizeof(WCHAR)]] << 4) +
-            (BYTE)PhCharToInteger[(BYTE)String->Buffer[i * sizeof(WCHAR) + 1]];
+        WCHAR high;
+        WCHAR low;
+        ULONG highValue;
+        ULONG lowValue;
+
+        high = String->Buffer[i * 2];
+        low = String->Buffer[i * 2 + 1];
+        if (high > 0x7f || low > 0x7f)
+            return FALSE;
+
+        highValue = PhCharToInteger[high];
+        lowValue = PhCharToInteger[low];
+        if (highValue > 15 || lowValue > 15)
+            return FALSE;
+
+        ((PBYTE)Buffer)[i] = (BYTE)((highValue << 4) | lowValue);
     }
 
     return TRUE;
@@ -5793,12 +7151,19 @@ PPH_STRING PhBufferToHexStringEx(
     )
 {
     PPH_STRING string;
+    SIZE_T outputLength;
+    BOOLEAN success;
 
-    string = PhCreateStringEx(NULL, Length * sizeof(WCHAR) * 2);
+    if (!NT_SUCCESS(RtlSizeTMult(Length, sizeof(WCHAR) * 2, &outputLength)))
+    {
+        PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
+    }
+
+    string = PhCreateStringEx(NULL, outputLength);
 
     // Delegate to the buffer variant so the SIMD fast path is shared. The string
     // allocation includes the implicit null terminator slot the buffer variant writes.
-    PhBufferToHexStringBuffer(
+    success = PhBufferToHexStringBuffer(
         Buffer,
         Length,
         UpperCase,
@@ -5806,6 +7171,12 @@ PPH_STRING PhBufferToHexStringEx(
         string->Length + sizeof(UNICODE_NULL),
         NULL
         );
+
+    if (!success)
+    {
+        PhDereferenceObject(string);
+        return NULL;
+    }
 
     return string;
 }
@@ -5856,17 +7227,11 @@ BOOLEAN PhBufferToHexStringBuffer(
     i = 0;
 
 #ifndef _ARM64_
-    if (PhHasAVX && InputLength >= 32)
+#ifdef _WIN64
+    if (PhHasAVX512 && InputLength >= 64)
     {
-        // AVX2: convert 32 input bytes -> 64 hex WCHARs per iteration. Same nibble
-        // -> pshufb table lookup as the SSSE3 tier, but with the 16-byte hex table
-        // broadcast to both 128-bit lanes (nibble indices are 0..15 so the per-lane
-        // pshufb is correct). The interleave/zero-extend is done per 128-bit lane;
-        // lane0 of v covers input bytes [0..15] and lane1 covers [16..31], so the
-        // four 16-ASCII sub-blocks map to contiguous output ranges 0,16,32,48.
         __m256i hexTable = _mm256_broadcastsi128_si256(_mm_loadu_si128((__m128i const*)table));
         __m256i lowMask = _mm256_set1_epi8(0x0f);
-        __m128i zero = _mm_setzero_si128();
 
         for (; i + 32 <= InputLength; i += 32)
         {
@@ -5875,25 +7240,46 @@ BOOLEAN PhBufferToHexStringBuffer(
             __m256i lo = _mm256_and_si256(v, lowMask);
             __m256i hiChars = _mm256_shuffle_epi8(hexTable, hi);
             __m256i loChars = _mm256_shuffle_epi8(hexTable, lo);
-            __m256i lanes0 = _mm256_unpacklo_epi8(hiChars, loChars); // lane0: chars bytes 0..7 ; lane1: bytes 16..23
-            __m256i lanes1 = _mm256_unpackhi_epi8(hiChars, loChars); // lane0: chars bytes 8..15; lane1: bytes 24..31
-            __m128i c0 = _mm256_castsi256_si128(lanes0);      // ASCII chars for input bytes 0..7
-            __m128i c1 = _mm256_castsi256_si128(lanes1);      // input bytes 8..15
-            __m128i c2 = _mm256_extracti128_si256(lanes0, 1); // input bytes 16..23
-            __m128i c3 = _mm256_extracti128_si256(lanes1, 1); // input bytes 24..31
+            __m256i lanes0 = _mm256_unpacklo_epi8(hiChars, loChars);
+            __m256i lanes1 = _mm256_unpackhi_epi8(hiChars, loChars);
+            __m256i first16 = _mm256_permute2x128_si256(lanes0, lanes1, 0x20);
+            __m256i second16 = _mm256_permute2x128_si256(lanes0, lanes1, 0x31);
             PWSTR out = &OutputBuffer[i * 2];
 
-            _mm_storeu_si128((__m128i*)&out[0], _mm_unpacklo_epi8(c0, zero));
-            _mm_storeu_si128((__m128i*)&out[8], _mm_unpackhi_epi8(c0, zero));
-            _mm_storeu_si128((__m128i*)&out[16], _mm_unpacklo_epi8(c1, zero));
-            _mm_storeu_si128((__m128i*)&out[24], _mm_unpackhi_epi8(c1, zero));
-            _mm_storeu_si128((__m128i*)&out[32], _mm_unpacklo_epi8(c2, zero));
-            _mm_storeu_si128((__m128i*)&out[40], _mm_unpackhi_epi8(c2, zero));
-            _mm_storeu_si128((__m128i*)&out[48], _mm_unpacklo_epi8(c3, zero));
-            _mm_storeu_si128((__m128i*)&out[56], _mm_unpackhi_epi8(c3, zero));
+            _mm512_storeu_si512(&out[0], _mm512_cvtepu8_epi16(first16));
+            _mm512_storeu_si512(&out[32], _mm512_cvtepu8_epi16(second16));
         }
 
-        _mm256_zeroupper();
+        PhZeroUpper();
+    }
+#endif
+    if (PhHasAVX && InputLength - i >= 32)
+    {
+        __m256i hexTable = _mm256_broadcastsi128_si256(_mm_loadu_si128((__m128i const*)table));
+        __m256i lowMask = _mm256_set1_epi8(0x0f);
+
+        for (; i + 32 <= InputLength; i += 32)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)&InputBuffer[i]);
+            __m256i hi = _mm256_and_si256(_mm256_srli_epi16(v, 4), lowMask);
+            __m256i lo = _mm256_and_si256(v, lowMask);
+            __m256i hiChars = _mm256_shuffle_epi8(hexTable, hi);
+            __m256i loChars = _mm256_shuffle_epi8(hexTable, lo);
+            __m256i lanes0 = _mm256_unpacklo_epi8(hiChars, loChars);
+            __m256i lanes1 = _mm256_unpackhi_epi8(hiChars, loChars);
+            __m128i c0 = _mm256_castsi256_si128(lanes0);
+            __m128i c1 = _mm256_castsi256_si128(lanes1);
+            __m128i c2 = _mm256_extracti128_si256(lanes0, 1);
+            __m128i c3 = _mm256_extracti128_si256(lanes1, 1);
+            PWSTR out = &OutputBuffer[i * 2];
+
+            _mm256_storeu_si256((__m256i*)&out[0], _mm256_cvtepu8_epi16(c0));
+            _mm256_storeu_si256((__m256i*)&out[16], _mm256_cvtepu8_epi16(c1));
+            _mm256_storeu_si256((__m256i*)&out[32], _mm256_cvtepu8_epi16(c2));
+            _mm256_storeu_si256((__m256i*)&out[48], _mm256_cvtepu8_epi16(c3));
+        }
+
+        PhZeroUpper();
     }
 #endif
 
@@ -5942,6 +7328,46 @@ BOOLEAN PhBufferToHexStringBuffer(
 }
 
 /**
+ * Accumulates one digit into an integer value with overflow detection.
+ *
+ * \param Previous The previous accumulated value.
+ * \param Scale The numeric base to multiply by.
+ * \param Digit The digit to add.
+ * \param Result Receives the new accumulated value.
+ * \return TRUE if the operation did not overflow, otherwise FALSE.
+ */
+FORCEINLINE BOOLEAN PhpAccumulateDigit(
+    _In_ ULONG64 Previous,
+    _In_ ULONG64 Scale,
+    _In_ ULONG64 Digit,
+    _Out_ PULONG64 Result
+    )
+{
+    ULONG64 product;
+    NTSTATUS status;
+
+    status = RtlULongLongMult(Previous, Scale, &product);
+
+    if (!NT_SUCCESS(status))
+    {
+        // Integer parsing exposes the low 64 bits even on overflow.
+        *Result = Previous * Scale + Digit;
+        return FALSE;
+    }
+
+    status = RtlULongLongAdd(product, Digit, Result);
+
+    if (!NT_SUCCESS(status))
+    {
+        // Integer parsing exposes the low 64 bits even on overflow.
+        *Result = Previous * Scale + Digit;
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+/**
  * Converts a string to an integer.
  *
  * \param String The string to process.
@@ -5954,12 +7380,13 @@ BOOLEAN PhpStringToInteger64(
     _Out_opt_ PULONG64 Integer
     )
 {
-    BOOLEAN valid = TRUE;
+    BOOLEAN valid;
     ULONG64 result;
     SIZE_T length;
     SIZE_T i;
 
     length = String->Length / sizeof(WCHAR);
+    valid = length != 0;
     result = 0;
     i = 0;
 
@@ -5974,14 +7401,13 @@ BOOLEAN PhpStringToInteger64(
     // Aligned loads gated on IS_ALIGNED(., 32) (matching PhFillMemoryUlong);
     // 16-char advancement keeps the pointer aligned for the SSSE3 and scalar
     // tiers that consume the remainder.
-    if (PhHasAVX && (Base == 10 || Base == 16) && (length - i) >= 16 &&
-        IS_ALIGNED(&String->Buffer[i], 32))
+    if (PhHasAVX && (Base == 10 || Base == 16) && (length - i) >= 16)
     {
         ULONG64 chunkScale = (Base == 10) ? 10000000000000000ULL : 0ULL;
 
         while (i + 16 <= length)
         {
-            __m256i v = _mm256_load_si256((__m256i const*)&String->Buffer[i]);
+            __m256i v = _mm256_loadu_si256((__m256i const*)&String->Buffer[i]);
             __m256i masked = _mm256_and_si256(v, _mm256_set1_epi16(0x00ff));
             __m128i chars;
             ULONG64 chunkValue;
@@ -6038,7 +7464,18 @@ BOOLEAN PhpStringToInteger64(
                     (ULONG64)(ULONG)_mm_cvtsi128_si32(_mm_srli_si128(t2, 12));
             }
 
-            result = result * chunkScale + chunkValue;
+            if (chunkScale == 0)
+            {
+                // A 16-digit hexadecimal chunk replaces all 64 bits.
+                if (result != 0)
+                    valid = FALSE;
+                result = chunkValue;
+            }
+            else if (!PhpAccumulateDigit(result, chunkScale, chunkValue, &result))
+            {
+                valid = FALSE;
+            }
+
             i += 16;
         }
 
@@ -6048,15 +7485,14 @@ BOOLEAN PhpStringToInteger64(
     // SSSE3: same SWAR decode at 128-bit width over 8-char chunks, aligned loads
     // gated on IS_ALIGNED(., 16). Handles the sub-16-char AVX2 remainder and
     // hosts without AVX2. The fold scale is Base^8 (16^8 = 2^32; 10^8).
-    if (PhHasSSSE3 && (Base == 10 || Base == 16) && (length - i) >= 8 &&
-        IS_ALIGNED(&String->Buffer[i], 16))
+    if (PhHasSSSE3 && (Base == 10 || Base == 16) && (length - i) >= 8)
     {
         ULONG64 chunkScale = (Base == 10) ? 100000000ULL : 0x100000000ULL;
 
         while (i + 8 <= length)
         {
-            __m128i v = _mm_load_si128((__m128i const*)&String->Buffer[i]);
-            __m128i masked = _mm_and_si128(v, _mm_set1_epi16(0x00ff));
+            __m128i v = _mm_loadu_si128((__m128i const*)&String->Buffer[i]);
+            __m128i masked = _mm_and_si128(v, _mm_set1_epi16(SHORT_C(0x00ff)));
             __m128i chars;
             ULONG64 chunkValue;
 
@@ -6106,7 +7542,8 @@ BOOLEAN PhpStringToInteger64(
                     (ULONG64)(ULONG)_mm_cvtsi128_si32(_mm_srli_si128(t2, 4));
             }
 
-            result = result * chunkScale + chunkValue;
+            if (!PhpAccumulateDigit(result, chunkScale, chunkValue, &result))
+                valid = FALSE;
             i += 8;
         }
     }
@@ -6116,10 +7553,19 @@ BOOLEAN PhpStringToInteger64(
     {
         ULONG value;
 
-        value = PhCharToInteger[(UCHAR)String->Buffer[i]];
+        if (String->Buffer[i] > 0x7f)
+        {
+            valid = FALSE;
+            continue;
+        }
+
+        value = PhCharToInteger[String->Buffer[i]];
 
         if (value < Base)
-            result = result * Base + value;
+        {
+            if (!PhpAccumulateDigit(result, Base, value, &result))
+                valid = FALSE;
+        }
         else
             valid = FALSE;
     }
@@ -6139,9 +7585,7 @@ BOOLEAN PhpStringToInteger64(
  * \param Base The base which the string uses to represent the integer. The maximum value is 69. If
  * the parameter is 0, the base is inferred from the string.
  * \param Integer The resulting integer.
- *
  * \remarks If \a Base is 0, the following prefixes may be used to indicate bases:
- *
  * \li \c 0x Base 16.
  * \li \c 0o Base 8.
  * \li \c 0b Base 2.
@@ -6149,7 +7593,6 @@ BOOLEAN PhpStringToInteger64(
  * \li \c 0q Base 4.
  * \li \c 0w Base 12.
  * \li \c 0r Base 32.
- *
  * If there is no recognized prefix, base 10 is used.
  */
 _Use_decl_annotations_
@@ -6231,7 +7674,7 @@ BOOLEAN PhStringToInteger64(
     valid = PhpStringToInteger64(&string, base, &result);
 
     if (Integer)
-        *Integer = negative ? -(LONG64)result : result;
+        *Integer = (LONG64)(negative ? 0ULL - result : result);
 
     return valid;
 }
@@ -6316,22 +7759,40 @@ BOOLEAN PhStringToUInt64(
     return PhpStringToInteger64(&string, base, Integer);
 }
 
+/**
+ * Converts the digits of a string to a double-precision floating point value.
+ *
+ * \param String The string to process.
+ * \param Base The base which the digits are represented with.
+ * \param Double The resulting double value.
+ * \return TRUE if the string is a valid number, otherwise FALSE.
+ * \remarks The digits are gathered into one integer and scaled once at the end, so a value with
+ * up to 15 significant digits and up to 22 decimal places (such as "0.29") is correctly rounded.
+ * Adding each fractional digit separately would round at every step and could miss by one ulp.
+ */
 BOOLEAN PhpStringToDouble(
     _In_ PCPH_STRINGREF String,
     _In_ ULONG Base,
     _Out_ DOUBLE *Double
     )
 {
-    BOOLEAN valid = TRUE;
-    BOOLEAN dotSeen = FALSE;
+    BOOLEAN valid;
+    BOOLEAN digitSeen;
+    BOOLEAN dotSeen;
+    BOOLEAN mantissaFull;
+    ULONG64 mantissa;
+    LONG exponent;
     DOUBLE result;
-    DOUBLE fraction;
     SIZE_T length;
     SIZE_T i;
 
     length = String->Length / sizeof(WCHAR);
-    result = 0;
-    fraction = 1;
+    valid = TRUE;
+    digitSeen = FALSE;
+    dotSeen = FALSE;
+    mantissaFull = FALSE;
+    mantissa = 0;
+    exponent = 0;
 
     for (i = 0; i < length; i++)
     {
@@ -6346,18 +7807,36 @@ BOOLEAN PhpStringToDouble(
         {
             ULONG value;
 
-            value = PhCharToInteger[(UCHAR)String->Buffer[i]];
+            if (String->Buffer[i] > 0x7f)
+            {
+                valid = FALSE;
+                continue;
+            }
+
+            value = PhCharToInteger[String->Buffer[i]];
 
             if (value < Base)
             {
-                if (!dotSeen)
+                ULONG64 nextMantissa;
+
+                digitSeen = TRUE;
+
+                if (!mantissaFull)
+                    mantissaFull = !PhpAccumulateDigit(mantissa, Base, value, &nextMantissa);
+
+                if (!mantissaFull)
                 {
-                    result = result * Base + value;
+                    mantissa = nextMantissa;
+
+                    if (dotSeen)
+                        exponent--;
                 }
                 else
                 {
-                    fraction /= Base;
-                    result = result + value * fraction;
+                    // Digits past what 64 bits can hold are dropped; an integer digit still
+                    // moves the value up by one place.
+                    if (!dotSeen)
+                        exponent++;
                 }
             }
             else
@@ -6367,9 +7846,47 @@ BOOLEAN PhpStringToDouble(
         }
     }
 
+    // Remove trailing fractional zeros before converting the mantissa to double.
+    // This preserves exactly representable integers written with a decimal suffix.
+    while (exponent < 0 && mantissa != 0 && mantissa % Base == 0)
+    {
+        mantissa /= Base;
+        exponent++;
+    }
+
+    result = (DOUBLE)mantissa;
+
+    if (result != 0 && exponent != 0)
+    {
+        DOUBLE scale;
+        LONG count;
+        LONG step;
+
+        // 10^22 is the largest power of ten a double holds exactly, so for base 10 a scale of up to
+        // 22 places is a single correctly rounded multiply or divide.
+
+        count = exponent < 0 ? -exponent : exponent;
+
+        while (count != 0)
+        {
+            step = count < 22 ? count : 22;
+            scale = 1;
+
+            for (LONG j = 0; j < step; j++)
+                scale *= Base;
+
+            if (exponent < 0)
+                result /= scale;
+            else
+                result *= scale;
+
+            count -= step;
+        }
+    }
+
     *Double = result;
 
-    return valid;
+    return valid && digitSeen;
 }
 
 /**
@@ -6477,22 +7994,10 @@ BOOLEAN PhDoesNameContainWildCards(
     )
 {
 #if defined(PH_NATIVE_NAME_WILDCARDS)
-    for (SIZE_T i = 0; i < Expression->Length / sizeof(WCHAR); i++)
-    {
-        WCHAR c = Expression->Buffer[i];
+    static const WCHAR wildcards[5] = { L'*', L'?', ANSI_DOS_STAR_W, ANSI_DOS_DOT_W, ANSI_DOS_QM_W };
+    SIZE_T length = Expression->Length / sizeof(WCHAR);
 
-        if (c == L'*' ||
-            c == L'?' ||
-            c == ANSI_DOS_STAR_W ||
-            c == ANSI_DOS_DOT_W ||
-            c == ANSI_DOS_QM_W
-            )
-        {
-            return TRUE;
-        }
-    }
-
-    return FALSE;
+    return PhFindFirstOfCharsW(Expression->Buffer, length, wildcards, RTL_NUMBER_OF(wildcards)) != length;
 #else
     UNICODE_STRING expression;
 
@@ -6553,23 +8058,13 @@ BOOLEAN PhIsNameInExpression(
                 exprChar != ANSI_DOS_QM_W &&
                 exprChar != ANSI_DOS_DOT_W)
             {
-                SIZE_T runLength = 0;
-
-                while (e + runLength < exprLen)
-                {
-                    WCHAR c = Expression->Buffer[e + runLength];
-
-                    if (c == L'*' ||
-                        c == L'?' ||
-                        c == ANSI_DOS_STAR_W ||
-                        c == ANSI_DOS_QM_W ||
-                        c == ANSI_DOS_DOT_W)
-                    {
-                        break;
-                    }
-
-                    runLength++;
-                }
+                static const WCHAR wildcards[5] = { L'*', L'?', ANSI_DOS_STAR_W, ANSI_DOS_QM_W, ANSI_DOS_DOT_W };
+                SIZE_T runLength = PhFindFirstOfCharsW(
+                    &Expression->Buffer[e],
+                    exprLen - e,
+                    wildcards,
+                    RTL_NUMBER_OF(wildcards)
+                    );
 
                 if (n + runLength <= nameLen)
                 {
@@ -6724,27 +8219,27 @@ BOOLEAN PhStringFuzzyMatch(
     if (textLength == 0)
         return FALSE;
 
-    while (t < textLength && p < patternLength)
+    while (p < patternLength)
     {
-        WCHAR pattern = Pattern->Buffer[p];
-        WCHAR text = Text->Buffer[t];
+        PH_STRINGREF remaining;
+        ULONG_PTR found;
 
-        if (IgnoreCase)
-        {
-            pattern = PhUpcaseUnicodeChar(pattern);
-            text = PhUpcaseUnicodeChar(text);
-        }
+        if (textLength - t < patternLength - p)
+            return FALSE;
 
-        if (pattern == text)
-        {
-            p++; // advance on match
-        }
+        remaining.Buffer = Text->Buffer + t;
+        remaining.Length = (textLength - t) * sizeof(WCHAR);
 
-        t++; // always advance text
+        found = PhFindCharInStringRef(&remaining, Pattern->Buffer[p], IgnoreCase);
+
+        if (found == SIZE_MAX)
+            return FALSE;
+
+        t += found + 1;
+        p++;
     }
 
-    // Match succeeds if entire pattern was consumed
-    return (p == patternLength);
+    return TRUE;
 }
 
 /**
@@ -6768,7 +8263,36 @@ SIZE_T PhFindFirstOfCharsW(
     if (Count == 0)
         return Length;
 
-#ifndef _ARM64_
+#ifdef _ARM64_
+    if (Count <= 8 && Length >= 8)
+    {
+        uint16x8_t needles[8];
+        ULONG c;
+
+        for (c = 0; c < Count; c++)
+            needles[c] = vdupq_n_u16(Chars[c]);
+
+        while (i + 8 <= Length)
+        {
+            uint16x8_t v = vld1q_u16((const uint16_t*)&Buffer[i]);
+            uint16x8_t match = vceqq_u16(v, needles[0]);
+
+            for (c = 1; c < Count; c++)
+                match = vorrq_u16(match, vceqq_u16(v, needles[c]));
+
+            if (vmaxvq_u16(match) != 0)
+            {
+                ULONG mask = PhMoveMaskINT128by8(vreinterpretq_s64_u16(match));
+                ULONG index;
+
+                _BitScanForward(&index, mask);
+                return i + index / sizeof(WCHAR);
+            }
+
+            i += 8;
+        }
+    }
+#else
     // The vectorized paths OR one equality compare per needle. They are gated on
     // a small needle count (callers pass <= 4 typically); larger sets fall back
     // to the scalar scan.
@@ -6884,7 +8408,14 @@ SIZE_T PhFindFirstOfCharsW(
     return Length;
 }
 
-static FORCEINLINE PH_INT128 ControlMask128(
+/**
+ * Builds a mask identifying control and formatting characters in eight UTF-16 code units.
+ *
+ * \param Value The UTF-16 code units to test.
+ * \return A vector mask with all bits set for matching code units.
+ */
+FORCEINLINE 
+PH_INT128 ControlMask128(
     _In_ PH_INT128 Value
     )
 {
@@ -6900,7 +8431,14 @@ static FORCEINLINE PH_INT128 ControlMask128(
 }
 
 #ifndef _ARM64_
-static FORCEINLINE __m256i ControlMask256(
+/**
+ * Builds a mask identifying control and formatting characters in sixteen UTF-16 code units.
+ *
+ * \param Value The UTF-16 code units to test.
+ * \return A vector mask with all bits set for matching code units.
+ */
+FORCEINLINE 
+__m256i ControlMask256(
     _In_ __m256i Value
     )
 {
@@ -7036,18 +8574,14 @@ ULONG PhFilterControlOrFormattingString(
             __m256i value = _mm256_loadu_si256((const __m256i*)(String->Buffer + i));
             __m256i mask = ControlMask256(value);
             ULONG bits = (ULONG)_mm256_movemask_epi8(mask);
+            
             if (bits)
             {
-                _mm256_storeu_si256((__m256i*)(String->Buffer + i), _mm256_or_si256(
-                    _mm256_and_si256(mask, _mm256_set1_epi16(PH_UNICODE_REPLACEMENT_CHARACTER)),
-                    _mm256_andnot_si256(mask, value)));
+                _mm256_storeu_si256((__m256i*)(String->Buffer + i),
+                    _mm256_blendv_epi8(value, _mm256_set1_epi16(ReplacementChar), mask));
+
                 // One of the two mask bits per WCHAR is sufficient.
-                bits &= 0x55555555;
-                while (bits)
-                {
-                    bits &= bits - 1;
-                    replaced++;
-                }
+                replaced += PhPopulationCount32(bits & 0x55555555U);
             }
             i += 16;
         }
@@ -7061,17 +8595,27 @@ ULONG PhFilterControlOrFormattingString(
             PH_INT128 value = PhLoadINT128U((PLONG)(String->Buffer + i));
             PH_INT128 mask = ControlMask128(value);
             ULONG bits = (ULONG)PhMoveMaskINT128by8(mask);
+            
             if (bits)
             {
                 PhStoreINT128U((PLONG)(String->Buffer + i), PhOrINT128(
-                    PhAndINT128(mask, PhSetINT128by16(PH_UNICODE_REPLACEMENT_CHARACTER)),
+                    PhAndINT128(mask, PhSetINT128by16(ReplacementChar)),
                     PhAndNotINT128(mask, value)));
+
                 // One of the two mask bits per WCHAR is sufficient.
-                bits &= 0x55555555;
-                while (bits)
+                if (PhHasPopulationCount)
                 {
-                    bits &= bits - 1;
-                    replaced++;
+                    replaced += PhPopulationCount32(bits & 0x55555555U);
+                }
+                else
+                {
+                    bits &= 0x55555555U;
+
+                    while (bits)
+                    {
+                        bits &= bits - 1;
+                        replaced++;
+                    }
                 }
             }
             i += 8;
@@ -7082,7 +8626,7 @@ ULONG PhFilterControlOrFormattingString(
     {
         if (PhIsControlOrFormattingUnicodeChar(String->Buffer[i]))
         {
-            String->Buffer[i] = PH_UNICODE_REPLACEMENT_CHARACTER;
+            String->Buffer[i] = ReplacementChar;
             replaced++;
         }
     }

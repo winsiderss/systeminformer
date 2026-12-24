@@ -293,6 +293,7 @@ typedef struct _DV_NETADAPTER_DETAILS_CONTEXT
 
     ULONG64 LastDetailsInboundValue;
     ULONG64 LastDetailsOutboundValue;
+    ULONG64 LastDetailsSampleTime; // performance counter when the counters above were read
 } DV_NETADAPTER_DETAILS_CONTEXT, *PDV_NETADAPTER_DETAILS_CONTEXT;
 
 typedef struct _DV_NETADAPTER_CONTEXT
@@ -327,7 +328,8 @@ VOID NetworkDevicesInitialize(
     );
 
 VOID NetworkDevicesUpdate(
-    _In_ ULONG RunCount
+    _In_ ULONG RunCount,
+    _In_ PPH_PROVIDER_ELAPSED Elapsed
     );
 
 VOID NetworkDeviceUpdateDeviceInfo(
@@ -688,7 +690,10 @@ typedef struct _DV_DISK_OPTIONS_CONTEXT
 
 VOID DiskDevicesInitialize(VOID);
 VOID DiskDrivesLoadList(VOID);
-VOID DiskDevicesUpdate(_In_ ULONG RunCount);
+VOID DiskDevicesUpdate(
+    _In_ ULONG RunCount,
+    _In_ PPH_PROVIDER_ELAPSED Elapsed
+    );
 
 VOID DiskDeviceUpdateDeviceInfo(
     _In_opt_ HANDLE DeviceHandle,
@@ -1436,6 +1441,12 @@ typedef struct _DV_GPU_ID
     PPH_STRING DevicePath;
 } DV_GPU_ID, *PDV_GPU_ID;
 
+typedef struct _DV_GPU_NODE_SAMPLE
+{
+    ULONG64 RunningTime;
+    ULONG64 Timestamp;
+} DV_GPU_NODE_SAMPLE, *PDV_GPU_NODE_SAMPLE;
+
 typedef struct _DV_GPU_ENTRY
 {
     DV_GPU_ID Id;
@@ -1459,8 +1470,7 @@ typedef struct _DV_GPU_ENTRY
         };
     };
 
-    PPH_UINT64_DELTA TotalRunningTimeNodesDelta;
-    PPH_UINT64_DELTA SystemRunningTimeNodesDelta;
+    PDV_GPU_NODE_SAMPLE GpuNodeSamples;
     PPH_CIRCULAR_BUFFER_FLOAT GpuNodesHistory;
 
     FLOAT CurrentGpuUsage;
@@ -1777,8 +1787,7 @@ NTSTATUS GraphicsQueryAdapterSegmentLimits(
 NTSTATUS GraphicsQueryAdapterNodeRunningTime(
     _In_ LUID AdapterLuid,
     _In_ ULONG NodeId,
-    _Out_ PULONG64 RunningTime,
-    _Out_ PULONG64 SystemRunningTime
+    _Out_ PULONG64 RunningTime
     );
 
 NTSTATUS GraphicsQueryAdapterDevicePerfData(

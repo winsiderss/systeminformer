@@ -370,7 +370,7 @@ NTSTATUS NetworkAdapterQueryStatistics(
 {
     static NDIS_OID objectIdQuery = OID_GEN_STATISTICS;
 
-    memset(Info, 0, sizeof(NDIS_STATISTICS_INFO));
+    RtlZeroMemory(Info, sizeof(NDIS_STATISTICS_INFO));
     Info->Header.Type = NDIS_OBJECT_TYPE_DEFAULT;
     Info->Header.Revision = NDIS_STATISTICS_INFO_REVISION_1;
     Info->Header.Size = NDIS_SIZEOF_STATISTICS_INFO_REVISION_1;
@@ -400,7 +400,7 @@ NTSTATUS NetworkAdapterQueryLinkState(
 {
     static NDIS_OID objectIdQuery = OID_GEN_LINK_STATE; // OID_GEN_MEDIA_CONNECT_STATUS
 
-    memset(State, 0, sizeof(NDIS_LINK_STATE));
+    RtlZeroMemory(State, sizeof(NDIS_LINK_STATE));
     State->Header.Type = NDIS_OBJECT_TYPE_DEFAULT;
     State->Header.Revision = NDIS_LINK_STATE_REVISION_1;
     State->Header.Size = NDIS_SIZEOF_LINK_STATE_REVISION_1;
@@ -525,7 +525,7 @@ NTSTATUS NetworkAdapterQueryLinkSpeed(
     NTSTATUS status;
     NDIS_LINK_SPEED result;
 
-    memset(&result, 0, sizeof(NDIS_LINK_SPEED));
+    RtlZeroMemory(&result, sizeof(NDIS_LINK_SPEED));
 
     status = PhDeviceIoControlFile(
         DeviceHandle,
@@ -583,7 +583,6 @@ ULONG64 NetworkAdapterQueryValue(
  * \param InterfaceRow Receives the interface row on success.
  * \return The network query status.
  */
-_Success_(NT_SUCCESS(return))
 NTSTATUS NetworkAdapterQueryInterfaceRow(
     _In_ PDV_NETADAPTER_ID Id,
     _In_ MIB_IF_ENTRY_LEVEL Level,
@@ -593,7 +592,7 @@ NTSTATUS NetworkAdapterQueryInterfaceRow(
     MIB_IF_ROW2 interfaceRow;
     NTSTATUS status;
 
-    memset(&interfaceRow, 0, sizeof(MIB_IF_ROW2));
+    RtlZeroMemory(&interfaceRow, sizeof(MIB_IF_ROW2));
     interfaceRow.InterfaceLuid = Id->InterfaceLuid;
     interfaceRow.InterfaceIndex = Id->InterfaceIndex;
 
@@ -603,7 +602,7 @@ NTSTATUS NetworkAdapterQueryInterfaceRow(
         *InterfaceRow = interfaceRow;
 
     //MIB_IPINTERFACE_ROW interfaceTable;
-    //memset(&interfaceTable, 0, sizeof(MIB_IPINTERFACE_ROW));
+    //RtlZeroMemory(&interfaceTable, sizeof(MIB_IPINTERFACE_ROW));
     //interfaceTable.Family = AF_INET;
     //interfaceTable.InterfaceLuid.Value = Context->AdapterEntry->InterfaceLuidValue;
     //interfaceTable.InterfaceIndex = Context->AdapterEntry->InterfaceIndex;
@@ -624,7 +623,7 @@ PVOID NetworkAdapterGetAddresses(
         return NULL;
 
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     if (!NT_SUCCESS(PhGetAdaptersAddresses(Family, Flags, NULL, buffer, &bufferLength)))
     {

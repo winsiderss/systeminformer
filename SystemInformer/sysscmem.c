@@ -306,7 +306,7 @@ BOOLEAN PhSipMemorySectionCallback(
 
             if (MemoryGraphBarHandle)
             {
-                InvalidateRect(MemoryGraphBarHandle, NULL, FALSE);
+                PhInvalidateRect(MemoryGraphBarHandle, NULL, FALSE);
             }
         }
         return TRUE;
@@ -469,7 +469,7 @@ BOOLEAN PhSipMemorySectionCallback(
             drawPanel->Title = PhCreateString(L"Memory");
 
             // %.0f%%\n%s / %s
-            PhInitFormatF(&format[0], ((FLOAT)usedPages / (FLOAT)totalPages) * 100, 0);
+            PhInitFormatFD(&format[0], totalPages ? (DOUBLE)usedPages * 100.0 / (DOUBLE)totalPages : 0.0, 0);
             PhInitFormatS(&format[1], L"%\n");
             PhInitFormatSizeWithPrecision(&format[2], UInt32x32To64(usedPages, PAGE_SIZE), 1);
             PhInitFormatS(&format[3], L" / ");
@@ -478,7 +478,7 @@ BOOLEAN PhSipMemorySectionCallback(
             drawPanel->SubTitle = PhFormat(format, 5, 64);
 
             // %.0f%%\n%s
-            PhInitFormatF(&format[0], ((FLOAT)usedPages / (FLOAT)totalPages) * 100, 0);
+            PhInitFormatFD(&format[0], totalPages ? (DOUBLE)usedPages * 100.0 / (DOUBLE)totalPages : 0.0, 0);
             PhInitFormatS(&format[1], L"%\n");
             PhInitFormatSizeWithPrecision(&format[2], UInt32x32To64(usedPages, PAGE_SIZE), 1);
 
@@ -601,6 +601,7 @@ INT_PTR CALLBACK PhSipMemoryDialogProc(
 
             MemoryPanel = PhCreateDialog(PhInstanceHandle, MAKEINTRESOURCE(IDD_SYSINFO_MEMPANEL), hwndDlg, PhSipMemoryPanelDialogProc, NULL);
             ShowWindow(MemoryPanel, SW_SHOW);
+            PhUpdateWindow(MemoryPanel);
 
             margin = panelItem->Margin;
             PhGetMarginDpiValue(&margin, MemorySection->Parameters->WindowDpi, TRUE);
@@ -1458,7 +1459,7 @@ VOID PhSipUpdateMemoryGraphs(
     Graph_Update(PhysicalGraphHandle);
 
     if (MemoryGraphBarHandle)
-        InvalidateRect(MemoryGraphBarHandle, NULL, FALSE);
+        PhInvalidateRect(MemoryGraphBarHandle, NULL, FALSE);
 }
 
 VOID PhSipUpdateMemoryPanel(

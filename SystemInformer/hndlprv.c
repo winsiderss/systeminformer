@@ -763,9 +763,15 @@ VOID PhHandleProviderUpdate(
 
         for (i = 0; i < handleProvider->HandleHashSetSize; i++)
         {
+            if (i + 1 < handleProvider->HandleHashSetSize && handleProvider->HandleHashSet[i + 1])
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, handleProvider->HandleHashSet[i + 1]);
+
             for (entry = handleProvider->HandleHashSet[i]; entry; entry = entry->Next)
             {
                 BOOLEAN found = FALSE;
+
+                if (entry->Next)
+                    PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, entry->Next);
 
                 handleItem = CONTAINING_RECORD(entry, PH_HANDLE_ITEM, HashEntry);
 

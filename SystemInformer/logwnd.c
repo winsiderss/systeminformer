@@ -18,6 +18,7 @@
 #include <emenu.h>
 #include <procprv.h>
 #include <srvprv.h>
+#include <ntstrsafe.h>
 
 #define WM_PH_LOG_UPDATED (WM_APP + 300)
 
@@ -34,6 +35,7 @@ static RECT MinimumSize;
 static HWND AutoScrollHandle;
 static HWND SearchWindowHandle;
 static HWND ListViewHandle;
+static HFONT WindowFont = NULL;
 static PPH_LISTVIEW_CONTEXT ListViewContext;
 static ULONG ListViewCount;
 static ULONG_PTR SearchMatchHandle = 0;
@@ -57,6 +59,7 @@ VOID PhShowLogDialog(
             );
         PhRegisterDialog(PhLogWindowHandle);
         ShowWindow(PhLogWindowHandle, SW_SHOW);
+        PhUpdateWindow(PhLogWindowHandle);
     }
 
     if (IsMinimized(PhLogWindowHandle))
@@ -328,9 +331,11 @@ INT_PTR CALLBACK PhpLogDlgProc(
                 PhpLogSearchControlCallback,
                 NULL
                 );
+            WindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(hwndDlg));
 
             PhSetListViewStyle(ListViewHandle, TRUE, TRUE);
             PhSetControlTheme(ListViewHandle, L"explorer");
+            SetWindowFont(ListViewHandle, WindowFont, FALSE);
             PhSetExtendedListView(ListViewHandle);
             PhListView_AddColumn(ListViewContext, 0, 0, 0, LVCFMT_LEFT, 140, L"Time");
             PhListView_AddColumn(ListViewContext, 1, 1, 1, LVCFMT_LEFT, 140, L"Type");
@@ -386,6 +391,11 @@ INT_PTR CALLBACK PhpLogDlgProc(
 
             SearchMatchHandle = 0;
             PhClearReference(&FilteredLogIndices);
+            if (WindowFont)
+            {
+                DeleteFont(WindowFont);
+                WindowFont = NULL;
+            }
         }
         break;
     case WM_COMMAND:
@@ -507,7 +517,7 @@ INT_PTR CALLBACK PhpLogDlgProc(
 
                             PhLargeIntegerToLocalSystemTime(&systemTime, &entry->Time);
                             dateTime = PhFormatDateTime(&systemTime);
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, dateTime->Buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, dateTime->Buffer);
                             PhDereferenceObject(dateTime);
                         }
                     }
@@ -518,7 +528,7 @@ INT_PTR CALLBACK PhpLogDlgProc(
                             PCPH_STRINGREF string;
 
                             string = PhFormatLogType(entry);
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, string->Buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, string->Buffer);
                         }
                     }
                     else if (dispInfo->item.iSubItem == 2)
@@ -528,7 +538,7 @@ INT_PTR CALLBACK PhpLogDlgProc(
                             PPH_STRING string;
 
                             string = PhFormatLogEntry(entry);
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, string->Buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, string->Buffer);
                             PhDereferenceObject(string);
                         }
                     }
@@ -612,6 +622,11 @@ INT_PTR CALLBACK PhpLogDlgProc(
         break;
     case WM_DPICHANGED:
         {
+            HFONT windowFont;
+
+            if (windowFont = PhCreateTreeWindowFont(LOWORD(wParam)))
+                PhSwapReferenceFont(&WindowFont, ListViewHandle, windowFont, TRUE);
+
             PhLayoutManagerUpdate(&WindowLayoutManager, LOWORD(wParam));
             PhLayoutManagerLayout(&WindowLayoutManager);
         }

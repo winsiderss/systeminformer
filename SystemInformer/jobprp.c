@@ -911,6 +911,7 @@ INT_PTR CALLBACK PhpJobStatisticsPageProc(
                 );
 
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+            PhInitializeThemeWindowGroupBoxes(hwndDlg);
         }
         break;
     case WM_DESTROY:

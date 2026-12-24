@@ -109,7 +109,7 @@ namespace CustomBuildTool
         private static string GetToolsId(string[] Directories)
         {
             const int bufferSize = 0x4000;
-            using var sha256 = SHA256.Create();
+            using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             byte[] buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
 
             try
@@ -122,7 +122,7 @@ namespace CustomBuildTool
                         
                         while ((bytesRead = filestream.Read(buffer, 0, buffer.Length)) > 0)
                         {
-                            sha256.TransformBlock(buffer, 0, bytesRead, null, 0);
+                            sha256.AppendData(buffer.AsSpan(0, bytesRead));
                         }
                     }
                 }
@@ -132,8 +132,7 @@ namespace CustomBuildTool
                 ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
             }
 
-            sha256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-            return sha256.Hash == null ? string.Empty : Convert.ToHexString(sha256.Hash);
+            return Convert.ToHexString(sha256.GetHashAndReset());
         }
     }
 }

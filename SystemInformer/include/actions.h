@@ -618,6 +618,11 @@ PhUiFlushHeapProcesses(
     );
 // end_phapppub
 
+BOOLEAN PhUiOpenPackageAppSettings(
+    _In_ HWND WindowHandle,
+    _In_ PPH_PROCESS_ITEM Process
+    );
+
 EXTERN_C_END
 
 #endif

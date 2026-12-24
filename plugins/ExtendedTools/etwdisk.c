@@ -357,7 +357,7 @@ VOID EtpProcessDiskPacket(
     if (EtpPerformanceFrequency.QuadPart != 0)
     {
         // Convert the response time to milliseconds.
-        diskItem->ResponseTimeTotal += (FLOAT)diskEvent->HighResResponseTime * 1000 / EtpPerformanceFrequency.QuadPart;
+        diskItem->ResponseTimeTotal += (DOUBLE)diskEvent->HighResResponseTime * 1000.0 / (DOUBLE)EtpPerformanceFrequency.QuadPart;
         diskItem->ResponseTimeCount++;
     }
 
@@ -374,39 +374,29 @@ VOID EtpProcessDiskPacket(
     }
 }
 
-ULONG64 EtpCalculateAverage(
-    _In_ PULONG64 Buffer,
-    _In_ ULONG BufferSize,
-    _In_ ULONG BufferPosition,
-    _In_ ULONG BufferCount,
-    _In_ ULONG NumberToConsider
+static VOID EtpUpdateDiskItemAverageRates(
+    _Inout_ PET_DISK_ITEM DiskItem
     )
 {
-    ULONG64 sum;
-    ULONG i;
-    ULONG count;
+    ULONG64 readBytes = 0;
+    ULONG64 writeBytes = 0;
+    ULONG64 elapsed = 0;
+    ULONG i = DiskItem->HistoryPosition;
 
-    sum = 0;
-    i = BufferPosition;
-
-    if (NumberToConsider > BufferCount)
-        NumberToConsider = BufferCount;
-
-    if (NumberToConsider == 0)
-        return 0;
-
-    count = NumberToConsider;
-
-    do
+    for (ULONG remaining = DiskItem->HistoryCount; remaining != 0; remaining--)
     {
-        sum += Buffer[i];
-        i++;
+        readBytes += DiskItem->ReadHistory[i];
+        writeBytes += DiskItem->WriteHistory[i];
+        elapsed += DiskItem->ElapsedHistory[i];
 
-        if (i == BufferSize)
+        if (++i == HISTORY_SIZE)
             i = 0;
-    } while (--count != 0);
+    }
 
-    return sum / NumberToConsider;
+    DiskItem->ReadAverage = 0;
+    DiskItem->WriteAverage = 0;
+    PhMultiplyDivide64(readBytes, PH_TICKS_PER_SEC, elapsed, &DiskItem->ReadAverage);
+    PhMultiplyDivide64(writeBytes, PH_TICKS_PER_SEC, elapsed, &DiskItem->WriteAverage);
 }
 
 _Function_class_(PH_CALLBACK_FUNCTION)
@@ -416,7 +406,15 @@ VOID NTAPI EtpDiskProcessesUpdatedCallback(
     )
 {
     PSLIST_ENTRY listEntry;
+    PPH_PROVIDER_UPDATED_EVENT updateEvent = Parameter;
     PLIST_ENTRY ageListEntry;
+    ULONG64 elapsed = 0;
+
+    if (updateEvent->Elapsed.Ticks != 0)
+        PhMultiplyDivide64(updateEvent->Elapsed.Ticks, PH_TICKS_PER_SEC, updateEvent->Elapsed.Frequency, &elapsed);
+
+    if (elapsed == 0)
+        elapsed = (ULONG64)updateEvent->ElapsedMilliseconds * PH_TICKS_PER_MS;
 
     // Process incoming disk event packets.
 
@@ -477,13 +475,16 @@ VOID NTAPI EtpDiskProcessesUpdatedCallback(
 
         diskItem->ReadHistory[diskItem->HistoryPosition] = diskItem->ReadDelta;
         diskItem->WriteHistory[diskItem->HistoryPosition] = diskItem->WriteDelta;
+        diskItem->ElapsedHistory[diskItem->HistoryPosition] = elapsed;
+        diskItem->ReadRate = PhGetProviderSampleRate(diskItem->ReadDelta, updateEvent);
+        diskItem->WriteRate = PhGetProviderSampleRate(diskItem->WriteDelta, updateEvent);
 
         if (diskItem->HistoryCount < HISTORY_SIZE)
             diskItem->HistoryCount++;
 
         if (diskItem->ResponseTimeCount != 0)
         {
-            diskItem->ResponseTimeAverage = (FLOAT)diskItem->ResponseTimeTotal / diskItem->ResponseTimeCount;
+            diskItem->ResponseTimeAverage = (FLOAT)(diskItem->ResponseTimeTotal / diskItem->ResponseTimeCount);
 
             // Reset the total once in a while to avoid the number getting too large (and thus losing precision).
             if (diskItem->ResponseTimeCount >= 1000)
@@ -497,8 +498,7 @@ VOID NTAPI EtpDiskProcessesUpdatedCallback(
         diskItem->WriteTotal += diskItem->WriteDelta;
         diskItem->ReadDelta = 0;
         diskItem->WriteDelta = 0;
-        diskItem->ReadAverage = EtpCalculateAverage(diskItem->ReadHistory, HISTORY_SIZE, diskItem->HistoryPosition, diskItem->HistoryCount, HISTORY_SIZE);
-        diskItem->WriteAverage = EtpCalculateAverage(diskItem->WriteHistory, HISTORY_SIZE, diskItem->HistoryPosition, diskItem->HistoryCount, HISTORY_SIZE);
+        EtpUpdateDiskItemAverageRates(diskItem);
 
         if (diskItem->AddTime != EtRunCount)
         {

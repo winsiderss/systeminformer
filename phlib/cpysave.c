@@ -23,62 +23,44 @@ VOID PhpEscapeStringForCsv(
     _In_ PPH_STRING String
     )
 {
-    SIZE_T i;
-    SIZE_T length;
-    PWCHAR runStart;
-    SIZE_T runLength;
+    static const WCHAR csvSpecialChars[2] = { L'\"', L',' };
+    SIZE_T i = 0;
+    SIZE_T length = String->Length / sizeof(WCHAR);
 
-    length = String->Length / sizeof(WCHAR);
-    runStart = NULL;
-    runLength = 0;
-
-    for (i = 0; i < length; i++)
+    while (i < length)
     {
-        switch (String->Buffer[i])
+        SIZE_T runLength = PhFindFirstOfCharsW(
+            &String->Buffer[i],
+            length - i,
+            csvSpecialChars,
+            RTL_NUMBER_OF(csvSpecialChars)
+            );
+
+        if (runLength != 0)
         {
-        case L'\"':
-            if (runStart)
-            {
-                PhAppendStringBuilderEx(StringBuilder, runStart, runLength * sizeof(WCHAR));
-                runStart = NULL;
-            }
+            PhAppendStringBuilderEx(StringBuilder, &String->Buffer[i], runLength * sizeof(WCHAR));
+            i += runLength;
+        }
 
-            PhAppendStringBuilder2(StringBuilder, L"\"\"");
-
+        if (i >= length)
             break;
-        case L',':
-            if (runStart)
-            {
-                PhAppendStringBuilderEx(StringBuilder, runStart, runLength * sizeof(WCHAR));
-                runStart = NULL;
-            }
 
+        if (String->Buffer[i] == L'\"')
+        {
+            PhAppendStringBuilder2(StringBuilder, L"\"\"");
+        }
+        else
+        {
             // Note: There doesn't seem to be a proper way to escape
             // commas for some locales in a way that works with all
             // third party software. For now we'll swap commas
             // for full stops. This works but prevents formatting
             // integers with the correct decimal separator. (dmex)
-
             PhAppendStringBuilder2(StringBuilder, L".");
-
-            break;
-        default:
-            if (runStart)
-            {
-                runLength++;
-            }
-            else
-            {
-                runStart = &String->Buffer[i];
-                runLength = 1;
-            }
-
-            break;
         }
-    }
 
-    if (runStart)
-        PhAppendStringBuilderEx(StringBuilder, runStart, runLength * sizeof(WCHAR));
+        i++;
+    }
 }
 
 /**

@@ -22,6 +22,7 @@
 #include <settings.h>
 #include <svcsup.h>
 #include <mainwnd.h>
+#include <emenu.h>
 
 typedef struct _PH_RUNAS_PACKAGE_CONTEXT
 {
@@ -32,6 +33,9 @@ typedef struct _PH_RUNAS_PACKAGE_CONTEXT
     HWND TreeNewHandle;
     HIMAGELIST ImageListHandle;
     LONG WindowDpi;
+    LONG NameInset;
+    LONG NamePadding;
+    LONG DescriptionBottomInset;
     PH_LAYOUT_MANAGER LayoutManager;
 
     PH_TN_FILTER_SUPPORT TreeFilterSupport;
@@ -368,7 +372,7 @@ BOOLEAN NTAPI PhRunAsPackageTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(context->WindowHandle, WM_COMMAND, ID_OBJECT_COPY, 0);
                 break;
             case VK_DELETE:
@@ -392,14 +396,11 @@ BOOLEAN NTAPI PhRunAsPackageTreeNewCallback(
                     PH_STRINGREF text;
                     SIZE nameSize;
                     SIZE textSize;
-                    LONG dpiValue;
 
-                    dpiValue = PhGetWindowDpi(WindowHandle);
-
-                    rect.left += PhScaleToDisplay(15, dpiValue);
-                    rect.top += PhScaleToDisplay(5, dpiValue);
-                    rect.right -= PhScaleToDisplay(5, dpiValue);
-                    rect.bottom -= PhScaleToDisplay(8, dpiValue);
+                    rect.left += context->NameInset;
+                    rect.top += context->NamePadding;
+                    rect.right -= context->NamePadding;
+                    rect.bottom -= context->DescriptionBottomInset;
 
                     rect.left += 32;
 
@@ -795,6 +796,9 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
             context->SearchBoxHandle = GetDlgItem(WindowHandle, IDC_SEARCH);
             context->TreeNewHandle = GetDlgItem(WindowHandle, IDC_LIST);
             context->WindowDpi = PhGetWindowDpi(WindowHandle);
+            context->NameInset = PhScaleToDisplay(15, context->WindowDpi);
+            context->NamePadding = PhScaleToDisplay(5, context->WindowDpi);
+            context->DescriptionBottomInset = PhScaleToDisplay(8, context->WindowDpi);
 
             PhSetApplicationWindowIconEx(WindowHandle, context->WindowDpi);
 
@@ -880,6 +884,9 @@ INT_PTR CALLBACK PhRunAsPackageWndProc(
             HFONT titleFontHandle;
 
             context->WindowDpi = LOWORD(wParam);
+            context->NameInset = PhScaleToDisplay(15, context->WindowDpi);
+            context->NamePadding = PhScaleToDisplay(5, context->WindowDpi);
+            context->DescriptionBottomInset = PhScaleToDisplay(8, context->WindowDpi);
 
             if (normalFontHandle = PhCreateCommonFont(-10, FW_NORMAL, NULL, context->WindowDpi))
                 PhSwapReferenceFont(&context->NormalFontHandle, NULL, normalFontHandle, FALSE);

@@ -66,15 +66,13 @@ namespace CustomBuildTool
         /// <param name="FileOffset">The zero-based byte offset in the stream at which to begin reading.</param>
         /// <param name="Buffer">The buffer to fill with the read bytes.</param>
         /// <exception cref="EndOfStreamException">Thrown if the end of the stream is reached before the buffer is filled.</exception>
-        private static void ReadExactlyAt(Stream ImageStream, int FileOffset, Span<byte> Buffer)
+        private static void ReadExactlyAt(FileStream ImageStream, int FileOffset, Span<byte> Buffer)
         {
-            ImageStream.Seek(FileOffset, SeekOrigin.Begin);
-
             int totalRead = 0;
 
             while (totalRead < Buffer.Length)
             {
-                int read = ImageStream.Read(Buffer[totalRead..]);
+                int read = RandomAccess.Read(ImageStream.SafeFileHandle, Buffer[totalRead..], FileOffset + totalRead);
 
                 if (read == 0)
                 {
@@ -94,7 +92,7 @@ namespace CustomBuildTool
         /// <param name="Rva">The relative virtual address from which to read the structure.</param>
         /// <returns>An instance of the structure of type T read from the specified RVA.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the RVA does not contain enough data to read the structure of type T.</exception>
-        private static unsafe T ReadStructureAtRva<T>(Stream ImageStream, PEHeaders ImageHeaders, int Rva) where T : unmanaged
+        private static unsafe T ReadStructureAtRva<T>(FileStream ImageStream, PEHeaders ImageHeaders, int Rva) where T : unmanaged
         {
             ResolveRva(Rva, ImageHeaders, out int fileOffset, out int maxReadableBytes);
 
@@ -115,7 +113,7 @@ namespace CustomBuildTool
         /// <param name="Rva">The relative virtual address from which to read the 32-bit unsigned integer.</param>
         /// <returns>The 32-bit unsigned integer read from the specified RVA.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the RVA does not contain enough data to read a UInt32.</exception>
-        private static uint ReadUInt32AtRva(Stream ImageStream, PEHeaders ImageHeaders, int Rva)
+        private static uint ReadUInt32AtRva(FileStream ImageStream, PEHeaders ImageHeaders, int Rva)
         {
             ResolveRva(Rva, ImageHeaders, out int fileOffset, out int maxReadableBytes);
 
@@ -136,7 +134,7 @@ namespace CustomBuildTool
         /// <param name="Rva">The relative virtual address from which to read the null-terminated string.</param>
         /// <returns>The null-terminated UTF-8 string read from the specified RVA.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the RVA does not contain any readable bytes or the string is not null-terminated.</exception>
-        private static string ReadNullTerminatedUtf8AtRva(Stream ImageStream, PEHeaders ImageHeaders, int Rva)
+        private static string ReadNullTerminatedUtf8AtRva(FileStream ImageStream, PEHeaders ImageHeaders, int Rva)
         {
             ResolveRva(Rva, ImageHeaders, out int fileOffset, out int maxReadableBytes);
 

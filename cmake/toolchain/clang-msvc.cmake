@@ -98,15 +98,27 @@ if(CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64")
     )
 else()
     list(APPEND SI_COMPILE_FLAGS_INIT
+        -mssse3                       # Enable SSSE3 instructions
+        -msse4.2                      # Enable SSE4.2 instructions
+        -mpopcnt                      # Enable POPCNT instruction
         -mavx                         # Enable AVX instructions
         -mavx2                        # Enable AVX2 instructions
+        -mfma                         # Enable FMA instructions
+        -mbmi                         # Enable BMI1 instructions
+        -mbmi2                        # Enable BMI2 instructions
+        -mlzcnt                       # Enable LZCNT instruction
         -mavx512f                     # Enable AVX512F instructions
+        -mavx512cd                    # Enable AVX512CD instructions
         -mavx512bw                    # Enable AVX512BW instructions (byte/word mask compares)
         -mavx512dq                    # Enable AVX512DQ instructions
         -mavx512vl                    # Enable AVX512VL instructions
+        -mavx512vbmi                  # Enable AVX512VBMI instructions
+        -mavx512vpopcntdq             # Enable AVX512VPOPCNTDQ instructions
         -mpclmul                      # Enable PCLMULQDQ instructions
         -mvpclmulqdq                  # Enable VPCLMULQDQ instructions
         -mrdrnd                       # Enable RDRAND instructions
+        -mrdseed                      # Enable RDSEED instructions
+        -mrdpid                       # Enable RDPID instructions
     )
 endif()
 

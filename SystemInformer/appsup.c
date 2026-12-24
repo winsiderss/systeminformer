@@ -1017,6 +1017,36 @@ PPH_STRING PhUnescapeStringForDelimiter(
     return PhFinalStringBuilderString(&stringBuilder);
 }
 
+PPH_STRING PhUrlEncodeString(
+    _In_ PCWSTR String
+    )
+{
+    PPH_BYTES utf8 = PhConvertUtf16ToUtf8(String);
+    PH_STRING_BUILDER builder;
+
+    PhInitializeStringBuilder(&builder, utf8->Length * 3 * sizeof(WCHAR));
+
+    for (SIZE_T i = 0; i < utf8->Length; i++)
+    {
+        UCHAR character = ((PUCHAR)utf8->Buffer)[i];
+
+        if ((character >= 'A' && character <= 'Z') ||
+            (character >= 'a' && character <= 'z') ||
+            (character >= '0' && character <= '9') ||
+            character == '-' || character == '_' || character == '.' || character == '~')
+        {
+            PhAppendCharStringBuilder(&builder, character);
+        }
+        else
+        {
+            PhAppendFormatStringBuilder(&builder, L"%%%02X", character);
+        }
+    }
+
+    PhDereferenceObject(utf8);
+    return PhFinalStringBuilderString(&builder);
+}
+
 VOID PhSearchOnlineString(
     _In_ HWND WindowHandle,
     _In_ PCWSTR String
@@ -1040,6 +1070,7 @@ VOID PhShellExecuteUserString(
     PH_STRINGREF stringBefore;
     PH_STRINGREF stringAfter;
     PPH_STRING ntMessage;
+    PPH_STRING safeString = NULL;
 
     // Get the execute command. (dmex)
     executeString = PhGetStringSetting(Setting);
@@ -1147,6 +1178,12 @@ VOID PhShellExecuteUserString(
     // Replace the token with the string, or use the original string if the token is not present.
     if (PhSplitStringRefAtString(&executeString->sr, &replacementToken, FALSE, &stringBefore, &stringAfter))
     {
+        if (PhEqualStringZ(Setting, SETTING_SEARCH_ENGINE, FALSE))
+        {
+            safeString = PhUrlEncodeString(String);
+            String = safeString->Buffer;
+        }
+
         // Note: See PhGetProcessImageFileNameWin32 for a description of
         // the issue with some filenames and faulty RamDisk software (dmex)
 
@@ -1221,6 +1258,7 @@ VOID PhShellExecuteUserString(
 
     PhDereferenceObject(executeString);
     PhDereferenceObject(applicationDirectory);
+    PhClearReference(&safeString);
 }
 
 VOID PhLoadSymbolProviderOptions(
@@ -1331,7 +1369,7 @@ VOID PhHandleListViewNotifyBehaviors(
         case 'A':
             if (Behaviors & PH_LIST_VIEW_CTRL_A_BEHAVIOR)
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     PhSetStateAllListViewItems(ListViewHandle, LVIS_SELECTED, LVIS_SELECTED);
             }
             break;
@@ -1371,7 +1409,7 @@ BOOLEAN PhGetListViewContextMenuPoint(
                 Point->y = 0;
             }
 
-            ClientToScreen(ListViewHandle, Point);
+            PhClientToScreen(ListViewHandle, Point);
 
             return TRUE;
         }
@@ -1379,7 +1417,7 @@ BOOLEAN PhGetListViewContextMenuPoint(
 
     Point->x = 0;
     Point->y = 0;
-    ClientToScreen(ListViewHandle, Point);
+    PhClientToScreen(ListViewHandle, Point);
 
     return FALSE;
 }
@@ -1671,7 +1709,7 @@ NTSTATUS PhShellProcessHackerEx(
     PCWSTR parameters;
 
     if (!(applicationFileName = PhGetApplicationFileNameWin32()))
-        return FALSE;
+        return STATUS_UNSUCCESSFUL;
 
     if (AppFlags & PH_SHELL_APP_PROPAGATE_PARAMETERS)
     {
@@ -2048,7 +2086,7 @@ BOOLEAN PhHandleTreeNewColumnMenu(
                 column.Visible = FALSE;
                 TreeNew_SetColumn(Data->TreeNewHandle, TN_COLUMN_FLAG_VISIBLE, &column);
                 PhpEnsureValidSortColumnTreeNew(Data->TreeNewHandle, Data->DefaultSortColumn, Data->DefaultSortOrder);
-                InvalidateRect(Data->TreeNewHandle, NULL, FALSE);
+                PhInvalidateRect(Data->TreeNewHandle, NULL, FALSE);
             }
         }
         break;
@@ -2179,6 +2217,10 @@ VOID PhApplyTreeNewFilters(
         PPH_TREENEW_NODE node;
 
         node = Support->NodeList->Items[i];
+
+        if (Support->NodeList->Count - i > 4)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Support->NodeList->Items[i + 4]);
+
         node->Visible = PhApplyTreeNewFiltersToNode(Support, node);
 
         if (!node->Visible && node->Selected)
@@ -2212,6 +2254,17 @@ BOOLEAN PhInsertCopyCellEMenuItem(
     _In_ PPH_TREENEW_COLUMN Column
     )
 {
+    return PhInsertCopyCellEMenuItemEx(Menu, InsertAfterId, TreeNewHandle, Column, NULL);
+}
+
+BOOLEAN NTAPI PhInsertCopyCellEMenuItemEx(
+    _In_ PPH_EMENU_ITEM Menu,
+    _In_ ULONG InsertAfterId,
+    _In_ HWND TreeNewHandle,
+    _In_ PPH_TREENEW_COLUMN Column,
+    _In_opt_ PCWSTR Glyph
+    )
+{
     PPH_EMENU_ITEM parentItem = NULL;
     ULONG indexInParent = 0;
     PPH_COPY_CELL_CONTEXT context;
@@ -2243,6 +2296,7 @@ BOOLEAN PhInsertCopyCellEMenuItem(
     context->MenuItemText = menuItemText;
 
     copyCellItem = PhCreateEMenuItem(0, ID_COPY_CELL, menuItemText->Buffer, NULL, context);
+    if (Glyph) PhSetEMenuItemGlyph(copyCellItem, PhGetSystemMetrics(SM_CXSMICON, PhGetWindowDpi(TreeNewHandle)), Glyph, NULL, CLR_DEFAULT);
     copyCellItem->DeleteFunction = PhpCopyCellEMenuItemDeleteFunction;
 
     if (Column->CustomDraw)
@@ -2512,6 +2566,7 @@ BOOLEAN PhpSelectFavoriteInRegedit(
     if (IsMinimized(RegeditWindow))
     {
         ShowWindow(RegeditWindow, SW_RESTORE);
+        PhUpdateWindow(RegeditWindow);
     }
 
     SetForegroundWindow(RegeditWindow);

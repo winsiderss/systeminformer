@@ -12,7 +12,6 @@
 #ifndef _SETUP_H
 #define _SETUP_H
 
-#pragma comment(lib, "winhttp.lib")
 
 #include <ph.h>
 #include <mapimg.h>

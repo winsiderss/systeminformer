@@ -104,6 +104,7 @@ typedef struct _PH_THREAD_STACK_CONTEXT
     LONG WindowDpi;
 
     PH_LAYOUT_MANAGER LayoutManager;
+    SIZE MinimumSize96;
     SIZE MinimumSize;
 
     HWND WindowHandle;
@@ -1453,11 +1454,12 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
             context->HighlightUserPages = !!PhGetIntegerSetting(SETTING_USE_COLOR_USER_THREAD_STACK);
             context->HighlightSystemPages = !!PhGetIntegerSetting(SETTING_USE_COLOR_SYSTEM_THREAD_STACK);
             context->HighlightInlineFrames = !!PhGetIntegerSetting(SETTING_USE_COLOR_INLINE_THREAD_STACK);
-            context->WindowDpi = PhGetWindowDpi(hwndDlg);
+            PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
+            context->WindowDpi = context->LayoutManager.WindowDpi;
             PhSetWindowExStyle(context->TreeNewHandle, WS_EX_CLIENTEDGE, 0);
             PhSetWindowStyle(context->TreeNewHandle, WS_BORDER, WS_BORDER);
 
-            PhSetApplicationWindowIcon(hwndDlg);
+            PhSetApplicationWindowIconEx(hwndDlg, context->WindowDpi);
 
             PhSetWindowText(hwndDlg, PhaFormatString(L"Stack - thread %lu", HandleToUlong(context->ThreadId))->Buffer);
 
@@ -1465,7 +1467,7 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
 
             if (PhTreeWindowFont)
             {
-                context->TreeNewFont = PhCreateTreeWindowFont(PhGetWindowDpi(hwndDlg));
+                context->TreeNewFont = PhCreateTreeWindowFont(context->WindowDpi);
                 SetWindowFont(context->TreeNewHandle, context->TreeNewFont, FALSE);
             }
 
@@ -1490,7 +1492,6 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
                     );
             }
 
-            PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_OPTIONS), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP);
             PhAddLayoutItem(&context->LayoutManager, context->StatusHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&context->LayoutManager, context->SearchboxHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
@@ -1503,8 +1504,10 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
                 RECT rect = { 0, 0, 190, 120 };
 
                 MapDialogRect(hwndDlg, &rect);
-                context->MinimumSize.cx = PhScaleToDefault(rect.right, context->LayoutManager.WindowDpi);
-                context->MinimumSize.cy = PhScaleToDefault(rect.bottom, context->LayoutManager.WindowDpi);
+                context->MinimumSize96.cx = PhScaleToDefault(rect.right, context->LayoutManager.WindowDpi);
+                context->MinimumSize96.cy = PhScaleToDefault(rect.bottom, context->LayoutManager.WindowDpi);
+                context->MinimumSize.cx = PhScaleToDisplay(context->MinimumSize96.cx, context->LayoutManager.WindowDpi);
+                context->MinimumSize.cy = PhScaleToDisplay(context->MinimumSize96.cy, context->LayoutManager.WindowDpi);
             }
 
             if (PhValidWindowPlacementFromSetting(SETTING_THREAD_STACK_WINDOW_POSITION))
@@ -1998,14 +2001,17 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
         return TRUE;
     case WM_DPICHANGED:
         {
-            PhLayoutManagerUpdate(&context->LayoutManager, LOWORD(wParam));
+            context->WindowDpi = LOWORD(wParam);
+            PhLayoutManagerUpdate(&context->LayoutManager, context->WindowDpi);
+            context->MinimumSize.cx = PhScaleToDisplay(context->MinimumSize96.cx, context->LayoutManager.WindowDpi);
+            context->MinimumSize.cy = PhScaleToDisplay(context->MinimumSize96.cy, context->LayoutManager.WindowDpi);
             PhLayoutManagerLayout(&context->LayoutManager);
 
             if (PhTreeWindowFont)
             {
                 HFONT treeNewFont;
 
-                if (treeNewFont = PhCreateTreeWindowFont(LOWORD(wParam)))
+                if (treeNewFont = PhCreateTreeWindowFont(context->WindowDpi))
                     PhSwapReferenceFont(&context->TreeNewFont, context->TreeNewHandle, treeNewFont, TRUE);
             }
         }
@@ -2020,8 +2026,8 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
             PhResizingMinimumSize(
                 (PRECT)lParam,
                 wParam,
-                PhScaleToDisplay(context->MinimumSize.cx, context->LayoutManager.WindowDpi),
-                PhScaleToDisplay(context->MinimumSize.cy, context->LayoutManager.WindowDpi)
+                context->MinimumSize.cx,
+                context->MinimumSize.cy
                 );
         }
         break;

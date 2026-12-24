@@ -424,10 +424,11 @@ PhGetThreadIsTerminated(
     );
 
 PHLIBAPI
-BOOLEAN
+NTSTATUS
 NTAPI
 PhGetThreadIsTerminated2(
-    _In_ HANDLE ThreadHandle
+    _In_ HANDLE ThreadHandle,
+    _Out_ PBOOLEAN IsTerminated
     );
 
 PHLIBAPI
@@ -1656,6 +1657,46 @@ NTAPI
 PhGetTokenTrustLevel(
     _In_ HANDLE TokenHandle,
     _Out_ PTOKEN_PROCESS_TRUST_LEVEL *TrustLevel
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenIsAppSilo(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsAppSilo
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenLearningMode(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN LearningMode
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenIsSystemManagedAdmin(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsSystemManagedAdmin
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenTamperProtection(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN HasTamperProtection
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenEntitlements(
+    _In_ HANDLE TokenHandle,
+    _Out_ PTOKEN_GROUPS* Entitlements
     );
 
 typedef struct _PH_TOKEN_APPCONTAINER
@@ -5320,6 +5361,7 @@ PhCreatePrivateNamespace(
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ HANDLE RootDirectory,
     _In_opt_ PCPH_STRINGREF ObjectName,
+    _In_opt_ PSECURITY_DESCRIPTOR SecurityDescriptor,
     _In_ POBJECT_BOUNDARY_DESCRIPTOR BoundaryDescriptor
     );
 

@@ -426,9 +426,9 @@ PPH_STRING PhGetUserDefaultLocaleName(
 
     localNameLength = GetUserDefaultLocaleName(localeName, RTL_NUMBER_OF(localeName));
 
-    if (localNameLength > sizeof(UNICODE_NULL))
+    if (localNameLength > 1)
     {
-        return PhCreateStringEx(localeName, localNameLength - sizeof(UNICODE_NULL));
+        return PhCreateStringEx(localeName, localNameLength * sizeof(WCHAR) - sizeof(UNICODE_NULL));
     }
 #else
     UNICODE_STRING localeNameUs;
@@ -463,9 +463,9 @@ PPH_STRING PhLCIDToLocaleName(
 
     localNameLength = LCIDToLocaleName(lcid, localeName, RTL_NUMBER_OF(localeName), 0);
 
-    if (localNameLength > sizeof(UNICODE_NULL))
+    if (localNameLength > 1)
     {
-        return PhCreateStringEx(localeName, localNameLength - sizeof(UNICODE_NULL));
+        return PhCreateStringEx(localeName, localNameLength * sizeof(WCHAR) - sizeof(UNICODE_NULL));
     }
 #else
     UNICODE_STRING localeNameUs;
@@ -2005,6 +2005,28 @@ ULONG64 PhGenerateRandomNumber64(
     return value.QuadPart;
 }
 
+#ifndef _ARM64_
+FORCEINLINE
+BOOLEAN PhpReadHardwareRandomNumber(
+    _Out_ PLARGE_INTEGER Number
+    )
+{
+#ifdef _M_X64
+    return !!_rdrand64_step(&Number->QuadPart);
+#else
+    ULONG low;
+    ULONG high;
+
+    if (!_rdrand32_step(&low) || !_rdrand32_step(&high))
+        return FALSE;
+
+    Number->LowPart = low;
+    Number->HighPart = high;
+    return TRUE;
+#endif
+}
+#endif
+
 /**
  * Generates a random number.
  *
@@ -2017,7 +2039,7 @@ BOOLEAN PhGenerateRandomNumber(
 {
     memset(Number, 0, sizeof(LARGE_INTEGER));
 
-    if (PhIsProcessorFeaturePresent(PF_RDRAND_INSTRUCTION_AVAILABLE))
+    if (PhHasRDRAND)
     {
         ULONG count = 0;
 
@@ -2035,27 +2057,9 @@ BOOLEAN PhGenerateRandomNumber(
             if (++count >= 10)
                 return FALSE;
         }
-#elif defined(_M_X64)
-        while (TRUE)
-        {
-            if (_rdrand64_step(&Number->QuadPart))
-                break;
-            if (++count >= 10)
-                return FALSE;
-        }
 #else
-        ULONG low = 0;
-        ULONG high = 0;
-
-        while (TRUE)
+        while (!PhpReadHardwareRandomNumber(Number))
         {
-            if (_rdrand32_step(&low) && _rdrand32_step(&high))
-            {
-                Number->LowPart = low;
-                Number->HighPart = high;
-                break;
-            }
-
             if (++count >= 10)
                 return FALSE;
         }
@@ -2075,9 +2079,6 @@ BOOLEAN PhGenerateRandomNumber(
  */
 // clang requires the rdseed target feature for the intrinsic; callers must
 // check the processor feature before calling. (dmex)
-#if defined(__clang__) && !defined(_M_ARM64)
-__attribute__((target("rdseed")))
-#endif
 BOOLEAN PhGenerateRandomSeed(
     _Out_ PLARGE_INTEGER Seed
     )
@@ -2121,7 +2122,7 @@ BOOLEAN PhGenerateRandomSeed(
         }
     }
 #else
-    if (PhIsProcessorFeaturePresent(PF_RDRAND_INSTRUCTION_AVAILABLE))
+    if (PhHasRDSEED)
     {
 #ifdef _M_X64
         if (_rdseed64_step(&Seed->QuadPart))
@@ -2536,47 +2537,38 @@ PPH_STRING PhEscapeStringForMenuPrefix(
     )
 {
     PH_STRING_BUILDER stringBuilder;
-    SIZE_T i;
-    SIZE_T length;
-    PWCHAR runStart;
-    SIZE_T runCount = 0;
+    PH_STRINGREF remaining;
+    ULONG_PTR ampIndex;
 
-    length = String->Length / sizeof(WCHAR);
-    runStart = NULL;
+    if (String->Length == 0)
+        return PhReferenceEmptyString();
 
-    PhInitializeStringBuilder(&stringBuilder, String->Length);
+    ampIndex = PhFindCharInStringRef(String, L'&', FALSE);
 
-    for (i = 0; i < length; i++)
+    if (ampIndex == SIZE_MAX)
+        return PhCreateString2(String);
+
+    PhInitializeStringBuilder(&stringBuilder, String->Length + sizeof(WCHAR));
+    remaining = *String;
+
+    do
     {
-        switch (String->Buffer[i])
-        {
-        case L'&':
-            if (runStart)
-            {
-                PhAppendStringBuilderEx(&stringBuilder, runStart, runCount * sizeof(WCHAR));
-                runStart = NULL;
-            }
+        if (ampIndex > 0)
+            PhAppendStringBuilderEx(&stringBuilder, remaining.Buffer, ampIndex * sizeof(WCHAR));
 
-            PhAppendStringBuilder2(&stringBuilder, L"&&");
+        PhAppendStringBuilder2(&stringBuilder, L"&&");
 
+        remaining.Buffer += ampIndex + 1;
+        remaining.Length -= (ampIndex + 1) * sizeof(WCHAR);
+
+        if (remaining.Length == 0)
             break;
-        default:
-            if (runStart)
-            {
-                runCount++;
-            }
-            else
-            {
-                runStart = &String->Buffer[i];
-                runCount = 1;
-            }
 
-            break;
-        }
-    }
+        ampIndex = PhFindCharInStringRef(&remaining, L'&', FALSE);
+    } while (ampIndex != SIZE_MAX);
 
-    if (runStart)
-        PhAppendStringBuilderEx(&stringBuilder, runStart, runCount * sizeof(WCHAR));
+    if (remaining.Length != 0)
+        PhAppendStringBuilderEx(&stringBuilder, remaining.Buffer, remaining.Length);
 
     return PhFinalStringBuilderString(&stringBuilder);
 }
@@ -2726,7 +2718,7 @@ PPH_STRING PhFormatLocalSystemTimeISO(
     }
 
     PhQueryTimeZoneBias(&timeZoneBias);
-    if (timeZoneBias.QuadPart == 0)
+    if (PhLargeIntegerEqualToZero(timeZoneBias))
     {
         return PhFormatSystemTimeISO(&systemTime);
     }
@@ -2735,7 +2727,7 @@ PPH_STRING PhFormatLocalSystemTimeISO(
     // N.B. Bias is subtracted from system time therefore positive is west of
     // UTC and negative is east of UTC.
     //
-    if (timeZoneBias.QuadPart > 0)
+    if (PhLargeIntegerGreaterThanZero(timeZoneBias))
     {
         sign = '-';
         timeZoneHours = (USHORT)((timeZoneBias.QuadPart / 600000000LL) / 60);
@@ -2975,54 +2967,59 @@ PPH_STRING PhFormatTimeSpanRelative(
     )
 {
     PPH_STRING string;
-    FLOAT days;
-    FLOAT weeks;
-    FLOAT fortnights;
-    FLOAT months;
-    FLOAT years;
-    FLOAT centuries;
+    ULONG64 days;
+    ULONG64 weeks;
+    ULONG64 fortnights;
+    ULONG64 months;
+    ULONG64 years;
+    ULONG64 centuries;
 
-    days = (FLOAT)TimeSpan / (FLOAT)PH_TICKS_PER_DAY;
+    // Use exact integer division. Single-precision division of the tick count is not exact and
+    // truncated whole boundaries, e.g. exactly 15 minutes displayed as "14 minutes" and exactly
+    // 3 days as "2 days". (dmex)
+
+    days = PH_TICKS_TO_DAYS(TimeSpan);
     weeks = days / 7;
-    fortnights = weeks / 2;
-    years = days / 365.2425f;
-    months = years * 12;
+    fortnights = days / 14;
+    years = TimeSpan / (ULONG64)PH_TICKS_PER_YEAR;
+    months = TimeSpan / (ULONG64)PH_TICKS_PER_MONTH;
     centuries = years / 100;
 
     if (centuries >= 1)
     {
-        string = PhFormatString(L"%u %s", (ULONG)centuries, (ULONG)centuries == 1 ? L"century" : L"centuries");
+        string = PhFormatString(L"%I64u %s", centuries, centuries == 1 ? L"century" : L"centuries");
     }
     else if (years >= 1)
     {
-        string = PhFormatString(L"%u %s", (ULONG)years, (ULONG)years == 1 ? L"year" : L"years");
+        string = PhFormatString(L"%I64u %s", years, years == 1 ? L"year" : L"years");
     }
     else if (months >= 1)
     {
-        string = PhFormatString(L"%u %s", (ULONG)months, (ULONG)months == 1 ? L"month" : L"months");
+        string = PhFormatString(L"%I64u %s", months, months == 1 ? L"month" : L"months");
     }
     else if (fortnights >= 1)
     {
-        string = PhFormatString(L"%u %s", (ULONG)fortnights, (ULONG)fortnights == 1 ? L"fortnight" : L"fortnights");
+        string = PhFormatString(L"%I64u %s", fortnights, fortnights == 1 ? L"fortnight" : L"fortnights");
     }
     else if (weeks >= 1)
     {
-        string = PhFormatString(L"%u %s", (ULONG)weeks, (ULONG)weeks == 1 ? L"week" : L"weeks");
+        string = PhFormatString(L"%I64u %s", weeks, weeks == 1 ? L"week" : L"weeks");
     }
     else
     {
-        FLOAT milliseconds;
-        FLOAT seconds;
-        FLOAT minutes;
-        FLOAT hours;
+        ULONG milliseconds;
+        ULONG seconds;
+        ULONG minutes;
+        ULONG hours;
         ULONG secondsPartial;
         ULONG minutesPartial;
         ULONG hoursPartial;
 
-        milliseconds = (FLOAT)TimeSpan / (FLOAT)PH_TICKS_PER_MS;
-        seconds = (FLOAT)TimeSpan / (FLOAT)PH_TICKS_PER_SEC;
-        minutes = (FLOAT)TimeSpan / (FLOAT)PH_TICKS_PER_MIN;
-        hours = (FLOAT)TimeSpan / (FLOAT)PH_TICKS_PER_HOUR;
+        // TimeSpan is less than a week here, so every count fits in a ULONG.
+        milliseconds = (ULONG)PH_TICKS_TO_MS(TimeSpan);
+        seconds = (ULONG)PH_TICKS_TO_SEC(TimeSpan);
+        minutes = (ULONG)PH_TICKS_TO_MIN(TimeSpan);
+        hours = (ULONG)PH_TICKS_TO_HOURS(TimeSpan);
 
         if (days >= 1)
         {
@@ -3031,16 +3028,16 @@ PPH_STRING PhFormatTimeSpanRelative(
             if (hoursPartial >= 1)
             {
                 string = PhFormatString(
-                    L"%u %s and %u %s",
-                    (ULONG)days,
-                    (ULONG)days == 1 ? L"day" : L"days",
+                    L"%I64u %s and %u %s",
+                    days,
+                    days == 1 ? L"day" : L"days",
                     hoursPartial,
                     hoursPartial == 1 ? L"hour" : L"hours"
                     );
             }
             else
             {
-                string = PhFormatString(L"%u %s", (ULONG)days, (ULONG)days == 1 ? L"day" : L"days");
+                string = PhFormatString(L"%I64u %s", days, days == 1 ? L"day" : L"days");
             }
         }
         else if (hours >= 1)
@@ -3051,15 +3048,15 @@ PPH_STRING PhFormatTimeSpanRelative(
             {
                 string = PhFormatString(
                     L"%u %s and %u %s",
-                    (ULONG)hours,
-                    (ULONG)hours == 1 ? L"hour" : L"hours",
-                    (ULONG)minutesPartial,
-                    (ULONG)minutesPartial == 1 ? L"minute" : L"minutes"
+                    hours,
+                    hours == 1 ? L"hour" : L"hours",
+                    minutesPartial,
+                    minutesPartial == 1 ? L"minute" : L"minutes"
                     );
             }
             else
             {
-                string = PhFormatString(L"%u %s", (ULONG)hours, (ULONG)hours == 1 ? L"hour" : L"hours");
+                string = PhFormatString(L"%u %s", hours, hours == 1 ? L"hour" : L"hours");
             }
         }
         else if (minutes >= 1)
@@ -3070,24 +3067,24 @@ PPH_STRING PhFormatTimeSpanRelative(
             {
                 string = PhFormatString(
                     L"%u %s and %u %s",
-                    (ULONG)minutes,
-                    (ULONG)minutes == 1 ? L"minute" : L"minutes",
-                    (ULONG)secondsPartial,
-                    (ULONG)secondsPartial == 1 ? L"second" : L"seconds"
+                    minutes,
+                    minutes == 1 ? L"minute" : L"minutes",
+                    secondsPartial,
+                    secondsPartial == 1 ? L"second" : L"seconds"
                     );
             }
             else
             {
-                string = PhFormatString(L"%u %s", (ULONG)minutes, (ULONG)minutes == 1 ? L"minute" : L"minutes");
+                string = PhFormatString(L"%u %s", minutes, minutes == 1 ? L"minute" : L"minutes");
             }
         }
         else if (seconds >= 1)
         {
-            string = PhFormatString(L"%u %s", (ULONG)seconds, (ULONG)seconds == 1 ? L"second" : L"seconds");
+            string = PhFormatString(L"%u %s", seconds, seconds == 1 ? L"second" : L"seconds");
         }
         else if (milliseconds >= 1)
         {
-            string = PhFormatString(L"%u %s", (ULONG)milliseconds, (ULONG)milliseconds == 1 ? L"millisecond" : L"milliseconds");
+            string = PhFormatString(L"%u %s", milliseconds, milliseconds == 1 ? L"millisecond" : L"milliseconds");
         }
         else
         {
@@ -3417,6 +3414,7 @@ NTSTATUS PhFormatGuidToBuffer(
     )
 {
 #ifndef PH_NATIVE_GUID
+    static const CHAR hexDigitsAscii[16] = "0123456789ABCDEF";
     static const WCHAR hexDigits[] = L"0123456789ABCDEF";
     const UCHAR *bytes = (const UCHAR *)Guid;
     WCHAR guidString[RTL_GUID_STRING_SIZE + 1];
@@ -3430,6 +3428,42 @@ NTSTATUS PhFormatGuidToBuffer(
 
     if (!Guid || !Buffer || BufferLength < sizeof(guidString))
         return STATUS_BUFFER_TOO_SMALL;
+
+    if (PhHasShuffleBytes)
+    {
+        PH_INT128 raw = PhLoadINT128U((PLONG)bytes);
+        PH_INT128 order = PhSetReverseINT128by8(3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15);
+        PH_INT128 hexTable = PhLoadINT128U((PLONG)hexDigitsAscii);
+        PH_INT128 lowMask = PhSetINT128by16(0x0f0f);
+        PH_INT128 zero = PhSetZeroINT128();
+        PH_INT128 ordered = PhShuffleINT128by8(raw, order);
+        PH_INT128 hi = PhAndINT128(PhShiftRight4INT128by16(ordered), lowMask);
+        PH_INT128 lo = PhAndINT128(ordered, lowMask);
+        PH_INT128 hiChars = PhShuffleINT128by8(hexTable, hi);
+        PH_INT128 loChars = PhShuffleINT128by8(hexTable, lo);
+        PH_INT128 bytes0 = PhUnpackLowINT128by8(hiChars, loChars);
+        PH_INT128 bytes1 = PhUnpackHighINT128by8(hiChars, loChars);
+        WCHAR hex[32];
+
+        PhStoreINT128U((PLONG)&hex[0], PhUnpackLowINT128by8(bytes0, zero));
+        PhStoreINT128U((PLONG)&hex[8], PhUnpackHighINT128by8(bytes0, zero));
+        PhStoreINT128U((PLONG)&hex[16], PhUnpackLowINT128by8(bytes1, zero));
+        PhStoreINT128U((PLONG)&hex[24], PhUnpackHighINT128by8(bytes1, zero));
+
+        Buffer[0] = L'{';
+        memcpy(&Buffer[1], &hex[0], 8 * sizeof(WCHAR));
+        Buffer[9] = L'-';
+        memcpy(&Buffer[10], &hex[8], 4 * sizeof(WCHAR));
+        Buffer[14] = L'-';
+        memcpy(&Buffer[15], &hex[12], 4 * sizeof(WCHAR));
+        Buffer[19] = L'-';
+        memcpy(&Buffer[20], &hex[16], 4 * sizeof(WCHAR));
+        Buffer[24] = L'-';
+        memcpy(&Buffer[25], &hex[20], 12 * sizeof(WCHAR));
+        Buffer[37] = L'}';
+        Buffer[38] = UNICODE_NULL;
+        return STATUS_SUCCESS;
+    }
 
     guidString[destinationIndex++] = L'{';
 
@@ -3531,6 +3565,30 @@ NTSTATUS PhStringToGuid(
         GuidString->Buffer[9] != L'-' || GuidString->Buffer[14] != L'-' ||
         GuidString->Buffer[19] != L'-' || GuidString->Buffer[24] != L'-')
         return STATUS_INVALID_PARAMETER;
+
+    if (PhHasShuffleBytes)
+    {
+        WCHAR hexChars[32];
+        PH_STRINGREF hexRef;
+        UCHAR rawBytes[16];
+        PH_INT128 order;
+
+        memcpy(&hexChars[0], &GuidString->Buffer[1], 8 * sizeof(WCHAR));
+        memcpy(&hexChars[8], &GuidString->Buffer[10], 4 * sizeof(WCHAR));
+        memcpy(&hexChars[12], &GuidString->Buffer[15], 4 * sizeof(WCHAR));
+        memcpy(&hexChars[16], &GuidString->Buffer[20], 4 * sizeof(WCHAR));
+        memcpy(&hexChars[20], &GuidString->Buffer[25], 12 * sizeof(WCHAR));
+
+        hexRef.Buffer = hexChars;
+        hexRef.Length = sizeof(hexChars);
+
+        if (!PhHexStringToBufferEx(&hexRef, sizeof(rawBytes), rawBytes))
+            return STATUS_INVALID_PARAMETER;
+
+        order = PhSetReverseINT128by8(3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15);
+        PhStoreINT128U((PLONG)Guid, PhShuffleINT128by8(PhLoadINT128U((PLONG)rawBytes), order));
+        return STATUS_SUCCESS;
+    }
 
     for (sourceIndex = 1; sourceIndex < 37;)
     {
@@ -4043,6 +4101,24 @@ PPH_STRING PhGetFileVersionInfoString(
         );
 }
 
+#ifndef PH_USE_DIRECT_VERSION_LANG_CODE_PAGE_FORMAT
+static FORCEINLINE VOID PhpFormatVersionLangCodePage(
+    _Out_writes_(9) PWSTR Buffer,
+    _In_ ULONG Value
+    )
+{
+    static CONST WCHAR hexDigits[] = L"0123456789ABCDEF";
+
+    for (ULONG i = 8; i != 0; --i)
+    {
+        Buffer[i - 1] = hexDigits[Value & 0xf];
+        Value >>= 4;
+    }
+
+    Buffer[8] = UNICODE_NULL;
+}
+#endif
+
 /**
  * Retrieves a string in a version information block.
  *
@@ -4062,9 +4138,13 @@ PPH_STRING PhGetFileVersionInfoString2(
     PVS_VERSION_INFO_STRUCT32 stringNameBlockInfo;
     NTSTATUS status;
     PVOID stringNameBlockValue;
+#ifndef PH_USE_DIRECT_VERSION_LANG_CODE_PAGE_FORMAT
+    WCHAR langNameString[9];
+#else
     SIZE_T returnLength;
-    PH_FORMAT format[3];
+    PH_FORMAT format[1];
     WCHAR langNameString[65];
+#endif
 
     status = PhGetFileVersionInfoKey(
         VersionInfo,
@@ -4076,16 +4156,24 @@ PPH_STRING PhGetFileVersionInfoString2(
     if (!NT_SUCCESS(status))
         return NULL;
 
+#ifndef PH_USE_DIRECT_VERSION_LANG_CODE_PAGE_FORMAT
+    PhpFormatVersionLangCodePage(langNameString, LangCodePage);
+#else
     PhInitFormatX(&format[0], LangCodePage);
-    format[0].Type |= FormatPadZeros | FormatUpperCase;
+    SetFlag(format[0].Type, FormatPadZeros | FormatUpperCase);
     format[0].Width = 8;
 
     if (!PhFormatToBuffer(format, 1, langNameString, sizeof(langNameString), &returnLength))
         return NULL;
+#endif
 
     status = PhGetFileVersionInfoKey(
         blockStringInfo,
-        returnLength / sizeof(WCHAR) - sizeof(ANSI_NULL),
+#ifndef PH_USE_DIRECT_VERSION_LANG_CODE_PAGE_FORMAT
+        RTL_NUMBER_OF(langNameString) - 1,
+#else
+        (returnLength - sizeof(UNICODE_NULL)) / sizeof(WCHAR),
+#endif
         langNameString,
         &blockLangInfo
         );
@@ -6694,6 +6782,270 @@ CleanupExit:
     return status;
 }
 
+NTSTATUS NTAPI PhAddConditionalAce(
+    _Inout_ PACL Acl,
+    _In_ ULONG AceRevision,
+    _In_ ULONG AceFlags,
+    _In_ UCHAR AceType,
+    _In_ ACCESS_MASK AccessMask,
+    _In_ PCSID Sid,
+    _In_ PCWSTR Condition,
+    _Out_ PULONG ReturnLength
+    )
+{
+    NTSTATUS status;
+    PPH_STRING sddlString = NULL;
+    PSECURITY_DESCRIPTOR securityDescriptor = NULL;
+    PACL conditionAcl;
+    PACE_HEADER conditionAce;
+    ULONG conditionLength;
+    ULONG sidLength;
+    ULONG conditionSidLength;
+    ULONG aceLength;
+    ULONG aclLength;
+    PVOID aceBuffer = NULL;
+    PACE_HEADER newAce;
+    BOOLEAN daclPresent;
+    BOOLEAN daclDefaulted;
+    ULONG i;
+    PACE_HEADER currentAce;
+
+    *ReturnLength = 0;
+
+    if (!Acl || !Condition ||
+        ((AceType - 9) & 0xFA) != 0 ||
+        AceType == SYSTEM_ALARM_CALLBACK_ACE_TYPE)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (!RtlValidSid((PSID)Sid))
+        return STATUS_INVALID_SID;
+
+    if (Acl->AclRevision > ACL_REVISION4 || AceRevision > ACL_REVISION4)
+        return STATUS_REVISION_MISMATCH;
+
+    if (AceType == SYSTEM_AUDIT_CALLBACK_ACE_TYPE)
+    {
+        if (AceFlags & ~0xDFu)
+            return STATUS_INVALID_PARAMETER;
+    }
+    else if (AceFlags & ~0x1Fu)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    // SDDL conversion uses the same conditional-expression compiler as
+    // AddConditionalAce, and returns its compiled condition in the ACE data.
+    sddlString = PhFormatString(L"D:(XA;;0x0;;;WD;%s)", Condition);
+
+    if (!sddlString)
+    {
+        status = STATUS_NO_MEMORY;
+        goto CleanupExit;
+    }
+
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW_Import())
+    {
+        status = STATUS_PROCEDURE_NOT_FOUND;
+        goto CleanupExit;
+    }
+
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW_Import()(
+        sddlString->Buffer,
+        SDDL_REVISION,
+        &securityDescriptor,
+        NULL
+        ))
+    {
+        status = PhGetLastWin32ErrorAsNtStatus();
+        goto CleanupExit;
+    }
+
+    status = RtlGetDaclSecurityDescriptor(
+        securityDescriptor,
+        &daclPresent,
+        &conditionAcl,
+        &daclDefaulted
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    if (!daclPresent || !conditionAcl || conditionAcl->AceCount != 1)
+    {
+        status = STATUS_INVALID_ACL;
+        goto CleanupExit;
+    }
+
+    status = PhGetAce(conditionAcl, 0, (PVOID *)&conditionAce);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    conditionSidLength = PhLengthSid((PSID)&PhSeEveryoneSid);
+
+    if (conditionAce->AceSize < sizeof(ACE_HEADER) + sizeof(ACCESS_MASK) + conditionSidLength)
+    {
+        status = STATUS_INVALID_ACL;
+        goto CleanupExit;
+    }
+
+    conditionLength = conditionAce->AceSize - sizeof(ACE_HEADER) - sizeof(ACCESS_MASK) - conditionSidLength;
+    sidLength = PhLengthSid((PSID)Sid);
+
+    if (!NT_SUCCESS(RtlULongAdd(conditionLength, 3, &conditionLength)))
+    {
+        status = STATUS_INTEGER_OVERFLOW;
+        goto CleanupExit;
+    }
+
+    conditionLength &= ~3u;
+
+    if (!NT_SUCCESS(RtlULongAdd(sizeof(ACE_HEADER) + sizeof(ACCESS_MASK), sidLength, &aceLength)))
+    {
+        status = STATUS_INTEGER_OVERFLOW;
+        goto CleanupExit;
+    }
+
+    if (!NT_SUCCESS(RtlULongAdd(aceLength, conditionLength, &aceLength)))
+    {
+        status = STATUS_INTEGER_OVERFLOW;
+        goto CleanupExit;
+    }
+
+    aceBuffer = PhAllocateZero(aceLength);
+    newAce = (PACE_HEADER)aceBuffer;
+
+    newAce->AceType = AceType;
+    newAce->AceFlags = (UCHAR)AceFlags;
+    newAce->AceSize = (USHORT)aceLength;
+    *(PACCESS_MASK)PTR_ADD_OFFSET(newAce, sizeof(ACE_HEADER)) = AccessMask;
+    RtlCopySid(sidLength, PTR_ADD_OFFSET(newAce, sizeof(ACE_HEADER) + sizeof(ACCESS_MASK)), (PSID)Sid);
+    RtlCopyMemory(
+        PTR_ADD_OFFSET(newAce, sizeof(ACE_HEADER) + sizeof(ACCESS_MASK) + sidLength),
+        PTR_ADD_OFFSET(conditionAce, sizeof(ACE_HEADER) + sizeof(ACCESS_MASK) + conditionSidLength),
+        conditionLength
+        );
+
+    status = RtlAddAce(Acl, AceRevision, MAXULONG, aceBuffer, aceLength);
+
+    aclLength = sizeof(ACL);
+    currentAce = (PACE_HEADER)PTR_ADD_OFFSET(Acl, sizeof(ACL));
+
+    for (i = 0; i < Acl->AceCount; i++)
+    {
+        aclLength += currentAce->AceSize;
+        currentAce = (PACE_HEADER)PTR_ADD_OFFSET(currentAce, currentAce->AceSize);
+    }
+
+    *ReturnLength = aclLength;
+
+    if (!NT_SUCCESS(status))
+    {
+        *ReturnLength = (aclLength + aceLength + 3) & ~3u;
+        goto CleanupExit;
+    }
+
+CleanupExit:
+    if (securityDescriptor)
+        LocalFree(securityDescriptor);
+    if (sddlString)
+        PhDereferenceObject(sddlString);
+    if (aceBuffer)
+        PhFree(aceBuffer);
+
+    return status;
+}
+
+NTSTATUS NTAPI PhAddMandatoryAce(
+    _Inout_ PACL Acl,
+    _In_ ULONG AceRevision,
+    _In_ ULONG AceFlags,
+    _In_ PCSID Sid,
+    _In_ UCHAR AceType,
+    _In_ ACCESS_MASK AccessMask
+    )
+{
+    ULONG targetAclRevision;
+    ULONG aceSize;
+    ULONG sidLength;
+    ULONG i;
+    ULONG_PTR aceAddress;
+    ULONG_PTR aclEndAddress;
+    PACE_HEADER currentAce;
+    SID_IDENTIFIER_AUTHORITY mandatoryLabelAuthority = SECURITY_MANDATORY_LABEL_AUTHORITY;
+
+    if (!Acl)
+        return STATUS_INVALID_ACL;
+
+    if (AceType != SYSTEM_MANDATORY_LABEL_ACE_TYPE)
+        return STATUS_INVALID_PARAMETER;
+
+    if (!PhValidSid(Sid))
+        return STATUS_INVALID_SID;
+
+    if (RtlCompareMemory(
+        &Sid->IdentifierAuthority,
+        &mandatoryLabelAuthority,
+        sizeof(mandatoryLabelAuthority)
+        ) != sizeof(mandatoryLabelAuthority))
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (Acl->AclRevision > ACL_REVISION4 || AceRevision > ACL_REVISION4)
+        return STATUS_REVISION_MISMATCH;
+
+    if ((AceFlags & ~0x1Fu) != 0 || (AccessMask & ~0x7u) != 0)
+        return STATUS_INVALID_PARAMETER;
+
+    if (!PhValidAcl(Acl))
+        return STATUS_INVALID_ACL;
+
+    targetAclRevision = Acl->AclRevision;
+
+    if (AceRevision > targetAclRevision)
+        targetAclRevision = AceRevision;
+
+    aceAddress = (ULONG_PTR)(Acl + 1);
+    aclEndAddress = (ULONG_PTR)Acl + Acl->AclSize;
+
+    for (i = 0; i < Acl->AceCount; i++)
+    {
+        if (aceAddress >= aclEndAddress)
+            return STATUS_INVALID_ACL;
+
+        currentAce = (PACE_HEADER)aceAddress;
+        aceAddress += currentAce->AceSize;
+    }
+
+    if (aceAddress > aclEndAddress)
+        aceAddress = 0;
+
+    sidLength = PhLengthSid(Sid);
+    aceSize = sizeof(ACE_HEADER) + sizeof(ACCESS_MASK) + sidLength;
+
+    if (!aceAddress || aceAddress + aceSize > aclEndAddress)
+        return STATUS_ALLOTTED_SPACE_EXCEEDED;
+
+    currentAce = (PACE_HEADER)aceAddress;
+    currentAce->AceSize = (USHORT)aceSize;
+    currentAce->AceFlags = (UCHAR)AceFlags;
+    currentAce->AceType = SYSTEM_MANDATORY_LABEL_ACE_TYPE;
+    *(PACCESS_MASK)PTR_ADD_OFFSET(currentAce, sizeof(ACE_HEADER)) = AccessMask;
+    RtlCopyMemory(
+        PTR_ADD_OFFSET(currentAce, sizeof(ACE_HEADER) + sizeof(ACCESS_MASK)),
+        Sid,
+        sidLength
+        );
+
+    Acl->AceCount++;
+    Acl->AclRevision = (UCHAR)targetAclRevision;
+
+    return STATUS_SUCCESS;
+}
+
 /**
  * Creates a Win32 process and an initial thread.
  *
@@ -6970,7 +7322,9 @@ NTSTATUS PhCreateProcessWin32Ex(
  * Creates a Win32 process and an initial thread under the specified user.
  *
  * \param Information Parameters specifying how to create the process.
- * \param Flags See PhCreateProcess(). Additional flags may be used:
+ * \a CreationFlags specifies the process creation flags for PhCreateProcessWin32Ex.
+ * \a StartupInfo optionally specifies a STARTUPINFO structure.
+ * \a UserFlags accepts the following options:
  * \li \c PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN Use the token of the process specified by
  * \a ProcessIdWithToken in \a Information.
  * \li \c PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN Use the token of the session specified by
@@ -6979,15 +7333,14 @@ NTSTATUS PhCreateProcessWin32Ex(
  * the process to be elevated or unelevated depending on the specified options.
  * \li \c PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID \a SessionId is specified in \a Information.
  * \li \c PH_CREATE_PROCESS_AS_USER_WITH_PROFILE Load the user profile, if supported.
- * \param StartupInfo A STARTUPINFO structure containing additional parameters for the process.
+ * \li \c PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID Apply the specified logon ID.
+ * \li \c PH_CREATE_PROCESS_AS_USER_SET_UIACCESS Enable UIAccess on the token.
  * \param ClientId A variable which receives the identifier of the initial thread.
  * \param ProcessHandle A variable which receives a handle to the process.
  * \param ThreadHandle A variable which receives a handle to the initial thread.
  */
 NTSTATUS PhCreateProcessAsUser(
     _In_ PPH_CREATE_PROCESS_AS_USER_INFO Information,
-    _In_ ULONG Flags,
-    _In_opt_ PVOID StartupInfo,
     _Out_opt_ PCLIENT_ID ClientId,
     _Out_opt_ PHANDLE ProcessHandle,
     _Out_opt_ PHANDLE ThreadHandle
@@ -6995,39 +7348,67 @@ NTSTATUS PhCreateProcessAsUser(
 {
     NTSTATUS status;
     HANDLE tokenHandle;
-    BOOLEAN needsDuplicate = FALSE;
-    PVOID defaultEnvironment = NULL;
+    BOOLEAN needsDuplicate;
+    PVOID defaultEnvironment;
+    ULONG creationFlags;
     STARTUPINFOEX startupInfo;
+    PVOID startupInfoPointer;
 
-    if ((Flags & PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN) && (Flags & PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN))
-        return STATUS_INVALID_PARAMETER_2;
+    needsDuplicate = FALSE;
+    defaultEnvironment = NULL;
+    creationFlags = Information->CreationFlags;
+    startupInfoPointer = Information->StartupInfo;
+
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN) &&
+        FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN))
+        return STATUS_INVALID_PARAMETER_1;
     if (!Information->ApplicationName && !Information->CommandLine)
         return STATUS_INVALID_PARAMETER_MIX;
 
-    if (!StartupInfo)
+    if (!startupInfoPointer)
     {
         RtlZeroMemory(&startupInfo, sizeof(STARTUPINFOEX));
         startupInfo.StartupInfo.cb = sizeof(STARTUPINFOEX);
         startupInfo.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
         startupInfo.StartupInfo.wShowWindow = SW_NORMAL;
         startupInfo.StartupInfo.lpDesktop = (PWSTR)Information->DesktopName;
+        startupInfoPointer = &startupInfo;
+    }
+    else if (Information->DesktopName)
+    {
+        ULONG startupInfoLength;
+
+        // Apply the desktop name to a copy so the caller's structure is not modified.
+
+        startupInfoLength = ((LPSTARTUPINFOW)startupInfoPointer)->cb;
+
+        if (startupInfoLength < sizeof(STARTUPINFOW))
+            return STATUS_INVALID_PARAMETER;
+
+        if (startupInfoLength > sizeof(STARTUPINFOEX))
+            startupInfoLength = sizeof(STARTUPINFOEX);
+
+        RtlZeroMemory(&startupInfo, sizeof(STARTUPINFOEX));
+        RtlCopyMemory(&startupInfo, startupInfoPointer, startupInfoLength);
+        startupInfo.StartupInfo.lpDesktop = (PWSTR)Information->DesktopName;
+        startupInfoPointer = &startupInfo;
     }
 
     // Try to use CreateProcessWithLogonW if we need to load the user profile.
     // This isn't compatible with some options.
-    if (Flags & PH_CREATE_PROCESS_AS_USER_WITH_PROFILE)
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_WITH_PROFILE))
     {
         BOOLEAN useWithLogon;
 
         useWithLogon = TRUE;
 
-        if (Flags & (PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN | PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN))
+        if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN | PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN))
             useWithLogon = FALSE;
 
-        if (Flags & PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN)
+        if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN))
             useWithLogon = FALSE;
 
-        if (Flags & PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID)
+        if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID))
         {
             ULONG sessionId = ULONG_MAX;
 
@@ -7037,7 +7418,7 @@ NTSTATUS PhCreateProcessAsUser(
                 useWithLogon = FALSE;
         }
 
-        if (Flags & PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID)
+        if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID | PH_CREATE_PROCESS_AS_USER_SET_UIACCESS))
         {
             useWithLogon = FALSE;
         }
@@ -7047,16 +7428,41 @@ NTSTATUS PhCreateProcessAsUser(
             useWithLogon = FALSE;
         }
 
+        // CreateProcessWithLogonW fails with ERROR_INVALID_PARAMETER when the creation flags
+        // include EXTENDED_STARTUPINFO_PRESENT, DEBUG_PROCESS, DEBUG_ONLY_THIS_PROCESS or
+        // DETACHED_PROCESS. It also only accepts a STARTUPINFO structure, so a caller supplied
+        // attribute list cannot be used.
+        if (FlagOn(creationFlags, PH_CREATE_PROCESS_EXTENDED_STARTUPINFO))
+        {
+            useWithLogon = FALSE;
+        }
+
+        if (FlagOn(creationFlags, PH_CREATE_PROCESS_DEBUG | PH_CREATE_PROCESS_DEBUG_ONLY_THIS_PROCESS))
+        {
+            useWithLogon = FALSE;
+        }
+
+        if (FlagOn(creationFlags, PH_CREATE_PROCESS_DETACHED_PROCESS))
+        {
+            useWithLogon = FALSE;
+        }
+
         if (useWithLogon)
         {
-            PPH_STRING applicationName = NULL;
-            PPH_STRING commandLine = NULL;
-            PPH_STRING currentDirectory = NULL;
-            PROCESS_INFORMATION processInfo = { NULL };
-            ULONG newFlags = 0;
+            PPH_STRING applicationName;
+            PPH_STRING commandLine;
+            PPH_STRING currentDirectory;
+            PROCESS_INFORMATION processInfo;
+            ULONG newFlags;
+            ULONG logonFlags;
+            BOOL created;
 
-            if (!Information->LogonFlags)
-                Information->LogonFlags = LOGON_WITH_PROFILE;
+            applicationName = NULL;
+            commandLine = NULL;
+            currentDirectory = NULL;
+            RtlZeroMemory(&processInfo, sizeof(processInfo));
+            newFlags = 0;
+            logonFlags = Information->LogonFlags ? Information->LogonFlags : LOGON_WITH_PROFILE;
 
             if (Information->ApplicationName)
             {
@@ -7075,24 +7481,26 @@ NTSTATUS PhCreateProcessAsUser(
 
             if (!Information->Environment)
             {
-                SetFlag(Flags, PH_CREATE_PROCESS_UNICODE_ENVIRONMENT);
+                SetFlag(creationFlags, PH_CREATE_PROCESS_UNICODE_ENVIRONMENT);
             }
 
-            PhMapFlags1(&newFlags, Flags, PhpCreateProcessMappings, sizeof(PhpCreateProcessMappings) / sizeof(PH_FLAG_MAPPING));
+            PhMapFlags1(&newFlags, creationFlags, PhpCreateProcessMappings, sizeof(PhpCreateProcessMappings) / sizeof(PH_FLAG_MAPPING));
 
-            if (CreateProcessWithLogonW(
+            created = CreateProcessWithLogonW(
                 Information->UserName,
                 Information->DomainName,
                 Information->Password,
-                Information->LogonFlags,
+                logonFlags,
                 PhGetString(applicationName),
                 PhGetString(commandLine),
                 newFlags,
                 Information->Environment,
                 PhGetString(currentDirectory),
-                StartupInfo ? StartupInfo : &startupInfo,
+                startupInfoPointer,
                 &processInfo
-                ))
+                );
+
+            if (created)
                 status = STATUS_SUCCESS;
             else
                 status = PhGetLastWin32ErrorAsNtStatus();
@@ -7144,15 +7552,17 @@ NTSTATUS PhCreateProcessAsUser(
 
     // Get the token handle. Various methods are supported.
 
-    if (Flags & PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN)
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN))
     {
         HANDLE processHandle;
 
-        if (!NT_SUCCESS(status = PhOpenProcess(
+        status = PhOpenProcess(
             &processHandle,
             PROCESS_QUERY_LIMITED_INFORMATION,
             Information->ProcessIdWithToken
-            )))
+            );
+
+        if (!NT_SUCCESS(status))
             return status;
 
         status = PhOpenProcessToken(
@@ -7165,10 +7575,10 @@ NTSTATUS PhCreateProcessAsUser(
         if (!NT_SUCCESS(status))
             return status;
 
-        if (Flags & PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID)
+        if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID))
             needsDuplicate = TRUE; // can't set the session ID of a token in use by a process
     }
-    else if (Flags & PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN)
+    else if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_SESSION_TOKEN))
     {
         status = PhWinStationQueryUserToken(
             Information->SessionIdWithToken,
@@ -7178,7 +7588,7 @@ NTSTATUS PhCreateProcessAsUser(
         if (!NT_SUCCESS(status))
             return status;
 
-        if (Flags & PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID || Flags & PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID)
+        if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID | PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID))
         {
             needsDuplicate = TRUE; // not sure if this is necessary
         }
@@ -7218,7 +7628,7 @@ NTSTATUS PhCreateProcessAsUser(
             return PhGetLastWin32ErrorAsNtStatus();
     }
 
-    if (Flags & PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN)
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN))
     {
         HANDLE linkedTokenHandle;
         TOKEN_TYPE tokenType;
@@ -7274,12 +7684,14 @@ NTSTATUS PhCreateProcessAsUser(
 
     // Set the session ID if needed.
 
-    if (Flags & PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID)
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID))
     {
-        if (!NT_SUCCESS(status = PhSetTokenSessionId(
+        status = PhSetTokenSessionId(
             tokenHandle,
             Information->SessionId
-            )))
+            );
+
+        if (!NT_SUCCESS(status))
         {
             NtClose(tokenHandle);
             return status;
@@ -7288,12 +7700,14 @@ NTSTATUS PhCreateProcessAsUser(
 
     // Set the UIAccess flag if needed.
 
-    if (Flags & PH_CREATE_PROCESS_AS_USER_SET_UIACCESS)
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_UIACCESS))
     {
-        if (!NT_SUCCESS(status = PhSetTokenUIAccess(
+        status = PhSetTokenUIAccess(
             tokenHandle,
             TRUE
-            )))
+            );
+
+        if (!NT_SUCCESS(status))
         {
             NtClose(tokenHandle);
             return status;
@@ -7302,14 +7716,16 @@ NTSTATUS PhCreateProcessAsUser(
 
     // Set the Logon ID if needed.
 
-    if (Flags & PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID)
+    if (FlagOn(Information->UserFlags, PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID))
     {
-        if (!NT_SUCCESS(status = PhSetTokenGroups(
+        status = PhSetTokenGroups(
             tokenHandle,
             NULL,
             PhSeLogonIdSid(Information->LogonId),
             SE_GROUP_MANDATORY | SE_GROUP_ENABLED
-            )))
+            );
+
+        if (!NT_SUCCESS(status))
         {
             NtClose(tokenHandle);
             return status;
@@ -7318,10 +7734,20 @@ NTSTATUS PhCreateProcessAsUser(
 
     if (!Information->Environment)
     {
-        PhCreateEnvironmentBlock(&defaultEnvironment, tokenHandle, FALSE);
+        status = PhCreateEnvironmentBlock(
+            &defaultEnvironment,
+            tokenHandle,
+            FALSE
+            );
 
-        if (defaultEnvironment)
-            Flags |= PH_CREATE_PROCESS_UNICODE_ENVIRONMENT;
+        if (NT_SUCCESS(status))
+        {
+            SetFlag(creationFlags, PH_CREATE_PROCESS_UNICODE_ENVIRONMENT);
+        }
+        else
+        {
+            defaultEnvironment = NULL;
+        }
     }
 
     status = PhCreateProcessWin32Ex(
@@ -7329,8 +7755,8 @@ NTSTATUS PhCreateProcessAsUser(
         Information->CommandLine,
         Information->Environment ? Information->Environment : defaultEnvironment,
         Information->CurrentDirectory,
-        StartupInfo ? StartupInfo : &startupInfo,
-        Flags,
+        startupInfoPointer,
+        creationFlags,
         tokenHandle,
         ClientId,
         ProcessHandle,
@@ -9129,6 +9555,159 @@ CleanupExit:
 }
 
 #ifndef _ARM64_
+#ifdef _WIN64
+/**
+ * AVX-512 VPCLMULQDQ carry-less folding for reflected CRC-32 (polynomial 0xedb88320).
+ *
+ * Folds \a Length bytes (a multiple of 16, >= 256 bytes) 256 bytes per iteration across
+ * four 512-bit ZMM accumulators, then folds down to 128-bit and Barrett-reduces to 32 bits.
+ */
+static ULONG PhpCrc32Folding512(
+    _In_reads_(Length) PUCHAR Buffer,
+    _In_ SIZE_T Length,
+    _In_ ULONG Crc
+    )
+{
+    static const DECLSPEC_ALIGN(16) ULONG64 k2048[] = { 0x011542778aULL, 0x01322d1430ULL };
+    static const DECLSPEC_ALIGN(16) ULONG64 k512[]  = { 0x0154442bd4ULL, 0x01c6e41596ULL };
+    static const DECLSPEC_ALIGN(16) ULONG64 k128[]  = { 0x01751997d0ULL, 0x00ccaa009eULL };
+    static const DECLSPEC_ALIGN(16) ULONG64 k64[]   = { 0x0163cd6124ULL, 0x0000000000ULL };
+    static const DECLSPEC_ALIGN(16) ULONG64 poly[]  = { 0x01db710641ULL, 0x01f7011641ULL };
+    __m512i z0, z1, z2, z3, z4;
+    __m128i x0, x1, x2, x3, x4, x5;
+
+    z1 = _mm512_loadu_si512((void const*)(Buffer + 0x00));
+    z2 = _mm512_loadu_si512((void const*)(Buffer + 0x40));
+    z3 = _mm512_loadu_si512((void const*)(Buffer + 0x80));
+    z4 = _mm512_loadu_si512((void const*)(Buffer + 0xc0));
+
+    z1 = _mm512_xor_si512(z1, _mm512_zextsi128_si512(_mm_cvtsi32_si128((int)Crc)));
+
+    z0 = _mm512_broadcast_i32x4(_mm_load_si128((__m128i const*)k2048));
+
+    Buffer += 256;
+    Length -= 256;
+
+    // Parallel fold 256 bytes per iteration across 4 ZMM registers using VPTERNLOGQ (0x96 = A^B^C).
+    while (Length >= 256)
+    {
+        __m512i t1 = _mm512_clmulepi64_epi128(z1, z0, 0x00);
+        __m512i t2 = _mm512_clmulepi64_epi128(z2, z0, 0x00);
+        __m512i t3 = _mm512_clmulepi64_epi128(z3, z0, 0x00);
+        __m512i t4 = _mm512_clmulepi64_epi128(z4, z0, 0x00);
+
+        z1 = _mm512_clmulepi64_epi128(z1, z0, 0x11);
+        z2 = _mm512_clmulepi64_epi128(z2, z0, 0x11);
+        z3 = _mm512_clmulepi64_epi128(z3, z0, 0x11);
+        z4 = _mm512_clmulepi64_epi128(z4, z0, 0x11);
+
+        z1 = _mm512_ternarylogic_epi64(z1, t1, _mm512_loadu_si512((void const*)(Buffer + 0x00)), 0x96);
+        z2 = _mm512_ternarylogic_epi64(z2, t2, _mm512_loadu_si512((void const*)(Buffer + 0x40)), 0x96);
+        z3 = _mm512_ternarylogic_epi64(z3, t3, _mm512_loadu_si512((void const*)(Buffer + 0x80)), 0x96);
+        z4 = _mm512_ternarylogic_epi64(z4, t4, _mm512_loadu_si512((void const*)(Buffer + 0xc0)), 0x96);
+
+        Buffer += 256;
+        Length -= 256;
+    }
+
+    // Fold 4 ZMMs (256 bytes) down to 1 ZMM (64 bytes) using the 512-bit fold constant.
+    z0 = _mm512_broadcast_i32x4(_mm_load_si128((__m128i const*)k512));
+
+    z1 = _mm512_ternarylogic_epi64(
+        _mm512_clmulepi64_epi128(z1, z0, 0x11),
+        _mm512_clmulepi64_epi128(z1, z0, 0x00),
+        z2,
+        0x96
+        );
+    z1 = _mm512_ternarylogic_epi64(
+        _mm512_clmulepi64_epi128(z1, z0, 0x11),
+        _mm512_clmulepi64_epi128(z1, z0, 0x00),
+        z3,
+        0x96
+        );
+    z1 = _mm512_ternarylogic_epi64(
+        _mm512_clmulepi64_epi128(z1, z0, 0x11),
+        _mm512_clmulepi64_epi128(z1, z0, 0x00),
+        z4,
+        0x96
+        );
+
+    while (Length >= 64)
+    {
+        z1 = _mm512_ternarylogic_epi64(
+            _mm512_clmulepi64_epi128(z1, z0, 0x11),
+            _mm512_clmulepi64_epi128(z1, z0, 0x00),
+            _mm512_loadu_si512((void const*)Buffer),
+            0x96
+            );
+
+        Buffer += 64;
+        Length -= 64;
+    }
+
+    // Extract the four 128-bit lanes and finish folding in 128-bit.
+    x1 = _mm512_castsi512_si128(z1);
+    x2 = _mm512_extracti32x4_epi32(z1, 1);
+    x3 = _mm512_extracti32x4_epi32(z1, 2);
+    x4 = _mm512_extracti32x4_epi32(z1, 3);
+
+    PhZeroUpper();
+
+    x0 = _mm_load_si128((__m128i const*)k128);
+
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x1 = _mm_xor_si128(x1, x2);
+    x1 = _mm_xor_si128(x1, x5);
+
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x1 = _mm_xor_si128(x1, x3);
+    x1 = _mm_xor_si128(x1, x5);
+
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+    x1 = _mm_xor_si128(x1, x4);
+    x1 = _mm_xor_si128(x1, x5);
+
+    while (Length >= 16)
+    {
+        x2 = _mm_loadu_si128((__m128i const*)Buffer);
+        x5 = _mm_clmulepi64_si128(x1, x0, 0x00);
+        x1 = _mm_clmulepi64_si128(x1, x0, 0x11);
+        x1 = _mm_xor_si128(x1, x2);
+        x1 = _mm_xor_si128(x1, x5);
+
+        Buffer += 16;
+        Length -= 16;
+    }
+
+    // Fold 128-bits to 64-bits.
+    x2 = _mm_clmulepi64_si128(x1, x0, 0x10);
+    x3 = _mm_setr_epi32(~0, 0, ~0, 0);
+    x1 = _mm_srli_si128(x1, 8);
+    x1 = _mm_xor_si128(x1, x2);
+
+    x0 = _mm_loadl_epi64((__m128i const*)k64);
+
+    x2 = _mm_srli_si128(x1, 4);
+    x1 = _mm_and_si128(x1, x3);
+    x1 = _mm_clmulepi64_si128(x1, x0, 0x00);
+    x1 = _mm_xor_si128(x1, x2);
+
+    // Barrett reduce to 32-bits.
+    x0 = _mm_load_si128((__m128i const*)poly);
+
+    x2 = _mm_and_si128(x1, x3);
+    x2 = _mm_clmulepi64_si128(x2, x0, 0x10);
+    x2 = _mm_and_si128(x2, x3);
+    x2 = _mm_clmulepi64_si128(x2, x0, 0x00);
+    x1 = _mm_xor_si128(x1, x2);
+
+    return (ULONG)_mm_cvtsi128_si32(_mm_srli_si128(x1, 4));
+}
+#endif
+
 /**
  * PCLMULQDQ carry-less folding for reflected CRC-32 (polynomial 0xedb88320).
  *
@@ -9249,7 +9828,7 @@ ULONG PhpCrc32Folding(
     x2 = _mm_clmulepi64_si128(x2, x0, 0x00);
     x1 = _mm_xor_si128(x1, x2);
 
-    return (ULONG)_mm_extract_epi32(x1, 1);
+    return (ULONG)_mm_cvtsi128_si32(_mm_srli_si128(x1, 4));
 }
 #endif
 
@@ -9270,7 +9849,49 @@ ULONG PhCrc32(
 #if defined(PH_NATIVE_CRC32)
     Crc ^= 0xffffffff;
 
-#ifndef _ARM64_
+#ifdef _ARM64_
+    // ARMv8.1 mandates hardware IEEE CRC-32 instructions (__crc32d/w/h/b).
+    while (Length >= sizeof(ULONG64))
+    {
+        Crc = __crc32d(Crc, *(PULONG64 UNALIGNED)Buffer);
+        Buffer += sizeof(ULONG64);
+        Length -= sizeof(ULONG64);
+    }
+
+    if (Length >= sizeof(ULONG))
+    {
+        Crc = __crc32w(Crc, *(PULONG UNALIGNED)Buffer);
+        Buffer += sizeof(ULONG);
+        Length -= sizeof(ULONG);
+    }
+
+    if (Length >= sizeof(USHORT))
+    {
+        Crc = __crc32h(Crc, *(PUSHORT UNALIGNED)Buffer);
+        Buffer += sizeof(USHORT);
+        Length -= sizeof(USHORT);
+    }
+
+    if (Length != 0)
+    {
+        Crc = __crc32b(Crc, *Buffer);
+    }
+
+    return Crc ^ 0xffffffff;
+#else
+#ifdef _WIN64
+    // AVX-512 VPCLMULQDQ folds 256 bytes per iteration across four ZMM accumulators.
+    if (PhHasVPCLMUL && Length >= 256)
+    {
+        SIZE_T blockLength = Length & ~(SIZE_T)15;
+
+        Crc = PhpCrc32Folding512(Buffer, blockLength, Crc);
+
+        Buffer += blockLength;
+        Length -= blockLength;
+    }
+    else
+#endif
     // PCLMULQDQ folds the largest 16-byte-aligned span (>= 64 bytes); the
     // sub-16 remainder falls through to the scalar table loop. The folding
     // operates in the same bit-reflected pre-inversion domain as the table.
@@ -9318,15 +9939,68 @@ ULONG PhCrc32(
 #endif
 }
 
-/**
- * \brief CRC-32C (iSCSI - polynomial 0x82f63b78 - TEST=0xEFF7F083)
- *
- * \param Crc Crc
- * \param Buffer Buffer
- * \param Length Length
- * \return Crc
- */
-ULONG PhCrc32C(
+#include "crc32c.h"
+
+static FORCEINLINE ULONG Crc32CShift(
+    _In_ ULONG Crc,
+    _In_reads_(4) CONST ULONG Table[4][256]
+    )
+{
+    return Table[0][Crc & 0xff] ^ Table[1][(Crc >> 8) & 0xff] ^
+        Table[2][(Crc >> 16) & 0xff] ^ Table[3][Crc >> 24];
+}
+
+#if defined(_M_ARM64)
+#define CRC32C_WORD(Crc, Buffer) __crc32cd((Crc), *(PULONG64 UNALIGNED)(Buffer))
+#define CRC32C_WORD_SIZE sizeof(ULONG64)
+#elif defined(_WIN64)
+#define CRC32C_WORD(Crc, Buffer) ((ULONG)_mm_crc32_u64((Crc), *(PULONG64 UNALIGNED)(Buffer)))
+#define CRC32C_WORD_SIZE sizeof(ULONG64)
+#else
+#define CRC32C_WORD(Crc, Buffer) _mm_crc32_u32((Crc), *(PULONG UNALIGNED)(Buffer))
+#define CRC32C_WORD_SIZE sizeof(ULONG)
+#endif
+
+// Only lane zero inherits the running raw CRC. The other lanes start at zero.
+// CRC(A || B) = Shift(CRC(A), sizeof(B)) XOR CRC(B, initial=0).
+#define PROCESS_CRC32C_BLOCKS(LaneLength, Table) \
+    do { \
+        while (Length >= 3 * (LaneLength)) \
+        { \
+            ULONG crc1 = 0; \
+            ULONG crc2 = 0; \
+            PUCHAR block = (PUCHAR)Buffer; \
+            for (SIZE_T offset = 0; offset < (LaneLength); offset += CRC32C_WORD_SIZE) \
+            { \
+                Crc = CRC32C_WORD(Crc, block + offset); \
+                crc1 = CRC32C_WORD(crc1, block + (LaneLength) + offset); \
+                crc2 = CRC32C_WORD(crc2, block + 2 * (LaneLength) + offset); \
+            } \
+            Crc = Crc32CShift(Crc, Table) ^ crc1; \
+            Crc = Crc32CShift(Crc, Table) ^ crc2; \
+            Buffer = block + 3 * (LaneLength); \
+            Length -= 3 * (LaneLength); \
+        } \
+    } while (0)
+
+// ClangCL builds enable the CRC32 instructions project-wide (Common.User.props):
+// SSE4.2 on x86/x64, and -mcrc on ARM64 where they are mandatory from ARMv8.1.
+static __declspec(noinline) ULONG Crc32CParallel(
+    _In_ ULONG Crc,
+    _In_ PVOID Buffer,
+    _Inout_ PSIZE_T RemainingLength
+    )
+{
+    SIZE_T Length = *RemainingLength;
+
+    // Keep the extra accumulators out of the small-buffer serial fast path.
+    PROCESS_CRC32C_BLOCKS(2048, Crc32CShift2048);
+    PROCESS_CRC32C_BLOCKS(256, Crc32CShift256);
+    *RemainingLength = Length;
+    return Crc;
+}
+
+static ULONG PhpCrc32CHardware(
     _In_ ULONG Crc,
     _In_reads_(Length) PVOID Buffer,
     _In_ SIZE_T Length
@@ -9346,6 +10020,83 @@ ULONG PhCrc32C(
     // zero, which silently dropped the last byte of any odd-length buffer.
     SIZE_T u8_blocks = u32_remaining % sizeof(USHORT);
 
+    Crc ^= 0xffffffff;
+
+    if (Length >= 3 * 256)
+    {
+        SIZE_T remainingLength = Length;
+
+        Crc = Crc32CParallel(Crc, Buffer, &remainingLength);
+        Buffer = (PUCHAR)Buffer + (Length - remainingLength);
+        Length = remainingLength;
+#if defined(_WIN64)
+        u64_blocks = Length / sizeof(ULONG64);
+#else
+        u32_blocks = Length / sizeof(ULONG);
+#endif
+        // Parallel blocks are multiples of eight; the smaller remainders
+        // calculated above are unchanged.
+    }
+
+#if defined(_WIN64)
+    while (u64_blocks--)
+    {
+#if defined(_M_ARM64)
+        Crc = __crc32cd(Crc, *(PULONG64)Buffer);
+#else
+        Crc = (ULONG)_mm_crc32_u64(Crc, *(PULONG64)Buffer);
+#endif
+        Buffer = (PULONG64)Buffer + 1;
+    }
+#endif
+
+    while (u32_blocks--)
+    {
+#if defined(_M_ARM64)
+        Crc = __crc32cw(Crc, *(PULONG)Buffer);
+#else
+        Crc = _mm_crc32_u32(Crc, *(PULONG)Buffer);
+#endif
+        Buffer = (PULONG)Buffer + 1;
+    }
+
+    while (u16_blocks--)
+    {
+#if defined(_M_ARM64)
+        Crc = __crc32ch(Crc, *(PUSHORT)Buffer);
+#else
+        Crc = _mm_crc32_u16(Crc, *(PUSHORT)Buffer);
+#endif
+        Buffer = (PUSHORT)Buffer + 1;
+    }
+
+    while (u8_blocks--)
+    {
+#if defined(_M_ARM64)
+        Crc = __crc32cb(Crc, *(PUCHAR)Buffer);
+#else
+        Crc = _mm_crc32_u8(Crc, *(PUCHAR)Buffer);
+#endif
+        Buffer = (PUCHAR)Buffer + 1;
+    }
+
+    return Crc ^ 0xffffffff;
+}
+
+/**
+ * \brief CRC-32C (iSCSI - polynomial 0x82f63b78 - TEST=0xE3069283)
+ *
+ * \param Crc Crc
+ * \param Buffer Buffer
+ * \param Length Length
+ * \return Crc
+ */
+ULONG PhCrc32C(
+    _In_ ULONG Crc,
+    _In_reads_(Length) PVOID Buffer,
+    _In_ SIZE_T Length
+    )
+{
 #if !defined(_M_ARM64)
     // The _mm_crc32_* intrinsics are SSE4.2; ISA_ENABLED_SSE42 is the bit that
     // gates them. Without SSE4.2 they would fault with an illegal instruction,
@@ -9364,52 +10115,12 @@ ULONG PhCrc32C(
     }
 #endif
 
-    Crc ^= 0xffffffff;
-
-#if defined(_WIN64)
-    while (u64_blocks--)
-    {
-#if defined(_M_ARM64)
-        Crc = __crc32d(Crc, *(PULONG64)Buffer);
-#else
-        Crc = (ULONG)_mm_crc32_u64(Crc, *(PULONG64)Buffer);
-#endif
-        Buffer = (PULONG64)Buffer + 1;
-    }
-#endif
-
-    while (u32_blocks--)
-    {
-#if defined(_M_ARM64)
-        Crc = __crc32w(Crc, *(PULONG)Buffer);
-#else
-        Crc = _mm_crc32_u32(Crc, *(PULONG)Buffer);
-#endif
-        Buffer = (PULONG)Buffer + 1;
-    }
-
-    while (u16_blocks--)
-    {
-#if defined(_M_ARM64)
-        Crc = __crc32h(Crc, *(PUSHORT)Buffer);
-#else
-        Crc = _mm_crc32_u16(Crc, *(PUSHORT)Buffer);
-#endif
-        Buffer = (PUSHORT)Buffer + 1;
-    }
-
-    while (u8_blocks--)
-    {
-#if defined(_M_ARM64)
-        Crc = __crc32b(Crc, *(PUCHAR)Buffer);
-#else
-        Crc = _mm_crc32_u8(Crc, *(PUCHAR)Buffer);
-#endif
-        Buffer = (PUCHAR)Buffer + 1;
-    }
-
-    return Crc ^ 0xffffffff;
+    return PhpCrc32CHardware(Crc, Buffer, Length);
 }
+
+#undef PROCESS_CRC32C_BLOCKS
+#undef CRC32C_WORD_SIZE
+#undef CRC32C_WORD
 
 static_assert(RTL_FIELD_SIZE(PH_HASH_CONTEXT, Context) >= sizeof(MD5_CTX), "RTL_FIELD_SIZE(PH_HASH_CONTEXT, Context) >= sizeof(MD5_CTX)");
 static_assert(RTL_FIELD_SIZE(PH_HASH_CONTEXT, Context) >= sizeof(A_SHA_CTX), "RTL_FIELD_SIZE(PH_HASH_CONTEXT, Context) >= sizeof(A_SHA_CTX)");
@@ -10755,6 +11466,54 @@ VOID PhClearCacheDirectory(
 }
 
 /**
+ * Creates the security descriptor for the System Informer object namespaces.
+ *
+ * \param SecurityDescriptor A buffer which receives the security descriptor.
+ * \param SecurityDescriptorLength The length of the buffer, in bytes.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks The namespace is shared by elevated and unelevated processes. The default DACL of an
+ * elevated token does not allow unelevated processes to create objects in the namespace.
+ */
+NTSTATUS PhCreateNamespaceSecurityDescriptor(
+    _Out_writes_bytes_(SecurityDescriptorLength) PSECURITY_DESCRIPTOR SecurityDescriptor,
+    _In_ ULONG SecurityDescriptorLength
+    )
+{
+    NTSTATUS status;
+    PACL dacl = (PACL)PTR_ADD_OFFSET(SecurityDescriptor, SECURITY_DESCRIPTOR_MIN_LENGTH);
+    PSID administratorsSid = PhSeAdministratorsSid();
+    ULONG daclLength;
+
+    daclLength = sizeof(ACL);
+    daclLength += UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(&PhSeLocalSystemSid);
+    daclLength += UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(administratorsSid);
+    daclLength += UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(&PhSeInteractiveSid);
+    daclLength += UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(&PhSeEveryoneSid);
+
+    if (SecurityDescriptorLength < SECURITY_DESCRIPTOR_MIN_LENGTH + daclLength)
+        return STATUS_BUFFER_TOO_SMALL;
+
+    if (!NT_SUCCESS(status = PhCreateSecurityDescriptor(SecurityDescriptor, SECURITY_DESCRIPTOR_REVISION)))
+        return status;
+    if (!NT_SUCCESS(status = PhCreateAcl(dacl, daclLength, ACL_REVISION)))
+        return status;
+    if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_ALL_ACCESS, &PhSeLocalSystemSid)))
+        return status;
+    if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_ALL_ACCESS, administratorsSid)))
+        return status;
+    if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_QUERY | DIRECTORY_TRAVERSE | DIRECTORY_CREATE_OBJECT, &PhSeInteractiveSid)))
+        return status;
+    if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_QUERY | DIRECTORY_TRAVERSE | DIRECTORY_CREATE_OBJECT, &PhSeEveryoneSid)))
+        return status;
+    if (!NT_SUCCESS(status = PhSetDaclSecurityDescriptor(SecurityDescriptor, TRUE, dacl, FALSE)))
+        return status;
+
+    assert(PhValidSecurityDescriptor(SecurityDescriptor));
+
+    return STATUS_SUCCESS;
+}
+
+/**
  * Retrieves a handle to the private namespace for System Informer.
  *
  * \return A handle to the private namespace.
@@ -10770,37 +11529,16 @@ HANDLE PhGetNamespaceHandle(
     {
         UCHAR securityDescriptorBuffer[SECURITY_DESCRIPTOR_MIN_LENGTH + sizeof(ACL) + (sizeof(ACCESS_ALLOWED_ACE) + SECURITY_MAX_SID_SIZE) * 4];
         PSECURITY_DESCRIPTOR securityDescriptor = (PSECURITY_DESCRIPTOR)securityDescriptorBuffer;
-        PACL dacl = (PACL)PTR_ADD_OFFSET(securityDescriptor, SECURITY_DESCRIPTOR_MIN_LENGTH);
-        PSID administratorsSid = PhSeAdministratorsSid();
         UNICODE_STRING objectName;
         OBJECT_ATTRIBUTES objectAttributes;
-        ULONG daclLength = 0;
         NTSTATUS status;
 
-        if (!NT_SUCCESS(status = RtlULongAdd(SECURITY_DESCRIPTOR_MIN_LENGTH, sizeof(ACL), &daclLength)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = RtlULongAdd(daclLength, UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(&PhSeLocalSid), &daclLength)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = RtlULongAdd(daclLength, UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(administratorsSid), &daclLength)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = RtlULongAdd(daclLength, UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(&PhSeInteractiveSid), &daclLength)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = RtlULongAdd(daclLength, UFIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + PhLengthSid(&PhSeEveryoneSid), &daclLength)))
-            goto CleanupExit;
+        status = PhCreateNamespaceSecurityDescriptor(
+            securityDescriptor,
+            sizeof(securityDescriptorBuffer)
+            );
 
-        if (!NT_SUCCESS(status = PhCreateSecurityDescriptor(securityDescriptor, SECURITY_DESCRIPTOR_REVISION)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = PhCreateAcl(dacl, daclLength - SECURITY_DESCRIPTOR_MIN_LENGTH, ACL_REVISION)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_ALL_ACCESS, &PhSeLocalSid)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_ALL_ACCESS, administratorsSid)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_QUERY | DIRECTORY_TRAVERSE | DIRECTORY_CREATE_OBJECT, &PhSeInteractiveSid)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = PhAddAccessAllowedAce(dacl, ACL_REVISION, DIRECTORY_QUERY | DIRECTORY_TRAVERSE | DIRECTORY_CREATE_OBJECT, &PhSeEveryoneSid)))
-            goto CleanupExit;
-        if (!NT_SUCCESS(status = PhSetDaclSecurityDescriptor(securityDescriptor, TRUE, dacl, FALSE)))
+        if (!NT_SUCCESS(status))
             goto CleanupExit;
 
         RtlInitUnicodeString(&objectName, L"\\BaseNamedObjects\\SystemInformer");
@@ -10814,9 +11552,6 @@ HANDLE PhGetNamespaceHandle(
 
         NtCreateDirectoryObject(&directoryHandle, MAXIMUM_ALLOWED, &objectAttributes);
 
-        assert(PhValidSecurityDescriptor(securityDescriptor));
-        assert(daclLength < sizeof(securityDescriptorBuffer));
-        assert(PhLengthSecurityDescriptor(securityDescriptor) < sizeof(securityDescriptorBuffer));
     CleanupExit:
         PhEndInitOnce(&initOnce);
     }
@@ -10839,6 +11574,8 @@ HANDLE PhGetNamespaceHandle2(
     if (PhBeginInitOnce(&initOnce))
     {
         CONST PH_STRINGREF namespaceName = PH_STRINGREF_INIT(L"\\SystemInformer");
+        UCHAR securityDescriptorBuffer[SECURITY_DESCRIPTOR_MIN_LENGTH + sizeof(ACL) + (sizeof(ACCESS_ALLOWED_ACE) + SECURITY_MAX_SID_SIZE) * 4];
+        PSECURITY_DESCRIPTOR securityDescriptor = (PSECURITY_DESCRIPTOR)securityDescriptorBuffer;
         POBJECT_BOUNDARY_DESCRIPTOR boundaryDescriptor;
         NTSTATUS status;
 
@@ -10855,7 +11592,7 @@ HANDLE PhGetNamespaceHandle2(
 
             status = PhOpenPrivateNamespace(
                 &namespaceHandle,
-                MAXIMUM_ALLOWED,
+                DIRECTORY_QUERY | DIRECTORY_TRAVERSE | DIRECTORY_CREATE_OBJECT,
                 NULL,
                 &namespaceName,
                 boundaryDescriptor
@@ -10863,11 +11600,20 @@ HANDLE PhGetNamespaceHandle2(
 
             if (status == STATUS_OBJECT_PATH_NOT_FOUND)
             {
+                status = PhCreateNamespaceSecurityDescriptor(
+                    securityDescriptor,
+                    sizeof(securityDescriptorBuffer)
+                    );
+
+                if (!NT_SUCCESS(status))
+                    goto CleanupExit;
+
                 status = PhCreatePrivateNamespace(
                     &namespaceHandle,
                     MAXIMUM_ALLOWED,
                     NULL,
                     &namespaceName,
+                    securityDescriptor,
                     boundaryDescriptor
                     );
             }
@@ -12912,8 +13658,8 @@ NTSTATUS PhUpdateProcThreadAttribute(
 
     // The system keeps the flags of attribute 32 and up in the spare field.
     presentFlag = 1ULL << (AttributeNumber & PROC_THREAD_ATTRIBUTE_NUMBER);
-    AttributeList->PresentFlags |= (ULONG)presentFlag;
-    AttributeList->SpareUlong0 |= (ULONG)(presentFlag >> 32);
+    SetFlag(AttributeList->PresentFlags, (ULONG)presentFlag);
+    SetFlag(AttributeList->SpareUlong0, (ULONG)(presentFlag >> 32));
     AttributeList->Attributes[AttributeList->LastAttribute].Attribute = AttributeNumber;
     AttributeList->Attributes[AttributeList->LastAttribute].Size = BufferLength;
     AttributeList->Attributes[AttributeList->LastAttribute].Value = (ULONG_PTR)Buffer;
@@ -13678,14 +14424,14 @@ NTSTATUS PhEndWindowSession(
     return STATUS_FAIL_CHECK;
 }
 
-static CONST PPH_STRINGREF PhLuidKnownTypeStrings[] =
+static CONST PH_STRINGREF PhLuidKnownTypeStrings[] =
 {
-    SREF(L"SYSTEM"),
-    SREF(L"PROTECTED_TO_SYSTEM"),
-    SREF(L"NETWORKSERVICE"),
-    SREF(L"LOCALSERVICE"),
-    SREF(L"ANONYMOUS_LOGON"),
-    SREF(L"IUSER"),
+    PH_STRINGREF_INIT(L"SYSTEM"),
+    PH_STRINGREF_INIT(L"PROTECTED_TO_SYSTEM"),
+    PH_STRINGREF_INIT(L"NETWORKSERVICE"),
+    PH_STRINGREF_INIT(L"LOCALSERVICE"),
+    PH_STRINGREF_INIT(L"ANONYMOUS_LOGON"),
+    PH_STRINGREF_INIT(L"IUSER"),
 };
 
 /**
@@ -13701,27 +14447,27 @@ PCPH_STRINGREF PhGetLuidKnownTypeToString(
 {
     if (RtlIsEqualLuid(Luid, &((LUID)SYSTEM_LUID)))
     {
-        return (PCPH_STRINGREF)&PhLuidKnownTypeStrings[0];
+        return &PhLuidKnownTypeStrings[0];
     }
     else if (RtlIsEqualLuid(Luid, &((LUID)PROTECTED_TO_SYSTEM_LUID)))
     {
-        return (PCPH_STRINGREF)&PhLuidKnownTypeStrings[1];
+        return &PhLuidKnownTypeStrings[1];
     }
     else if (RtlIsEqualLuid(Luid, &((LUID)NETWORKSERVICE_LUID)))
     {
-        return (PCPH_STRINGREF)&PhLuidKnownTypeStrings[2];
+        return &PhLuidKnownTypeStrings[2];
     }
     else if (RtlIsEqualLuid(Luid, &((LUID)LOCALSERVICE_LUID)))
     {
-        return (PCPH_STRINGREF)&PhLuidKnownTypeStrings[3];
+        return &PhLuidKnownTypeStrings[3];
     }
     else if (RtlIsEqualLuid(Luid, &((LUID)ANONYMOUS_LOGON_LUID)))
     {
-        return (PCPH_STRINGREF)&PhLuidKnownTypeStrings[4];
+        return &PhLuidKnownTypeStrings[4];
     }
     else if (RtlIsEqualLuid(Luid, &((LUID)IUSER_LUID)))
     {
-        return (PCPH_STRINGREF)&PhLuidKnownTypeStrings[5];
+        return &PhLuidKnownTypeStrings[5];
     }
 
     return NULL;

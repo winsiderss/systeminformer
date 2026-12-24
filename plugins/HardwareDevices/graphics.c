@@ -60,7 +60,7 @@ NTSTATUS GraphicsOpenAdapterFromDeviceName(
     NTSTATUS status;
     D3DKMT_OPENADAPTERFROMDEVICENAME openAdapterFromDeviceName;
 
-    memset(&openAdapterFromDeviceName, 0, sizeof(D3DKMT_OPENADAPTERFROMDEVICENAME));
+    RtlZeroMemory(&openAdapterFromDeviceName, sizeof(D3DKMT_OPENADAPTERFROMDEVICENAME));
     openAdapterFromDeviceName.pDeviceName = DeviceName;
 
     status = D3DKMTOpenAdapterFromDeviceName(&openAdapterFromDeviceName);
@@ -88,7 +88,7 @@ BOOLEAN GraphicsCloseAdapterHandle(
 {
     D3DKMT_CLOSEADAPTER closeAdapter;
 
-    memset(&closeAdapter, 0, sizeof(D3DKMT_CLOSEADAPTER));
+    RtlZeroMemory(&closeAdapter, sizeof(D3DKMT_CLOSEADAPTER));
     closeAdapter.hAdapter = AdapterHandle;
 
     return NT_SUCCESS(D3DKMTCloseAdapter(&closeAdapter));
@@ -112,7 +112,7 @@ NTSTATUS GraphicsQueryAdapterInformation(
 {
     D3DKMT_QUERYADAPTERINFO queryAdapterInfo;
 
-    memset(&queryAdapterInfo, 0, sizeof(D3DKMT_QUERYADAPTERINFO));
+    RtlZeroMemory(&queryAdapterInfo, sizeof(D3DKMT_QUERYADAPTERINFO));
     queryAdapterInfo.hAdapter = AdapterHandle;
     queryAdapterInfo.Type = InformationClass;
     queryAdapterInfo.pPrivateDriverData = Information;
@@ -138,7 +138,7 @@ NTSTATUS GraphicsQueryAdapterNodeInformation(
     NTSTATUS status;
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
     queryStatistics.AdapterLuid = AdapterLuid;
 
@@ -188,7 +188,7 @@ NTSTATUS GraphicsQueryAdapterSegmentLimits(
 
     for (ULONG i = 0; i < NumberOfSegments; i++)
     {
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
         queryStatistics.AdapterLuid = AdapterLuid;
         queryStatistics.QuerySegment.SegmentId = i;
@@ -254,20 +254,18 @@ NTSTATUS GraphicsQueryAdapterSegmentLimits(
  * \param AdapterLuid Adapter LUID.
  * \param NodeId Node ordinal.
  * \param RunningTime Receives the running time value.
- * \param SystemRunningTime Receives the total running time value.
  * \return NTSTATUS result of the query.
  */
 NTSTATUS GraphicsQueryAdapterNodeRunningTime(
     _In_ LUID AdapterLuid,
     _In_ ULONG NodeId,
-    _Out_ PULONG64 RunningTime,
-    _Out_ PULONG64 SystemRunningTime
+    _Out_ PULONG64 RunningTime
     )
 {
     NTSTATUS status;
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_NODE;
     queryStatistics.AdapterLuid = AdapterLuid;
     queryStatistics.QueryNode.NodeId = NodeId;
@@ -275,10 +273,7 @@ NTSTATUS GraphicsQueryAdapterNodeRunningTime(
     status = D3DKMTQueryStatistics(&queryStatistics);
 
     if (NT_SUCCESS(status))
-    {
         *RunningTime = queryStatistics.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
-        *SystemRunningTime = queryStatistics.QueryResult.NodeInformation.SystemInformation.RunningTime.QuadPart;
-    }
 
     return status;
 }
@@ -302,7 +297,7 @@ NTSTATUS GraphicsQueryAdapterDevicePerfData(
     NTSTATUS status;
     D3DKMT_ADAPTER_PERFDATA adapterPerfData;
 
-    memset(&adapterPerfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+    RtlZeroMemory(&adapterPerfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
     status = GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -352,7 +347,7 @@ NTSTATUS GraphicsQueryAdapterDeviceNodePerfData(
     NTSTATUS status;
     D3DKMT_NODE_PERFDATA nodePerfData;
 
-    memset(&nodePerfData, 0, sizeof(D3DKMT_NODE_PERFDATA));
+    RtlZeroMemory(&nodePerfData, sizeof(D3DKMT_NODE_PERFDATA));
     nodePerfData.NodeOrdinal = NodeOrdinal;
     nodePerfData.PhysicalAdapterIndex = 0;
 
@@ -397,7 +392,7 @@ NTSTATUS GraphicsQueryAdapterVidPnSourceCount(
 
     for (ULONG i = 0; i < 16; i++)
     {
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_VIDPNSOURCE;
         queryStatistics.AdapterLuid = AdapterLuid;
         queryStatistics.QueryVidPnSource.VidPnSourceId = i;
@@ -437,7 +432,7 @@ NTSTATUS GraphicsQueryAdapterVidPnSourceFrames(
     NTSTATUS status;
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_VIDPNSOURCE;
     queryStatistics.AdapterLuid = AdapterLuid;
     queryStatistics.QueryVidPnSource.VidPnSourceId = VidPnSourceId;
@@ -506,8 +501,8 @@ VOID GraphicsQueryAdapterPresentHistory(
 
     for (;;)
     {
-        memset(Buffer, 0, BufferSize);
-        memset(&getPresentHistory, 0, sizeof(D3DKMT_GETPRESENTHISTORY));
+        RtlZeroMemory(Buffer, BufferSize);
+        RtlZeroMemory(&getPresentHistory, sizeof(D3DKMT_GETPRESENTHISTORY));
         getPresentHistory.hAdapter = AdapterHandle;
         getPresentHistory.ProvidedSize = BufferSize;
         getPresentHistory.pTokens = (D3DKMT_PRESENTHISTORYTOKEN*)Buffer;
@@ -1006,7 +1001,7 @@ BOOLEAN GraphicsQueryDeviceProperties(
         }
         else
         {
-            memset(AdapterLuid, 0, sizeof(LUID));
+            RtlZeroMemory(AdapterLuid, sizeof(LUID));
         }
     }
 
@@ -1037,7 +1032,7 @@ BOOLEAN GraphicsQueryDeviceInterfaceLuid(
     BOOLEAN success = FALSE;
     const DEVPROPERTY* properties = NULL;
 
-    memset(AdapterLuid, 0, sizeof(LUID));
+    RtlZeroMemory(AdapterLuid, sizeof(LUID));
 
     instanceId = GraphicsQueryDeviceInterfaceInstanceId(DeviceInterface);
     if (!instanceId)
@@ -1398,7 +1393,7 @@ PPH_LIST GraphicsQueryDeviceNodeList(
     {
         D3DKMT_NODEMETADATA metaDataInfo;
 
-        memset(&metaDataInfo, 0, sizeof(D3DKMT_NODEMETADATA));
+        RtlZeroMemory(&metaDataInfo, sizeof(D3DKMT_NODEMETADATA));
         metaDataInfo.NodeOrdinalAndAdapterIndex = MAKEWORD(i, 0);
 
         if (NT_SUCCESS(GraphicsQueryAdapterInformation(

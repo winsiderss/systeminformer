@@ -12,6 +12,7 @@
 
 #include "exttools.h"
 #include <trace.h>
+#include <ntstrsafe.h>
 
 PPH_PLUGIN PluginInstance = NULL;
 HWND ProcessTreeNewHandle = NULL;
@@ -52,7 +53,6 @@ BOOLEAN EtNpuFahrenheitEnabled = FALSE;
 ULONG EtSampleCount = 0;
 ULONG ProcessesUpdatedCount = 0;
 static HANDLE ModuleProcessId = NULL;
-ULONG EtRateIntervalMs = 1000;
 USHORT EtMaxPrecisionUnit = 2;
 BOOLEAN EtGraphShowText = FALSE;
 BOOLEAN EtEnableScaleGraph = FALSE;
@@ -631,20 +631,7 @@ VOID NTAPI ProcessItemsUpdatedCallback(
     _In_opt_ PVOID Context
     )
 {
-    PPH_PROVIDER_UPDATED_EVENT updateEvent = Parameter;
     PLIST_ENTRY listEntry;
-
-    // Use the time actually spanned by the provider run for rate calculations, falling back to the
-    // nominal interval. Reading the event also keeps us in sync with the View -> Update Interval
-    // menu, which does not raise the settings-updated callback. (dmex)
-
-    if (updateEvent)
-    {
-        if (updateEvent->ElapsedMilliseconds != 0)
-            EtRateIntervalMs = updateEvent->ElapsedMilliseconds;
-        else if (updateEvent->UpdateInterval != 0)
-            EtRateIntervalMs = updateEvent->UpdateInterval;
-    }
 
     // Note: no lock is needed because we only ever modify the list on this same thread.
 
@@ -722,7 +709,7 @@ static VOID EtpFormatProcessStatisticsValue(
 
     if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
     {
-        wcsncpy_s(Entry->item.pszText, Entry->item.cchTextMax, buffer, _TRUNCATE);
+        RtlStringCchCopy(Entry->item.pszText, Entry->item.cchTextMax, buffer);
     }
 }
 
@@ -921,7 +908,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUTOTALSHARED))
@@ -933,7 +920,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUTOTALCOMMIT))
@@ -945,7 +932,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUTOTAL))
@@ -957,7 +944,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKREADS))
@@ -969,7 +956,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKREADBYTES))
@@ -981,7 +968,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKREADBYTESDELTA))
@@ -993,7 +980,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKWRITES))
@@ -1005,7 +992,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKWRITEBYTES))
@@ -1017,7 +1004,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKWRITEBYTESDELTA))
@@ -1029,7 +1016,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKTOTAL))
@@ -1041,7 +1028,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKTOTALBYTES))
@@ -1053,7 +1040,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_DISKTOTALBYTESDELTA))
@@ -1065,7 +1052,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKREADS))
@@ -1077,7 +1064,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKREADBYTES))
@@ -1089,7 +1076,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKREADBYTESDELTA))
@@ -1101,7 +1088,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKWRITES))
@@ -1113,7 +1100,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKWRITEBYTES))
@@ -1125,7 +1112,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKWRITEBYTESDELTA))
@@ -1137,7 +1124,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKTOTAL))
@@ -1149,7 +1136,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKTOTALBYTES))
@@ -1161,7 +1148,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NETWORKTOTALBYTESDELTA))
@@ -1173,7 +1160,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NPUTOTALDEDICATED))
@@ -1185,7 +1172,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NPUTOTALSHARED))
@@ -1197,7 +1184,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NPUTOTALCOMMIT))
@@ -1209,7 +1196,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_NPUTOTAL))
@@ -1221,7 +1208,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUVIRTUALMEMORY))
@@ -1233,7 +1220,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUEVICTED))
@@ -1245,7 +1232,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUDMASIZE))
@@ -1257,7 +1244,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUDMAALLOCLIST))
@@ -1269,7 +1256,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUDMAPATCHLIST))
@@ -1281,7 +1268,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUINTERFERENCE))
@@ -1293,7 +1280,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                     else if (index == ET_PROCESS_STATISTICS_PARAM(ET_PROCESS_STATISTICS_INDEX_GPUVIDPNSOURCES))
@@ -1305,7 +1292,7 @@ VOID NTAPI ProcessStatsEventCallback(
 
                         if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), buffer, sizeof(buffer), NULL))
                         {
-                            wcsncpy_s(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer, _TRUNCATE);
+                            RtlStringCchCopy(dispInfo->item.pszText, dispInfo->item.cchTextMax, buffer);
                         }
                     }
                 }
@@ -1428,7 +1415,7 @@ VOID EtInitializeProcessBlock(
     {
         ULONG gpuColumnCount = EtGetGpuAdapterCount() + EtGpuTotalNodeCount;
 
-        Block->GpuNodesRunningTimeDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * EtGpuTotalNodeCount);
+        Block->GpuNodeSamples = PhAllocateZero(sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtGpuTotalNodeCount);
         Block->GpuNodesUtilization = PhAllocateZero(sizeof(FLOAT) * EtGpuTotalNodeCount);
         Block->GpuNodesTextCacheValid = PhAllocateZero(sizeof(BOOLEAN) * gpuColumnCount);
         Block->GpuNodesTextCacheLength = PhAllocateZero(sizeof(SIZE_T) * gpuColumnCount);
@@ -1451,7 +1438,7 @@ VOID EtDeleteProcessBlock(
     PhDeleteCircularBuffer_ULONG(&Block->GpuMemorySharedHistory);
     PhDeleteCircularBuffer_ULONG(&Block->GpuMemoryHistory);
     PhDeleteCircularBuffer_FLOAT(&Block->GpuHistory);
-    PhFree(Block->GpuNodesRunningTimeDelta);
+    PhFree(Block->GpuNodeSamples);
     PhFree(Block->GpuNodesUtilization);
     PhFree(Block->GpuNodesTextCacheValid);
     PhFree(Block->GpuNodesTextCacheLength);
@@ -1460,6 +1447,7 @@ VOID EtDeleteProcessBlock(
     PhDeleteCircularBuffer_ULONG(&Block->NpuCommittedHistory);
     PhDeleteCircularBuffer_ULONG(&Block->NpuMemorySharedHistory);
     PhDeleteCircularBuffer_ULONG(&Block->NpuMemoryHistory);
+    PhFree(Block->NpuNodeSamples);
     PhDeleteCircularBuffer_FLOAT(&Block->NpuHistory);
 
     PhDeleteCircularBuffer_ULONG64(&Block->FirewallAllowHistory);

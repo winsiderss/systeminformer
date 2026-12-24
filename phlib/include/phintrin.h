@@ -106,15 +106,50 @@ PhArm64ReadRandomNumber64(
 }
 #endif
 
+// ClangCL x86/x64 builds enable SSSE3, SSE4.2, AVX2, FMA, BMI1/BMI2, LZCNT,
+// AVX-512 (F/CD/BW/DQ/VL/VBMI/VPOPCNTDQ), PCLMUL, VPCLMUL, RDRAND, RDSEED and RDPID
+// project-wide (Common.User.props), so intrinsics need no per-function target attributes.
+// Clang may then use these instructions anywhere, so such builds require a CPU that
+// supports all of them. MSVC needs no flags.
+#if defined(__clang__) && !defined(_M_ARM64) && !defined(_ARM64_)
+#if !defined(__SSSE3__) || !defined(__SSE4_2__) || !defined(__AVX2__) || !defined(__FMA__) || \
+    !defined(__BMI__) || !defined(__BMI2__) || !defined(__LZCNT__) || \
+    !defined(__AVX512F__) || !defined(__AVX512CD__) || !defined(__AVX512BW__) || \
+    !defined(__AVX512DQ__) || !defined(__AVX512VL__) || !defined(__AVX512VBMI__) || \
+    !defined(__AVX512VPOPCNTDQ__) || !defined(__PCLMUL__) || !defined(__VPCLMULQDQ__) || \
+    !defined(__RDRND__) || !defined(__RDSEED__) || !defined(__RDPID__)
+#error ClangCL x86/x64 builds require the instruction set flags from Common.User.props.
+#endif
+#endif
+
+#define PH_CPUID_FEATURE_INITIALIZED     0x80000000UL
+
+EXTERN_C
+PHLIBAPI
+ULONG
+NTAPI
+PhDetectCpuIdFeaturesSlow(
+    _Inout_ volatile LONG* FeaturesCache
+    );
+
 #ifdef _ARM64_
 #define PhHasIntrinsics TRUE
 #define PhHasPopulationCount TRUE
 #define PhHasAVX FALSE
+#define PhHasFMA TRUE
 #define PhHasAVX512 FALSE
 #define PhHasAVX512CD FALSE
+#define PhHasAVX512VBMI FALSE
+#define PhHasAVX512VPOPCNTDQ FALSE
 #define PhHasSSSE3 FALSE
 #define PhHasPCLMUL FALSE
 #define PhHasVPCLMUL FALSE
+#define PhHasBMI1 FALSE
+#define PhHasBMI2 FALSE
+#define PhHasLZCNT FALSE
+#define PhHasRDSEED FALSE
+#define PhHasRDRAND PhIsProcessorFeaturePresent(PF_RDRAND_INSTRUCTION_AVAILABLE)
+#define PhHasSSE42 FALSE
 // Byte-shuffle (PhShuffleINT128by8) is baseline on AArch64 NEON (vqtbl1q_u8).
 #define PhHasShuffleBytes TRUE
 #else
@@ -146,7 +181,7 @@ extern int __isa_available;
  *
  * \note This is an external variable initialized by the MSCRT (Microsoft C Runtime).
  */
-extern long __isa_enabled;
+EXTERN_C long __isa_enabled;
 #define ISA_ENABLED_X86 0x00000001
 #define ISA_ENABLED_SSE2 0x00000002
 #define ISA_ENABLED_SSE42 0x00000004
@@ -163,37 +198,52 @@ extern long __isa_enabled;
 #endif
 #define PhHasPopulationCount \
     FlagOn(__isa_enabled, ISA_ENABLED_SSE42)
+#define PhHasSSE42 \
+    FlagOn(__isa_enabled, ISA_ENABLED_SSE42)
 #define PhHasAVX \
     FlagOn(__isa_enabled, ISA_ENABLED_AVX2)
 #define PhHasAVX512 \
     FlagOn(__isa_enabled, ISA_ENABLED_AVX512)
 
-/** AVX-512 conflict detection additionally requires CPUID.7.0:EBX[28]. */
+#define PH_CPUID_FEATURE_PCLMUL          0x00000001UL
+#define PH_CPUID_FEATURE_FMA             0x00000002UL
+#define PH_CPUID_FEATURE_BMI1            0x00000004UL
+#define PH_CPUID_FEATURE_BMI2            0x00000008UL
+#define PH_CPUID_FEATURE_RDSEED          0x00000010UL
+#define PH_CPUID_FEATURE_AVX512CD        0x00000020UL
+#define PH_CPUID_FEATURE_AVX512VBMI      0x00000040UL
+#define PH_CPUID_FEATURE_VPCLMUL         0x00000080UL
+#define PH_CPUID_FEATURE_AVX512VPOPCNTDQ 0x00000100UL
+#define PH_CPUID_FEATURE_LZCNT           0x00000200UL
+#define PH_CPUID_FEATURE_RDRAND          0x00000400UL
 FORCEINLINE
-BOOLEAN
-PhpHasAVX512CDOnce(
+ULONG
+PhpGetCpuIdFeaturesOnce(
     VOID
     )
 {
-    static ULONG state = 0;
-    ULONG current = ReadULongAcquire(&state);
+    static ULONG features = 0;
+    ULONG current;
+    
+    current = ReadULongAcquire(&features);
 
     if (current == 0)
     {
-        int regs[4];
-        ULONG detected;
-        LONG previous;
-
-        __cpuidex(regs, 7, 0);
-        detected = (regs[1] & (1 << 28)) ? 1 : 2;
-        previous = InterlockedCompareExchange((volatile LONG*)&state, (LONG)detected, 0);
-        current = previous == 0 ? detected : (ULONG)previous;
+        current = PhDetectCpuIdFeaturesSlow((volatile LONG*)&features);
     }
 
-    return current == 1;
+    return current;
 }
 
-#define PhHasAVX512CD (PhHasAVX512 && PhpHasAVX512CDOnce())
+#define PhHasFMA (PhHasAVX && FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_FMA))
+#define PhHasBMI1 FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_BMI1)
+#define PhHasBMI2 FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_BMI2)
+#define PhHasLZCNT FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_LZCNT)
+#define PhHasRDSEED FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_RDSEED)
+#define PhHasRDRAND FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_RDRAND)
+#define PhHasAVX512CD (PhHasAVX512 && FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_AVX512CD))
+#define PhHasAVX512VBMI (PhHasAVX512 && FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_AVX512VBMI))
+#define PhHasAVX512VPOPCNTDQ (PhHasAVX512 && FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_AVX512VPOPCNTDQ))
 
 /**
  * \def PhHasSSSE3
@@ -201,12 +251,6 @@ PhpHasAVX512CDOnce(
  * Reports whether SSSE3 (Supplemental SSE3) is available, which provides
  * the _mm_shuffle_epi8 / pshufb instruction used by the hex-conversion,
  * base64, and string-classifier vector paths.
- *
- * \remarks SSSE3 is not exposed by MSCRT's __isa_enabled bit set. Every
- * x86-64 CPU that reports SSE4.2 also implements SSSE3 (SSSE3 is older
- * and SSE4.2 supersets it on every shipping CPU), so this flag is
- * derived from ISA_ENABLED_SSE42. If a host without SSE4.2 needs the
- * SSSE3 fast path, switch to a CPUID-based detector.
  */
 #define PhHasSSSE3 \
     FlagOn(__isa_enabled, ISA_ENABLED_SSE42)
@@ -220,89 +264,8 @@ PhpHasAVX512CDOnce(
  */
 #define PhHasShuffleBytes PhHasSSSE3
 
-/**
- * \def PhHasPCLMUL
- *
- * Reports whether carry-less multiplication (PCLMULQDQ, CPUID.1:ECX.PCLMULQDQ[bit 1])
- * is available. Required by the PCLMUL-folding implementation of PhCrc32
- * for arbitrary CRC polynomials.
- *
- * \remarks Detected lazily via __cpuid on first use; the result is cached
- * in a translation-unit-local static. PCLMUL is not exposed via __isa_enabled,
- * but is present on essentially every Westmere+ (2010) and AMD Bulldozer+
- * x86-64 CPU.
- */
-FORCEINLINE
-BOOLEAN
-PhpHasPCLMULOnce(
-    VOID
-    )
-{
-    // 0 = unknown, 1 = present, 2 = absent.
-    static ULONG state = 0;
-    ULONG current = ReadULongAcquire(&state);
-
-    if (current == 0)
-    {
-        int regs[4] = { 0, 0, 0, 0 };
-        ULONG detected;
-        LONG previous;
-        __cpuid(regs, 1);
-        detected = (regs[2] & (1 << 1)) ? 1 : 2;
-        previous = InterlockedCompareExchange((volatile LONG*)&state, (LONG)detected, 0);
-        current = (previous == 0) ? detected : (ULONG)previous;
-    }
-
-    return current == 1;
-}
-
-#define PhHasPCLMUL (PhpHasPCLMULOnce())
-
-/**
- * \def PhHasVPCLMUL
- *
- * Reports whether the vector (512-bit) form of carry-less multiplication
- * (VPCLMULQDQ, CPUID.(EAX=7,ECX=0):ECX.VPCLMULQDQ[bit 10]) is available.
- * Required by the AVX-512 wide-folding implementation of PhCrc32.
- *
- * \remarks Detected lazily via __cpuidex on first use; the result is cached
- * in a translation-unit-local static. VPCLMULQDQ is reported independently of
- * the AVX-512 feature bits, so PhHasAVX512 is also required: the 512-bit
- * _mm512_clmulepi64_epi128 form needs AVX512F in addition to VPCLMULQDQ.
- */
-FORCEINLINE
-BOOLEAN
-PhpHasVPCLMULOnce(
-    VOID
-    )
-{
-    // 0 = unknown, 1 = present, 2 = absent.
-    static ULONG state = 0;
-    ULONG current = ReadULongAcquire(&state);
-
-    if (current == 0)
-    {
-        int regs[4] = { 0, 0, 0, 0 };
-        ULONG detected;
-        LONG previous;
-        __cpuid(regs, 0);
-        if ((ULONG)regs[0] >= 7)
-        {
-            __cpuidex(regs, 7, 0);
-            detected = (regs[2] & (1 << 10)) ? 1 : 2;
-        }
-        else
-        {
-            detected = 2;
-        }
-        previous = InterlockedCompareExchange((volatile LONG*)&state, (LONG)detected, 0);
-        current = (previous == 0) ? detected : (ULONG)previous;
-    }
-
-    return current == 1;
-}
-
-#define PhHasVPCLMUL (PhHasAVX512 && PhpHasVPCLMULOnce())
+#define PhHasPCLMUL FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_PCLMUL)
+#define PhHasVPCLMUL (PhHasAVX512 && FlagOn(PhpGetCpuIdFeaturesOnce(), PH_CPUID_FEATURE_VPCLMUL))
 
 #endif
 
@@ -1015,6 +978,25 @@ PhLoadFLOAT128(
 }
 
 /**
+ * Loads four floats from an unaligned memory address into a 128-bit float vector.
+ *
+ * \param[in] Memory Pointer to 4 floats (does not need to be aligned).
+ * \return A PH_FLOAT128 loaded from Memory.
+ */
+FORCEINLINE
+PH_FLOAT128
+PhLoadFLOAT128U(
+    _In_reads_(4) const FLOAT* Memory
+    )
+{
+#ifdef _ARM64_
+    return vld1q_f32(Memory);
+#else
+    return _mm_loadu_ps(Memory);
+#endif
+}
+
+/**
  * Adds two 128-bit float vectors lane-wise.
  *
  * \param[in] A First addend vector.
@@ -1118,6 +1100,26 @@ PhStoreFLOAT128(
     vst1q_f32(Target, Value);
 #else
     _mm_store_ps(Target, Value);
+#endif
+}
+
+/**
+ * Stores four floats from a 128-bit vector to an unaligned memory address.
+ *
+ * \param[out] Target Destination pointer to 4 floats (does not need to be aligned).
+ * \param[in] Value Vector to store.
+ */
+FORCEINLINE
+VOID
+PhStoreFLOAT128U(
+    _Out_writes_(4) PFLOAT Target,
+    _In_ PH_FLOAT128 Value
+    )
+{
+#ifdef _ARM64_
+    vst1q_f32(Target, Value);
+#else
+    _mm_storeu_ps(Target, Value);
 #endif
 }
 
@@ -1323,6 +1325,27 @@ PhAddINT128by16(
     return vreinterpretq_s64_s16(vaddq_s16(vreinterpretq_s16_s64(A), vreinterpretq_s16_s64(B)));
 #else
     return _mm_add_epi16(A, B);
+#endif
+}
+
+/**
+ * Adds two 128-bit integer vectors lane-wise using 32-bit lanes.
+ *
+ * \param[in] A First addend.
+ * \param[in] B Second addend.
+ * \return Lane-wise sum vector.
+ */
+FORCEINLINE
+PH_INT128
+PhAddINT128by32(
+    _In_ PH_INT128 A,
+    _In_ PH_INT128 B
+    )
+{
+#ifdef _ARM64_
+    return vreinterpretq_s64_s32(vaddq_s32(vreinterpretq_s32_s64(A), vreinterpretq_s32_s64(B)));
+#else
+    return _mm_add_epi32(A, B);
 #endif
 }
 
@@ -1548,7 +1571,7 @@ PhTruncateINT128by16To8(
         vmovn_u16(vreinterpretq_u16_s64(Low)),
         vmovn_u16(vreinterpretq_u16_s64(High))));
 #else
-    const __m128i mask = _mm_set1_epi16(0xff);
+    const __m128i mask = _mm_set1_epi16(SHORT_C(0xff));
     return _mm_packus_epi16(_mm_and_si128(Low, mask), _mm_and_si128(High, mask));
 #endif
 }
@@ -1669,16 +1692,16 @@ PhUppercaseLatin1INT128by16(
     return vreinterpretq_s64_u16(vsubq_u16(input, vandq_u16(final_mask, vdupq_n_u16(0x0020))));
 #else
     // SSE2: convert a-z (0x61-0x7A) and -> (0xE0-0xFE) excluding (0xF7)
-    __m128i ge_a = _mm_cmpgt_epi16(Input, _mm_set1_epi16(0x0060));
-    __m128i le_z = _mm_cmpgt_epi16(_mm_set1_epi16(0x007B), Input);
+    __m128i ge_a = _mm_cmpgt_epi16(Input, _mm_set1_epi16(SHORT_C(0x0060)));
+    __m128i le_z = _mm_cmpgt_epi16(_mm_set1_epi16(SHORT_C(0x007B)), Input);
     __m128i mask1 = _mm_and_si128(ge_a, le_z);
-    __m128i ge_lat = _mm_cmpgt_epi16(Input, _mm_set1_epi16(0x00DF));
-    __m128i le_lat = _mm_cmpgt_epi16(_mm_set1_epi16(0x00FF), Input);
+    __m128i ge_lat = _mm_cmpgt_epi16(Input, _mm_set1_epi16(SHORT_C(0x00DF)));
+    __m128i le_lat = _mm_cmpgt_epi16(_mm_set1_epi16(SHORT_C(0x00FF)), Input);
     __m128i mask2 = _mm_and_si128(ge_lat, le_lat);
-    __m128i is_div = _mm_cmpeq_epi16(Input, _mm_set1_epi16(0x00F7));
+    __m128i is_div = _mm_cmpeq_epi16(Input, _mm_set1_epi16(SHORT_C(0x00F7)));
     mask2 = _mm_andnot_si128(is_div, mask2);
     __m128i final_mask = _mm_or_si128(mask1, mask2);
-    return _mm_sub_epi16(Input, _mm_and_si128(final_mask, _mm_set1_epi16(0x0020)));
+    return _mm_sub_epi16(Input, _mm_and_si128(final_mask, _mm_set1_epi16(SHORT_C(0x0020))));
 #endif
 }
 
@@ -1748,6 +1771,100 @@ PhUppercaseLatin1INT512by16(
 #endif
 #endif
 
+/**
+ * Convert Latin-1 uppercase letters to lower-case for 16-bit lanes.
+ *
+ * \param[in] Input Vector containing UTF-16 characters in 16-bit lanes.
+ * \return Vector with Latin-1 uppercase letters converted to lower-case; other values unchanged.
+ */
+FORCEINLINE
+PH_INT128
+PhLowercaseLatin1INT128by16(
+    _In_ PH_INT128 Input
+    )
+{
+#ifdef _ARM64_
+    // NEON: convert A-Z (0x41-0x5A) and À-Þ (0xC0-0xDE) excluding × (0xD7)
+    uint16x8_t input = vreinterpretq_u16_s64(Input);
+    uint16x8_t ge_a = vcgeq_u16(input, vdupq_n_u16(0x0041));
+    uint16x8_t le_z = vcleq_u16(input, vdupq_n_u16(0x005A));
+    uint16x8_t mask1 = vandq_u16(ge_a, le_z);
+    uint16x8_t ge_lat = vcgeq_u16(input, vdupq_n_u16(0x00C0));
+    uint16x8_t le_lat = vcleq_u16(input, vdupq_n_u16(0x00DE));
+    uint16x8_t mask2 = vandq_u16(ge_lat, le_lat);
+    uint16x8_t is_mul = vceqq_u16(input, vdupq_n_u16(0x00D7));
+    mask2 = vbicq_u16(mask2, is_mul);
+    uint16x8_t final_mask = vorrq_u16(mask1, mask2);
+    return vreinterpretq_s64_u16(vaddq_u16(input, vandq_u16(final_mask, vdupq_n_u16(0x0020))));
+#else
+    // SSE2: convert A-Z (0x41-0x5A) and À-Þ (0xC0-0xDE) excluding × (0xD7)
+    __m128i ge_a = _mm_cmpgt_epi16(Input, _mm_set1_epi16(SHORT_C(0x0040)));
+    __m128i le_z = _mm_cmpgt_epi16(_mm_set1_epi16(SHORT_C(0x005B)), Input);
+    __m128i mask1 = _mm_and_si128(ge_a, le_z);
+    __m128i ge_lat = _mm_cmpgt_epi16(Input, _mm_set1_epi16(SHORT_C(0x00BF)));
+    __m128i le_lat = _mm_cmpgt_epi16(_mm_set1_epi16(SHORT_C(0x00DF)), Input);
+    __m128i mask2 = _mm_and_si128(ge_lat, le_lat);
+    __m128i is_mul = _mm_cmpeq_epi16(Input, _mm_set1_epi16(SHORT_C(0x00D7)));
+    mask2 = _mm_andnot_si128(is_mul, mask2);
+    __m128i final_mask = _mm_or_si128(mask1, mask2);
+    return _mm_add_epi16(Input, _mm_and_si128(final_mask, _mm_set1_epi16(SHORT_C(0x0020))));
+#endif
+}
+
+#ifndef _ARM64_
+/**
+ * Convert Latin-1 uppercase letters to lower-case (AVX2).
+ */
+FORCEINLINE
+__m256i
+PhLowercaseLatin1INT256by16(
+    _In_ __m256i Input
+    )
+{
+    __m256i ge_a = _mm256_cmpgt_epi16(Input, _mm256_set1_epi16(0x0040));
+    __m256i le_z = _mm256_cmpgt_epi16(_mm256_set1_epi16(0x005B), Input);
+    __m256i mask1 = _mm256_and_si256(ge_a, le_z);
+    __m256i ge_lat = _mm256_cmpgt_epi16(Input, _mm256_set1_epi16(0x00BF));
+    __m256i le_lat = _mm256_cmpgt_epi16(_mm256_set1_epi16(0x00DF), Input);
+    __m256i mask2 = _mm256_and_si256(ge_lat, le_lat);
+    __m256i is_mul = _mm256_cmpeq_epi16(Input, _mm256_set1_epi16(0x00D7));
+    mask2 = _mm256_andnot_si256(is_mul, mask2);
+    __m256i final_mask = _mm256_or_si256(mask1, mask2);
+    return _mm256_add_epi16(Input, _mm256_and_si256(final_mask, _mm256_set1_epi16(0x0020)));
+}
+
+#ifdef _WIN64
+/**
+ * Convert Latin-1 uppercase letters to lower-case (AVX-512).
+ */
+FORCEINLINE
+__m512i
+PhLowercaseLatin1INT512by16(
+    _In_ __m512i Input
+    )
+{
+    __mmask32 isAsciiUpper;
+    __mmask32 isLatinUpper;
+    __mmask32 isMultiply;
+    __mmask32 convert;
+
+    isAsciiUpper = _mm512_cmple_epu16_mask(
+        _mm512_sub_epi16(Input, _mm512_set1_epi16(0x0041)),
+        _mm512_set1_epi16(0x0019)
+        );
+    isLatinUpper = _mm512_cmple_epu16_mask(
+        _mm512_sub_epi16(Input, _mm512_set1_epi16(0x00C0)),
+        _mm512_set1_epi16(0x001E)
+        );
+    isMultiply = _mm512_cmpeq_epi16_mask(Input, _mm512_set1_epi16(0x00D7));
+
+    convert = _kor_mask32(isAsciiUpper, _kandn_mask32(isMultiply, isLatinUpper));
+
+    return _mm512_mask_add_epi16(Input, convert, Input, _mm512_set1_epi16(0x0020));
+}
+#endif
+#endif
+
 FORCEINLINE
 PH_INT128
 PhUppercaseASCIIINT128by16(
@@ -1766,7 +1883,7 @@ PhUppercaseASCIIINT128by16(
     __m128i ge_a = _mm_cmpgt_epi16(Input, _mm_set1_epi16(L'a' - 1));
     __m128i le_z = _mm_cmpgt_epi16(_mm_set1_epi16(L'z' + 1), Input);
     __m128i mask = _mm_and_si128(ge_a, le_z);
-    return _mm_sub_epi16(Input, _mm_and_si128(mask, _mm_set1_epi16(0x20)));
+    return _mm_sub_epi16(Input, _mm_and_si128(mask, _mm_set1_epi16(SHORT_C(0x20))));
 #endif
 }
 

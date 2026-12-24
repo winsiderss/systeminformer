@@ -111,7 +111,28 @@ static ULONG PhpPrintableAsciiBlock(
     )
 {
 #ifndef _ARM64_
-    if (PhHasAVX && Length >= 32)
+    if (PhHasAVX512 && Length >= 64)
+    {
+        __m512i bytes = _mm512_loadu_si512(Buffer);
+        __mmask64 printable =
+            (_mm512_cmpgt_epi8_mask(bytes, _mm512_set1_epi8(0x1f)) &
+             _mm512_cmplt_epi8_mask(bytes, _mm512_set1_epi8(0x7f))) |
+            _mm512_cmpeq_epi8_mask(bytes, _mm512_set1_epi8('\t')) |
+            _mm512_cmpeq_epi8_mask(bytes, _mm512_set1_epi8('\n')) |
+            _mm512_cmpeq_epi8_mask(bytes, _mm512_set1_epi8('\r'));
+
+        PhZeroUpper();
+
+        if (printable == MAXULONG64)
+            return 64;
+        if ((printable & 0xffffffffULL) == 0xffffffffULL)
+            return 32;
+        if ((printable & 0xffffULL) == 0xffffULL)
+            return 16;
+
+        return 0;
+    }
+    else if (PhHasAVX && Length >= 32)
     {
         __m256i bytes = _mm256_loadu_si256((__m256i const*)Buffer);
         __m256i printable = _mm256_and_si256(
@@ -129,9 +150,13 @@ static ULONG PhpPrintableAsciiBlock(
 
         if (mask == 0xffffffff)
             return 32;
-    }
-#endif
+        if ((mask & 0xffff) == 0xffff)
+            return 16;
 
+        return 0;
+    }
+    else
+#endif
     if (PhHasIntrinsics && Length >= 16)
     {
         PH_INT128 bytes = PhLoadINT128U((PLONG)Buffer);
@@ -146,6 +171,257 @@ static ULONG PhpPrintableAsciiBlock(
 
         if ((USHORT)PhMoveMaskINT128by8(printable) == 0xffff)
             return 16;
+    }
+
+    return 0;
+}
+
+// Count contiguous zero bytes in full SIMD blocks (returns a multiple of 16/32/64, or 0).
+static SIZE_T PhpSkipZeroByteBlocks(
+    _In_reads_bytes_(Length) PBYTE Buffer,
+    _In_ SIZE_T Length
+    )
+{
+    SIZE_T offset = 0;
+
+#ifndef _ARM64_
+    if (PhHasAVX512 && Length >= 64)
+    {
+        while (Length - offset >= 64)
+        {
+            __m512i v = _mm512_loadu_si512(Buffer + offset);
+            if (_mm512_test_epi64_mask(v, v) != 0)
+                break;
+            offset += 64;
+        }
+        PhZeroUpper();
+        return offset;
+    }
+
+    if (PhHasAVX && Length >= 32)
+    {
+        while (Length - offset >= 32)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)(Buffer + offset));
+            if (!_mm256_testz_si256(v, v))
+                break;
+            offset += 32;
+        }
+        PhZeroUpper();
+        return offset;
+    }
+#endif
+
+    if (PhHasIntrinsics && Length >= 16)
+    {
+        PH_INT128 zero = PhSetZeroINT128();
+        while (Length - offset >= 16)
+        {
+            PH_INT128 v = PhLoadINT128U((PLONG)(Buffer + offset));
+            if ((USHORT)PhMoveMaskINT128by8(PhCompareEqINT128by8(v, zero)) != 0xffff)
+                break;
+            offset += 16;
+        }
+    }
+
+    return offset;
+}
+
+// Consume a complete block of [NULL][PrintableASCII] byte pairs, writing the
+// printable ASCII characters as UTF-16LE into Dest (up to MaxChars).
+// Returns the number of characters consumed (half the bytes consumed), or 0.
+static ULONG PhpCopyUtf16AsciiBlock(
+    _In_reads_bytes_(Length) PBYTE Buffer,
+    _In_ SIZE_T Length,
+    _Out_writes_(MaxChars) PWCHAR Dest,
+    _In_ ULONG MaxChars
+    )
+{
+#ifndef _ARM64_
+    if (PhHasAVX512 && Length >= 64)
+    {
+        __m512i raw = _mm512_loadu_si512(Buffer);
+        __m512i chars = _mm512_srli_epi16(raw, 8);
+        __mmask32 zeroEven = _mm512_cmpeq_epi16_mask(_mm512_slli_epi16(chars, 8), raw);
+        __mmask32 printable =
+            (_mm512_cmpgt_epi16_mask(chars, _mm512_set1_epi16(0x1f)) &
+             _mm512_cmplt_epi16_mask(chars, _mm512_set1_epi16(0x7f))) |
+            _mm512_cmpeq_epi16_mask(chars, _mm512_set1_epi16('\t')) |
+            _mm512_cmpeq_epi16_mask(chars, _mm512_set1_epi16('\n')) |
+            _mm512_cmpeq_epi16_mask(chars, _mm512_set1_epi16('\r'));
+        ULONG valid = (ULONG)(zeroEven & printable);
+
+        if (valid == 0xffffffffU)
+        {
+            if (MaxChars >= 32)
+            {
+                _mm512_storeu_si512(Dest, chars);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[32];
+                _mm512_storeu_si512(temp, chars);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            PhZeroUpper();
+            return 32;
+        }
+        else if ((valid & 0xffffU) == 0xffffU)
+        {
+            __m256i chars16 = _mm512_castsi512_si256(chars);
+
+            if (MaxChars >= 16)
+            {
+                _mm256_storeu_si256((__m256i*)Dest, chars16);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[16];
+                _mm256_storeu_si256((__m256i*)temp, chars16);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            PhZeroUpper();
+            return 16;
+        }
+        else if ((valid & 0xffU) == 0xffU)
+        {
+            __m128i chars8 = _mm512_castsi512_si128(chars);
+
+            if (MaxChars >= 8)
+            {
+                _mm_storeu_si128((__m128i*)Dest, chars8);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[8];
+                _mm_storeu_si128((__m128i*)temp, chars8);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            PhZeroUpper();
+            return 8;
+        }
+
+        PhZeroUpper();
+        return 0;
+    }
+    else if (PhHasAVX && Length >= 32)
+    {
+        __m256i raw = _mm256_loadu_si256((__m256i const*)Buffer);
+        __m256i chars = _mm256_srli_epi16(raw, 8);
+        __m256i zeroEven = _mm256_cmpeq_epi16(_mm256_slli_epi16(chars, 8), raw);
+        __m256i printable = _mm256_and_si256(
+            _mm256_cmpgt_epi16(chars, _mm256_set1_epi16(0x1f)),
+            _mm256_cmpgt_epi16(_mm256_set1_epi16(0x7f), chars)
+            );
+
+        printable = _mm256_or_si256(printable, _mm256_cmpeq_epi16(chars, _mm256_set1_epi16('\t')));
+        printable = _mm256_or_si256(printable, _mm256_cmpeq_epi16(chars, _mm256_set1_epi16('\n')));
+        printable = _mm256_or_si256(printable, _mm256_cmpeq_epi16(chars, _mm256_set1_epi16('\r')));
+
+        ULONG valid = (ULONG)_mm256_movemask_epi8(_mm256_and_si256(zeroEven, printable));
+
+        if (valid == 0xffffffffU)
+        {
+            if (MaxChars >= 16)
+            {
+                _mm256_storeu_si256((__m256i*)Dest, chars);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[16];
+                _mm256_storeu_si256((__m256i*)temp, chars);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            PhZeroUpper();
+            return 16;
+        }
+        else if ((valid & 0xffffU) == 0xffffU)
+        {
+            __m128i chars8 = _mm256_castsi256_si128(chars);
+
+            if (MaxChars >= 8)
+            {
+                _mm_storeu_si128((__m128i*)Dest, chars8);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[8];
+                _mm_storeu_si128((__m128i*)temp, chars8);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            PhZeroUpper();
+            return 8;
+        }
+
+        PhZeroUpper();
+        return 0;
+    }
+    else
+#endif
+    if (PhHasIntrinsics && Length >= 16)
+    {
+#ifndef _ARM64_
+        __m128i raw = _mm_loadu_si128((__m128i const*)Buffer);
+        __m128i chars = _mm_srli_epi16(raw, 8);
+        __m128i zeroEven = _mm_cmpeq_epi16(_mm_slli_epi16(chars, 8), raw);
+        __m128i printable = _mm_and_si128(
+            _mm_cmpgt_epi16(chars, _mm_set1_epi16(SHORT_C(0x1f))),
+            _mm_cmpgt_epi16(_mm_set1_epi16(SHORT_C(0x7f)), chars)
+            );
+
+        printable = _mm_or_si128(printable, _mm_cmpeq_epi16(chars, _mm_set1_epi16('\t')));
+        printable = _mm_or_si128(printable, _mm_cmpeq_epi16(chars, _mm_set1_epi16('\n')));
+        printable = _mm_or_si128(printable, _mm_cmpeq_epi16(chars, _mm_set1_epi16('\r')));
+
+        if ((USHORT)_mm_movemask_epi8(_mm_and_si128(zeroEven, printable)) == 0xffff)
+        {
+            if (MaxChars >= 8)
+            {
+                _mm_storeu_si128((__m128i*)Dest, chars);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[8];
+                _mm_storeu_si128((__m128i*)temp, chars);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            return 8;
+        }
+#else
+        uint16x8_t raw = vld1q_u16((const uint16_t*)Buffer);
+        uint16x8_t chars = vshrq_n_u16(raw, 8);
+        uint16x8_t zeroEven = vceqq_u16(vshlq_n_u16(chars, 8), raw);
+        uint16x8_t printable = vandq_u16(
+            vcgtq_u16(chars, vdupq_n_u16(0x1f)),
+            vcltq_u16(chars, vdupq_n_u16(0x7f))
+            );
+
+        printable = vorrq_u16(printable, vceqq_u16(chars, vdupq_n_u16('\t')));
+        printable = vorrq_u16(printable, vceqq_u16(chars, vdupq_n_u16('\n')));
+        printable = vorrq_u16(printable, vceqq_u16(chars, vdupq_n_u16('\r')));
+
+        if (vminvq_u16(vandq_u16(zeroEven, printable)) == 0xffff)
+        {
+            if (MaxChars >= 8)
+            {
+                vst1q_u16((uint16_t*)Dest, chars);
+            }
+            else if (MaxChars > 0)
+            {
+                WCHAR temp[8];
+                vst1q_u16((uint16_t*)temp, chars);
+                memcpy(Dest, temp, MaxChars * sizeof(WCHAR));
+            }
+
+            return 8;
+        }
+#endif
     }
 
     return 0;
@@ -256,9 +532,16 @@ BOOLEAN PhpSearchUtf8Strings(
         {
             ULONG codePoint;
             ULONG bytes;
+            ULONG blockLimit;
 
-            if (Length - i >= 16 && characters <= ULONG_MAX - 32 &&
-                (bytes = PhpPrintableAsciiBlock(&Buffer[i], Length - i)) != 0)
+            bytes = 0;
+            if (Length - i >= 16 && PhCharIsPrintable[Buffer[i]])
+            {
+                if (NT_SUCCESS(RtlULongAdd(characters, 64, &blockLimit)))
+                    bytes = PhpPrintableAsciiBlock(&Buffer[i], Length - i);
+            }
+
+            if (bytes)
             {
                 if (characters < RTL_NUMBER_OF(Context->Buffer))
                     convertBytes = runBytes + min(bytes, RTL_NUMBER_OF(Context->Buffer) - characters);
@@ -341,11 +624,31 @@ BOOLEAN PhpSearchStrings(
     {
         BOOLEAN checkUTF8High = FALSE;
 
+        // When idle, skip full SIMD blocks of NUL padding bytes. Any NUL byte
+        // leaves pattern == PhCharPatternNone and length == 0, and >= 3 NUL
+        // bytes fully determine the 3-byte history window.
+        if (pattern == PhCharPatternNone && Length - i >= 16 && *(PULONG64 UNALIGNED)&Buffer[i] == 0)
+        {
+            SIZE_T zeroCount = PhpSkipZeroByteBlocks(&Buffer[i], Length - i);
+
+            if (zeroCount)
+            {
+                byte1 = 0;
+                byte2 = 0;
+                byte3 = 0;
+                charType1 = PhCharTypeNULL;
+                charType2 = PhCharTypeNULL;
+                charType3 = PhCharTypeNULL;
+                i += zeroCount - 1;
+                continue;
+            }
+        }
+
         // Once the ASCII pattern is established, a printable block cannot
         // change state. Keep the final three bytes for the scalar transition.
         if (pattern == PhCharPatternASCII &&
             charType1 == PhCharTypePrintable && charType2 == PhCharTypePrintable &&
-            Length - i >= 16)
+            Length - i >= 16 && PhCharIsPrintable[Buffer[i]])
         {
             ULONG count = PhpPrintableAsciiBlock(&Buffer[i], Length - i);
 
@@ -362,6 +665,32 @@ BOOLEAN PhpSearchStrings(
                 charType2 = PhCharTypePrintable;
                 charType3 = PhCharTypePrintable;
                 i += count - 1;
+                continue;
+            }
+        }
+        else if (pattern == PhCharPatternUnicode &&
+                 charType1 == PhCharTypePrintable && charType2 == PhCharTypeNULL &&
+                 Length - i >= 16 && Buffer[i] == 0 && PhCharIsPrintable[Buffer[i + 1]])
+        {
+            ULONG charsCount = PhpCopyUtf16AsciiBlock(
+                &Buffer[i],
+                Length - i,
+                &Context->Buffer[length],
+                RTL_NUMBER_OF(Context->Buffer) - length
+                );
+
+            if (charsCount)
+            {
+                ULONG bytesCount = charsCount * 2;
+
+                length += min(charsCount, RTL_NUMBER_OF(Context->Buffer) - length);
+                byte1 = Buffer[i + bytesCount - 1];
+                byte2 = 0;
+                byte3 = Buffer[i + bytesCount - 3];
+                charType1 = PhCharTypePrintable;
+                charType2 = PhCharTypeNULL;
+                charType3 = PhCharTypePrintable;
+                i += bytesCount - 1;
                 continue;
             }
         }

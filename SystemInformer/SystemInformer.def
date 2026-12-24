@@ -456,6 +456,7 @@ EXPORTS
     PhDeleteCallback
     PhDeleteFreeList
     PhDeleteStringBuilder
+    PhDetectCpuIdFeaturesSlow
     PhDivideSinglesBySingle
     PhDoesNameContainWildCards
     PhDosErrorToNtStatus
@@ -535,6 +536,7 @@ EXPORTS
     PhLocalTimeToSystemTime
     PhLowerBoundElementAvlTree
     PhLowerDualBoundElementAvlTree
+    PhLowerStringRefInto
     PhMaximumElementAvlTree
     PhMaxMemorySingles
     PhMinimumElementAvlTree
@@ -587,6 +589,7 @@ EXPORTS
     PhUnregisterCallback
     PhUpperBoundElementAvlTree
     PhUpperDualBoundElementAvlTree
+    PhUpperStringRefInto
     PhWriteUnicodeDecoder
     PhZeroExtendToUtf16Buffer
     PhZeroExtendToUtf16Ex
@@ -1457,6 +1460,8 @@ EXPORTS
 ; appresolver
     PhAppResolverGetAppIdForWindow
     PhGetProcessPackageFullName
+    PhInitializeWindowsRuntime
+    PhUninitializeWindowsRuntime
 
 ; http
     PhDnsFree

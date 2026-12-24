@@ -309,6 +309,17 @@ PhCreateEMenuGlyphBitmap(
     );
 
 PHLIBAPI
+PPH_EMENU_ITEM
+NTAPI
+PhSetEMenuItemGlyph(
+    _Inout_ PPH_EMENU_ITEM Item,
+    _In_ LONG IconSize,
+    _In_ PCWSTR Glyph,
+    _In_opt_ PCWSTR FallbackGlyph,
+    _In_ COLORREF Color
+    );
+
+PHLIBAPI
 BOOLEAN
 NTAPI
 PhSetFlagsEMenuItem(

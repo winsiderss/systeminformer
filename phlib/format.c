@@ -67,6 +67,12 @@ CONST PH_STRINGREF PhSiPrefixUnitNamesCounted[7] =
 static PH_INITONCE PhpFormatInitOnce = PH_INITONCE_INIT;
 static WCHAR PhpFormatDecimalSeparator = L'.';
 static WCHAR PhpFormatThousandSeparator = L',';
+static CONST CHAR PhpFormatDecimalPairs[] =
+    "0001020304050607080910111213141516171819"
+    "2021222324252627282930313233343536373839"
+    "4041424344454647484950515253545556575859"
+    "6061626364656667686970717273747576777879"
+    "8081828384858687888990919293949596979899";
 static _locale_t PhpFormatUserLocale = NULL;
 
 VOID PhpFormatSingleToUtf8Locale(
@@ -195,21 +201,65 @@ VOID PhpCropZeros(
     }
 }
 
+/**
+ * Computes the new capacity of a format buffer.
+ *
+ * \param AllocatedLength The current capacity, in bytes.
+ * \param RequiredLength The required capacity, in bytes.
+ * \return Double the current capacity, or the required capacity if that is larger or if doubling overflows.
+ */
+SIZE_T PhGetFormatBufferCapacity(
+    _In_ SIZE_T AllocatedLength,
+    _In_ SIZE_T RequiredLength
+    )
+{
+    NTSTATUS status;
+    SIZE_T capacity;
+    SIZE_T objectSize;
+
+    status = RtlSizeTMult(AllocatedLength, 2, &capacity);
+
+    if (!NT_SUCCESS(status))
+    {
+        return RequiredLength;
+    }
+
+    status = RtlSizeTAdd(capacity, UFIELD_OFFSET(PH_STRING, Data) + sizeof(WCHAR), &objectSize);
+
+    if (!NT_SUCCESS(status))
+    {
+        return RequiredLength;
+    }
+
+    if (capacity < RequiredLength)
+    {
+        return RequiredLength;
+    }
+
+    return capacity;
+}
+
 PPH_STRING PhpResizeFormatBuffer(
     _In_ PPH_STRING String,
     _Inout_ PSIZE_T AllocatedLength,
     _In_ SIZE_T UsedLength,
-    _In_ SIZE_T NeededLength
+    _In_ SIZE_T RequiredLength
     )
 {
+    NTSTATUS status;
     PPH_STRING newString;
     SIZE_T allocatedLength;
+    SIZE_T objectSize;
 
-    allocatedLength = *AllocatedLength;
-    allocatedLength *= 2;
+    allocatedLength = PhGetFormatBufferCapacity(*AllocatedLength, RequiredLength);
 
-    if (allocatedLength < UsedLength + NeededLength)
-        allocatedLength = UsedLength + NeededLength;
+    status = RtlSizeTAdd(allocatedLength, UFIELD_OFFSET(PH_STRING, Data) + sizeof(WCHAR), &objectSize);
+
+    if (!NT_SUCCESS(status))
+    {
+        PhDereferenceObject(String);
+        PhRaiseStatus(status);
+    }
 
     newString = PhCreateStringEx(NULL, allocatedLength);
     memcpy(newString->Buffer, String->Buffer, UsedLength);
@@ -238,6 +288,7 @@ PPH_STRING PhFormat(
     SIZE_T allocatedLength;
     PWSTR buffer;
     SIZE_T usedLength;
+    SIZE_T requiredLength;
 
     // Set up the buffer.
 
@@ -257,9 +308,11 @@ PPH_STRING PhFormat(
 
 #define ENSURE_BUFFER(NeededLength) \
     do { \
-        if (allocatedLength < usedLength + (NeededLength)) \
+        if (!NT_SUCCESS(RtlSizeTAdd(usedLength, (NeededLength), &requiredLength))) \
+            goto IntegerOverflow; \
+        if (allocatedLength < requiredLength) \
         { \
-            string = PhpResizeFormatBuffer(string, &allocatedLength, usedLength, (NeededLength)); \
+            string = PhpResizeFormatBuffer(string, &allocatedLength, usedLength, requiredLength); \
             buffer = string->Buffer + usedLength / sizeof(WCHAR); \
         } \
     } while (0)
@@ -280,6 +333,10 @@ PPH_STRING PhFormat(
     string->Buffer[usedLength / sizeof(WCHAR)] = UNICODE_NULL;
 
     return string;
+
+IntegerOverflow:
+    PhDereferenceObject(string);
+    PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
 }
 
 /**
@@ -297,8 +354,8 @@ PPH_STRING PhFormat(
  * \a ReturnLength), otherwise FALSE. In either case, the required number of bytes is stored in
  * \a ReturnLength.
  *
- * \remarks If the function fails but \a BufferLength != 0, a single null byte is written to the
- * start of \a Buffer.
+ * \remarks On failure, the buffer is cleared if it can hold a terminator. If the required
+ * length overflows, ReturnLength receives SIZE_MAX.
  */
 BOOLEAN PhFormatToBuffer(
     _In_reads_(Count) PPH_FORMAT Format,
@@ -310,6 +367,7 @@ BOOLEAN PhFormatToBuffer(
 {
     PWSTR buffer;
     SIZE_T usedLength;
+    SIZE_T requiredLength;
     BOOLEAN overrun;
 
     buffer = Buffer;
@@ -326,7 +384,9 @@ BOOLEAN PhFormatToBuffer(
 
 #define ENSURE_BUFFER(NeededLength) \
     do { \
-        if (!overrun && (BufferLength < usedLength + (NeededLength))) \
+        if (!NT_SUCCESS(RtlSizeTAdd(usedLength, (NeededLength), &requiredLength))) \
+            goto IntegerOverflow; \
+        if (!overrun && (BufferLength < requiredLength)) \
             overrun = TRUE; \
     } while (0)
 
@@ -341,7 +401,7 @@ BOOLEAN PhFormatToBuffer(
     ENSURE_BUFFER(sizeof(WCHAR));
     if (OK_BUFFER)
         *buffer = UNICODE_NULL;
-    else if (Buffer && BufferLength != 0) // try to null-terminate even if this function fails
+    else if (Buffer && BufferLength >= sizeof(WCHAR)) // try to null-terminate even if this function fails
         *Buffer = UNICODE_NULL;
     ADVANCE_BUFFER(sizeof(WCHAR));
 
@@ -349,6 +409,13 @@ BOOLEAN PhFormatToBuffer(
         *ReturnLength = usedLength;
 
     return OK_BUFFER;
+
+IntegerOverflow:
+    if (Buffer && BufferLength >= sizeof(WCHAR))
+        *Buffer = UNICODE_NULL;
+    if (ReturnLength)
+        *ReturnLength = SIZE_MAX;
+    return FALSE;
 }
 
 #undef ENSURE_BUFFER

@@ -12,7 +12,6 @@
 
 #include <phapp.h>
 
-static VOID PhpRegisterMultiSortFunctions(_In_ HWND TreeNewHandle);
 #include <apiimport.h>
 #include <appresolver.h>
 #include <appmodel.h>
@@ -29,6 +28,7 @@ static VOID PhpRegisterMultiSortFunctions(_In_ HWND TreeNewHandle);
 #include <workqueue.h>
 #include <procprp.h>
 #include <phsettings.h>
+#include <ntstrsafe.h>
 
 typedef enum _PH_PROCESS_TOKEN_CATEGORY
 {
@@ -3182,9 +3182,9 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
 
                     if (tokenSourceTypeString = PhGetLuidKnownTypeToString(&tokenSource.SourceIdentifier))
                     {
-                        wcscat_s(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), L" (");
-                        wcscat_s(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), PhGetStringRefZ(tokenSourceTypeString));
-                        wcscat_s(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), L")");
+                        RtlStringCchCatEx(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), L" (", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                        RtlStringCchCatEx(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), PhGetStringRefZ(tokenSourceTypeString), NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                        RtlStringCchCatEx(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), L")", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
                     }
                 }
 
@@ -3227,6 +3227,8 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
             PhPropSheetNewPageAddLayoutItem(hwndDlg, GetDlgItem(hwndDlg, IDC_SOURCELUID), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
 
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+
+            PhInitializeThemeWindowGroupBoxes(hwndDlg);
 
             PhSetDialogFocus(hwndDlg, GetDlgItem(hwndDlg, IDC_LINKEDTOKEN));
         }
@@ -3400,6 +3402,37 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
                 PhGetTokenNamedObjectPath(tokenHandle, NULL, &tokenNamedObjectPathString);
                 PhGetObjectSecurityDescriptorAsString(tokenHandle, &tokenSecurityDescriptorString);
 
+                {
+                    BOOLEAN isAppSilo;
+                    BOOLEAN learningMode;
+                    BOOLEAN isSystemManagedAdmin;
+                    BOOLEAN hasTamperProtection;
+
+                    if (NT_SUCCESS(PhGetTokenIsAppSilo(tokenHandle, &isAppSilo)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"App silo", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, isAppSilo ? L"True" : L"False");
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenLearningMode(tokenHandle, &learningMode)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"Learning mode", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, learningMode ? L"True" : L"False");
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenIsSystemManagedAdmin(tokenHandle, &isSystemManagedAdmin)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"System managed admin", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, isSystemManagedAdmin ? L"True" : L"False");
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenTamperProtection(tokenHandle, &hasTamperProtection)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"Tamper protection", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, hasTamperProtection ? L"True" : L"False");
+                    }
+                }
+
                 if (NT_SUCCESS(PhGetTokenProcessTrustLevelRID(
                     tokenHandle,
                     NULL,
@@ -3454,6 +3487,37 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
                     PhClearReference(&tamperIdentitySidString);
                     PhClearReference(&tamperInstanceSidString);
                     PhClearReference(&tamperSuiteSidString);
+                }
+
+                {
+                    PTOKEN_GROUPS entitlements;
+
+                    if (NT_SUCCESS(PhGetTokenEntitlements(tokenHandle, &entitlements)))
+                    {
+                        if (entitlements->GroupCount > 0)
+                        {
+                            LONG entitlementsGroupIndex = PhAddListViewGroup(context->ListViewHandle, listViewGroupIndex++, L"Entitlements");
+
+                            for (ULONG i = 0; i < entitlements->GroupCount; i++)
+                            {
+                                PPH_STRING sidName = PhGetSidFullName(entitlements->Groups[i].Sid, TRUE, NULL);
+                                PPH_STRING sidString = PhSidToStringSid(entitlements->Groups[i].Sid);
+                                INT itemIndex = PhAddListViewGroupItem(
+                                    context->ListViewHandle,
+                                    entitlementsGroupIndex,
+                                    MAXINT,
+                                    PhGetStringOrDefault(sidName, L"Entitlement"),
+                                    NULL
+                                    );
+
+                                PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, PhGetStringOrDefault(sidString, L"N/A"));
+                                PhClearReference(&sidName);
+                                PhClearReference(&sidString);
+                            }
+                        }
+
+                        PhFree(entitlements);
+                    }
                 }
 
                 //PTOKEN_GROUPS tokenLogonGroups;
@@ -3693,7 +3757,7 @@ BOOLEAN NTAPI PhpAttributeTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     PPH_STRING text;
 
@@ -6930,7 +6994,7 @@ BOOLEAN NTAPI PhpAppPolicyTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     PPH_STRING text;
 

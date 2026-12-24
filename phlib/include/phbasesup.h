@@ -166,6 +166,22 @@ PhQueryUnbiasedInterruptTime(
     _Out_ PLARGE_INTEGER UnbiasedInterruptTime
     );
 
+/**
+ * Reads the unbiased interrupt time, excluding time spent asleep or hibernating.
+ * \return The unbiased interrupt time in 100-nanosecond units.
+ */
+FORCEINLINE
+ULONGLONG
+NTAPI
+PhQueryInterruptTimeUnbiased(
+    VOID
+    )
+{
+    LARGE_INTEGER interruptTime;
+    PhQueryUnbiasedInterruptTime(&interruptTime);
+    return (ULONGLONG)interruptTime.QuadPart;
+}
+
 PHLIBAPI
 ULONG64
 NTAPI
@@ -1430,12 +1446,18 @@ PhStringRefToUnicodeString(
     _Out_ PUNICODE_STRING UnicodeString
     )
 {
-    memset(UnicodeString, 0, sizeof(UNICODE_STRING));
+    RtlZeroMemory(UnicodeString, sizeof(UNICODE_STRING));
+
+    if (String->Length > UNICODE_STRING_MAX_BYTES)
+        return FALSE;
+
     UnicodeString->Length = (USHORT)String->Length;
-    UnicodeString->MaximumLength = (USHORT)String->Length + sizeof(UNICODE_NULL);
+    UnicodeString->MaximumLength = UnicodeString->Length;
+    if (String->Length <= UNICODE_STRING_MAX_BYTES - sizeof(UNICODE_NULL))
+        UnicodeString->MaximumLength += sizeof(UNICODE_NULL);
     UnicodeString->Buffer = String->Buffer;
 
-    return String->Length <= UNICODE_STRING_MAX_BYTES;
+    return TRUE;
 }
 
 /**
@@ -1917,20 +1939,13 @@ PhTrimStringZ(
     return PhCreateString3(String, Flags, &string);
 }
 
-FORCEINLINE
+PHLIBAPI
 VOID
-NTAPI_INLINE
+NTAPI
 PhUpperStringRefInto(
     _Inout_ PPH_STRINGREF Destination,
     _In_ PCPH_STRINGREF Source
-    )
-{
-    assert(Destination->Length >= Source->Length);
-    SIZE_T numberOfChars = Source->Length / sizeof(WCHAR);
-    for (SIZE_T i = 0; i < numberOfChars; i++)
-        Destination->Buffer[i] = PhUpcaseUnicodeChar(Source->Buffer[i]);
-    Destination->Length = Source->Length;
-}
+    );
 
 FORCEINLINE
 VOID
@@ -1942,20 +1957,13 @@ PhUpperStringRef(
     PhUpperStringRefInto(String, String);
 }
 
-FORCEINLINE
+PHLIBAPI
 VOID
-NTAPI_INLINE
+NTAPI
 PhLowerStringRefInto(
     _Inout_ PPH_STRINGREF Destination,
     _In_ PCPH_STRINGREF Source
-    )
-{
-    assert(Destination->Length >= Source->Length);
-    SIZE_T numberOfChars = Source->Length / sizeof(WCHAR);
-    for (SIZE_T i = 0; i < numberOfChars; i++)
-        Destination->Buffer[i] = PhDowncaseUnicodeChar(Source->Buffer[i]);
-    Destination->Length = Source->Length;
-}
+    );
 
 FORCEINLINE
 VOID
@@ -3877,11 +3885,17 @@ PhDistributeHashSet(
 
     for (i = 0; i < NumberOfOldBuckets; i++)
     {
+        if (i + 4 < NumberOfOldBuckets && OldBuckets[i + 4])
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, OldBuckets[i + 4]);
+
         entry = OldBuckets[i];
 
         while (entry)
         {
             nextEntry = entry->Next;
+
+            if (nextEntry)
+                PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, nextEntry);
 
             index = entry->Hash & (NumberOfNewBuckets - 1);
             entry->Next = NewBuckets[index];

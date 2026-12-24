@@ -314,7 +314,7 @@ VOID PhMipClearListSection(
     );
 
 LONG PhMipCalculateRowHeight(
-    _In_ HWND WindowHandle
+    _In_ PPH_MINIINFO_LIST_SECTION ListSection
     );
 
 PPH_MIP_GROUP_NODE PhMipAddGroupNode(

@@ -29,6 +29,7 @@ typedef struct _PH_CHOICE_DIALOG_CONTEXT
     PCWSTR SavedChoicesSettingName;
 
     HWND ComboBoxHandle;
+    LONG ButtonPanelHeight;
     HFONT TitleFontHandle;
     HFONT FontHandle;
 
@@ -188,6 +189,8 @@ static VOID PhpChoiceDialogUpdateFonts(
     )
 {
     NONCLIENTMETRICS metrics = { sizeof(NONCLIENTMETRICS) };
+
+    Context->ButtonPanelHeight = PhScaleToDisplay(50, DpiValue);
 
     if (PhGetSystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, DpiValue))
     {
@@ -355,7 +358,7 @@ INT_PTR CALLBACK PhChoiceDlgProc(
                 // If we failed to choose a default choice based on what was specified,
                 // select the first one if possible, or set the text directly.
                 if (
-                    !PhIsNullOrEmptyString(*context->SelectedChoice) ||
+                    PhIsNullOrEmptyString(*context->SelectedChoice) ||
                     PhSelectComboBoxString(comboBoxHandle, PhGetString(*context->SelectedChoice), FALSE) == CB_ERR
                     )
                 {
@@ -674,17 +677,10 @@ INT_PTR CALLBACK PhChooseNewPageDlgProc(
                 {
                     PPH_STRING selectedChoice;
 
-                    if (FlagOn(context->Flags, PH_CHOICE_DIALOG_TYPE_MASK) != PH_CHOICE_DIALOG_PASSWORD)
-                    {
-                        selectedChoice = PH_AUTO(PhGetWindowText(context->ComboBoxHandle));
-                        *context->SelectedChoice = selectedChoice;
-                    }
-                    else
-                    {
-                        // Password values are never auto-dereferenced.
-                        selectedChoice = PhGetWindowText(context->ComboBoxHandle);
-                        *context->SelectedChoice = selectedChoice;
-                    }
+                    // The caller owns the returned string. Release the previous value so
+                    // callers that reopen the dialog in a loop don't leak it. (dmex)
+                    selectedChoice = PhGetWindowText(context->ComboBoxHandle);
+                    PhMoveReference(context->SelectedChoice, selectedChoice);
 
                     if (context->SavedChoicesSettingName)
                     {
@@ -740,7 +736,6 @@ INT_PTR CALLBACK PhChooseNewPageDlgProc(
         break;
     case WM_ERASEBKGND:
         {
-            LONG dpi = PhGetWindowDpi(WindowHandle);
             HDC hdc = (HDC)wParam;
             RECT clientRect;
             RECT clipRect;
@@ -756,11 +751,11 @@ INT_PTR CALLBACK PhChooseNewPageDlgProc(
                 return TRUE;
             }
 
-            clientRect.bottom -= PhScaleToDisplay(50, dpi);
+            clientRect.bottom -= context->ButtonPanelHeight;
             PhFillRectClipped(hdc, &clientRect, &clipRect, PhEnableThemeSupport ? PhThemeWindowBackgroundBrush : GetSysColorBrush(COLOR_WINDOW));
 
             clientRect.top = clientRect.bottom;
-            clientRect.bottom = clientRect.top + PhScaleToDisplay(50, dpi);
+            clientRect.bottom = clientRect.top + context->ButtonPanelHeight;
 
             if (PhEnableThemeSupport)
             {
@@ -867,10 +862,14 @@ BOOLEAN PhaChoiceDialog(
  * \param NumberOfChoices Number of choices in the Choices array.
  * \param Option Optional check box label to show.
  * \param Flags Dialog configuration flags.
- * \param SelectedChoice Receives the selected choice string.
+ * \param SelectedChoice A variable that is NULL or holds a string owned by the caller. When the
+ * user presses OK, the previous string is dereferenced and replaced with the selected choice.
+ * The caller owns the returned string and must free it with PhDereferenceObject.
  * \param SelectedOption Receives the state of the check box if checked.
  * \param SavedChoicesSettingName Optional setting name to save the choices list.
  * \return BOOLEAN TRUE if the user pressed OK, FALSE otherwise.
+ * \remarks Unlike PhaChoiceDialog, the string returned in \a SelectedChoice is never
+ * auto-dereferenced.
  */
 BOOLEAN PhChoiceDialog(
     _In_ HWND ParentWindowHandle,

@@ -95,6 +95,15 @@ PhGetSidFullName(
     _Out_opt_ PSID_NAME_USE NameUse
     );
 
+// Converts a Windows SID string or SDDL SID alias. Free the result with PhFree.
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhStringToSid(
+    _In_ PCWSTR StringSid,
+    _Out_ PSID *Sid
+    );
+
 PHLIBAPI
 PPH_STRING
 NTAPI
@@ -240,10 +249,10 @@ PhGetAzureDirectoryObjectSid(
     );
 
 PHLIBAPI
-BOOLEAN
+NTSTATUS
 NTAPI
 PhIsDomainJoined(
-    VOID
+    _Out_ PBOOLEAN IsDomainJoined
     );
 
 PHLIBAPI

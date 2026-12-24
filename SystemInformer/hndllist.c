@@ -82,6 +82,7 @@ VOID PhInitializeHandleList(
     PhSetControlTheme(hwnd, L"explorer");
 
     TreeNew_SetCallback(hwnd, PhpHandleTreeNewCallback, Context);
+    TreeNew_SetExtendedFlags(hwnd, TN_FLAG_INCREMENTAL_SEARCH_PREFETCH, TN_FLAG_INCREMENTAL_SEARCH_PREFETCH);
 
     TreeNew_SetRedraw(hwnd, FALSE);
 

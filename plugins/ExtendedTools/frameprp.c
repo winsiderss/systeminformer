@@ -19,6 +19,10 @@ typedef struct _ET_FRAMES_CONTEXT
     PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
     BOOLEAN Enabled;
     LONG WindowDpi;
+    LONG GraphMargin;
+    LONG GraphHeaderInset;
+    LONG GraphContentInset;
+    LONG GraphGap;
 
     HWND FramesPerSecondGroupBox;
     HWND FramesLatencyGroupBox;
@@ -108,6 +112,10 @@ VOID FramesPropUpdateWindowDpi(
     )
 {
     Context->WindowDpi = PhGetWindowDpi(Context->WindowHandle);
+    Context->GraphMargin = PhScaleToDisplay(13, Context->WindowDpi);
+    Context->GraphHeaderInset = PhScaleToDisplay(20, Context->WindowDpi);
+    Context->GraphContentInset = PhScaleToDisplay(10, Context->WindowDpi);
+    Context->GraphGap = PhScaleToDisplay(3, Context->WindowDpi);
 }
 
 _Function_class_(PH_GRAPH_MESSAGE_CALLBACK)
@@ -720,10 +728,10 @@ VOID FramesPropGetGraphRects(
     LONG graphWidth;
     LONG graphHeight;
 
-    margin.left = margin.top = margin.right = margin.bottom = PhScaleToDisplay(13, Context->WindowDpi);
-    innerMargin.left = innerMargin.right = innerMargin.bottom = PhScaleToDisplay(10, Context->WindowDpi);
-    innerMargin.top = PhScaleToDisplay(20, Context->WindowDpi);
-    between = PhScaleToDisplay(3, Context->WindowDpi);
+    margin.left = margin.top = margin.right = margin.bottom = Context->GraphMargin;
+    innerMargin.left = innerMargin.right = innerMargin.bottom = Context->GraphContentInset;
+    innerMargin.top = Context->GraphHeaderInset;
+    between = Context->GraphGap;
 
     PhGetClientRect(Context->WindowHandle, &clientRect);
 

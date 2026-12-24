@@ -1383,21 +1383,21 @@ VOID EtpUpdateNpuGraphs(
     Graph_MoveGrid(NpuGraphHandle, 1);
     Graph_Draw(NpuGraphHandle);
     Graph_UpdateTooltip(NpuGraphHandle);
-    InvalidateRect(NpuGraphHandle, NULL, FALSE);
+    PhInvalidateRect(NpuGraphHandle, NULL, FALSE);
 
     DedicatedGraphState.Valid = FALSE;
     DedicatedGraphState.TooltipIndex = ULONG_MAX;
     Graph_MoveGrid(DedicatedGraphHandle, 1);
     Graph_Draw(DedicatedGraphHandle);
     Graph_UpdateTooltip(DedicatedGraphHandle);
-    InvalidateRect(DedicatedGraphHandle, NULL, FALSE);
+    PhInvalidateRect(DedicatedGraphHandle, NULL, FALSE);
 
     SharedGraphState.Valid = FALSE;
     SharedGraphState.TooltipIndex = ULONG_MAX;
     Graph_MoveGrid(SharedGraphHandle, 1);
     Graph_Draw(SharedGraphHandle);
     Graph_UpdateTooltip(SharedGraphHandle);
-    InvalidateRect(SharedGraphHandle, NULL, FALSE);
+    PhInvalidateRect(SharedGraphHandle, NULL, FALSE);
 
     if (EtNpuSupported)
     {
@@ -1406,21 +1406,21 @@ VOID EtpUpdateNpuGraphs(
         Graph_MoveGrid(PowerUsageGraphHandle, 1);
         Graph_Draw(PowerUsageGraphHandle);
         Graph_UpdateTooltip(PowerUsageGraphHandle);
-        InvalidateRect(PowerUsageGraphHandle, NULL, FALSE);
+        PhInvalidateRect(PowerUsageGraphHandle, NULL, FALSE);
 
         TemperatureGraphState.Valid = FALSE;
         TemperatureGraphState.TooltipIndex = ULONG_MAX;
         Graph_MoveGrid(TemperatureGraphHandle, 1);
         Graph_Draw(TemperatureGraphHandle);
         Graph_UpdateTooltip(TemperatureGraphHandle);
-        InvalidateRect(TemperatureGraphHandle, NULL, FALSE);
+        PhInvalidateRect(TemperatureGraphHandle, NULL, FALSE);
 
         FanRpmGraphState.Valid = FALSE;
         FanRpmGraphState.TooltipIndex = ULONG_MAX;
         Graph_MoveGrid(FanRpmGraphHandle, 1);
         Graph_Draw(FanRpmGraphHandle);
         Graph_UpdateTooltip(FanRpmGraphHandle);
-        InvalidateRect(FanRpmGraphHandle, NULL, FALSE);
+        PhInvalidateRect(FanRpmGraphHandle, NULL, FALSE);
     }
 }
 

@@ -54,10 +54,31 @@
 //
 // Strings are valid only through the duration of message processing.
 
+typedef struct _PH_TREENEW_FLAT_NODE_STATE
+{
+    ULONG64 Identity;
+    ULONG Level;
+    BOOLEAN IsLeaf;
+    BOOLEAN Expanded;
+} PH_TREENEW_FLAT_NODE_STATE, *PPH_TREENEW_FLAT_NODE_STATE;
+
+#define TNP_TEXT_EXTENT_CACHE_COUNT 256
+#define TNP_TEXT_EXTENT_CACHE_MAX_LENGTH 512
+
+typedef struct _PH_TREENEW_TEXT_EXTENT_CACHE_ENTRY
+{
+    PWSTR Text;
+    ULONG TextLength;
+    HFONT Font;
+    LONG WindowDpi;
+    SIZE Size;
+} PH_TREENEW_TEXT_EXTENT_CACHE_ENTRY, *PPH_TREENEW_TEXT_EXTENT_CACHE_ENTRY;
+
 typedef struct _PH_TREENEW_CONTEXT
 {
     HWND Handle;
     PVOID InstanceHandle;
+    PPH_TREENEW_TEXT_EXTENT_CACHE_ENTRY TextExtentCache;
     HWND FixedHeaderHandle;
     HWND HeaderHandle;
     HWND VScrollHandle;
@@ -143,12 +164,16 @@ typedef struct _PH_TREENEW_CONTEXT
     LONG WheelScrollLines;
     LONG TextMarginPadding;
     LONG CellMarginLeft;
+    LONG SelectionBarWidth;
+    LONG EmptyTextPaddingX;
+    LONG EmptyTextPaddingY;
     LONG CellMarginRight;
     LONG IconRightPadding;
     LONG HeaderTextPadding;
     LONG HeaderTextInset; // matches the native header's horizontal text inset
     LONG HeaderTextMargin;
     LONG HeaderRowMargin;
+    LONG WheelScrollFallback;
 
     PPH_TREENEW_NODE FocusNode;
     ULONG HotNodeIndex;
@@ -194,18 +219,26 @@ typedef struct _PH_TREENEW_CONTEXT
     ULONG AllocatedSearchString;
 
     ULONG VScrollAnchorFlags;
-    PPH_TREENEW_NODE VScrollAnchorNode;
+    ULONG64 VScrollAnchorIdentity;
+    ULONG VScrollAnchorIndex; // flat list index of the anchor when captured, used as a search hint
     ULONG FlatListStructureChanged;
+    ULONG FlatListFirstChanged;
     ULONG FlatListPreCount;   // flat list count captured before PhTnpRestructureNodes clears the list
     ULONG FlatListAnchorEnd;  // TRUE when the END scroll anchor was active for the current structural change
+    ULONG64 *FlatListIdentities; // owned snapshot; never contains borrowed node pointers
+    ULONG FlatListIdentityCount;
+    ULONG FlatListSnapshotCapacity;
+    PPH_TREENEW_FLAT_NODE_STATE FlatListVisualStates;
+    BOOLEAN FlatListPureAppend;
+    BOOLEAN ProgrammaticColumnChange;
     ULONG VScrollThumbTracking; // TRUE while the user is dragging the vertical scrollbar thumb; suppresses anchoring
 
     ULONG TooltipIndex;
     ULONG TooltipId;
     PPH_STRING TooltipText;
     RECT TooltipRect; // text rectangle of an unfolding tooltip
-    HFONT TooltipFont;
     HFONT NewTooltipFont;
+    BOOLEAN TooltipShowPending; // TRUE until the first TTN_SHOW after the tooltip text was retrieved
     ULONG TooltipColumnId;
 
     TEXTMETRIC TextMetrics;
@@ -263,9 +296,10 @@ typedef struct _PH_TREENEW_CONTEXT
         {
             ULONG HeaderCustomDraw : 1;
             ULONG HeaderMouseActive : 1;
+            ULONG MouseActive : 1;
             ULONG HeaderDragging : 1;
             ULONG HeaderInvalidatePending : 1;
-            ULONG HeaderUnused : 11;
+            ULONG HeaderUnused : 10;
 
             ULONG FillerBoxVisible : 1;
             ULONG ReorderDragActive : 1;
@@ -281,15 +315,6 @@ typedef struct _PH_TREENEW_CONTEXT
     HTHEME HeaderThemeHandle;
     HFONT HeaderBoldFontHandle;
     RECT HeaderLastHotRect;
-
-    HDC HeaderBufferedDc;
-    HBITMAP HeaderBufferedOldBitmap;
-    HBITMAP HeaderBufferedBitmap;
-    RECT HeaderBufferedContextRect;
-
-    ULONG HeaderColumnCacheMax;
-    PPH_STRINGREF HeaderStringCache;
-    PVOID HeaderTextCache;
 
     HANDLE UniqueThread;
 
@@ -582,12 +607,7 @@ VOID PhTnpSendMouseEvent(
 // restores it after the flat list is rebuilt, and special-cases the start/end edges
 // so bottom-pinned views track appended content.
 //
-// Caveat: middle-of-list anchoring is pointer-identity based.
-//
-// It works when callers keep node objects stable across refreshes,
-// but if a view destroys and recreates all nodes on each rebuild, only the start / end
-// edge anchors will function correctly. Node-based anchoring requires that the same
-// PPH_TREENEW_NODE pointer remains valid and present in the new flat list.
+// Middle-of-list anchoring uses a TreeNew-assigned node lifetime identity.
 //
 // Source for expected behavior :
 // https://learn.microsoft.com/en-us/uwp/api/windows.ui.xaml.controls.iscrollanchorprovider
@@ -606,7 +626,8 @@ LONG PhTnpGetMaxVScrollPosition(
 _Success_(return)
 BOOLEAN PhTnpFindFlatListNode(
     _In_ PPH_TREENEW_CONTEXT Context,
-    _In_ PPH_TREENEW_NODE Node,
+    _In_ ULONG64 Identity,
+    _In_ ULONG Hint,
     _Out_ PULONG Index
     );
 
@@ -950,6 +971,10 @@ BOOLEAN PhTnpGetTooltipText(
     _In_ PPH_TREENEW_CONTEXT Context,
     _In_ PPOINT Point,
     _Out_ PPH_STRING *Text
+    );
+
+VOID PhTnpPrepareTooltipText(
+    _In_ PPH_TREENEW_CONTEXT Context
     );
 
 BOOLEAN PhTnpPrepareTooltipShow(

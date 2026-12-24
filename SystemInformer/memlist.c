@@ -819,10 +819,13 @@ END_SORT_FUNCTION
 
 BEGIN_SORT_FUNCTION(OriginalPages)
 {
-    FLOAT modified1 = memoryItem1->SharedOriginalPages ? (memoryItem1->SharedOriginalPages / (memoryItem1->RegionSize / PAGE_SIZE) * 100.f) : 0.0f;
-    FLOAT modified2 = memoryItem2->SharedOriginalPages ? (memoryItem2->SharedOriginalPages / (memoryItem2->RegionSize / PAGE_SIZE) * 100.f) : 0.0f;
+    // Only resident pages are classified, so compare against the classified page count.
+    SIZE_T pages1 = memoryItem1->SharedOriginalPages + memoryItem1->ModifiedWorkingSetPages;
+    SIZE_T pages2 = memoryItem2->SharedOriginalPages + memoryItem2->ModifiedWorkingSetPages;
+    DOUBLE modified1 = (memoryItem1->SharedOriginalPages && pages1) ? ((DOUBLE)memoryItem1->SharedOriginalPages * 100.0 / (DOUBLE)pages1) : 0.0;
+    DOUBLE modified2 = (memoryItem2->SharedOriginalPages && pages2) ? ((DOUBLE)memoryItem2->SharedOriginalPages * 100.0 / (DOUBLE)pages2) : 0.0;
 
-    sortResult = singlecmp(modified1, modified2);
+    sortResult = doublecmp(modified1, modified2);
 }
 END_SORT_FUNCTION
 
@@ -1087,13 +1090,17 @@ BOOLEAN NTAPI PhpMemoryTreeNewCallback(
                     if (node->IsAllocationBase)
                         break;
 
-                    if (memoryItem->State & MEM_COMMIT && (memoryItem->Type & (MEM_MAPPED | MEM_IMAGE)))
+                    // SharedOriginal is only valid for resident pages, so the percentage is
+                    // relative to the resident pages of the region, not the region size.
+                    if (memoryItem->State & MEM_COMMIT && (memoryItem->Type & (MEM_MAPPED | MEM_IMAGE)) &&
+                        (memoryItem->SharedOriginalPages || memoryItem->ModifiedWorkingSetPages))
                     {
                         SIZE_T count = memoryItem->SharedOriginalPages;
-                        SIZE_T modified = (memoryItem->RegionSize / PAGE_SIZE) - count;
+                        SIZE_T modified = memoryItem->ModifiedWorkingSetPages;
+                        SIZE_T pages = count + modified;
                         PH_FORMAT format[4];
 
-                        PhInitFormatF(&format[0], count ? (count / (memoryItem->RegionSize / PAGE_SIZE) * 100) : 0.f, 2);
+                        PhInitFormatFD(&format[0], count ? ((DOUBLE)count * 100.0 / (DOUBLE)pages) : 0.0, 2);
 
                         if (modified)
                         {
@@ -1126,7 +1133,7 @@ BOOLEAN NTAPI PhpMemoryTreeNewCallback(
                     {
                         PH_FORMAT format[4];
 
-                        PhInitFormatF(&format[0], (memoryItem->ModifiedWorkingSetPages / (FLOAT)committedPages) * 100.f, 2);
+                        PhInitFormatFD(&format[0], (DOUBLE)memoryItem->ModifiedWorkingSetPages * 100.0 / (DOUBLE)committedPages, 2);
                         PhInitFormatS(&format[1], L"% (");
                         PhInitFormatI64U(&format[2], memoryItem->ModifiedWorkingSetPages);
                         PhInitFormatS(&format[3], L")");

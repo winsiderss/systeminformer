@@ -66,10 +66,6 @@ EXTERN_C BOOLEAN EtNpuFahrenheitEnabled;
 EXTERN_C ULONG EtSampleCount;
 EXTERN_C ULONG ProcessesUpdatedCount;
 
-// The time actually spanned by the last process provider run, in milliseconds. Updated every tick
-// from the provider updated event, so it tracks the View -> Update Interval menu (which does not
-// raise the settings-updated callback) and out-of-band (boosted) provider runs. (dmex)
-EXTERN_C ULONG EtRateIntervalMs;
 EXTERN_C USHORT EtMaxPrecisionUnit;
 EXTERN_C BOOLEAN EtGraphShowText;
 EXTERN_C BOOLEAN EtEnableScaleGraph;
@@ -262,7 +258,7 @@ typedef struct _ET_DISK_ITEM
 
     ULONG IoPriority;
     ULONG ResponseTimeCount;
-    FLOAT ResponseTimeTotal; // in milliseconds
+    DOUBLE ResponseTimeTotal; // in milliseconds
     FLOAT ResponseTimeAverage;
 
     ULONG64 ReadTotal;
@@ -272,6 +268,9 @@ typedef struct _ET_DISK_ITEM
     ULONG64 ReadAverage;
     ULONG64 WriteAverage;
 
+    ULONG64 ReadRate;
+    ULONG64 WriteRate;
+    ULONG64 ElapsedHistory[HISTORY_SIZE]; // 100 ns units
     ULONG64 ReadHistory[HISTORY_SIZE];
     ULONG64 WriteHistory[HISTORY_SIZE];
     ULONG HistoryCount;
@@ -457,6 +456,34 @@ typedef enum _ET_FIREWALL_STATUS
 
 // Object extensions
 
+typedef struct _ET_ACCELERATOR_NODE_SAMPLE
+{
+    ULONG64 RunningTime;
+    ULONG64 Timestamp;
+} ET_ACCELERATOR_NODE_SAMPLE, *PET_ACCELERATOR_NODE_SAMPLE;
+
+FORCEINLINE FLOAT EtUpdateAcceleratorNodeSample(
+    _Inout_ PET_ACCELERATOR_NODE_SAMPLE Sample,
+    _In_ ULONG64 RunningTime,
+    _In_ ULONG64 Timestamp
+    )
+{
+    FLOAT usage = 0.0f;
+
+    // The D3DKMT node running time and unbiased interrupt time are both in 100-nanosecond units.
+    if (Sample->Timestamp && Timestamp > Sample->Timestamp && RunningTime >= Sample->RunningTime)
+    {
+        usage = (FLOAT)((DOUBLE)(RunningTime - Sample->RunningTime) /
+            (DOUBLE)(Timestamp - Sample->Timestamp));
+        usage = usage > 1.0f ? 1.0f : usage;
+    }
+
+    Sample->RunningTime = RunningTime;
+    Sample->Timestamp = Timestamp;
+
+    return usage;
+}
+
 typedef struct _ET_PROCESS_BLOCK
 {
     LIST_ENTRY ListEntry;
@@ -521,8 +548,8 @@ typedef struct _ET_PROCESS_BLOCK
 
     // GPU
 
-    PH_UINT64_DELTA GpuRunningTimeDelta;
-    PPH_UINT64_DELTA GpuNodesRunningTimeDelta;
+    ULONG64 GpuRunningTime;
+    PET_ACCELERATOR_NODE_SAMPLE GpuNodeSamples;
     PFLOAT GpuNodesUtilization;
     PBOOLEAN GpuNodesTextCacheValid;
     PSIZE_T GpuNodesTextCacheLength;
@@ -560,8 +587,8 @@ typedef struct _ET_PROCESS_BLOCK
 
     // NPU
 
-    PH_UINT64_DELTA NpuRunningTimeDelta;
-    //PPH_UINT64_DELTA NpuTotalRunningTimeDelta;
+    ULONG64 NpuRunningTime;
+    PET_ACCELERATOR_NODE_SAMPLE NpuNodeSamples;
     //PPH_CIRCULAR_BUFFER_FLOAT NpuTotalNodesHistory;
 
     FLOAT NpuCurrentUsage;
@@ -615,6 +642,12 @@ typedef struct _ET_PROCESS_BLOCK
     BOOLEAN TextCacheValid[ETPRTNC_MAXIMUM + 1];
     SIZE_T TextCacheLength[ETPRTNC_MAXIMUM + 1];
     WCHAR TextCache[ETPRTNC_MAXIMUM + 1][64];
+    ULONG64 DiskReadRate;
+    ULONG64 DiskWriteRate;
+    ULONG64 NetworkReceiveRate;
+    ULONG64 NetworkSendRate;
+    ULONG64 NetworkReceiveCountRate;
+    ULONG64 NetworkSendCountRate;
 } ET_PROCESS_BLOCK, *PET_PROCESS_BLOCK;
 
 typedef struct _ET_NETWORK_BLOCK
@@ -657,6 +690,8 @@ typedef struct _ET_NETWORK_BLOCK
     SIZE_T TextCacheLength[ETNETNC_MAXIMUM + 1];
     BOOLEAN TextCacheValid[ETNETNC_MAXIMUM + 1];
     WCHAR TextCache[ETNETNC_MAXIMUM + 1][64];
+    ULONG64 ReceiveRate;
+    ULONG64 SendRate;
 } ET_NETWORK_BLOCK, *PET_NETWORK_BLOCK;
 
 // main
@@ -703,18 +738,14 @@ VOID EtFormatDouble(
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     );
 
-ULONG64 EtCalculateRate(
-    _In_ ULONG64 ValuePerPeriod
-    );
-
 VOID EtFormatRate(
-    _In_ ULONG64 ValuePerPeriod,
+    _In_ ULONG64 Rate,
     _In_ PET_PROCESS_BLOCK Block,
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     );
 
 VOID EtFormatNetworkRate(
-    _In_ ULONG64 ValuePerPeriod,
+    _In_ ULONG64 Rate,
     _In_ PET_NETWORK_BLOCK Block,
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     );
@@ -922,9 +953,6 @@ EXTERN_C PH_CIRCULAR_BUFFER_FLOAT EtGpuNodeHistory;
 EXTERN_C PH_CIRCULAR_BUFFER_ULONG EtMaxGpuNodeHistory; // ID of max. GPU usage process
 EXTERN_C PH_CIRCULAR_BUFFER_FLOAT EtMaxGpuNodeUsageHistory;
 
-EXTERN_C PPH_UINT64_DELTA EtGpuNodesTotalRunningTimeDelta;
-EXTERN_C PPH_UINT64_DELTA EtGpuNodesSystemRunningTimeDelta;
-EXTERN_C ULONG64 EtGpuSystemRunningTimeDelta;
 EXTERN_C PPH_CIRCULAR_BUFFER_FLOAT EtGpuNodesHistory;
 
 EXTERN_C ULONG64 EtGpuDedicatedUsage;
@@ -1076,9 +1104,6 @@ extern PH_CIRCULAR_BUFFER_FLOAT EtNpuNodeHistory;
 extern PH_CIRCULAR_BUFFER_ULONG EtMaxNpuNodeHistory; // ID of max. GPU usage process
 extern PH_CIRCULAR_BUFFER_FLOAT EtMaxNpuNodeUsageHistory;
 
-extern PPH_UINT64_DELTA EtNpuNodesTotalRunningTimeDelta;
-extern PPH_UINT64_DELTA EtNpuNodesSystemRunningTimeDelta;
-extern ULONG64 EtNpuSystemRunningTimeDelta;
 extern PPH_CIRCULAR_BUFFER_FLOAT EtNpuNodesHistory;
 
 extern ULONG64 EtNpuDedicatedUsage;
@@ -1502,7 +1527,7 @@ typedef struct _FW_EVENT_ITEM
         };
     };
 
-    volatile LONG JustResolved;
+    LONG JustResolved;
 
     FW_EVENT_DIRECTION Direction;
     ULONG Type; // FWPM_NET_EVENT_TYPE

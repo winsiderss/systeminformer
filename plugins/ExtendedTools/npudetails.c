@@ -242,13 +242,14 @@ VOID EtpNpuQueryAdapterPerfInfo(
         PH_FORMAT format[2];
         WCHAR formatBuffer[256];
 
-        PhInitFormatI64U(&format[0], adapterPerfData.MemoryFrequency / 1000 / 1000);
+        PhInitFormatFD(&format[0], (DOUBLE)adapterPerfData.MemoryFrequency / 1000000.0, 3);
+        format[0].Type |= FormatCropZeros; // keep fractional MHz, drop trailing zeros
         PhInitFormatS(&format[1], L" MHz");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, PhaFormatString(L"%I64u MHz", adapterPerfData.MemoryFrequency / 1000 / 1000)->Buffer);
+            PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, PhaFormatString(L"%.3f MHz", (DOUBLE)adapterPerfData.MemoryFrequency / 1000000.0)->Buffer);
 
         PhInitFormatSize(&format[0], adapterPerfData.MemoryBandwidth);
 
@@ -271,20 +272,25 @@ VOID EtpNpuQueryAdapterPerfInfo(
         else
             PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_FANRPM, 1, PhaFormatUInt64(adapterPerfData.FanRPM, FALSE)->Buffer);
 
-        PhInitFormatI64U(&format[0], PhMultiplyDivide((ULONG)adapterPerfData.Power, 100, 1000));
+        // Power and Temperature are reported in tenths (of a percent and of a degree Celsius). Keep the
+        // fraction: integer division truncated 99.9% to 99% and 65.9 C to 65 C before converting to
+        // Fahrenheit, which then printed a meaningless decimal (149.0 F instead of 150.6 F). (dmex)
+        FLOAT powerUsage = (FLOAT)adapterPerfData.Power / 10.0f;
+        FLOAT celsiusTemp = (FLOAT)adapterPerfData.Temperature / 10.0f;
+
+        PhInitFormatF(&format[0], powerUsage, 1);
         PhInitFormatS(&format[1], L"%");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, PhaFormatString(L"%lu%%", PhMultiplyDivide((ULONG)adapterPerfData.Power, 100, 1000))->Buffer);
+            PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, PhaFormatString(L"%.1f%%", powerUsage)->Buffer);
 
         if (EtNpuFahrenheitEnabled)
         {
-            ULONG gpuCurrentTemp = PhMultiplyDivide((ULONG)adapterPerfData.Temperature, 100, 1000);
-            FLOAT gpuFahrenheitTemp = (FLOAT)(gpuCurrentTemp * 1.8 + 32);
+            FLOAT fahrenheitTemp = celsiusTemp * 1.8f + 32.0f;
 
-            PhInitFormatF(&format[0], gpuFahrenheitTemp, 1);
+            PhInitFormatF(&format[0], fahrenheitTemp, 1);
             PhInitFormatS(&format[1], L"\u00b0F");
 
             if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), formatBuffer, sizeof(formatBuffer), NULL))
@@ -294,17 +300,15 @@ VOID EtpNpuQueryAdapterPerfInfo(
             else
             {
                 PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_TEMPERATURE, 1, PhaFormatString(
-                    L"%.1f\u00b0F (%lu\u00b0C)",
-                    gpuFahrenheitTemp,
-                    gpuCurrentTemp
+                    L"%.1f\u00b0F (%.1f\u00b0C)",
+                    fahrenheitTemp,
+                    celsiusTemp
                     )->Buffer);
             }
         }
         else
         {
-            ULONG gpuCurrentTemp = PhMultiplyDivide((ULONG)adapterPerfData.Temperature, 100, 1000);
-
-            PhInitFormatI64U(&format[0], gpuCurrentTemp);
+            PhInitFormatF(&format[0], celsiusTemp, 1);
             PhInitFormatS(&format[1], L"\u00b0C");
 
             if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), formatBuffer, sizeof(formatBuffer), NULL))
@@ -314,8 +318,8 @@ VOID EtpNpuQueryAdapterPerfInfo(
             else
             {
                 PhSetListViewSubItem(ListViewHandle, NPUADAPTER_DETAILS_INDEX_TEMPERATURE, 1, PhaFormatString(
-                    L"%lu\u00b0C",
-                    gpuCurrentTemp
+                    L"%.1f\u00b0C",
+                    celsiusTemp
                     )->Buffer);
             }
         }

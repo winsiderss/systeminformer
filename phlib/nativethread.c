@@ -978,14 +978,21 @@ NTSTATUS PhGetThreadIsTerminated(
  * Determines if a thread is terminated by waiting with zero timeout.
  *
  * \param[in] ThreadHandle A handle to the thread.
- * \return TRUE if the thread is terminated, FALSE otherwise.
+ * \param[out] IsTerminated Receives TRUE if the thread is terminated.
+ * \return The wait status, including STATUS_TIMEOUT if the thread is still running.
  */
-BOOLEAN PhGetThreadIsTerminated2(
-    _In_ HANDLE ThreadHandle
+NTSTATUS PhGetThreadIsTerminated2(
+    _In_ HANDLE ThreadHandle,
+    _Out_ PBOOLEAN IsTerminated
     )
 {
     NTSTATUS status;
     LARGE_INTEGER timeout;
+
+    if (!IsTerminated)
+        return STATUS_INVALID_PARAMETER;
+
+    *IsTerminated = FALSE;
 
     RtlZeroMemory(&timeout, sizeof(LARGE_INTEGER));
 
@@ -995,7 +1002,10 @@ BOOLEAN PhGetThreadIsTerminated2(
         &timeout
         );
 
-    return status == STATUS_WAIT_0;
+    if (status == STATUS_WAIT_0)
+        *IsTerminated = TRUE;
+
+    return status;
 }
 
 /**
@@ -2422,14 +2432,19 @@ NTSTATUS PhGetThreadRpcState(
     return status;
 }
 
-// rev from advapi32!WctGetCritSecInfo (dmex)
+// rev from advapi32!WctGetLockInfo and advapi32!WctGetCritSecInfo (dmex)
 /**
  * Retrieves the thread identifier when a thread is blocked on a critical section.
  *
- * \param[in] ThreadHandle A handle to the thread.
- * \param[in] ProcessId The ID of a process.
+ * \param[in] ThreadHandle A handle to the thread. The handle must have THREAD_GET_CONTEXT access.
+ * \param[in] ProcessId The ID of the process that owns the thread.
  * \param[out] ThreadId The ID of the thread owning the critical section.
  * \return NTSTATUS Successful or errant status.
+ * \remarks The first argument of the blocked thread's last system call is the address of the
+ * RTL_CRITICAL_SECTION. ntdll expects the address of its LockCount field instead (it reads the
+ * critical section at CriticalSectionHandle - sizeof(PVOID) of the target, then checks that
+ * DebugInfo->CriticalSection points back to it), so an address that is not a critical section
+ * returns STATUS_SUCCESS with a zero owner.
  */
 NTSTATUS PhGetThreadCriticalSectionOwnerThread(
     _In_ HANDLE ThreadHandle,
@@ -2437,40 +2452,61 @@ NTSTATUS PhGetThreadCriticalSectionOwnerThread(
     _Out_ PULONG ThreadId
     )
 {
+    static CONST ULONG lockCountOffsets[] =
+    {
+        UFIELD_OFFSET(RTL_CRITICAL_SECTION, LockCount), // native
+        sizeof(ULONG), // WoW64 (RTL_CRITICAL_SECTION32)
+    };
     NTSTATUS status;
+    THREAD_LAST_SYSCALL_INFORMATION lastSystemCall;
     PRTL_DEBUG_INFORMATION debugBuffer;
 
     if (WindowsVersion < WINDOWS_11)
-        return STATUS_UNSUCCESSFUL;
+        return STATUS_NOT_SUPPORTED;
 
-    if (!(debugBuffer = RtlCreateQueryDebugBuffer(0, FALSE)))
-        return STATUS_UNSUCCESSFUL;
-
-    debugBuffer->CriticalSectionOwnerThread = ThreadHandle;
-
-    status = RtlQueryProcessDebugInformation(
-        ProcessId,
-        RTL_QUERY_PROCESS_NONINVASIVE_CS_OWNER, // TODO: RTL_QUERY_PROCESS_CS_OWNER (dmex)
-        debugBuffer
-        );
+    status = PhGetThreadLastSystemCall(ThreadHandle, &lastSystemCall);
 
     if (!NT_SUCCESS(status))
-    {
-        RtlDestroyQueryDebugBuffer(debugBuffer);
         return status;
-    }
 
-    if (!debugBuffer->Reserved[0])
+    if (!lastSystemCall.FirstArgument)
+        return STATUS_NOT_FOUND;
+
+    if (!(debugBuffer = RtlCreateQueryDebugBuffer(0, FALSE)))
+        return STATUS_NO_MEMORY;
+
+    status = STATUS_NOT_FOUND;
+
+    for (ULONG i = 0; i < RTL_NUMBER_OF(lockCountOffsets); i++)
     {
-        RtlDestroyQueryDebugBuffer(debugBuffer);
-        return STATUS_UNSUCCESSFUL;
-    }
+        NTSTATUS queryStatus;
 
-    *ThreadId = PtrToUlong(debugBuffer->Reserved[0]);
+        debugBuffer->CriticalSectionHandle = PTR_ADD_OFFSET(lastSystemCall.FirstArgument, lockCountOffsets[i]);
+        debugBuffer->CriticalSectionOwnerThread = NULL;
+
+        queryStatus = RtlQueryProcessDebugInformation(
+            ProcessId,
+            RTL_QUERY_PROCESS_NONINVASIVE_CS_OWNER, // TODO: RTL_QUERY_PROCESS_CS_OWNER (dmex)
+            debugBuffer
+            );
+
+        if (!NT_SUCCESS(queryStatus))
+        {
+            status = queryStatus;
+            break;
+        }
+
+        if (debugBuffer->CriticalSectionOwnerThread)
+        {
+            *ThreadId = HandleToUlong(debugBuffer->CriticalSectionOwnerThread);
+            status = STATUS_SUCCESS;
+            break;
+        }
+    }
 
     RtlDestroyQueryDebugBuffer(debugBuffer);
 
-    return STATUS_SUCCESS;
+    return status;
 }
 
 // rev from advapi32!WctGetSocketInfo (dmex)
@@ -2535,7 +2571,7 @@ NTSTATUS PhGetThreadSocketState(
     {
 #if defined(PHLIB_SOCKET_STATE_WINSOCK)
         static LONG (WINAPI* LPFN_WSASTARTUP)(
-            _In_ WORD wVersionRequested,
+            _In_ USHORT wVersionRequested,
             _Out_ PVOID* lpWSAData
             );
         static LONG (WINAPI* LPFN_GETSOCKOPT)(

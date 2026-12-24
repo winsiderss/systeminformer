@@ -497,7 +497,7 @@ typedef enum _NSI_TCP_OBJECT_ID
     NsiTcpObjectNcContext = 31,                 // Key: NSI_TCP_NC_CONTEXT_KEY -- RW: NSI_TCP_NC_CONTEXT_RW -- ROD: NSI_TCP_NC_CONTEXT_ROD
     NsiTcpObjectRetransmitTimeout = 32,         // Key: NSI_TCP_KEY_ROW; no blocks; change notifications only.
     NsiTcpObjectPortExclusion = 34,             // Key: NSI_PORT_EXCLUSION_KEY -- RW: USHORT (exclusion flags; NSI_PORT_EXCLUSION_FLAG_ADMINISTERED); deletion requires the matching administered flag.
-    NsiTcpObjectBoundEndpoint = 35,             // Key: NSI_TCP_KEY_ROW -- ROD: NSI_TCP_STATUS_ROW -- ROS: NSI_TCP_OWNER_ROW; bound endpoints, enumeration only.
+    NsiTcpObjectBoundConnections = 35,          // Key: NSI_TCP_KEY_ROW -- ROD: NSI_TCP_STATUS_ROW -- ROS: NSI_TCP_OWNER_ROW; bound endpoints, enumeration only.
     NsiTcpObjectReloadRegistryConfig = 36,      // Key: No key; no blocks; SetParameter reloads the registry configuration.
     NsiTcpObjectTraceRundown = 37               // Key: No key; no blocks; SetParameter emits the TCP trace rundown.
 } NSI_TCP_OBJECT_ID;
@@ -510,7 +510,7 @@ typedef enum _NSI_TCP_OBJECT_ID
 typedef enum _NSI_UDP_OBJECT_ID
 {
     NsiUdpObjectGlobal = 0,                     // Key: ADDRESS_FAMILY -- RW: NSI_UDP_GLOBAL_RW -- ROD: NETIO_UDP_STATS_DYNAMIC
-    NsiUdpObjectEndpoint = 1,                   // Key: NSI_UDP_KEY_ROW -- ROD: NSI_UDP_STATUS_ROW -- ROS: NSI_UDP_OWNER_ROW; enumeration only.
+    NsiUdpObjectAllConnections = 1,             // Key: NSI_UDP_KEY_ROW -- ROD: NSI_UDP_STATUS_ROW -- ROS: NSI_UDP_OWNER_ROW; enumeration only.
     NsiUdpObjectPortPool = 2,                   // Key: No key; per-compartment port pool.
     NsiUdpObjectPortReservationGranting = 3,    // Key: NSI_PORT_GRANTING_KEY; port reservation granting object (per compartment).
     NsiUdpObjectPortReservation = 4,            // Key: NSI_PORT_RESERVATION_KEY; port reservation object (per compartment).

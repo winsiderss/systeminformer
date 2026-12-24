@@ -27,15 +27,13 @@ ULONG EtNpuTotalNodeCount = 0;
 ULONG EtNpuTotalSegmentCount = 0;
 ULONG EtNpuNextNodeIndex = 0;
 
-ULONG64 EtNpuSystemRunningTimeDelta = 0;
-
 FLOAT EtNpuNodeUsage = 0;
 PH_CIRCULAR_BUFFER_FLOAT EtNpuNodeHistory;
 PH_CIRCULAR_BUFFER_ULONG EtMaxNpuNodeHistory; // ID of max. NPU usage process
 PH_CIRCULAR_BUFFER_FLOAT EtMaxNpuNodeUsageHistory;
 
-PPH_UINT64_DELTA EtNpuNodesTotalRunningTimeDelta;
-PPH_UINT64_DELTA EtNpuNodesSystemRunningTimeDelta;
+static PET_ACCELERATOR_NODE_SAMPLE EtNpuNodeSamples;
+static PFLOAT EtNpuNodesUsage;
 PPH_CIRCULAR_BUFFER_FLOAT EtNpuNodesHistory;
 
 ULONG64 EtNpuDedicatedLimit = 0;
@@ -99,8 +97,8 @@ VOID EtNpuMonitorInitialization(
 
         if (!EtNpuD3DEnabled)
         {
-            EtNpuNodesTotalRunningTimeDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * EtNpuTotalNodeCount);
-            EtNpuNodesSystemRunningTimeDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * EtNpuTotalNodeCount);
+            EtNpuNodeSamples = PhAllocateZero(sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtNpuTotalNodeCount);
+            EtNpuNodesUsage = PhAllocateZero(sizeof(FLOAT) * EtNpuTotalNodeCount);
         }
         EtNpuNodesHistory = PhAllocateZero(sizeof(PH_CIRCULAR_BUFFER_FLOAT) * EtNpuTotalNodeCount);
 
@@ -518,86 +516,107 @@ VOID EtpNpuUpdateSystemSegmentInformation(
     EtNpuSharedUsage = sharedUsage;
 }
 
-VOID EtpNpuUpdateProcessNodeInformation(
-    _In_ PET_PROCESS_BLOCK Block
+static VOID EtpNpuUpdateProcessNodeInformation(
+    _Inout_ PET_PROCESS_BLOCK Block
     )
 {
-    ULONG i;
-    ULONG j;
-    PETP_NPU_ADAPTER gpuAdapter;
-    D3DKMT_QUERYSTATISTICS queryStatistics;
-    ULONG64 totalRunningTime;
+    ULONG64 totalRunningTime = 0;
+    FLOAT maxUsage = 0.0f;
+    BOOLEAN systemProcess = Block->ProcessItem->ProcessId == SYSTEM_PROCESS_ID;
 
-    if (!Block->ProcessItem->QueryHandle)
-        return;
-
-    totalRunningTime = 0;
-
-    for (i = 0; i < EtpNpuAdapterList->Count; i++)
+    if (!systemProcess && !Block->ProcessItem->QueryHandle)
     {
-        gpuAdapter = EtpNpuAdapterList->Items[i];
-
-        for (j = 0; j < gpuAdapter->NodeCount; j++)
-        {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
-            queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_NODE;
-            queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
-            queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
-            queryStatistics.QueryProcessNode.NodeId = j;
-
-            if (NT_SUCCESS(D3DKMTQueryStatistics(&queryStatistics)))
-            {
-                //ULONG64 runningTime;
-                //runningTime = queryStatistics.QueryResult.ProcessNodeInformation.RunningTime.QuadPart;
-                //PhUpdateDelta(&Block->NpuTotalRunningTimeDelta[j], runningTime);
-
-                totalRunningTime += queryStatistics.QueryResult.ProcessNodeInformation.RunningTime.QuadPart;
-                //totalContextSwitches += queryStatistics.QueryResult.ProcessNodeInformation.ContextSwitch;
-            }
-        }
+        if (Block->NpuNodeSamples)
+            memset(Block->NpuNodeSamples, 0, sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtNpuTotalNodeCount);
+        Block->NpuRunningTime = 0;
+        Block->NpuNodeUtilization = 0.0f;
+        return;
     }
 
-    PhUpdateDelta(&Block->NpuRunningTimeDelta, totalRunningTime);
-}
-
-VOID EtpNpuUpdateSystemNodeInformation(
-    VOID
-    )
-{
-    PETP_NPU_ADAPTER gpuAdapter;
-    D3DKMT_QUERYSTATISTICS queryStatistics;
-    ULONG64 maxSystemDelta = 0;
+    if (!Block->NpuNodeSamples)
+        Block->NpuNodeSamples = PhAllocateZero(sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtNpuTotalNodeCount);
 
     for (ULONG i = 0; i < EtpNpuAdapterList->Count; i++)
     {
-        gpuAdapter = EtpNpuAdapterList->Items[i];
+        PETP_NPU_ADAPTER gpuAdapter = EtpNpuAdapterList->Items[i];
 
         for (ULONG j = 0; j < gpuAdapter->NodeCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            ULONG nodeIndex = gpuAdapter->FirstNodeIndex + j;
+            PET_ACCELERATOR_NODE_SAMPLE sample = &Block->NpuNodeSamples[nodeIndex];
+            D3DKMT_QUERYSTATISTICS queryStatistics = { 0 };
+            FLOAT usage = 0.0f;
+
+            queryStatistics.Type = systemProcess ? D3DKMT_QUERYSTATISTICS_NODE : D3DKMT_QUERYSTATISTICS_PROCESS_NODE;
+            queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
+            if (systemProcess)
+                queryStatistics.QueryNode.NodeId = j;
+            else
+            {
+                queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
+                queryStatistics.QueryProcessNode.NodeId = j;
+            }
+
+            if (NT_SUCCESS(D3DKMTQueryStatistics(&queryStatistics)))
+            {
+                ULONG64 runningTime = systemProcess ?
+                    queryStatistics.QueryResult.NodeInformation.SystemInformation.RunningTime.QuadPart :
+                    queryStatistics.QueryResult.ProcessNodeInformation.RunningTime.QuadPart;
+
+                usage = EtUpdateAcceleratorNodeSample(sample, runningTime, PhQueryInterruptTimeUnbiased());
+                totalRunningTime += runningTime;
+            }
+            else
+            {
+                sample->Timestamp = 0;
+            }
+
+            maxUsage = max(maxUsage, usage);
+        }
+    }
+
+    Block->NpuRunningTime = totalRunningTime;
+    Block->NpuNodeUtilization = maxUsage;
+}
+
+static FLOAT EtpNpuUpdateSystemNodeInformation(
+    VOID
+    )
+{
+    FLOAT maxUsage = 0.0f;
+
+    for (ULONG i = 0; i < EtpNpuAdapterList->Count; i++)
+    {
+        PETP_NPU_ADAPTER gpuAdapter = EtpNpuAdapterList->Items[i];
+
+        for (ULONG j = 0; j < gpuAdapter->NodeCount; j++)
+        {
+            ULONG nodeIndex = gpuAdapter->FirstNodeIndex + j;
+            PET_ACCELERATOR_NODE_SAMPLE sample = &EtNpuNodeSamples[nodeIndex];
+            D3DKMT_QUERYSTATISTICS queryStatistics = { 0 };
+            FLOAT usage = 0.0f;
+
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_NODE;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.QueryNode.NodeId = j;
 
             if (NT_SUCCESS(D3DKMTQueryStatistics(&queryStatistics)))
             {
-                ULONG nodeIndex = gpuAdapter->FirstNodeIndex + j;
-                ULONG64 runningTime;
-                ULONG64 systemRunningTime;
+                ULONG64 runningTime = queryStatistics.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
 
-                runningTime = queryStatistics.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
-                systemRunningTime = queryStatistics.QueryResult.NodeInformation.SystemInformation.RunningTime.QuadPart;
-
-                PhUpdateDelta(&EtNpuNodesTotalRunningTimeDelta[nodeIndex], runningTime);
-                PhUpdateDelta(&EtNpuNodesSystemRunningTimeDelta[nodeIndex], systemRunningTime);
-
-                if (EtNpuNodesSystemRunningTimeDelta[nodeIndex].Delta > maxSystemDelta)
-                    maxSystemDelta = EtNpuNodesSystemRunningTimeDelta[nodeIndex].Delta;
+                usage = EtUpdateAcceleratorNodeSample(sample, runningTime, PhQueryInterruptTimeUnbiased());
             }
+            else
+            {
+                sample->Timestamp = 0;
+            }
+
+            EtNpuNodesUsage[nodeIndex] = usage;
+            maxUsage = max(maxUsage, usage);
         }
     }
 
-    EtNpuSystemRunningTimeDelta = maxSystemDelta;
+    return maxUsage;
 }
 
 /**
@@ -611,27 +630,23 @@ VOID EtpNpuResetAdapterNodeDeltas(
 {
     PLIST_ENTRY listEntry;
 
-    if (EtNpuNodesTotalRunningTimeDelta && EtNpuNodesSystemRunningTimeDelta)
+    if (EtNpuNodeSamples)
     {
         for (ULONG i = 0; i < NpuAdapter->NodeCount; i++)
-        {
-            PhInitializeDelta(&EtNpuNodesTotalRunningTimeDelta[NpuAdapter->FirstNodeIndex + i]);
-            PhInitializeDelta(&EtNpuNodesSystemRunningTimeDelta[NpuAdapter->FirstNodeIndex + i]);
-        }
+            EtNpuNodeSamples[NpuAdapter->FirstNodeIndex + i].Timestamp = 0;
     }
 
-    //
-    // The process running time is a total of all adapters, so query it again with the
-    // new LUID as the baseline for the next delta. (#3115)
-    //
     listEntry = EtProcessBlockListHead.Flink;
 
     while (listEntry != &EtProcessBlockListHead)
     {
         PET_PROCESS_BLOCK block = CONTAINING_RECORD(listEntry, ET_PROCESS_BLOCK, ListEntry);
 
-        EtpNpuUpdateProcessNodeInformation(block);
-        block->NpuRunningTimeDelta.Delta = 0;
+        if (block->NpuNodeSamples)
+        {
+            for (ULONG i = 0; i < NpuAdapter->NodeCount; i++)
+                block->NpuNodeSamples[NpuAdapter->FirstNodeIndex + i].Timestamp = 0;
+        }
 
         listEntry = listEntry->Flink;
     }
@@ -686,7 +701,6 @@ VOID NTAPI EtNpuProcessesUpdatedCallback(
 {
     PPH_PROVIDER_UPDATED_EVENT updateEvent = Parameter;
     ULONG runCount;
-    DOUBLE elapsedTime = 0; // total NPU node elapsed time in micro-seconds
     FLOAT tempNpuUsage = 0;
     ULONG i;
     PLIST_ENTRY listEntry;
@@ -726,25 +740,7 @@ VOID NTAPI EtNpuProcessesUpdatedCallback(
     else
     {
         EtpNpuUpdateSystemSegmentInformation();
-        EtpNpuUpdateSystemNodeInformation();
-
-        elapsedTime = (DOUBLE)EtNpuSystemRunningTimeDelta;
-
-        if (elapsedTime != 0)
-        {
-            for (i = 0; i < EtNpuTotalNodeCount; i++)
-            {
-                FLOAT usage = (FLOAT)(EtNpuNodesTotalRunningTimeDelta[i].Delta / elapsedTime);
-
-                if (usage > 1)
-                    usage = 1;
-
-                if (usage > tempNpuUsage)
-                    tempNpuUsage = usage;
-            }
-        }
-
-        EtNpuNodeUsage = tempNpuUsage;
+        EtNpuNodeUsage = EtpNpuUpdateSystemNodeInformation();
     }
 
     if (EtNpuSupported && EtpNpuAdapterList->Count)
@@ -894,35 +890,17 @@ VOID NTAPI EtNpuProcessesUpdatedCallback(
             EtpNpuUpdateProcessSegmentInformation(block);
             EtpNpuUpdateProcessNodeInformation(block);
 
-            if (elapsedTime != 0)
+            if (runCount != 0)
             {
-                block->NpuNodeUtilization = (FLOAT)(block->NpuRunningTimeDelta.Delta / elapsedTime);
+                block->NpuCurrentUsage = block->NpuNodeUtilization;
+                block->NpuCurrentMemUsage = (ULONG)(block->NpuDedicatedUsage / PAGE_SIZE);
+                block->NpuCurrentMemSharedUsage = (ULONG)(block->NpuSharedUsage / PAGE_SIZE);
+                block->NpuCurrentCommitUsage = (ULONG)(block->NpuCommitUsage / PAGE_SIZE);
 
-                //for (i = 0; i < EtNpuTotalNodeCount; i++)
-                //{
-                //    FLOAT usage = (FLOAT)(block->NpuTotalRunningTimeDelta[i].Delta / elapsedTime);
-                //
-                //    if (usage > block->NpuNodeUtilization)
-                //    {
-                //        block->NpuNodeUtilization = usage;
-                //    }
-                //}
-
-                if (block->NpuNodeUtilization > 1)
-                    block->NpuNodeUtilization = 1;
-
-                if (runCount != 0)
-                {
-                    block->NpuCurrentUsage = block->NpuNodeUtilization;
-                    block->NpuCurrentMemUsage = (ULONG)(block->NpuDedicatedUsage / PAGE_SIZE);
-                    block->NpuCurrentMemSharedUsage = (ULONG)(block->NpuSharedUsage / PAGE_SIZE);
-                    block->NpuCurrentCommitUsage = (ULONG)(block->NpuCommitUsage / PAGE_SIZE);
-
-                    PhAddItemCircularBuffer_FLOAT(&block->NpuHistory, block->NpuCurrentUsage);
-                    PhAddItemCircularBuffer_ULONG(&block->NpuMemoryHistory, block->NpuCurrentMemUsage);
-                    PhAddItemCircularBuffer_ULONG(&block->NpuMemorySharedHistory, block->NpuCurrentMemSharedUsage);
-                    PhAddItemCircularBuffer_ULONG(&block->NpuCommittedHistory, block->NpuCurrentCommitUsage);
-                }
+                PhAddItemCircularBuffer_FLOAT(&block->NpuHistory, block->NpuCurrentUsage);
+                PhAddItemCircularBuffer_ULONG(&block->NpuMemoryHistory, block->NpuCurrentMemUsage);
+                PhAddItemCircularBuffer_ULONG(&block->NpuMemorySharedHistory, block->NpuCurrentMemSharedUsage);
+                PhAddItemCircularBuffer_ULONG(&block->NpuCommittedHistory, block->NpuCurrentCommitUsage);
             }
         }
 
@@ -965,25 +943,8 @@ VOID NTAPI EtNpuProcessesUpdatedCallback(
         }
         else
         {
-            if (elapsedTime != 0)
-            {
-                for (i = 0; i < EtNpuTotalNodeCount; i++)
-                {
-                    FLOAT usage;
-
-                    usage = (FLOAT)(EtNpuNodesTotalRunningTimeDelta[i].Delta / elapsedTime);
-
-                    if (usage > 1)
-                        usage = 1;
-
-                    PhAddItemCircularBuffer_FLOAT(&EtNpuNodesHistory[i], usage);
-                }
-            }
-            else
-            {
-                for (i = 0; i < EtNpuTotalNodeCount; i++)
-                    PhAddItemCircularBuffer_FLOAT(&EtNpuNodesHistory[i], 0);
-            }
+            for (i = 0; i < EtNpuTotalNodeCount; i++)
+                PhAddItemCircularBuffer_FLOAT(&EtNpuNodesHistory[i], EtNpuNodesUsage[i]);
         }
 
         if (maxNodeBlock)

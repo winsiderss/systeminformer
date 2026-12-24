@@ -585,6 +585,320 @@ PPH_STRING PhGetSidFullName(
     return fullName;
 }
 
+typedef enum _PH_SDDL_SID_ALIAS_DOMAIN
+{
+    PhSddlSidAliasNone,
+    PhSddlSidAliasAccountDomain,
+    PhSddlSidAliasPrimaryDomain,
+} PH_SDDL_SID_ALIAS_DOMAIN;
+
+typedef struct _PH_SDDL_SID_ALIAS
+{
+    WCHAR Alias[3];
+    UCHAR Domain; // PH_SDDL_SID_ALIAS_DOMAIN
+    UCHAR Authority;
+    UCHAR SubAuthorityCount;
+    ULONG SubAuthority[2];
+} PH_SDDL_SID_ALIAS, *PPH_SDDL_SID_ALIAS;
+
+// SDDL SID string constants (sddl.h). Domain aliases use the RID in SubAuthority[0].
+static CONST PH_SDDL_SID_ALIAS PhSddlSidAliases[] =
+{
+    { L"AA", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ACCESS_CONTROL_ASSISTANCE_OPS } },
+    { L"AC", PhSddlSidAliasNone, 15, 2, { SECURITY_APP_PACKAGE_BASE_RID, SECURITY_BUILTIN_PACKAGE_ANY_PACKAGE } },
+    { L"AN", PhSddlSidAliasNone, 5, 1, { SECURITY_ANONYMOUS_LOGON_RID } },
+    { L"AO", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ACCOUNT_OPS } },
+    { L"AS", PhSddlSidAliasNone, 18, 1, { SECURITY_AUTHENTICATION_AUTHORITY_ASSERTED_RID } },
+    { L"AU", PhSddlSidAliasNone, 5, 1, { SECURITY_AUTHENTICATED_USER_RID } },
+    { L"BA", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS } },
+    { L"BG", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_GUESTS } },
+    { L"BO", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_BACKUP_OPS } },
+    { L"BU", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_USERS } },
+    { L"CD", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_CERTSVC_DCOM_ACCESS_GROUP } },
+    { L"CG", PhSddlSidAliasNone, 3, 1, { SECURITY_CREATOR_GROUP_RID } },
+    { L"CO", PhSddlSidAliasNone, 3, 1, { SECURITY_CREATOR_OWNER_RID } },
+    { L"CY", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_CRYPTO_OPERATORS } },
+    { L"ED", PhSddlSidAliasNone, 5, 1, { SECURITY_SERVER_LOGON_RID } },
+    { L"ER", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_EVENT_LOG_READERS_GROUP } },
+    { L"ES", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_RDS_ENDPOINT_SERVERS } },
+    { L"HA", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_HYPER_V_ADMINS } },
+    { L"HI", PhSddlSidAliasNone, 16, 1, { SECURITY_MANDATORY_HIGH_RID } },
+    { L"IS", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_IUSERS } },
+    { L"IU", PhSddlSidAliasNone, 5, 1, { SECURITY_INTERACTIVE_RID } },
+    { L"LS", PhSddlSidAliasNone, 5, 1, { SECURITY_LOCAL_SERVICE_RID } },
+    { L"LU", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_LOGGING_USERS } },
+    { L"LW", PhSddlSidAliasNone, 16, 1, { SECURITY_MANDATORY_LOW_RID } },
+    { L"ME", PhSddlSidAliasNone, 16, 1, { SECURITY_MANDATORY_MEDIUM_RID } },
+    { L"MP", PhSddlSidAliasNone, 16, 1, { SECURITY_MANDATORY_MEDIUM_PLUS_RID } },
+    { L"MS", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_RDS_MANAGEMENT_SERVERS } },
+    { L"MU", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_MONITORING_USERS } },
+    { L"NO", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_NETWORK_CONFIGURATION_OPS } },
+    { L"NS", PhSddlSidAliasNone, 5, 1, { SECURITY_NETWORK_SERVICE_RID } },
+    { L"NU", PhSddlSidAliasNone, 5, 1, { SECURITY_NETWORK_RID } },
+    { L"OW", PhSddlSidAliasNone, 3, 1, { SECURITY_CREATOR_OWNER_RIGHTS_RID } },
+    { L"PO", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_PRINT_OPS } },
+    { L"PS", PhSddlSidAliasNone, 5, 1, { SECURITY_PRINCIPAL_SELF_RID } },
+    { L"PU", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_POWER_USERS } },
+    { L"RA", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_RDS_REMOTE_ACCESS_SERVERS } },
+    { L"RC", PhSddlSidAliasNone, 5, 1, { SECURITY_RESTRICTED_CODE_RID } },
+    { L"RD", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_REMOTE_DESKTOP_USERS } },
+    { L"RE", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_REPLICATOR } },
+    { L"RM", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_REMOTE_MANAGEMENT_USERS } },
+    { L"RU", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_PREW2KCOMPACCESS } },
+    { L"SI", PhSddlSidAliasNone, 16, 1, { SECURITY_MANDATORY_SYSTEM_RID } },
+    { L"SO", PhSddlSidAliasNone, 5, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_SYSTEM_OPS } },
+    { L"SS", PhSddlSidAliasNone, 18, 1, { SECURITY_AUTHENTICATION_SERVICE_ASSERTED_RID } },
+    { L"SU", PhSddlSidAliasNone, 5, 1, { SECURITY_SERVICE_RID } },
+    { L"SY", PhSddlSidAliasNone, 5, 1, { SECURITY_LOCAL_SYSTEM_RID } },
+    { L"WD", PhSddlSidAliasNone, 1, 1, { SECURITY_WORLD_RID } },
+    { L"WR", PhSddlSidAliasNone, 5, 1, { SECURITY_WRITE_RESTRICTED_CODE_RID } },
+    // Relative to the local account domain.
+    { L"LA", PhSddlSidAliasAccountDomain, 0, 0, { DOMAIN_USER_RID_ADMIN } },
+    { L"LG", PhSddlSidAliasAccountDomain, 0, 0, { DOMAIN_USER_RID_GUEST } },
+    // Relative to the primary domain.
+    { L"AP", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_PROTECTED_USERS } },
+    { L"CA", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_CERT_ADMINS } },
+    { L"CN", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_CLONEABLE_CONTROLLERS } },
+    { L"DA", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_ADMINS } },
+    { L"DC", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_COMPUTERS } },
+    { L"DD", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_CONTROLLERS } },
+    { L"DG", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_GUESTS } },
+    { L"DU", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_USERS } },
+    { L"KA", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_GROUP_RID_KEY_ADMINS } },
+    { L"RS", PhSddlSidAliasPrimaryDomain, 0, 0, { DOMAIN_ALIAS_RID_RAS_SERVERS } },
+};
+
+/**
+ * Parses an unsigned decimal or 0x-prefixed hexadecimal SID component.
+ */
+BOOLEAN PhParseSidComponent(
+    _Inout_ PCWSTR *String,
+    _In_ ULONG64 Maximum,
+    _Out_ PULONG64 Value
+    )
+{
+    PCWSTR string = *String;
+    ULONG64 value = 0;
+    ULONG base = 10;
+    ULONG digits = 0;
+
+    if (string[0] == L'0' && (string[1] == L'x' || string[1] == L'X'))
+    {
+        base = 16;
+        string += 2;
+    }
+
+    for (;; string++, digits++)
+    {
+        ULONG digit;
+
+        if (*string >= L'0' && *string <= L'9')
+            digit = *string - L'0';
+        else if (base == 16 && *string >= L'a' && *string <= L'f')
+            digit = *string - L'a' + 10;
+        else if (base == 16 && *string >= L'A' && *string <= L'F')
+            digit = *string - L'A' + 10;
+        else
+            break;
+
+        if (value > (Maximum - digit) / base)
+            return FALSE;
+
+        value = value * base + digit;
+    }
+
+    if (digits == 0)
+        return FALSE;
+
+    *String = string;
+    *Value = value;
+    return TRUE;
+}
+
+/**
+ * Gets the account or primary domain SID of the local machine.
+ */
+NTSTATUS PhQuerySddlAliasDomainSid(
+    _In_ PH_SDDL_SID_ALIAS_DOMAIN Domain,
+    _Out_ PSID *DomainSid
+    )
+{
+    NTSTATUS status;
+    LSA_HANDLE policyHandle;
+    PVOID buffer = NULL;
+    PSID sid;
+
+    *DomainSid = NULL;
+
+    status = PhOpenLsaPolicy(&policyHandle, POLICY_VIEW_LOCAL_INFORMATION, NULL);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    if (Domain == PhSddlSidAliasAccountDomain)
+    {
+        status = LsaQueryInformationPolicy(policyHandle, PolicyAccountDomainInformation, &buffer);
+        sid = NT_SUCCESS(status) ? ((PPOLICY_ACCOUNT_DOMAIN_INFO)buffer)->DomainSid : NULL;
+    }
+    else
+    {
+        status = LsaQueryInformationPolicy(policyHandle, PolicyDnsDomainInformation, &buffer);
+        sid = NT_SUCCESS(status) ? ((PPOLICY_DNS_DOMAIN_INFO)buffer)->Sid : NULL;
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        if (sid && PhValidSid(sid))
+            *DomainSid = PhAllocateCopy(sid, PhLengthSid(sid));
+        else
+            status = STATUS_NO_SUCH_DOMAIN;
+    }
+
+    if (buffer)
+        LsaFreeMemory(buffer);
+    LsaClose(policyHandle);
+
+    return status;
+}
+
+/**
+ * Converts a SID string or SDDL SID alias to a SID.
+ *
+ * \param StringSid A string in the form S-R-I-S-S... (each component decimal or 0x hexadecimal),
+ * or a two-letter SDDL SID alias such as "BA" or "SY". Aliases relative to the forest root
+ * domain (EA, EK, PA, RO, SA) are not supported.
+ * \param Sid A variable which receives the SID. You must free the SID using PhFree() when you no
+ * longer need it.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhStringToSid(
+    _In_ PCWSTR StringSid,
+    _Out_ PSID *Sid
+    )
+{
+    SID_IDENTIFIER_AUTHORITY identifierAuthority;
+    ULONG subAuthority[SID_MAX_SUB_AUTHORITIES];
+    UCHAR subAuthorityCount;
+    ULONG64 value;
+    PCWSTR string;
+    PSID sid;
+
+    *Sid = NULL;
+
+    if (!StringSid)
+        return STATUS_INVALID_PARAMETER;
+
+    if (StringSid[0] && StringSid[1] && !StringSid[2])
+    {
+        for (ULONG i = 0; i < RTL_NUMBER_OF(PhSddlSidAliases); i++)
+        {
+            CONST PH_SDDL_SID_ALIAS* alias = &PhSddlSidAliases[i];
+
+            if (PhUpcaseUnicodeChar(StringSid[0]) != alias->Alias[0] ||
+                PhUpcaseUnicodeChar(StringSid[1]) != alias->Alias[1])
+                continue;
+
+            if (alias->Domain != PhSddlSidAliasNone)
+            {
+                NTSTATUS status;
+                PSID domainSid;
+                UCHAR domainSubAuthorityCount;
+
+                status = PhQuerySddlAliasDomainSid(alias->Domain, &domainSid);
+
+                if (!NT_SUCCESS(status))
+                    return status;
+
+                domainSubAuthorityCount = *PhSubAuthorityCountSid(domainSid);
+
+                if (domainSubAuthorityCount >= SID_MAX_SUB_AUTHORITIES)
+                {
+                    PhFree(domainSid);
+                    return STATUS_INVALID_SID;
+                }
+
+                sid = PhAllocate(PhLengthRequiredSid(domainSubAuthorityCount + 1));
+                PhInitializeSid(sid, PhIdentifierAuthoritySid(domainSid), domainSubAuthorityCount + 1);
+
+                for (UCHAR j = 0; j < domainSubAuthorityCount; j++)
+                {
+                    *PhSubAuthoritySid(sid, j) = *PhSubAuthoritySid(domainSid, j);
+                }
+
+                *PhSubAuthoritySid(sid, domainSubAuthorityCount) = alias->SubAuthority[0];
+                PhFree(domainSid);
+            }
+            else
+            {
+                memset(&identifierAuthority, 0, sizeof(SID_IDENTIFIER_AUTHORITY));
+                identifierAuthority.Value[5] = alias->Authority;
+
+                sid = PhAllocate(PhLengthRequiredSid(alias->SubAuthorityCount));
+                PhInitializeSid(sid, &identifierAuthority, alias->SubAuthorityCount);
+
+                for (UCHAR j = 0; j < alias->SubAuthorityCount; j++)
+                {
+                    *PhSubAuthoritySid(sid, j) = alias->SubAuthority[j];
+                }
+            }
+
+            *Sid = sid;
+            return STATUS_SUCCESS;
+        }
+
+        return STATUS_INVALID_SID;
+    }
+
+    // S-<revision>-<authority>[-<subauthority>]...
+
+    string = StringSid;
+
+    if ((string[0] != L'S' && string[0] != L's') || string[1] != L'-')
+        return STATUS_INVALID_SID;
+
+    string += 2;
+
+    if (!PhParseSidComponent(&string, MAXUCHAR, &value) || value != SID_REVISION)
+        return STATUS_INVALID_SID;
+    if (*string++ != L'-')
+        return STATUS_INVALID_SID;
+    if (!PhParseSidComponent(&string, 0xFFFFFFFFFFFFull, &value))
+        return STATUS_INVALID_SID;
+
+    for (ULONG i = 0; i < 6; i++)
+    {
+        identifierAuthority.Value[5 - i] = (UCHAR)(value >> (i * 8));
+    }
+
+    subAuthorityCount = 0;
+
+    while (*string == L'-')
+    {
+        string++;
+
+        if (subAuthorityCount == SID_MAX_SUB_AUTHORITIES)
+            return STATUS_INVALID_SID;
+        if (!PhParseSidComponent(&string, MAXULONG, &value))
+            return STATUS_INVALID_SID;
+
+        subAuthority[subAuthorityCount++] = (ULONG)value;
+    }
+
+    if (*string)
+        return STATUS_INVALID_SID;
+
+    sid = PhAllocate(PhLengthRequiredSid(subAuthorityCount));
+    PhInitializeSid(sid, &identifierAuthority, subAuthorityCount);
+
+    for (UCHAR i = 0; i < subAuthorityCount; i++)
+    {
+        *PhSubAuthoritySid(sid, i) = subAuthority[i];
+    }
+
+    *Sid = sid;
+    return STATUS_SUCCESS;
+}
+
 /**
  * Gets a SDDL string representation of a SID.
  *
@@ -1609,15 +1923,20 @@ NTSTATUS PhLsaGetUserName(
 /**
  * Determines whether the local machine is joined to a domain.
  *
- * \return TRUE if the machine is domain-joined, FALSE otherwise.
+ * \param[out] IsDomainJoined Receives TRUE if the machine is domain-joined.
+ * \return The status of the domain policy query.
  */
-BOOLEAN PhIsDomainJoined(
-    VOID
+NTSTATUS PhIsDomainJoined(
+    _Out_ PBOOLEAN IsDomainJoined
     )
 {
     NTSTATUS status;
     PPOLICY_DNS_DOMAIN_INFO domainInfo = NULL;
-    BOOLEAN joined = FALSE;
+
+    if (!IsDomainJoined)
+        return STATUS_INVALID_PARAMETER;
+
+    *IsDomainJoined = FALSE;
 
     status = LsaQueryInformationPolicy(
         PhGetLookupPolicyHandle(),
@@ -1627,11 +1946,11 @@ BOOLEAN PhIsDomainJoined(
 
     if (NT_SUCCESS(status) && domainInfo)
     {
-        joined = (domainInfo->DnsDomainName.Length != 0) || (domainInfo->Sid != NULL);
+        *IsDomainJoined = (domainInfo->DnsDomainName.Length != 0) || (domainInfo->Sid != NULL);
         LsaFreeMemory(domainInfo);
     }
 
-    return joined;
+    return status;
 }
 
 /**

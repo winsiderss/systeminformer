@@ -22,6 +22,7 @@
 #include <extmgri.h>
 #include <mainwnd.h>
 #include <netprv.h>
+#include <netsup.h>
 #include <phplug.h>
 #include <phsettings.h>
 #include <procprv.h>
@@ -141,6 +142,14 @@ VOID PhInitializeNetworkTreeList(
     PhAddTreeNewColumn(TreeNewHandle, PHNETLC_REMOTEHOSTNAME, FALSE, L"Remote hostname", 120, PH_ALIGN_LEFT, ULONG_MAX, 0);
     PhAddTreeNewColumnEx2(TreeNewHandle, PHNETLC_TIMELINE, FALSE, L"Timeline", 100, PH_ALIGN_LEFT, ULONG_MAX, 0, TN_COLUMN_FLAG_CUSTOMDRAW | TN_COLUMN_FLAG_SORTDESCENDING);
     PhAddTreeNewColumn(TreeNewHandle, PHNETLC_HV_SERVICE, FALSE, L"Hyper-V service", 120, PH_ALIGN_LEFT, ULONG_MAX, 0);
+    PhAddTreeNewColumnEx2(TreeNewHandle, PHNETLC_MODE, FALSE, L"Mode", 65, PH_ALIGN_LEFT, ULONG_MAX, 0, TN_COLUMN_FLAG_CUSTOMDRAW);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_FAMILY, FALSE, L"Family", 60, PH_ALIGN_LEFT, ULONG_MAX, 0);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_NAGLE, FALSE, L"Nagle enabled", 90, PH_ALIGN_LEFT, ULONG_MAX, 0);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_APPLIEDSETTING, FALSE, L"Applied setting", 110, PH_ALIGN_LEFT, ULONG_MAX, 0);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_DURATION, FALSE, L"Connection duration", 130, PH_ALIGN_RIGHT, ULONG_MAX, DT_RIGHT);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_SACK, FALSE, L"SACK enabled", 90, PH_ALIGN_LEFT, ULONG_MAX, 0);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_SENDWINDOWSCALE, FALSE, L"Send window scale", 120, PH_ALIGN_RIGHT, ULONG_MAX, DT_RIGHT);
+    PhAddTreeNewColumn(TreeNewHandle, PHNETLC_RECEIVEWINDOWSCALE, FALSE, L"Receive window scale", 140, PH_ALIGN_RIGHT, ULONG_MAX, DT_RIGHT);
 
     PhCmInitializeManager(&NetworkTreeListCm, TreeNewHandle, PHNETLC_MAXIMUM, PhpNetworkTreeNewPostSortFunction);
     PhInitializeTreeNewFilterSupport(&FilterSupport, TreeNewHandle, NetworkNodeList);
@@ -583,6 +592,54 @@ BEGIN_SORT_FUNCTION(TimeStamp)
 }
 END_SORT_FUNCTION
 
+BEGIN_SORT_FUNCTION(Mode)
+{
+    sortResult = uintcmp(networkItem1->DualMode, networkItem2->DualMode);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(Family)
+{
+    sortResult = uintcmp(networkItem1->LocalEndpoint.Address.Type, networkItem2->LocalEndpoint.Address.Type);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(Nagle)
+{
+    sortResult = uintcmp(networkItem1->NagleEnabled, networkItem2->NagleEnabled);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(AppliedSetting)
+{
+    sortResult = uintcmp(networkItem1->AppliedSetting, networkItem2->AppliedSetting);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(Duration)
+{
+    sortResult = uintcmp(networkItem1->ConnectionDuration, networkItem2->ConnectionDuration);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(Sack)
+{
+    sortResult = uintcmp(networkItem1->SackEnabled, networkItem2->SackEnabled);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(SendWindowScale)
+{
+    sortResult = uintcmp(networkItem1->SendWindowScale, networkItem2->SendWindowScale);
+}
+END_SORT_FUNCTION
+
+BEGIN_SORT_FUNCTION(ReceiveWindowScale)
+{
+    sortResult = uintcmp(networkItem1->ReceiveWindowScale, networkItem2->ReceiveWindowScale);
+}
+END_SORT_FUNCTION
+
 BEGIN_SORT_FUNCTION(HvService)
 {
     sortResult = PhCompareStringWithNullSortOrder(networkItem1->HvService, networkItem2->HvService, NetworkTreeListSortOrder, TRUE);
@@ -626,6 +683,14 @@ BOOLEAN NTAPI PhpNetworkTreeNewCallback(
                     SORT_FUNCTION(RemoteHostname),
                     SORT_FUNCTION(TimeStamp),
                     SORT_FUNCTION(HvService),
+                    SORT_FUNCTION(Mode),
+                    SORT_FUNCTION(Family),
+                    SORT_FUNCTION(Nagle),
+                    SORT_FUNCTION(AppliedSetting),
+                    SORT_FUNCTION(Duration),
+                    SORT_FUNCTION(Sack),
+                    SORT_FUNCTION(SendWindowScale),
+                    SORT_FUNCTION(ReceiveWindowScale),
                 };
                 _CoreCrtNonSecureSearchSortCompareFunction sortFunction;
 
@@ -780,6 +845,93 @@ BOOLEAN NTAPI PhpNetworkTreeNewCallback(
                     getCellText->Text = PhGetStringRef(networkItem->HvService);
                 }
                 break;
+            case PHNETLC_MODE:
+                {
+                    if (networkItem->DualMode)
+                        PhInitializeStringRef(&getCellText->Text, L"Dual");
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            case PHNETLC_FAMILY:
+                {
+                    if (networkItem->LocalEndpoint.Address.Type == PH_NETWORK_TYPE_IPV4)
+                        PhInitializeStringRef(&getCellText->Text, L"IPv4");
+                    else if (networkItem->LocalEndpoint.Address.Type == PH_NETWORK_TYPE_IPV6)
+                        PhInitializeStringRef(&getCellText->Text, L"IPv6");
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            // Only the NSI provider supplies the following TCP details.
+            case PHNETLC_NAGLE:
+                {
+                    if (PhCsEnableNetworkStackInterface && FlagOn(networkItem->ProtocolType, PH_PROTOCOL_TYPE_TCP))
+                        PhInitializeStringRef(&getCellText->Text, networkItem->NagleEnabled ? L"Enabled" : L"Disabled");
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            case PHNETLC_APPLIEDSETTING:
+                {
+                    if (PhCsEnableNetworkStackInterface && FlagOn(networkItem->ProtocolType, PH_PROTOCOL_TYPE_TCP))
+                    {
+                        PCWSTR setting = PhNsiTcpAppliedSettingToString(networkItem->AppliedSetting);
+
+                        if (setting)
+                        {
+                            PhInitializeStringRef(&getCellText->Text, setting);
+                        }
+                        else
+                        {
+                            PhInitializeEmptyStringRef(&getCellText->Text);
+                        }
+                    }
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            case PHNETLC_DURATION:
+                {
+                    if (PhCsEnableNetworkStackInterface && FlagOn(networkItem->ProtocolType, PH_PROTOCOL_TYPE_TCP))
+                    {
+                        PhPrintUInt32(node->ConnectionDurationString, networkItem->ConnectionDuration);
+                        PhInitializeStringRefLongHint(&getCellText->Text, node->ConnectionDurationString);
+                    }
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            case PHNETLC_SACK:
+                {
+                    if (PhCsEnableNetworkStackInterface && FlagOn(networkItem->ProtocolType, PH_PROTOCOL_TYPE_TCP))
+                        PhInitializeStringRef(&getCellText->Text, networkItem->SackEnabled ? L"Enabled" : L"Disabled");
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            case PHNETLC_SENDWINDOWSCALE:
+                {
+                    if (PhCsEnableNetworkStackInterface && FlagOn(networkItem->ProtocolType, PH_PROTOCOL_TYPE_TCP))
+                    {
+                        PhPrintUInt32(node->SendWindowScaleString, networkItem->SendWindowScale);
+                        PhInitializeStringRefLongHint(&getCellText->Text, node->SendWindowScaleString);
+                    }
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
+            case PHNETLC_RECEIVEWINDOWSCALE:
+                {
+                    if (PhCsEnableNetworkStackInterface && FlagOn(networkItem->ProtocolType, PH_PROTOCOL_TYPE_TCP))
+                    {
+                        PhPrintUInt32(node->ReceiveWindowScaleString, networkItem->ReceiveWindowScale);
+                        PhInitializeStringRefLongHint(&getCellText->Text, node->ReceiveWindowScaleString);
+                    }
+                    else
+                        PhInitializeEmptyStringRef(&getCellText->Text);
+                }
+                break;
             default:
                 return FALSE;
             }
@@ -842,6 +994,26 @@ BOOLEAN NTAPI PhpNetworkTreeNewCallback(
 
             switch (customDraw->Column->Id)
             {
+            case PHNETLC_MODE:
+                {
+                    if (networkItem->DualMode)
+                    {
+                        COLORREF oldColor;
+                        INT oldMode;
+
+                        oldColor = GetTextColor(customDraw->Dc);
+                        oldMode = SetBkMode(customDraw->Dc, TRANSPARENT);
+
+                        if (!node->Node.Selected && PhCsUseColorNetworkDualMode)
+                            SetTextColor(customDraw->Dc, PhCsColorNetworkDualMode);
+
+                        DrawText(customDraw->Dc, L"Dual", 4, &customDraw->TextRect, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                        SetTextColor(customDraw->Dc, oldColor);
+                        SetBkMode(customDraw->Dc, oldMode);
+                    }
+                }
+                break;
             case PHNETLC_TIMELINE:
                 {
                     if (networkItem->CreateTime.QuadPart == 0)

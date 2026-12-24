@@ -12,6 +12,7 @@
 #include "exttools.h"
 #include <float.h>
 #include <roapi.h>
+#include <appresolver.h>
 #include <windows.devices.power.h>
 #include <ntstrsafe.h>
 
@@ -383,10 +384,6 @@ NTSTATUS NTAPI EtpEnumeratePowerGridForecast(
     _In_ PVOID ThreadParameter
     )
 {
-    static PH_INITONCE initOnce = PH_INITONCE_INIT;
-    static typeof(&RoInitialize) RoInitialize_I = NULL;
-    static typeof(&RoUninitialize) RoUninitialize_I = NULL;
-    static typeof(&CoUninitialize) CoUninitialize_I = NULL;
     HWND parentWindow = (HWND)ThreadParameter;
     HRESULT status;
     __FIVectorView_1_Windows__CDevices__CPower__CPowerGridData* powerGridDataVector = NULL;
@@ -403,27 +400,10 @@ NTSTATUS NTAPI EtpEnumeratePowerGridForecast(
     LARGE_INTEGER nowSystemTime = { 0 };
     LARGE_INTEGER nowLarge = { 0 };
 
-    if (PhBeginInitOnce(&initOnce))
     {
-        PVOID baseAddress;
+        CoUninitialize();
 
-        if (baseAddress = PhLoadLibrary(L"combase.dll"))
-        {
-            RoInitialize_I = PhGetProcedureAddress(baseAddress, "RoInitialize", 0);
-            RoUninitialize_I = PhGetProcedureAddress(baseAddress, "RoUninitialize", 0);
-            CoUninitialize_I = PhGetProcedureAddress(baseAddress, "CoUninitialize", 0);
-        }
-
-        PhEndInitOnce(&initOnce);
-    }
-
-    if (!(RoInitialize_I && RoUninitialize_I && CoUninitialize_I))
-        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
-
-    {
-        CoUninitialize_I();
-
-        status = RoInitialize_I(RO_INIT_MULTITHREADED);
+        status = PhInitializeWindowsRuntime(FALSE);
 
         if (HR_FAILED(status))
             return status;
@@ -583,7 +563,7 @@ CleanupExit:
         }
     }
 
-    RoUninitialize_I();
+    PhUninitializeWindowsRuntime();
 
     return STATUS_SUCCESS;
 }

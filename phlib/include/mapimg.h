@@ -23,6 +23,9 @@ EXTERN_C_START
 #define PH_MAPPED_IMAGE_FLAG_SEC_COMMIT      0x0  // File mapping (default)
 #define PH_MAPPED_IMAGE_FLAG_SEC_IMAGE       0x1  // Image mapping (SEC_IMAGE*)
 
+// Pointers into a file-backed view remain faultable after initialization or probing.
+// Protect every dereference, including reads of pointers returned by mapped-image APIs,
+// with SEH for access violations and in-page errors. Probing does not pin the pages.
 typedef struct _PH_MAPPED_IMAGE
 {
     USHORT Signature;
@@ -331,6 +334,60 @@ NTSTATUS
 NTAPI
 PhUnloadRemoteMappedImage(
     _Inout_ PPH_REMOTE_MAPPED_IMAGE RemoteMappedImage
+    );
+
+typedef struct _PH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE
+{
+    PVOID VtableAddress;
+    PVOID LocatorAddress;
+    PVOID TypeDescriptorAddress;
+    PCSTR MangledName; // Borrowed until the callback returns.
+    SIZE_T MangledNameLength; // In bytes, excluding the terminator.
+} PH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE, *PPH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE;
+
+typedef _Function_class_(PH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK)
+BOOLEAN NTAPI PH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK(
+    _In_ const PH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE* Vtable,
+    _In_opt_ PVOID Context
+    );
+typedef PH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK* PPH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK;
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhEnumRemoteMappedImageRttiVtables(
+    _In_ PPH_REMOTE_MAPPED_IMAGE RemoteMappedImage,
+    _In_ HANDLE ProcessHandle,
+    _In_ PPH_REMOTE_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK Callback,
+    _In_opt_ PVOID Context
+    );
+
+typedef struct _PH_MAPPED_IMAGE_RTTI_VTABLE
+{
+    ULONG VtableRva;
+    ULONG LocatorRva;
+    ULONG TypeDescriptorRva;
+    PCSTR MangledName; // Borrowed until the callback returns.
+    SIZE_T MangledNameLength;
+} PH_MAPPED_IMAGE_RTTI_VTABLE, *PPH_MAPPED_IMAGE_RTTI_VTABLE;
+
+typedef BOOLEAN (NTAPI *PPH_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK)(
+    _In_ const PH_MAPPED_IMAGE_RTTI_VTABLE* Vtable,
+    _In_opt_ PVOID Context
+    );
+
+typedef BOOLEAN (NTAPI *PPH_MAPPED_IMAGE_RTTI_CANCEL_CALLBACK)(
+    _In_opt_ PVOID Context
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhEnumMappedImageRttiVtables(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _In_ PPH_MAPPED_IMAGE_RTTI_VTABLE_CALLBACK Callback,
+    _In_opt_ PPH_MAPPED_IMAGE_RTTI_CANCEL_CALLBACK CancelCallback,
+    _In_opt_ PVOID Context
     );
 
 PHLIBAPI
@@ -1430,6 +1487,63 @@ PhGetMappedImageWdacHash(
     _Out_ PPH_STRING* WdacHash
     );
 
+// maphash
+
+PHLIBAPI
+VOID
+NTAPI
+PhGetLsHashBufferHash(
+    _In_reads_bytes_(Length) PVOID Buffer,
+    _In_ SIZE_T Length,
+    _Out_ PPH_STRING* ShortHashString,
+    _Out_ PPH_STRING* LongHashString
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhGetDefenderPartialCrcHashes(
+    _In_reads_bytes_(Length) PUCHAR Buffer,
+    _In_ SIZE_T Length,
+    _Out_writes_(3) PPH_STRING* PartialCrcStrings
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhGetDefenderExtendedKCrcHashes(
+    _In_reads_bytes_(Length) PUCHAR Buffer,
+    _In_ SIZE_T Length,
+    _Out_ PPH_STRING* ExtendedKCrcString
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhGetDefenderKCrcHashes(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _Out_writes_(3) PPH_STRING* KCrcStrings,
+    _Out_ PPH_STRING* KCrc3nString
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhGetDefenderCtphHash(
+    _In_reads_bytes_(Length) PVOID Buffer,
+    _In_ SIZE_T Length,
+    _Out_ PPH_STRING* HashString
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+PhGetDefenderCertificateHashes(
+    _In_ PPH_MAPPED_IMAGE MappedImage,
+    _Out_ PPH_STRING* SignerHashString,
+    _Out_ PPH_STRING* IssuerHashString
+    );
+
 PHLIBAPI
 BOOLEAN
 NTAPI
@@ -1551,6 +1665,79 @@ NTAPI
 PhFreeMappedImageHotPatch(
     _In_ PPH_MAPPED_IMAGE_HOT_PATCH HotPatch
     );
+
+#ifndef IMAGE_HOTSWAP_ENDPOINT_INFO_V2
+#define IMAGE_HOTSWAP_ENDPOINT_TABLE_SECTION ".shsept"
+
+typedef enum _IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_CC_RETURN
+{
+    EndpointReturnTypeNone = 0,
+    EndpointReturnTypeX0,
+    EndpointReturnTypeX0_X1,
+    EndpointReturnTypeX0_X2,
+    EndpointReturnTypeX0_X3,
+    EndpointReturnTypeQ0,
+    EndpointReturnTypeQ0_Q1,
+    EndpointReturnTypeQ0_Q2,
+    EndpointReturnTypeQ0_Q3,
+    EndpointReturnTypeX8
+} IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_CC_RETURN, *PIMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_CC_RETURN;
+
+typedef enum _IMAGE_HOTSWAP_X64_ENDPOINT_INFO_CC_REG
+{
+    EndpointParamRegNone = 0x00,
+    EndpointParamRegRAX = 0x01,
+    EndpointParamRegRCX = 0x02,
+    EndpointParamRegRDX = 0x03,
+    EndpointParamRegR8 = 0x09,
+    EndpointParamRegR9 = 0x0A,
+    EndpointParamRegXMM0 = 0xC8,
+    EndpointParamRegXMM1 = 0xC9,
+    EndpointParamRegXMM2 = 0xCA,
+    EndpointParamRegXMM3 = 0xCB
+} IMAGE_HOTSWAP_X64_ENDPOINT_INFO_CC_REG, *PIMAGE_HOTSWAP_X64_ENDPOINT_INFO_CC_REG;
+
+typedef struct _IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_COMMON
+{
+    ULONG Version;
+    ULONG Size;
+} IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_COMMON, *PIMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_COMMON;
+
+typedef struct _IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON
+{
+    ULONG Size; // Size of this current entry structure.
+    ULONG Rva;  // RVA of the endpoint within the image.
+    ULONG NameSize;
+    ULONG NameOffset;
+} IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON, *PIMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON;
+
+#define IMAGE_HOTSWAP_ENDPOINT_INFO_V2 2
+
+typedef struct _IMAGE_HOTSWAP_X64_ENDPOINT_INFO_ENTRY_V2
+{
+    IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON Common;
+    IMAGE_HOTSWAP_X64_ENDPOINT_INFO_CC_REG ArgRegs[4];
+    ULONG ArgStackSize;
+    IMAGE_HOTSWAP_X64_ENDPOINT_INFO_CC_REG RetReg;
+    UCHAR Name[ANYSIZE_ARRAY];
+} IMAGE_HOTSWAP_X64_ENDPOINT_INFO_ENTRY_V2, *PIMAGE_HOTSWAP_X64_ENDPOINT_INFO_ENTRY_V2;
+
+typedef struct _IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_ENTRY_V2
+{
+    IMAGE_HOTSWAP_ENDPOINT_INFO_ENTRY_COMMON Common;
+    ULONG IntArgs;
+    ULONG FloatArgs;
+    ULONG ArgStackSize;
+    IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_CC_RETURN ReturnType;
+    UCHAR Name[ANYSIZE_ARRAY];
+} IMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_ENTRY_V2, *PIMAGE_HOTSWAP_ARM64_ENDPOINT_INFO_ENTRY_V2;
+
+typedef struct _IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2
+{
+    IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_COMMON Common;
+    ULONG Count;
+} IMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2, *PIMAGE_HOTSWAP_ENDPOINT_INFO_HEADER_V2;
+#endif
 
 typedef struct _PH_IMAGE_HOTSWAP_ENDPOINT
 {

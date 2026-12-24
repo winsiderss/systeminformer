@@ -351,6 +351,7 @@ NTSTATUS PhQuerySymbolicLinkObject(
  * \param DesiredAccess Requested access mask.
  * \param RootDirectory Optional root directory handle for the namespace name.
  * \param ObjectName The name of the created private namespace.
+ * \param SecurityDescriptor Optional security descriptor for the private namespace.
  * \param BoundaryDescriptor Boundary descriptor created by PhCreateBoundaryDescriptor or similar.
  */
 NTSTATUS PhCreatePrivateNamespace(
@@ -358,6 +359,7 @@ NTSTATUS PhCreatePrivateNamespace(
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ HANDLE RootDirectory,
     _In_opt_ PCPH_STRINGREF ObjectName,
+    _In_opt_ PSECURITY_DESCRIPTOR SecurityDescriptor,
     _In_ POBJECT_BOUNDARY_DESCRIPTOR BoundaryDescriptor
     )
 {
@@ -380,7 +382,7 @@ NTSTATUS PhCreatePrivateNamespace(
         &objectName,
         OBJ_CASE_INSENSITIVE,
         RootDirectory,
-        NULL
+        SecurityDescriptor
         );
 
     status = NtCreatePrivateNamespace(
@@ -589,12 +591,7 @@ NTSTATUS PhEnumerateBoundaryDescriptorEntries(
     // Calculate Bounds
     //
     bufferStart = (ULONG_PTR)BoundaryDescriptor;
-    bufferEnd = (ULONG_PTR)bufferStart + (ULONG_PTR)totalSize;
-
-    //
-    // Check for pointer overflow (wrap-around)
-    //
-    if (bufferEnd < bufferStart)
+    if (!NT_SUCCESS(RtlULongPtrAdd(bufferStart, totalSize, &bufferEnd)))
     {
         return STATUS_INVALID_PARAMETER;
     }
@@ -627,16 +624,15 @@ NTSTATUS PhEnumerateBoundaryDescriptorEntries(
         //
         // Check overflow for current entry
         //
-        if ((currentOffset + entrySize) < currentOffset)
+        if (!NT_SUCCESS(RtlULongPtrAdd(currentOffset, entrySize, &entryEnd)))
             return STATUS_INVALID_PARAMETER;
 
         //
         // Check if entry extends past the total descriptor size
         //
-        if ((currentOffset + entrySize) > bufferEnd)
+        if (entryEnd > bufferEnd)
             return STATUS_INVALID_PARAMETER;
 
-        entryEnd = (currentOffset + entrySize);
         entryCount++;
 
         //
@@ -807,9 +803,7 @@ static NTSTATUS PhAddSidToBoundaryDescriptorWorker(
     //
     // 3. Calculate new total size and check for integer overflow.
     //
-    newTotalSize = oldTotalSize + entrySize;
-
-    if (newTotalSize < entrySize)
+    if (!NT_SUCCESS(RtlULongAdd(oldTotalSize, entrySize, &newTotalSize)))
     {
         return STATUS_INTEGER_OVERFLOW; // 0xC0000173
     }

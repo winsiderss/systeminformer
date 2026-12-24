@@ -805,10 +805,10 @@ VOID PhpThreadStacksProcessPhase2(
         PhpThreadStacksMessage(
             Context,
             L"Walking stacks... %lu%% - %ls (%lu) %lu%%",
-            (ULONG)(((FLOAT)Context->WalkedThreads / (FLOAT)Context->TotalThreads) * 100),
+            Context->TotalThreads ? (ULONG)((ULONG64)Context->WalkedThreads * 100 / Context->TotalThreads) : 0, // exact integer percent
             ProcessNode->ProcessName->Buffer,
             HandleToUlong(ProcessNode->ProcessId),
-            (ULONG)(((FLOAT)(i + 1) / ProcessNode->Threads->Count) * 100)
+            (ULONG)((ULONG64)(i + 1) * 100 / ProcessNode->Threads->Count)
             );
 
         // Resolve the start address symbol.
@@ -860,7 +860,7 @@ VOID PhpThreadStacksWorkerPhase2(
         PhpThreadStacksMessage(
             Context,
             L"Walking stacks... %lu%% - %ls (%lu)",
-            (ULONG)(((FLOAT)Context->WalkedThreads / (FLOAT)Context->TotalThreads) * 100),
+            Context->TotalThreads ? (ULONG)((ULONG64)Context->WalkedThreads * 100 / Context->TotalThreads) : 0, // exact integer percent
             node->Process.ProcessName->Buffer,
             HandleToUlong(node->Process.ProcessId)
             );
