@@ -1191,6 +1191,30 @@ ULONG PePdbGetSymbolDepth(
     return depth;
 }
 
+VOID PePdbSetSymbolSection(
+    _Inout_ PPV_SYMBOL_NODE Symbol,
+    _In_ ULONG Rva
+    )
+{
+    PIMAGE_SECTION_HEADER directorySection = NULL;
+
+    if (!Rva)
+        return;
+
+    PhMappedImageRvaToSection(&PvMappedImage, Rva, &directorySection);
+
+    if (!directorySection)
+        return;
+
+    Symbol->Characteristics = directorySection->Characteristics;
+    PhGetMappedImageSectionName(
+        directorySection,
+        Symbol->SectionName,
+        RTL_NUMBER_OF(Symbol->SectionName),
+        &Symbol->SectionNameLength
+        );
+}
+
 PPV_SYMBOL_NODE PePdbCreateSyntheticSymbolNode(
     _In_ PPDB_SYMBOL_CONTEXT Context,
     _In_opt_ PPV_SYMBOL_NODE Parent,
@@ -1397,23 +1421,7 @@ PPV_SYMBOL_NODE PePdbCreateDiaSymbolNode(
         break;
     }
 
-    if (symbolRva)
-    {
-        PIMAGE_SECTION_HEADER directorySection = NULL;
-
-        PhMappedImageRvaToSection(&PvMappedImage, symbolRva, &directorySection);
-
-        if (directorySection)
-        {
-            symbol->Characteristics = directorySection->Characteristics;
-            PhGetMappedImageSectionName(
-                directorySection,
-                symbol->SectionName,
-                RTL_NUMBER_OF(symbol->SectionName),
-                &symbol->SectionNameLength
-                );
-        }
-    }
+    PePdbSetSymbolSection(symbol, symbolRva);
 
     PhAcquireQueuedLockExclusive(&SearchResultsLock);
 
@@ -1620,6 +1628,7 @@ VOID PePdbSetSyntheticSymbolRva(
 {
     Symbol->Address = Rva;
     PhPrintPointer(Symbol->Pointer, UlongToPtr(Rva));
+    PePdbSetSymbolSection(Symbol, Rva);
 }
 
 VOID PePdbSetSyntheticSymbolOffset(

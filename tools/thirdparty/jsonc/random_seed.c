@@ -266,9 +266,6 @@ static int get_dev_random_seed(int *seed)
 //
 //#include <wincrypt.h>
 ///* clang-format on */
-//#ifndef __GNUC__
-//#pragma comment(lib, "advapi32.lib")
-//#endif
 //
 //static int get_cryptgenrandom_seed(int *seed)
 //{

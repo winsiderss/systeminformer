@@ -632,6 +632,7 @@ target_include_directories(thirdparty PRIVATE
 target_link_libraries(thirdparty PRIVATE
     phnt
     phlib_interface
+    ntdll
 )
 
 target_compile_definitions(thirdparty PRIVATE

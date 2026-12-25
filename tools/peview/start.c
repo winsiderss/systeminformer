@@ -17,6 +17,11 @@ static HWND PvStartPageWindowHandle;
 static BOOLEAN PvStartPageLoading;
 #define PV_STARTPAGE_BEGIN_LOADING (WM_APP + 0x353)
 
+BOOLEAN PvStartPageIsLoading(VOID)
+{
+    return PvStartPageLoading;
+}
+
 VOID PvStartPageFinishLoading(VOID)
 {
     if (PvStartPageWindowHandle)
@@ -514,6 +519,38 @@ VOID PvpStartPageSelectFile(
     PostMessage(Context->WindowHandle, PV_STARTPAGE_BEGIN_LOADING, 0, 0);
 }
 
+VOID PvpStartPageOpenPath(
+    _In_ PPV_STARTPAGE_CONTEXT Context
+    )
+{
+    static const PH_STRINGREF trimCharacters = PH_STRINGREF_INIT(L" \t\"");
+    HWND editHandle = GetDlgItem(Context->WindowHandle, IDC_TEXT);
+    PPH_STRING text = PhGetWindowText(editHandle);
+    PPH_STRING path = NULL;
+
+    if (text)
+    {
+        PH_STRINGREF pathRef = text->sr;
+
+        PhTrimStringRef(&pathRef, &trimCharacters, 0);
+        path = PhCreateString2(&pathRef);
+        PhDereferenceObject(text);
+    }
+
+    if (!PhIsNullOrEmptyString(path) && PhDoesFileExistWin32(PhGetString(path)))
+    {
+        PvpStartPageSelectFile(Context, path);
+    }
+    else
+    {
+        SetDlgItemText(Context->WindowHandle, IDC_START_INTRO, L"Enter the path to an existing file.");
+        SetFocus(editHandle);
+    }
+
+    if (path)
+        PhDereferenceObject(path);
+}
+
 /**
  * Returns the index of the selected recent file entry.
  *
@@ -759,6 +796,8 @@ INT_PTR CALLBACK PvpStartPageDialogProc(
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_START_GETSTARTED), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_START_INTRO), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_START_OPEN_FILE), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_START_OPEN_PATH), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
+            PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDC_TEXT), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(WindowHandle, IDCANCEL), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
 
             PvCreateSearchControl(
@@ -863,9 +902,12 @@ INT_PTR CALLBACK PvpStartPageDialogProc(
             {
             case IDC_START_OPEN_FILE:
                 {
-                    if (PvSelectFile())
+                    if (PvSelectFile(WindowHandle))
                         PostMessage(WindowHandle, PV_STARTPAGE_BEGIN_LOADING, 0, 0);
                 }
+                break;
+            case IDC_START_OPEN_PATH:
+                PvpStartPageOpenPath(context);
                 break;
             case IDCANCEL:
                 {
@@ -930,7 +972,7 @@ INT_PTR CALLBACK PvpStartPageDialogProc(
 }
 
 BOOLEAN PvSelectFile(
-    VOID
+    _In_ HWND WindowHandle
     )
 {
     static PH_FILETYPE_FILTER filters[] =
@@ -940,10 +982,15 @@ BOOLEAN PvSelectFile(
     };
     PVOID fileDialog;
 
-    fileDialog = PhCreateOpenFileDialog();
-    PhSetFileDialogOptions(fileDialog, PH_FILEDIALOG_SHOWHIDDEN | PH_FILEDIALOG_NOPATHVALIDATE);
+    if (!(fileDialog = PhCreateOpenFileDialog()))
+    {
+        PhShowWarning2(WindowHandle, L"Unable to open the file picker.", L"%s", L"Use Open path to enter a file name.");
+        return FALSE;
+    }
+
+    PhSetFileDialogOptions(fileDialog, PH_FILEDIALOG_SHOWHIDDEN | PH_FILEDIALOG_PATHMUSTEXIST | PH_FILEDIALOG_FILEMUSTEXIST);
     PhSetFileDialogFilter(fileDialog, filters, RTL_NUMBER_OF(filters));
-    if (PhShowFileDialog(NULL, fileDialog))
+    if (PhShowFileDialog(WindowHandle, fileDialog))
     {
         PhMoveReference(&PvFileName, PhGetFileDialogFileName(fileDialog));
         PhFreeFileDialog(fileDialog);

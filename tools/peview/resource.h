@@ -124,6 +124,7 @@
 #define IDC_START_SEARCH                1505
 #define IDC_START_GETSTARTED            1506
 #define IDC_THEMEMODE                   1507
+#define IDC_START_OPEN_PATH             1508
 
 // Next default values for new objects
 // 

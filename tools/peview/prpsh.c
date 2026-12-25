@@ -357,7 +357,7 @@ LRESULT CALLBACK PvpPropSheetWndProc(
 
             tabItem.mask = TCIF_TEXT;
             tabItem.pszText = text;
-            tabItem.cchTextMax = RTL_NUMBER_OF(text) - sizeof(UNICODE_NULL);
+            tabItem.cchTextMax = RTL_NUMBER_OF(text);
 
             if (TabCtrl_GetItem(tabControl, TabCtrl_GetCurSel(tabControl), &tabItem))
             {
