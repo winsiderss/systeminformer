@@ -10,6 +10,7 @@
  */
 
 #include <peview.h>
+#include <phintrin.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
 #include <wintrust.h>
@@ -67,6 +68,13 @@ typedef struct _PV_PE_HASH_RESULTS
     PPH_STRING TlshHashString;
     PPH_STRING LsHashShortString;
     PPH_STRING LsHashLongString;
+    PPH_STRING CtphHashString;
+    PPH_STRING PartialCrcString[3];
+    PPH_STRING KCrcString[3];
+    PPH_STRING KCrc3nString;
+    PPH_STRING ExtendedKCrcString;
+    PPH_STRING SignerHashString;
+    PPH_STRING IssuerHashString;
 
     PPH_LIST PageHashList;
 } PV_PE_HASH_RESULTS, *PPV_PE_HASH_RESULTS;
@@ -105,6 +113,17 @@ typedef enum _PV_HASHLIST_INDEX
     PV_HASHLIST_INDEX_SHA256,
     PV_HASHLIST_INDEX_SHA348,
     PV_HASHLIST_INDEX_SHA512,
+    PV_HASHLIST_INDEX_CTPH,
+    PV_HASHLIST_INDEX_PARTIALCRC1,
+    PV_HASHLIST_INDEX_PARTIALCRC2,
+    PV_HASHLIST_INDEX_PARTIALCRC3,
+    PV_HASHLIST_INDEX_KCRC1,
+    PV_HASHLIST_INDEX_KCRC2,
+    PV_HASHLIST_INDEX_KCRC3,
+    PV_HASHLIST_INDEX_KCRC3N,
+    PV_HASHLIST_INDEX_EXTENDEDKCRC,
+    PV_HASHLIST_INDEX_SIGNERHASH,
+    PV_HASHLIST_INDEX_ISSUERHASH,
     PV_HASHLIST_INDEX_IMPHASH,
     PV_HASHLIST_INDEX_IMPHASHMSFT,
     PV_HASHLIST_INDEX_IMPFUZZY,
@@ -120,223 +139,6 @@ typedef enum _PV_HASHLIST_INDEX
     PV_HASHLIST_INDEX_WDACPAGEHASH_SHA256,
     PV_HASHLIST_INDEX_MAXIMUM
 } PV_HASHLIST_INDEX;
-
-// LsHash - the locality-sensitive digest Microsoft Defender reports as the
-// Lshash (64 byte, "long") and LsHashs (32 byte, "short") static file attributes.
-//
-// A Nilsimsa-style bucketed digest over 256 accumulators. The substitution table is
-// the standard CRC-32 table, with byte lanes 0/1/2 of each entry used as three
-// independent S-boxes. Each accepted byte bumps five accumulators over a 5-byte
-// sliding window; a byte equal to all four of its predecessors is skipped, so runs
-// of identical bytes contribute nothing.
-//
-// The accumulators are quantized by rank over their non-zero range: the short form
-// emits one bit per bucket above the median, the long form a two-bit tercile code
-// (with code zero reserved for empty buckets). Both pack LSB-first.
-//
-// Recovered from mpengine.dll and validated against reference digests; see
-// tools/peview/lshash_research/ for the reference implementation and test harness.
-
-#define PV_LSHASH_BUCKETS 256
-#define PV_LSHASH_SHORT_LENGTH 32
-#define PV_LSHASH_LONG_LENGTH 64
-
-// mpengine clamps the fuzzy hashers to this many bytes before streaming: the
-// 0x10000000 default is a power of two and gets decremented before use. 
-#define PV_LSHASH_MAXIMUM_LENGTH 0x0FFFFFFF
-
-typedef struct _PV_LSHASH_CONTEXT
-{
-    ULONG64 Accumulators[PV_LSHASH_BUCKETS];
-    UCHAR Window[4]; // Window[0] is the oldest of the four preceding bytes.
-} PV_LSHASH_CONTEXT, *PPV_LSHASH_CONTEXT;
-
-VOID PvpLsHashInitialize(
-    _Out_ PPV_LSHASH_CONTEXT Context
-    )
-{
-    memset(Context, 0, sizeof(PV_LSHASH_CONTEXT));
-}
-
-VOID PvpLsHashUpdate(
-    _Inout_ PPV_LSHASH_CONTEXT Context,
-    _In_reads_bytes_(Length) PVOID Buffer,
-    _In_ SIZE_T Length
-    )
-{
-    CONST ULONG* table = PhCrc32Table;
-    PUCHAR bytes = Buffer;
-    UCHAR b3 = Context->Window[0];
-    UCHAR b2 = Context->Window[1];
-    UCHAR b1 = Context->Window[2];
-    UCHAR b0 = Context->Window[3];
-
-    for (SIZE_T i = 0; i < Length; i++)
-    {
-        UCHAR value = bytes[i];
-        UCHAR oldest;
-
-        if (value == b0 && value == b1 && value == b2 && value == b3)
-            continue;
-
-        oldest = b3;
-        b3 = b2;
-        b2 = b1;
-        b1 = b0;
-        b0 = value;
-
-#define PV_LSHASH_LANE0(x) ((UCHAR)(table[(x)]))
-#define PV_LSHASH_LANE1(x) ((UCHAR)(table[(x)] >> 8))
-#define PV_LSHASH_LANE2(x) ((UCHAR)(table[(x)] >> 16))
-
-        Context->Accumulators[PV_LSHASH_LANE0(value) ^ PV_LSHASH_LANE2(oldest) ^ PV_LSHASH_LANE1(b2)]++;
-        Context->Accumulators[PV_LSHASH_LANE0(oldest) ^ PV_LSHASH_LANE2(b3) ^ PV_LSHASH_LANE1(b1)]++;
-        Context->Accumulators[PV_LSHASH_LANE0(b3) ^ PV_LSHASH_LANE2(b2) ^ PV_LSHASH_LANE1(value)]++;
-        Context->Accumulators[PV_LSHASH_LANE0(b2) ^ PV_LSHASH_LANE2(b1) ^ PV_LSHASH_LANE1(oldest)]++;
-        Context->Accumulators[PV_LSHASH_LANE0(b1) ^ PV_LSHASH_LANE2(value) ^ PV_LSHASH_LANE1(b3)]++;
-
-#undef PV_LSHASH_LANE0
-#undef PV_LSHASH_LANE1
-#undef PV_LSHASH_LANE2
-    }
-
-    Context->Window[0] = b3;
-    Context->Window[1] = b2;
-    Context->Window[2] = b1;
-    Context->Window[3] = b0;
-}
-
-static int __cdecl PvpLsHashCompareAccumulator(
-    _In_ const void* Left,
-    _In_ const void* Right
-    )
-{
-    ULONG64 left = *(CONST ULONG64*)Left;
-    ULONG64 right = *(CONST ULONG64*)Right;
-
-    if (left != right)
-        return left < right ? -1 : 1;
-
-    return 0;
-}
-
-/**
- * Sorts the accumulators and returns the index of the first non-zero entry.
- *
- * \param Context The hash context.
- * \param Sorted Receives the accumulators in ascending order.
- * \return The index of the first non-zero accumulator, or PV_LSHASH_BUCKETS when all are zero.
- */
-ULONG PvpLsHashSortAccumulators(
-    _In_ PPV_LSHASH_CONTEXT Context,
-    _Out_writes_(PV_LSHASH_BUCKETS) PULONG64 Sorted
-    )
-{
-    ULONG index = 0;
-
-    memcpy(Sorted, Context->Accumulators, sizeof(Context->Accumulators));
-    qsort(Sorted, PV_LSHASH_BUCKETS, sizeof(ULONG64), PvpLsHashCompareAccumulator);
-
-    while (index < PV_LSHASH_BUCKETS && Sorted[index] == 0)
-        index++;
-
-    return index;
-}
-
-VOID PvpLsHashFinalShort(
-    _In_ PPV_LSHASH_CONTEXT Context,
-    _Out_writes_bytes_(PV_LSHASH_SHORT_LENGTH) PUCHAR Hash
-    )
-{
-    ULONG64 sorted[PV_LSHASH_BUCKETS];
-    ULONG64 threshold = 0;
-    ULONG index;
-
-    memset(Hash, 0, PV_LSHASH_SHORT_LENGTH);
-    index = PvpLsHashSortAccumulators(Context, sorted);
-
-    if (index < PV_LSHASH_BUCKETS)
-        threshold = sorted[index + (PV_LSHASH_BUCKETS - 1 - index) / 2];
-
-    for (ULONG i = 0; i < PV_LSHASH_BUCKETS; i++)
-    {
-        if (Context->Accumulators[i] > threshold)
-            Hash[i >> 3] |= (UCHAR)(1 << (i & 7));
-    }
-}
-
-VOID PvpLsHashFinalLong(
-    _In_ PPV_LSHASH_CONTEXT Context,
-    _Out_writes_bytes_(PV_LSHASH_LONG_LENGTH) PUCHAR Hash
-    )
-{
-    ULONG64 sorted[PV_LSHASH_BUCKETS];
-    ULONG64 lower = 0;
-    ULONG64 upper = 0;
-    ULONG index;
-
-    memset(Hash, 0, PV_LSHASH_LONG_LENGTH);
-    index = PvpLsHashSortAccumulators(Context, sorted);
-
-    if (index < PV_LSHASH_BUCKETS)
-    {
-        ULONG span = PV_LSHASH_BUCKETS - 1 - index;
-
-        lower = sorted[index + span / 3];
-        upper = sorted[index + 2 * span / 3];
-    }
-
-    for (ULONG i = 0; i < PV_LSHASH_BUCKETS; i++)
-    {
-        ULONG64 value = Context->Accumulators[i];
-        UCHAR code;
-
-        if (value > upper)
-            code = 3;
-        else if (value > lower)
-            code = 2;
-        else if (value != 0)
-            code = 1;
-        else
-            continue;
-
-        Hash[i >> 2] |= (UCHAR)(code << (2 * (i & 3)));
-    }
-}
-
-/**
- * Computes the short and long LsHash digests of a buffer.
- *
- * \param Buffer The buffer to hash.
- * \param Length The length of the buffer, in bytes. Lengths above
- * PV_LSHASH_MAXIMUM_LENGTH are truncated, matching the engine.
- * \param ShortHashString A variable which receives the 32-byte digest as a hexadecimal string.
- * \param LongHashString A variable which receives the 64-byte digest as a hexadecimal string.
- */
-VOID PvGetLsHashBufferHash(
-    _In_reads_bytes_(Length) PVOID Buffer,
-    _In_ SIZE_T Length,
-    _Out_ PPH_STRING* ShortHashString,
-    _Out_ PPH_STRING* LongHashString
-    )
-{
-    PPV_LSHASH_CONTEXT context;
-    UCHAR shortHash[PV_LSHASH_SHORT_LENGTH];
-    UCHAR longHash[PV_LSHASH_LONG_LENGTH];
-
-    if (Length > PV_LSHASH_MAXIMUM_LENGTH)
-        Length = PV_LSHASH_MAXIMUM_LENGTH;
-
-    context = PhAllocate(sizeof(PV_LSHASH_CONTEXT));
-    PvpLsHashInitialize(context);
-    PvpLsHashUpdate(context, Buffer, Length);
-    PvpLsHashFinalShort(context, shortHash);
-    PvpLsHashFinalLong(context, longHash);
-    PhFree(context);
-
-    *ShortHashString = PhBufferToHexString(shortHash, sizeof(shortHash));
-    *LongHashString = PhBufferToHexString(longHash, sizeof(longHash));
-}
 
 PPV_HASH_CONTEXT PvCreateHashHandle(
     _In_ PCWSTR AlgorithmId
@@ -1462,6 +1264,13 @@ NTSTATUS PvPeFileHashThread(
     PPH_STRING ssdeepHashString = NULL;
     PPH_STRING lsHashShortString = NULL;
     PPH_STRING lsHashLongString = NULL;
+    PPH_STRING ctphHashString = NULL;
+    PPH_STRING partialCrcStrings[3] = { NULL };
+    PPH_STRING kcrcStrings[3] = { NULL };
+    PPH_STRING kcrc3nString = NULL;
+    PPH_STRING extendedKCrcString = NULL;
+    PPH_STRING signerHashString = NULL;
+    PPH_STRING issuerHashString = NULL;
     char* tlshHashString = NULL;
     char* ssdeepHashStringUtf8 = NULL;
 
@@ -1524,7 +1333,15 @@ NTSTATUS PvPeFileHashThread(
         PvGetTlshBufferHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &tlshHashString);
     }
 
-    PvGetLsHashBufferHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &lsHashShortString, &lsHashLongString);
+    PhGetLsHashBufferHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &lsHashShortString, &lsHashLongString);
+
+    // Defender hashes
+
+    PhGetDefenderCtphHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &ctphHashString);
+    PhGetDefenderPartialCrcHashes(PvMappedImage.ViewBase, PvMappedImage.ViewSize, partialCrcStrings);
+    PhGetDefenderKCrcHashes(&PvMappedImage, kcrcStrings, &kcrc3nString);
+    PhGetDefenderExtendedKCrcHashes(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &extendedKCrcString);
+    PhGetDefenderCertificateHashes(&PvMappedImage, &signerHashString, &issuerHashString);
 
     // Authentihash (Authenticode)
 
@@ -1589,6 +1406,13 @@ NTSTATUS PvPeFileHashThread(
             results->TlshHashString = PhConvertUtf8ToUtf16(tlshHashString);
         results->LsHashShortString = lsHashShortString;
         results->LsHashLongString = lsHashLongString;
+        results->CtphHashString = ctphHashString;
+        memcpy(results->PartialCrcString, partialCrcStrings, sizeof(partialCrcStrings));
+        memcpy(results->KCrcString, kcrcStrings, sizeof(kcrcStrings));
+        results->KCrc3nString = kcrc3nString;
+        results->ExtendedKCrcString = extendedKCrcString;
+        results->SignerHashString = signerHashString;
+        results->IssuerHashString = issuerHashString;
         results->PageHashList = pagehashesList;
         free(ssdeepHashStringUtf8);
         free(tlshHashString);
@@ -1783,6 +1607,17 @@ INT_PTR CALLBACK PvpPeHashesDlgProc(
             PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_SHA256, &count, TRUE, NULL, L"SHA-256", results->Sha2HashString);
             PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_SHA348, &count, TRUE, NULL, L"SHA-384", results->Sha384HashString);
             PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_SHA512, &count, TRUE, NULL, L"SHA-512", results->Sha512HashString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_CTPH, &count, FALSE, NULL, L"CTPH (Microsoft)", results->CtphHashString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_PARTIALCRC1, &count, TRUE, NULL, L"PartialCRC1 (Microsoft)", results->PartialCrcString[0]);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_PARTIALCRC2, &count, TRUE, NULL, L"PartialCRC2 (Microsoft)", results->PartialCrcString[1]);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_PARTIALCRC3, &count, TRUE, NULL, L"PartialCRC3 (Microsoft)", results->PartialCrcString[2]);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_KCRC1, &count, TRUE, L"N/A", L"KCRC1 (Microsoft)", results->KCrcString[0]);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_KCRC2, &count, TRUE, L"N/A", L"KCRC2 (Microsoft)", results->KCrcString[1]);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_KCRC3, &count, TRUE, L"N/A", L"KCRC3 (Microsoft)", results->KCrcString[2]);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_KCRC3N, &count, TRUE, L"N/A", L"KCRC3n (Microsoft)", results->KCrc3nString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_EXTENDEDKCRC, &count, FALSE, NULL, L"Extended KCRCs (Microsoft)", results->ExtendedKCrcString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_SIGNERHASH, &count, FALSE, L"N/A", L"Signer hash (Microsoft)", results->SignerHashString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FILEHASH, PV_HASHLIST_INDEX_ISSUERHASH, &count, FALSE, L"N/A", L"Issuer hash (Microsoft)", results->IssuerHashString);
 
             // Import hashes
 
@@ -1803,8 +1638,8 @@ INT_PTR CALLBACK PvpPeHashesDlgProc(
 
             PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FUZZYHASH, PV_HASHLIST_INDEX_SSDEEP, &count, FALSE, NULL, L"SSDEEP", results->SsdeepHashString);
             PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FUZZYHASH, PV_HASHLIST_INDEX_TLSH, &count, FALSE, NULL, L"TLSH", results->TlshHashString);
-            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FUZZYHASH, PV_HASHLIST_INDEX_LSHASHS, &count, FALSE, NULL, L"LSHASHS", results->LsHashShortString);
-            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FUZZYHASH, PV_HASHLIST_INDEX_LSHASH, &count, FALSE, NULL, L"LSHASH", results->LsHashLongString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FUZZYHASH, PV_HASHLIST_INDEX_LSHASHS, &count, FALSE, NULL, L"LSHASHS (Microsoft)", results->LsHashShortString);
+            PvPeHashesAddListViewItem(context->ListViewHandle, PV_HASHLIST_CATEGORY_FUZZYHASH, PV_HASHLIST_INDEX_LSHASH, &count, FALSE, NULL, L"LSHASH (Microsoft)", results->LsHashLongString);
 
             // Authentihash (Authenticode)
 

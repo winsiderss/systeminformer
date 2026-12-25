@@ -23,6 +23,7 @@
 #include <prsht.h>
 #include <prpsh.h>
 #include <graphscroll.h>
+#include <treehdr.h>
 #include <treenew.h>
 #include <secedit.h>
 #include <settings.h>
@@ -33,6 +34,7 @@
 #include <searchbox.h>
 
 #include <shlobj.h>
+#include <wintrust.h>
 
 #include "colmgr.h"
 #include "pvtheme.h"
@@ -48,22 +50,18 @@ EXTERN_C HICON PvImageSmallIcon;
 EXTERN_C HICON PvImageLargeIcon;
 EXTERN_C PH_IMAGE_VERSION_INFO PvImageVersionInfo;
 
-HWND PvGetPePropertiesWindowHandle(
-    VOID
-    );
-
 // start
 
 BOOLEAN PvShowStartPage(
     _In_ LONG ShowCommand
     );
 
-VOID PvStartPageFinishLoading(
+EXTERN_C VOID PvStartPageFinishLoading(
     VOID
     );
 
 BOOLEAN PvSelectFile(
-    VOID
+    _In_ HWND WindowHandle
     );
 
 VOID PvAddRecentFile(
@@ -116,6 +114,12 @@ VOID PvShowPePropertiesWindow(
     VOID
     );
 
+_Ret_maybenull_
+HWND PvGetPePropertiesWindowHandle(
+    VOID
+    );
+
+_Function_class_(PH_OPEN_OBJECT)
 NTSTATUS PhpOpenFileSecurity(
     _Out_ PHANDLE Handle,
     _In_ ACCESS_MASK DesiredAccess,
@@ -237,6 +241,25 @@ VOID PvUpdateCachedSettings(
 EXTERN_C VOID PvShowOptionsWindow(
     _In_ HWND ParentWindow
     );
+
+// Shared by the native options dialog and the WebView options form.
+typedef struct _PV_OPTIONS_VALUES
+{
+    ULONG ThemeMode;
+    ULONG BackdropType;
+    ULONG MaxSizeUnit;
+    BOOLEAN EnableTheme;
+    BOOLEAN LegacyWindow;
+    BOOLEAN ViewBorders;
+    BOOLEAN RememberPage;
+    BOOLEAN HideInvalidExports;
+    PPH_STRING SymbolPath;
+} PV_OPTIONS_VALUES, *PPV_OPTIONS_VALUES;
+
+EXTERN_C VOID PvApplyWebOptions(_In_ HWND WindowHandle, _In_ PPV_OPTIONS_VALUES Values);
+EXTERN_C VOID PvWebOptionsMaintenance(_In_ HWND WindowHandle, _In_ BOOLEAN Reset);
+
+EXTERN_C BOOLEAN PvStartPageIsLoading(VOID);
 
 // searchbox
 
@@ -630,6 +653,13 @@ typedef struct _PV_EXPORTS_PAGECONTEXT
 } PV_EXPORTS_PAGECONTEXT, *PPV_EXPORTS_PAGECONTEXT;
 
 INT_PTR CALLBACK PvPeExportsDlgProc(
+    _In_ HWND hwndDlg,
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    );
+
+INT_PTR CALLBACK PvPeRuntimeDebugDlgProc(
     _In_ HWND hwndDlg,
     _In_ UINT uMsg,
     _In_ WPARAM wParam,

@@ -1197,7 +1197,8 @@ INT_PTR CALLBACK PvPeClrTablesDlgProc(
                 }
                 break;
             case PSN_QUERYINITIALFOCUS:
-                return (INT_PTR)context->ListViewHandle;
+                SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, (LONG_PTR)context->ListViewHandle);
+                return TRUE;
             }
 
             PvHandleListViewNotifyForCopy(lParam, context->ListViewHandle);
