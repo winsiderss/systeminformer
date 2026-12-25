@@ -1237,16 +1237,16 @@ PhProbeAddress(
         }
 
         ULONG_PTR userStartAddress = (ULONG_PTR)UserAddress;
-        ULONG_PTR userEndAddress = userStartAddress + UserLength;
+        ULONG_PTR userEndAddress;
         ULONG_PTR bufferStartAddress = (ULONG_PTR)BufferAddress;
-        ULONG_PTR bufferEndAddress = bufferStartAddress + BufferLength;
+        ULONG_PTR bufferEndAddress;
 
-        if (
-            (userEndAddress < userStartAddress) ||
-            (bufferEndAddress < bufferStartAddress) ||
-            (userStartAddress < bufferStartAddress) ||
-            (userEndAddress > bufferEndAddress)
-            )
+        if (!NT_SUCCESS(RtlULongPtrAdd(userStartAddress, UserLength, &userEndAddress)))
+            PhRaiseStatus(STATUS_ACCESS_VIOLATION);
+        if (!NT_SUCCESS(RtlULongPtrAdd(bufferStartAddress, BufferLength, &bufferEndAddress)))
+            PhRaiseStatus(STATUS_ACCESS_VIOLATION);
+
+        if (userStartAddress < bufferStartAddress || userEndAddress > bufferEndAddress)
         {
             PhRaiseStatus(STATUS_ACCESS_VIOLATION);
         }

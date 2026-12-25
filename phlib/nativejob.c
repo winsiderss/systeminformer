@@ -298,3 +298,131 @@ CleanupExit:
     NtClose(jobHandle);
     return status;
 }
+
+/**
+ * Freezes or thaws all processes in a job (deep freeze).
+ *
+ * \details A job freeze uses a freeze count separate from the thread suspend
+ * count, so ResumeThread/NtResumeProcess on a member process do not undo it.
+ * Threads created in a frozen job start frozen.
+ *
+ * \param JobHandle Job handle with JOB_OBJECT_SET_ATTRIBUTES access.
+ * \param Freeze TRUE to freeze, FALSE to thaw.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhSetJobFreeze(
+    _In_ HANDLE JobHandle,
+    _In_ BOOLEAN Freeze
+    )
+{
+    JOBOBJECT_FREEZE_INFORMATION freezeInfo;
+
+    memset(&freezeInfo, 0, sizeof(JOBOBJECT_FREEZE_INFORMATION));
+    freezeInfo.FreezeOperation = TRUE;
+    freezeInfo.Freeze = Freeze;
+
+    return NtSetInformationJobObject(
+        JobHandle,
+        JobObjectFreezeInformation,
+        &freezeInfo,
+        sizeof(JOBOBJECT_FREEZE_INFORMATION)
+        );
+}
+
+/**
+ * Sets the limits of a job used to hold a single pending process.
+ *
+ * \details Breakaway is always allowed (silently) so the job only ever holds
+ * the single pending process and later CREATE_BREAKAWAY_FROM_JOB calls by the
+ * allowed program keep working.
+ *
+ * \param JobHandle Job handle with JOB_OBJECT_SET_ATTRIBUTES access.
+ * \param KillOnClose TRUE while the process is held (closing the last job
+ * handle, including on a crash, terminates it), FALSE before thawing a
+ * process that is allowed to run.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhSetJobKillOnClose(
+    _In_ HANDLE JobHandle,
+    _In_ BOOLEAN KillOnClose
+    )
+{
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION extendedLimits;
+
+    memset(&extendedLimits, 0, sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+    extendedLimits.BasicLimitInformation.LimitFlags =
+        JOB_OBJECT_LIMIT_BREAKAWAY_OK |
+        JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+
+    if (KillOnClose)
+        SetFlag(extendedLimits.BasicLimitInformation.LimitFlags, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
+
+    return NtSetInformationJobObject(
+        JobHandle,
+        JobObjectExtendedLimitInformation,
+        &extendedLimits,
+        sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION)
+        );
+}
+
+/**
+ * Creates a private job, deep-freezes it and assigns the process to it.
+ *
+ * \details Intended for a process whose initial thread has not started yet
+ * (for example from the process-create informer message). The job is frozen
+ * before the assignment so there is no window where the process is in the job
+ * but runnable. JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE is set, so if the returned
+ * handle is closed without first calling PhSetJobKillOnClose(FALSE), the
+ * process is terminated.
+ *
+ * To allow the process: PhSetJobKillOnClose(FALSE), PhSetJobFreeze(FALSE),
+ * then close the handle. To deny it: NtTerminateJobObject, then close the
+ * handle. The process remains a member of the job for its lifetime.
+ *
+ * \param JobHandle Receives the job handle.
+ * \param ProcessHandle Handle with PROCESS_SET_QUOTA | PROCESS_TERMINATE access.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhCreateFrozenJobForProcess(
+    _Out_ PHANDLE JobHandle,
+    _In_ HANDLE ProcessHandle
+    )
+{
+    NTSTATUS status;
+    HANDLE jobHandle;
+
+    *JobHandle = NULL;
+
+    status = PhCreateJobObject(
+        &jobHandle,
+        JOB_OBJECT_ASSIGN_PROCESS | JOB_OBJECT_SET_ATTRIBUTES |
+        JOB_OBJECT_TERMINATE | JOB_OBJECT_QUERY,
+        NULL,
+        NULL
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = PhSetJobKillOnClose(jobHandle, TRUE);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhSetJobFreeze(jobHandle, TRUE);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = NtAssignProcessToJobObject(jobHandle, ProcessHandle);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    *JobHandle = jobHandle;
+    return STATUS_SUCCESS;
+
+CleanupExit:
+    NtClose(jobHandle);
+    return status;
+}

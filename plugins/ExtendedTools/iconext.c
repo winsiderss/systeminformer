@@ -1247,7 +1247,7 @@ VOID EtpGpuMemoryIconUpdateCallback(
     if (EtGpuDedicatedLimit != 0)
         PhDivideSinglesBySingle(lineData1, (FLOAT)EtGpuDedicatedLimit, lineDataCount);
     else
-        memset(lineData1, 0, lineDataCount * sizeof(FLOAT));
+        RtlZeroMemory(lineData1, lineDataCount * sizeof(FLOAT));
 
     drawInfo.LineDataCount = lineDataCount;
     drawInfo.LineData1 = lineData1;
@@ -1735,19 +1735,17 @@ BOOLEAN EtpToolbarDiskHistoryGraphMessageCallback(
                 ULONG i;
                 FLOAT max = 1024 * 1024; // Minimum scaling of 1 MB
 
-                if (EtEnableAvxSupport && drawInfo->LineDataCount > 64) // 128
+                if (EtEnableAvxSupport)
                 {
-                    FLOAT data1;
-                    FLOAT data2;
+                    FLOAT dataMax;
 
                     PhCopyConvertCircularBufferULONG(&EtDiskReadHistory, graph->GraphState.Data1, drawInfo->LineDataCount);
                     PhCopyConvertCircularBufferULONG(&EtDiskWriteHistory, graph->GraphState.Data2, drawInfo->LineDataCount);
 
-                    data1 = PhMaxMemorySingles(graph->GraphState.Data1, drawInfo->LineDataCount);
-                    data2 = PhMaxMemorySingles(graph->GraphState.Data1, drawInfo->LineDataCount);
+                    dataMax = PhAddPlusMaxMemorySingles(graph->GraphState.Data1, graph->GraphState.Data2, drawInfo->LineDataCount);
 
-                    if (max < data1 + data2)
-                        max = data1 + data2;
+                    if (max < dataMax)
+                        max = dataMax;
                 }
                 else
                 {
@@ -1890,19 +1888,17 @@ BOOLEAN EtpToolbarNetworkHistoryGraphMessageCallback(
                 ULONG i;
                 FLOAT max = 1024 * 1024; // Minimum scaling of 1 MB
 
-                if (EtEnableAvxSupport && drawInfo->LineDataCount > 64) // 128
+                if (EtEnableAvxSupport)
                 {
-                    FLOAT data1;
-                    FLOAT data2;
+                    FLOAT dataMax;
 
                     PhCopyConvertCircularBufferULONG(&EtNetworkReceiveHistory, graph->GraphState.Data1, drawInfo->LineDataCount);
                     PhCopyConvertCircularBufferULONG(&EtNetworkSendHistory, graph->GraphState.Data2, drawInfo->LineDataCount);
 
-                    data1 = PhMaxMemorySingles(graph->GraphState.Data1, drawInfo->LineDataCount);
-                    data2 = PhMaxMemorySingles(graph->GraphState.Data1, drawInfo->LineDataCount);
+                    dataMax = PhAddPlusMaxMemorySingles(graph->GraphState.Data1, graph->GraphState.Data2, drawInfo->LineDataCount);
 
-                    if (max < data1 + data2)
-                        max = data1 + data2;
+                    if (max < dataMax)
+                        max = dataMax;
                 }
                 else
                 {

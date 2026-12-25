@@ -1415,7 +1415,39 @@ PhConvertAltSeperatorToNtPathSeperator(
 {
     if (String)
     {
-        for (SIZE_T i = 0; i < String->Length / sizeof(WCHAR); i++)
+        SIZE_T count = String->Length / sizeof(WCHAR);
+        SIZE_T i = 0;
+
+#if defined(_M_AMD64)
+        if (PhHasIntrinsics && count >= 8)
+        {
+            __m128i vFrom = _mm_set1_epi16(OBJ_NAME_ALTPATH_SEPARATOR);
+            __m128i vTo = _mm_set1_epi16(OBJ_NAME_PATH_SEPARATOR);
+
+            for (; i + 8 <= count; i += 8)
+            {
+                __m128i v = _mm_loadu_si128((__m128i const*)&String->Buffer[i]);
+                __m128i mask = _mm_cmpeq_epi16(v, vFrom);
+                __m128i replaced = _mm_or_si128(_mm_and_si128(mask, vTo), _mm_andnot_si128(mask, v));
+                _mm_storeu_si128((__m128i*)&String->Buffer[i], replaced);
+            }
+        }
+#elif defined(_M_ARM64)
+        if (PhHasIntrinsics && count >= 8)
+        {
+            uint16x8_t vFrom = vdupq_n_u16(OBJ_NAME_ALTPATH_SEPARATOR);
+            uint16x8_t vTo = vdupq_n_u16(OBJ_NAME_PATH_SEPARATOR);
+
+            for (; i + 8 <= count; i += 8)
+            {
+                uint16x8_t v = vld1q_u16((const uint16_t*)&String->Buffer[i]);
+                uint16x8_t mask = vceqq_u16(v, vFrom);
+                vst1q_u16((uint16_t*)&String->Buffer[i], vbslq_u16(mask, vTo, v));
+            }
+        }
+#endif
+
+        for (; i < count; i++)
         {
             if (String->Buffer[i] == OBJ_NAME_ALTPATH_SEPARATOR)
                 String->Buffer[i] = OBJ_NAME_PATH_SEPARATOR;

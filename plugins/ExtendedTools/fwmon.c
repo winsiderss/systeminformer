@@ -862,7 +862,7 @@ NTSTATUS EtFwNetworkItemQueryWorker(
             {
                 FW_RESOLVE_CACHE_ITEM newEntry;
 
-                memset(&newEntry, 0, sizeof(FW_RESOLVE_CACHE_ITEM));
+                RtlZeroMemory(&newEntry, sizeof(FW_RESOLVE_CACHE_ITEM));
                 RtlCopyMemory(&newEntry.Address, &data->Address, sizeof(data->Address));
                 newEntry.HostString = PhReferenceObject(hostString);
                 PhAddEntryHashtable(EtFwResolveCacheHashtable, &newEntry);
@@ -1341,7 +1341,7 @@ BOOLEAN EtFwAddFilterDisplayData(
     {
         ETFW_FILTER_DISPLAY_CONTEXT newEntry;
 
-        memset(&newEntry, 0, sizeof(ETFW_FILTER_DISPLAY_CONTEXT));
+        RtlZeroMemory(&newEntry, sizeof(ETFW_FILTER_DISPLAY_CONTEXT));
         newEntry.FilterId = FilterId;
         newEntry.Name = filterName;
         newEntry.Description = filterDescription;
@@ -1414,7 +1414,7 @@ BOOLEAN EtFwGetFilterDisplayData(
     {
         PhAcquireQueuedLockExclusive(&EtFwFilterDisplayDataHashTableLock);
 
-        memset(&newEntry, 0, sizeof(ETFW_FILTER_DISPLAY_CONTEXT));
+        RtlZeroMemory(&newEntry, sizeof(ETFW_FILTER_DISPLAY_CONTEXT));
         newEntry.FilterId = FilterId;
         newEntry.Name = filterName;
         newEntry.Description = filterDescription;
@@ -1847,7 +1847,7 @@ PPH_STRING EtFwGetSidFullNameCachedSlow(
             );
     }
 
-    memset(&newEntry, 0, sizeof(ETFW_SID_FULL_NAME_CACHE_ENTRY));
+    RtlZeroMemory(&newEntry, sizeof(ETFW_SID_FULL_NAME_CACHE_ENTRY));
     newEntry.Sid = PhAllocateCopy(Sid, PhLengthSid(Sid));
     newEntry.FullName = PhReferenceObject(fullName);
 
@@ -2038,7 +2038,7 @@ PPH_PROCESS_ITEM EtFwGetFileNameProcessCachedSlow(
             );
     }
 
-    memset(&newEntry, 0, sizeof(ETFW_NAME_PROCESS_CACHE_ENTRY));
+    RtlZeroMemory(&newEntry, sizeof(ETFW_NAME_PROCESS_CACHE_ENTRY));
     newEntry.FileNameHash = PhHashStringRefEx(&FileName->sr, FALSE, PH_STRING_HASH_X65599);
     newEntry.ProcessItem = PhReferenceObject(process);
 
@@ -2678,7 +2678,7 @@ ULONG EtFwMonitorEnumEvents(
     HANDLE enumHandle;
     FWPM_NET_EVENT_ENUM_TEMPLATE enumTemplate;
 
-    memset(&enumTemplate, 0, sizeof(FWPM_NET_EVENT_ENUM_TEMPLATE));
+    RtlZeroMemory(&enumTemplate, sizeof(FWPM_NET_EVENT_ENUM_TEMPLATE));
 
     if (FwpmNetEventCreateEnumHandleEx)
     {
@@ -2878,7 +2878,7 @@ ULONG EtFwMonitorInitialize(
 
     // Create a non-dynamic BFE session
 
-    memset(&session, 0, sizeof(FWPM_SESSION));
+    RtlZeroMemory(&session, sizeof(FWPM_SESSION));
     session.displayData.name = PhGetString(EtFwSessionName);
     session.displayData.description = L"";
 
@@ -2895,7 +2895,7 @@ ULONG EtFwMonitorInitialize(
 
     // Enable collection of events
 
-    memset(&value, 0, sizeof(FWP_VALUE));
+    RtlZeroMemory(&value, sizeof(FWP_VALUE));
     value.type = FWP_UINT32;
     value.uint32 = TRUE;
 
@@ -2908,7 +2908,7 @@ ULONG EtFwMonitorInitialize(
     if (status != ERROR_SUCCESS)
         return status;
 
-    memset(&value, 0, sizeof(FWP_VALUE));
+    RtlZeroMemory(&value, sizeof(FWP_VALUE));
     value.type = FWP_UINT32;
     value.uint32 = FWPM_NET_EVENT_KEYWORD_INBOUND_MCAST | FWPM_NET_EVENT_KEYWORD_INBOUND_BCAST;
     if (EtWindowsVersion >= WINDOWS_8)
@@ -2929,7 +2929,7 @@ ULONG EtFwMonitorInitialize(
 
     //// Enable the name cache
     //
-    //memset(&value, 0, sizeof(FWP_VALUE));
+    //RtlZeroMemory(&value, sizeof(FWP_VALUE));
     //value.type = FWP_UINT32;
     //value.uint32 = TRUE;
     //
@@ -2944,12 +2944,12 @@ ULONG EtFwMonitorInitialize(
 
     if (EtWindowsVersion >= WINDOWS_8)
     {
-        memset(&value, 0, sizeof(FWP_VALUE));
+        RtlZeroMemory(&value, sizeof(FWP_VALUE));
         value.type = FWP_UINT32;
         value.uint32 = TRUE;
         FwpmEngineSetOption(EtFwEngineHandle, FWPM_ENGINE_MONITOR_IPSEC_CONNECTIONS, &value);
 
-        memset(&value, 0, sizeof(FWP_VALUE));
+        RtlZeroMemory(&value, sizeof(FWP_VALUE));
         value.type = FWP_UINT32;
         value.uint32 = FWPM_ENGINE_OPTION_PACKET_QUEUE_INBOUND | FWPM_ENGINE_OPTION_PACKET_QUEUE_FORWARD | FWPM_ENGINE_OPTION_PACKET_BATCH_INBOUND;
         FwpmEngineSetOption(EtFwEngineHandle, FWPM_ENGINE_PACKET_QUEUING, &value);
@@ -2957,8 +2957,8 @@ ULONG EtFwMonitorInitialize(
 
     // Subscribe to all event conditions
 
-    memset(&enumTemplate, 0, sizeof(FWPM_NET_EVENT_ENUM_TEMPLATE));
-    memset(&subscription, 0, sizeof(FWPM_NET_EVENT_SUBSCRIPTION));
+    RtlZeroMemory(&enumTemplate, sizeof(FWPM_NET_EVENT_ENUM_TEMPLATE));
+    RtlZeroMemory(&subscription, sizeof(FWPM_NET_EVENT_SUBSCRIPTION));
 
     subscription.sessionKey = session.sessionKey;
     subscription.enumTemplate = &enumTemplate;
@@ -2978,7 +2978,7 @@ ULONG EtFwMonitorInitialize(
     {
         FWPM_FILTER_SUBSCRIPTION0 filterSubscription;
 
-        memset(&filterSubscription, 0, sizeof(FWPM_FILTER_SUBSCRIPTION0));
+        RtlZeroMemory(&filterSubscription, sizeof(FWPM_FILTER_SUBSCRIPTION0));
         filterSubscription.sessionKey = session.sessionKey;
 
         FwpmFilterSubscribeChanges(

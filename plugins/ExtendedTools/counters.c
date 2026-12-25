@@ -1120,7 +1120,7 @@ ULONG EtPerfCounterAddCounters(
     counterIdentifierLength = ALIGN_UP_BY(sizeof(PERF_COUNTER_IDENTIFIER) + sizeof(PERF_WILDCARD_INSTANCE), 8);
     counterIdentifierBuffer = _malloca(counterIdentifierLength);
     if (!counterIdentifierBuffer) return ERROR_INSUFFICIENT_BUFFER;
-    memset(counterIdentifierBuffer, 0, counterIdentifierLength);
+    RtlZeroMemory(counterIdentifierBuffer, counterIdentifierLength);
     counterIdentifierBuffer->Size = counterIdentifierLength;
     counterIdentifierBuffer->CounterSetGuid = *CounterGuid;
     counterIdentifierBuffer->InstanceId = ULONG_MAX;
@@ -1333,7 +1333,7 @@ ULONG EtPerfCounterOpenHandle(
     if (!counterIdentifierBuffer)
         return ERROR_INSUFFICIENT_BUFFER;
 
-    memset(counterIdentifierBuffer, 0, counterIdentifierLength);
+    RtlZeroMemory(counterIdentifierBuffer, counterIdentifierLength);
     counterIdentifierEngine = PTR_ADD_OFFSET(counterIdentifierBuffer, 0);
     counterIdentifierEngine->Size = ALIGN_UP_BY(sizeof(PERF_COUNTER_IDENTIFIER) + sizeof(PERF_WILDCARD_INSTANCE), 8);
     counterIdentifierEngine->CounterSetGuid = GUID_GPU_ENGINE;
@@ -1521,14 +1521,14 @@ NTSTATUS EtpUpdatePerfCounterData(
                         {
                             numberOfGpuAdapterCounters = count;
                             gpuAdapterCounters = PhAllocate(sizeof(ET_GPU_ADAPTER_PERF_COUNTER) * numberOfGpuAdapterCounters);
-                            memset(gpuAdapterCounters, 0, sizeof(ET_GPU_ADAPTER_PERF_COUNTER) * numberOfGpuAdapterCounters);
+                            RtlZeroMemory(gpuAdapterCounters, sizeof(ET_GPU_ADAPTER_PERF_COUNTER) * numberOfGpuAdapterCounters);
                         }
                         break;
                     case ET_GPU_ENGINE_COUNTER_INDEX:
                         {
                             numberOfGpuEngineCounters = count;
                             gpuEngineCounters = PhAllocate(sizeof(ET_GPU_ENGINE_PERF_COUNTER) * numberOfGpuEngineCounters);
-                            memset(gpuEngineCounters, 0, sizeof(ET_GPU_ENGINE_PERF_COUNTER) * numberOfGpuEngineCounters);
+                            RtlZeroMemory(gpuEngineCounters, sizeof(ET_GPU_ENGINE_PERF_COUNTER) * numberOfGpuEngineCounters);
                         }
                         break;
                     }
@@ -1622,7 +1622,7 @@ NTSTATUS EtpUpdatePerfCounterData(
                         {
                             numberOfGpuProcessCounters = perfMultipleInstance->dwInstances;
                             gpuProcessCounters = PhAllocate(sizeof(ET_GPU_PROCESSMEMORY_PERF_COUNTER) * numberOfGpuProcessCounters);
-                            memset(gpuProcessCounters, 0, sizeof(ET_GPU_PROCESSMEMORY_PERF_COUNTER) * numberOfGpuProcessCounters);
+                            RtlZeroMemory(gpuProcessCounters, sizeof(ET_GPU_PROCESSMEMORY_PERF_COUNTER) * numberOfGpuProcessCounters);
                         }
                         break;
                     }
@@ -2039,7 +2039,7 @@ BOOLEAN EtLookupProcessGpuStatistics(
     if (!EtGpuEnabled)
         return FALSE;
 
-    memset(Statistics, 0, sizeof(EXTENDEDTOOLS_PROCESS_GPU));
+    RtlZeroMemory(Statistics, sizeof(EXTENDEDTOOLS_PROCESS_GPU));
 
     // Constant by the time we get here: the guard above returned already if it were not set, and
     // reading the global again made it look as though this could still come back false.

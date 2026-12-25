@@ -2438,10 +2438,14 @@ NTSTATUS PhAfdListen(
 {
     AFD_LISTEN_INFO listenInfo = { 0 };
 
-    if (!Backlog || Backlog > LONG_MAX)
+    LONG queueLength;
+
+    if (!Backlog)
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlULongToLong(Backlog, &queueLength)))
         return STATUS_INVALID_PARAMETER;
 
-    listenInfo.MaximumConnectionQueue = Backlog;
+    listenInfo.MaximumConnectionQueue = queueLength;
 
     return PhpAfdRun(
         SocketHandle,

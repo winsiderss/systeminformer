@@ -19,6 +19,13 @@
 
 #include "exttools.h"
 
+typedef enum _ET_WBCL_GROUP
+{
+    EtWbclFirmwareGroup,
+    EtWbclWindowsGroup,
+    EtWbclOtherGroup
+} ET_WBCL_GROUP;
+
 //
 // The Windows SDK ships wbcl.h ("Definitions and prototypes for parsing the TCG Log") which is the
 // authoritative source for the TCG event types (SIPAEV_*), the Microsoft SIPA tag values
@@ -1380,9 +1387,16 @@ VOID EtWbclAddEntry(
 
     PhAddItemList(Context->Entries, entry);
 
+    ET_WBCL_GROUP group = EtWbclOtherGroup;
+
+    if (PcrIndex <= 7)
+        group = EtWbclFirmwareGroup;
+    else if (PcrIndex >= 11 && PcrIndex <= 14)
+        group = EtWbclWindowsGroup;
+
     // # column
     string = PhFormatUInt64(entry->Index, FALSE);
-    lvItemIndex = PhAddListViewItem(Context->ListViewHandle, MAXINT, string->Buffer, entry);
+    lvItemIndex = PhAddListViewGroupItem(Context->ListViewHandle, group, MAXINT, string->Buffer, entry);
     entry->ItemIndex = lvItemIndex;
     PhDereferenceObject(string);
 
@@ -1766,7 +1780,7 @@ NTSTATUS EtWbclGetFileLog(
         return status;
     }
 
-    if (fileSize.QuadPart == 0 || fileSize.QuadPart > 32 * 1024 * 1024)
+    if (PhLargeIntegerEqualToZero(fileSize) || fileSize.QuadPart > 32 * 1024 * 1024)
     {
         NtClose(fileHandle);
         return STATUS_FILE_TOO_LARGE;
@@ -2015,9 +2029,9 @@ VOID EtWbclComputeReplay(
         return;
     }
 
-    memset(replayed, 0, sizeof(replayed));
-    memset(reported, 0, sizeof(reported));
-    memset(lastEntry, 0, sizeof(lastEntry));
+    RtlZeroMemory(replayed, sizeof(replayed));
+    RtlZeroMemory(reported, sizeof(reported));
+    RtlZeroMemory(lastEntry, sizeof(lastEntry));
 
     // Entries are held in log order, which is the order the extends happened.
     // The listview sort does not affect this list.
@@ -2431,7 +2445,11 @@ INT_PTR CALLBACK EtWbclDlgProc(
             PhAddListViewColumn(context->ListViewHandle, 6, 6, 6, LVCFMT_LEFT, 400, L"Details");
             PhAddListViewColumn(context->ListViewHandle, 7, 7, 7, LVCFMT_LEFT, 260, L"PCR after event");
             PhAddListViewColumn(context->ListViewHandle, 8, 8, 8, LVCFMT_LEFT, 110, L"PCR state");
-    PhSetExtendedListView(context->ListViewHandle);
+            ListView_EnableGroupView(context->ListViewHandle, TRUE);
+            PhAddListViewGroup(context->ListViewHandle, EtWbclFirmwareGroup, L"Firmware and UEFI boot measurements");
+            PhAddListViewGroup(context->ListViewHandle, EtWbclWindowsGroup, L"Windows measured-boot records");
+            PhAddListViewGroup(context->ListViewHandle, EtWbclOtherGroup, L"Other PCR measurements");
+            PhSetExtendedListView(context->ListViewHandle);
 
             context->WindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle));
             SetWindowFont(context->ListViewHandle, context->WindowFont, FALSE);

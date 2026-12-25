@@ -1085,16 +1085,17 @@ NTSTATUS PhClrParseTables(
         // Assign row counts to the tables flagged in ValidMask, in ascending order.
         {
             ULONG next = 0;
+            ULONG64 validMask = header->ValidMask;
+            ULONG i;
 
-            for (ULONG i = 0; i < PH_CLR_TABLE_MAXIMUM; i++)
+            while (PhBitScanForward64(&i, validMask))
             {
-                if (header->ValidMask & ((ULONG64)1 << i))
-                {
-                    if (rowCounts[next] > 0x00ffffff)
-                        return STATUS_INVALID_IMAGE_FORMAT;
-                    ClrMetadata->Tables[i].RowCount = rowCounts[next];
-                    next++;
-                }
+                validMask &= validMask - 1;
+
+                if (rowCounts[next] > 0x00ffffff)
+                    return STATUS_INVALID_IMAGE_FORMAT;
+                ClrMetadata->Tables[i].RowCount = rowCounts[next];
+                next++;
             }
         }
 
@@ -1114,24 +1115,27 @@ NTSTATUS PhClrParseTables(
         }
 
         // Walk the table data assigning each present table its row pointer.
-
-        for (ULONG i = 0; i < PH_CLR_TABLE_MAXIMUM; i++)
         {
-            PPH_MAPPED_CLR_TABLE table = &ClrMetadata->Tables[i];
+            ULONG64 validMask = header->ValidMask;
+            ULONG i;
 
-            if (!(header->ValidMask & ((ULONG64)1 << i)))
-                continue;
-
-            if (!PhClrTableSchema[i].Name)
-                return STATUS_INVALID_IMAGE_FORMAT; // present but unknown table
-
-            if (table->RowCount)
+            while (PhBitScanForward64(&i, validMask))
             {
-                SIZE_T length = UInt32x32To64(table->RowCount, table->RowSize);
+                PPH_MAPPED_CLR_TABLE table = &ClrMetadata->Tables[i];
 
-                PhMappedImageProbe(mappedImage, rows, length);
-                table->Rows = rows;
-                rows = PTR_ADD_OFFSET(rows, length);
+                validMask &= validMask - 1;
+
+                if (!PhClrTableSchema[i].Name)
+                    return STATUS_INVALID_IMAGE_FORMAT; // present but unknown table
+
+                if (table->RowCount)
+                {
+                    SIZE_T length = UInt32x32To64(table->RowCount, table->RowSize);
+
+                    PhMappedImageProbe(mappedImage, rows, length);
+                    table->Rows = rows;
+                    rows = PTR_ADD_OFFSET(rows, length);
+                }
             }
         }
     }
@@ -2335,13 +2339,14 @@ NTSTATUS NTAPI PhInitializeMappedPortablePdb(
     PH_MAPPED_CLR_METADATA metadata = { 0 };
     PH_PORTABLE_PDB_INFO info;
 
-    if (!Buffer || Length < sizeof(PH_CLR_STORAGESIGNATURE) || Length > MAXULONG)
+    if (!Buffer || Length < sizeof(PH_CLR_STORAGESIGNATURE))
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlSizeTToULong(Length, &metadata.MetadataSize)))
         return STATUS_INVALID_PARAMETER;
     metadata.PortablePdbView.ViewBase = Buffer;
     metadata.PortablePdbView.ViewSize = Length;
     metadata.MappedImage = &metadata.PortablePdbView;
     metadata.MetadataAddress = Buffer;
-    metadata.MetadataSize = (ULONG)Length;
     status = PhClrParseStreams(&metadata);
     if (!NT_SUCCESS(status)) return status;
     if (metadata.Uncompressed) return STATUS_INVALID_IMAGE_FORMAT;

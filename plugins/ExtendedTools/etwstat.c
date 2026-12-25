@@ -37,18 +37,18 @@ VOID NTAPI EtEtwNetworkItemsUpdatedCallback(
     _In_opt_ PVOID Context
     );
 
-/**
- * Updates the internal process information cache.
- */
-VOID EtpUpdateProcessInformation(
+static VOID EtpUpdateProcessInformation(
     VOID
     );
 
 BOOLEAN EtDiskCountersEnabled = FALSE;
 static PH_CALLBACK_REGISTRATION EtpProcessesUpdatedCallbackRegistration;
 static PH_CALLBACK_REGISTRATION EtpNetworkItemsUpdatedCallbackRegistration;
-static PVOID EtpProcessInformation = NULL;
 static PH_QUEUED_LOCK EtpProcessInformationLock = PH_QUEUED_LOCK_INIT;
+static PPH_HASHTABLE EtpThreadToProcessTable = NULL; // thread ID -> process ID
+#if ET_USE_THREAD_LIFECYCLE_EVENTS
+static BOOLEAN EtpThreadMapEventMode = FALSE;
+#endif
 
 ULONG EtpDiskReadRaw;
 ULONG EtpDiskWriteRaw;
@@ -151,7 +151,7 @@ BOOLEAN EtLookupProcessIoStatistics(
 
     block = EtGetProcessBlock(processItem);
 
-    memset(Statistics, 0, sizeof(EXTENDEDTOOLS_PROCESS_IO));
+    RtlZeroMemory(Statistics, sizeof(EXTENDEDTOOLS_PROCESS_IO));
     Statistics->EtwEnabled = EtEtwEnabled;
     Statistics->DiskCountersEnabled = EtDiskCountersEnabled;
     Statistics->HaveSample = block->HaveDiskSample;
@@ -238,12 +238,14 @@ PPH_NETWORK_ITEM EtpReferenceNetworkItem(
     ULONG bestCount;
     ULONG i;
 
-    // Keep the normal exact lookup fast. The fallback below is only needed when
-    // ETW and the network provider disagree about the local address representation.
+    PPH_IP_ENDPOINT localEndpoint = EtNetworkEventLocalEndpoint(Event);
+    PPH_IP_ENDPOINT remoteEndpoint = EtNetworkEventRemoteEndpoint(Event);
+
+    // Try the full connection key before matching wildcard bindings or peerless UDP rows.
     networkItem = PhReferenceNetworkItem(
         Event->ProtocolType,
-        &Event->LocalEndpoint,
-        &Event->RemoteEndpoint,
+        localEndpoint,
+        remoteEndpoint,
         Event->ClientId.UniqueProcess
         );
 
@@ -273,39 +275,38 @@ PPH_NETWORK_ITEM EtpReferenceNetworkItem(
         if (candidate->ProtocolType != Event->ProtocolType)
             goto Continue;
 
-        if (candidate->LocalEndpoint.Port != Event->LocalEndpoint.Port)
+        if (candidate->LocalEndpoint.Port != localEndpoint->Port)
             goto Continue;
 
-        if (FlagOn(Event->ProtocolType, PH_PROTOCOL_TYPE_UDP))
+        if (PhEqualIpEndpoint(&candidate->RemoteEndpoint, remoteEndpoint))
         {
-            // UDP tables do not expose a remote endpoint. Do not use the ETW
-            // peer endpoint to distinguish sockets, but require the inventory
-            // record to have the expected unconnected-UDP shape.
-            if (candidate->RemoteEndpoint.Address.Type != PH_NETWORK_TYPE_NONE ||
+            // Prefer a matching peer even when the local address is a wildcard.
+            score = 2;
+        }
+        else
+        {
+            // Legacy UDP rows have no peer. NSI can also report a connected peer.
+            if (!FlagOn(Event->ProtocolType, PH_PROTOCOL_TYPE_UDP) ||
+                candidate->RemoteEndpoint.Address.Type != PH_NETWORK_TYPE_NONE ||
                 candidate->RemoteEndpoint.Port != 0)
             {
                 goto Continue;
             }
         }
-        else
-        {
-            if (!PhEqualIpEndpoint(&candidate->RemoteEndpoint, &Event->RemoteEndpoint))
-                goto Continue;
-        }
 
-        if (candidate->LocalEndpoint.Address.Type != Event->LocalEndpoint.Address.Type)
+        if (candidate->LocalEndpoint.Address.Type != localEndpoint->Address.Type)
             goto Continue;
 
         if (PhEqualIpAddress(
             &candidate->LocalEndpoint.Address,
-            &Event->LocalEndpoint.Address
+            &localEndpoint->Address
             ))
         {
-            score = 2;
+            score += 2;
         }
         else if (PhIsNullIpAddress(&candidate->LocalEndpoint.Address))
         {
-            score = 1;
+            score += 1;
         }
         else
         {
@@ -530,6 +531,13 @@ VOID NTAPI EtEtwProcessesUpdatedCallback(
             block->HaveDiskSample = TRUE;
         }
 
+        block->DiskReadRate = PhGetProviderSampleRate(block->DiskReadRawDelta.Delta, updateEvent);
+        block->DiskWriteRate = PhGetProviderSampleRate(block->DiskWriteRawDelta.Delta, updateEvent);
+        block->NetworkReceiveRate = PhGetProviderSampleRate(block->NetworkReceiveRawDelta.Delta, updateEvent);
+        block->NetworkSendRate = PhGetProviderSampleRate(block->NetworkSendRawDelta.Delta, updateEvent);
+        block->NetworkReceiveCountRate = PhGetProviderSampleRate(block->NetworkReceiveDelta.Delta, updateEvent);
+        block->NetworkSendCountRate = PhGetProviderSampleRate(block->NetworkSendDelta.Delta, updateEvent);
+
         ET_UPDATE_PROCESS_STATISTICS_MINMAX(block->DiskReadCountMin, block->DiskReadCountMax, block->DiskReadCountDiff, block->DiskReadCount);
         ET_UPDATE_PROCESS_STATISTICS_MINMAX(block->DiskReadRawMin, block->DiskReadRawMax, block->DiskReadRawDiff, block->DiskReadRawDelta.Value);
         ET_UPDATE_PROCESS_STATISTICS_MINMAX(block->DiskReadRawDeltaMin, block->DiskReadRawDeltaMax, block->DiskReadRawDeltaDiff, block->DiskReadRawDelta.Delta);
@@ -653,7 +661,7 @@ VOID NTAPI EtEtwNetworkItemsUpdatedCallback(
 
         block = CONTAINING_RECORD(listEntry, ET_NETWORK_BLOCK, ListEntry);
 
-        memcpy(oldDeltas, block->Deltas, sizeof(block->Deltas));
+        RtlCopyMemory(oldDeltas, block->Deltas, sizeof(block->Deltas));
 
         PhUpdateDelta(&block->ReceiveDelta, block->ReceiveCount);
         PhUpdateDelta(&block->ReceiveRawDelta, block->ReceiveRaw);
@@ -669,11 +677,17 @@ VOID NTAPI EtEtwNetworkItemsUpdatedCallback(
             block->HaveFirstSample = TRUE;
         }
 
-        if (memcmp(oldDeltas, block->Deltas, sizeof(block->Deltas)))
+        ULONG64 receiveRate = PhGetProviderSampleRate(block->ReceiveRawDelta.Delta, updateEvent);
+        ULONG64 sendRate = PhGetProviderSampleRate(block->SendRawDelta.Delta, updateEvent);
+
+        if (receiveRate != block->ReceiveRate || sendRate != block->SendRate ||
+            memcmp(oldDeltas, block->Deltas, sizeof(block->Deltas)))
         {
             // Values have changed. Invalidate the network node.
             PhAcquireQueuedLockExclusive(&block->TextCacheLock);
-            memset(block->TextCacheValid, 0, sizeof(block->TextCacheValid));
+            block->ReceiveRate = receiveRate;
+            block->SendRate = sendRate;
+            RtlZeroMemory(block->TextCacheValid, sizeof(block->TextCacheValid));
             PhReleaseQueuedLockExclusive(&block->TextCacheLock);
         }
 
@@ -681,25 +695,110 @@ VOID NTAPI EtEtwNetworkItemsUpdatedCallback(
     }
 }
 
-/**
- * Updates the internal process information cache.
- */
-VOID EtpUpdateProcessInformation(
+static BOOLEAN EtpRebuildThreadMap(
+    VOID
+    )
+{
+    PVOID processes;
+    PPH_HASHTABLE table;
+    PSYSTEM_PROCESS_INFORMATION process;
+    NTSTATUS status;
+
+    status = PhEnumProcesses(&processes);
+
+    if (!NT_SUCCESS(status))
+    {
+        if (EtpThreadToProcessTable)
+        {
+            PhDereferenceObject(EtpThreadToProcessTable);
+            EtpThreadToProcessTable = NULL;
+        }
+
+        return FALSE;
+    }
+
+    table = PhCreateSimpleHashtable(4096);
+    process = PH_FIRST_PROCESS(processes);
+
+    do
+    {
+        for (ULONG i = 0; i < process->NumberOfThreads; i++)
+        {
+            PhAddItemSimpleHashtable(
+                table,
+                process->Threads[i].ClientId.UniqueThread,
+                process->UniqueProcessId
+                );
+        }
+    } while (process = PH_NEXT_PROCESS(process));
+
+    PhFree(processes);
+
+    if (EtpThreadToProcessTable)
+        PhDereferenceObject(EtpThreadToProcessTable);
+
+    EtpThreadToProcessTable = table;
+
+    return TRUE;
+}
+
+static VOID EtpUpdateProcessInformation(
     VOID
     )
 {
     PhAcquireQueuedLockExclusive(&EtpProcessInformationLock);
 
-    if (EtpProcessInformation)
-    {
-        PhFree(EtpProcessInformation);
-        EtpProcessInformation = NULL;
-    }
-
-    PhEnumProcesses(&EtpProcessInformation);
+#if ET_USE_THREAD_LIFECYCLE_EVENTS
+    if (!EtpThreadMapEventMode)
+#endif
+        EtpRebuildThreadMap();
 
     PhReleaseQueuedLockExclusive(&EtpProcessInformationLock);
 }
+
+#if ET_USE_THREAD_LIFECYCLE_EVENTS
+VOID EtSetThreadMapEventMode(
+    _In_ BOOLEAN Enabled
+    )
+{
+    PhAcquireQueuedLockExclusive(&EtpProcessInformationLock);
+
+    EtpThreadMapEventMode = FALSE;
+
+    if (Enabled)
+        EtpThreadMapEventMode = EtpRebuildThreadMap();
+
+    PhReleaseQueuedLockExclusive(&EtpProcessInformationLock);
+}
+
+VOID EtUpdateThreadMap(
+    _In_ HANDLE ThreadId,
+    _In_ HANDLE ProcessId,
+    _In_ BOOLEAN Starting
+    )
+{
+    PhAcquireQueuedLockExclusive(&EtpProcessInformationLock);
+
+    if (EtpThreadMapEventMode)
+    {
+        PVOID* item = PhFindItemSimpleHashtable(EtpThreadToProcessTable, ThreadId);
+
+        if (Starting)
+        {
+            if (item)
+                *item = ProcessId;
+            else
+                PhAddItemSimpleHashtable(EtpThreadToProcessTable, ThreadId, ProcessId);
+        }
+        else if (item && *item == ProcessId)
+        {
+            PhRemoveItemSimpleHashtable(EtpThreadToProcessTable, ThreadId);
+        }
+    }
+
+    PhReleaseQueuedLockExclusive(&EtpProcessInformationLock);
+}
+#endif
 
 /**
  * Converts a thread ID to its corresponding process ID using the cached process information.
@@ -711,36 +810,21 @@ HANDLE EtThreadIdToProcessId(
     _In_ HANDLE ThreadId
     )
 {
-    PSYSTEM_PROCESS_INFORMATION process;
-    ULONG i;
+    PVOID* item;
     HANDLE processId;
+
+    processId = SYSTEM_PROCESS_ID;
 
     PhAcquireQueuedLockShared(&EtpProcessInformationLock);
 
-    if (!EtpProcessInformation)
+    if (EtpThreadToProcessTable)
     {
-        PhReleaseQueuedLockShared(&EtpProcessInformationLock);
-        return SYSTEM_PROCESS_ID;
+        if (item = PhFindItemSimpleHashtable(EtpThreadToProcessTable, ThreadId))
+            processId = *item;
     }
-
-    process = PH_FIRST_PROCESS(EtpProcessInformation);
-
-    do
-    {
-        for (i = 0; i < process->NumberOfThreads; i++)
-        {
-            if (process->Threads[i].ClientId.UniqueThread == ThreadId)
-            {
-                processId = process->UniqueProcessId;
-                PhReleaseQueuedLockShared(&EtpProcessInformationLock);
-
-                return processId;
-            }
-        }
-    } while (process = PH_NEXT_PROCESS(process));
 
     PhReleaseQueuedLockShared(&EtpProcessInformationLock);
 
-    return SYSTEM_PROCESS_ID;
+    return processId;
 }
 

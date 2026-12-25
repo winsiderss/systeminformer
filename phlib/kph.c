@@ -15,6 +15,7 @@
 #include <kphuser.h>
 
 static CONST PH_STRINGREF KphDefaultPortName = PH_STRINGREF_INIT(KPH_PORT_NAME);
+static CONST PH_STRINGREF KphDefaultAltitude = PH_STRINGREF_INIT(KPH_ALTITUDE);
 static PPH_OBJECT_TYPE KphMessageObjectType = NULL;
 static PPH_OBJECT_TYPE KphUserMessageObjectType = NULL;
 
@@ -112,14 +113,14 @@ NTSTATUS KphConnect(
     {
         status = KsiLoadUnloadService(Config, TRUE);
 
-        if (NT_SUCCESS(status))
-        {
-            status = KphCommsStart(
-                portName,
-                Config->Callback,
-                Config->RingBufferLength
-                );
-        }
+        if (!NT_SUCCESS(status))
+            return status;
+
+        status = KphCommsStart(
+            portName,
+            Config->Callback,
+            Config->RingBufferLength
+            );
 
         return status;
     }
@@ -134,17 +135,28 @@ NTSTATUS KphConnect(
 
     if (NT_SUCCESS(status))
     {
+        //
+        // The service entry may have been installed from the INF or left by a
+        // previous load. Apply the current parameters and filter instance
+        // registration before the driver loads.
+        //
+        status = KphSetParameters(Config);
+
+        if (!NT_SUCCESS(status))
+            goto CloseService;
+
         status = PhStartService(serviceHandle, 0, NULL);
 
-        if (NT_SUCCESS(status))
-        {
-            status = PhWaitForServiceStatus(
-                serviceHandle,
-                SERVICE_RUNNING,
-                5000
-                );
-        }
+        if (!NT_SUCCESS(status))
+            goto CloseService;
 
+        status = PhWaitForServiceStatus(
+            serviceHandle,
+            SERVICE_RUNNING,
+            5000
+            );
+
+    CloseService:
         PhCloseServiceHandle(serviceHandle);
         serviceHandle = NULL;
 
@@ -233,6 +245,67 @@ CreateAndConnectEnd:
 }
 
 /**
+ * Collects the name of a registry key during key enumeration.
+ *
+ * \param RootDirectory Root key handle being enumerated.
+ * \param Information Basic information for the current subkey.
+ * \param Context The list which receives the subkey names.
+ * \return TRUE to continue enumeration.
+ */
+_Function_class_(PH_ENUM_KEY_CALLBACK)
+static BOOLEAN NTAPI KphpCollectSubkeyNamesCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PKEY_BASIC_INFORMATION Information,
+    _In_ PVOID Context
+    )
+{
+    PhAddItemList(Context, PhCreateStringEx(Information->Name, Information->NameLength));
+    return TRUE;
+}
+
+/**
+ * Deletes a registry key and all of its subkeys.
+ *
+ * \param KeyHandle A handle to the key. The handle must have KEY_READ and DELETE access.
+ * \return Successful or errant status.
+ */
+static NTSTATUS KphpDeleteKeyTree(
+    _In_ HANDLE KeyHandle
+    )
+{
+    PPH_LIST subkeyNames;
+
+    // Subkeys are enumerated by index, which shifts when a subkey is deleted.
+    // Collect the names before deleting any of them.
+    subkeyNames = PhCreateList(4);
+    PhEnumerateKey(KeyHandle, KeyBasicInformation, KphpCollectSubkeyNamesCallback, subkeyNames);
+
+    for (ULONG i = 0; i < subkeyNames->Count; i++)
+    {
+        PPH_STRING subkeyName = subkeyNames->Items[i];
+        HANDLE subkeyHandle;
+
+        if (NT_SUCCESS(PhOpenKey(
+            &subkeyHandle,
+            KEY_READ | DELETE,
+            KeyHandle,
+            &subkeyName->sr,
+            0
+            )))
+        {
+            KphpDeleteKeyTree(subkeyHandle);
+            NtClose(subkeyHandle);
+        }
+
+        PhDereferenceObject(subkeyName);
+    }
+
+    PhDereferenceObject(subkeyNames);
+
+    return NtDeleteKey(KeyHandle);
+}
+
+/**
  * Sets service parameters in the registry.
  *
  * \param Config Configuration parameters for the service.
@@ -305,6 +378,119 @@ CleanupExit:
 }
 
 /**
+ * Sets the filter manager instance registration in the registry.
+ *
+ * \remarks The default instance is named after the driver object and attaches
+ * at the configured altitude. This must be written before the driver loads.
+ *
+ * \param Config Configuration parameters for the service.
+ * \param KeyName The instances key relative to the service key.
+ * \return Successful or errant status.
+ */
+NTSTATUS KphpSetParametersInstances(
+    _In_ PKPH_CONFIG_PARAMETERS Config,
+    _In_ PCWSTR KeyName
+    )
+{
+#ifdef _WIN64
+    NTSTATUS status;
+    HANDLE instancesKeyHandle = NULL;
+    HANDLE defaultInstanceKeyHandle = NULL;
+    ULONG disposition;
+    SIZE_T returnLength;
+    ULONG_PTR separatorIndex;
+    PH_STRINGREF instancesKeyName;
+    PH_STRINGREF instanceName;
+    PCPH_STRINGREF altitude;
+    PH_FORMAT format[4];
+    WCHAR instancesKeyNameBuffer[MAX_PATH];
+
+    PhInitFormatS(&format[0], L"System\\CurrentControlSet\\Services");
+    PhInitFormatSR(&format[1], PhNtPathSeparatorString);
+    PhInitFormatSR(&format[2], *Config->ServiceName);
+    PhInitFormatS(&format[3], KeyName);
+
+    if (!PhFormatToBuffer(
+        format,
+        RTL_NUMBER_OF(format),
+        instancesKeyNameBuffer,
+        sizeof(instancesKeyNameBuffer),
+        &returnLength
+        ))
+    {
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    instancesKeyName.Buffer = instancesKeyNameBuffer;
+    instancesKeyName.Length = returnLength - sizeof(UNICODE_NULL);
+
+    //
+    // The instance is named after the driver object name, without the
+    // object directory (e.g. "\Driver\KSystemInformer" -> "KSystemInformer").
+    //
+    instanceName = *Config->ObjectName;
+    separatorIndex = PhFindLastCharInStringRef(&instanceName, OBJ_NAME_PATH_SEPARATOR, FALSE);
+
+    if (separatorIndex != SIZE_MAX)
+        PhSkipStringRef(&instanceName, (separatorIndex + 1) * sizeof(WCHAR));
+
+    if (instanceName.Length == 0)
+        return STATUS_OBJECT_NAME_INVALID;
+
+    altitude = (Config->Altitude ? Config->Altitude : &KphDefaultAltitude);
+
+    status = PhCreateKey(
+        &instancesKeyHandle,
+        KEY_WRITE,
+        PH_KEY_LOCAL_MACHINE,
+        &instancesKeyName,
+        0,
+        0,
+        &disposition
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = PhSetValueKeyStringZ(instancesKeyHandle, L"DefaultInstance", &instanceName);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhCreateKey(
+        &defaultInstanceKeyHandle,
+        KEY_WRITE,
+        instancesKeyHandle,
+        &instanceName,
+        0,
+        0,
+        NULL
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhSetValueKeyStringZ(defaultInstanceKeyHandle, L"Altitude", altitude);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhSetValueKeyUlong(defaultInstanceKeyHandle, L"Flags", 0);
+
+CleanupExit:
+
+    if (defaultInstanceKeyHandle)
+        NtClose(defaultInstanceKeyHandle);
+
+    NtClose(instancesKeyHandle);
+
+    return status;
+#else
+    return STATUS_NOT_SUPPORTED;
+#endif
+}
+
+/**
  * Sets optional driver parameters.
  *
  * \param Config Configuration parameters.
@@ -328,14 +514,13 @@ NTSTATUS KphSetParameters(
     if (!NT_SUCCESS(status))
         return status;
 
-    if (!Config->PortName &&
-        !Config->Altitude &&
-        !Config->Flags.Flags &&
-        !Config->SystemProcessName)
-    {
-        // Don't create parameters key unless we must.
-        return STATUS_SUCCESS;
-    }
+    // Filter manager instance registration (legacy location).
+    status = KphpSetParametersInstances(Config, L"\\Instances");
+    if (!NT_SUCCESS(status))
+        return status;
+
+    // The parameters key is always required, it contains the filter manager
+    // instance registration and must exist before the instances subkey.
 
     PhInitFormatS(&format[0], L"System\\CurrentControlSet\\Services");
     PhInitFormatSR(&format[1], PhNtPathSeparatorString);
@@ -358,7 +543,7 @@ NTSTATUS KphSetParameters(
 
     status = PhCreateKey(
         &parametersKeyHandle,
-        KEY_WRITE | DELETE,
+        KEY_READ | KEY_WRITE | DELETE,
         PH_KEY_LOCAL_MACHINE,
         &parametersKeyName,
         0,
@@ -368,6 +553,12 @@ NTSTATUS KphSetParameters(
 
     if (!NT_SUCCESS(status))
         return status;
+
+    // Filter manager instance registration (Windows 11 24H2 and later).
+    status = KphpSetParametersInstances(Config, L"\\Parameters\\Instances");
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
 
     if (Config->PortName)
     {
@@ -418,7 +609,7 @@ CleanupExit:
     {
         // Delete the key if we created it.
         if (disposition == REG_CREATED_NEW_KEY)
-            NtDeleteKey(parametersKeyHandle);
+            KphpDeleteKeyTree(parametersKeyHandle);
     }
 
     NtClose(parametersKeyHandle);
@@ -485,43 +676,6 @@ CleanupExit:
 }
 
 /**
- * Recursively deletes service subkeys during load/unload cleanup.
- *
- * \param RootDirectory Root key handle being enumerated.
- * \param Information Basic information for the current subkey.
- * \param Context Optional callback context.
- * \return TRUE to continue enumeration.
- */
-_Function_class_(PH_ENUM_KEY_CALLBACK)
-static BOOLEAN NTAPI KsiLoadUnloadServiceCleanupKeyCallback(
-    _In_ HANDLE RootDirectory,
-    _In_ PKEY_BASIC_INFORMATION Information,
-    _In_ PVOID Context
-    )
-{
-    HANDLE keyHandle;
-    PH_STRINGREF keyName;
-
-    keyName.Buffer = Information->Name;
-    keyName.Length = Information->NameLength;
-
-    if (NT_SUCCESS(PhOpenKey(
-        &keyHandle,
-        KEY_READ | DELETE,
-        RootDirectory,
-        &keyName,
-        0
-        )))
-    {
-        PhEnumerateKey(keyHandle, KeyBasicInformation, KsiLoadUnloadServiceCleanupKeyCallback, NULL);
-        NtDeleteKey(keyHandle);
-        NtClose(keyHandle);
-    }
-
-    return TRUE;
-}
-
-/**
  * Loads or unloads the service.
  *
  * \param Config Configuration parameters for the service.
@@ -535,13 +689,11 @@ NTSTATUS KsiLoadUnloadService(
 {
 #ifdef _WIN64
     static CONST PH_STRINGREF fullServicesKeyName = PH_STRINGREF_INIT(L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\");
-    static CONST PH_STRINGREF parametersKeyName = PH_STRINGREF_INIT(L"Parameters");
     NTSTATUS status;
     PPH_STRING fullServiceKeyName;
     PPH_STRING fullServiceFileName;
     UNICODE_STRING driverServiceKeyName;
     HANDLE serviceKeyHandle;
-    HANDLE parametersKeyHandle = NULL;
     ULONG disposition;
 
     NT_ASSERT(Config->FileName);
@@ -566,7 +718,10 @@ NTSTATUS KsiLoadUnloadService(
         &disposition
         );
 
-    if (NT_SUCCESS(status) && disposition == REG_CREATED_NEW_KEY)
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    if (disposition == REG_CREATED_NEW_KEY)
     {
         fullServiceFileName = PhConcatStringRef2(&PhNtDosDevicesPrefix, Config->FileName);
 
@@ -574,8 +729,7 @@ NTSTATUS KsiLoadUnloadService(
             !NT_SUCCESS(status = PhSetValueKeyUlong(serviceKeyHandle, L"Type", SERVICE_KERNEL_DRIVER)) ||
             !NT_SUCCESS(status = PhSetValueKeyUlong(serviceKeyHandle, L"Start", SERVICE_DISABLED)) ||
             !NT_SUCCESS(status = PhSetValueKeyStringZ(serviceKeyHandle, L"ImagePath", &fullServiceFileName->sr)) ||
-            !NT_SUCCESS(status = PhSetValueKeyStringZ(serviceKeyHandle, L"ObjectName", Config->ObjectName)) ||
-            !NT_SUCCESS(status = KphSetParameters(Config)))
+            !NT_SUCCESS(status = PhSetValueKeyStringZ(serviceKeyHandle, L"ObjectName", Config->ObjectName)))
         {
             PhDereferenceObject(fullServiceFileName);
             NtClose(serviceKeyHandle);
@@ -583,14 +737,21 @@ NTSTATUS KsiLoadUnloadService(
         }
 
         PhDereferenceObject(fullServiceFileName);
-        NtClose(serviceKeyHandle);
     }
 
-    if (!NT_SUCCESS(status))
-        goto CleanupExit;
+    NtClose(serviceKeyHandle);
 
     if (LoadDriver)
     {
+        //
+        // Apply the parameters and filter instance registration to new and
+        // existing service entries before the driver loads.
+        //
+        status = KphSetParameters(Config);
+
+        if (!NT_SUCCESS(status))
+            goto CleanupExit;
+
         if (Config->EnableFilterLoad)
             status = PhFilterLoadUnload(Config->ServiceName, TRUE);
         else
@@ -618,20 +779,7 @@ NTSTATUS KsiLoadUnloadService(
             0
             )))
         {
-            if (NT_SUCCESS(PhOpenKey(
-                &parametersKeyHandle,
-                DELETE,
-                serviceKeyHandle,
-                &parametersKeyName,
-                0
-                )))
-            {
-                NtDeleteKey(parametersKeyHandle);
-                NtClose(parametersKeyHandle);
-            }
-
-            PhEnumerateKey(serviceKeyHandle, KeyBasicInformation, KsiLoadUnloadServiceCleanupKeyCallback, NULL);
-            NtDeleteKey(serviceKeyHandle);
+            KphpDeleteKeyTree(serviceKeyHandle);
             NtClose(serviceKeyHandle);
         }
     }

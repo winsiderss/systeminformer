@@ -1233,7 +1233,7 @@ BOOLEAN EtCacheLatencyRunBenchmark(
     stop = PhReadTimeStampCounter();
     PhQueryPerformanceCounter(&performanceCounterStop);
 
-    if (stop > start && performanceCounterStop.QuadPart > performanceCounterStart.QuadPart && performanceCounterFrequency.QuadPart > 0)
+    if (stop > start && PhLargeIntegerGreaterThan(performanceCounterStop, performanceCounterStart) && PhLargeIntegerGreaterThanZero(performanceCounterFrequency))
     {
         Result->TscFrequency = (DOUBLE)(stop - start) * (DOUBLE)performanceCounterFrequency.QuadPart /
             (DOUBLE)(performanceCounterStop.QuadPart - performanceCounterStart.QuadPart);
@@ -1723,11 +1723,11 @@ VOID EtCacheLatencyBuildOverview(
     ET_CACHE_LATENCY_INFO levelInfo[ET_CACHE_LATENCY_LEVELS] = { 0 };
 
     Context->DramDetected = FALSE;
-    memset(Context->LevelValid, 0, sizeof(Context->LevelValid));
-    memset(Context->LevelRow, 0, sizeof(Context->LevelRow));
-    memset(Context->LevelLatency, 0, sizeof(Context->LevelLatency));
-    memset(Context->RegionStart, 0, sizeof(Context->RegionStart));
-    memset(Context->RegionEnd, 0, sizeof(Context->RegionEnd));
+    RtlZeroMemory(Context->LevelValid, sizeof(Context->LevelValid));
+    RtlZeroMemory(Context->LevelRow, sizeof(Context->LevelRow));
+    RtlZeroMemory(Context->LevelLatency, sizeof(Context->LevelLatency));
+    RtlZeroMemory(Context->RegionStart, sizeof(Context->RegionStart));
+    RtlZeroMemory(Context->RegionEnd, sizeof(Context->RegionEnd));
 
     Context->CurveMaximum = 0;
 
@@ -1940,12 +1940,12 @@ VOID EtCacheLatencyClearOverview(
     _Inout_ PET_CACHE_LATENCY_CONTEXT Context
     )
 {
-    memset(Context->Curve, 0, sizeof(Context->Curve));
-    memset(Context->PrefetchCurve, 0, sizeof(Context->PrefetchCurve));
-    memset(Context->RegionStart, 0, sizeof(Context->RegionStart));
-    memset(Context->RegionEnd, 0, sizeof(Context->RegionEnd));
-    memset(Context->LevelValid, 0, sizeof(Context->LevelValid));
-    memset(Context->LevelLatency, 0, sizeof(Context->LevelLatency));
+    RtlZeroMemory(Context->Curve, sizeof(Context->Curve));
+    RtlZeroMemory(Context->PrefetchCurve, sizeof(Context->PrefetchCurve));
+    RtlZeroMemory(Context->RegionStart, sizeof(Context->RegionStart));
+    RtlZeroMemory(Context->RegionEnd, sizeof(Context->RegionEnd));
+    RtlZeroMemory(Context->LevelValid, sizeof(Context->LevelValid));
+    RtlZeroMemory(Context->LevelLatency, sizeof(Context->LevelLatency));
     Context->DramDetected = FALSE;
     Context->PrefetchValid = FALSE;
     Context->CurveMaximum = 1;
@@ -2821,7 +2821,7 @@ RTL_ATOM EtCacheGraphInitialization(
     if (atom)
         return atom;
 
-    memset(&windowClass, 0, sizeof(WNDCLASSEX));
+    RtlZeroMemory(&windowClass, sizeof(WNDCLASSEX));
     windowClass.cbSize = sizeof(WNDCLASSEX);
     windowClass.style = CS_GLOBALCLASS;
     windowClass.lpfnWndProc = EtpCgWndProc;
@@ -2852,7 +2852,7 @@ VOID EtCacheLatencyUpdateGraph(
     if (!Context->GraphHandles[Level])
         return;
 
-    memset(&data, 0, sizeof(ET_CACHE_GRAPH_DATA));
+    RtlZeroMemory(&data, sizeof(ET_CACHE_GRAPH_DATA));
 
     for (ULONG row = 0; row < ET_CACHE_LATENCY_MSIZE_ROWS; row++)
     {
@@ -3019,7 +3019,7 @@ VOID EtCacheLatencyCreateGraphs(
 
     if (!EtCacheLatencyGetGraphRects(Context, groupRects, graphRects))
     {
-        memset(graphRects, 0, sizeof(graphRects));
+        RtlZeroMemory(graphRects, sizeof(graphRects));
     }
 
     for (ULONG level = 0; level < ET_CACHE_LATENCY_LEVELS; level++)
@@ -3521,7 +3521,7 @@ VOID EtCacheLatencyTogglePrefetch(
     if (!Context->PrefetchEnabled)
     {
         Context->PrefetchValid = FALSE;
-        memset(Context->PrefetchCurve, 0, sizeof(Context->PrefetchCurve));
+        RtlZeroMemory(Context->PrefetchCurve, sizeof(Context->PrefetchCurve));
         EtCacheLatencyRedrawGraphs(Context);
     }
 
@@ -3671,7 +3671,7 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
             PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
 
-            if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+            if (PhEnableThemeSupport)
             {
                 // The double-buffered group box painter avoids caption artifacts while
                 // the overview cells are moved during a resize.
@@ -3942,15 +3942,15 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
         }
         break;
     case WM_CTLCOLORBTN:
-        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+        if (PhEnableThemeSupport)
             return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
         break;
     case WM_CTLCOLORDLG:
-        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+        if (PhEnableThemeSupport)
             return HANDLE_WM_CTLCOLORDLG(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
         break;
     case WM_CTLCOLORSTATIC:
-        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+        if (PhEnableThemeSupport)
             return HANDLE_WM_CTLCOLORSTATIC(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
         break;
     }
