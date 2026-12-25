@@ -151,7 +151,7 @@ PETP_NPU_ADAPTER EtpAddNpuAdapter(
         {
             D3DKMT_NODEMETADATA metaDataInfo;
 
-            memset(&metaDataInfo, 0, sizeof(D3DKMT_NODEMETADATA));
+            RtlZeroMemory(&metaDataInfo, sizeof(D3DKMT_NODEMETADATA));
             metaDataInfo.NodeOrdinalAndAdapterIndex = MAKEWORD(i, 0);
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
@@ -240,7 +240,7 @@ BOOLEAN EtpNpuInitializeD3DStatistics(
         {
             D3DKMT_SEGMENTSIZEINFO segmentInfo;
 
-            memset(&segmentInfo, 0, sizeof(D3DKMT_SEGMENTSIZEINFO));
+            RtlZeroMemory(&segmentInfo, sizeof(D3DKMT_SEGMENTSIZEINFO));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 adapterHandle,
@@ -253,7 +253,7 @@ BOOLEAN EtpNpuInitializeD3DStatistics(
                 EtNpuSharedLimit += segmentInfo.SharedSystemMemorySize;
             }
 
-            memset(&perfCaps, 0, sizeof(D3DKMT_ADAPTER_PERFDATACAPS));
+            RtlZeroMemory(&perfCaps, sizeof(D3DKMT_ADAPTER_PERFDATACAPS));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 adapterHandle,
@@ -271,7 +271,7 @@ BOOLEAN EtpNpuInitializeD3DStatistics(
             }
         }
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
         queryStatistics.AdapterLuid = adapterLuid;
 
@@ -294,7 +294,7 @@ BOOLEAN EtpNpuInitializeD3DStatistics(
 
             for (ULONG ii = 0; ii < gpuAdapter->SegmentCount; ii++)
             {
-                memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+                RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
                 queryStatistics.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
                 queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
                 queryStatistics.QuerySegment.SegmentId = ii;
@@ -362,7 +362,7 @@ PETP_NPU_ADAPTER EtpAllocateNpuAdapter(
     sizeNeeded += BYTES_NEEDED_FOR_BITS(NumberOfSegments);
 
     adapter = PhAllocate(sizeNeeded);
-    memset(adapter, 0, sizeNeeded);
+    RtlZeroMemory(adapter, sizeNeeded);
 
     return adapter;
 }
@@ -395,7 +395,7 @@ VOID EtpNpuUpdateProcessSegmentInformation(
         gpuAdapter = EtpNpuAdapterList->Items[i];
 
         // Query dedicated usage (local segment group)
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT_GROUP;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -407,7 +407,7 @@ VOID EtpNpuUpdateProcessSegmentInformation(
         }
 
         // Query shared usage (non-local segment group)
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT_GROUP;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -420,7 +420,7 @@ VOID EtpNpuUpdateProcessSegmentInformation(
 
         for (j = 0; j < gpuAdapter->SegmentCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -442,7 +442,7 @@ VOID EtpNpuUpdateProcessSegmentInformation(
             }
         }
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -480,7 +480,7 @@ VOID EtpNpuUpdateSystemSegmentInformation(
 
         for (j = 0; j < gpuAdapter->SegmentCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.QuerySegment.SegmentId = j;
@@ -527,7 +527,7 @@ static VOID EtpNpuUpdateProcessNodeInformation(
     if (!systemProcess && !Block->ProcessItem->QueryHandle)
     {
         if (Block->NpuNodeSamples)
-            memset(Block->NpuNodeSamples, 0, sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtNpuTotalNodeCount);
+            RtlZeroMemory(Block->NpuNodeSamples, sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtNpuTotalNodeCount);
         Block->NpuRunningTime = 0;
         Block->NpuNodeUtilization = 0.0f;
         return;
@@ -673,7 +673,7 @@ VOID EtpNpuRefreshAdapterLuids(
         if (!npuAdapter->DeviceInterface)
             continue;
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
         queryStatistics.AdapterLuid = npuAdapter->AdapterLuid;
 
@@ -767,7 +767,7 @@ VOID NTAPI EtNpuProcessesUpdatedCallback(
             if (!NT_SUCCESS(EtOpenAdapterFromDeviceName(&adapterHandle, NULL, PhGetString(gpuAdapter->DeviceInterface))))
                 continue;
 
-            memset(&adapterPerfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+            RtlZeroMemory(&adapterPerfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 adapterHandle,
@@ -1036,7 +1036,7 @@ VOID EtQueryProcessNpuStatistics(
     PETP_NPU_ADAPTER gpuAdapter;
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(Statistics, 0, sizeof(ET_PROCESS_NPU_STATISTICS));
+    RtlZeroMemory(Statistics, sizeof(ET_PROCESS_NPU_STATISTICS));
 
     for (i = 0; i < EtpNpuAdapterList->Count; i++)
     {
@@ -1047,7 +1047,7 @@ VOID EtQueryProcessNpuStatistics(
 
         for (j = 0; j < gpuAdapter->SegmentCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.hProcess = ProcessHandle;
@@ -1071,7 +1071,7 @@ VOID EtQueryProcessNpuStatistics(
 
         for (j = 0; j < gpuAdapter->NodeCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_NODE;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.hProcess = ProcessHandle;
@@ -1084,7 +1084,7 @@ VOID EtQueryProcessNpuStatistics(
             }
         }
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = ProcessHandle;
@@ -1110,7 +1110,7 @@ D3DKMT_CLIENTHINT EtQueryProcessNpuClientHint(
 {
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_ADAPTER;
     queryStatistics.AdapterLuid = AdapterLuid;
     queryStatistics.hProcess = ProcessHandle;

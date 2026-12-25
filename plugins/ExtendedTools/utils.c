@@ -213,7 +213,7 @@ NTSTATUS EtOpenAdapterFromDeviceName(
     NTSTATUS status;
     D3DKMT_OPENADAPTERFROMDEVICENAME openAdapterFromDeviceName;
 
-    memset(&openAdapterFromDeviceName, 0, sizeof(D3DKMT_OPENADAPTERFROMDEVICENAME));
+    RtlZeroMemory(&openAdapterFromDeviceName, sizeof(D3DKMT_OPENADAPTERFROMDEVICENAME));
     openAdapterFromDeviceName.pDeviceName = DeviceName;
 
     status = D3DKMTOpenAdapterFromDeviceName(&openAdapterFromDeviceName);
@@ -237,7 +237,7 @@ NTSTATUS EtCloseAdapterHandle(
 {
     D3DKMT_CLOSEADAPTER closeAdapter;
 
-    memset(&closeAdapter, 0, sizeof(D3DKMT_CLOSEADAPTER));
+    RtlZeroMemory(&closeAdapter, sizeof(D3DKMT_CLOSEADAPTER));
     closeAdapter.hAdapter = AdapterHandle;
 
     return D3DKMTCloseAdapter(&closeAdapter);
@@ -252,7 +252,7 @@ NTSTATUS EtQueryAdapterInformation(
 {
     D3DKMT_QUERYADAPTERINFO queryAdapterInfo;
 
-    memset(&queryAdapterInfo, 0, sizeof(D3DKMT_QUERYADAPTERINFO));
+    RtlZeroMemory(&queryAdapterInfo, sizeof(D3DKMT_QUERYADAPTERINFO));
     queryAdapterInfo.hAdapter = AdapterHandle;
     queryAdapterInfo.Type = InformationClass;
     queryAdapterInfo.pPrivateDriverData = Information;
@@ -803,7 +803,7 @@ BOOLEAN EtIsSoftwareDevice(
 {
     D3DKMT_ADAPTERTYPE adapterType;
 
-    memset(&adapterType, 0, sizeof(D3DKMT_ADAPTERTYPE));
+    RtlZeroMemory(&adapterType, sizeof(D3DKMT_ADAPTERTYPE));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -887,7 +887,7 @@ NTSTATUS EtAdapterGetProcessListToBuffer(
     if (!D3DKMTGetProcessList_I)
         return STATUS_PROCEDURE_NOT_FOUND;
 
-    memset(&request, 0, sizeof(D3DKMT_GET_PROCESS_LIST));
+    RtlZeroMemory(&request, sizeof(D3DKMT_GET_PROCESS_LIST));
     request.AdapterLuid = AdapterLuid;
     request.DesiredAccess = PROCESS_QUERY_INFORMATION;
     request.ProcessHandleCount = (ULONG)(BufferLength / sizeof(HANDLE));
@@ -921,7 +921,7 @@ NTSTATUS EtAdapterEnumProcessListToBuffer(
     if (!D3DKMTEnumProcesses_I)
         return STATUS_PROCEDURE_NOT_FOUND;
 
-    memset(&request, 0, sizeof(D3DKMT_ENUM_PROCESS_LIST));
+    RtlZeroMemory(&request, sizeof(D3DKMT_ENUM_PROCESS_LIST));
     request.AdapterLuid = AdapterLuid;
     request.ProcessIdCount = BufferLength / sizeof(ULONG);
     request.ProcessIdBuffer = Buffer;
@@ -1236,7 +1236,7 @@ PPH_LIST EtInitializeGraphicsAdapters(
         {
             D3DKMT_ENUMADAPTERS3 enumAdapters;
 
-            memset(&enumAdapters, 0, sizeof(D3DKMT_ENUMADAPTERS3));
+            RtlZeroMemory(&enumAdapters, sizeof(D3DKMT_ENUMADAPTERS3));
             enumAdapters.Filter.IncludeComputeOnly = 1;
             enumAdapters.Filter.IncludeDisplayOnly = 1;
 
@@ -1269,15 +1269,15 @@ PPH_LIST EtInitializeGraphicsAdapters(
         DEVPROPERTY deviceFilterProperty[2];
         DEVPROPCOMPKEY deviceFilterCompoundProp;
 
-        memset(deviceProperties, 0, sizeof(deviceProperties));
+        RtlZeroMemory(deviceProperties, sizeof(deviceProperties));
         deviceProperties[0].Key = DEVPKEY_Device_InstanceId;
         deviceProperties[0].Store = DEVPROP_STORE_SYSTEM;
 
-        memset(&deviceFilterCompoundProp, 0, sizeof(DEVPROPCOMPKEY));
+        RtlZeroMemory(&deviceFilterCompoundProp, sizeof(DEVPROPCOMPKEY));
         deviceFilterCompoundProp.Key = DEVPKEY_DeviceInterface_ClassGuid;
         deviceFilterCompoundProp.Store = DEVPROP_STORE_SYSTEM;
 
-        memset(deviceFilterProperty, 0, sizeof(deviceFilterProperty));
+        RtlZeroMemory(deviceFilterProperty, sizeof(deviceFilterProperty));
         deviceFilterProperty[0].CompKey = deviceFilterCompoundProp;
         deviceFilterProperty[0].Type = DEVPROP_TYPE_GUID;
         deviceFilterProperty[0].BufferSize = sizeof(GUID);
@@ -1288,7 +1288,7 @@ PPH_LIST EtInitializeGraphicsAdapters(
         deviceFilterProperty[1].BufferSize = sizeof(GUID);
         deviceFilterProperty[1].Buffer = (PGUID)&GUID_COMPUTE_DEVICE_ARRIVAL;
 
-        memset(deviceFilter, 0, sizeof(deviceFilter));
+        RtlZeroMemory(deviceFilter, sizeof(deviceFilter));
         deviceFilter[0].Operator = DEVPROP_OPERATOR_OR_OPEN;
         deviceFilter[1].Operator = DEVPROP_OPERATOR_EQUALS;
         deviceFilter[1].Property = deviceFilterProperty[0];

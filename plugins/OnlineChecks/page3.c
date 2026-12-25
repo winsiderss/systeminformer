@@ -161,7 +161,7 @@ VOID ShowFileUploadProgressDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_EXPAND_FOOTER_AREA | TDF_ENABLE_HYPERLINKS | TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER;
     config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
@@ -183,7 +183,7 @@ VOID ShowVirusTotalReScanProgressDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_EXPAND_FOOTER_AREA | TDF_ENABLE_HYPERLINKS | TDF_SHOW_PROGRESS_BAR;
     config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
@@ -204,7 +204,7 @@ VOID ShowVirusTotalViewReportProgressDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_EXPAND_FOOTER_AREA | TDF_ENABLE_HYPERLINKS | TDF_SHOW_PROGRESS_BAR;
     config.dwCommonButtons = TDCBF_CANCEL_BUTTON;

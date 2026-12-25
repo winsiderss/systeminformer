@@ -76,7 +76,7 @@ static BOOLEAN ParseNetworkAddress(
 {
     NET_ADDRESS_INFO addressInfo;
 
-    memset(&addressInfo, 0, sizeof(NET_ADDRESS_INFO));
+    RtlZeroMemory(&addressInfo, sizeof(NET_ADDRESS_INFO));
 
     if (NT_SUCCESS(PhIpv4StringToAddress(
         AddressString,
@@ -420,50 +420,50 @@ VOID NTAPI NetworkTreeNewInitializingCallback(
 
     *(HWND*)Context = info->TreeNewHandle;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Country";
     column.Width = 140;
     column.Alignment = PH_ALIGN_LEFT;
     column.CustomDraw = TRUE; // Owner-draw this column to show country flags
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_REMOTE_COUNTRY, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Local service";
     column.Width = 140;
     column.Alignment = PH_ALIGN_LEFT;
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_LOCAL_SERVICE, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Remote service";
     column.Width = 140;
     column.Alignment = PH_ALIGN_LEFT;
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_REMOTE_SERVICE, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Total bytes in";
     column.Width = 80;
     column.Alignment = PH_ALIGN_LEFT;
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_BYTES_IN, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Total bytes out";
     column.Width = 80;
     column.Alignment = PH_ALIGN_LEFT;
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_BYTES_OUT, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Packet loss";
     column.Width = 80;
     column.Alignment = PH_ALIGN_LEFT;
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_PACKETLOSS, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Jitter (ms)";
     column.Width = 80;
     column.Alignment = PH_ALIGN_LEFT;
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, NETWORK_COLUMN_ID_JITTER, NULL, NetworkServiceSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Latency (ms)";
     column.Width = 80;
     column.Alignment = PH_ALIGN_LEFT;
@@ -479,7 +479,7 @@ VOID NTAPI NetworkItemCreateCallback(
     PPH_NETWORK_ITEM networkItem = Object;
     PNETWORK_EXTENSION extension = Extension;
 
-    memset(extension, 0, sizeof(NETWORK_EXTENSION));
+    RtlZeroMemory(extension, sizeof(NETWORK_EXTENSION));
     extension->NetworkItem = networkItem;
     extension->CountryIconIndex = INT_ERROR;
 

@@ -46,7 +46,7 @@ VOID EtInitializeDiskTab(
 {
     PH_MAIN_TAB_PAGE page;
 
-    memset(&page, 0, sizeof(PH_MAIN_TAB_PAGE));
+    RtlZeroMemory(&page, sizeof(PH_MAIN_TAB_PAGE));
     page.Name = DiskPageText;
     page.Callback = EtpDiskPageCallback;
     DiskPage = PhPluginCreateTabPage(&page);
@@ -407,12 +407,12 @@ PET_DISK_NODE EtAddDiskNode(
     PET_DISK_NODE diskNode;
 
     diskNode = PhAllocate(sizeof(ET_DISK_NODE));
-    memset(diskNode, 0, sizeof(ET_DISK_NODE));
+    RtlZeroMemory(diskNode, sizeof(ET_DISK_NODE));
     PhInitializeTreeNewNode(&diskNode->Node);
 
     PhSetReference(&diskNode->DiskItem, DiskItem);
 
-    memset(diskNode->TextCache, 0, sizeof(PH_STRINGREF) * ETDSTNC_MAXIMUM);
+    RtlZeroMemory(diskNode->TextCache, sizeof(PH_STRINGREF) * ETDSTNC_MAXIMUM);
     diskNode->Node.TextCache = diskNode->TextCache;
     diskNode->Node.TextCacheSize = ETDSTNC_MAXIMUM;
 
@@ -493,7 +493,7 @@ VOID EtUpdateDiskNode(
     _In_ PET_DISK_NODE DiskNode
     )
 {
-    memset(DiskNode->TextCache, 0, sizeof(PH_STRINGREF) * ETDSTNC_MAXIMUM);
+    RtlZeroMemory(DiskNode->TextCache, sizeof(PH_STRINGREF) * ETDSTNC_MAXIMUM);
 
     PhClearReference(&DiskNode->TooltipText);
 
@@ -515,7 +515,7 @@ VOID EtTickDiskNodes(
         PET_DISK_NODE node = DiskNodeList->Items[i];
 
         // The name and file name never change, so we don't invalidate that.
-        memset(&node->TextCache[2], 0, sizeof(PH_STRINGREF) * (ETDSTNC_MAXIMUM - 2));
+        RtlZeroMemory(&node->TextCache[2], sizeof(PH_STRINGREF) * (ETDSTNC_MAXIMUM - 2));
 
         // Always get the newest tooltip text from the process tree.
         PhClearReference(&node->TooltipText);

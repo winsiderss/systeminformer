@@ -401,7 +401,7 @@ BOOLEAN AtInitializeBatch(
     _Inout_ PAT_TOOL_RESULT Result
     )
 {
-    memset(Batch, 0, sizeof(AT_BATCH));
+    RtlZeroMemory(Batch, sizeof(AT_BATCH));
 
     if (!(Batch->Pids = AtJsonGetObjectMember(Arguments, "pids", PH_JSON_OBJECT_TYPE_ARRAY)))
     {
@@ -576,7 +576,7 @@ VOID AtInitializeRows(
 {
     ULONG64 value;
 
-    memset(Rows, 0, sizeof(AT_ROWS));
+    RtlZeroMemory(Rows, sizeof(AT_ROWS));
 
     Rows->Rows = PhCreateList(64);
     Rows->Limit = AT_ROWS_DEFAULT_LIMIT;
@@ -611,7 +611,7 @@ VOID AtpInitializeSortEntry(
 {
     PVOID member;
 
-    memset(Entry, 0, sizeof(AT_ROW_SORT_ENTRY));
+    RtlZeroMemory(Entry, sizeof(AT_ROW_SORT_ENTRY));
     Entry->Row = Row;
     Entry->Index = Index;
     Entry->Rank = AtSortRankNull;
@@ -1123,7 +1123,7 @@ BOOLEAN AtParseTime(
         return FALSE;
     }
 
-    memset(&systemTime, 0, sizeof(SYSTEMTIME));
+    RtlZeroMemory(&systemTime, sizeof(SYSTEMTIME));
     values[0] = &systemTime.wYear;
     values[1] = &systemTime.wMonth;
     values[2] = &systemTime.wDay;

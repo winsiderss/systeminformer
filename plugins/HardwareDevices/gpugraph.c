@@ -99,7 +99,7 @@ VOID GraphicsDeviceSysInfoInitializing(
     PhInitializeRundownProtection(&context->NodeWindowRundown);
     context->DeviceEntry = PhReferenceObject(DeviceEntry);
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     section.Context = context;
     section.Callback = GraphicsDeviceSectionCallback;
     section.Name = PhGetStringRef(context->DeviceEntry->Id.DevicePath);
@@ -197,7 +197,7 @@ VOID GraphicsDeviceCreateGraphs(
 
     GraphicsDeviceGetGraphRects(Context, labelRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = GraphicsDeviceGraphMessageCallback;
     graphCreateParams.Context = Context;

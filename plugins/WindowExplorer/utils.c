@@ -516,7 +516,7 @@ VOID WeShowWindowDpiDialog(
 {
     WEP_WINDOW_DPI_CONTEXT context;
 
-    memset(&context, 0, sizeof(WEP_WINDOW_DPI_CONTEXT));
+    RtlZeroMemory(&context, sizeof(WEP_WINDOW_DPI_CONTEXT));
     context.TargetWindowHandle = TargetWindowHandle;
     context.OriginalDpi = PhGetWindowDpi(TargetWindowHandle);
     context.CurrentDpi = context.OriginalDpi;

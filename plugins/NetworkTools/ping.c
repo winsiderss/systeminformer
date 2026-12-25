@@ -43,7 +43,7 @@ PNETWORK_PING_CONTEXT CreatePingContext(
     }
 
     context = PhCreateObject(sizeof(NETWORK_PING_CONTEXT), PingContextType);
-    memset(context, 0, sizeof(NETWORK_PING_CONTEXT));
+    RtlZeroMemory(context, sizeof(NETWORK_PING_CONTEXT));
 
     return context;
 }

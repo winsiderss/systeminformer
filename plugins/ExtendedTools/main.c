@@ -655,9 +655,9 @@ VOID NTAPI ProcessItemsUpdatedCallback(
         // Invalidate all text.
 
         PhAcquireQueuedLockExclusive(&block->TextCacheLock);
-        memset(block->TextCacheValid, 0, sizeof(block->TextCacheValid));
+        RtlZeroMemory(block->TextCacheValid, sizeof(block->TextCacheValid));
         if (block->GpuNodesTextCacheValid)
-            memset(block->GpuNodesTextCacheValid, 0, sizeof(BOOLEAN) * (EtGetGpuAdapterCount() + EtGpuTotalNodeCount));
+            RtlZeroMemory(block->GpuNodesTextCacheValid, sizeof(BOOLEAN) * (EtGetGpuAdapterCount() + EtGpuTotalNodeCount));
         PhReleaseQueuedLockExclusive(&block->TextCacheLock);
 
         listEntry = listEntry->Flink;
@@ -686,7 +686,7 @@ VOID NTAPI NetworkItemsUpdatedCallback(
         // Invalidate all text.
 
         PhAcquireQueuedLockExclusive(&block->TextCacheLock);
-        memset(block->TextCacheValid, 0, sizeof(block->TextCacheValid));
+        RtlZeroMemory(block->TextCacheValid, sizeof(block->TextCacheValid));
         PhReleaseQueuedLockExclusive(&block->TextCacheLock);
 
         listEntry = listEntry->Flink;
@@ -1407,7 +1407,7 @@ VOID EtInitializeProcessBlock(
     _In_ PPH_PROCESS_ITEM ProcessItem
     )
 {
-    memset(Block, 0, sizeof(ET_PROCESS_BLOCK));
+    RtlZeroMemory(Block, sizeof(ET_PROCESS_BLOCK));
     Block->ProcessItem = ProcessItem;
     PhInitializeQueuedLock(&Block->TextCacheLock);
 
@@ -1472,7 +1472,7 @@ VOID EtInitializeNetworkBlock(
     _In_ PPH_NETWORK_ITEM NetworkItem
     )
 {
-    memset(Block, 0, sizeof(ET_NETWORK_BLOCK));
+    RtlZeroMemory(Block, sizeof(ET_NETWORK_BLOCK));
     Block->NetworkItem = NetworkItem;
     PhInitializeQueuedLock(&Block->TextCacheLock);
     InsertTailList(&EtNetworkBlockListHead, &Block->ListEntry);

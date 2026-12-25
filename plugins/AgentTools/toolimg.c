@@ -1370,7 +1370,7 @@ PPH_STRING AtGetImageImphash(
     if (!NT_SUCCESS(PhGetMappedImageImports(&imports, MappedImage)))
         return NULL;
 
-    memset(&ordinals, 0, sizeof(AT_IMPHASH_ORDINALS));
+    RtlZeroMemory(&ordinals, sizeof(AT_IMPHASH_ORDINALS));
     PhInitializeStringBuilder(&stringBuilder, 0x200);
 
     for (i = 0; i < imports.NumberOfDlls; i++)
@@ -1649,7 +1649,7 @@ VOID AtpGetImageStrings(
         return;
     }
 
-    memset(&context, 0, sizeof(AT_STRINGS_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_STRINGS_CONTEXT));
     context.Contains = AtGetArgumentString(Call->Arguments, "contains");
 
     if (!AtGetArgumentEncoding(Call->Arguments, &context.Encoding, &context.HaveEncoding, Result))

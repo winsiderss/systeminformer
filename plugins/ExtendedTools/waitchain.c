@@ -283,7 +283,7 @@ VOID WaitChainCheckThread(
     ULONG nodeInfoCount = WCT_MAX_NODE_COUNT;
     WAITCHAIN_NODE_INFO nodeInfoArray[WCT_MAX_NODE_COUNT];
 
-    memset(nodeInfoArray, 0, sizeof(nodeInfoArray));
+    RtlZeroMemory(nodeInfoArray, sizeof(nodeInfoArray));
 
     if (GetThreadWaitChain(
         Context->WctSessionHandle,
@@ -912,7 +912,7 @@ VOID WtcInitializeWaitTree(
     HWND WindowHandle;
     PPH_STRING settings;
 
-    memset(Context, 0, sizeof(WCT_TREE_CONTEXT));
+    RtlZeroMemory(Context, sizeof(WCT_TREE_CONTEXT));
 
     Context->NodeHashtable = PhCreateHashtable(
         sizeof(PWCT_ROOT_NODE),
@@ -1002,7 +1002,7 @@ PWCT_ROOT_NODE WtcAddWaitNode(
     PhInitializeTreeNewNode(&node->Node);
     node->Index = ++index;
 
-    memset(node->TextCache, 0, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
+    RtlZeroMemory(node->TextCache, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
     node->Node.TextCache = node->TextCache;
     node->Node.TextCacheSize = TREE_COLUMN_ITEM_MAXIMUM;
     node->Children = PhCreateList(1);

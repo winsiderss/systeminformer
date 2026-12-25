@@ -44,7 +44,7 @@ VOID EtNpuSystemInformationInitializing(
 {
     PH_SYSINFO_SECTION section;
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     PhInitializeStringRef(&section.Name, L"NPU");
     section.Flags = 0;
     section.Callback = EtpNpuSysInfoSectionCallback;
@@ -567,7 +567,7 @@ VOID EtpCreateNpuGraphs(
 
     EtpGetNpuGraphRects(labelRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtpNpuGraphMessageCallback;
 

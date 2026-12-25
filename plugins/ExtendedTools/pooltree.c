@@ -155,7 +155,7 @@ PPOOLTAG_ROOT_NODE EtAddPoolTagNode(
     poolTagNode->PoolItem = PoolItem;
     poolTagNode->TagUlong = PoolItem->TagUlong;
 
-    memset(poolTagNode->TextCache, 0, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
+    RtlZeroMemory(poolTagNode->TextCache, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
     poolTagNode->Node.TextCache = poolTagNode->TextCache;
     poolTagNode->Node.TextCacheSize = TREE_COLUMN_ITEM_MAXIMUM;
 
@@ -213,7 +213,7 @@ VOID EtUpdatePoolTagNode(
     _In_ PPOOLTAG_ROOT_NODE Node
     )
 {
-    memset(Node->TextCache, 0, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
+    RtlZeroMemory(Node->TextCache, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
 
     PhInvalidateTreeNewNode(&Node->Node, TN_CACHE_COLOR);
     //TreeNew_NodesStructured(Context->TreeNewHandle);

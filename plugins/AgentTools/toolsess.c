@@ -385,7 +385,7 @@ VOID AtpAddTerminalSessionDetails(
     WINSTATIONINFORMATION information;
     ULONG returnLength;
 
-    memset(&information, 0, sizeof(WINSTATIONINFORMATION));
+    RtlZeroMemory(&information, sizeof(WINSTATIONINFORMATION));
 
     if (!WinStationQueryInformationW(
         WINSTATION_CURRENT_SERVER,

@@ -176,7 +176,7 @@ VOID AtpAddThreadWaitChain(
     BOOL isCycle = FALSE;
     PVOID row;
 
-    memset(nodes, 0, sizeof(nodes));
+    RtlZeroMemory(nodes, sizeof(nodes));
 
     row = PhCreateJsonObject();
     PhAddJsonObjectUInt64(row, "tid", HandleToUlong(ThreadId));
@@ -267,7 +267,7 @@ VOID AtpGetThreadWaitChain(
     ULONG64 maximumThreads = AT_WAIT_CHAIN_DEFAULT_THREADS;
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_WAIT_CHAIN_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_WAIT_CHAIN_CONTEXT));
 
     if (AtGetArgumentUInt64(Call->Arguments, "max_threads", &maximumThreads) && maximumThreads == 0)
         maximumThreads = AT_WAIT_CHAIN_DEFAULT_THREADS;

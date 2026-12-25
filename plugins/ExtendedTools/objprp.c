@@ -789,12 +789,12 @@ HPROPSHEETPAGE EtpCommonCreatePage(
     PCOMMON_PAGE_CONTEXT pageContext;
 
     pageContext = PhCreateAlloc(sizeof(COMMON_PAGE_CONTEXT));
-    memset(pageContext, 0, sizeof(COMMON_PAGE_CONTEXT));
+    RtlZeroMemory(pageContext, sizeof(COMMON_PAGE_CONTEXT));
     pageContext->HandleItem = Context->HandleItem;
     pageContext->ProcessId = Context->ProcessId;
     pageContext->ObjectManagerContext = Context->ObjectManagerContext;
 
-    memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+    RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
     propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
     propSheetPage.dwFlags = PSP_USECALLBACK;
     propSheetPage.hInstance = PluginInstance->DllBase;

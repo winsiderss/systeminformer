@@ -1220,7 +1220,7 @@ VOID AtListStartupEntries(
     AT_ROWS entries;
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_STARTUP_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_STARTUP_CONTEXT));
     context.Entries = &entries;
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.KindFilter = AtGetArgumentString(Call->Arguments, "kind");

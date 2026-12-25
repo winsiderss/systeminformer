@@ -475,7 +475,7 @@ PPH_STRING PhpUpdaterCommitStringToTime(
     if (!PhStringToUInt64(&ssPartSr, 10, &second))
         return NULL;
 
-    memset(&time, 0, sizeof(SYSTEMTIME));
+    RtlZeroMemory(&time, sizeof(SYSTEMTIME));
 
     if (!NT_SUCCESS(RtlULong64ToUShort(year, &time.wYear)))
         return NULL;

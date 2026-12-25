@@ -175,7 +175,7 @@ BOOLEAN FindMatchInNode(
             {
                 PH_TREENEW_GET_CELL_TEXT getCellText;
 
-                memset(&getCellText, 0, sizeof(getCellText));
+                RtlZeroMemory(&getCellText, sizeof(getCellText));
                 getCellText.Node = Node;
                 getCellText.Id = column.Id;
                 TreeNew_GetCellText(TreeHandle, &getCellText);

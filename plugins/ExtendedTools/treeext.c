@@ -58,7 +58,7 @@ VOID EtpAddTreeNewColumn(
 {
     PH_TREENEW_COLUMN column;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.SortDescending = SortDescending;
     column.Text = Text;
     column.Width = Width;
@@ -945,7 +945,7 @@ VOID EtProcessTreeNewMessage(
         if (EtPropagateCpuUsage)
         {
             if (block->GpuNodesTextCacheValid)
-                memset(block->GpuNodesTextCacheValid, 0, sizeof(BOOLEAN) * (EtGetGpuAdapterCount() + EtGpuTotalNodeCount));
+                RtlZeroMemory(block->GpuNodesTextCacheValid, sizeof(BOOLEAN) * (EtGetGpuAdapterCount() + EtGpuTotalNodeCount));
 
             block->TextCacheValid[ETPRTNC_DISKTOTALBYTES] = FALSE;
             block->TextCacheValid[ETPRTNC_NETWORKTOTALBYTES] = FALSE;
@@ -1917,8 +1917,8 @@ ET_FIREWALL_STATUS EtQueryFirewallStatus(
         if (!PhIsNullIpAddress(&NetworkItem->LocalEndpoint.Address) && !PhIsNullOrEmptyString(NetworkItem->LocalAddressString))
             localAddressBStr = SysAllocStringLen(NetworkItem->LocalAddressString->Buffer, (UINT)(NetworkItem->LocalAddressString->Length / sizeof(WCHAR)));
 
-        memset(&allowed, 0, sizeof(VARIANT)); // VariantInit
-        memset(&restricted, 0, sizeof(VARIANT)); // VariantInit
+        RtlZeroMemory(&allowed, sizeof(VARIANT)); // VariantInit
+        RtlZeroMemory(&restricted, sizeof(VARIANT)); // VariantInit
 
         if (SUCCEEDED(INetFwMgr_IsPortAllowed(
             manager,

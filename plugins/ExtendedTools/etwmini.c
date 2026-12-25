@@ -23,11 +23,11 @@ VOID EtEtwMiniInformationInitializing(
 {
     PH_MINIINFO_LIST_SECTION section;
 
-    memset(&section, 0, sizeof(PH_MINIINFO_LIST_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_MINIINFO_LIST_SECTION));
     section.Callback = EtpDiskListSectionCallback;
     Pointers->CreateListSection(L"Disk", 0, &section);
 
-    memset(&section, 0, sizeof(PH_MINIINFO_LIST_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_MINIINFO_LIST_SECTION));
     section.Callback = EtpNetworkListSectionCallback;
 
     Pointers->CreateListSection(L"Network", 0, &section);

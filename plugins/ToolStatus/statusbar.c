@@ -279,8 +279,8 @@ VOID StatusBarUpdate(
     }
 
     count = 0;
-    memset(text, 0, sizeof(text));
-    memset(textLength, 0, sizeof(textLength));
+    RtlZeroMemory(text, sizeof(text));
+    RtlZeroMemory(textLength, sizeof(textLength));
 
     for (i = 0; i < StatusBarItemList->Count; i++)
     {

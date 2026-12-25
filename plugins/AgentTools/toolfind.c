@@ -80,7 +80,7 @@ VOID AtpFindHandles(
     NTSTATUS status;
     ULONG i;
 
-    memset(&context, 0, sizeof(AT_FIND_HANDLES_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_FIND_HANDLES_CONTEXT));
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.TypeName = AtGetArgumentString(Call->Arguments, "type_name");
     context.HaveProcessId = AtGetArgumentUInt64(Call->Arguments, "pid", &processId);
@@ -309,7 +309,7 @@ BOOLEAN AtpVerifyModuleCached(
     if (!(win32FileName = PhGetFileName(NativeFileName)))
         return FALSE;
 
-    memset(&entry, 0, sizeof(AT_VERIFY_ENTRY));
+    RtlZeroMemory(&entry, sizeof(AT_VERIFY_ENTRY));
     entry.FileName = PhReferenceObject(NativeFileName);
     entry.Result = PhVerifyFile(win32FileName->Buffer, &entry.Signer);
     PhDereferenceObject(win32FileName);
@@ -397,7 +397,7 @@ VOID AtpFindModules(
     BOOLEAN haveProcessId;
     ULONG i;
 
-    memset(&context, 0, sizeof(AT_FIND_MODULES_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_FIND_MODULES_CONTEXT));
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.UnsignedOnly = AtJsonGetObjectBoolean(Call->Arguments, "unsigned_only");
     context.Verify = context.UnsignedOnly || AtJsonGetObjectBoolean(Call->Arguments, "verify_signatures");
@@ -682,7 +682,7 @@ VOID AtpGetFileUsers(
         ULONG numberOfProcessItems;
         ULONG i;
 
-        memset(&context, 0, sizeof(AT_FILE_MAPPED_CONTEXT));
+        RtlZeroMemory(&context, sizeof(AT_FILE_MAPPED_CONTEXT));
         context.Array = PhCreateJsonArray();
         context.Win32FileName = PhGetFileName(nativeFileName);
         context.BaseName = PhGetBaseName(nativeFileName);
@@ -877,7 +877,7 @@ VOID AtpListObjectDirectory(
     ULONG64 seconds = AT_FIND_DEFAULT_SECONDS;
     NTSTATUS status;
 
-    memset(&context, 0, sizeof(AT_OBJECT_DIRECTORY_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_OBJECT_DIRECTORY_CONTEXT));
 
     if (!(path = AtGetArgumentString(Call->Arguments, "path")))
         path = PhCreateString(L"\\");
@@ -1115,7 +1115,7 @@ PPH_STRING AtpLookupObjectTypeName(
         return NULL;
     }
 
-    memset(&context, 0, sizeof(AT_OBJECT_LOOKUP_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_OBJECT_LOOKUP_CONTEXT));
     context.Name = namePart;
 
     directoryName = directoryPart.Length != 0 ? PhCreateString2(&directoryPart) : PhCreateString(L"\\");
@@ -1267,7 +1267,7 @@ VOID AtpAddDriverBasicInformation(
     };
     KPH_DRIVER_BASIC_INFORMATION basicInfo;
 
-    memset(&basicInfo, 0, sizeof(basicInfo));
+    RtlZeroMemory(&basicInfo, sizeof(basicInfo));
 
     if (NT_SUCCESS(KphQueryInformationDriver(
         Handle,

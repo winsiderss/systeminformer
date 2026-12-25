@@ -106,7 +106,7 @@ BOOLEAN PhpShowElevatePrompt(
     // when you try to label a drive in Windows Explorer. It's much better
     // than the clunky dialog in PH 1.x.
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.hwndParent = WindowHandle;
     config.hInstance = NtCurrentImageBase();
@@ -1582,7 +1582,7 @@ BOOLEAN PhIsTerminalServerSystemProcess(
     {
         PH_IS_SYSTEM_PROCESS_CONTEXT context;
 
-        memset(&context, 0, sizeof(PH_IS_SYSTEM_PROCESS_CONTEXT));
+        RtlZeroMemory(&context, sizeof(PH_IS_SYSTEM_PROCESS_CONTEXT));
         context.BaseName = fileName;
         context.Found = FALSE;
 
@@ -3000,7 +3000,7 @@ BOOLEAN PhUiRestartProcess(
         tokenRevertImpersonation = NT_SUCCESS(PhImpersonateToken(NtCurrentThread(), tokenHandle));
     }
 
-    memset(&startupInfo, 0, sizeof(STARTUPINFOEX));
+    RtlZeroMemory(&startupInfo, sizeof(STARTUPINFOEX));
     startupInfo.StartupInfo.cb = sizeof(STARTUPINFOEX);
     startupInfo.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
     startupInfo.StartupInfo.wShowWindow = SW_SHOWNORMAL;
@@ -3488,7 +3488,7 @@ BOOLEAN PhUiDebugProcess(
             buttons[buttonCount++] = (TASKDIALOG_BUTTON){ 106, registryButtonText->Buffer };
         }
 
-        memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+        RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
         config.cbSize = sizeof(TASKDIALOGCONFIG);
         config.hwndParent = WindowHandle;
         config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_CAN_BE_MINIMIZED;
@@ -3736,7 +3736,7 @@ BOOLEAN PhUiSetActivityModeration(
     PPH_STRING startTimeRelativeString = NULL;
     PPH_STRING startTimeString = NULL;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_POSITION_RELATIVE_TO_WINDOW;
     config.hMainIcon = PhGetApplicationIcon(FALSE, PhGetWindowDpi(WindowHandle));
@@ -4718,7 +4718,7 @@ VOID PhUiNavigateActionErrorDialogPage(
     };
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.pszWindowTitle = PhApplicationName;
@@ -5064,7 +5064,7 @@ VOID PhShowActionProgressDialogStatusPage(
 
     PhpShowActionProgressInitializeText(Context, &verb, &verbCaps, &action, &object);
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_CAN_BE_MINIMIZED;
     config.pszWindowTitle = PhApplicationName;
@@ -5134,7 +5134,7 @@ VOID PhShowActionProgressDialogConfirmMessage(
 
     PhpShowActionProgressInitializeText(Context, &verb, &verbCaps, &action, &object);
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.pszWindowTitle = PhApplicationName;
@@ -5299,7 +5299,7 @@ NTSTATUS PhShowActionProgressDialogThread(
 
     PhInitializeAutoPool(&autoPool);
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.pfCallback = PhpUiActionInitializeDialogCallbackProc;
@@ -5366,7 +5366,7 @@ PPH_UI_ACTION_PROGRESS_DIALOG PhCreateActionProgressContext(
     }
 
     context = PhCreateObject(sizeof(PH_UI_ACTION_PROGRESS_DIALOG), PhActionProgressObjectType);
-    memset(context, 0, sizeof(PH_UI_ACTION_PROGRESS_DIALOG));
+    RtlZeroMemory(context, sizeof(PH_UI_ACTION_PROGRESS_DIALOG));
 
     return context;
 }

@@ -268,7 +268,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // Recovery
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.hInstance = NtCurrentImageBase();
         propSheetPage.lParam = (LPARAM)serviceItem;
@@ -292,7 +292,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // Dependencies
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = NtCurrentImageBase();
@@ -306,7 +306,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // Dependents
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = NtCurrentImageBase();
@@ -320,7 +320,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // Other
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = NtCurrentImageBase();
@@ -334,7 +334,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // Package
     if (PhWindowsVersion >= WINDOWS_10_20H1 && objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = NtCurrentImageBase();
@@ -348,7 +348,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // PnP
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = NtCurrentImageBase();
@@ -362,7 +362,7 @@ VOID NTAPI ServicePropertiesInitializingCallback(
     // Other
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = NtCurrentImageBase();

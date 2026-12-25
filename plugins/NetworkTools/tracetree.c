@@ -48,7 +48,7 @@ PTRACERT_ROOT_NODE TracertTreeCreateNode(
     PTRACERT_ROOT_NODE tracertNode;
 
     tracertNode = PhCreateObject(sizeof(TRACERT_ROOT_NODE), TracertTreeNodeItemType);
-    memset(tracertNode, 0, sizeof(TRACERT_ROOT_NODE));
+    RtlZeroMemory(tracertNode, sizeof(TRACERT_ROOT_NODE));
 
     PhInitializeTreeNewNode(&tracertNode->Node);
 
@@ -197,7 +197,7 @@ PTRACERT_ROOT_NODE AddTracertNode(
     tracertNode->TTL = TTL;
     memset(tracertNode->PingStatus, STATUS_FAIL_CHECK, sizeof(tracertNode->PingStatus));
 
-    memset(tracertNode->TextCache, 0, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
+    RtlZeroMemory(tracertNode->TextCache, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
     tracertNode->Node.TextCache = tracertNode->TextCache;
     tracertNode->Node.TextCacheSize = TREE_COLUMN_ITEM_MAXIMUM;
 
@@ -254,7 +254,7 @@ VOID UpdateTracertNode(
     _In_ PTRACERT_ROOT_NODE Node
     )
 {
-    memset(Node->TextCache, 0, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
+    RtlZeroMemory(Node->TextCache, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
 
     PhInvalidateTreeNewNode(&Node->Node, TN_CACHE_COLOR);
     TreeNew_NodesStructured(Context->TreeNewHandle);

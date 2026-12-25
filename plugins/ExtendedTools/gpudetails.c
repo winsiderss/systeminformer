@@ -75,7 +75,7 @@ VOID EtpGpuQueryAdapterDeviceProperties(
         {
             D3DKMT_SEGMENTSIZEINFO segmentInfo;
 
-            memset(&segmentInfo, 0, sizeof(D3DKMT_SEGMENTSIZEINFO));
+            RtlZeroMemory(&segmentInfo, sizeof(D3DKMT_SEGMENTSIZEINFO));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 AdapterHandle,
@@ -111,7 +111,7 @@ VOID EtpGpuQueryAdapterRegistryInfo(
 {
     D3DKMT_ADAPTERREGISTRYINFO adapterInfo;
 
-    memset(&adapterInfo, 0, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
+    RtlZeroMemory(&adapterInfo, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -130,7 +130,7 @@ VOID EtpGpuQueryAdapterDriverModel(
 {
     D3DKMT_DRIVERVERSION d3dkmtDriverVersion;
 
-    memset(&d3dkmtDriverVersion, 0, sizeof(D3DKMT_DRIVERVERSION));
+    RtlZeroMemory(&d3dkmtDriverVersion, sizeof(D3DKMT_DRIVERVERSION));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -154,8 +154,8 @@ VOID EtpGpuQueryAdapterDriverVersion(
     D3DKMT_UMD_DRIVER_VERSION driverUserVersion;
     D3DKMT_KMD_DRIVER_VERSION driverKernelVersion;
 
-    memset(&driverUserVersion, 0, sizeof(D3DKMT_UMD_DRIVER_VERSION));
-    memset(&driverKernelVersion, 0, sizeof(D3DKMT_KMD_DRIVER_VERSION));
+    RtlZeroMemory(&driverUserVersion, sizeof(D3DKMT_UMD_DRIVER_VERSION));
+    RtlZeroMemory(&driverKernelVersion, sizeof(D3DKMT_KMD_DRIVER_VERSION));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -198,7 +198,7 @@ VOID EtpGpuQueryAdapterDeviceIds(
 {
     D3DKMT_QUERY_DEVICE_IDS adapterDeviceId;
 
-    memset(&adapterDeviceId, 0, sizeof(D3DKMT_QUERY_DEVICE_IDS));
+    RtlZeroMemory(&adapterDeviceId, sizeof(D3DKMT_QUERY_DEVICE_IDS));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -228,7 +228,7 @@ VOID EtpGpuQueryAdapterPerfInfo(
 {
     D3DKMT_ADAPTER_PERFDATA adapterPerfData;
 
-    memset(&adapterPerfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+    RtlZeroMemory(&adapterPerfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,

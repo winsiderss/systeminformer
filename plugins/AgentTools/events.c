@@ -103,7 +103,7 @@ VOID AtpClearEvent(
 {
     PhClearReference(&Event->Name);
     PhClearReference(&Event->Detail);
-    memset(Event, 0, sizeof(AT_EVENT));
+    RtlZeroMemory(Event, sizeof(AT_EVENT));
 }
 
 _Requires_lock_held_(AtpEventLock)
@@ -154,7 +154,7 @@ VOID AtpRecordProcessExit(
         AtpExitCount++;
     }
 
-    memset(exit, 0, sizeof(AT_PROCESS_EXIT));
+    RtlZeroMemory(exit, sizeof(AT_PROCESS_EXIT));
     exit->Used = TRUE;
     exit->ProcessId = ProcessItem->ProcessId;
     exit->SequenceNumber = ProcessItem->ProcessSequenceNumber;
@@ -474,7 +474,7 @@ VOID AtEventsUninitialize(
         PhClearReference(&AtpExitRing[i].CommandLine);
         PhClearReference(&AtpExitRing[i].UserName);
         PhClearReference(&AtpExitRing[i].ParentName);
-        memset(&AtpExitRing[i], 0, sizeof(AT_PROCESS_EXIT));
+        RtlZeroMemory(&AtpExitRing[i], sizeof(AT_PROCESS_EXIT));
     }
 
     AtpExitNext = 0;

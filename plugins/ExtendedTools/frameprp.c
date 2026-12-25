@@ -762,7 +762,7 @@ VOID FramesPropCreateGraphs(
 
     FramesPropGetGraphRects(Context, groupRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = FramesPropGraphMessageCallback;
     graphCreateParams.Context = Context;

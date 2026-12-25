@@ -462,7 +462,7 @@ PPH_PROCESS_NODE PhAddProcessNode(
     ULONG i;
 
     processNode = PhAllocate(PhEmGetObjectSize(EmProcessNodeType, sizeof(PH_PROCESS_NODE)));
-    memset(processNode, 0, sizeof(PH_PROCESS_NODE));
+    RtlZeroMemory(processNode, sizeof(PH_PROCESS_NODE));
     PhInitializeTreeNewNode(&processNode->Node);
 
     // Apply only to the initial snapshot; preserve expansion state on later updates.
@@ -485,7 +485,7 @@ PPH_PROCESS_NODE PhAddProcessNode(
     processNode->ProcessItem = ProcessItem;
     PhReferenceObject(ProcessItem);
 
-    memset(processNode->TextCache, 0, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
+    RtlZeroMemory(processNode->TextCache, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
     processNode->Node.TextCache = processNode->TextCache;
     processNode->Node.TextCacheSize = PHPRTLC_MAXIMUM;
 
@@ -732,7 +732,7 @@ VOID PhUpdateProcessNode(
     _In_ PPH_PROCESS_NODE ProcessNode
     )
 {
-    memset(ProcessNode->TextCache, 0, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
+    RtlZeroMemory(ProcessNode->TextCache, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
 
     PhClearReference(&ProcessNode->TooltipText);
 
@@ -843,7 +843,7 @@ VOID PhTickProcessNodes(
         PPH_PROCESS_NODE node = ProcessNodeList->Items[i];
 
         // The name and PID never change, so we don't invalidate that.
-        memset(&node->TextCache[2], 0, sizeof(PH_STRINGREF) * (PHPRTLC_MAXIMUM - 2));
+        RtlZeroMemory(&node->TextCache[2], sizeof(PH_STRINGREF) * (PHPRTLC_MAXIMUM - 2));
         node->ValidMask &= PHPN_OSCONTEXT | PHPN_IMAGE | PHPN_DPIAWARENESS | PHPN_APPID | PHPN_DESKTOPINFO | PHPN_CODEPAGE | PHPN_GRANTEDACCESS; // Items that always remain valid
 
         // The DPI awareness defaults to unaware if not set or declared in the manifest in which case
@@ -1107,7 +1107,7 @@ static VOID PhpUpdateProcessNodeWsCounters(
         }
 
         if (!success)
-            memset(&ProcessNode->WsCounters, 0, sizeof(PH_PROCESS_WS_COUNTERS));
+            RtlZeroMemory(&ProcessNode->WsCounters, sizeof(PH_PROCESS_WS_COUNTERS));
 
         SetFlag(ProcessNode->ValidMask, PHPN_WSCOUNTERS);
     }
@@ -1982,7 +1982,7 @@ static VOID PhpUpdateProcessNodeMitigationPolicies(
                     {
                         PROCESS_MITIGATION_USER_SHADOW_STACK_POLICY policyData;
 
-                        memset(&policyData, 0, sizeof(PROCESS_MITIGATION_USER_SHADOW_STACK_POLICY));
+                        RtlZeroMemory(&policyData, sizeof(PROCESS_MITIGATION_USER_SHADOW_STACK_POLICY));
                         policyData.EnableUserShadowStack = shadowStackInformation.KernelCetEnabled;
                         policyData.EnableUserShadowStackStrictMode = shadowStackInformation.KernelCetEnabled;
                         policyData.AuditUserShadowStack = shadowStackInformation.KernelCetAuditModeEnabled;
@@ -5184,7 +5184,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
             case PHPRTLC_CPUHISTORY:
             case PHPRTLC_PRIVATEBYTESHISTORY:
             case PHPRTLC_IOHISTORY:
-                memset(&drawInfo, 0, sizeof(PH_GRAPH_DRAW_INFO));
+                RtlZeroMemory(&drawInfo, sizeof(PH_GRAPH_DRAW_INFO));
                 drawInfo.Step = 2;
                 drawInfo.Width = rect.right - rect.left - 1 + drawInfo.Step; // leave a small gap; one more sample scrolls in from the left
                 drawInfo.Height = rect.bottom - rect.top - 1; // leave a small gap
@@ -6393,7 +6393,7 @@ VOID PhInvalidateAllProcessNodes(
     {
         PPH_PROCESS_NODE node = ProcessNodeList->Items[i];
 
-        memset(node->TextCache, 0, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
+        RtlZeroMemory(node->TextCache, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
         PhInvalidateTreeNewNode(&node->Node, TN_CACHE_COLOR);
         node->ValidMask = 0;
 

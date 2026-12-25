@@ -403,7 +403,7 @@ VOID ResolveRaplDeviceAggregateIdentity(
     if (!Entry->Id.DevicePath || Entry->Id.DeviceInstance)
         return;
 
-    memset(&resolvedId, 0, sizeof(DV_RAPL_ID));
+    RtlZeroMemory(&resolvedId, sizeof(DV_RAPL_ID));
     deviceDescription = NULL;
 
     if (QueryRaplDeviceInterfaceInfo(PhGetString(Entry->Id.DevicePath), &resolvedId, &deviceDescription))
@@ -461,7 +461,7 @@ VOID RefreshRaplDeviceSources(
         DV_RAPL_ID deviceId;
         PPH_STRING deviceDescription;
 
-        memset(&deviceId, 0, sizeof(DV_RAPL_ID));
+        RtlZeroMemory(&deviceId, sizeof(DV_RAPL_ID));
         deviceDescription = NULL;
 
         if (!QueryRaplDeviceInterfaceInfo((PWSTR)deviceObjects[i].pszObjectId, &deviceId, &deviceDescription))
@@ -497,7 +497,7 @@ VOID RefreshRaplSourceSupport(
     EMI_METADATA_V2* metadata;
     ULONG returnLength;
 
-    memset(&metadataSize, 0, sizeof(EMI_METADATA_SIZE));
+    RtlZeroMemory(&metadataSize, sizeof(EMI_METADATA_SIZE));
 
     if (!NT_SUCCESS(PhDeviceIoControlFile(
         Source->DeviceHandle,
@@ -523,7 +523,7 @@ VOID RefreshRaplSourceSupport(
     }
 
     metadata = PhAllocate(metadataSize.MetadataSize);
-    memset(metadata, 0, metadataSize.MetadataSize);
+    RtlZeroMemory(metadata, metadataSize.MetadataSize);
 
     returnLength = 0;
 

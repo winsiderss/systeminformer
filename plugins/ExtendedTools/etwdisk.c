@@ -101,7 +101,7 @@ PET_DISK_ITEM EtCreateDiskItem(
     PET_DISK_ITEM diskItem;
 
     diskItem = PhCreateObject(sizeof(ET_DISK_ITEM), EtDiskItemType);
-    memset(diskItem, 0, sizeof(ET_DISK_ITEM));
+    RtlZeroMemory(diskItem, sizeof(ET_DISK_ITEM));
 
     return diskItem;
 }

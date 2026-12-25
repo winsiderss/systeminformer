@@ -1520,7 +1520,7 @@ NTSTATUS PhpDebugConsoleThreadStart(
         {
             HEAP_DEBUGGING_INFORMATION debuggingInfo;
 
-            memset(&debuggingInfo, 0, sizeof(HEAP_DEBUGGING_INFORMATION));
+            RtlZeroMemory(&debuggingInfo, sizeof(HEAP_DEBUGGING_INFORMATION));
             debuggingInfo.StackTraceDepth = 32;
             debuggingInfo.HeapLeakEnumerationRoutine = PhpLeakEnumerationRoutine;
 

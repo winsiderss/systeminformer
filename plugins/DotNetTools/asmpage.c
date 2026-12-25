@@ -308,7 +308,7 @@ PDNA_NODE AddNode(
     node = PhAllocateZero(sizeof(DNA_NODE));
     PhInitializeTreeNewNode(&node->Node);
 
-    memset(node->TextCache, 0, sizeof(PH_STRINGREF) * DNATNC_MAXIMUM);
+    RtlZeroMemory(node->TextCache, sizeof(PH_STRINGREF) * DNATNC_MAXIMUM);
     node->Node.TextCache = node->TextCache;
     node->Node.TextCacheSize = DNATNC_MAXIMUM;
 
@@ -1745,7 +1745,7 @@ static ULONG ProcessDotNetTrace(
     TRACEHANDLE traceHandle;
     EVENT_TRACE_LOGFILE logFile;
 
-    memset(&logFile, 0, sizeof(EVENT_TRACE_LOGFILE));
+    RtlZeroMemory(&logFile, sizeof(EVENT_TRACE_LOGFILE));
     logFile.LoggerName = DotNetLoggerName.Buffer;
     logFile.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
     logFile.BufferCallback = DotNetBufferCallback;
@@ -2149,7 +2149,7 @@ PASMPAGE_QUERY_CONTEXT DotNetCreateQueryContext(
     }
 
     context = PhCreateObject(sizeof(ASMPAGE_QUERY_CONTEXT), QueryContextType);
-    memset(context, 0, sizeof(ASMPAGE_QUERY_CONTEXT));
+    RtlZeroMemory(context, sizeof(ASMPAGE_QUERY_CONTEXT));
 
     return context;
 }
@@ -2175,7 +2175,7 @@ PASMPAGE_CONTEXT DotNetCreatePageContext(
     }
 
     context = PhCreateObject(sizeof(ASMPAGE_CONTEXT), PageContextType);
-    memset(context, 0, sizeof(ASMPAGE_CONTEXT));
+    RtlZeroMemory(context, sizeof(ASMPAGE_CONTEXT));
 
     return context;
 }

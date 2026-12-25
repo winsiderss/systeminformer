@@ -134,7 +134,7 @@ VOID EtStartEtwSession(
 
     bufferSize = sizeof(EVENT_TRACE_PROPERTIES) + EtpActualKernelLoggerName->Length + sizeof(UNICODE_NULL);
 
-    memset(EtpTraceProperties, 0, sizeof(EtpTracePropertiesBuffer));
+    RtlZeroMemory(EtpTraceProperties, sizeof(EtpTracePropertiesBuffer));
     EtpTraceProperties->Wnode.BufferSize = bufferSize;
     EtpTraceProperties->Wnode.Guid = *EtpActualSessionGuid;
     EtpTraceProperties->Wnode.ClientContext = 1;
@@ -179,7 +179,7 @@ VOID EtStartEtwSession(
     //    UCHAR eventBuffer[FIELD_OFFSET(EVENT_TRACE_SYSTEM_EVENT_INFORMATION, HookId) + sizeof(ULONG[1])];
     //    PEVENT_TRACE_SYSTEM_EVENT_INFORMATION eventTraceStackTracingInfo;
     //
-    //    memset(eventBuffer, 0, sizeof(eventBuffer));
+    //    RtlZeroMemory(eventBuffer, sizeof(eventBuffer));
     //    eventTraceStackTracingInfo = (PEVENT_TRACE_SYSTEM_EVENT_INFORMATION)eventBuffer;
     //    eventTraceStackTracingInfo->EventTraceInformationClass = EventTraceStackTracingInformation;
     //    eventTraceStackTracingInfo->TraceHandle = EtpSessionHandle;
@@ -198,7 +198,7 @@ VOID EtStartEtwSession(
     //    EVENT_TRACE_GROUPMASK_INFORMATION eventTraceGroupMaskInfo;
     //    PERFINFO_MASK eventTraceInfoMask = PERF_DISK_IO | PERF_NETWORK | PERF_NO_SYSCONFIG;
     //
-    //    memset(&eventTraceGroupMaskInfo, 0, sizeof(EVENT_TRACE_GROUPMASK_INFORMATION));
+    //    RtlZeroMemory(&eventTraceGroupMaskInfo, sizeof(EVENT_TRACE_GROUPMASK_INFORMATION));
     //    eventTraceGroupMaskInfo.EventTraceInformationClass = EventTraceGroupMaskInformation;
     //    eventTraceGroupMaskInfo.TraceHandle = EtpSessionHandle;
     //    NtQuerySystemInformation(SystemPerformanceTraceInformation, &eventTraceGroupMaskInfo, sizeof(eventTraceGroupMaskInfo), 0);
@@ -265,7 +265,7 @@ VOID NTAPI EtpEtwEventCallback(
     {
         ET_ETW_DISK_EVENT diskEvent;
 
-        memset(&diskEvent, 0, sizeof(ET_ETW_DISK_EVENT));
+        RtlZeroMemory(&diskEvent, sizeof(ET_ETW_DISK_EVENT));
         diskEvent.Type = ULONG_MAX;
 
         switch (EventRecord->EventHeader.EventDescriptor.Opcode)
@@ -322,7 +322,7 @@ VOID NTAPI EtpEtwEventCallback(
     {
         ET_ETW_FILE_EVENT fileEvent;
 
-        memset(&fileEvent, 0, sizeof(ET_ETW_FILE_EVENT));
+        RtlZeroMemory(&fileEvent, sizeof(ET_ETW_FILE_EVENT));
         fileEvent.Type = ULONG_MAX;
 
         switch (EventRecord->EventHeader.EventDescriptor.Opcode)
@@ -671,7 +671,7 @@ NTSTATUS EtpEtwMonitorThreadStart(
 
     EtStartEtwSession();
 
-    memset(&logFile, 0, sizeof(EVENT_TRACE_LOGFILE));
+    RtlZeroMemory(&logFile, sizeof(EVENT_TRACE_LOGFILE));
     logFile.LoggerName = EtpActualKernelLoggerName->Buffer;
     logFile.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
     logFile.BufferCallback = EtpEtwBufferCallback;
@@ -747,7 +747,7 @@ ULONG EtpStartRundownSession(
 
     bufferSize = sizeof(EVENT_TRACE_PROPERTIES) + EtpRundownLoggerName.Length + sizeof(UNICODE_NULL);
 
-    memset(EtpRundownTraceProperties, 0, sizeof(EtpRundownTracePropertiesBuffer));
+    RtlZeroMemory(EtpRundownTraceProperties, sizeof(EtpRundownTracePropertiesBuffer));
     EtpRundownTraceProperties->Wnode.BufferSize = bufferSize;
     EtpRundownTraceProperties->Wnode.ClientContext = EVENT_TRACE_CLOCK_RAW;
     EtpRundownTraceProperties->Wnode.Flags = WNODE_FLAG_TRACED_GUID;
@@ -810,7 +810,7 @@ VOID NTAPI EtpRundownEtwEventCallback(
     {
         ET_ETW_FILE_EVENT fileEvent;
 
-        memset(&fileEvent, 0, sizeof(ET_ETW_FILE_EVENT));
+        RtlZeroMemory(&fileEvent, sizeof(ET_ETW_FILE_EVENT));
         fileEvent.Type = ULONG_MAX;
 
         switch (EventRecord->EventHeader.EventDescriptor.Opcode)
@@ -852,7 +852,7 @@ NTSTATUS EtpRundownEtwMonitorThreadStart(
 
     EtpStartRundownSession();
 
-    memset(&logFile, 0, sizeof(EVENT_TRACE_LOGFILE));
+    RtlZeroMemory(&logFile, sizeof(EVENT_TRACE_LOGFILE));
     logFile.LoggerName = EtpRundownLoggerName.Buffer;
     logFile.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
     logFile.BufferCallback = EtpRundownEtwBufferCallback;

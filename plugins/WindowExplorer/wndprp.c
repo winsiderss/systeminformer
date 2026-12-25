@@ -1241,7 +1241,7 @@ VOID PhD3DKMTQueryVidPnExclusiveOwnership(
 {
     D3DKMT_QUERYVIDPNEXCLUSIVEOWNERSHIP queryInfo;
 
-    memset(&queryInfo, 0, sizeof(D3DKMT_QUERYVIDPNEXCLUSIVEOWNERSHIP));
+    RtlZeroMemory(&queryInfo, sizeof(D3DKMT_QUERYVIDPNEXCLUSIVEOWNERSHIP));
     queryInfo.hProcess = ProcessHandle;
     queryInfo.hWindow = WindowHandle;
 
@@ -1486,7 +1486,7 @@ VOID WepRefreshWindowGeneralInfo(
         {
             MONITORINFOEX2 monitorInfoEx;
 
-            memset(&monitorInfoEx, 0, sizeof(MONITORINFOEX2));
+            RtlZeroMemory(&monitorInfoEx, sizeof(MONITORINFOEX2));
             monitorInfoEx.MonitorInfo.cbSize = sizeof(MONITORINFOEX2);
 
             if (GetMonitorInfo(monitorHandle, (LPMONITORINFO)&monitorInfoEx))
@@ -1946,7 +1946,7 @@ PPH_STRING WepGetAtomName(
 
         size = sizeof(ATOM_BASIC_INFORMATION) + 512 * sizeof(WCHAR);
         info = PhAllocate(size);
-        memset(info, 0, size);
+        RtlZeroMemory(info, size);
 
         status = NtQueryInformationAtom(
             Atom,
@@ -2851,7 +2851,7 @@ INT_PTR CALLBACK WepWindowPropListDlgProc(
                             {
                                 WEP_WINDOW_PROPEDIT_CONTEXT windowPropEditContext;
 
-                                memset(&windowPropEditContext, 0, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
+                                RtlZeroMemory(&windowPropEditContext, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
                                 windowPropEditContext.TargetWindowHandle = context->Parent->WindowHandle;
                                 windowPropEditContext.WindowPropCreate = TRUE;
 
@@ -2871,7 +2871,7 @@ INT_PTR CALLBACK WepWindowPropListDlgProc(
                             {
                                 WEP_WINDOW_PROPEDIT_CONTEXT windowPropEditContext;
 
-                                memset(&windowPropEditContext, 0, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
+                                RtlZeroMemory(&windowPropEditContext, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
                                 windowPropEditContext.TargetWindowHandle = context->Parent->WindowHandle;
                                 windowPropEditContext.WindowPropString = listviewItems[0];
 

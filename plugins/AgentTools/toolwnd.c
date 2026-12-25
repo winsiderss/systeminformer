@@ -93,7 +93,7 @@ VOID AtpAddWindowIdentity(
     PPH_STRING text;
     WCHAR className[256];
 
-    memset(&clientId, 0, sizeof(clientId));
+    RtlZeroMemory(&clientId, sizeof(clientId));
     PhGetWindowClientId(WindowHandle, &clientId);
 
     AtJsonAddPointer(Object, "handle", WindowHandle);
@@ -264,7 +264,7 @@ VOID AtpListWindows(
     PVOID structured;
     ULONG64 processId;
 
-    memset(&context, 0, sizeof(AT_WINDOW_LIST_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_WINDOW_LIST_CONTEXT));
     context.Scope = AtWindowScopeTopLevel;
     context.VisibleOnly = TRUE;
     AtInitializeRows(&context.Rows, Call->Arguments);
@@ -447,7 +447,7 @@ VOID AtpGetWindowInfo(
     else
         AtJsonAddNull(structured, "client_rect");
 
-    memset(&placement, 0, sizeof(WINDOWPLACEMENT));
+    RtlZeroMemory(&placement, sizeof(WINDOWPLACEMENT));
     placement.length = sizeof(WINDOWPLACEMENT);
 
     // Where the window sits when it is neither minimised nor maximised, which is the position it

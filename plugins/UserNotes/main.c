@@ -457,7 +457,7 @@ HRESULT CALLBACK TaskDialogBootstrapCallback(
                         {
                             TASKDIALOGCONFIG config;
 
-                            memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+                            RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
                             config.cbSize = sizeof(TASKDIALOGCONFIG);
                             config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
                             config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -500,7 +500,7 @@ HRESULT CALLBACK TaskDialogBootstrapCallback(
                         {
                             TASKDIALOGCONFIG config;
 
-                            memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+                            RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
                             config.cbSize = sizeof(TASKDIALOGCONFIG);
                             config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
                             config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -543,7 +543,7 @@ HRESULT CALLBACK TaskDialogBootstrapCallback(
                         {
                             TASKDIALOGCONFIG config;
 
-                            memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+                            RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
                             config.cbSize = sizeof(TASKDIALOGCONFIG);
                             config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
                             config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -607,7 +607,7 @@ VOID ShowProcessPriorityDialog(
     context->MenuCommand = MenuItem->Id;
     context->FileName = FileName;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS | TDF_POSITION_RELATIVE_TO_WINDOW;
     config.hMainIcon = PhGetApplicationIcon(FALSE, PhGetWindowDpi(MenuItem->OwnerWindow));
@@ -690,7 +690,7 @@ VOID ShowProcessIoPriorityDialog(
     context->MenuCommand = MenuItem->Id;
     context->FileName = FileName;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS | TDF_POSITION_RELATIVE_TO_WINDOW;
     config.hMainIcon = PhGetApplicationIcon(FALSE, PhGetWindowDpi(MenuItem->OwnerWindow));
@@ -768,7 +768,7 @@ VOID ShowProcessPagePriorityDialog(
     context->MenuCommand = MenuItem->Id;
     context->FileName = FileName;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS | TDF_POSITION_RELATIVE_TO_WINDOW;
     config.hMainIcon = PhGetApplicationIcon(FALSE, PhGetWindowDpi(MenuItem->OwnerWindow));
@@ -861,7 +861,7 @@ VOID ShowProcessD3DKMTPriorityDialog(
         TASKDIALOGCONFIG config;
         ULONG selectedButton = 0;
 
-        memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+        RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
         config.cbSize = sizeof(TASKDIALOGCONFIG);
         config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS | TDF_POSITION_RELATIVE_TO_WINDOW;
         config.hMainIcon = PhGetApplicationIcon(FALSE, PhGetWindowDpi(MenuItem->OwnerWindow));
@@ -1245,7 +1245,7 @@ VOID NTAPI MenuItemCallback(
 
                 PhLoadCustomColorList(SETTING_NAME_CUSTOM_COLOR_LIST, ProcessCustomColors, RTL_NUMBER_OF(ProcessCustomColors));
 
-                memset(&chooseColor, 0, sizeof(CHOOSECOLOR));
+                RtlZeroMemory(&chooseColor, sizeof(CHOOSECOLOR));
                 chooseColor.lStructSize = sizeof(CHOOSECOLOR);
                 chooseColor.hwndOwner = menuItem->OwnerWindow;
                 chooseColor.lpCustColors = ProcessCustomColors;
@@ -2461,12 +2461,12 @@ VOID ProcessTreeNewInitializingCallback(
 
     ProcessTreeNewHandle = info->TreeNewHandle;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Comment";
     column.Width = 120;
     column.Alignment = PH_ALIGN_LEFT;
 
-    memset(&affinity, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&affinity, sizeof(PH_TREENEW_COLUMN));
     affinity.Text = L"Affinity";
     affinity.Width = 120;
     affinity.Alignment = PH_ALIGN_LEFT;
@@ -2513,7 +2513,7 @@ VOID ServicePropertiesInitializingCallback(
 
     if (objectProperties->NumberOfPages < objectProperties->MaximumNumberOfPages)
     {
-        memset(&propSheetPage, 0, sizeof(PROPSHEETPAGE));
+        RtlZeroMemory(&propSheetPage, sizeof(PROPSHEETPAGE));
         propSheetPage.dwSize = sizeof(PROPSHEETPAGE);
         propSheetPage.dwFlags = PSP_USETITLE;
         propSheetPage.hInstance = PluginInstance->DllBase;
@@ -2556,7 +2556,7 @@ VOID ServiceTreeNewInitializingCallback(
 
     ServiceTreeNewHandle = info->TreeNewHandle;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Comment";
     column.Width = 120;
     column.Alignment = PH_ALIGN_LEFT;
@@ -2787,7 +2787,7 @@ VOID ProcessItemCreateCallback(
     PPH_PROCESS_ITEM processItem = Object;
     PPROCESS_EXTENSION extension = Extension;
 
-    memset(extension, 0, sizeof(PROCESS_EXTENSION));
+    RtlZeroMemory(extension, sizeof(PROCESS_EXTENSION));
     extension->ProcessItem = processItem;
 
     PhAcquireQueuedLockExclusive(&ProcessListLock);
@@ -2840,7 +2840,7 @@ VOID ServiceItemCreateCallback(
     PPH_SERVICE_ITEM serviceItem = Object;
     PSERVICE_EXTENSION extension = Extension;
 
-    memset(extension, 0, sizeof(SERVICE_EXTENSION));
+    RtlZeroMemory(extension, sizeof(SERVICE_EXTENSION));
     PhAcquireQueuedLockExclusive(&ServiceListLock);
     InsertTailListNoFence(&ServiceListHead, &extension->ListEntry);
     PhReleaseQueuedLockExclusive(&ServiceListLock);
@@ -2878,7 +2878,7 @@ BOOLEAN NTAPI UserNotesGetProcessNotes(
     // line entry is looked up first, which is the order the plugin itself applies them in.
     if (object = FindDbObjectForProcess(ProcessItem, 0))
     {
-        memset(Notes, 0, sizeof(USERNOTES_PROCESS_NOTES));
+        RtlZeroMemory(Notes, sizeof(USERNOTES_PROCESS_NOTES));
 
         Notes->MatchedCommandLine = object->Tag == COMMAND_LINE_TAG;
         Notes->Collapse = object->Collapse;

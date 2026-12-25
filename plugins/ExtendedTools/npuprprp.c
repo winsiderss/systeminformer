@@ -593,7 +593,7 @@ VOID NpuPropCreateGraphs(
         );
     SetWindowFont(Context->CommittedGroupBox, fontHandle, FALSE);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = NpuPropGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -846,7 +846,7 @@ VOID NpuPropUpdateGraphs(
 //        if (Context->Block->ProcessItem->QueryHandle)
 //            EtQueryProcessNpuStatistics(Context->Block->ProcessItem->QueryHandle, &processNpuStatistics);
 //        else
-//            memset(&processNpuStatistics, 0, sizeof(ET_PROCESS_NPU_STATISTICS));
+//            RtlZeroMemory(&processNpuStatistics, sizeof(ET_PROCESS_NPU_STATISTICS));
 //
 //        PhSetDialogItemText(Context->DetailsHandle, IDC_ZDEDICATEDCOMMITTED_V, PhaFormatSize(processNpuStatistics.DedicatedCommitted, ULONG_MAX)->Buffer);
 //        PhSetDialogItemText(Context->DetailsHandle, IDC_ZSHAREDCOMMITTED_V, PhaFormatSize(processNpuStatistics.SharedCommitted, ULONG_MAX)->Buffer);

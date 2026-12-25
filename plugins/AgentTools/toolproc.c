@@ -724,7 +724,7 @@ VOID AtpListProcesses(
     PPH_STRING startedAfter;
     BOOLEAN verifySignatures;
 
-    memset(&filter, 0, sizeof(AT_LIST_FILTER));
+    RtlZeroMemory(&filter, sizeof(AT_LIST_FILTER));
     verifySignatures = AtJsonGetObjectBoolean(Call->Arguments, "verify_signatures");
 
     if (Call->Arguments)
@@ -1004,7 +1004,7 @@ VOID AtpControlProcess(
     BOOLEAN hasGroup = FALSE;
     BOOLEAN hasPreviousMask = FALSE;
 
-    memset(&groupAffinity, 0, sizeof(groupAffinity));
+    RtlZeroMemory(&groupAffinity, sizeof(groupAffinity));
 
     switch (Tool->Action)
     {
@@ -1515,7 +1515,7 @@ VOID AtpGetProcessWindows(
     if (!NT_SUCCESS(AtResolveProcessTarget(Call->Arguments, FALSE, 0, &target, Result)))
         return;
 
-    memset(&context, 0, sizeof(AT_WINDOW_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_WINDOW_CONTEXT));
     context.ProcessId = target.ProcessItem->ProcessId;
     context.VisibleOnly = TRUE;
     AtInitializeRows(&context.Windows, Call->Arguments);
@@ -1885,7 +1885,7 @@ VOID AtpGetProcessKsiState(
         return;
     }
 
-    memset(&basicInfo, 0, sizeof(basicInfo));
+    RtlZeroMemory(&basicInfo, sizeof(basicInfo));
 
     status = KphQueryInformationProcess(
         target.ProcessHandle,
@@ -2086,7 +2086,7 @@ VOID AtpListHiddenProcesses(
         return;
     }
 
-    memset(&context, 0, sizeof(AT_HIDDEN_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_HIDDEN_CONTEXT));
     context.Entries = PhCreateList(64);
     context.Seen = PhCreateSimpleHashtable(64);
     context.IncludeNormal = AtJsonGetObjectBoolean(Call->Arguments, "include_normal");

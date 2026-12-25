@@ -511,7 +511,7 @@ BOOLEAN EspEnumerateDriverPnpDevicesAlt(
         return FALSE;
 
     deviceIdentifierList = PhAllocate(deviceIdentifierListLength * sizeof(WCHAR));
-    memset(deviceIdentifierList, 0, deviceIdentifierListLength * sizeof(WCHAR));
+    RtlZeroMemory(deviceIdentifierList, deviceIdentifierListLength * sizeof(WCHAR));
 
     status = CM_Get_Device_ID_List(
         PhGetString(Context->ServiceItem->Name),
@@ -586,7 +586,7 @@ BOOLEAN EspEnumerateDriverPnpDevices(
     DEVPROPERTY deviceFilterProperty;
     DEVPROPCOMPKEY deviceFilterCompoundProp;
 
-    memset(deviceProperties, 0, sizeof(deviceProperties));
+    RtlZeroMemory(deviceProperties, sizeof(deviceProperties));
     deviceProperties[0].Key = DEVPKEY_Device_InstanceId;
     deviceProperties[0].Store = DEVPROP_STORE_SYSTEM;
     deviceProperties[1].Key = DEVPKEY_NAME; // DEVPKEY_Device_FriendlyName
@@ -598,17 +598,17 @@ BOOLEAN EspEnumerateDriverPnpDevices(
     deviceProperties[4].Key = DEVPKEY_Device_IsPresent;
     deviceProperties[4].Store = DEVPROP_STORE_SYSTEM;
 
-    memset(&deviceFilterCompoundProp, 0, sizeof(deviceFilterCompoundProp));
+    RtlZeroMemory(&deviceFilterCompoundProp, sizeof(deviceFilterCompoundProp));
     deviceFilterCompoundProp.Key = DEVPKEY_Device_Service;
     deviceFilterCompoundProp.Store = DEVPROP_STORE_SYSTEM;
 
-    memset(&deviceFilterProperty, 0, sizeof(deviceFilterProperty));
+    RtlZeroMemory(&deviceFilterProperty, sizeof(deviceFilterProperty));
     deviceFilterProperty.CompKey = deviceFilterCompoundProp;
     deviceFilterProperty.Type = DEVPROP_TYPE_STRING;
     deviceFilterProperty.BufferSize = (ULONG)serviceName->Length + sizeof(UNICODE_NULL);
     deviceFilterProperty.Buffer = serviceName->Buffer;
 
-    memset(deviceFilter, 0, sizeof(deviceFilter));
+    RtlZeroMemory(deviceFilter, sizeof(deviceFilter));
     deviceFilter[0].Operator = DEVPROP_OPERATOR_EQUALS_IGNORE_CASE;
     deviceFilter[0].Property = deviceFilterProperty;
 

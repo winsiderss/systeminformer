@@ -29,7 +29,7 @@ BOOLEAN RebarBandInsert(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_STYLE | RBBIM_ID | RBBIM_CHILD | RBBIM_CHILDSIZE;
     rebarBandInfo.wID = BandID;
@@ -88,7 +88,7 @@ VOID RebarUpdateBandColors(
     {
         REBARBANDINFO rebarBandInfo;
 
-        memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+        RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
         rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
         rebarBandInfo.fMask = RBBIM_COLORS;
 
@@ -212,7 +212,7 @@ VOID RebarSetBarInfo(
 {
     REBARINFO rebarInfo;
 
-    memset(&rebarInfo, 0, sizeof(REBARINFO));
+    RtlZeroMemory(&rebarInfo, sizeof(REBARINFO));
     rebarInfo.cbSize = sizeof(REBARINFO);
     rebarInfo.himl = NULL;
 
@@ -234,7 +234,7 @@ BOOLEAN RebarGetBandIndexStyle(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_STYLE;
 
@@ -261,7 +261,7 @@ BOOLEAN RebarSetBandIndexStyle(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_STYLE;
     rebarBandInfo.fStyle = Style;
@@ -287,13 +287,13 @@ BOOLEAN RebarGetBandIndexChildSize(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_CHILDSIZE;
 
     if (SendMessage(RebarHandle, RB_GETBANDINFO, BandIndex, (LPARAM)&rebarBandInfo))
     {
-        memset(BandSize, 0, sizeof(BAND_CHILD_SIZE));
+        RtlZeroMemory(BandSize, sizeof(BAND_CHILD_SIZE));
         BandSize->InitialChildHeight = rebarBandInfo.cyChild;
         BandSize->MaximumChildHeight = rebarBandInfo.cyMaxChild;
         BandSize->MinChildHeight = rebarBandInfo.cyMinChild;
@@ -319,7 +319,7 @@ BOOLEAN RebarSetBandIndexChildSize(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_CHILDSIZE;
     rebarBandInfo.cyChild = BandSize->InitialChildHeight;
@@ -349,13 +349,13 @@ BOOLEAN RebarGetBandIndexStyleSize(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_STYLE | RBBIM_SIZE;
 
     if (SendMessage(RebarHandle, RB_GETBANDINFO, BandIndex, (LPARAM)&rebarBandInfo))
     {
-        memset(BandStyleSize, 0, sizeof(BAND_STYLE_SIZE));
+        RtlZeroMemory(BandStyleSize, sizeof(BAND_STYLE_SIZE));
         BandStyleSize->BandStyle = rebarBandInfo.fStyle;
         BandStyleSize->BandWidth = rebarBandInfo.cx;
         return TRUE;
@@ -378,7 +378,7 @@ BOOLEAN RebarSetBandIndexStyleSize(
 {
     REBARBANDINFO rebarBandInfo;
 
-    memset(&rebarBandInfo, 0, sizeof(REBARBANDINFO));
+    RtlZeroMemory(&rebarBandInfo, sizeof(REBARBANDINFO));
     rebarBandInfo.cbSize = sizeof(REBARBANDINFO);
     rebarBandInfo.fMask = RBBIM_STYLE | RBBIM_SIZE;
     rebarBandInfo.fStyle = RebarBandInfo->BandStyle;

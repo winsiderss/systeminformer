@@ -75,7 +75,7 @@ VOID PhInitializeThreadList(
     _Out_ PPH_THREAD_LIST_CONTEXT Context
     )
 {
-    memset(Context, 0, sizeof(PH_THREAD_LIST_CONTEXT));
+    RtlZeroMemory(Context, sizeof(PH_THREAD_LIST_CONTEXT));
     Context->EnableStateHighlighting = TRUE;
 
     Context->NodeHashtable = PhCreateHashtable(
@@ -284,7 +284,7 @@ PPH_THREAD_NODE PhAddThreadNode(
     PPH_THREAD_NODE threadNode;
 
     threadNode = PhAllocate(PhEmGetObjectSize(EmThreadNodeType, sizeof(PH_THREAD_NODE)));
-    memset(threadNode, 0, sizeof(PH_THREAD_NODE));
+    RtlZeroMemory(threadNode, sizeof(PH_THREAD_NODE));
     PhInitializeTreeNewNode(&threadNode->Node);
 
     if (Context->EnableStateHighlighting && !FirstRun)
@@ -305,7 +305,7 @@ PPH_THREAD_NODE PhAddThreadNode(
     threadNode->PagePriority = MEMORY_PRIORITY_NORMAL + 1;
     threadNode->IoPriority = MaxIoPriorityTypes;
 
-    memset(threadNode->TextCache, 0, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
+    RtlZeroMemory(threadNode->TextCache, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
     threadNode->Node.TextCache = threadNode->TextCache;
     threadNode->Node.TextCacheSize = PH_THREAD_TREELIST_COLUMN_MAXIMUM;
 
@@ -426,7 +426,7 @@ VOID PhUpdateThreadNode(
     _In_ PPH_THREAD_NODE ThreadNode
     )
 {
-    memset(ThreadNode->TextCache, 0, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
+    RtlZeroMemory(ThreadNode->TextCache, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
 
     ThreadNode->ValidMask = 0;
     PhInvalidateTreeNewNode(&ThreadNode->Node, TN_CACHE_COLOR);
@@ -446,7 +446,7 @@ VOID PhTickThreadNodes(
         PPH_THREAD_NODE node = Context->NodeList->Items[i];
 
         // The TID never changes, so we don't invalidate that.
-        memset(&node->TextCache[1], 0, sizeof(PH_STRINGREF) * (PH_THREAD_TREELIST_COLUMN_MAXIMUM - 1));
+        RtlZeroMemory(&node->TextCache[1], sizeof(PH_STRINGREF) * (PH_THREAD_TREELIST_COLUMN_MAXIMUM - 1));
         node->ValidMask = 0; // Items that always remain valid
     }
 
@@ -470,7 +470,7 @@ VOID PhpUpdateThreadNodeNameText(
 
     // The tree list caches a non-owning reference to the string, so the cached
     // entry must be invalidated before the buffer is released.
-    memset(&ThreadNode->TextCache[PH_THREAD_TREELIST_COLUMN_NAME], 0, sizeof(PH_STRINGREF));
+    RtlZeroMemory(&ThreadNode->TextCache[PH_THREAD_TREELIST_COLUMN_NAME], sizeof(PH_STRINGREF));
 
     PhClearReference(&ThreadNode->NameText);
 
@@ -1963,7 +1963,7 @@ BOOLEAN NTAPI PhpThreadTreeNewCallback(
 
                     PhpUpdateThreadNodeIdealProcessor(node);
 
-                    memset(&idealProcessorNumber, 0, sizeof(idealProcessorNumber));
+                    RtlZeroMemory(&idealProcessorNumber, sizeof(idealProcessorNumber));
                     idealProcessorNumber.Group = HIWORD(node->IdealProcessorMask);
                     idealProcessorNumber.Number = (BYTE)LOWORD(node->IdealProcessorMask);
 

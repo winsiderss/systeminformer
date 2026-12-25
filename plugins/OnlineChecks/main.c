@@ -876,7 +876,7 @@ VOID NTAPI ProcessTreeNewInitializingCallback(
     PPH_PLUGIN_TREENEW_INFORMATION info = Parameter;
     PH_TREENEW_COLUMN column;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"VirusTotal";
     column.Width = 140;
     column.Alignment = PH_ALIGN_CENTER;
@@ -885,7 +885,7 @@ VOID NTAPI ProcessTreeNewInitializingCallback(
 
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, COLUMN_ID_VIRUSTOTAL_PROCESS, NULL, VirusTotalProcessNodeSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Hybrid-Analysis";
     column.Width = 140;
     column.Alignment = PH_ALIGN_CENTER;
@@ -904,7 +904,7 @@ VOID NTAPI ModuleTreeNewInitializingCallback(
     PPH_PLUGIN_TREENEW_INFORMATION info = Parameter;
     PH_TREENEW_COLUMN column;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"VirusTotal";
     column.Width = 140;
     column.Alignment = PH_ALIGN_CENTER;
@@ -913,7 +913,7 @@ VOID NTAPI ModuleTreeNewInitializingCallback(
 
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, COLUMN_ID_VIRUSTOTAL_MODULE, NULL, VirusTotalModuleNodeSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Hybrid-Analysis";
     column.Width = 140;
     column.Alignment = PH_ALIGN_CENTER;
@@ -932,7 +932,7 @@ VOID NTAPI ServiceTreeNewInitializingCallback(
     PPH_PLUGIN_TREENEW_INFORMATION info = Parameter;
     PH_TREENEW_COLUMN column;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"VirusTotal";
     column.Width = 140;
     column.Alignment = PH_ALIGN_CENTER;
@@ -941,7 +941,7 @@ VOID NTAPI ServiceTreeNewInitializingCallback(
 
     PhPluginAddTreeNewColumn(PluginInstance, info->CmData, &column, COLUMN_ID_VIRUSTOTAL_SERVICE, NULL, VirusTotalServiceNodeSortFunction);
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Text = L"Hybrid-Analysis";
     column.Width = 140;
     column.Alignment = PH_ALIGN_CENTER;
@@ -1097,7 +1097,7 @@ VOID NTAPI ProcessItemCreateCallback(
     PPH_PROCESS_ITEM processItem = Object;
     PSCAN_EXTENSION extension = Extension;
 
-    memset(extension, 0, sizeof(SCAN_EXTENSION));
+    RtlZeroMemory(extension, sizeof(SCAN_EXTENSION));
     extension->Type = SCAN_EXTENSION_PROCESS;
     extension->ProcessItem = processItem;
 
@@ -1136,7 +1136,7 @@ VOID NTAPI ModuleItemCreateCallback(
     PPH_MODULE_ITEM moduleItem = Object;
     PSCAN_EXTENSION extension = Extension;
 
-    memset(extension, 0, sizeof(SCAN_EXTENSION));
+    RtlZeroMemory(extension, sizeof(SCAN_EXTENSION));
     extension->Type = SCAN_EXTENSION_MODULE;
     extension->ModuleItem = moduleItem;
 
@@ -1175,7 +1175,7 @@ VOID NTAPI ServiceItemCreateCallback(
     PPH_SERVICE_ITEM serviceItem = Object;
     PSCAN_EXTENSION extension = Extension;
 
-    memset(extension, 0, sizeof(SCAN_EXTENSION));
+    RtlZeroMemory(extension, sizeof(SCAN_EXTENSION));
     extension->Type = SCAN_EXTENSION_SERVICE;
     extension->ServiceItem = serviceItem;
 

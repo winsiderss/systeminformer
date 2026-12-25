@@ -245,7 +245,7 @@ BOOLEAN PhGetTreeViewItemParam(
 {
     TVITEM item;
 
-    memset(&item, 0, sizeof(TVITEM));
+    RtlZeroMemory(&item, sizeof(TVITEM));
     item.mask = TVIF_HANDLE | TVIF_PARAM | (Children ? TVIF_CHILDREN : 0);
     item.hItem = TreeItemHandle;
 
@@ -370,7 +370,7 @@ HTREEITEM EtTreeViewAddItem(
 {
     TV_INSERTSTRUCT insert;
 
-    memset(&insert, 0, sizeof(TV_INSERTSTRUCT));
+    RtlZeroMemory(&insert, sizeof(TV_INSERTSTRUCT));
     insert.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_STATE;
     insert.hInsertAfter = TVI_LAST;
     insert.hParent = Parent;

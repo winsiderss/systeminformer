@@ -411,7 +411,7 @@ VOID EtwDiskCreateGraphs(
 
     EtwDiskGetGraphRects(Context, groupRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtwDiskGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -733,7 +733,7 @@ VOID EtwNetworkCreateGraphs(
 
     EtwNetworkGetGraphRects(Context, groupRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtwNetworkGraphMessageCallback;
     graphCreateParams.Context = Context;

@@ -176,7 +176,7 @@ VOID AtpAddAdapterCounters(
     MIB_IF_ROW2 interfaceRow;
     PVOID counters;
 
-    memset(&interfaceRow, 0, sizeof(MIB_IF_ROW2));
+    RtlZeroMemory(&interfaceRow, sizeof(MIB_IF_ROW2));
     interfaceRow.InterfaceLuid = Adapter->Luid;
 
     if (!NT_SUCCESS(PhGetIfEntry2(&interfaceRow)))

@@ -19,7 +19,7 @@ FIRMWARE_TYPE AtpGetFirmwareType(
 {
     SYSTEM_BOOT_ENVIRONMENT_INFORMATION bootInfo;
 
-    memset(&bootInfo, 0, sizeof(bootInfo));
+    RtlZeroMemory(&bootInfo, sizeof(bootInfo));
 
     if (NT_SUCCESS(NtQuerySystemInformation(SystemBootEnvironmentInformation, &bootInfo, sizeof(bootInfo), NULL)))
         return bootInfo.FirmwareType;
@@ -137,7 +137,7 @@ VOID AtpGetSystemInfo(
         PhAddJsonObjectDouble(structured, "uptime_seconds", 0);
     }
 
-    memset(&basicInfo, 0, sizeof(basicInfo));
+    RtlZeroMemory(&basicInfo, sizeof(basicInfo));
     NtQuerySystemInformation(SystemBasicInformation, &basicInfo, sizeof(basicInfo), NULL);
     PhAddJsonObjectUInt64(structured, "processor_count", basicInfo.NumberOfProcessors);
     AtJsonAddStringZ(structured, "firmware_type", AtpFirmwareTypeString(AtpGetFirmwareType()));
@@ -147,7 +147,7 @@ VOID AtpGetSystemInfo(
     PhAddJsonObjectDouble(structured, "cpu_user_usage", (DOUBLE)statistics.CpuUserUsage);
     PhAddJsonObjectUInt64(structured, "physical_total_bytes", (ULONG64)basicInfo.NumberOfPhysicalPages * basicInfo.PageSize);
 
-    memset(&perfInfo, 0, sizeof(perfInfo));
+    RtlZeroMemory(&perfInfo, sizeof(perfInfo));
 
     if (NT_SUCCESS(NtQuerySystemInformation(SystemPerformanceInformation, &perfInfo, sizeof(perfInfo), NULL)))
     {
@@ -439,7 +439,7 @@ VOID AtpGetPagefileInfo(
     {
         SYSTEM_BASIC_INFORMATION basicInfo;
 
-        memset(&basicInfo, 0, sizeof(basicInfo));
+        RtlZeroMemory(&basicInfo, sizeof(basicInfo));
         NtQuerySystemInformation(SystemBasicInformation, &basicInfo, sizeof(basicInfo), NULL);
         pageSize = basicInfo.PageSize ? basicInfo.PageSize : PAGE_SIZE;
     }
@@ -857,7 +857,7 @@ VOID AtpGetTpmInfo(
     structured = PhCreateJsonObject();
 
     // TBS reports the TPM the OS is using; SMBIOS describes what the firmware advertises.
-    memset(&deviceInfo, 0, sizeof(deviceInfo));
+    RtlZeroMemory(&deviceInfo, sizeof(deviceInfo));
 
     PhAddJsonObjectBoolean(structured, "tbs_available", !!Tbsi_GetDeviceInfo_I);
 
@@ -1073,7 +1073,7 @@ VOID AtpGetMemoryDetails(
 
     UNREFERENCED_PARAMETER(Call);
 
-    memset(&basicInfo, 0, sizeof(SYSTEM_BASIC_INFORMATION));
+    RtlZeroMemory(&basicInfo, sizeof(SYSTEM_BASIC_INFORMATION));
 
     if (!NT_SUCCESS(status = NtQuerySystemInformation(SystemBasicInformation, &basicInfo, sizeof(SYSTEM_BASIC_INFORMATION), NULL)))
     {
@@ -1087,7 +1087,7 @@ VOID AtpGetMemoryDetails(
     PhAddJsonObjectUInt64(structured, "page_size", pageSize);
     PhAddJsonObjectUInt64(structured, "physical_total_bytes", (ULONG64)basicInfo.NumberOfPhysicalPages * pageSize);
 
-    memset(&perfInfo, 0, sizeof(SYSTEM_PERFORMANCE_INFORMATION));
+    RtlZeroMemory(&perfInfo, sizeof(SYSTEM_PERFORMANCE_INFORMATION));
 
     if (NT_SUCCESS(NtQuerySystemInformation(SystemPerformanceInformation, &perfInfo, sizeof(SYSTEM_PERFORMANCE_INFORMATION), NULL)))
     {
@@ -1246,7 +1246,7 @@ VOID AtpAddCodeIntegrity(
     SYSTEM_CODEINTEGRITY_INFORMATION codeIntegrity;
     PVOID entry;
 
-    memset(&codeIntegrity, 0, sizeof(SYSTEM_CODEINTEGRITY_INFORMATION));
+    RtlZeroMemory(&codeIntegrity, sizeof(SYSTEM_CODEINTEGRITY_INFORMATION));
     codeIntegrity.Length = sizeof(SYSTEM_CODEINTEGRITY_INFORMATION);
 
     if (!NT_SUCCESS(NtQuerySystemInformation(
@@ -1661,7 +1661,7 @@ VOID AtpGetCpuInfo(
     PVOID structured;
     PVOID entry;
 
-    memset(&basicInfo, 0, sizeof(SYSTEM_BASIC_INFORMATION));
+    RtlZeroMemory(&basicInfo, sizeof(SYSTEM_BASIC_INFORMATION));
 
     if (!NT_SUCCESS(status = NtQuerySystemInformation(SystemBasicInformation, &basicInfo, sizeof(SYSTEM_BASIC_INFORMATION), NULL)))
     {

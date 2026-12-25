@@ -308,7 +308,7 @@ NTSTATUS AtConnectionSend(
     NTSTATUS status;
     SIMCP_HEADER header;
 
-    memset(&header, 0, sizeof(SIMCP_HEADER));
+    RtlZeroMemory(&header, sizeof(SIMCP_HEADER));
     header.Magic = SIMCP_MAGIC;
     header.Version = SIMCP_VERSION;
     header.Type = Type;
@@ -336,7 +336,7 @@ VOID AtpSendClose(
 
     assert(NtCurrentThreadId() == Connection->ThreadId);
 
-    memset(&close, 0, sizeof(SIMCP_CLOSE));
+    RtlZeroMemory(&close, sizeof(SIMCP_CLOSE));
     close.Reason = (ULONG)ReadAcquire(&Connection->Closing);
     close.Detail = Connection->CloseDetail;
 
@@ -788,7 +788,7 @@ BOOLEAN AtpHandshake(
         return FALSE;
     }
 
-    memset(&helloAck, 0, sizeof(SIMCP_HELLO_ACK));
+    RtlZeroMemory(&helloAck, sizeof(SIMCP_HELLO_ACK));
     helloAck.Status = SimcpHelloAccepted;
     helloAck.ConnectionId = Connection->ConnectionId;
     PhGetBuildVersionNumbers(
@@ -926,7 +926,7 @@ PAT_CONNECTION AtpCreateConnection(
     PAT_CONNECTION connection;
 
     connection = PhCreateObject(sizeof(AT_CONNECTION), AtpConnectionType);
-    memset(connection, 0, sizeof(AT_CONNECTION));
+    RtlZeroMemory(connection, sizeof(AT_CONNECTION));
     connection->PipeHandle = PipeHandle;
     connection->ConnectionId = (ULONG)InterlockedIncrement((PLONG)&AtpNextConnectionId) - 1;
     PhInitializeQueuedLock(&connection->Lock);

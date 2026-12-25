@@ -99,13 +99,13 @@ VOID AtpGetProcessHistory(
 
     includeSamples = AtJsonGetObjectBoolean(Call->Arguments, "include_samples");
 
-    memset(&cpuKernel, 0, sizeof(AT_HISTORY_STATS));
-    memset(&cpuUser, 0, sizeof(AT_HISTORY_STATS));
-    memset(&cpu, 0, sizeof(AT_HISTORY_STATS));
-    memset(&ioRead, 0, sizeof(AT_HISTORY_STATS));
-    memset(&ioWrite, 0, sizeof(AT_HISTORY_STATS));
-    memset(&ioOther, 0, sizeof(AT_HISTORY_STATS));
-    memset(&privateBytes, 0, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&cpuKernel, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&cpuUser, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&cpu, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&ioRead, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&ioWrite, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&ioOther, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&privateBytes, sizeof(AT_HISTORY_STATS));
 
     AtInitializeRows(&rows, Call->Arguments);
 
@@ -261,14 +261,14 @@ VOID AtpGetSystemHistory(
     includeSamples = AtJsonGetObjectBoolean(Call->Arguments, "include_samples");
     includePerCpu = AtJsonGetObjectBoolean(Call->Arguments, "include_per_cpu");
 
-    memset(&cpuKernel, 0, sizeof(AT_HISTORY_STATS));
-    memset(&cpuUser, 0, sizeof(AT_HISTORY_STATS));
-    memset(&cpu, 0, sizeof(AT_HISTORY_STATS));
-    memset(&ioRead, 0, sizeof(AT_HISTORY_STATS));
-    memset(&ioWrite, 0, sizeof(AT_HISTORY_STATS));
-    memset(&ioOther, 0, sizeof(AT_HISTORY_STATS));
-    memset(&commit, 0, sizeof(AT_HISTORY_STATS));
-    memset(&physical, 0, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&cpuKernel, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&cpuUser, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&cpu, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&ioRead, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&ioWrite, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&ioOther, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&commit, sizeof(AT_HISTORY_STATS));
+    RtlZeroMemory(&physical, sizeof(AT_HISTORY_STATS));
 
     AtInitializeRows(&rows, Call->Arguments);
 
@@ -543,10 +543,10 @@ VOID AtpRankProcesses(
         if (!AtContainsString(processItem->ProcessName, nameContains))
             continue;
 
-        memset(&cpu, 0, sizeof(AT_HISTORY_STATS));
-        memset(&io, 0, sizeof(AT_HISTORY_STATS));
-        memset(&ioRead, 0, sizeof(AT_HISTORY_STATS));
-        memset(&ioWrite, 0, sizeof(AT_HISTORY_STATS));
+        RtlZeroMemory(&cpu, sizeof(AT_HISTORY_STATS));
+        RtlZeroMemory(&io, sizeof(AT_HISTORY_STATS));
+        RtlZeroMemory(&ioRead, sizeof(AT_HISTORY_STATS));
+        RtlZeroMemory(&ioWrite, sizeof(AT_HISTORY_STATS));
 
         available = processItem->CpuKernelHistory.Count;
         available = min(available, processItem->CpuUserHistory.Count);

@@ -202,7 +202,7 @@ INT_PTR CALLBACK OptionsDlgProc(
             {
                 DB_ENUM_CONTEXT enumContext;
 
-                memset(&enumContext, 0, sizeof(enumContext));
+                RtlZeroMemory(&enumContext, sizeof(enumContext));
                 enumContext.Count = 0;
                 enumContext.ListViewHandle = listview;
 

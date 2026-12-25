@@ -65,7 +65,7 @@ VOID PhInitializeHandleList(
 {
     HWND hwnd;
 
-    memset(Context, 0, sizeof(PH_HANDLE_LIST_CONTEXT));
+    RtlZeroMemory(Context, sizeof(PH_HANDLE_LIST_CONTEXT));
     Context->EnableStateHighlighting = TRUE;
 
     Context->NodeHashtable = PhCreateHashtable(
@@ -214,7 +214,7 @@ PPH_HANDLE_NODE PhAddHandleNode(
     PPH_HANDLE_NODE handleNode;
 
     handleNode = PhAllocate(PhEmGetObjectSize(EmHandleNodeType, sizeof(PH_HANDLE_NODE)));
-    memset(handleNode, 0, sizeof(PH_HANDLE_NODE));
+    RtlZeroMemory(handleNode, sizeof(PH_HANDLE_NODE));
     PhInitializeTreeNewNode(&handleNode->Node);
 
     if (Context->EnableStateHighlighting && RunId != 1)
@@ -233,7 +233,7 @@ PPH_HANDLE_NODE PhAddHandleNode(
     handleNode->HandleItem = HandleItem;
     handleNode->Handle = HandleItem->Handle;
 
-    memset(handleNode->TextCache, 0, sizeof(PH_STRINGREF) * PHHNTLC_MAXIMUM);
+    RtlZeroMemory(handleNode->TextCache, sizeof(PH_STRINGREF) * PHHNTLC_MAXIMUM);
     handleNode->Node.TextCache = handleNode->TextCache;
     handleNode->Node.TextCacheSize = PHHNTLC_MAXIMUM;
 
@@ -337,7 +337,7 @@ VOID PhUpdateHandleNode(
     _In_ PPH_HANDLE_NODE HandleNode
     )
 {
-    memset(HandleNode->TextCache, 0, sizeof(PH_STRINGREF) * PHHNTLC_MAXIMUM);
+    RtlZeroMemory(HandleNode->TextCache, sizeof(PH_STRINGREF) * PHHNTLC_MAXIMUM);
 
     PhClearReference(&HandleNode->GrantedAccessSymbolicText);
     PhClearReference(&HandleNode->HandleValue);
@@ -802,7 +802,7 @@ BOOLEAN NTAPI PhpHandleTreeNewCallback(
         {
             PH_TN_COLUMN_MENU_DATA data;
 
-            memset(&data, 0, sizeof(PH_TN_COLUMN_MENU_DATA));
+            RtlZeroMemory(&data, sizeof(PH_TN_COLUMN_MENU_DATA));
             data.TreeNewHandle = hwnd;
             data.MouseEvent = Parameter1;
             data.DefaultSortColumn = PHHNTLC_TYPE;

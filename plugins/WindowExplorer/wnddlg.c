@@ -93,7 +93,7 @@ VOID WeShowWindowsDialog(
         PWINDOWS_CONTEXT context;
 
         context = PhCreateAlloc(sizeof(WINDOWS_CONTEXT));
-        memset(context, 0, sizeof(WINDOWS_CONTEXT));
+        RtlZeroMemory(context, sizeof(WINDOWS_CONTEXT));
         RtlCopyMemory(&context->Selector, Selector, sizeof(WE_WINDOW_SELECTOR));
         context->ColorNew = PhGetIntegerSetting(L"ColorNew");
         context->ColorRemoved = PhGetIntegerSetting(L"ColorRemoved");
@@ -120,7 +120,7 @@ VOID WeShowWindowsPropPage(
     PWINDOWS_CONTEXT context;
 
     context = PhCreateAlloc(sizeof(WINDOWS_CONTEXT));
-    memset(context, 0, sizeof(WINDOWS_CONTEXT));
+    RtlZeroMemory(context, sizeof(WINDOWS_CONTEXT));
     RtlCopyMemory(&context->Selector, Selector, sizeof(WE_WINDOW_SELECTOR));
     context->ColorNew = PhGetIntegerSetting(L"ColorNew");
     context->ColorRemoved = PhGetIntegerSetting(L"ColorRemoved");

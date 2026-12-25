@@ -227,7 +227,7 @@ PVOID AtpCreateModulesResult(
     ULONG flags = 0;
     PVOID entry;
 
-    memset(&context, 0, sizeof(AT_MODULE_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_MODULE_CONTEXT));
     AtInitializeRows(&context.Modules, Call->Arguments);
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.Summary = Summary;
@@ -538,7 +538,7 @@ BOOLEAN AtFindProcessModule(
     AT_FIND_MODULE_CONTEXT context;
     NTSTATUS status;
 
-    memset(&context, 0, sizeof(AT_FIND_MODULE_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_FIND_MODULE_CONTEXT));
     context.Address = Address;
     context.Name = Name;
 
@@ -671,7 +671,7 @@ VOID AtpGetProcessImageCoherency(
     ULONG64 maxModules = AT_COHERENCY_DEFAULT_MODULES;
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_COHERENCY_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_COHERENCY_CONTEXT));
 
     if (!Target->ProcessItem->FileName)
     {
@@ -804,7 +804,7 @@ VOID AtpGetImagePageModifications(
     BOOLEAN haveAddress;
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_PAGE_MODIFICATION_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_PAGE_MODIFICATION_CONTEXT));
 
     moduleName = AtGetArgumentString(Call->Arguments, "module_name");
 

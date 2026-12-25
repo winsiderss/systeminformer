@@ -293,7 +293,7 @@ VOID EtInitializeFirewallTab(
     PTOOLSTATUS_TAB_INFO tabInfo;
     PH_MAIN_TAB_PAGE page;
 
-    memset(&page, 0, sizeof(PH_MAIN_TAB_PAGE));
+    RtlZeroMemory(&page, sizeof(PH_MAIN_TAB_PAGE));
     page.Name = FwTreePageText;
     page.Callback = FwTabPageCallback;
     EtFwAddedTabPage = PhPluginCreateTabPage(&page);
@@ -489,7 +489,7 @@ PFW_EVENT_ITEM AddFwNode(
 {
     PhInitializeTreeNewNode(&FwItem->Node);
 
-    memset(FwItem->TextCache, 0, sizeof(PH_STRINGREF) * FW_COLUMN_MAXIMUM);
+    RtlZeroMemory(FwItem->TextCache, sizeof(PH_STRINGREF) * FW_COLUMN_MAXIMUM);
     FwItem->Node.TextCache = FwItem->TextCache;
     FwItem->Node.TextCacheSize = FW_COLUMN_MAXIMUM;
 
@@ -557,7 +557,7 @@ VOID UpdateFwNode(
     _In_ PFW_EVENT_ITEM FwNode
     )
 {
-    memset(FwNode->TextCache, 0, sizeof(PH_STRINGREF) * FW_COLUMN_MAXIMUM);
+    RtlZeroMemory(FwNode->TextCache, sizeof(PH_STRINGREF) * FW_COLUMN_MAXIMUM);
 
     PhInvalidateTreeNewNode(&FwNode->Node, TN_CACHE_ICON);
     TreeNew_InvalidateNode(FwTreeNewHandle, &FwNode->Node);
@@ -596,7 +596,7 @@ VOID FwTickNodes(
         PFW_EVENT_ITEM node = (PFW_EVENT_ITEM)FwNodeList->Items[i];
 
         // The name and file name never change, so we don't invalidate that.
-        memset(&node->TextCache[1], 0, sizeof(PH_STRINGREF) * (FW_COLUMN_MAXIMUM - 2));
+        RtlZeroMemory(&node->TextCache[1], sizeof(PH_STRINGREF) * (FW_COLUMN_MAXIMUM - 2));
         // Always get the newest tooltip text from the process tree.
         PhSwapReference(&node->TooltipText, NULL);
     }
@@ -909,8 +909,8 @@ BEGIN_SORT_FUNCTION(LocalAddress)
     SCOPE_ID scopeId1;
     SCOPE_ID scopeId2;
 
-    memset(&localAddress1, 0, sizeof(SOCKADDR_IN6)); // memset for zero padding (dmex)
-    memset(&localAddress2, 0, sizeof(SOCKADDR_IN6));
+    RtlZeroMemory(&localAddress1, sizeof(SOCKADDR_IN6)); // memset for zero padding (dmex)
+    RtlZeroMemory(&localAddress2, sizeof(SOCKADDR_IN6));
 
     if (node1->LocalEndpoint.Address.Type == PH_NETWORK_TYPE_IPV4)
     {
@@ -961,8 +961,8 @@ BEGIN_SORT_FUNCTION(RemoteAddress)
     SCOPE_ID scopeId1;
     SCOPE_ID scopeId2;
 
-    memset(&remoteAddress1, 0, sizeof(SOCKADDR_IN6)); // memset for zero padding (dmex)
-    memset(&remoteAddress2, 0, sizeof(SOCKADDR_IN6));
+    RtlZeroMemory(&remoteAddress1, sizeof(SOCKADDR_IN6)); // memset for zero padding (dmex)
+    RtlZeroMemory(&remoteAddress2, sizeof(SOCKADDR_IN6));
 
     if (node1->RemoteEndpoint.Address.Type == PH_NETWORK_TYPE_IPV4)
     {
@@ -1879,7 +1879,7 @@ VOID EtFwInvalidateAllFwNodes(
     {
         PFW_EVENT_ITEM node = FwNodeList->Items[i];
 
-        memset(node->TextCache, 0, sizeof(PH_STRINGREF) * (FW_COLUMN_MAXIMUM - 2));
+        RtlZeroMemory(node->TextCache, sizeof(PH_STRINGREF) * (FW_COLUMN_MAXIMUM - 2));
         PhInvalidateTreeNewNode(&node->Node, TN_CACHE_COLOR);
     }
 
@@ -1896,7 +1896,7 @@ VOID EtFwInvalidateAllFwNodesHostnames(
     {
         PFW_EVENT_ITEM node = FwNodeList->Items[i];
 
-        memset(node->TextCache, 0, sizeof(PH_STRINGREF) * (FW_COLUMN_MAXIMUM - 2));
+        RtlZeroMemory(node->TextCache, sizeof(PH_STRINGREF) * (FW_COLUMN_MAXIMUM - 2));
         PhInvalidateTreeNewNode(&node->Node, TN_CACHE_COLOR);
 
         EtFwQueryHostnameForEntry(node);

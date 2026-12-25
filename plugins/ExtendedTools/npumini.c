@@ -20,7 +20,7 @@ VOID EtNpuMiniInformationInitializing(
 {
     PH_MINIINFO_LIST_SECTION section;
 
-    memset(&section, 0, sizeof(PH_MINIINFO_LIST_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_MINIINFO_LIST_SECTION));
     section.Callback = EtpNpuListSectionCallback;
     Pointers->CreateListSection(L"NPU", 0, &section);
 }
