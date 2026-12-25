@@ -389,104 +389,108 @@ VOID NTAPI EtpEtwEventCallback(
         {
         case EVENT_TRACE_TYPE_SEND:
             {
-                PWMI_TCPIP_V4 data = EventRecord->UserData;
+                PWMI_TCPIP_SEND_V4 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_TCPIP_SEND_V4))
+                {
+                    dprintf("Unexpected TcpIp send V4 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_TCPIP_SEND_V4));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                PH_IP_ENDPOINT destination;
 
-                source.Address.Type = PH_NETWORK_TYPE_IPV4;
-                source.Port = _byteswap_ushort(data->SourcePort);
-                memcpy(source.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
-
-                destination.Address.Type = PH_NETWORK_TYPE_IPV4;
-                destination.Port = _byteswap_ushort(data->DestinationPort);
-                memcpy(destination.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkSendType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_TCP | PH_NETWORK_TYPE_IPV4;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
             break;
         case EVENT_TRACE_TYPE_RECEIVE:
             {
-                PWMI_TCPIP_V4 data = EventRecord->UserData;
+                PWMI_TCPIP_RECEIVE_V4 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_TCPIP_RECEIVE_V4))
+                {
+                    dprintf("Unexpected TcpIp receive V4 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_TCPIP_RECEIVE_V4));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                PH_IP_ENDPOINT destination;
 
-                source.Address.Type = PH_NETWORK_TYPE_IPV4;
-                source.Port = _byteswap_ushort(data->SourcePort);
-                memcpy(source.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
-
-                destination.Address.Type = PH_NETWORK_TYPE_IPV4;
-                destination.Port = _byteswap_ushort(data->DestinationPort);
-                memcpy(destination.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkReceiveType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_TCP | PH_NETWORK_TYPE_IPV4;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
             break;
         case EVENT_TRACE_TYPE_TCPIP_SEND_IPV6:
             {
-                PWMI_TCPIP_V6 data = EventRecord->UserData;
+                PWMI_TCPIP_SEND_V6 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_TCPIP_SEND_V6))
+                {
+                    dprintf("Unexpected TcpIp send V6 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_TCPIP_SEND_V6));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                PH_IP_ENDPOINT destination;
 
-                source.Address.Type = PH_NETWORK_TYPE_IPV6;
-                source.Port = _byteswap_ushort(data->SourcePort);
-                memcpy(source.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
-
-                destination.Address.Type = PH_NETWORK_TYPE_IPV6;
-                destination.Port = _byteswap_ushort(data->DestinationPort);
-                memcpy(destination.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkSendType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_TCP | PH_NETWORK_TYPE_IPV6;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
             break;
         case EVENT_TRACE_TYPE_TCPIP_RECEIVE_IPV6:
             {
-                PWMI_TCPIP_V6 data = EventRecord->UserData;
+                PWMI_TCPIP_RECEIVE_V6 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_TCPIP_RECEIVE_V6))
+                {
+                    dprintf("Unexpected TcpIp receive V6 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_TCPIP_RECEIVE_V6));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                PH_IP_ENDPOINT destination;
 
-                source.Address.Type = PH_NETWORK_TYPE_IPV6;
-                source.Port = _byteswap_ushort(data->SourcePort);
-                memcpy(source.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
-
-                destination.Address.Type = PH_NETWORK_TYPE_IPV6;
-                destination.Port = _byteswap_ushort(data->DestinationPort);
-                memcpy(destination.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkReceiveType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_TCP | PH_NETWORK_TYPE_IPV6;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
@@ -500,24 +504,26 @@ VOID NTAPI EtpEtwEventCallback(
         case EVENT_TRACE_TYPE_SEND:
             {
                 PWMI_UDP_V4 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_UDP_V4))
+                {
+                    dprintf("Unexpected UdpIp send V4 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_UDP_V4));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                //PH_IP_ENDPOINT destination;
 
-                source.Address.Type = PH_NETWORK_TYPE_IPV4;
-                memcpy(source.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
-                source.Port = _byteswap_ushort(data->SourcePort);
-                //destination.Address.Type = PH_NETWORK_TYPE_IPV4;
-                //destination.Address.Ipv4 = data->daddr.s_addr;
-                //destination.Port = _byteswap_ushort(data->dport);
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkSendType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_UDP | PH_NETWORK_TYPE_IPV4;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                //networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
@@ -525,26 +531,26 @@ VOID NTAPI EtpEtwEventCallback(
         case EVENT_TRACE_TYPE_RECEIVE:
             {
                 PWMI_UDP_V4 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_UDP_V4))
+                {
+                    dprintf("Unexpected UdpIp receive V4 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_UDP_V4));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                //PH_IP_ENDPOINT destination;
 
-                // Note: The endpoints are swapped for incoming UDP packets. The destination endpoint
-                // corresponds to the local socket not the source endpoint. (DavidXanatos)
-                source.Address.Type = PH_NETWORK_TYPE_IPV4;
-                memcpy(source.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
-                source.Port = _byteswap_ushort(data->DestinationPort);
-                //destination.Address.Type = PH_NETWORK_TYPE_IPV4;
-                //destination.Address.Ipv4 = data->saddr.s_addr;
-                //destination.Port = _byteswap_ushort(data->dport);
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkReceiveType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_UDP | PH_NETWORK_TYPE_IPV4;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                //networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv4, data->SourceAddress, sizeof(IN_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv4, data->DestinationAddress, sizeof(IN_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
@@ -552,24 +558,26 @@ VOID NTAPI EtpEtwEventCallback(
         case EVENT_TRACE_TYPE_TCPIP_SEND_IPV6:
             {
                 PWMI_UDP_V6 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_UDP_V6))
+                {
+                    dprintf("Unexpected UdpIp send V6 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_UDP_V6));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                //PH_IP_ENDPOINT destination;
 
-                source.Address.Type = PH_NETWORK_TYPE_IPV6;
-                memcpy(source.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
-                source.Port = _byteswap_ushort(data->SourcePort);
-                //destination.Address.Type = PH_NETWORK_TYPE_IPV6;
-                //destination.Address.In6Addr = data->daddr;
-                //destination.Port = _byteswap_ushort(data->dport);
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkSendType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_UDP | PH_NETWORK_TYPE_IPV6;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                //networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
@@ -577,32 +585,33 @@ VOID NTAPI EtpEtwEventCallback(
         case EVENT_TRACE_TYPE_TCPIP_RECEIVE_IPV6:
             {
                 PWMI_UDP_V6 data = EventRecord->UserData;
+
+                if (EventRecord->UserDataLength < sizeof(WMI_UDP_V6))
+                {
+                    dprintf("Unexpected UdpIp receive V6 event size %u (expected %u).\n", EventRecord->UserDataLength, (ULONG)sizeof(WMI_UDP_V6));
+                    break;
+                }
+
                 ET_ETW_NETWORK_EVENT networkEvent;
-                PH_IP_ENDPOINT source;
-                //PH_IP_ENDPOINT destination;
 
-                // Note: The endpoints are swapped for incoming UDP packets. The destination endpoint
-                // corresponds to the local socket not the source endpoint. (DavidXanatos)
-                source.Address.Type = PH_NETWORK_TYPE_IPV6;
-                memcpy(source.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
-                source.Port = _byteswap_ushort(data->DestinationPort);
-                //destination.Address.Type = PH_NETWORK_TYPE_IPV6;
-                //destination.Address.In6Addr = data->saddr;
-                //destination.Port = _byteswap_ushort(data->dport);
-
-                memset(&networkEvent, 0, sizeof(ET_ETW_NETWORK_EVENT));
+                RtlZeroMemory(&networkEvent, sizeof(ET_ETW_NETWORK_EVENT));
                 networkEvent.Type = EtEtwNetworkReceiveType;
                 networkEvent.ProtocolType = PH_PROTOCOL_TYPE_UDP | PH_NETWORK_TYPE_IPV6;
                 networkEvent.TransferSize = data->TransferSize;
                 networkEvent.ClientId.UniqueProcess = UlongToHandle(data->ProcessId);
-                networkEvent.LocalEndpoint = source;
-                //networkEvent.RemoteEndpoint = destination;
+                networkEvent.SourceEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.SourceEndpoint.Address.Ipv6, data->SourceAddress, sizeof(IN6_ADDR));
+                networkEvent.SourceEndpoint.Port = _byteswap_ushort(data->SourcePort);
+                networkEvent.DestinationEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+                RtlCopyMemory(networkEvent.DestinationEndpoint.Address.Ipv6, data->DestinationAddress, sizeof(IN6_ADDR));
+                networkEvent.DestinationEndpoint.Port = _byteswap_ushort(data->DestinationPort);
 
                 EtProcessNetworkEvent(&networkEvent);
             }
             break;
         }
     }
+
     //else if (IsEqualGUID(&EventRecord->EventHeader.ProviderId, &StackWalkGuid_I))
     //{
     //    ULONG stackWalkEventCount = (EventRecord->UserDataLength - UFIELD_OFFSET(ET_ETW_STACKWALK_EVENT, Stack)) / sizeof(ULONG_PTR);

@@ -2723,6 +2723,10 @@ typedef struct _WMI_FILE_IO_WOW64
 // layouts cannot be cross-checked against the kernel image and are reproduced
 // here from the published MOF definitions.
 //
+// The raw MOF field names are socket-relative for TCP receive. Use the
+// WMI_TCPIP_RECEIVE_V4/V6 views for packet-relative Source and Destination.
+// ProcessId is the payload PID. SourcePort and DestinationPort are in network byte order.
+//
 #include <pshpack1.h>
 
 // TcpIp_TypeGroup1 (receive, disconnect, retransmit, reconnect, copy).
@@ -2856,6 +2860,32 @@ typedef struct _WMI_UDP_V6
     ULONG ConnectionId;
 } WMI_UDP_V6, *PWMI_UDP_V6;
 
+// TCP receive uses the TypeGroup1/3 wire layout, but its MOF daddr/dport
+// slots hold the packet source. Name the fields by packet direction here.
+typedef struct _WMI_TCPIP_RECEIVE_V4
+{
+    ULONG ProcessId;
+    ULONG TransferSize;
+    UCHAR SourceAddress[4];
+    UCHAR DestinationAddress[4];
+    USHORT SourcePort;
+    USHORT DestinationPort;
+    ULONG SequenceNumber;
+    ULONG ConnectionId;
+} WMI_TCPIP_RECEIVE_V4, *PWMI_TCPIP_RECEIVE_V4;
+
+typedef struct _WMI_TCPIP_RECEIVE_V6
+{
+    ULONG ProcessId;
+    ULONG TransferSize;
+    UCHAR SourceAddress[16];
+    UCHAR DestinationAddress[16];
+    USHORT SourcePort;
+    USHORT DestinationPort;
+    ULONG SequenceNumber;
+    ULONG ConnectionId;
+} WMI_TCPIP_RECEIVE_V6, *PWMI_TCPIP_RECEIVE_V6;
+
 #include <poppack.h>
 
 static_assert(sizeof(WMI_TCPIP_V4) == 28, "WMI_TCPIP_V4 must equal 28");
@@ -2867,6 +2897,8 @@ static_assert(sizeof(WMI_TCPIP_CONNECT_V6) == 68, "WMI_TCPIP_CONNECT_V6 must equ
 static_assert(sizeof(WMI_TCPIP_FAIL) == 4, "WMI_TCPIP_FAIL must equal 4");
 static_assert(sizeof(WMI_UDP_V4) == 28, "WMI_UDP_V4 must equal 28");
 static_assert(sizeof(WMI_UDP_V6) == 52, "WMI_UDP_V6 must equal 52");
+static_assert(sizeof(WMI_TCPIP_RECEIVE_V4) == 28, "WMI_TCPIP_RECEIVE_V4 must equal 28");
+static_assert(sizeof(WMI_TCPIP_RECEIVE_V6) == 52, "WMI_TCPIP_RECEIVE_V6 must equal 52");
 
 //
 // EtwTracePageFault emits a fixed body of 16 bytes (PageFault

@@ -1412,6 +1412,30 @@ PhGetJobBasicUiRestrictions(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhSetJobFreeze(
+    _In_ HANDLE JobHandle,
+    _In_ BOOLEAN Freeze
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhSetJobKillOnClose(
+    _In_ HANDLE JobHandle,
+    _In_ BOOLEAN KillOnClose
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhCreateFrozenJobForProcess(
+    _Out_ PHANDLE JobHandle,
+    _In_ HANDLE ProcessHandle
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhQueryTokenVariableSize(
     _In_ HANDLE TokenHandle,
     _In_ TOKEN_INFORMATION_CLASS TokenInformationClass,

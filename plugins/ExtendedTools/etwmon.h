@@ -15,6 +15,10 @@
 
 #include <evntcons.h>
 
+#ifndef ET_USE_THREAD_LIFECYCLE_EVENTS
+#define ET_USE_THREAD_LIFECYCLE_EVENTS 1
+#endif
+
 #define KERNEL_FILE_KEYWORD_FILENAME 0x10
 #define KERNEL_FILE_KEYWORD_FILEIO 0x20
 #define KERNEL_FILE_KEYWORD_OP_END 0x40
@@ -98,9 +102,24 @@ typedef struct _ET_ETW_NETWORK_EVENT
     ULONG ProtocolType;
     ULONG TransferSize;
     CLIENT_ID ClientId;
-    PH_IP_ENDPOINT LocalEndpoint;
-    PH_IP_ENDPOINT RemoteEndpoint;
+    // Packet-relative endpoints with ports in host byte order.
+    PH_IP_ENDPOINT SourceEndpoint;
+    PH_IP_ENDPOINT DestinationEndpoint;
 } ET_ETW_NETWORK_EVENT, *PET_ETW_NETWORK_EVENT;
+
+FORCEINLINE PPH_IP_ENDPOINT EtNetworkEventLocalEndpoint(
+    _In_ PET_ETW_NETWORK_EVENT Event
+    )
+{
+    return Event->Type == EtEtwNetworkReceiveType ? &Event->DestinationEndpoint : &Event->SourceEndpoint;
+}
+
+FORCEINLINE PPH_IP_ENDPOINT EtNetworkEventRemoteEndpoint(
+    _In_ PET_ETW_NETWORK_EVENT Event
+    )
+{
+    return Event->Type == EtEtwNetworkReceiveType ? &Event->SourceEndpoint : &Event->DestinationEndpoint;
+}
 
 typedef struct _ET_ETW_STACKWALK_EVENT
 {
@@ -122,6 +141,18 @@ VOID EtProcessNetworkEvent(
 HANDLE EtThreadIdToProcessId(
     _In_ HANDLE ThreadId
     );
+
+#if ET_USE_THREAD_LIFECYCLE_EVENTS
+VOID EtSetThreadMapEventMode(
+    _In_ BOOLEAN Enabled
+    );
+
+VOID EtUpdateThreadMap(
+    _In_ HANDLE ThreadId,
+    _In_ HANDLE ProcessId,
+    _In_ BOOLEAN Starting
+    );
+#endif
 
 // etwdisk
 
