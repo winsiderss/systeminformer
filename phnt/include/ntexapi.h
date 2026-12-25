@@ -10662,9 +10662,70 @@ typedef struct _XSTATE_CONFIGURATION_24H2
 static_assert(sizeof(XSTATE_CONFIGURATION_24H2) == 0x348, "XSTATE_CONFIGURATION_24H2 size is incorrect");
 
 /**
+ * Windows 11 26H1 shared-page XSTATE configuration, independent of the installed SDK.
+ * The 26H1 layout occupies 0x358 bytes. SDKs older than 10.0.28000 define a smaller
+ * XSTATE_CONFIGURATION, which must not shift the trailing KUSER fields.
+ * Feature arrays are indexed by XSTATE feature number (64 entries).
+ */
+typedef struct _XSTATE_CONFIGURATION_26H1
+{
+    ULONG64 EnabledFeatures;
+    ULONG64 EnabledVolatileFeatures;
+    ULONG Size;
+    union
+    {
+        ULONG ControlFlags;
+        struct
+        {
+            ULONG OptimizedSave : 1;
+            ULONG CompactionEnabled : 1;
+            ULONG ExtendedFeatureDisable : 1;
+            ULONG ReservedControlFlags : 29;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    XSTATE_FEATURE Features[64];
+    ULONG64 EnabledSupervisorFeatures;
+    ULONG64 AlignedFeatures;
+    ULONG AllFeatureSize;
+    ULONG AllFeatures[64];
+    ULONG64 EnabledUserVisibleSupervisorFeatures;
+    ULONG64 ExtendedFeatureDisableFeatures;
+    ULONG AllNonLargeFeatureSize;
+    union
+    {
+        // AMD64
+        struct
+        {
+            ULONG Amd64Spare1[3];
+        } DUMMYSTRUCTNAME;
+        // ARM64
+        struct
+        {
+            USHORT MaxSveVectorLength;
+            USHORT MaxSmeVectorLength;
+            USHORT SmeZTRegisterCount;
+            union
+            {
+                USHORT Arm64Flags;
+                struct
+                {
+                    USHORT SmeFa64 : 1;
+                    USHORT ReservedArm64Flags : 15;
+                } DUMMYSTRUCTNAME;
+            } DUMMYUNIONNAME;
+            UCHAR SupportedSmeVectorLengths;
+            UCHAR Arm64Spare[3];
+        } DUMMYSTRUCTNAME2;
+    } DUMMYUNIONNAME2;
+    ULONG64 Spare;
+} XSTATE_CONFIGURATION_26H1, *PXSTATE_CONFIGURATION_26H1;
+
+static_assert(sizeof(XSTATE_CONFIGURATION_26H1) == 0x358, "XSTATE_CONFIGURATION_26H1 size is incorrect");
+
+/**
  * The KUSER_SHARED_DATA structure contains information shared with user-mode.
  * Define PHNT_VERSION for the target OS before including phnt.h; the default
- * PHNT_WINDOWS_NEW follows the installed SDK XSTATE layout.
+ * PHNT_WINDOWS_NEW uses the newest known layout, independent of the installed SDK.
  *
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data
  */
@@ -11339,7 +11400,7 @@ typedef struct _KUSER_SHARED_DATA
     // UserPointerAuthMask stays at 0x730.
     //
 
-    XSTATE_CONFIGURATION XState;
+    XSTATE_CONFIGURATION_26H1 XState;
 
     ULONG64 UserPointerAuthMask;
 
@@ -11349,7 +11410,7 @@ typedef struct _KUSER_SHARED_DATA
     //
 
 #if defined(_ARM64_)
-    XSTATE_CONFIGURATION XStateArm64;
+    XSTATE_CONFIGURATION_26H1 XStateArm64;
 #else
     ULONG Reserved10[214];
 #endif
