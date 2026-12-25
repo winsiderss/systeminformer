@@ -603,6 +603,7 @@ VOID RemoveThreadStackNode(
     TreeNew_NodesStructured(Context->TreeNewHandle);
 }
 
+// The caller must restructure or repaint the tree once it has updated all of its nodes.
 VOID UpdateThreadStackNode(
     _In_ PPH_THREAD_STACK_CONTEXT Context,
     _In_ PPH_STACK_TREE_ROOT_NODE Node
@@ -611,7 +612,6 @@ VOID UpdateThreadStackNode(
     memset(Node->TextCache, 0, sizeof(PH_STRINGREF) * TREE_COLUMN_ITEM_MAXIMUM);
 
     PhInvalidateTreeNewNode(&Node->Node, TN_CACHE_COLOR);
-    TreeNew_NodesStructured(Context->TreeNewHandle);
 }
 
 BOOLEAN NTAPI ThreadStackTreeNewCallback(
@@ -1899,6 +1899,7 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
         {
             PSLIST_ENTRY listEntry;
             PSLIST_ENTRY reversed = NULL;
+            BOOLEAN updated = FALSE;
 
             // The worker pushes results onto ResolvedListHead and posts this message whenever
             // the list transitions from empty. Flush everything and apply in push order.
@@ -1951,14 +1952,35 @@ INT_PTR CALLBACK PhpThreadStackDlgProc(
                     node->LanguageString = item->Language;
 
                     UpdateThreadStackNode(context, node);
+                    updated = TRUE;
                 }
 
                 PhpFreeThreadStackResolvedItem(resolvedItem);
             }
 
-            // Symbols changed; re-evaluate the search filter.
-            if (context->SearchMatchHandle)
-                PhApplyTreeNewFilters(&context->TreeFilterSupport);
+            // Restructure at most once per batch: each restructure re-sorts and re-walks
+            // every frame, so doing it per symbol is O(n^2) on deep stacks. Symbols only
+            // affect the row order or visibility when searching or sorting by one of them.
+            if (updated)
+            {
+                if (context->SearchMatchHandle)
+                {
+                    PhApplyTreeNewFilters(&context->TreeFilterSupport);
+                }
+                else if (
+                    context->TreeNewSortColumn == PH_STACK_TREE_COLUMN_SYMBOL ||
+                    context->TreeNewSortColumn == PH_STACK_TREE_COLUMN_FILENAME ||
+                    context->TreeNewSortColumn == PH_STACK_TREE_COLUMN_LINETEXT ||
+                    context->TreeNewSortColumn == PH_STACK_TREE_COLUMN_LANGUAGE
+                    )
+                {
+                    TreeNew_NodesStructured(context->TreeNewHandle);
+                }
+                else
+                {
+                    PhInvalidateRect(context->TreeNewHandle, NULL, FALSE);
+                }
+            }
         }
         return TRUE;
     case WM_PH_SYMBOL_STATUS:
@@ -3121,11 +3143,6 @@ VOID PhpApplyThreadStackFrames(
 
     ClearThreadStackTree(Context);
 
-    // Suspend redraw so the per-node TreeNew_NodesStructured calls coalesce into a
-    // single restructure/layout pass instead of running O(n) work per frame, which
-    // makes deep call stacks O(n^2) and freezes the UI. (issue #2914)
-    TreeNew_SetRedraw(Context->TreeNewHandle, FALSE);
-
     for (i = 0; i < Context->List->Count; i++)
     {
         PTHREAD_STACK_ITEM item = Context->List->Items[i];
@@ -3209,8 +3226,6 @@ VOID PhpApplyThreadStackFrames(
 
         UpdateThreadStackNode(Context, stackNode);
     }
-
-    TreeNew_SetRedraw(Context->TreeNewHandle, TRUE);
 
     TreeNew_NodesStructured(Context->TreeNewHandle);
 
