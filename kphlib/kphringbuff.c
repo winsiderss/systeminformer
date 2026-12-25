@@ -20,26 +20,34 @@
  * caller once the callback routine returns TRUE or if there are no more buffer
  * to process.
  *
+ * When KphRingDrained is returned the ring remains marked as processing and the
+ * producer does not signal the event for new buffers. The caller may wait for a
+ * short time to let more buffers accumulate but must call this routine again.
+ * Only wait indefinitely on the event when KphRingIdle is returned.
+ *
  * \param[in] Ring Pointer to the user ring buffer block.
  * \param[in] Callback Routine to process the ring buffer entries. The routine
  * should return FALSE to continue to processing, otherwise TRUE to stop.
  * \param[in] Context The context to pass to the callback routine.
  *
- * \return TRUE if there are more buffers to process, FALSE otherwise.
+ * \return KphRingMore if there are more buffers to process, KphRingDrained if
+ * buffers were processed and there are no more, KphRingIdle if there were none.
  */
-BOOLEAN KphProcessRingBuffer(
+KPH_RING_RESULT KphProcessRingBuffer(
     _In_ PKPH_RING_BUFFER_USER Ring,
     _In_ PKPH_RING_CALLBACK Callback,
     _In_opt_ PVOID Context
     )
 {
     BOOLEAN more;
+    BOOLEAN processed;
     ULONG consumerPos;
     ULONG producerPos;
     PKPH_RING_HEADER headerPointer;
     KPH_RING_HEADER header;
 
     more = TRUE;
+    processed = FALSE;
 
     WriteULongRelease(&Ring->Consumer->Processing, TRUE);
 
@@ -93,9 +101,15 @@ BOOLEAN KphProcessRingBuffer(
         }
 
         WriteULongRelease(&Ring->Consumer->Position, consumerPos);
+        processed = TRUE;
     }
 
 Exit:
+
+    if (!more && processed)
+    {
+        return KphRingDrained;
+    }
 
     InterlockedExchange((LONG*)&Ring->Consumer->Processing, FALSE);
 
@@ -118,5 +132,5 @@ Exit:
         }
     }
 
-    return more;
+    return (more ? KphRingMore : KphRingIdle);
 }

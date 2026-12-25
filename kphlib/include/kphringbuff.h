@@ -74,7 +74,14 @@ KPH_RING_CALLBACK(
     );
 typedef KPH_RING_CALLBACK* PKPH_RING_CALLBACK;
 
-BOOLEAN KphProcessRingBuffer(
+typedef enum _KPH_RING_RESULT
+{
+    KphRingMore,    // more buffers to process
+    KphRingDrained, // processed buffers, still marked as processing
+    KphRingIdle     // no buffers to process
+} KPH_RING_RESULT;
+
+KPH_RING_RESULT KphProcessRingBuffer(
     _In_ PKPH_RING_BUFFER_USER Ring,
     _In_ PKPH_RING_CALLBACK Callback,
     _In_opt_ PVOID Context

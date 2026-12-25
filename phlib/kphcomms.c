@@ -48,6 +48,7 @@ ULONG KphpCommsTlsSlot = TLS_OUT_OF_INDEXES;
 #define KPH_COMMS_MESSAGE_SCALE         2
 #define KPH_COMMS_THREAD_SCALE          2
 #define KPH_COMMS_MAX_MESSAGES          1024
+#define KPH_COMMS_RING_LINGER_TIME      5 // ms
 #define KPH_COMMS_THREAD_PROPERTIES_SET UlongToPtr(1)
 
 VOID KphpCommsSetThreadProperties(
@@ -246,15 +247,21 @@ NTSTATUS NTAPI KphpRingBufferProcessor(
 
     while (PhAcquireRundownProtection(&KphpCommsRundown))
     {
+        KPH_RING_RESULT result;
+
         PhReleaseRundownProtection(&KphpCommsRundown);
 
-        if (!KphProcessRingBuffer(&KphpCommsRingBuffer.Ring, KphpRingBufferCallback, NULL))
-        {
-            if (KphpCommsRingBuffer.EventHandle)
-                PhWaitForSingleObject(KphpCommsRingBuffer.EventHandle, INFINITE);
-            else
-                PhDelayExecution(300);
-        }
+        result = KphProcessRingBuffer(&KphpCommsRingBuffer.Ring, KphpRingBufferCallback, NULL);
+
+        if (result == KphRingMore)
+            continue;
+
+        if (!KphpCommsRingBuffer.EventHandle)
+            PhDelayExecution(300);
+        else if (result == KphRingDrained)
+            PhWaitForSingleObject(KphpCommsRingBuffer.EventHandle, KPH_COMMS_RING_LINGER_TIME);
+        else
+            PhWaitForSingleObject(KphpCommsRingBuffer.EventHandle, INFINITE);
     }
 
     return STATUS_SUCCESS;
