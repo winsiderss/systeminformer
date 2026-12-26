@@ -142,6 +142,96 @@
 #endif
 #endif
 
+#if defined(NTDDI_WIN11_GE) && !defined(_M_CEE_PURE) && (defined(_M_IX86) || defined(_M_AMD64) || defined(_M_ARM64) || defined(_M_ARM64EC))
+#define PHNT_TEB_INTRINSICS
+
+/**
+ * Returns the calling process's PEB from the calling thread's TEB.
+ */
+#define NtCurrentPeb() ((PPEB)NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, ProcessEnvironmentBlock)))
+
+/**
+ * Returns the process identifier stored in the calling thread's TEB.
+ */
+#define NtCurrentProcessId() ((HANDLE)NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, ClientId.UniqueProcess)))
+
+/**
+ * Returns the thread identifier stored in the calling thread's TEB.
+ */
+#define NtCurrentThreadId() ((HANDLE)NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, ClientId.UniqueThread)))
+
+#else
+
+/**
+ * Returns the calling process's PEB from the calling thread's TEB.
+ */
+#define NtCurrentPeb() (NtCurrentTeb()->ProcessEnvironmentBlock)
+
+/**
+ * Returns the process identifier stored in the calling thread's TEB.
+ */
+#define NtCurrentProcessId() (NtCurrentTeb()->ClientId.UniqueProcess)
+
+/**
+ * Returns the thread identifier stored in the calling thread's TEB.
+ */
+#define NtCurrentThreadId() (NtCurrentTeb()->ClientId.UniqueThread)
+
+#endif
+
+/**
+ * Returns a pseudo-handle to the calling process.
+ */
+#define NtCurrentProcess() ((HANDLE)(LONG_PTR)-1)
+#define ZwCurrentProcess() NtCurrentProcess()
+
+/**
+ * Returns a pseudo-handle to the calling thread.
+ */
+#define NtCurrentThread() ((HANDLE)(LONG_PTR)-2)
+#define ZwCurrentThread() NtCurrentThread()
+
+/**
+ * Returns a pseudo-handle to the current session.
+ */
+#define NtCurrentSession() ((HANDLE)(LONG_PTR)-3)
+#define ZwCurrentSession() NtCurrentSession()
+
+/**
+ * Returns a pseudo-handle to the calling process's primary token.
+ */
+#define NtCurrentProcessToken() ((HANDLE)(LONG_PTR)-4)
+
+/**
+ * Returns a pseudo-handle to the calling thread's impersonation token, if present.
+ */
+#define NtCurrentThreadToken() ((HANDLE)(LONG_PTR)-5)
+
+/**
+ * Returns a pseudo-handle to the calling thread's effective token.
+ *
+ * \remarks Uses the thread's impersonation token, or the process's primary token if the thread is not impersonating.
+ */
+#define NtCurrentThreadEffectiveToken() ((HANDLE)(LONG_PTR)-6)
+
+/**
+ * Returns a pseudo-handle to the current silo for APIs that accept a silo handle.
+ */
+#define NtCurrentSilo() ((HANDLE)(LONG_PTR)-1)
+
+/**
+ * Returns the base address of the containing image (the executable or DLL, as applicable).
+ */
+#define NtCurrentImageBase() ((PVOID)((PIMAGE_DOS_HEADER)&__ImageBase))
+
+/**
+ * Returns the active console session identifier.
+ *
+ * \remarks This can differ from the calling process's session identifier.
+ * Uses RtlGetActiveConsoleId to access USER_SHARED_DATA->ActiveConsoleId.
+ */
+#define NtCurrentSessionId() (RtlGetActiveConsoleId())
+
 //
 // Process information structures
 //
@@ -273,7 +363,7 @@ typedef enum _PROCESSINFOCLASS
     ProcessFreeFiberShadowStackAllocation,          // s: PROCESS_FREE_FIBER_SHADOW_STACK_ALLOCATION_INFORMATION (NtCurrentProcess, user-mode only)
     ProcessAltSystemCallInformation,                // s: PROCESS_SYSCALL_PROVIDER_INFORMATION // since 20H1 // 100
     ProcessDynamicEHContinuationTargets,            // s: PROCESS_DYNAMIC_EH_CONTINUATION_TARGETS_INFORMATION
-    ProcessDynamicEnforcedCetCompatibleRanges,      // s: PROCESS_DYNAMIC_ENFORCED_ADDRESS_RANGE_INFORMATION // since 20H2
+    ProcessDynamicEnforcedCetCompatibleRanges,      // s: PROCESS_DYNAMIC_ENFORCED_ADDRESS_RANGES_INFORMATION // since 20H2
     ProcessCreateStateChange,                       // qs: Obsolete // since WIN11
     ProcessApplyStateChange,                        // qs: Obsolete
     ProcessEnableOptionalXStateFeatures,            // s: ULONG64 (current process, user-mode only) // EnableProcessOptionalXStateFeatures
@@ -288,7 +378,8 @@ typedef enum _PROCESSINFOCLASS
     ProcessNetworkIoCounters,                       // q: PROCESS_NETWORK_COUNTERS
     ProcessFindFirstThreadByTebValue,               // q: PROCESS_TEB_VALUE_INFORMATION // NtCurrentProcess
     ProcessEnclaveAddressSpaceRestriction,          // qs: Obsolete // since 25H2
-    ProcessAvailableCpus,                           // qs: Obsolete // PROCESS_AVAILABLE_CPUS_INFORMATION
+    ProcessAvailableCpus,                           // q: PROCESS_AVAILABLE_CPUS_INFORMATION // implemented since 27H2
+    ProcessDebugRemoteBreakinAddress,               // q: PROCESS_DEBUG_REMOTE_BREAKIN_ADDRESS_INFORMATION // since 27H2
     MaxProcessInfoClass
 } PROCESSINFOCLASS;
 
@@ -304,7 +395,7 @@ typedef enum _THREADINFOCLASS
     ThreadBasePriority,                             // s: KPRIORITY
     ThreadAffinityMask,                             // s: KAFFINITY
     ThreadImpersonationToken,                       // s: HANDLE
-    ThreadDescriptorTableEntry,                     // q: DESCRIPTOR_TABLE_ENTRY (or WOW64_DESCRIPTOR_TABLE_ENTRY)
+    ThreadDescriptorTableEntry,                     // q: DESCRIPTOR_TABLE_ENTRY (or WOW64_DESCRIPTOR_TABLE_ENTRY) // not implemented on x64
     ThreadEnableAlignmentFaultFixup,                // s: BOOLEAN
     ThreadEventPair,                                // q: Obsolete
     ThreadQuerySetWin32StartAddress,                // q: PVOID
@@ -313,7 +404,7 @@ typedef enum _THREADINFOCLASS
     ThreadAmILastThread,                            // q: ULONG (current process; ThreadHandle is ignored)
     ThreadIdealProcessor,                           // s: ULONG; returns the previous ideal processor in NTSTATUS
     ThreadPriorityBoost,                            // qs: ULONG
-    ThreadSetTlsArrayAddress,                       // s: ULONG_PTR // STATUS_NOT_IMPLEMENTED on 26100
+    ThreadSetTlsArrayAddress,                       // s: ULONG_PTR // STATUS_NOT_IMPLEMENTED on Windows 11 24H2
     ThreadIsIoPending,                              // q: ULONG
     ThreadHideFromDebugger,                         // q: BOOLEAN; s: void (ThreadInformationLength must be zero)
     ThreadBreakOnTermination,                       // qs: ULONG (s: requires SeDebugPrivilege)
@@ -333,20 +424,20 @@ typedef enum _THREADINFOCLASS
     ThreadCounterProfiling,                         // q: BOOLEAN; s: THREAD_PROFILING_INFORMATION (current thread only)
     ThreadIdealProcessorEx,                         // qs: PROCESSOR_NUMBER; s: previous PROCESSOR_NUMBER on return
     ThreadCpuAccountingInformation,                 // q: BOOLEAN; s: HANDLE (session object; NtCurrentThread only) // since WIN8
-    ThreadSuspendCount,                             // q: ULONG // since WINBLUE
-    ThreadHeterogeneousCpuPolicy,                   // q: KHETERO_CPU_POLICY; s: STATUS_NOT_SUPPORTED on 26100 // since THRESHOLD
-    ThreadContainerId,                              // q: GUID // NtCurrentThread only
+    ThreadSuspendCount,                             // q: THREAD_SUSPEND_COUNT_INFORMATION // since WINBLUE
+    ThreadHeterogeneousCpuPolicy,                   // q: KHETERO_CPU_POLICY; s: STATUS_NOT_SUPPORTED on Windows 11 24H2 // since THRESHOLD
+    ThreadContainerId,                              // q: THREAD_CONTAINER_ID_INFORMATION // NtCurrentThread only
     ThreadNameInformation,                          // qs: THREAD_NAME_INFORMATION (q: THREAD_QUERY_LIMITED_INFORMATION; s: THREAD_SET_LIMITED_INFORMATION)
-    ThreadSelectedCpuSets,                          // qs: ULONGLONG[] (per-group masks; length must be a multiple of 8, at most 256 bytes on 26100)
+    ThreadSelectedCpuSets,                          // qs: ULONGLONG[] (per-group masks; length must be a multiple of 8, at most 256 bytes on Windows 11 24H2)
     ThreadSystemThreadInformation,                  // q: SYSTEM_THREAD_INFORMATION // 40
     ThreadActualGroupAffinity,                      // q: GROUP_AFFINITY // since THRESHOLD2
-    ThreadDynamicCodePolicyInfo,                    // qs: ULONG (s: 0 or 1; NtCurrentThread only)
+    ThreadDynamicCodePolicyInfo,                    // qs: THREAD_DYNAMIC_CODE_POLICY_INFORMATION (s: 0 or 1; NtCurrentThread only)
     ThreadExplicitCaseSensitivity,                  // qs: ULONG; s: 0 disables, otherwise enables (requires SeDebugPrivilege and PsProtectedSignerAntimalware)
     ThreadWorkOnBehalfTicket,                       // q: RTL_WORK_ON_BEHALF_TICKET_EX; s: ALPC_WORK_ON_BEHALF_TICKET // NtCurrentThread
     ThreadSubsystemInformation,                     // q: SUBSYSTEM_INFORMATION_TYPE // since REDSTONE2
-    ThreadDbgkWerReportActive,                      // s: ULONG
+    ThreadDbgkWerReportActive,                      // s: THREAD_DBGK_WER_REPORT_ACTIVE_INFORMATION
     ThreadAttachContainer,                          // s: HANDLE (job object) // NtCurrentThread
-    ThreadManageWritesToExecutableMemory,           // s: MANAGE_WRITES_TO_EXECUTABLE_MEMORY // STATUS_NOT_SUPPORTED on 26100 // since REDSTONE3
+    ThreadManageWritesToExecutableMemory,           // s: MANAGE_WRITES_TO_EXECUTABLE_MEMORY // STATUS_NOT_SUPPORTED on Windows 11 24H2 // since REDSTONE3
     ThreadPowerThrottlingState,                     // qs: POWER_THROTTLING_THREAD_STATE // since REDSTONE3 (set), WIN11 22H2 (query)
     ThreadWorkloadClass,                            // s: THREAD_WORKLOAD_CLASS (kernel-mode, NtCurrentThread only) // since REDSTONE5 // 50
     ThreadCreateStateChange,                        // s: Obsolete // since WIN11
@@ -358,6 +449,7 @@ typedef enum _THREADINFOCLASS
     ThreadSchedulerSharedDataSlot,                  // q: PVOID; s: THREAD_SCHEDULER_SHARED_DATA_SLOT_INFORMATION
     ThreadTebInformationAtomic,                     // q: THREAD_TEB_INFORMATION (requires THREAD_GET_CONTEXT | THREAD_SET_CONTEXT; same process; aligned 1, 2, 4 or 8-byte read)
     ThreadIndexInformation,                         // q: THREAD_INDEX_INFORMATION
+    ThreadHardwareFeedbackClass,                    // qs: THREAD_HARDWARE_FEEDBACK_CLASS_INFORMATION // since 27H2 // 60
     MaxThreadInfoClass
 } THREADINFOCLASS;
 
@@ -419,7 +511,7 @@ typedef struct _PROCESS_EXTENDED_BASIC_INFORMATION
             ULONG IsStronglyNamed : 1; // WIN://SYSAPPID
             ULONG IsSecureProcess : 1;
             ULONG IsSubsystemProcess : 1;
-            ULONG IsTrustedApp : 1; // since 24H2
+            ULONG IsTrustedApp : 1; // since 24H2, reserved again in 27H2
             ULONG SpareBits : 22;
         };
     };
@@ -571,7 +663,7 @@ typedef struct _PROCESS_ACCESS_TOKEN
 #ifndef _LDT_ENTRY_DEFINED
 #define _LDT_ENTRY_DEFINED
 /**
- * The PROCESS_EXCEPTION_PORT structure is used to manage exception ports for a process.
+ * The LDT_ENTRY structure describes an entry in a descriptor table.
  */
 typedef struct _LDT_ENTRY
 {
@@ -602,6 +694,16 @@ typedef struct _LDT_ENTRY
     } HighWord;
 } LDT_ENTRY, *PLDT_ENTRY;
 #endif // _LDT_ENTRY_DEFINED
+
+/**
+ * The DESCRIPTOR_TABLE_ENTRY structure contains a selector and its descriptor table entry.
+ * \remarks The selector is the input. The layout matches WOW64_DESCRIPTOR_TABLE_ENTRY.
+ */
+typedef struct _DESCRIPTOR_TABLE_ENTRY
+{
+    ULONG Selector;
+    LDT_ENTRY Descriptor;
+} DESCRIPTOR_TABLE_ENTRY, *PDESCRIPTOR_TABLE_ENTRY;
 
 /**
  * The PROCESS_LDT_INFORMATION structure is used to manage Local Descriptor Table (LDT) entries for a process.
@@ -880,6 +982,19 @@ typedef struct _PROCESS_DEBUG_FLAGS
     };
 } PROCESS_DEBUG_FLAGS, *PPROCESS_DEBUG_FLAGS;
 
+// rev
+/**
+ * The PROCESS_DEBUG_REMOTE_BREAKIN_ADDRESS_INFORMATION structure contains the address of the remote break-in routine for a process.
+ *
+ * \remarks The query requires PROCESS_QUERY_INFORMATION access and a buffer of exactly this size. The kernel returns
+ * the address of ntdll!DbgUiRemoteBreakin for basic processes and NULL for every other process. The structure and
+ * member names are inferred.
+ */
+typedef struct _PROCESS_DEBUG_REMOTE_BREAKIN_ADDRESS_INFORMATION
+{
+    PVOID RemoteBreakinAddress;
+} PROCESS_DEBUG_REMOTE_BREAKIN_ADDRESS_INFORMATION, *PPROCESS_DEBUG_REMOTE_BREAKIN_ADDRESS_INFORMATION;
+
 /**
  * The PROCESS_EXECUTE_FLAGS structure is used to query or set per-process execute options.
  */
@@ -973,8 +1088,11 @@ typedef struct _PROCESS_HANDLE_TRACING_QUERY
 typedef struct _THREAD_TLS_INFORMATION
 {
     ULONG Flags;         // Flags that provide additional information about the TLS data.
-    PVOID NewTlsData;    // Pointer to the new TLS data.
-    PVOID OldTlsData;    // Pointer to the old TLS data.
+    union
+    {
+        PVOID NewTlsData;    // Pointer to the new TLS data.
+        PVOID OldTlsData;    // Pointer to the old TLS data.
+    };
     HANDLE ThreadId;     // Handle to the thread associated with the TLS data.
 } THREAD_TLS_INFORMATION, *PTHREAD_TLS_INFORMATION;
 
@@ -996,8 +1114,11 @@ typedef struct _PROCESS_TLS_INFORMATION
     ULONG Flags;                // Flags that provide additional information about the TLS operation.
     ULONG OperationType;        // The type of TLS operation to be performed.
     ULONG ThreadDataCount;      // The number of THREAD_TLS_INFORMATION structures in the ThreadData array.
-    ULONG TlsIndex;             // The TLS index to be replaced.
-    ULONG PreviousCount;        // The previous count of TLS data.
+    union
+    {
+        ULONG TlsIndex;             // The TLS index to be replaced.
+        ULONG PreviousCount;        // The previous count of TLS data.
+    };
     _Field_size_(ThreadDataCount) THREAD_TLS_INFORMATION ThreadData[1]; // Array of THREAD_TLS_INFORMATION structures.
 } PROCESS_TLS_INFORMATION, *PPROCESS_TLS_INFORMATION;
 
@@ -1180,6 +1301,25 @@ typedef struct _PROCESS_MITIGATION_ACTIVATION_CONTEXT_TRUST_POLICY2
     } DUMMYUNIONNAME;
 } PROCESS_MITIGATION_ACTIVATION_CONTEXT_TRUST_POLICY2, *PPROCESS_MITIGATION_ACTIVATION_CONTEXT_TRUST_POLICY2;
 
+// private
+/**
+ * The PROCESS_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY structure contains the NTLM authentication block policy of a process.
+ */
+typedef struct _PROCESS_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY
+{
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG SMB_BlockAlways : 1;
+            ULONG SMB_BlockInternetZone : 1;
+            ULONG SMB_AuditBlock : 1;
+            ULONG ReservedFlags : 29;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+} PROCESS_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY, *PPROCESS_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY;
+
 #if defined(_PHLIB_)
 // enum PROCESS_MITIGATION_POLICY
 #define PROCESS_MITIGATION_POLICY ULONG
@@ -1203,7 +1343,8 @@ typedef struct _PROCESS_MITIGATION_ACTIVATION_CONTEXT_TRUST_POLICY2
 #define ProcessUserPointerAuthPolicy 17
 #define ProcessSEHOPPolicy 18
 #define ProcessActivationContextTrustPolicy 19
-#define MaxProcessMitigationPolicy 20
+#define ProcessNTLMAuthenticationBlockPolicy 20 // since 27H2
+#define MaxProcessMitigationPolicy 21
 #endif // _PHLIB_
 
 /**
@@ -1233,6 +1374,7 @@ typedef struct _PROCESS_MITIGATION_POLICY_INFORMATION
         PROCESS_MITIGATION_USER_POINTER_AUTH_POLICY UserPointerAuthPolicy;
         PROCESS_MITIGATION_SEHOP_POLICY SEHOPPolicy;
         PROCESS_MITIGATION_ACTIVATION_CONTEXT_TRUST_POLICY2 ActivationContextTrustPolicy;
+        PROCESS_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY NTLMAuthenticationBlockPolicy;
     };
 } PROCESS_MITIGATION_POLICY_INFORMATION, *PPROCESS_MITIGATION_POLICY_INFORMATION;
 
@@ -2054,7 +2196,7 @@ typedef struct _THREAD_IO_PRIORITY_INFORMATION
 
 // rev: RtlAbPostRelease / ReleaseAllUserModeAutoBoostLockHandles
 /**
- * Input for ThreadUpdateLockOwnership, reconstructed from AMD64 build 26100.9549.
+ * Input for ThreadUpdateLockOwnership, reconstructed from the Windows 11 24H2 AMD64 implementation.
  * The input is 16 bytes. The low 32 bits of LockEntryIndex identify the user-mode
  * AutoBoost entry to release. Reserved must be zero. The target must be the current
  * thread and the handle must grant THREAD_SET_INFORMATION.
@@ -2069,7 +2211,7 @@ typedef struct _THREAD_LOCK_OWNERSHIP
     ULONG Reserved;
 } THREAD_LOCK_OWNERSHIP, *PTHREAD_LOCK_OWNERSHIP;
 
-// rev: NtSetInformationThread accepts Assign (0) and Free (1) on 26100.9549.
+// rev: NtSetInformationThread accepts Assign (0) and Free (1) on Windows 11 24H2.
 // Query (2) is not supported as a set action; NtQueryInformationThread returns PVOID.
 typedef enum _THREAD_SCHEDULER_SHARED_DATA_SLOT_ACTION
 {
@@ -2162,17 +2304,29 @@ typedef struct _RTL_UMS_CONTEXT
     CONTEXT Context;
     PVOID Teb;
     PVOID UserContext;
-    volatile ULONG ScheduledThread : 1;
-    volatile ULONG Suspended : 1;
-    volatile ULONG VolatileContext : 1;
-    volatile ULONG Terminated : 1;
-    volatile ULONG DebugActive : 1;
-    volatile ULONG RunningOnSelfThread : 1;
-    volatile ULONG DenyRunningOnSelfThread : 1;
-    volatile LONG Flags;
-    volatile ULONG64 KernelUpdateLock : 2;
-    volatile ULONG64 PrimaryClientID : 62;
-    volatile ULONG64 ContextLock;
+    union
+    {
+        struct
+        {
+            volatile ULONG ScheduledThread : 1;
+            volatile ULONG Suspended : 1;
+            volatile ULONG VolatileContext : 1;
+            volatile ULONG Terminated : 1;
+            volatile ULONG DebugActive : 1;
+            volatile ULONG RunningOnSelfThread : 1;
+            volatile ULONG DenyRunningOnSelfThread : 1;
+        };
+        volatile LONG Flags;
+    };
+    union
+    {
+        struct
+        {
+            volatile ULONG64 KernelUpdateLock : 2;
+            volatile ULONG64 PrimaryClientID : 62;
+        };
+        volatile ULONG64 ContextLock;
+    };
     struct _RTL_UMS_CONTEXT* PrimaryUmsContext;
     ULONG SwitchCount;
     ULONG KernelYieldCount;
@@ -2199,10 +2353,9 @@ typedef struct _RTL_UMS_COMPLETION_LIST
 typedef struct _THREAD_UMS_INFORMATION
 {
     THREAD_UMS_INFORMATION_COMMAND Command;
-    PRTL_UMS_COMPLETION_LIST CompletionList;
-    PRTL_UMS_CONTEXT UmsContext;
     union
     {
+        PRTL_UMS_COMPLETION_LIST CompletionList;
         ULONG Flags;
         struct
         {
@@ -2211,6 +2364,7 @@ typedef struct _THREAD_UMS_INFORMATION
             ULONG SpareBits : 30;
         };
     };
+    PRTL_UMS_CONTEXT UmsContext;
 } THREAD_UMS_INFORMATION, *PTHREAD_UMS_INFORMATION;
 
 /**
@@ -2244,11 +2398,105 @@ typedef struct _RTL_WORK_ON_BEHALF_TICKET_EX
     ULONG Reserved2;
 } RTL_WORK_ON_BEHALF_TICKET_EX, *PRTL_WORK_ON_BEHALF_TICKET_EX;
 
+// private
+/**
+ * Identifies the information queried by NtManageWobTicket.
+ */
+typedef enum _WOB_INFORMATION_CLASS
+{
+    WobInfoClassQueryQos, // q: WOB_INFORMATION_QOS_LEVEL
+    WobInfoClassQueryCpuPriority, // q: WOB_INFORMATION_PRIORITY
+    WobInfoClassMax
+} WOB_INFORMATION_CLASS, *PWOB_INFORMATION_CLASS;
+
+// private
+/**
+ * An opaque work-on-behalf ticket. The value has the layout of ALPC_WORK_ON_BEHALF_TICKET.
+ */
+typedef struct _PS_WOB_TICKET
+{
+    ULONG64 Value;
+} PS_WOB_TICKET, *PPS_WOB_TICKET;
+
+// private
+typedef enum _PS_QOS_LEVEL
+{
+    PsQosLevelHigh,
+    PsQosLevelMedium,
+    PsQosLevelLow,
+    PsQosLevelMedia,
+    PsQosLevelDeadline,
+    PsQosLevelEco,
+    PsQosLevelUtility,
+    PsQosLevelMax
+} PS_QOS_LEVEL, *PPS_QOS_LEVEL;
+
+#define WOB_INFORMATION_QOS_LEVEL_VERSION 1 // rev
+
+// private
+/**
+ * The scheduling QoS of the thread that a work-on-behalf ticket identifies.
+ */
+typedef struct _WOB_INFORMATION_QOS_LEVEL
+{
+    _In_ ULONG Version; // WOB_INFORMATION_QOS_LEVEL_VERSION
+    _Out_ PS_QOS_LEVEL QosLevel;
+    _In_ PS_WOB_TICKET Ticket;
+} WOB_INFORMATION_QOS_LEVEL, *PWOB_INFORMATION_QOS_LEVEL;
+
+// private
+/**
+ * The priority of the thread that a work-on-behalf ticket identifies.
+ */
+typedef struct _WOB_INFORMATION_PRIORITY
+{
+    _In_ PS_WOB_TICKET Ticket;
+    _Out_ KPRIORITY Priority;
+} WOB_INFORMATION_PRIORITY, *PWOB_INFORMATION_PRIORITY;
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+// rev
+/**
+ * Queries the thread that a work-on-behalf ticket identifies.
+ *
+ * \param WobInformationClass The type of information to query.
+ * \param WobInformation A buffer that supplies the ticket and receives the information.
+ * \param WobInformationLength The size of the buffer, at least 16 bytes.
+ * \param ReturnLength Optional pointer that receives the size of the information.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks Later 24H2 servicing builds also have this service.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtManageWobTicket(
+    _In_ WOB_INFORMATION_CLASS WobInformationClass,
+    _Inout_updates_bytes_(WobInformationLength) PVOID WobInformation,
+    _In_ ULONG WobInformationLength,
+    _Out_opt_ PULONG ReturnLength
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+
 #if (PHNT_MODE != PHNT_MODE_KERNEL)
+/**
+ * The SUBSYSTEM_INFORMATION_TYPE enumeration specifies the subsystem type of a process or thread.
+ *
+ * - SubsystemInformationTypeWin32: An ordinary process or thread. This is the default when no other type applies.
+ * - SubsystemInformationTypeWSL: A Pico process (WSL 1). The kernel returns the type registered by the Pico provider.
+ *   WSL 2 runs in a virtual machine, so its Linux processes are not visible here.
+ * - SubsystemInformationTypeNtBasic: A basic process, created with PsAttributeBasicProcess. The kernel uses
+ *   basicprocess\\bpdll.dll as its runtime DLL and checks for this type first.
+ * - SubSystemInformationTypeTrustedApp: A trusted app. Trusted apps are a secure process type, marked by the
+ *   TrustedApp flag beside SecureProcess in the kernel process flags.
+ * \remarks NtQueryInformationProcess and NtQueryInformationThread do not return SubSystemInformationTypeTrustedApp on build 29728.
+ */
 typedef enum _SUBSYSTEM_INFORMATION_TYPE
 {
     SubsystemInformationTypeWin32,
     SubsystemInformationTypeWSL,
+    SubsystemInformationTypeNtBasic, // since 27H2
+    SubSystemInformationTypeTrustedApp, // since 27H2
     MaxSubsystemInformationType
 } SUBSYSTEM_INFORMATION_TYPE;
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL)
@@ -2347,6 +2595,64 @@ typedef struct _THREAD_INDEX_INFORMATION
     ULONG Index;
     ULONG Sequence;
 } THREAD_INDEX_INFORMATION, *PTHREAD_INDEX_INFORMATION;
+
+// rev
+/**
+ * The THREAD_SUSPEND_COUNT_INFORMATION structure contains the suspend count of a thread.
+ *
+ * \remarks The structure and member names are inferred.
+ */
+typedef struct _THREAD_SUSPEND_COUNT_INFORMATION
+{
+    ULONG SuspendCount;
+} THREAD_SUSPEND_COUNT_INFORMATION, *PTHREAD_SUSPEND_COUNT_INFORMATION;
+
+// rev
+/**
+ * The THREAD_CONTAINER_ID_INFORMATION structure contains the effective container identifier of the current thread.
+ *
+ * \remarks The structure and member names are inferred. The thread handle must be NtCurrentThread.
+ */
+typedef struct _THREAD_CONTAINER_ID_INFORMATION
+{
+    GUID ContainerId;
+} THREAD_CONTAINER_ID_INFORMATION, *PTHREAD_CONTAINER_ID_INFORMATION;
+
+// rev
+/**
+ * The THREAD_DYNAMIC_CODE_POLICY_INFORMATION structure contains the dynamic code policy opt-out state of a thread.
+ *
+ * \remarks The structure name is inferred. When setting the policy, the thread handle must be NtCurrentThread and the
+ * value must be 0 or 1. A value of 1 requires a process created with the dynamic code policy that allows thread opt-out.
+ */
+typedef struct _THREAD_DYNAMIC_CODE_POLICY_INFORMATION
+{
+    ULONG DisableDynamicCodeOptOut;
+} THREAD_DYNAMIC_CODE_POLICY_INFORMATION, *PTHREAD_DYNAMIC_CODE_POLICY_INFORMATION;
+
+// rev
+/**
+ * The THREAD_DBGK_WER_REPORT_ACTIVE_INFORMATION structure specifies whether a user-mode error report is active for a thread.
+ *
+ * \remarks The structure name is inferred. Any nonzero value sets the thread flag and zero clears it.
+ */
+typedef struct _THREAD_DBGK_WER_REPORT_ACTIVE_INFORMATION
+{
+    ULONG DbgWerUserReportActive;
+} THREAD_DBGK_WER_REPORT_ACTIVE_INFORMATION, *PTHREAD_DBGK_WER_REPORT_ACTIVE_INFORMATION;
+
+// rev
+/**
+ * The THREAD_HARDWARE_FEEDBACK_CLASS_INFORMATION structure contains the hardware feedback class of a thread.
+ *
+ * \remarks The structure and member names are inferred. Setting the class requires a value less than the workload class
+ * count and overrides the class reported by the hardware. Queries and sets return STATUS_NOT_SUPPORTED when the
+ * ThreadWorkloadClassIndex_TestApi feature is disabled.
+ */
+typedef struct _THREAD_HARDWARE_FEEDBACK_CLASS_INFORMATION
+{
+    ULONG HardwareFeedbackClass;
+} THREAD_HARDWARE_FEEDBACK_CLASS_INFORMATION, *PTHREAD_HARDWARE_FEEDBACK_CLASS_INFORMATION;
 
 //
 // Processes
@@ -2506,6 +2812,91 @@ NtOpenProcess(
     _In_opt_ PCLIENT_ID ClientId
     );
 
+// private
+/**
+ * Identifies the payload of a PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER record.
+ */
+typedef enum _PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER_TYPE
+{
+    PsOpenProcessThreadAllowedTypes = 0, // in: ULong64, mask of allowed process types (PS_OPEN_PROCESS_THREAD_ALLOWED_TYPES)
+    PsOpenProcessThreadOpenedType = 1, // out: ULong64, type of the opened process (PS_OPEN_PROCESS_THREAD_OPENED_TYPE)
+    PsOpenProcessThreadExtendedParameterMax
+} PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER_TYPE, *PPS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER_TYPE;
+
+// rev
+/**
+ * The PS_OPEN_PROCESS_THREAD_ALLOWED_TYPES enumeration is the mask of PsOpenProcessThreadAllowedTypes. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _PS_OPEN_PROCESS_THREAD_ALLOWED_TYPES
+{
+    PS_OPEN_PROCESS_THREAD_ALLOW_ORDINARY = 0x00000001, // Ordinary processes (default)
+    PS_OPEN_PROCESS_THREAD_ALLOW_BASIC    = 0x00000002 // Basic processes
+} PS_OPEN_PROCESS_THREAD_ALLOWED_TYPES;
+DEFINE_ENUM_FLAG_OPERATORS(PS_OPEN_PROCESS_THREAD_ALLOWED_TYPES);
+
+// rev
+/**
+ * The PS_OPEN_PROCESS_THREAD_OPENED_TYPE enumeration is the value of PsOpenProcessThreadOpenedType. Names are inferred.
+ */
+typedef enum _PS_OPEN_PROCESS_THREAD_OPENED_TYPE
+{
+    PsOpenProcessThreadOpenedOrdinary = 0,
+    PsOpenProcessThreadOpenedBasic = 1
+} PS_OPEN_PROCESS_THREAD_OPENED_TYPE;
+
+#define PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER_TYPE_BITS 8
+
+// private
+/**
+ * Extended parameter record for NtOpenProcessEx and NtOpenThreadEx.
+ * \remarks The record is 16 bytes. Build 29728 validates PsOpenProcessThreadAllowedTypes but does not otherwise use it.
+ */
+typedef struct DECLSPEC_ALIGN(8) _PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER
+{
+    struct
+    {
+        ULONG64 Type : PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER_TYPE_BITS;
+        ULONG64 Reserved : 64 - PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER_TYPE_BITS;
+    };
+
+    union
+    {
+        ULONG64 ULong64;
+        PVOID Pointer;
+        SIZE_T Size;
+        HANDLE Handle;
+        ULONG ULong;
+        BOOLEAN Boolean;
+    };
+} PS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER, *PPS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER;
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+// rev
+/**
+ * Opens an existing process object, with extended parameters.
+ *
+ * \param ProcessHandle A pointer to a handle that receives the process object handle.
+ * \param DesiredAccess The access rights desired for the process object.
+ * \param ObjectAttributes A pointer to an OBJECT_ATTRIBUTES structure. ObjectName must be NULL.
+ * \param ClientId A pointer to a CLIENT_ID structure that identifies the process to be opened.
+ * \param ExtendedParameters Optional array of extended parameters. Each type can appear once.
+ * \param ExtendedParameterCount The number of elements in ExtendedParameters.
+ * \return NTSTATUS Successful or errant status.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtOpenProcessEx(
+    _Out_ PHANDLE ProcessHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ PCOBJECT_ATTRIBUTES ObjectAttributes,
+    _In_opt_ PCLIENT_ID ClientId,
+    _Inout_updates_opt_(ExtendedParameterCount) PPS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER ExtendedParameters,
+    _In_ SIZE_T ExtendedParameterCount
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+
 /**
  * Terminates the specified process.
  *
@@ -2562,34 +2953,6 @@ NTAPI
 NtResumeProcess(
     _In_ HANDLE ProcessHandle
     );
-
-//
-// Macros
-//
-
-#define NtCurrentProcess() ((HANDLE)(LONG_PTR)-1)
-#define ZwCurrentProcess() NtCurrentProcess()
-#define NtCurrentThread() ((HANDLE)(LONG_PTR)-2)
-#define ZwCurrentThread() NtCurrentThread()
-#define NtCurrentSession() ((HANDLE)(LONG_PTR)-3)
-#define ZwCurrentSession() NtCurrentSession()
-
-#define NtCurrentPeb() (NtCurrentTeb()->ProcessEnvironmentBlock)
-
-#define NtCurrentProcessId() (NtCurrentTeb()->ClientId.UniqueProcess)
-#define NtCurrentThreadId() (NtCurrentTeb()->ClientId.UniqueThread)
-
-// Windows 8 and above
-#define NtCurrentProcessToken() ((HANDLE)(LONG_PTR)-4) // NtOpenProcessToken(NtCurrentProcess())
-#define NtCurrentThreadToken() ((HANDLE)(LONG_PTR)-5) // NtOpenThreadToken(NtCurrentThread())
-#define NtCurrentThreadEffectiveToken() ((HANDLE)(LONG_PTR)-6) // NtOpenThreadToken(NtCurrentThread()) + NtOpenProcessToken(NtCurrentProcess())
-#define NtCurrentSilo() ((HANDLE)(LONG_PTR)-1)
-
-EXTERN_C IMAGE_DOS_HEADER __ImageBase;
-#define NtCurrentImageBase() ((PVOID)((PIMAGE_DOS_HEADER)&__ImageBase))
-
-#define NtCurrentSessionId() (RtlGetActiveConsoleId()) // USER_SHARED_DATA->ActiveConsoleId
-//#define NtCurrentLogonId() (NtCurrentPeb()->LogonId)
 
 /**
  * The NtQueryInformationProcess routine retrieves information about the specified process.
@@ -2826,20 +3189,42 @@ typedef enum _THREAD_STATE_CHANGE_TYPE
     ThreadStateChangeMax,
 } THREAD_STATE_CHANGE_TYPE, *PTHREAD_STATE_CHANGE_TYPE;
 
-// rev
-typedef struct _THREAD_STATE_CHANGE_EXT_ENTRY 
+// private
+/**
+ * Identifies the payload of a SUSPEND_THREAD_EXTENDED_PARAMETER record.
+ */
+typedef enum _SUSPEND_THREAD_EXTENDED_PARAMETER_TYPE
 {
-    ULONGLONG Key;
-    ULONGLONG Value;
-} THREAD_STATE_CHANGE_EXT_ENTRY, *PTTHREAD_STATE_CHANGE_EXT_ENTRY;
+    SuspendThreadExtendedParameterInvalidType = 0,
+    SuspendThreadExtendedParameterTimeout = 1, // Long64, LARGE_INTEGER timeout stored inline
+    SuspendThreadExtendedParameterMax
+} SUSPEND_THREAD_EXTENDED_PARAMETER_TYPE, *PSUSPEND_THREAD_EXTENDED_PARAMETER_TYPE;
 
-// rev
-typedef struct _THREAD_STATE_CHANGE_EXT
+#define SUSPEND_THREAD_EXTENDED_PARAMETER_TYPE_BITS 8
+
+// private
+/**
+ * Extended parameter record for suspending a thread with NtChangeThreadState.
+ * \remarks The record is 16 bytes. Reserved must be zero and each type can appear once.
+ */
+typedef struct DECLSPEC_ALIGN(8) _SUSPEND_THREAD_EXTENDED_PARAMETER
 {
-    ULONG Mask;
-    ULONG Reserved;
-    ULONGLONG Value;
-} THREAD_STATE_CHANGE_EXT, *PTHREAD_STATE_CHANGE_EXT;
+    struct
+    {
+        ULONG64 Type : SUSPEND_THREAD_EXTENDED_PARAMETER_TYPE_BITS;
+        ULONG64 Reserved : 64 - SUSPEND_THREAD_EXTENDED_PARAMETER_TYPE_BITS;
+    };
+
+    union
+    {
+        LONG64 Long64;
+        ULONG64 ULong64;
+        PVOID Pointer;
+        SIZE_T Size;
+        HANDLE Handle;
+        ULONG ULong;
+    };
+} SUSPEND_THREAD_EXTENDED_PARAMETER, *PSUSPEND_THREAD_EXTENDED_PARAMETER;
 
 /**
  * Changes the suspension state of a thread.
@@ -2847,9 +3232,9 @@ typedef struct _THREAD_STATE_CHANGE_EXT
  * \param ThreadStateChangeHandle A handle to the thread state change object.
  * \param ThreadHandle A handle to the thread.
  * \param StateChangeType The type of state change.
- * \param ExtendedInformation Optional extended information.
- * \param ExtendedInformationLength The length of the extended information.
- * \param Flags Suspension flags. Use zero for the basic contract; nonzero support is feature-dependent.
+ * \param ExtendedInformation Optional array of SUSPEND_THREAD_EXTENDED_PARAMETER records.
+ * \param ExtendedInformationLength The length of the array, in bytes. Must be a multiple of 16.
+ * \param Flags Suspension flags. A timeout record requires bit 0x1. Use zero for the basic contract; nonzero support is feature-dependent.
  * \return NTSTATUS Successful or errant status.
  * \remarks The state object must match ThreadHandle and grant access 0x1; ordinary transitions require
  * THREAD_SUSPEND_RESUME (0x2). Resume without a suspension tracked by this object returns
@@ -2865,7 +3250,7 @@ NtChangeThreadState(
     _In_ HANDLE ThreadStateChangeHandle,
     _In_ HANDLE ThreadHandle,
     _In_ THREAD_STATE_CHANGE_TYPE StateChangeType,
-    _In_opt_ PTHREAD_STATE_CHANGE_EXT ExtendedInformation,
+    _In_reads_bytes_opt_(ExtendedInformationLength) PSUSPEND_THREAD_EXTENDED_PARAMETER ExtendedInformation,
     _In_opt_ SIZE_T ExtendedInformationLength,
     _In_ ULONG Flags
     );
@@ -2891,8 +3276,7 @@ NtChangeThreadState(
  * \remarks Legacy creation consumes a caller-prepared architecture-specific CONTEXT and INITIAL_TEB rather than a
  * start-routine argument. The native user path checks 16-byte CONTEXT alignment and captures stack state
  * before PspCreateThread. WoW64 uses Wow64NtCreateThread and its own context conversion. Do not substitute the
- * NtCreateThreadEx parameter model or assume a context captured from a running thread is a valid initial
- * stack/context pair.
+ * NtCreateThreadEx parameter model or assume a context captured from a running thread is a valid initial stack/context pair.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2932,6 +3316,33 @@ NtOpenThread(
     _In_opt_ PCLIENT_ID ClientId
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+// rev
+/**
+ * Opens an existing thread object, with extended parameters.
+ *
+ * \param ThreadHandle A pointer to a handle that receives the thread object handle.
+ * \param DesiredAccess The access rights desired for the thread object.
+ * \param ObjectAttributes A pointer to an OBJECT_ATTRIBUTES structure. ObjectName must be NULL.
+ * \param ClientId A pointer to a CLIENT_ID structure that identifies the thread to be opened.
+ * \param ExtendedParameters Optional array of extended parameters. Each type can appear once.
+ * \param ExtendedParameterCount The number of elements in ExtendedParameters.
+ * \return NTSTATUS Successful or errant status.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtOpenThreadEx(
+    _Out_ PHANDLE ThreadHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ PCOBJECT_ATTRIBUTES ObjectAttributes,
+    _In_opt_ PCLIENT_ID ClientId,
+    _Inout_updates_opt_(ExtendedParameterCount) PPS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER ExtendedParameters,
+    _In_ SIZE_T ExtendedParameterCount
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+
 /**
  * Terminates the specified thread.
  *
@@ -2959,8 +3370,7 @@ NtTerminateThread(
  * \return NTSTATUS Successful or errant status.
  * \remarks Increments suspension through PsSuspendThread, using THREAD_SUSPEND_RESUME (0x2). PreviousSuspendCount is an
  * optional 4-byte output reporting the count before this operation. Balance the count with resume calls; do
- * not assume a successful call is a safe application-level pause point or that one resume removes multiple
- * suspensions.
+ * not assume a successful call is a safe application-level pause point or that one resume removes multiple suspensions.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2997,8 +3407,7 @@ NtResumeThread(
  * \sa https://learn.microsoft.com/en-us/windows/win32/procthread/ntgetcurrentprocessornumber
  * \remarks Returns a processor number, not NTSTATUS. The implementation applies the thread primary-group
  * affinity and masks the result to 5 bits for supported 32-bit processes. The answer can become stale
- * immediately after migration; use the Ex output when the processor group is needed, and do not equate two
- * unsynchronized queries.
+ * immediately after migration; use the Ex output when the processor group is needed, and do not equate two unsynchronized queries.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3008,6 +3417,7 @@ NtGetCurrentProcessorNumber(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10)
 /**
  * Retrieves the current processor group and number.
  *
@@ -3025,6 +3435,7 @@ NTAPI
 NtGetCurrentProcessorNumberEx(
     _Out_ PPROCESSOR_NUMBER ProcessorNumber
     );
+#endif // PHNT_VERSION >= PHNT_WINDOWS_10
 
 /**
  * Retrieves the context of the specified thread.
@@ -3034,8 +3445,7 @@ NtGetCurrentProcessorNumberEx(
  * \return NTSTATUS Successful or errant status.
  * \remarks Requires THREAD_GET_CONTEXT (0x8); ContextFlags selects the register groups. The context representation and
  * alignment depend on the architecture, with a distinct Wow64NtGetContextThread path for 32-bit callers. A
- * live running thread context is not a stable snapshot; synchronize or suspend an owned target before
- * inspecting execution state.
+ * live running thread context is not a stable snapshot; synchronize or suspend an owned target before inspecting execution state.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3102,8 +3512,7 @@ NtQueryInformationThread(
  * \return NTSTATUS Successful or errant status.
  * \remarks Each selector has independent size/access and effect. ThreadPriorityBoost uses exactly 4 bytes, with nonzero
  * disabling dynamic boosts. ThreadNameInformation captures a counted Unicode name; it is not a pointer to a
- * raw NUL-terminated string. Security, context, TLS and lifecycle Infoclass must not be inferred from the
- * name/boost cases.
+ * raw NUL-terminated string. Security, context, TLS and lifecycle Infoclass must not be inferred from the name/boost cases.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3159,8 +3568,7 @@ NtAlertResumeThread(
  * \return NTSTATUS Successful or errant status.
  * \remarks Tests/consumes the calling thread alert state and provides an opportunity for its pending user APC delivery.
  * The service returns STATUS_ALERTED (0x101) when KeTestAlertThread reports an alert, otherwise
- * STATUS_SUCCESS. It does not dispatch another thread APC merely because some unrelated process calls this
- * service.
+ * STATUS_SUCCESS. It does not dispatch another thread APC merely because some unrelated process calls this service.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3190,7 +3598,7 @@ NtAlertThreadByThreadId(
     );
 #endif // PHNT_VERSION >= PHNT_WINDOWS_8
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 /**
  * The NtAlertThreadByThreadIdEx routine sends an alert to the specified thread by its thread ID, with an optional lock.
  *
@@ -3214,8 +3622,7 @@ NtAlertThreadByThreadIdEx(
  * Identifies the interpretation of a PS_ALERT_THREAD_EXTENDED_PARAMETER record.
  *
  * The current kernel implementation for NtAlertMultipleThreadByThreadId accepts only
- * PsAlertMultipleExtendedParameterAutoBoostContext (0). Other values are rejected with
- * STATUS_INVALID_PARAMETER.
+ * PsAlertMultipleExtendedParameterAutoBoostContext (0). Other values are rejected with STATUS_INVALID_PARAMETER.
  */
 typedef enum _PS_ALERT_THREAD_EXTENDED_PARAMETER_TYPE
 {
@@ -3295,7 +3702,7 @@ NtAlertMultipleThreadByThreadId(
     _Inout_updates_opt_(ExtendedParameterCount) PPS_ALERT_THREAD_EXTENDED_PARAMETER ExtendedParameters,
     _In_ ULONG ExtendedParameterCount
     );
-#endif // PHNT_VERSION >= PHNT_WINDOWS_11
+#endif // PHNT_VERSION >= PHNT_WINDOWS_11_24H2
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_8)
 // rev
@@ -3315,6 +3722,8 @@ NtAlertMultipleThreadByThreadId(
  * identifying a different target thread. A zero timeout permits a nonblocking check: STATUS_TIMEOUT when no
  * alert is pending, STATUS_ALERTED (0x101) when an alert is consumed. NULL Timeout can wait indefinitely; pair
  * waits with a lifetime-safe wake protocol.
+ * \remarks Negative relative timeouts use unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3748,11 +4157,22 @@ typedef enum _PS_ATTRIBUTE_NUM
     PsAttributeEnableOptionalXStateFeatures,    // in ULONG64 // since WIN11 // 30
     PsAttributeSupportedMachines,               // in ULONG (bits 0..2 only) // since 24H2
     PsAttributeSveVectorLength,                 // in PPS_PROCESS_CREATION_SVE_VECTOR_LENGTH (4 bytes; full attribute 0x60020)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+    // Containment and isolation were renumbered: 0x20024 is isolation on 24H2 and containment on 27H2.
+    PsAttributeSmeVectorLength = 33,            // in PPS_PROCESS_CREATION_SME_VECTOR_LENGTH (8 bytes; full attribute 0x20021) // since 27H2
+    PsAttributeHeapFeatures,                    // in PPROCESS_CREATION_HEAP_FEATURES (8 bytes; full attribute 0xA0022)
+    PsAttributeBasicProcess,                    // variable-size input (16-byte header, 24-byte entries); full attribute 0xA0023; // since 27H2
+    PsAttributeContainmentConfiguration,        // in PSE_CONTAINMENT_CONFIGURATION (32 bytes; full attribute 0x20024)
+    PsAttributeIsolationConfiguration,          // in PSE_ISOLATION_CONFIGURATION (16 bytes; full attribute 0x20025)
+    PsAttributePrimaryGroup,                    // in PUSHORT (processor group number; full attribute 0x30026) // since 27H2
+    PsAttributeMax = 39
+#else
     PsAttributeReserved0 = 33,
-    PsAttributeHeapFeatures,                    // 8-byte input; full attribute 0xA0022;
-    PsAttributeContainmentConfiguration,        // 32-byte input; full attribute 0x20023;
-    PsAttributeIsolationConfiguration,          // 16-byte input; full attribute 0x20024;
+    PsAttributeHeapFeatures,                    // in PPROCESS_CREATION_HEAP_FEATURES (8 bytes; full attribute 0xA0022)
+    PsAttributeContainmentConfiguration,        // in PSE_CONTAINMENT_CONFIGURATION (32 bytes; full attribute 0x20023)
+    PsAttributeIsolationConfiguration,          // in PSE_ISOLATION_CONFIGURATION (16 bytes; full attribute 0x20024)
     PsAttributeMax = 37
+#endif
 } PS_ATTRIBUTE_NUM;
 
 // private
@@ -3760,6 +4180,7 @@ typedef enum _PS_ATTRIBUTE_NUM
 #define PS_ATTRIBUTE_THREAD 0x00010000 // may be used with thread creation
 #define PS_ATTRIBUTE_INPUT 0x00020000 // input only
 #define PS_ATTRIBUTE_ADDITIVE 0x00040000 // "accumulated" e.g. bitmasks, counters, etc.
+#define PS_ATTRIBUTE_USER_COPY 0x00080000 // rev // registered by PspRegisterUserCopyAttribute
 
 // begin_rev
 
@@ -3835,6 +4256,20 @@ typedef enum _PS_ATTRIBUTE_NUM
     PsAttributeValue(PsAttributeSupportedMachines, FALSE, TRUE, TRUE) // ULONG, low 3 bits only
 #define PS_ATTRIBUTE_SVE_VECTOR_LENGTH \
     PsAttributeValue(PsAttributeSveVectorLength, FALSE, TRUE, TRUE) // PspGetFullAttribute: 0x60020
+#define PS_ATTRIBUTE_HEAP_FEATURES \
+    (PsAttributeValue(PsAttributeHeapFeatures, FALSE, TRUE, FALSE) | PS_ATTRIBUTE_USER_COPY)
+#define PS_ATTRIBUTE_CONTAINMENT_CONFIGURATION \
+    PsAttributeValue(PsAttributeContainmentConfiguration, FALSE, TRUE, FALSE) // 0x20023 on 24H2, 0x20024 on 27H2
+#define PS_ATTRIBUTE_ISOLATION_CONFIGURATION \
+    PsAttributeValue(PsAttributeIsolationConfiguration, FALSE, TRUE, FALSE) // 0x20024 on 24H2, 0x20025 on 27H2
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+#define PS_ATTRIBUTE_SME_VECTOR_LENGTH \
+    PsAttributeValue(PsAttributeSmeVectorLength, FALSE, TRUE, FALSE)
+#define PS_ATTRIBUTE_BASIC_PROCESS \
+    (PsAttributeValue(PsAttributeBasicProcess, FALSE, TRUE, FALSE) | PS_ATTRIBUTE_USER_COPY)
+#define PS_ATTRIBUTE_PRIMARY_GROUP \
+    PsAttributeValue(PsAttributePrimaryGroup, TRUE, TRUE, FALSE)
+#endif
 
 // end_rev
 
@@ -3969,6 +4404,134 @@ typedef union _PS_PROCESS_CREATION_SVE_VECTOR_LENGTH
 
 // private
 /**
+ * The PS_PROCESS_CREATION_SME_VECTOR_LENGTH structure specifies the ARM64 SME vector length for a new process.
+ */
+typedef struct _PS_PROCESS_CREATION_SME_VECTOR_LENGTH
+{
+    union
+    {
+        ULONG Data;
+        struct
+        {
+            ULONG VectorLength : 24;
+            ULONG FlagsReserved : 8;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    ULONG Reserved;
+} PS_PROCESS_CREATION_SME_VECTOR_LENGTH, *PPS_PROCESS_CREATION_SME_VECTOR_LENGTH;
+
+// private
+/**
+ * The PROCESS_CREATION_HEAP_FEATURES_ENABLEMENT enumeration defines the states of a heap feature for a new process.
+ */
+typedef enum _PROCESS_CREATION_HEAP_FEATURES_ENABLEMENT
+{
+    ProcessCreationHeapFeatureDefault,
+    ProcessCreationHeapFeatureEnable,
+    ProcessCreationHeapFeatureMax
+} PROCESS_CREATION_HEAP_FEATURES_ENABLEMENT, *PPROCESS_CREATION_HEAP_FEATURES_ENABLEMENT;
+
+// private
+/**
+ * The PROCESS_CREATION_HEAP_FEATURES structure specifies the heap features for a new process.
+ */
+typedef struct _PROCESS_CREATION_HEAP_FEATURES
+{
+    ULONG64 SegmentHeap : 2; // PROCESS_CREATION_HEAP_FEATURES_ENABLEMENT
+    ULONG64 Reserved : 62;
+} PROCESS_CREATION_HEAP_FEATURES, *PPROCESS_CREATION_HEAP_FEATURES;
+
+// private
+/**
+ * The PROCESS_CREATION_BASIC_PROCESS_MODULE structure describes a module mapped into a new basic process.
+ */
+typedef struct _PROCESS_CREATION_BASIC_PROCESS_MODULE
+{
+    HANDLE ImageSectionHandle;
+    PCWSTR BaseDllName;
+} PROCESS_CREATION_BASIC_PROCESS_MODULE, *PPROCESS_CREATION_BASIC_PROCESS_MODULE;
+
+// private
+/**
+ * The PROCESS_CREATION_BASIC_PROCESS structure specifies the parameters for a new basic process.
+ * \remarks This is the Win32 layout. PsAttributeBasicProcess takes a 16-byte header followed by 24-byte entries.
+ */
+typedef struct _PROCESS_CREATION_BASIC_PROCESS
+{
+    ULONG BasicProcessVersion;
+    ULONG Flags;
+    ULONG ModuleCount;
+    _Field_size_(ModuleCount) PPROCESS_CREATION_BASIC_PROCESS_MODULE Modules;
+} PROCESS_CREATION_BASIC_PROCESS, *PPROCESS_CREATION_BASIC_PROCESS;
+
+// private
+/**
+ * The SE_CONTAINMENT_CONFIGURATION structure specifies the containment configuration for a new process.
+ */
+typedef struct _SE_CONTAINMENT_CONFIGURATION
+{
+    ULONG Version;
+    struct _SECURITY_CONTAINMENT_CONFIGURATION *Configuration;
+    _Field_size_(AppContainerHandleCount) PHANDLE AppContainerHandleList;
+    ULONG AppContainerHandleCount;
+} SE_CONTAINMENT_CONFIGURATION, *PSE_CONTAINMENT_CONFIGURATION;
+
+// private
+/**
+ * The SE_ISOLATION_CONFIGURATION structure specifies the isolation configuration for a new process.
+ */
+typedef struct _SE_ISOLATION_CONFIGURATION
+{
+    ULONG Version;
+    struct _SECURITY_ISOLATION_CONFIGURATION *Configuration;
+} SE_ISOLATION_CONFIGURATION, *PSE_ISOLATION_CONFIGURATION;
+
+// private
+/**
+ * The SE_ISOLATION_POLICY_OPTION enumeration defines the indices into the process isolation policy options map.
+ * \remarks Each option is a two-bit value in SE_ISOLATION_POLICY_OPTIONS_MAP.
+ */
+typedef enum _SE_ISOLATION_POLICY_OPTION
+{
+    SE_ISOLATION_POLICY_OPTION_PROTECTION_ENABLED,
+    SE_ISOLATION_POLICY_OPTION_BLOCK_DEBUGGING,
+    SE_ISOLATION_POLICY_OPTION_NEVER_INHERIT_FROM_PARENT,
+    SE_ISOLATION_POLICY_OPTION_ALLOW_INHERIT_FROM_ANY_IDENTITY,
+    SE_ISOLATION_POLICY_OPTION_SHARE_INSTANCE_WITH_CHILDREN,
+    SE_ISOLATION_POLICY_OPTION_REQUIRE_SIGNING,
+    SE_ISOLATION_POLICY_OPTION_REQUIRE_SIGNED_LIBRARIES,
+    SE_ISOLATION_POLICY_OPTION_BLOCK_UI_ACCESS,
+    SE_ISOLATION_POLICY_OPTION_BLOCK_EXTERNAL_HOOK,
+    SE_ISOLATION_POLICY_OPTION_BLOCK_HANDLE_ACCESS,
+    SE_ISOLATION_POLICY_OPTION_BLOCK_WINDOW_MESSAGES,
+    SE_ISOLATION_POLICY_OPTION_BLOCK_SYNTHETIC_INPUT,
+    SE_ISOLATION_POLICY_OPTION_MAX
+} SE_ISOLATION_POLICY_OPTION, *PSE_ISOLATION_POLICY_OPTION;
+
+// private
+/**
+ * The SE_ISOLATION_POLICY_OPTIONS_MAP structure contains the process isolation policy options.
+ *
+ * This is the administrative override for the tamper protection policy of a process. The kernel reads it from the
+ * AntiTamperOptions value of the Image File Execution Options key and merges it with the application manifest policy and
+ * the SECURITY_ISOLATION_CONFIGURATION specified by PsAttributeIsolationConfiguration.
+ *
+ * Each SE_ISOLATION_POLICY_OPTION is a two-bit value: (Map[0] >> (Option * 2)) & 3
+ * 0 - Not configured.
+ * 1 - The option is enabled.
+ * 2 - The option is disabled.
+ * 3 - Invalid.
+ *
+ * \remarks The entire map is ignored unless SE_ISOLATION_POLICY_OPTION_PROTECTION_ENABLED is 1, when any option is 3, or
+ * when any bits are set at or above SE_ISOLATION_POLICY_OPTION_MAX. Verified on 27H2 (29728).
+ */
+typedef struct _SE_ISOLATION_POLICY_OPTIONS_MAP
+{
+    ULONG64 Map[1];
+} SE_ISOLATION_POLICY_OPTIONS_MAP, *PSE_ISOLATION_POLICY_OPTIONS_MAP;
+
+// private
+/**
  * Indices into the process mitigation option map, not PROCESS_MITIGATION_POLICY Infoclass.
  * Values 34-39 retain their kernel-defined indices. Preserving
  * the retired XFG slot prevents CET, redirection, core-sharing and FSCTL options
@@ -4016,6 +4579,7 @@ typedef enum _PS_MITIGATION_OPTION
     PS_MITIGATION_OPTION_REDIRECTION_TRUST, // since 22H1
     PS_MITIGATION_OPTION_RESTRICT_CORE_SHARING,
     PS_MITIGATION_OPTION_FSCTL_SYSTEM_CALL_DISABLE, // since 24H2
+    PS_MITIGATION_OPTION_NTLM_AUTHENTICATION_BLOCK, // since 27H2
 } PS_MITIGATION_OPTION;
 
 // windows-internals-book:"Chapter 5"
@@ -4089,7 +4653,8 @@ typedef struct _PS_CREATE_INFO
                     UCHAR DevOverrideEnabled : 1; // from Image File Execution Options
                     UCHAR ManifestDetected : 1;
                     UCHAR ProtectedProcessLight : 1;
-                    UCHAR SpareBits1 : 3;
+                    UCHAR TamperProtectedProcess : 1;
+                    UCHAR SpareBits1 : 2;
                     UCHAR SpareBits2 : 8;
                     USHORT SpareBits3 : 16;
                 };
@@ -4272,7 +4837,8 @@ NtCreateThreadEx(
 #define JobObjectServerSiloDiagnosticInformation 50                 // q: SERVERSILO_DIAGNOSTIC_INFORMATION // since 24H2
 #define JobObjectNetworkAccountingInformation 51                    // q: JOBOBJECT_NETWORK_ACCOUNTING_INFORMATION
 #define JobObjectCpuPartition 52                                    // qs: JOBOBJECT_CPU_PARTITION_INFORMATION // since 25H2
-#define MaxJobObjectInfoClass 53
+#define JobObjectPowerThrottlingInformation 53                      // s: JOBOBJECT_POWER_THROTTLING_INFORMATION // since 27H2
+#define MaxJobObjectInfoClass 54
 
 // rev // extended limit v2
 #define JOB_OBJECT_LIMIT_SILO_READY 0x00400000
@@ -4329,6 +4895,25 @@ typedef struct _JOBOBJECT_CPU_PARTITION_INFORMATION
     ULONG_PTR PartitionId;
 } JOBOBJECT_CPU_PARTITION_INFORMATION, *PJOBOBJECT_CPU_PARTITION_INFORMATION;
 
+// rev
+#define JOBOBJECT_POWER_THROTTLING_INFORMATION_VERSION 1
+#define JOBOBJECT_POWER_THROTTLING_EXECUTION_SPEED 0x1
+
+// rev
+/**
+ * The JOBOBJECT_POWER_THROTTLING_INFORMATION structure specifies the power throttling policy for a job object.
+ *
+ * \remarks StateMask and OverrideMask must be subsets of ControlMask. The kernel stores the three masks as
+ * JOBOBJECT_POWER_THROTTLING_STATE. The structure and constant names are inferred.
+ */
+typedef struct _JOBOBJECT_POWER_THROTTLING_INFORMATION
+{
+    ULONG Version; // JOBOBJECT_POWER_THROTTLING_INFORMATION_VERSION
+    ULONG ControlMask; // JOBOBJECT_POWER_THROTTLING_*
+    ULONG StateMask;
+    ULONG OverrideMask;
+} JOBOBJECT_POWER_THROTTLING_INFORMATION, *PJOBOBJECT_POWER_THROTTLING_INFORMATION;
+
 // private
 typedef struct _JOBOBJECT_EXTENDED_ACCOUNTING_INFORMATION
 {
@@ -4372,7 +4957,8 @@ typedef struct _JOBOBJECT_FREEZE_INFORMATION
             ULONG FreezeOperation : 1;
             ULONG FilterOperation : 1;
             ULONG SwapOperation : 1;
-            ULONG Reserved : 29;
+            ULONG SkipGraphicsOptimizations : 1;
+            ULONG Reserved : 28;
         };
     };
     BOOLEAN Freeze;
@@ -4443,7 +5029,7 @@ typedef struct _SILOOBJECT_ROOT_DIRECTORY
 typedef struct _SERVERSILO_INIT_INFORMATION
 {
     HANDLE DeleteEvent;
-    BOOLEAN IsDownlevelContainer;
+    ULONG ContainerBuildNumber; // previously BOOLEAN IsDownlevelContainer
 } SERVERSILO_INIT_INFORMATION, *PSERVERSILO_INIT_INFORMATION;
 
 // private
@@ -4519,8 +5105,7 @@ typedef struct _JOBOBJECT_NETWORK_ACCOUNTING_INFORMATION
  * \return NTSTATUS Successful or errant status.
  * \remarks Creates a job for grouping process accounting and limits; a fresh job has no assigned processes.
  * ObjectAttributes may be NULL for an unnamed job. The returned handle grants requested access and is
- * caller-owned. Ordinary handle closure and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE have different process-lifetime
- * consequences.
+ * caller-owned. Ordinary handle closure and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE have different process-lifetime consequences.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4561,8 +5146,7 @@ NtOpenJobObject(
  * \return NTSTATUS Successful or errant status.
  * \remarks Requires JOB_OBJECT_ASSIGN_PROCESS (0x1) on the job and PROCESS_SET_QUOTA | PROCESS_TERMINATE (0x101) on an
  * ordinary process handle. Assignment affects process lifetime/accounting and can be constrained by nesting
- * and existing job state. Closing a handle is not a general mechanism for removing an assigned process from
- * its job.
+ * and existing job state. Closing a handle is not a general mechanism for removing an assigned process from its job.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4581,8 +5165,7 @@ NtAssignProcessToJobObject(
  * \return NTSTATUS Successful or errant status.
  * \remarks Requires JOB_OBJECT_TERMINATE (0x8) and requests termination of member processes with ExitStatus. This is
  * not the same as closing a job handle. To verify completion for a particular process, wait on an owned
- * SYNCHRONIZE-capable process handle and inspect its exit status; do not infer completion solely from
- * submission success.
+ * SYNCHRONIZE-capable process handle and inspect its exit status; do not infer completion solely from submission success.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4603,8 +5186,7 @@ NtTerminateJobObject(
  * managing process resources and constraints.
  * \remarks Returns STATUS_PROCESS_IN_JOB (0x124) or STATUS_PROCESS_NOT_IN_JOB (0x123), both successful NTSTATUS values.
  * NT_SUCCESS alone cannot distinguish membership. A non-NULL job handle requires JOB_OBJECT_QUERY (0x4); NULL
- * asks about association with any job. Explicit job membership also accounts for the parent-job
- * chain.
+ * asks about association with any job. Explicit job membership also accounts for the parent-job chain.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4631,6 +5213,9 @@ NtIsProcessInJob(
  * pointer-sized members and therefore differs by architecture. NULL JobHandle has current-job semantics for
  * supported classes, not the same behavior as an invalid non-NULL handle. Use a query-capable handle and bound
  * variable process-ID lists by returned capacity/counts.
+ * \remarks The JobObjectIoAttribution path snapshots disk
+ * I/O accounting using KeQueryUnbiasedInterruptTimePrecise. This is internal
+ * accounting for that information class.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4680,8 +5265,7 @@ NtSetInformationJobObject(
  * \remarks This function can be used to create a set of job objects, which can be useful for managing groups of related processes.
  * \remarks This legacy service can resolve to a shared STATUS_NOT_SUPPORTED (0xC00000BB) stub. WoW64 nevertheless
  * converts a supplied JOB_SET_ARRAY before forwarding; do not use large counts merely to test
- * unsupported-service behavior. This legacy job-set call is not how modern nested-job assignment is
- * established.
+ * unsupported-service behavior. This legacy job-set call is not how modern nested-job assignment is established.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4700,8 +5284,7 @@ NtCreateJobSet(
  * \return NTSTATUS Successful or errant status.
  * \remarks Reverts current-thread container/work-on-behalf impersonation through PspRevertContainerImpersonation, not
  * the ordinary thread token impersonation API. Absence of the associated container state
- * returns STATUS_UNSUCCESSFUL. Do not treat it as a universal replacement for clearing
- * ThreadImpersonationToken.
+ * returns STATUS_UNSUCCESSFUL. Do not treat it as a universal replacement for clearing ThreadImpersonationToken.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4734,9 +5317,9 @@ typedef enum _MEMORY_RESERVE_TYPE
  * NtAssociateWaitCompletionPacket family.
  *
  * \param[out] MemoryReserveHandle Receives a caller-owned handle; close with NtClose.
- * On x64, the inserted handle requests access 0x000F0003.
+ * The inserted handle requests access 0x000F0003.
  * \param[in, optional] ObjectAttributes Optional name and object attributes. NULL
- * creates an unnamed reserve; it is a supported input on native x64 and WoW64.
+ * creates an unnamed reserve.
  * \param[in] Type MemoryReserveUserApc (0) or MemoryReserveIoCompletion (1).
  * Other Infoclass return STATUS_INVALID_PARAMETER.
  * \return NTSTATUS describing allocation, not an APC or completion's eventual status.
@@ -4929,8 +5512,7 @@ typedef struct _PSSNT_WALK_MARKER_INFO
  * for auxiliary pages and a byte offset for variable-length streams. NULL Buffer requests availability without
  * advancing a record; the marker can still acquire a mapping, and STATUS_MORE_ENTRIES indicates an available record. Exact
  * output sizes for classes 0/1/2/3 are 80/80/72/144 bytes on x64 and 48/52/48/112 bytes on x86 in the
- * inspected build. Reuse a marker only with its original snapshot and class. Returned pointers can refer into
- * the marker mapping.
+ * inspected build. Reuse a marker only with its original snapshot and class. Returned pointers can refer into the marker mapping.
  *
  * \param SnapshotHandle Handle to the snapshot to walk.
  * \param InformationClass Type of records to walk.
