@@ -509,6 +509,15 @@ typedef struct _FVE_STATUS_V9
  */
 typedef const FVE_STATUS_V9 *PCFVE_STATUS_V9;
 
+#define FVE_STATUS_VERSION_9 9
+
+// FVE_STATUS Flags
+/**
+ * Flags describing the state of a volume (FVE_STATUS Flags).
+ */
+#define FVE_STATUS_FLAG_FVE_VOLUME              0x00000001 // The volume has BitLocker metadata.
+#define FVE_STATUS_FLAG_CLEAR_KEY               0x00000400 // A clear key is present (protection is suspended).
+
 /**
  * Identifies the free-space wiping state of a volume.
  */
@@ -853,12 +862,13 @@ typedef enum _FVE_AUTH_ELEMENT_TYPE
     FVE_ELEMENT_TYPE_PRIVATE_KEY            = 0x00000006, // FVE_AUTH_PRIVATE_KEY (PrivateKey)
     FVE_ELEMENT_TYPE_PUBLIC_KEY_INFO        = 0x00000007, // FVE_AUTH_INFO_PUBLIC_KEY (PublicKeyInfo / Certificate)
     FVE_ELEMENT_TYPE_PASSPHRASE             = 0x00000008, // FVE_AUTH_PASSPHRASE (PassPhrase)
-    FVE_ELEMENT_TYPE_TPM_PIN                = 0x00000009, // Composite TPM + PIN element
-    FVE_ELEMENT_TYPE_CLEAR_KEY              = 0x0000000A, // FVE_AUTH_INFO_CLEAR_KEY (ClearKeyInfo, Suspended Protection)
-    FVE_ELEMENT_TYPE_DPAPI_NG               = 0x0000000B, // FVE_AUTH_DPAPI_NG (DpapiNgInfo)
-    FVE_ELEMENT_TYPE_NETWORK_SERVER_INFO    = 0x0000000C, // FVE_AUTH_NETWORK_SERVER_INFO (NetworkServerInfo / Network Unlock)
-    FVE_ELEMENT_TYPE_PREDICTED_TPM_INFO     = 0x0000000D  // FVE_AUTH_PREDICTED_TPM_INFO (PredictedTpmInfo / PCR7 & PCR4)
+    FVE_ELEMENT_TYPE_CLEAR_KEY              = 0x00000009, // FVE_AUTH_INFO_CLEAR_KEY (ClearKeyInfo, Suspended Protection)
+    FVE_ELEMENT_TYPE_DPAPI_NG               = 0x0000000A, // FVE_AUTH_DPAPI_NG (DpapiNgInfo)
+    FVE_ELEMENT_TYPE_NETWORK_SERVER_INFO    = 0x0000000B, // FVE_AUTH_NETWORK_SERVER_INFO (NetworkServerInfo / Network Unlock)
+    FVE_ELEMENT_TYPE_PREDICTED_TPM_INFO     = 0x0000000C  // FVE_AUTH_PREDICTED_TPM_INFO (PredictedTpmInfo / PCR7 & PCR4)
 } FVE_AUTH_ELEMENT_TYPE, *PFVE_AUTH_ELEMENT_TYPE;
+
+#define FVE_AUTH_ELEMENT_VERSION_1 1
 
 /**
  * Describes a single authentication element of a key protector.
@@ -911,6 +921,14 @@ typedef struct _FVE_AUTH_INFORMATION
  * Pointer to a constant FVE_AUTH_INFORMATION structure.
  */
 typedef const FVE_AUTH_INFORMATION *PCFVE_AUTH_INFORMATION;
+
+#define FVE_AUTH_INFORMATION_VERSION_1 1
+
+// FVE_AUTH_INFORMATION AuthFlags
+/**
+ * Flags describing a key protector (FVE_AUTH_INFORMATION AuthFlags).
+ */
+#define FVE_AUTH_FLAG_CLEAR_KEY                 0x00010000 // Clear key (suspends protection, see FVE_AUTH_INFO_CLEAR_KEY).
 
 /**
  * Describes the Active Directory backup group policy options.
@@ -1117,11 +1135,9 @@ FveGetStatusW(
     );
 
 /**
- * The FveGetUserFlags routine retrieves the FVE user flags for the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] UserFlags Receives the FVE user flags.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy volume user-flags entry point. The inspected FVEAPI implementation is a constant
+ * HRESULT_FROM_WIN32(ERROR_INVALID_FUNCTION) stub (0x80070001): it neither accesses the volume nor reads or writes
+ * arguments. Do not interpret an output value after this failure as retrieved flags. This observation is build-specific.
  */
 NTSYSAPI
 HRESULT
@@ -1132,11 +1148,9 @@ FveGetUserFlags(
     );
 
 /**
- * The FveSetUserFlags routine sets the FVE user flags on the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] UserFlags The FVE user flags.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy volume user-flags entry point. The inspected FVEAPI implementation is a constant
+ * HRESULT_FROM_WIN32(ERROR_INVALID_FUNCTION) stub (0x80070001): it neither accesses the volume nor reads or writes
+ * arguments. Do not interpret an output value after this failure as retrieved flags. This observation is build-specific.
  */
 NTSYSAPI
 HRESULT
@@ -1147,11 +1161,9 @@ FveSetUserFlags(
     );
 
 /**
- * The FveClearUserFlags routine clears the specified FVE user flags on the volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] UserFlags The FVE user flags.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy volume user-flags entry point. The inspected FVEAPI implementation is a constant
+ * HRESULT_FROM_WIN32(ERROR_INVALID_FUNCTION) stub (0x80070001): it neither accesses the volume nor reads or writes
+ * arguments. Do not interpret an output value after this failure as retrieved flags. This observation is build-specific.
  */
 NTSYSAPI
 HRESULT
@@ -1200,11 +1212,9 @@ FveGetAuthMethodInformation(
     );
 
 /**
- * The FveProtectorTypeToFlags routine converts a key protector type to its corresponding type flags.
- *
- * \param[in] ProtectorType The key protector type.
- * \param[out] TypeFlags Receives the protector type flags.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Converts a protector type to its authentication flag encoding without opening a volume. The inspected
+ * implementation accepts types 0 through 10 and writes one ULONG. A NULL output or an unsupported type returns
+ * E_INVALIDARG; an unsupported type leaves a supplied output unchanged. No allocation is returned.
  */
 NTSYSAPI
 HRESULT
@@ -1215,11 +1225,9 @@ FveProtectorTypeToFlags(
     );
 
 /**
- * The FveFlagsToProtectorType routine converts protector type flags to the corresponding key protector type.
- *
- * \param[in] TypeFlags The protector type flags.
- * \param[out] ProtectorType Receives the key protector type.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Converts authentication type flags to a protector type without opening a volume. Bits outside 0x03FE0000 return
+ * E_INVALIDARG without writing the output. Unrecognized combinations wholly inside that mask map to type 0 with
+ * S_OK. A writable non-NULL output is required; the accepted-mask path does not check it for NULL.
  */
 NTSYSAPI
 HRESULT
@@ -1375,12 +1383,10 @@ FveUnlockVolume(
     );
 
 /**
- * The FveUnlockVolumeWithAccessMode routine unlocks the specified volume, optionally for read-only access.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] Information The authentication information.
- * \param[in] ReadOnly A value indicating whether the volume is unlocked for read-only access.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Unlocks a volume using caller-supplied authentication information. ReadOnly is an optional input/output BOOL:
+ * its incoming value requests the access mode, and the unlock result is copied back before group policy is
+ * applied. Consequently, ReadOnly can change even if subsequent policy application fails. NULL starts with a false
+ * local value. This operation changes volume state.
  */
 NTSYSAPI
 HRESULT
@@ -2212,13 +2218,10 @@ FveSetDescriptionW(
     );
 
 /**
- * The FveGetDescriptionW routine retrieves the description of the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] VolumeDescription Receives the volume description.
- * \param[in] BufferLength The size, in characters, of the buffer.
- * \param[out] RequiredSize Receives the size, in bytes, required for the buffer.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Retrieves a volume description for display in management tools. BufferLength and RequiredLength count WCHARs,
+ * not bytes; RequiredLength includes the terminating NUL and uses SIZE_T. A NULL buffer is allowed only with zero
+ * capacity. The required length is produced after metadata lookup; zero capacity then returns
+ * HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER). The caller owns the output buffer.
  */
 NTSYSAPI
 HRESULT
@@ -2246,13 +2249,11 @@ FveSetIdentificationFieldW(
     );
 
 /**
- * The FveGetIdentificationFieldW routine retrieves the identification field of the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] IdentificationField Receives the identification field.
- * \param[in] BufferLength The size, in characters, of the buffer.
- * \param[out] RequiredSize Receives the size, in bytes, required for the buffer.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Retrieves the decrypted identification field used to associate a volume with an organization. BufferLength and
+ * RequiredLength are SIZE_T WCHAR counts; the required length includes the terminating NUL. A NULL buffer is
+ * allowed only with zero capacity. Successful metadata lookup followed by zero capacity reports the required
+ * length and HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER). This query accesses protected volume metadata; it is
+ * not a pure string helper.
  */
 NTSYSAPI
 HRESULT
@@ -2278,10 +2279,9 @@ FveSetAllowKeyExport(
     );
 
 /**
- * The FveGetAllowKeyExport routine retrieves whether key export is permitted.
- *
- * \param[out] Allow Receives a value indicating whether the operation is allowed.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Reads the calling thread's FVE key-export permission bit from TLS into a caller-owned BOOL. This is not a query
+ * of machine-wide policy and does not export key material. NULL output returns E_INVALIDARG; success writes a
+ * normalized 0 or 1.
  */
 NTSYSAPI
 HRESULT
@@ -2304,10 +2304,9 @@ FveSetFipsAllowDisabled(
     );
 
 /**
- * The FveGetFipsAllowDisabled routine retrieves whether FIPS-restricted recovery passwords may be disabled.
- *
- * \param[out] Allow Receives a value indicating whether the operation is allowed.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Retrieves the FVE compatibility allowance into a caller-owned BOOL. The inspected implementation writes TRUE and
+ * returns S_OK; it does not inspect the machine FIPS policy. NULL output returns E_INVALIDARG. Do not use this
+ * result as an attestation of system cryptographic policy.
  */
 NTSYSAPI
 HRESULT
@@ -2517,11 +2516,9 @@ FveGetDataSetEx(
     );
 
 /**
- * The FveIsHybridVolume routine determines whether the specified volume is a hybrid (partially self-encrypting) volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] IsHybrid Receives a value indicating whether the volume is a hybrid (partially self-encrypting) volume.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy hybrid/discovery-volume entry point. The inspected FVEAPI implementation returns
+ * HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED) (0x80070032) without accessing arguments or performing volume work. Any
+ * output remains untouched. This describes the inspected build, not a guarantee for other Windows versions.
  */
 NTSYSAPI
 HRESULT
@@ -2532,11 +2529,9 @@ FveIsHybridVolume(
     );
 
 /**
- * The FveIsHybridVolumeW routine determines whether the named volume is a hybrid (partially self-encrypting) volume.
- *
- * \param[in] VolumeName The volume name.
- * \param[out] IsHybrid Receives a value indicating whether the volume is a hybrid (partially self-encrypting) volume.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy hybrid/discovery-volume entry point. The inspected FVEAPI implementation returns
+ * HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED) (0x80070032) without accessing arguments or performing volume work. Any
+ * output remains untouched. This describes the inspected build, not a guarantee for other Windows versions.
  */
 NTSYSAPI
 HRESULT
@@ -2547,11 +2542,9 @@ FveIsHybridVolumeW(
     );
 
 /**
- * The FveNeedsDiscoveryVolumeUpdate routine determines whether the discovery volume needs to be updated.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] NeedsUpdate Receives a value indicating whether the discovery volume needs an update.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy hybrid/discovery-volume entry point. The inspected FVEAPI implementation returns
+ * HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED) (0x80070032) without accessing arguments or performing volume work. Any
+ * output remains untouched. This describes the inspected build, not a guarantee for other Windows versions.
  */
 NTSYSAPI
 HRESULT
@@ -2562,10 +2555,9 @@ FveNeedsDiscoveryVolumeUpdate(
     );
 
 /**
- * The FveServiceDiscoveryVolume routine updates (services) the discovery volume for the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Legacy hybrid/discovery-volume entry point. The inspected FVEAPI implementation returns
+ * HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED) (0x80070032) without accessing arguments or performing volume work. Any
+ * output remains untouched. This describes the inspected build, not a guarantee for other Windows versions.
  */
 NTSYSAPI
 HRESULT
@@ -3205,10 +3197,9 @@ FveCheckPassphrasePolicy(
     );
 
 /**
- * The FveDecrementClearKeyCounter routine decrements the clear-key reference counter for the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Decrements the clear-key suspension counter and can resume protection when it reaches zero. FveScenario is the
+ * 32-bit commit scenario forwarded to metadata commit processing. Requires a valid FVE volume context; this is a
+ * persistent volume mutation, not a query.
  */
 NTSYSAPI
 HRESULT
@@ -3288,14 +3279,10 @@ FveUnlockVolumeAuthMethodSid(
     );
 
 /**
- * The FveGetAuthMethodSidInformation routine retrieves information about a SID-based authentication method.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[in] AuthMethodGuid The GUID identifying the authentication method.
- * \param[out] Flags Receives the operation flags.
- * \param[out] Sid Receives the security identifier (SID).
- * \param[out] SidBufferSize Receives the size, in bytes, of the SID buffer.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Copies the SID associated with an authentication-method GUID into caller-owned storage and returns its flags.
+ * SidBufferSize is a required 32-bit byte capacity on input and the required SID size after successful lookup. For
+ * sizing, pass Sid=NULL and *SidBufferSize=0; a non-NULL buffer requires nonzero capacity. An insufficient buffer
+ * receives no SID copy, but its required size is returned. No allocated SID is transferred to the caller.
  */
 NTSYSAPI
 HRESULT
@@ -3489,12 +3476,10 @@ FveValidateDeviceLockoutState(
     );
 
 /**
- * The FveGetDeviceLockoutData routine retrieves the device lockout data for the specified volume.
- *
- * \param[in] FveVolumeHandle A handle to the FVE volume.
- * \param[out] PerUserData Receives the per-user device lockout data.
- * \param[out] PerUserSize Receives the size, in bytes, of the per-user device lockout data.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Retrieves the per-user payload from device-lockout metadata into caller-owned storage. PerUserSize is a required
+ * 32-bit byte capacity on input and the payload length on successful retrieval. PerUserData may be NULL for
+ * sizing. The inspected implementation returns HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER) for a short non-NULL
+ * buffer without updating its capacity; use a separate NULL-buffer sizing call. No metadata present yields size zero.
  */
 NTSYSAPI
 HRESULT
@@ -3611,14 +3596,14 @@ FveEscrowEncryptedRecoveryKeyForRetailUnlock(
     );
 
 /**
- * The FvepCanPinExceptionPolicyBeApplied routine determines whether the PIN exception policy can be applied.
- *
- * \param[out] Result Receives a value that receives the result.
- * \return Returns S_OK if successful, or an appropriate HRESULT error code otherwise.
+ * Internal policy helper used by FveCanPinExceptionPolicyBeApplied; it is not a named FVEAPI export in the
+ * inspected build. On x86 its BOOL output pointer arrives in ECX and the helper returns without stack cleanup,
+ * despite the stdcall-looking PDB decoration. Use the exported NTAPI wrapper for normal dynamic binding. This
+ * helper obtains the OS-volume path and opens an FVE context for policy evaluation; it is not a pure flag conversion.
  */
 NTSYSAPI
 HRESULT
-NTAPI
+FASTCALL
 FvepCanPinExceptionPolicyBeApplied(
     _Out_ PBOOL Result
     );
