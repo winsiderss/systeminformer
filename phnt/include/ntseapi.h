@@ -12,41 +12,41 @@
 //
 
 #define SE_MIN_WELL_KNOWN_PRIVILEGE (2L)
-#define SE_CREATE_TOKEN_PRIVILEGE (2L)              // Required to create a primary token.
-#define SE_ASSIGNPRIMARYTOKEN_PRIVILEGE (3L)        // Required to assign the primary token of a process.
-#define SE_LOCK_MEMORY_PRIVILEGE (4L)               // Required to lock physical pages in memory.
-#define SE_INCREASE_QUOTA_PRIVILEGE (5L)            // Required to increase the quota assigned to a process.
-#define SE_MACHINE_ACCOUNT_PRIVILEGE (6L)           // Required to create a computer account.
-#define SE_TCB_PRIVILEGE (7L)                       // Required to act as part of the Trusted Computer Base.
-#define SE_SECURITY_PRIVILEGE (8L)                  // Required to perform a number of security-related functions, such as controlling and viewing audit messages. // Security operator.
-#define SE_TAKE_OWNERSHIP_PRIVILEGE (9L)            // Required to take ownership of an object without being granted discretionary access.
-#define SE_LOAD_DRIVER_PRIVILEGE (10L)              // Required to load or unload a device driver.
-#define SE_SYSTEM_PROFILE_PRIVILEGE (11L)           // Required to gather profiling information for the entire system.
-#define SE_SYSTEMTIME_PRIVILEGE (12L)               // Required to modify the system time.
-#define SE_PROF_SINGLE_PROCESS_PRIVILEGE (13L)      // Required to gather profiling information for a single process.
-#define SE_INC_BASE_PRIORITY_PRIVILEGE (14L)        // Required to increase the base priority of a process.
-#define SE_CREATE_PAGEFILE_PRIVILEGE (15L)          // Required to create a paging file.
-#define SE_CREATE_PERMANENT_PRIVILEGE (16L)         // Required to create a permanent object.
-#define SE_BACKUP_PRIVILEGE (17L)                   // Required to perform backup operations. This privilege causes the system to grant all read access control to any file.
-#define SE_RESTORE_PRIVILEGE (18L)                  // Required to perform restore operations. This privilege causes the system to grant all write access control to any file.
-#define SE_SHUTDOWN_PRIVILEGE (19L)                 // Required to shut down a local system.
-#define SE_DEBUG_PRIVILEGE (20L)                    // Required to debug and adjust memory of any process, ignoring the DACL for the process.
-#define SE_AUDIT_PRIVILEGE (21L)                    // Required to generate audit-log entries.
-#define SE_SYSTEM_ENVIRONMENT_PRIVILEGE (22L)       // Required to modify UEFI variables of systems that use this type of memory to store configuration information.
-#define SE_CHANGE_NOTIFY_PRIVILEGE (23L)            // Required to receive notifications of changes to files or directories and skip all traversal access checks. It is enabled by default for all users.
-#define SE_REMOTE_SHUTDOWN_PRIVILEGE (24L)          // Required to shut down a system using a network request.
-#define SE_UNDOCK_PRIVILEGE (25L)                   // Required to undock a laptop.
-#define SE_SYNC_AGENT_PRIVILEGE (26L)               // Required for a domain controller to use the Lightweight Directory Access Protocol (LDAP) directory synchronization services.
-#define SE_ENABLE_DELEGATION_PRIVILEGE (27L)        // Required to mark user and computer accounts as trusted for delegation.
-#define SE_MANAGE_VOLUME_PRIVILEGE (28L)            // Required to enable volume management privileges.
-#define SE_IMPERSONATE_PRIVILEGE (29L)              // Required to impersonate a client after authentication.
-#define SE_CREATE_GLOBAL_PRIVILEGE (30L)            // Required to create named file mapping objects in the global namespace during Terminal Services sessions. It is enabled by default for all administrators.
-#define SE_TRUSTED_CREDMAN_ACCESS_PRIVILEGE (31L)   // Required to access Credential Manager as a trusted caller.
-#define SE_RELABEL_PRIVILEGE (32L)                  // Required to modify the mandatory integrity level of an object.
-#define SE_INC_WORKING_SET_PRIVILEGE (33L)          // Required to allocate more memory for applications that run in the context of users.
-#define SE_TIME_ZONE_PRIVILEGE (34L)                // Required to adjust the time zone associated with the computer's internal clock.
-#define SE_CREATE_SYMBOLIC_LINK_PRIVILEGE (35L)     // Required to create a symbolic link.
-#define SE_DELEGATE_SESSION_USER_IMPERSONATE_PRIVILEGE (36L) // Required to obtain an impersonation token for another user in the same session.
+#define SE_CREATE_TOKEN_PRIVILEGE (2L)              // SeCreateTokenPrivilege // Required to create a primary token.
+#define SE_ASSIGNPRIMARYTOKEN_PRIVILEGE (3L)        // SeAssignPrimaryTokenPrivilege // Required to assign the primary token of a process.
+#define SE_LOCK_MEMORY_PRIVILEGE (4L)               // SeLockMemoryPrivilege // Required to lock physical pages in memory.
+#define SE_INCREASE_QUOTA_PRIVILEGE (5L)            // SeIncreaseQuotaPrivilege // Required to increase the quota assigned to a process.
+#define SE_MACHINE_ACCOUNT_PRIVILEGE (6L)           // SeMachineAccountPrivilege // Required to create a computer account.
+#define SE_TCB_PRIVILEGE (7L)                       // SeTcbPrivilege // Required to act as part of the Trusted Computer Base.
+#define SE_SECURITY_PRIVILEGE (8L)                  // SeSecurityPrivilege // Required to perform a number of security-related functions, such as controlling and viewing audit messages. // Security operator.
+#define SE_TAKE_OWNERSHIP_PRIVILEGE (9L)            // SeTakeOwnershipPrivilege // Required to take ownership of an object without being granted discretionary access.
+#define SE_LOAD_DRIVER_PRIVILEGE (10L)              // SeLoadDriverPrivilege // Required to load or unload a device driver.
+#define SE_SYSTEM_PROFILE_PRIVILEGE (11L)           // SeSystemProfilePrivilege // Required to gather profiling information for the entire system.
+#define SE_SYSTEMTIME_PRIVILEGE (12L)               // SeSystemtimePrivilege // Required to modify the system time.
+#define SE_PROF_SINGLE_PROCESS_PRIVILEGE (13L)      // SeProfileSingleProcessPrivilege // Required to gather profiling information for a single process.
+#define SE_INC_BASE_PRIORITY_PRIVILEGE (14L)        // SeIncreaseBasePriorityPrivilege // Required to increase the base priority of a process.
+#define SE_CREATE_PAGEFILE_PRIVILEGE (15L)          // SeCreatePagefilePrivilege // Required to create a paging file.
+#define SE_CREATE_PERMANENT_PRIVILEGE (16L)         // SeCreatePermanentPrivilege // Required to create a permanent object.
+#define SE_BACKUP_PRIVILEGE (17L)                   // SeBackupPrivilege // Required to perform backup operations. This privilege causes the system to grant all read access control to any file.
+#define SE_RESTORE_PRIVILEGE (18L)                  // SeRestorePrivilege // Required to perform restore operations. This privilege causes the system to grant all write access control to any file.
+#define SE_SHUTDOWN_PRIVILEGE (19L)                 // SeShutdownPrivilege // Required to shut down a local system.
+#define SE_DEBUG_PRIVILEGE (20L)                    // SeDebugPrivilege // Required to debug and adjust memory of any process, ignoring the DACL for the process.
+#define SE_AUDIT_PRIVILEGE (21L)                    // SeAuditPrivilege // Required to generate audit-log entries.
+#define SE_SYSTEM_ENVIRONMENT_PRIVILEGE (22L)       // SeSystemEnvironmentPrivilege // Required to modify UEFI variables of systems that use this type of memory to store configuration information.
+#define SE_CHANGE_NOTIFY_PRIVILEGE (23L)            // SeChangeNotifyPrivilege // Required to receive notifications of changes to files or directories and skip all traversal access checks. It is enabled by default for all users.
+#define SE_REMOTE_SHUTDOWN_PRIVILEGE (24L)          // SeRemoteShutdownPrivilege // Required to shut down a system using a network request.
+#define SE_UNDOCK_PRIVILEGE (25L)                   // SeUndockPrivilege // Required to undock a laptop.
+#define SE_SYNC_AGENT_PRIVILEGE (26L)               // SeSyncAgentPrivilege // Required for a domain controller to use the Lightweight Directory Access Protocol (LDAP) directory synchronization services.
+#define SE_ENABLE_DELEGATION_PRIVILEGE (27L)        // SeEnableDelegationPrivilege // Required to mark user and computer accounts as trusted for delegation.
+#define SE_MANAGE_VOLUME_PRIVILEGE (28L)            // SeManageVolumePrivilege // Required to enable volume management privileges.
+#define SE_IMPERSONATE_PRIVILEGE (29L)              // SeImpersonatePrivilege // Required to impersonate a client after authentication.
+#define SE_CREATE_GLOBAL_PRIVILEGE (30L)            // SeCreateGlobalPrivilege // Required to create named file mapping objects in the global namespace during Terminal Services sessions. It is enabled by default for all administrators.
+#define SE_TRUSTED_CREDMAN_ACCESS_PRIVILEGE (31L)   // SeTrustedCredManAccessPrivilege // Required to access Credential Manager as a trusted caller.
+#define SE_RELABEL_PRIVILEGE (32L)                  // SeRelabelPrivilege // Required to modify the mandatory integrity level of an object.
+#define SE_INC_WORKING_SET_PRIVILEGE (33L)          // SeIncreaseWorkingSetPrivilege // Required to allocate more memory for applications that run in the context of users.
+#define SE_TIME_ZONE_PRIVILEGE (34L)                // SeTimeZonePrivilege // Required to adjust the time zone associated with the computer's internal clock.
+#define SE_CREATE_SYMBOLIC_LINK_PRIVILEGE (35L)     // SeCreateSymbolicLinkPrivilege // Required to create a symbolic link.
+#define SE_DELEGATE_SESSION_USER_IMPERSONATE_PRIVILEGE (36L) // SeDelegateSessionUserImpersonatePrivilege // Required to obtain an impersonation token for another user in the same session.
 #define SE_MAX_WELL_KNOWN_PRIVILEGE SE_DELEGATE_SESSION_USER_IMPERSONATE_PRIVILEGE
 
 //
@@ -64,6 +64,8 @@
  * TOKEN_ADJUST_DEFAULT; TokenSessionId additionally requires TOKEN_ADJUST_SESSIONID and TokenLinkedToken
  * additionally requires TOKEN_QUERY. Privilege requirements marked s: apply to setting, not querying.
  * Individual classes can be unavailable or feature-gated even when their enum value is declared.
+ * 27H2 (between builds 29565 and 29570) inserts TokenSmbNtlmBlockEnabled at 52, so TokenIsInstaller to TokenAgentId
+ * move up by one (53 to 59), and later adds TokenFallbackIdentity at 60. The values below and in the SDK are for earlier versions.
  *
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-token_information_class
  */
@@ -538,7 +540,7 @@ typedef struct _TOKEN_SECURITY_ATTRIBUTE_V1
 // private
 typedef struct _TOKEN_SECURITY_ATTRIBUTE_RELATIVE_V1
 {
-    UNICODE_STRING Name;
+    ULONG Name; // offset
     USHORT ValueType;
     USHORT Reserved;
     ULONG Flags;
@@ -622,6 +624,19 @@ typedef struct _TOKEN_LOGGING_INFORMATION
     PSID_AND_ATTRIBUTES Groups;
 } TOKEN_LOGGING_INFORMATION, *PTOKEN_LOGGING_INFORMATION;
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL) && (!defined(NTDDI_WIN11_GE) || (NTDDI_VERSION < NTDDI_WIN11_GE))
+
+// private
+/**
+ * The TOKEN_FALLBACK_IDENTITY_INFORMATION structure is used with TokenFallbackIdentity (60). // since 27H2
+ */
+typedef struct _TOKEN_FALLBACK_IDENTITY_INFORMATION
+{
+    PSID FallbackUserSid;
+    ULONG GroupCount;
+    _Field_size_(GroupCount) PSID_AND_ATTRIBUTES Groups;
+    ULONG PrivilegeCount;
+    _Field_size_(PrivilegeCount) PLUID_AND_ATTRIBUTES Privileges;
+} TOKEN_FALLBACK_IDENTITY_INFORMATION, *PTOKEN_FALLBACK_IDENTITY_INFORMATION;
 
 //
 // Tokens
@@ -731,8 +746,7 @@ NtCreateLowBoxToken(
  * \remarks The entry checks SeCreateTokenPrivilege before token construction. User-mode TokenType is restricted to
  * primary or impersonation; the latter requires captured security QoS. Pointer-bearing SID/group/default-DACL
  * and claim inputs are captured independently. WoW64 converts these records rather than treating their 32-bit
- * layouts as native buffers. Creation policy, claim semantics and privileged success paths require separate
- * validation.
+ * layouts as native buffers. Creation policy, claim semantics and privileged success paths require separate validation.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -792,8 +806,7 @@ NtOpenProcessToken(
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntopenprocesstokenex
  * \remarks The native implementation masks user HandleAttributes with 0x1DF2 before the token is opened. The process
  * handle and requested token rights are checked separately. Native failures need not initialize TokenHandle,
- * whereas the WoW64 thunk copies its zero-initialized temporary back after the native call. Consume the output
- * only on success.
+ * whereas the WoW64 thunk copies its zero-initialized temporary back after the native call. Consume the output only on success.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1107,8 +1120,7 @@ NtFilterToken(
  * \return NTSTATUS Successful or errant status.
  * \remarks The analyzed native implementation is a shared STATUS_NOT_IMPLEMENTED (0xC0000002) stub, unlike the
  * working ordinary NtFilterToken path. WoW64 can capture the supplied arrays and copy its temporary output
- * handle despite native rejection. A present export or matching declaration is not evidence of supported
- * claims filtering.
+ * handle despite native rejection. A present export or matching declaration is not evidence of supported claims filtering.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1143,8 +1155,7 @@ NtFilterTokenEx(
  * \remarks Returns a comparison execution status separately from the BOOLEAN equality decision; STATUS_SUCCESS alone
  * does not mean equal. Both handles require TOKEN_QUERY (0x8). The native entry recognizes identical
  * handles/objects and otherwise calls SeCompareTokens with a live output pointer, even when decompiler
- * inference omits that argument. Equality is not token-handle identity or necessarily equality of every
- * mutable metadata field.
+ * inference omits that argument. Equality is not token-handle identity or necessarily equality of every mutable metadata field.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1398,19 +1409,22 @@ NtSetCachedSigningLevel(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_8)
 
-// rev
-typedef struct _SE_FILE_CACHE_CLAIM_INFORMATION
+// private
+typedef struct _SE_SET_FILE_CACHE_ORIGIN_CLAIM_INFORMATION
 {
-    ULONG Size;
-    PVOID Claim;
-} SE_FILE_CACHE_CLAIM_INFORMATION, *PSE_FILE_CACHE_CLAIM_INFORMATION;
+    SIZE_T OriginClaimSize;
+    PVOID OriginClaim;
+} SE_SET_FILE_CACHE_ORIGIN_CLAIM_INFORMATION, *PSE_SET_FILE_CACHE_ORIGIN_CLAIM_INFORMATION;
 
-// rev
+// private
 typedef struct _SE_SET_FILE_CACHE_INFORMATION
 {
     ULONG Size;
-    UNICODE_STRING CatalogDirectoryPath;
-    SE_FILE_CACHE_CLAIM_INFORMATION OriginClaimInfo;
+    union
+    {
+        UNICODE_STRING CatalogDirectoryPath;
+        SE_SET_FILE_CACHE_ORIGIN_CLAIM_INFORMATION OriginClaimInfo;
+    };
 } SE_SET_FILE_CACHE_INFORMATION, *PSE_SET_FILE_CACHE_INFORMATION;
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
