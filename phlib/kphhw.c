@@ -593,6 +593,31 @@ static VOID KphpHwReleaseBus(
 }
 
 /**
+ * Acquires the SMBus for an exchange that does not go through the driver.
+ *
+ * \param Milliseconds The time to wait.
+ * \return Successful or errant status; STATUS_RETRY when another tool holds
+ * the bus past the time.
+ * \remarks Release it with KphHwReleaseSmbus on the same thread.
+ */
+NTSTATUS KphHwAcquireSmbus(
+    _In_ ULONG Milliseconds
+    )
+{
+    return KphpHwAcquireBus(KphHwBusSmbus, Milliseconds);
+}
+
+/**
+ * Releases the SMBus acquired with KphHwAcquireSmbus.
+ */
+VOID KphHwReleaseSmbus(
+    VOID
+    )
+{
+    KphpHwReleaseBus(KphHwBusSmbus);
+}
+
+/**
  * Acquires the buses an embedded controller is reached through: the ISA bus,
  * then the EC.
  *

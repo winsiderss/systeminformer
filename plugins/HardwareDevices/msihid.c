@@ -10,10 +10,22 @@
  */
 
 #include "devices.h"
+#include <hidsdi.h>
+#include <hidclass.h>
 
 //
-// Voltage rails that MSI boards measure in their USB lighting controller.
+// Voltage rails that MSI boards measure in their USB lighting controller, as a
+// hardware sensor source. A controller with feature report F0h is only read.
+// One without it is asked with a single constant output report, FAh, and
+// answers with an input report.
 //
+
+#define MH_INTERVAL_MS 5000
+#define MH_FIND_INTERVAL_MS 60000
+#define MH_REQUEST_LIMIT_MS 500
+#define MH_CANCEL_LIMIT_MS 1000
+#define MH_MUTEX_LIMIT_MS 100
+#define MH_FAILURE_LIMIT 3
 
 #define MH_WORDS_MAX 5
 #define MH_RAW_MIN 11
@@ -25,12 +37,76 @@
 #define MH_REPORT_FEATURE 0xF0
 #define MH_REPORT_OUTPUT 0xFA
 
+typedef enum _MH_TRANSPORT
+{
+    MhTransportNone,
+    MhTransportFeature,
+    MhTransportOutput
+} MH_TRANSPORT;
+
+typedef enum _MH_REQUEST_KIND
+{
+    MhRequestFeature,
+    MhRequestFlush,
+    MhRequestWrite,
+    MhRequestRead
+} MH_REQUEST_KIND;
+
+// The device writes to this until the request completes.
+typedef struct _MH_REQUEST
+{
+    HANDLE Event;
+    IO_STATUS_BLOCK IoStatusBlock;
+    UCHAR Buffer[ANYSIZE_ARRAY];
+} MH_REQUEST, *PMH_REQUEST;
+
+typedef struct _MH_CONTEXT
+{
+    PH_QUEUED_LOCK Lock;
+    USHORT Board;
+    BOOLEAN RocketLake;
+    BOOLEAN Stuck; // a request never completed; the device is left alone
+    PCMH_LAYOUT Layout;
+    MH_TRANSPORT Transport;
+    HANDLE Handle;
+    ULONG FeatureLength;
+    ULONG Failures; // in a row
+    NTSTATUS LastStatus;
+    ULONG64 NextFindTime;
+    ULONG64 LastPollTime;
+    BOOLEAN Valid[MH_RAILS_MAX];
+    FLOAT Value[MH_RAILS_MAX];
+} MH_CONTEXT, *PMH_CONTEXT;
+
+typedef struct _MH_COLLECTION
+{
+    PPH_STRING Path;
+    BOOLEAN Feature; // lists feature report F0h
+    BOOLEAN Output; // lists output report FAh, with 64 byte reports
+    ULONG FeatureLength;
+} MH_COLLECTION, *PMH_COLLECTION;
+
 typedef struct _MH_BOARD
 {
     USHORT Board; // the MS number
     PCMH_LAYOUT Layout;
     const PCWSTR* Words; // the product contains one of these, or NULL
 } MH_BOARD, *PMH_BOARD;
+
+// GUID_DEVCLASS_HIDCLASS
+static CONST GUID MsiHidClass = { 0x745a17a0, 0x74d3, 0x11d0, { 0xb6, 0xfe, 0x00, 0xa0, 0xc9, 0x0f, 0x57, 0xda } };
+
+static CONST UCHAR MsiHidRequestFrame[MH_FRAME_LENGTH] =
+{
+    [0] = MH_REPORT_OUTPUT,
+    [1] = 0xA0,
+    [2] = 0x01,
+    [9] = 0x01,
+    [10] = 0xFC
+};
+
+static PMH_CONTEXT MsiHidContext = NULL;
+static PPH_HW_SENSOR_SOURCE_REGISTRATION MsiHidRegistration = NULL;
 
 static CONST MH_LAYOUT MsiHidAmd800 =
 {
@@ -457,4 +533,774 @@ BOOLEAN MsiHidDecodeRail(
 
     *Volts = (FLOAT)raw / 1000.0f * Rail->Factor;
     return TRUE;
+}
+
+static BOOLEAN MsiHidIsRocketLake(
+    VOID
+    )
+{
+#if defined(_M_IX86) || defined(_M_X64)
+    INT cpuInfo[4];
+
+    __cpuid(cpuInfo, 1);
+
+    return (cpuInfo[0] & 0x0FFF0FF0) == 0x000A0670;
+#else
+    return FALSE;
+#endif
+}
+
+/**
+ * Sends one request to the device and waits for it until the deadline.
+ *
+ * \param Context The context.
+ * \param Kind The request.
+ * \param Buffer The request's data, replaced by the device's for a feature or
+ * an input report.
+ * \param Length The length of the buffer in bytes.
+ * \param ReturnLength Receives the number of bytes the device returned.
+ * \param Deadline The tick count to cancel the request at.
+ * \return Successful or errant status.
+ * \remarks A request that outlives its cancel sets Context->Stuck. Its memory
+ * and the device's handle must then never be freed or closed.
+ */
+static NTSTATUS MsiHidRequest(
+    _Inout_ PMH_CONTEXT Context,
+    _In_ MH_REQUEST_KIND Kind,
+    _Inout_updates_bytes_opt_(Length) PUCHAR Buffer,
+    _In_ ULONG Length,
+    _Out_opt_ PULONG ReturnLength,
+    _In_ ULONG64 Deadline
+    )
+{
+    NTSTATUS status;
+    PMH_REQUEST request;
+    LARGE_INTEGER offset;
+    LARGE_INTEGER timeout;
+    ULONG64 now;
+
+    if (ReturnLength)
+        *ReturnLength = 0;
+
+    now = NtGetTickCount64();
+
+    if (now >= Deadline)
+        return STATUS_IO_TIMEOUT;
+
+    request = PhAllocateZero(UFIELD_OFFSET(MH_REQUEST, Buffer) + Length);
+
+    if (!NT_SUCCESS(status = NtCreateEvent(&request->Event, EVENT_ALL_ACCESS, NULL, NotificationEvent, FALSE)))
+    {
+        PhFree(request);
+        return status;
+    }
+
+    if (Buffer)
+        memcpy(request->Buffer, Buffer, Length);
+
+    offset.QuadPart = 0;
+
+    switch (Kind)
+    {
+    case MhRequestFeature:
+        status = NtDeviceIoControlFile(
+            Context->Handle,
+            request->Event,
+            NULL,
+            NULL,
+            &request->IoStatusBlock,
+            IOCTL_HID_GET_FEATURE,
+            request->Buffer,
+            Length,
+            request->Buffer,
+            Length
+            );
+        break;
+    case MhRequestFlush:
+        status = NtDeviceIoControlFile(
+            Context->Handle,
+            request->Event,
+            NULL,
+            NULL,
+            &request->IoStatusBlock,
+            IOCTL_HID_FLUSH_QUEUE,
+            NULL,
+            0,
+            NULL,
+            0
+            );
+        break;
+    case MhRequestWrite:
+        status = NtWriteFile(
+            Context->Handle,
+            request->Event,
+            NULL,
+            NULL,
+            &request->IoStatusBlock,
+            request->Buffer,
+            Length,
+            &offset,
+            NULL
+            );
+        break;
+    case MhRequestRead:
+        status = NtReadFile(
+            Context->Handle,
+            request->Event,
+            NULL,
+            NULL,
+            &request->IoStatusBlock,
+            request->Buffer,
+            Length,
+            &offset,
+            NULL
+            );
+        break;
+    DEFAULT_UNREACHABLE;
+    }
+
+    if (status == STATUS_PENDING)
+    {
+        status = NtWaitForSingleObject(
+            request->Event,
+            FALSE,
+            PhTimeoutFromMilliseconds(&timeout, (ULONG)(Deadline - now))
+            );
+
+        if (status != STATUS_WAIT_0)
+        {
+            IO_STATUS_BLOCK cancelStatusBlock;
+
+            NtCancelIoFileEx(Context->Handle, &request->IoStatusBlock, &cancelStatusBlock);
+
+            status = NtWaitForSingleObject(
+                request->Event,
+                FALSE,
+                PhTimeoutFromMilliseconds(&timeout, MH_CANCEL_LIMIT_MS)
+                );
+        }
+
+        if (status != STATUS_WAIT_0)
+        {
+            Context->Stuck = TRUE;
+            return STATUS_IO_TIMEOUT;
+        }
+
+        status = request->IoStatusBlock.Status;
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        ULONG returned = (ULONG)min(request->IoStatusBlock.Information, Length);
+
+        if (Buffer && (Kind == MhRequestFeature || Kind == MhRequestRead))
+            memcpy(Buffer, request->Buffer, returned);
+        if (ReturnLength)
+            *ReturnLength = returned;
+    }
+
+    NtClose(request->Event);
+    PhFree(request);
+
+    return status;
+}
+
+/**
+ * Whether a collection lists a report.
+ *
+ * \param PreparsedData The collection's preparsed data.
+ * \param ReportType The report's type.
+ * \param ReportId The report's ID.
+ * \param ValueCount The number of value caps of that type.
+ * \param ButtonCount The number of button caps of that type.
+ * \param Listed Receives whether it does.
+ * \return TRUE when the caps could be read, otherwise FALSE.
+ */
+_Success_(return)
+static BOOLEAN MsiHidListsReport(
+    _In_ PHIDP_PREPARSED_DATA PreparsedData,
+    _In_ HIDP_REPORT_TYPE ReportType,
+    _In_ UCHAR ReportId,
+    _In_ USHORT ValueCount,
+    _In_ USHORT ButtonCount,
+    _Out_ PBOOLEAN Listed
+    )
+{
+    BOOLEAN read = TRUE;
+
+    *Listed = FALSE;
+
+    if (ValueCount)
+    {
+        PHIDP_VALUE_CAPS caps = PhAllocateZero(ValueCount * sizeof(HIDP_VALUE_CAPS));
+
+        read = HidP_GetValueCaps(ReportType, caps, &ValueCount, PreparsedData) == HIDP_STATUS_SUCCESS;
+
+        for (USHORT i = 0; read && i < ValueCount; i++)
+        {
+            if (caps[i].ReportID == ReportId)
+                *Listed = TRUE;
+        }
+
+        PhFree(caps);
+    }
+
+    if (read && ButtonCount)
+    {
+        PHIDP_BUTTON_CAPS caps = PhAllocateZero(ButtonCount * sizeof(HIDP_BUTTON_CAPS));
+
+        read = HidP_GetButtonCaps(ReportType, caps, &ButtonCount, PreparsedData) == HIDP_STATUS_SUCCESS;
+
+        for (USHORT i = 0; read && i < ButtonCount; i++)
+        {
+            if (caps[i].ReportID == ReportId)
+                *Listed = TRUE;
+        }
+
+        PhFree(caps);
+    }
+
+    return read;
+}
+
+static NTSTATUS MsiHidOpen(
+    _Out_ PHANDLE Handle,
+    _In_ PPH_STRING Path,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ ULONG CreateOptions
+    )
+{
+    return PhCreateFile(
+        Handle,
+        &Path->sr,
+        DesiredAccess | SYNCHRONIZE,
+        FILE_ATTRIBUTE_NORMAL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        FILE_OPEN,
+        FILE_NON_DIRECTORY_FILE | CreateOptions
+        );
+}
+
+/**
+ * Reads which reports a collection lists.
+ *
+ * \param Collection The collection, with its path.
+ * \return Successful or errant status.
+ */
+static NTSTATUS MsiHidQueryCollection(
+    _Inout_ PMH_COLLECTION Collection
+    )
+{
+    NTSTATUS status;
+    HANDLE handle;
+    PHIDP_PREPARSED_DATA preparsedData;
+    HIDP_CAPS caps;
+    BOOLEAN output = FALSE;
+
+    if (!NT_SUCCESS(status = MsiHidOpen(&handle, Collection->Path, FILE_READ_ATTRIBUTES, FILE_SYNCHRONOUS_IO_NONALERT)))
+        return status;
+
+    if (!HidD_GetPreparsedData(handle, &preparsedData))
+    {
+        NtClose(handle);
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    // The lengths are the longest of each type's reports, so a feature
+    // length says nothing about report F0h.
+    status = HidP_GetCaps(preparsedData, &caps);
+
+    if (status == HIDP_STATUS_SUCCESS)
+    {
+        if (
+            MsiHidListsReport(
+                preparsedData,
+                HidP_Feature,
+                MH_REPORT_FEATURE,
+                caps.NumberFeatureValueCaps,
+                caps.NumberFeatureButtonCaps,
+                &Collection->Feature
+                ) &&
+            MsiHidListsReport(
+                preparsedData,
+                HidP_Output,
+                MH_REPORT_OUTPUT,
+                caps.NumberOutputValueCaps,
+                caps.NumberOutputButtonCaps,
+                &output
+                )
+            )
+        {
+            Collection->FeatureLength = caps.FeatureReportByteLength;
+            Collection->Output =
+                output &&
+                caps.OutputReportByteLength == MH_FRAME_LENGTH &&
+                caps.InputReportByteLength == MH_FRAME_LENGTH;
+            status = STATUS_SUCCESS;
+        }
+        else
+        {
+            status = STATUS_UNSUCCESSFUL;
+        }
+    }
+
+    HidD_FreePreparsedData(preparsedData);
+    NtClose(handle);
+
+    return status;
+}
+
+/**
+ * Whether an interface is a collection of the board's controller.
+ */
+static BOOLEAN MsiHidIsBoardInterface(
+    _In_ USHORT Board,
+    _In_ const DEV_OBJECT* Object
+    )
+{
+    static CONST PH_STRINGREF secondInterface = PH_STRINGREF_INIT(L"&mi_01");
+    USHORT vendorId = 0;
+    USHORT productId = 0;
+    PH_STRINGREF path;
+
+    for (ULONG i = 0; i < Object->cPropertyCount; i++)
+    {
+        const DEVPROPERTY* property = &Object->pProperties[i];
+
+        if (property->Type != DEVPROP_TYPE_UINT16 || property->BufferSize != sizeof(USHORT))
+            continue;
+
+        if (property->CompKey.Key.pid == DEVPKEY_DeviceInterface_HID_VendorId.pid)
+            vendorId = *(PUSHORT)property->Buffer;
+        else if (property->CompKey.Key.pid == DEVPKEY_DeviceInterface_HID_ProductId.pid)
+            productId = *(PUSHORT)property->Buffer;
+    }
+
+    if (!MsiHidIsBoardDevice(Board, vendorId, productId))
+        return FALSE;
+
+    PhInitializeStringRefLongHint(&path, Object->pszObjectId);
+
+    return vendorId != MH_VENDOR_MYSTIC || PhFindStringInStringRef(&path, &secondInterface, TRUE) == SIZE_MAX;
+}
+
+/**
+ * Finds the board's controller and opens the collection to read.
+ *
+ * \param Context The context. On success its handle and transport are set.
+ * \return Successful or errant status.
+ */
+static NTSTATUS MsiHidFind(
+    _Inout_ PMH_CONTEXT Context
+    )
+{
+    NTSTATUS status = STATUS_NO_SUCH_DEVICE;
+    DEVPROP_BOOLEAN enabled = DEVPROP_TRUE;
+    ULONG deviceCount = 0;
+    const DEV_OBJECT* deviceObjects = NULL;
+    BOOLEAN readAll = TRUE;
+    MH_COLLECTION found;
+    const DEVPROPCOMPKEY requestedProperties[] =
+    {
+        { DEVPKEY_DeviceInterface_HID_VendorId, DEVPROP_STORE_SYSTEM, NULL },
+        { DEVPKEY_DeviceInterface_HID_ProductId, DEVPROP_STORE_SYSTEM, NULL },
+    };
+    const DEVPROP_FILTER_EXPRESSION deviceFilter[] =
+    {
+        { DEVPROP_OPERATOR_EQUALS, {{ DEVPKEY_DeviceInterface_ClassGuid, DEVPROP_STORE_SYSTEM, NULL }, DEVPROP_TYPE_GUID, sizeof(GUID), (PVOID)&GUID_DEVINTERFACE_HID } },
+        { DEVPROP_OPERATOR_EQUALS, {{ DEVPKEY_DeviceInterface_Enabled, DEVPROP_STORE_SYSTEM, NULL }, DEVPROP_TYPE_BOOLEAN, sizeof(DEVPROP_BOOLEAN), &enabled } }
+    };
+
+    if (HR_FAILED(PhDevGetObjects(
+        DevObjectTypeDeviceInterface,
+        DevQueryFlagNone,
+        RTL_NUMBER_OF(requestedProperties),
+        requestedProperties,
+        RTL_NUMBER_OF(deviceFilter),
+        deviceFilter,
+        &deviceCount,
+        &deviceObjects
+        )))
+    {
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    memset(&found, 0, sizeof(MH_COLLECTION));
+
+    for (ULONG i = 0; i < deviceCount && !found.Feature; i++)
+    {
+        MH_COLLECTION collection;
+        NTSTATUS queryStatus;
+
+        if (!MsiHidIsBoardInterface(Context->Board, &deviceObjects[i]))
+            continue;
+
+        memset(&collection, 0, sizeof(MH_COLLECTION));
+        collection.Path = PhCreateString((PWSTR)deviceObjects[i].pszObjectId);
+
+        // \\?\ for an NT path, as FindDiskDrives does.
+        if (collection.Path->Length >= 2 * sizeof(WCHAR) && collection.Path->Buffer[1] == OBJ_NAME_PATH_SEPARATOR)
+            collection.Path->Buffer[1] = L'?';
+
+        if (!NT_SUCCESS(queryStatus = MsiHidQueryCollection(&collection)))
+        {
+            readAll = FALSE;
+            status = queryStatus;
+        }
+        else if (collection.Feature || (collection.Output && !found.Output))
+        {
+            PhMoveReference(&found.Path, collection.Path);
+            found.Feature = collection.Feature;
+            found.Output = collection.Output;
+            found.FeatureLength = collection.FeatureLength;
+            continue;
+        }
+
+        PhDereferenceObject(collection.Path);
+    }
+
+    PhDevFreeObjects(deviceCount, deviceObjects);
+
+    if (found.Feature)
+    {
+        status = MsiHidOpen(&Context->Handle, found.Path, FILE_READ_DATA, 0);
+
+        if (NT_SUCCESS(status))
+        {
+            Context->Transport = MhTransportFeature;
+            Context->FeatureLength = max(found.FeatureLength, MH_FRAME_LENGTH);
+        }
+    }
+    else if (found.Output && readAll)
+    {
+        // Nothing is written unless every collection was read and none lists
+        // F0h; one that could not be read might.
+        status = MsiHidOpen(&Context->Handle, found.Path, FILE_READ_DATA | FILE_WRITE_DATA, 0);
+
+        if (NT_SUCCESS(status))
+            Context->Transport = MhTransportOutput;
+    }
+
+    if (!NT_SUCCESS(status))
+        Context->Handle = NULL;
+
+    PhClearReference(&found.Path);
+
+    return status;
+}
+
+static NTSTATUS MsiHidReadFeature(
+    _Inout_ PMH_CONTEXT Context,
+    _Out_writes_bytes_(MH_FRAME_LENGTH) PUCHAR Frame
+    )
+{
+    NTSTATUS status;
+    PUCHAR buffer;
+    ULONG returned;
+
+    memset(Frame, 0, MH_FRAME_LENGTH);
+
+    buffer = PhAllocateZero(Context->FeatureLength);
+    buffer[0] = MH_REPORT_FEATURE;
+
+    status = MsiHidRequest(
+        Context,
+        MhRequestFeature,
+        buffer,
+        Context->FeatureLength,
+        &returned,
+        NtGetTickCount64() + MH_REQUEST_LIMIT_MS
+        );
+
+    if (NT_SUCCESS(status))
+    {
+        if (returned >= MH_FRAME_LENGTH && MsiHidIsFrame(buffer, MH_FRAME_LENGTH, MH_REPORT_FEATURE))
+            memcpy(Frame, buffer, MH_FRAME_LENGTH);
+        else
+            status = STATUS_INVALID_DEVICE_STATE;
+    }
+
+    PhFree(buffer);
+
+    return status;
+}
+
+/**
+ * Asks for the frame with the output report. Called with the SMBus held.
+ */
+static NTSTATUS MsiHidReadOutput(
+    _Inout_ PMH_CONTEXT Context,
+    _Out_writes_bytes_(MH_FRAME_LENGTH) PUCHAR Frame
+    )
+{
+    NTSTATUS status;
+    UCHAR buffer[MH_FRAME_LENGTH];
+    ULONG returned;
+    ULONG64 deadline;
+
+    memset(Frame, 0, MH_FRAME_LENGTH);
+
+    deadline = NtGetTickCount64() + MH_REQUEST_LIMIT_MS;
+
+    if (!NT_SUCCESS(status = MsiHidRequest(Context, MhRequestFlush, NULL, 0, NULL, deadline)))
+        return status;
+
+    memcpy(buffer, MsiHidRequestFrame, MH_FRAME_LENGTH);
+
+    if (!NT_SUCCESS(status = MsiHidRequest(Context, MhRequestWrite, buffer, MH_FRAME_LENGTH, NULL, deadline)))
+        return status;
+
+    // The answers to other programs' requests arrive here too.
+    while (NT_SUCCESS(status = MsiHidRequest(Context, MhRequestRead, buffer, MH_FRAME_LENGTH, &returned, deadline)))
+    {
+        if (MsiHidIsFrame(buffer, returned, MH_REPORT_OUTPUT))
+        {
+            memcpy(Frame, buffer, MH_FRAME_LENGTH);
+            break;
+        }
+    }
+
+    return status;
+}
+
+/**
+ * Reads the rails. No value outlives a read that fails.
+ */
+static VOID MsiHidPoll(
+    _Inout_ PMH_CONTEXT Context,
+    _In_ ULONG64 Now
+    )
+{
+    NTSTATUS status;
+    UCHAR frame[MH_FRAME_LENGTH];
+
+    memset(Context->Valid, 0, sizeof(Context->Valid));
+
+    if (Context->Transport == MhTransportFeature)
+    {
+        status = MsiHidReadFeature(Context, frame);
+    }
+    else
+    {
+        status = KphHwAcquireSmbus(MH_MUTEX_LIMIT_MS);
+
+        // Another tool holds the bus; tried again at the next callback.
+        if (status == STATUS_RETRY)
+        {
+            Context->LastStatus = status;
+            Context->LastPollTime = 0;
+            return;
+        }
+
+        if (NT_SUCCESS(status))
+        {
+            status = MsiHidReadOutput(Context, frame);
+            KphHwReleaseSmbus();
+        }
+    }
+
+    Context->LastStatus = status;
+    Context->LastPollTime = Now;
+
+    if (NT_SUCCESS(status))
+    {
+        Context->Failures = 0;
+
+        for (ULONG i = 0; i < Context->Layout->Count; i++)
+        {
+            PCMH_RAIL rail = &Context->Layout->Rails[i];
+
+            if ((rail->Flags & MH_RAIL_ROCKET_LAKE) && !Context->RocketLake)
+                continue;
+
+            Context->Valid[i] = MsiHidDecodeRail(frame, rail, &Context->Value[i]);
+        }
+
+        return;
+    }
+
+    Context->Failures++;
+
+    if (Context->Stuck)
+        return;
+
+    if (
+        Context->Failures >= MH_FAILURE_LIMIT ||
+        status == STATUS_DEVICE_NOT_CONNECTED ||
+        status == STATUS_NO_SUCH_DEVICE ||
+        status == STATUS_DELETE_PENDING
+        )
+    {
+        NtClose(Context->Handle);
+        Context->Handle = NULL;
+        Context->Transport = MhTransportNone;
+        Context->NextFindTime = Now + MH_FIND_INTERVAL_MS;
+    }
+}
+
+_Function_class_(PH_HW_SENSOR_SOURCE_CALLBACK)
+static VOID NTAPI MsiHidSourceCallback(
+    _In_ PPH_HW_SENSOR_REPORT_FUNCTION Report,
+    _In_ PVOID ReportContext,
+    _In_opt_ PVOID Context
+    )
+{
+    PMH_CONTEXT context = Context;
+    PH_HW_SENSOR_REPORT report;
+    ULONG64 now;
+
+    if (!context)
+        return;
+
+    now = NtGetTickCount64();
+
+    PhAcquireQueuedLockExclusive(&context->Lock);
+
+    if (!context->Stuck)
+    {
+        if (!context->Handle && now >= context->NextFindTime)
+        {
+            context->LastStatus = MsiHidFind(context);
+            context->Failures = 0;
+            context->LastPollTime = 0;
+            context->NextFindTime = now + MH_FIND_INTERVAL_MS;
+        }
+
+        if (context->Handle && (!context->LastPollTime || now - context->LastPollTime >= MH_INTERVAL_MS))
+            MsiHidPoll(context, now);
+    }
+
+    PhReleaseQueuedLockExclusive(&context->Lock);
+
+    PhAcquireQueuedLockShared(&context->Lock);
+
+    for (ULONG i = 0; i < context->Layout->Count; i++)
+    {
+        PCMH_RAIL rail = &context->Layout->Rails[i];
+
+        if (!context->Valid[i])
+            continue;
+
+        memset(&report, 0, sizeof(PH_HW_SENSOR_REPORT));
+        report.Size = sizeof(PH_HW_SENSOR_REPORT);
+        report.Flags = PH_HW_SENSOR_REPORT_HISTORY;
+        report.Type = PhHwSensorTypeVoltage;
+        report.ComponentName = L"MSI voltage controller";
+        report.SensorName = rail->Label;
+        report.SensorId = rail->Offset;
+        report.Value = context->Value[i];
+        report.ComponentClass = &MsiHidClass;
+
+        Report(ReportContext, &report);
+    }
+
+    PhReleaseQueuedLockShared(&context->Lock);
+}
+
+_Function_class_(PH_HW_SENSOR_SOURCE_DIAGNOSTICS_CALLBACK)
+static VOID NTAPI MsiHidSourceDiagnostics(
+    _Inout_ PPH_STRING_BUILDER Builder,
+    _In_opt_ PVOID Context
+    )
+{
+    static CONST PCWSTR transports[] = { L"none", L"feature", L"output" };
+    PMH_CONTEXT context = Context;
+
+    if (!context)
+        return;
+
+    PhAcquireQueuedLockShared(&context->Lock);
+
+    PhAppendFormatStringBuilder(
+        Builder,
+        L"Board MS-%04X: transport %s, status 0x%08lx, failures %lu, stuck %lu\n",
+        context->Board,
+        transports[context->Transport],
+        context->LastStatus,
+        context->Failures,
+        (ULONG)context->Stuck
+        );
+
+    PhReleaseQueuedLockShared(&context->Lock);
+}
+
+/**
+ * Registers the source on a listed board. Called on plugin load.
+ */
+VOID MsiHidInitialize(
+    VOID
+    )
+{
+    PPH_STRING manufacturer;
+    PPH_STRING product;
+    PCPH_STRINGREF manufacturerRef = NULL;
+    PCPH_STRINGREF productRef = NULL;
+    USHORT board;
+    PCMH_LAYOUT layout;
+    PH_HW_SENSOR_SOURCE source;
+
+    if (MsiHidContext)
+        return;
+
+    HardwareDevicesQueryBaseboard(&manufacturer, &product);
+
+    if (manufacturer)
+        manufacturerRef = &manufacturer->sr;
+    if (product)
+        productRef = &product->sr;
+
+    if (MsiHidFindBoard(manufacturerRef, productRef, &board, &layout))
+    {
+        MsiHidContext = PhAllocateZero(sizeof(MH_CONTEXT));
+        PhInitializeQueuedLock(&MsiHidContext->Lock);
+        MsiHidContext->Board = board;
+        MsiHidContext->Layout = layout;
+        MsiHidContext->RocketLake = MsiHidIsRocketLake();
+        MsiHidContext->LastStatus = STATUS_PENDING;
+    }
+
+    PhClearReference(&manufacturer);
+    PhClearReference(&product);
+
+    if (!MsiHidContext)
+        return;
+
+    memset(&source, 0, sizeof(PH_HW_SENSOR_SOURCE));
+    source.Size = sizeof(PH_HW_SENSOR_SOURCE);
+    source.Callback = MsiHidSourceCallback;
+    source.Context = MsiHidContext;
+    source.Diagnostics = MsiHidSourceDiagnostics;
+
+    if (!NT_SUCCESS(PhRegisterHardwareSensorSource(PluginInstance, &source, &MsiHidRegistration)))
+    {
+        MsiHidRegistration = NULL;
+        MsiHidUninitialize();
+    }
+}
+
+/**
+ * Unregisters the source and closes the controller. Called on plugin unload.
+ */
+VOID MsiHidUninitialize(
+    VOID
+    )
+{
+    PMH_CONTEXT context = MsiHidContext;
+
+    // Unregistering waits for a callback in progress.
+    if (MsiHidRegistration)
+    {
+        PhUnregisterHardwareSensorSource(MsiHidRegistration);
+        MsiHidRegistration = NULL;
+    }
+
+    if (!context)
+        return;
+
+    // Closing the handle would wait for a request that is stuck.
+    if (context->Handle && !context->Stuck)
+        NtClose(context->Handle);
+
+    PhFree(context);
+    MsiHidContext = NULL;
 }

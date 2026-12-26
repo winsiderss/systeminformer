@@ -1606,6 +1606,14 @@ VOID HidDevicesUninitialize(
 
 // msihid.c
 
+VOID MsiHidInitialize(
+    VOID
+    );
+
+VOID MsiHidUninitialize(
+    VOID
+    );
+
 #define MH_FRAME_LENGTH 64
 #define MH_RAILS_MAX 3
 #define MH_RAIL_ROCKET_LAKE 0x1 // only with a CPUID signature of A067xh

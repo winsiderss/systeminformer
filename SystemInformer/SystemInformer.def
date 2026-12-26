@@ -1517,6 +1517,7 @@ EXPORTS
     KphAlpcQueryCommunicationsNamesInfo
     KphAlpcQueryInformation
     KphDuplicateObject
+    KphHwAcquireSmbus
     KphHwAsusWmiIdentify
     KphHwAsusWmiRead
     KphHwAxiRead
@@ -1530,6 +1531,7 @@ EXPORTS
     KphHwLenovoShmRead
     KphHwOcMailboxFavoredRead
     KphHwOcMailboxRead
+    KphHwReleaseSmbus
     KphHwSuperIoIdentify
     KphHwSuperIoRead
     KphHwUsbDiskRead

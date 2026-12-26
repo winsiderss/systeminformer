@@ -97,6 +97,7 @@ VOID NTAPI LoadCallback(
     AmdNpuInitialize();
     UsbDiskInitialize();
     HidDevicesInitialize();
+    MsiHidInitialize();
 }
 
 _Function_class_(PH_CALLBACK_FUNCTION)
@@ -105,6 +106,7 @@ VOID NTAPI UnloadCallback(
     _In_opt_ PVOID Context
     )
 {
+    MsiHidUninitialize();
     HidDevicesUninitialize();
     UsbDiskUninitialize();
     AmdNpuUninitialize();

@@ -890,6 +890,20 @@ C_ASSERT(sizeof(KPH_HW_HID_DEVICE) == 268);
 PHLIBAPI
 NTSTATUS
 NTAPI
+KphHwAcquireSmbus(
+    _In_ ULONG Milliseconds
+    );
+
+PHLIBAPI
+VOID
+NTAPI
+KphHwReleaseSmbus(
+    VOID
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 KphHwHidRead(
     _Out_writes_to_(KPH_HW_HID_DEVICES, *Count) PKPH_HW_HID_DEVICE Devices,
     _Out_ PULONG Count
