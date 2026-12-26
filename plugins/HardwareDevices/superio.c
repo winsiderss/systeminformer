@@ -79,10 +79,19 @@ typedef struct _MB_NCT610X_VARIANT
     UCHAR TsiCount;
     UCHAR InputCount;
     const USHORT* InputRegisters;
-    const USHORT* AltInputRegisters;
+    const USHORT* AltInputRegisters; // NULL: one bank
     ULONG ScaledInputs;
     const PCWSTR* InputLabels;
-    const USHORT* FixedHalfRegisters;
+    const USHORT* FixedHalfRegisters; // NULL: none
+    UCHAR FixedCount;
+    UCHAR MonitorCount;
+    BOOLEAN FanCounts; // the fans read as a 13-bit count, not as RPM
+    BOOLEAN CpuTelemetry; // CPU current and power
+    USHORT IntrusionRegister; // 0: none
+    const USHORT* FanRegisters;
+    const UCHAR* FanChannels; // NULL: in order
+    const USHORT* PwmRegisters;
+    const UCHAR* PwmChannels; // NULL: in order
 } MB_NCT610X_VARIANT, *PMB_NCT610X_VARIANT;
 typedef const MB_NCT610X_VARIANT* PCMB_NCT610X_VARIANT;
 
@@ -470,23 +479,35 @@ static CONST PCWSTR Nct6122bInputLabels[] =
 static CONST USHORT Nct6106FixedHalfRegisters[] = { 0x16, 0x16, 0x16, 0x16, 0x16, 0x16 };
 static CONST USHORT Nct6116FixedHalfRegisters[] = { 0x16, 0x1b, 0x1b, 0x16, 0x1b, 0x1b };
 static CONST USHORT Nct610xMonitorSourceRegisters[] = { 0x110, 0x120, 0x130 }; // monitors 18h-1Ah
+static CONST USHORT Nct610xFanRegisters[] = { 0x30, 0x32, 0x34, 0x36, 0x38 };
 static CONST USHORT Nct610xPwmRegisters[] = { 0x4a, 0x4b, 0x4c, 0xd8, 0xd9 };
+
+// NCT5525D and NCT5525D-S: the NCT6126D inputs without CPUVCORE and VIN1, and
+// three of its five fan channels.
+static CONST USHORT Nct5525InputRegisters[] = { 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x09 };
+static CONST PCWSTR Nct5525InputLabels[] = { L"VIN0", L"AVSB", L"3VCC", L"VIN2", L"VHIF", L"3VSB", L"VBAT", L"VTT" };
+static CONST USHORT Nct5525FanRegisters[] = { 0x20, 0x22, 0x28 };
+static CONST USHORT Nct5525PwmRegisters[] = { 0x4a, 0x4b, 0x1a9 };
+static CONST UCHAR Nct5525Channels[] = { 0, 1, 4 };
+
+#define NCT5525_SCALED_INPUTS 0x00000076
+#define NCT5525_SHARED_CHANNEL 4
+#define NCT5525_SHARED_CHANNEL_FAN 0x4 // the configuration that gives the channel its pins
 
 #define NCT610X_REG_FIXED 0x10
 #define NCT610X_REG_MONITOR 0x18
 #define NCT610X_REG_SOURCE 0xb0
 #define NCT610X_REG_TSI 0x59
-#define NCT610X_REG_FAN_RPM 0x30
-#define NCT610X_FIXED_COUNT 6
 #define NCT610X_FAN_MINIMUM_RPM 164 // 1350000 / 1FFFh, the count of a stopped fan
 #define NCT610X_TEMPERATURE_MASK 0x007ffffe // sources 1-22 of Nct6776TemperatureLabels
 #define NCT6106_REG_INTRUSION 0x7D // bit 0, latched
 #define NCT6116_REG_INTRUSION 0x76 // bit 0, on the NCT6116D, NCT6122D and NCT6126D
 
-static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6106FixedHalfRegisters };
-static CONST MB_NCT610X_VARIANT Nct6116 = { 5, 5, 2, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6116FixedHalfRegisters };
-static CONST MB_NCT610X_VARIANT Nct6126 = { 5, 5, 2, RTL_NUMBER_OF(Nct6126InputRegisters), Nct6126InputRegisters, Nct6126AltInputRegisters, NCT6126_SCALED_INPUTS, Nct6126InputLabels, Nct6116FixedHalfRegisters };
-static CONST MB_NCT610X_VARIANT Nct6122b = { 5, 5, 2, RTL_NUMBER_OF(Nct6122bInputRegisters), Nct6122bInputRegisters, Nct6122bAltInputRegisters, NCT6122B_SCALED_INPUTS, Nct6122bInputLabels, Nct6116FixedHalfRegisters };
+static CONST MB_NCT610X_VARIANT Nct6106 = { 3, 3, 8, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6106FixedHalfRegisters, RTL_NUMBER_OF(Nct6106FixedHalfRegisters), RTL_NUMBER_OF(Nct610xMonitorSourceRegisters), FALSE, TRUE, NCT6106_REG_INTRUSION, Nct610xFanRegisters, NULL, Nct610xPwmRegisters, NULL };
+static CONST MB_NCT610X_VARIANT Nct6116 = { 5, 5, 2, RTL_NUMBER_OF(Nct610xInputRegisters), Nct610xInputRegisters, Nct610xAltInputRegisters, NCT67_SCALED_INPUTS, Nct6775InputLabels, Nct6116FixedHalfRegisters, RTL_NUMBER_OF(Nct6106FixedHalfRegisters), RTL_NUMBER_OF(Nct610xMonitorSourceRegisters), FALSE, TRUE, NCT6116_REG_INTRUSION, Nct610xFanRegisters, NULL, Nct610xPwmRegisters, NULL };
+static CONST MB_NCT610X_VARIANT Nct6126 = { 5, 5, 2, RTL_NUMBER_OF(Nct6126InputRegisters), Nct6126InputRegisters, Nct6126AltInputRegisters, NCT6126_SCALED_INPUTS, Nct6126InputLabels, Nct6116FixedHalfRegisters, RTL_NUMBER_OF(Nct6106FixedHalfRegisters), RTL_NUMBER_OF(Nct610xMonitorSourceRegisters), FALSE, TRUE, NCT6116_REG_INTRUSION, Nct610xFanRegisters, NULL, Nct610xPwmRegisters, NULL };
+static CONST MB_NCT610X_VARIANT Nct6122b = { 5, 5, 2, RTL_NUMBER_OF(Nct6122bInputRegisters), Nct6122bInputRegisters, Nct6122bAltInputRegisters, NCT6122B_SCALED_INPUTS, Nct6122bInputLabels, Nct6116FixedHalfRegisters, RTL_NUMBER_OF(Nct6106FixedHalfRegisters), RTL_NUMBER_OF(Nct610xMonitorSourceRegisters), FALSE, TRUE, NCT6116_REG_INTRUSION, Nct610xFanRegisters, NULL, Nct610xPwmRegisters, NULL };
+static CONST MB_NCT610X_VARIANT Nct5525 = { RTL_NUMBER_OF(Nct5525FanRegisters), RTL_NUMBER_OF(Nct5525PwmRegisters), 2, RTL_NUMBER_OF(Nct5525InputRegisters), Nct5525InputRegisters, NULL, NCT5525_SCALED_INPUTS, Nct5525InputLabels, NULL, 3, 2, TRUE, FALSE, 0, Nct5525FanRegisters, Nct5525Channels, Nct5525PwmRegisters, Nct5525Channels };
 
 // SMSC SCH311x and SCH5127: 8-bit inputs scaled reg * nominal / 192 mV.
 static CONST USHORT SmscInputRegisters[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x99, 0x9a, 0x1f };
@@ -810,6 +831,8 @@ static CONST MB_CHIP SuperIoChips[] =
     { MB_FAMILY_NUVOTON, 0xd2a3, 0xffff, L"NCT6122D", &Nct6122b, MB_DECODER_NCT610X }, // inside the D2A0 match
     { MB_FAMILY_NUVOTON, 0xd2a4, 0xfffc, L"NCT6122D", &Nct6122b, MB_DECODER_NCT610X },
     { MB_FAMILY_NUVOTON, 0xd2a0, 0xfff8, L"NCT6122D", &Nct6126, MB_DECODER_NCT610X },
+    { MB_FAMILY_NUVOTON, 0xd2b0, 0xfff8, L"NCT5525D", &Nct5525, MB_DECODER_NCT610X },
+    { MB_FAMILY_NUVOTON, 0xd290, 0xfff8, L"NCT5525D-S", &Nct5525, MB_DECODER_NCT610X },
     { MB_FAMILY_NUVOTON, 0xb470, 0xfff8, L"NCT6775F", &Nct6775 },
     { MB_FAMILY_NUVOTON, 0xc330, 0xfff8, L"NCT6776D/F", &Nct6776 },
     { MB_FAMILY_NUVOTON, 0xc560, 0xfff8, L"NCT6779D", &Nct6779 },
@@ -5326,17 +5349,19 @@ static VOID SuperIoAddNct610xRegisters(
     for (ULONG i = 0; i < Variant->InputCount; i++)
     {
         SuperIoAddRegister(List, Variant->InputRegisters[i]);
-        SuperIoAddRegister(List, Variant->AltInputRegisters[i]);
+        if (Variant->AltInputRegisters)
+            SuperIoAddRegister(List, Variant->AltInputRegisters[i]);
     }
 
-    for (ULONG i = 0; i < NCT610X_FIXED_COUNT; i++)
+    for (ULONG i = 0; i < Variant->FixedCount; i++)
     {
         SuperIoAddRegister(List, (USHORT)(NCT610X_REG_FIXED + i));
-        SuperIoAddRegister(List, Variant->FixedHalfRegisters[i]);
+        if (Variant->FixedHalfRegisters)
+            SuperIoAddRegister(List, Variant->FixedHalfRegisters[i]);
         SuperIoAddRegister(List, (USHORT)(NCT610X_REG_SOURCE + i));
     }
 
-    for (ULONG i = 0; i < RTL_NUMBER_OF(Nct610xMonitorSourceRegisters); i++)
+    for (ULONG i = 0; i < Variant->MonitorCount; i++)
     {
         SuperIoAddRegister(List, (USHORT)(NCT610X_REG_MONITOR + i));
         SuperIoAddRegister(List, Nct610xMonitorSourceRegisters[i]);
@@ -5345,17 +5370,18 @@ static VOID SuperIoAddNct610xRegisters(
     for (ULONG i = 0; i < Variant->TsiCount; i++)
         SuperIoAddWord(List, (USHORT)(NCT610X_REG_TSI + i * 2));
     for (ULONG i = 0; i < Variant->FanCount; i++)
-        SuperIoAddWord(List, (USHORT)(NCT610X_REG_FAN_RPM + i * 2));
+        SuperIoAddWord(List, Variant->FanRegisters[i]);
     for (ULONG i = 0; i < Variant->PwmCount; i++)
-        SuperIoAddRegister(List, Nct610xPwmRegisters[i]);
+        SuperIoAddRegister(List, Variant->PwmRegisters[i]);
 
-    if (Variant == &Nct6106)
-        SuperIoAddRegister(List, NCT6106_REG_INTRUSION);
-    else
-        SuperIoAddRegister(List, NCT6116_REG_INTRUSION);
+    if (Variant->IntrusionRegister)
+        SuperIoAddRegister(List, Variant->IntrusionRegister);
 
-    SuperIoAddWord(List, NCT67_REG_CPU_CURRENT);
-    SuperIoAddWord(List, NCT67_REG_CPU_POWER);
+    if (Variant->CpuTelemetry)
+    {
+        SuperIoAddWord(List, NCT67_REG_CPU_CURRENT);
+        SuperIoAddWord(List, NCT67_REG_CPU_POWER);
+    }
 }
 
 static VOID SuperIoAddNct668xRegisters(
@@ -6192,6 +6218,18 @@ static VOID SuperIoDecodeNct67(
     }
 }
 
+// The last NCT5525 channel shares its pins; identify returns their selection.
+static BOOLEAN SuperIoNct610xHasChannel(
+    _In_ PCMB_CHIP_STATE State,
+    _In_ ULONG Channel
+    )
+{
+    if (State->Chip->Variant != &Nct5525 || Channel != NCT5525_SHARED_CHANNEL)
+        return TRUE;
+
+    return (State->Configuration & 0x7) == NCT5525_SHARED_CHANNEL_FAN;
+}
+
 static VOID SuperIoDecodeNct610x(
     _Inout_ PMB_DECODE_CONTEXT Context
     )
@@ -6200,7 +6238,6 @@ static VOID SuperIoDecodeNct610x(
     PCMB_REGISTERS registers = Context->Registers;
     const USHORT* inputs;
     ULONG mask = 0;
-    USHORT intrusionRegister = NCT6116_REG_INTRUSION;
     UCHAR value8;
     USHORT value16;
 
@@ -6235,7 +6272,7 @@ static VOID SuperIoDecodeNct610x(
     }
 
     // The bank is the first that reads non-zero; the 00h bank if both do.
-    if (!Context->State->VoltageBank)
+    if (variant->AltInputRegisters && !Context->State->VoltageBank)
     {
         for (ULONG i = 0; i < variant->InputCount && Context->State->VoltageBank != 1; i++)
         {
@@ -6256,8 +6293,8 @@ static VOID SuperIoDecodeNct610x(
         SuperIoAddVoltage(Context, i, value8 * 0.008f, !!(variant->ScaledInputs & (1ul << i)), variant->InputLabels[i]);
     }
 
-    // Fixed registers 10h-15h with their B0h-B5h sources, then the fan control monitors; a source is shown once.
-    for (ULONG i = 0; i < NCT610X_FIXED_COUNT; i++)
+    // Fixed registers from 10h with their sources from B0h, then the fan control monitors; a source is shown once.
+    for (ULONG i = 0; i < variant->FixedCount; i++)
     {
         UCHAR source;
         UCHAR half;
@@ -6275,14 +6312,14 @@ static VOID SuperIoDecodeNct610x(
 
         temperature = (SCHAR)value8;
 
-        if (SuperIoRead8(registers, variant->FixedHalfRegisters[i], &half) && (half & (1u << i)))
+        if (variant->FixedHalfRegisters && SuperIoRead8(registers, variant->FixedHalfRegisters[i], &half) && (half & (1u << i)))
             temperature += 0.5f;
 
         mask |= 1ul << source;
         SuperIoAddTemperature(Context, source, source, temperature, Nct6776TemperatureLabels[source], 0);
     }
 
-    for (ULONG i = 0; i < RTL_NUMBER_OF(Nct610xMonitorSourceRegisters); i++)
+    for (ULONG i = 0; i < variant->MonitorCount; i++)
     {
         UCHAR source;
 
@@ -6321,26 +6358,51 @@ static VOID SuperIoDecodeNct610x(
         }
     }
 
-    // 16-bit RPM, high byte first.
+    // 16-bit RPM or a 13-bit count, high byte first.
     for (ULONG i = 0; i < variant->FanCount; i++)
     {
-        if (!SuperIoRead16(registers, (USHORT)(NCT610X_REG_FAN_RPM + i * 2), &value16))
+        ULONG channel = i;
+        FLOAT rpm = 0;
+
+        if (variant->FanChannels)
+            channel = variant->FanChannels[i];
+
+        if (!SuperIoNct610xHasChannel(Context->State, channel))
+            continue;
+        if (!SuperIoRead16(registers, variant->FanRegisters[i], &value16))
             continue;
 
-        // 4CB8h and FFFFh are not a speed.
-        if (value16 > NCT610X_FAN_MINIMUM_RPM && value16 != 0x4cb8 && value16 != 0xffff)
-            SuperIoAddFan(Context, i, (FLOAT)value16, FALSE);
-        else
-            SuperIoAddFan(Context, i, 0, FALSE);
+        if (variant->FanCounts)
+        {
+            ULONG count = ((value16 >> 8) << 5) | (value16 & 0x1f);
+
+            if (count && count != 0x1fff)
+                rpm = (FLOAT)(1350000 / count);
+        }
+        else if (value16 > NCT610X_FAN_MINIMUM_RPM && value16 != 0x4cb8 && value16 != 0xffff)
+        {
+            // 4CB8h and FFFFh are not a speed.
+            rpm = (FLOAT)value16;
+        }
+
+        SuperIoAddFan(Context, channel, rpm, FALSE);
     }
 
     for (ULONG i = 0; i < variant->PwmCount; i++)
     {
-        if (SuperIoRead8(registers, Nct610xPwmRegisters[i], &value8))
-            SuperIoAddControl(Context, i, value8 * 100.0f / 255.0f);
+        ULONG channel = i;
+
+        if (variant->PwmChannels)
+            channel = variant->PwmChannels[i];
+
+        if (!SuperIoNct610xHasChannel(Context->State, channel))
+            continue;
+        if (SuperIoRead8(registers, variant->PwmRegisters[i], &value8))
+            SuperIoAddControl(Context, channel, value8 * 100.0f / 255.0f);
     }
 
     // CPU current and power; all ones when not connected.
+    if (variant->CpuTelemetry)
     {
         PMB_SENSOR sensor;
         UCHAR low;
@@ -6364,10 +6426,7 @@ static VOID SuperIoDecodeNct610x(
         }
     }
 
-    if (variant == &Nct6106)
-        intrusionRegister = NCT6106_REG_INTRUSION;
-
-    if (SuperIoRead8(registers, intrusionRegister, &value8))
+    if (variant->IntrusionRegister && SuperIoRead8(registers, variant->IntrusionRegister, &value8))
     {
         PMB_SENSOR sensor;
         FLOAT state = 0.0f;
