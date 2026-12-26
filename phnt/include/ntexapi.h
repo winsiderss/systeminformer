@@ -33,7 +33,7 @@ typedef struct _RTL_BITMAP* PRTL_BITMAP;
  * \param DelayInterval Required readable LARGE_INTEGER; NULL does not mean an
  * infinite delay. Units are 100 nanoseconds: negative values are relative intervals,
  * positive values are absolute times since January 1, 1601 (UTC), and zero requests
- * a scheduling yield. User input must be 4-byte aligned on x64 and its WoW64 forwarding path. 
+ * a scheduling yield. User input must be 4-byte aligned.
  * The captured input is not updated with remaining time.
  * \return STATUS_SUCCESS (0) on elapsed nonzero delay, STATUS_USER_APC (0xC0) or
  * STATUS_ALERTED (0x101) for interruption. A zero interval can return either
@@ -45,7 +45,7 @@ typedef struct _RTL_BITMAP* PRTL_BITMAP;
  * treat STATUS_NO_YIELD_PERFORMED as failure or as a count of ready threads.
  * \see https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepex
  * \see RtlDelayExecution
- * \remarks In the x64 implementation, KeDelayExecutionThread accounts for
+ * \remarks KeDelayExecutionThread accounts for
  * negative relative intervals using unbiased interrupt time. Absolute intervals use NT system time.
  */
 _Kernel_entry_
@@ -63,8 +63,7 @@ NtDelayExecution(
 
 /**
  * The NtQuerySystemEnvironmentValue routine retrieves the value of the specified firmware environment
- * variable. The user account that the app is running under must have the SE_SYSTEM_ENVIRONMENT_NAME
- * privilege.
+ * variable. The user account that the app is running under must have the SE_SYSTEM_ENVIRONMENT_NAME privilege.
  *
  * \param VariableName The name of the firmware environment variable. The pointer must not be NULL.
  * \param VariableValue A pointer to a buffer that receives the value of the specified firmware environment variable.
@@ -103,8 +102,7 @@ NtQuerySystemEnvironmentValue(
 
 /**
  * The NtQuerySystemEnvironmentValueEx routine retrieves the value of the specified firmware environment
- * variable and its attributes. The user account that the app is running under must have the
- * SE_SYSTEM_ENVIRONMENT_NAME privilege.
+ * variable and its attributes. The user account that the app is running under must have the SE_SYSTEM_ENVIRONMENT_NAME privilege.
  *
  * \param VariableName The name of the firmware environment variable. The pointer must not be NULL.
  * \param VendorGuid The GUID that represents the namespace of the firmware environment variable.
@@ -680,7 +678,7 @@ NtSetEvent(
     _Out_opt_ PLONG PreviousState
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 /**
  * The NtSetEventEx routine sets an event object to the signaled state and optionally acquires a lock.
  *
@@ -698,7 +696,7 @@ NtSetEventEx(
     _Out_opt_ PLONG PreviousState,
     _In_opt_ PVOID LockAddress
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
  * The NtSetEventBoostPriority routine sets an event object to the signaled state and boosts the priority of threads waiting on the event.
@@ -1084,8 +1082,8 @@ NtReleaseMutant(
  * \remarks Requires MUTANT_QUERY_STATE (0x1). MutantBasicInformation (0) requires exactly 8 bytes;
  * MutantOwnerInformation (1) requires exactly sizeof(MUTANT_OWNER_INFORMATION), 16 bytes on x64 and 8 bytes
  * for x86 callers. Unsupported classes return STATUS_INVALID_INFO_CLASS; incorrect sizes return
- * STATUS_INFO_LENGTH_MISMATCH. Basic-query wrong-size failures leave ReturnLength unchanged on the native x64
- * and x86/WoW64 paths; success reports the selected structure size. Querying never acquires ownership. The
+ * STATUS_INFO_LENGTH_MISMATCH. Basic-query wrong-size failures leave ReturnLength unchanged
+ *; success reports the selected structure size. Querying never acquires ownership. The
  * owner IDs and state are snapshots and may change immediately after the query.
  */
 _Kernel_entry_
@@ -1269,7 +1267,7 @@ typedef enum _TIMER_SET_INFORMATION_CLASS
 
 /**
  * Snapshot returned by NtQueryTimer(TimerBasicInformation), not a reservation of
- * the timer signal. Size is 16 bytes on x64 and x86. The query
+ * the timer signal. Size is 16 bytes. The query
  * writes only bytes 0 through 8; the 7 trailing padding bytes remain unchanged.
  * Compare members, or initialize the output first, rather than comparing all bytes.
  */
@@ -1326,7 +1324,7 @@ typedef struct _TIMER_SET_COALESCABLE_TIMER_INFO
  * \return STATUS_SUCCESS for a new timer. With OBJ_OPENIF, an existing named timer
  * is opened with STATUS_OBJECT_NAME_EXISTS without changing its type or state.
  * An unsupported TimerType returns STATUS_INVALID_PARAMETER_4.
- * \remarks On x64, a failed type check leaves TimerHandle
+ * \remarks For native callers, a failed type check leaves TimerHandle
  * unchanged. WoW64 copies a zero-initialized local handle after the native call,
  * including on this failure. Only use the returned handle on a successful status.
  */
@@ -1349,7 +1347,7 @@ NtCreateTimer(
  * TIMER_MODIFY_STATE (0x2), and/or SYNCHRONIZE for waits.
  * \param ObjectAttributes Identifies the timer by name and optional root directory.
  * \return NTSTATUS indicating whether a handle was opened.
- * \remarks Native x64 name-lookup failure leaves TimerHandle
+ * \remarks For native callers, name-lookup failure leaves TimerHandle
  * unchanged; the WoW64 thunk copies its zero-initialized local handle on that failure.
  * Attribute conversion may fail earlier. Do not treat output preservation as portable.
  */
@@ -1385,7 +1383,7 @@ NtOpenTimer(
  * not an armed-state indicator or a count of pending expirations.
  * \return NTSTATUS. STATUS_TIMER_RESUME_IGNORED (0x40000025) is informational:
  * the timer was set, but its wake request could not be honored.
- * \remarks In the x64 implementation, the ordinary path (ExpSetTimerObject) and
+ * \remarks The ordinary path (ExpSetTimerObject) and
  * the Timer2-compatible path (ExpSetTimerObject2) both calculate relative due
  * times from biased interrupt time. Both interpret absolute due times against
  * UTC system time and convert them to interrupt-time queue deadlines. The
@@ -1431,7 +1429,7 @@ NtSetTimer(
  * WoW64 thunk copies an unaligned x86 record into an aligned native local,
  * so the original x86 buffer does not receive the same alignment check. Supply a
  * naturally aligned record for portability.
- * In the x64 implementation, both the ordinary timer and Timer2-compatible paths
+ * Both the ordinary timer and Timer2-compatible paths
  * calculate relative due times from biased interrupt time. Both interpret
  * absolute due times against UTC system time, convert them to interrupt-time
  * queue deadlines, and adjust pending absolute timers when system time changes.
@@ -1481,8 +1479,8 @@ NtCancelTimer(
  * \param TimerHandle Handle with TIMER_QUERY_STATE (0x1).
  * \param TimerInformationClass TimerBasicInformation (0), the supported class.
  * \param TimerInformation Writable TIMER_BASIC_INFORMATION, 4-byte aligned for
- * user-mode callers on native x64 and WoW64.
- * \param TimerInformationLength Exactly 16 bytes on x64 and x86/WoW64.
+ * user-mode callers.
+ * \param TimerInformationLength Exactly 16 bytes.
  * \param ReturnLength Optional ULONG receiving 16 on success. Invalid class/size
  * checks leave it unchanged; NULL/zero-size discovery is
  * not a supported sizing protocol.
@@ -1492,7 +1490,7 @@ NtCancelTimer(
  * RemainingTime is a signed 100-nanosecond difference, not clamped to zero when
  * inactive. The state and due time are sampled separately and can change concurrently;
  * this information is diagnostic, not a substitute for waiting on the timer.
- * \remarks In the x64 implementation, RemainingTime is the current queued due time
+ * \remarks RemainingTime is the current queued due time
  * minus biased interrupt time. The queued deadline can already reflect an
  * absolute system-time adjustment or a relative sleep rebase.
  */
@@ -1585,7 +1583,7 @@ NtCreateIRTimer(
  * \remarks Shares the Timer2 set/cancel helper. A NULL DueTime selects cancellation, unlike NtSetTimer2,
  * which rejects NULL. The wrapper supplies no periodic interval or parameter block; it does not provide a general
  * interface for changing the IR timer identity or ownership.
- * \remarks In the x64 implementation, the relative IR timer deadline uses biased
+ * \remarks The relative IR timer deadline uses biased
  * interrupt time and is skipped by the relative-timer rebase after DRIPS.
  */
 _Kernel_entry_
@@ -1599,7 +1597,7 @@ NtSetIRTimer(
 
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_8)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10)
+#if (PHNT_VERSION >= PHNT_WINDOWS_8_1)
 //
 // NtCreateTimer2 Attributes
 // ExpExTimerAttributesAreValid accepts 0, 2, 4, 8, 6 or 12,
@@ -1673,7 +1671,7 @@ NtCreateTimer2(
     _In_ ULONG Attributes,
     _In_ ACCESS_MASK DesiredAccess
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_8_1)
 
 // rev
 #define TIMER2_SET_PARAMETERS_CURRENT_VERSION 0
@@ -1701,7 +1699,7 @@ typedef struct _T2_SET_PARAMETERS_V0
 
 typedef PVOID PT2_CANCEL_PARAMETERS;
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10)
+#if (PHNT_VERSION >= PHNT_WINDOWS_8_1)
 /**
  * The NtSetTimer2 routine activates the timer object for a specified interval with optional periodic behavior.
  *
@@ -1715,7 +1713,7 @@ typedef PVOID PT2_CANCEL_PARAMETERS;
  * The optional parameter block is 16 bytes; Version must be zero and NoWakeTolerance must be at least -1.
  * The native helper rejects an invalid block with STATUS_INVALID_PARAMETER_3. Period and due time use
  * 100-nanosecond units; no APC routine or callback pointer is present in T2_SET_PARAMETERS.
- * \remarks In the x64 implementation, KeSetTimer2 computes relative deadlines from
+ * \remarks KeSetTimer2 computes relative deadlines from
  * biased interrupt time and interprets positive absolute due times as UTC
  * system time. Eligible non-IR relative timers retain their remaining delay
  * after a DRIPS rebase. Relative IR timers are excluded from that rebase.
@@ -1740,8 +1738,7 @@ NtSetTimer2(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-cancelwaitabletimer
  * \remarks Cancels the timer using the same modify access 0x2 as NtSetTimer2. The native entry clears the
  * due-time, period and parameter arguments before calling the common helper, without consuming Parameters.
- * Pass NULL for portability. Cancellation does not close the handle or undo an expiration already detected
- * by a waiter.
+ * Pass NULL for portability. Cancellation does not close the handle or undo an expiration already detected by a waiter.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1751,7 +1748,7 @@ NtCancelTimer2(
     _In_ HANDLE TimerHandle,
     _Reserved_ PT2_CANCEL_PARAMETERS Parameters
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_8_1)
 
 //
 // Profile
@@ -1900,8 +1897,7 @@ NtSetIntervalProfile(
 /**
  * The NtCreateKeyedEvent routine creates a keyed event for multiplexing thread rendezvous by opaque key
  * values. It can back multiple user-mode synchronization objects without allocating a separate kernel event
- * for each key. A release pairs with one wait, rather than setting a persistent event signal or accumulating
- * a semaphore count.
+ * for each key. A release pairs with one wait, rather than setting a persistent event signal or accumulating a semaphore count.
  *
  * \param KeyedEventHandle Receives a handle owned by the caller; close it with NtClose.
  * \param DesiredAccess Requested access, including KEYEDEVENT_WAIT (0x1) and/or
@@ -1910,7 +1906,7 @@ NtSetIntervalProfile(
  * \param Flags Reserved. Must be zero; nonzero values return STATUS_INVALID_PARAMETER_4.
  * \return STATUS_SUCCESS for a new object, or STATUS_OBJECT_NAME_EXISTS when
  * OBJ_OPENIF opens an existing named object. Other failures are returned as NTSTATUS.
- * \remarks On x64, a valid output slot is cleared before Flags
+ * \remarks A valid output slot is cleared before Flags
  * validation. Matching requires the same keyed-event object, key value and process;
  * sharing a named object or handle does not make equal keys match across processes.
  */
@@ -1933,7 +1929,7 @@ NtCreateKeyedEvent(
  * KEYEDEVENT_WAKE (0x2) permits releases. Opening does not perform either operation.
  * \param ObjectAttributes Identifies the existing object by name and optional root directory.
  * \return NTSTATUS indicating whether the object was opened.
- * \remarks On x64, a valid output slot is cleared before name lookup.
+ * \remarks A valid output slot is cleared before name lookup.
  * Even with a shared object, matching waits and releases must belong to the same process.
  */
 _Kernel_entry_
@@ -1964,14 +1960,14 @@ NtOpenKeyedEvent(
  * interval, positive for an absolute deadline, zero for polling, or NULL for no deadline.
  * \return STATUS_SUCCESS only when paired with a matching wait; STATUS_TIMEOUT,
  * STATUS_ALERTED or STATUS_USER_APC can end an unmatched blocking release.
- * On x64, an odd KeyValue returns STATUS_INVALID_PARAMETER_1
+ * An odd KeyValue returns STATUS_INVALID_PARAMETER_1
  * (despite KeyValue being the second parameter), before handle validation.
  * \remarks NT_SUCCESS alone does not establish a match: STATUS_TIMEOUT, STATUS_ALERTED
  * and STATUS_USER_APC are nonnegative. A successful release pairs with one waiter,
  * not all waiters for the key. If the match wins a timeout/APC race, the kernel
  * completes the rendezvous and may return STATUS_SUCCESS instead of the interrupt.
- * \remarks In the x64 implementation, the dispatcher accounts for negative relative timeouts
- * using unbiased interrupt time. Positive absolute deadlines use NT system time.
+ * \remarks The dispatcher accounts for negative relative timeouts using unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2002,14 +1998,14 @@ NtReleaseKeyedEvent(
  * interval, positive for an absolute deadline, zero for polling, or NULL for no deadline.
  * \return STATUS_SUCCESS only when paired with a matching release; STATUS_TIMEOUT,
  * STATUS_ALERTED or STATUS_USER_APC can end an unmatched blocking wait.
- * On x64, an odd KeyValue returns STATUS_INVALID_PARAMETER_1
+ * An odd KeyValue returns STATUS_INVALID_PARAMETER_1
  * (despite KeyValue being the second parameter), before handle validation.
  * \remarks Test for STATUS_SUCCESS, not just NT_SUCCESS, to distinguish a match
  * from timeout or interruption. A successful wait consumes one matching release.
  * If the match wins a timeout/APC race, the kernel completes the rendezvous and
  * may return STATUS_SUCCESS instead of the interrupt.
- * \remarks In the x64 implementation, the dispatcher accounts for negative relative timeouts
- * using unbiased interrupt time. Positive absolute deadlines use NT system time.
+ * \remarks The dispatcher accounts for negative relative timeouts using unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2033,7 +2029,7 @@ NtWaitForKeyedEvent(
  * \param SchedulerParam Optional handle to the keyed event object. If NULL, the default keyed event is used.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-umsthreadyield
- * \remarks The native x64 service returns STATUS_NOT_SUPPORTED (0xC00000BB).
+ * \remarks The native service returns STATUS_NOT_SUPPORTED (0xC00000BB).
  * Export presence is not proof that UMS scheduling is available. The WoW64 entry uses a different dispatch path;
  * this native status must not be generalized into a supported 32-bit UMS contract.
  */
@@ -2351,14 +2347,13 @@ NtUnsubscribeWnfStateChange(
 
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_8)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10)
+#if (PHNT_VERSION >= PHNT_WINDOWS_8_1)
 
 /**
  * The NtGetCompleteWnfStateSubscription routine completes a previously delivered WNF notification and
  * optionally retrieves the next one. To acknowledge a delivery, supply both old pointers, a nonzero old event
  * mask, and an OldDescriptorStatus of STATUS_SUCCESS or STATUS_RETRY (0xC000022D). A nonzero DescriptorSize
- * must be at least 0x1030 (4144) and NewDeliveryDescriptor must be 8-byte aligned. A zero size skips
- * retrieval.
+ * must be at least 0x1030 (4144) and NewDeliveryDescriptor must be 8-byte aligned. A zero size skips retrieval.
  *
  * \param OldDescriptorStateName Optional pointer to the previous state name.
  * \param OldSubscriptionId Optional pointer to the previous subscription ID.
@@ -2399,7 +2394,7 @@ NtSetWnfProcessNotificationEvent(
     _In_ HANDLE NotificationEvent
     );
 
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_8_1)
 
 //
 // Worker factory
@@ -2446,7 +2441,7 @@ typedef enum _WORKERFACTORYINFOCLASS
     WorkerFactoryPaused,                // Historical; setting this class may return STATUS_NOT_IMPLEMENTED
     WorkerFactoryBasicInformation,      // q: WORKER_FACTORY_BASIC_INFORMATION
     WorkerFactoryAdjustThreadGoal,      // s: ULONG
-    WorkerFactoryCallbackType,          // s: ULONG
+    WorkerFactoryCallbackType,          // s: ULONG (WORKER_FACTORY_CALLBACK_CLASS)
     WorkerFactoryStackInformation,      // s: ULONG/ULONG_PTR // 10
     WorkerFactoryThreadBasePriority,    // s: ULONG
     WorkerFactoryTimeoutWaiters,        // s: ULONG // since THRESHOLD
@@ -2455,6 +2450,18 @@ typedef enum _WORKERFACTORYINFOCLASS
     WorkerFactoryThreadCpuSets,         // s: ULONG[] // since REDSTONE5
     MaxWorkerFactoryInfoClass
 } WORKERFACTORYINFOCLASS, *PWORKERFACTORYINFOCLASS;
+
+// private
+/**
+ * The WORKER_FACTORY_CALLBACK_CLASS enumeration identifies the kind of callback a worker thread runs (WorkerFactoryCallbackType).
+ */
+typedef enum _WORKER_FACTORY_CALLBACK_CLASS
+{
+    WorkerFactoryCallbackNormal = 0,
+    WorkerFactoryCallbackLongRunning = 1,
+    WorkerFactoryCallbackIndependent = 2,
+    WorkerFactoryCallbackDetectedUnrecoverableError = 3
+} WORKER_FACTORY_CALLBACK_CLASS;
 
 /**
  * Returns worker counts, thread entry-point parameters and stack sizes for a worker factory.
@@ -2506,7 +2513,7 @@ typedef struct _WORKER_FACTORY_BASIC_INFORMATION
  * \param StackReserve The amount of stack space to reserve for each worker thread, in bytes. This parameter is optional.
  * \param StackCommit The amount of stack space to commit for each worker thread, in bytes. This parameter is optional.
  * \return NTSTATUS Successful or errant status.
- * \remarks The x64 implementation initializes a separate factory policy timer
+ * \remarks The implementation initializes a separate factory policy timer
  * through KeSetTimer2. The relative timer path uses biased interrupt time.
  */
 _Kernel_entry_
@@ -2560,7 +2567,7 @@ NtQueryInformationWorkerFactory(
  * \param WorkerFactoryInformation A pointer to a buffer that contains the information to set.
  * \param WorkerFactoryInformationLength The size of the \c WorkerFactoryInformation buffer, in bytes.
  * \return NTSTATUS Successful or errant status.
- * \remarks In the x64 implementation, the policy timer path calls KeSetTimer2, whose relative
+ * \remarks The policy timer path calls KeSetTimer2, whose relative
  * due-time path uses biased interrupt time. This timer is separate from the worker dequeue wait.
  */
 _Kernel_entry_
@@ -2580,7 +2587,7 @@ NtSetInformationWorkerFactory(
  * \param WorkerFactoryHandle A handle to the worker factory object.
  * \param PendingWorkerCount A pointer to a variable that receives the number of worker threads that are still pending.
  * \return NTSTATUS Successful or errant status.
- * \remarks The x64 implementation waits for rundown protection to drain
+ * \remarks The implementation waits for rundown protection to drain
  * without a caller-supplied timeout.
  */
 _Kernel_entry_
@@ -2642,6 +2649,9 @@ typedef struct _WORKER_FACTORY_DEFERRED_WORK
  * \param PacketsReturned A pointer to a variable that receives the number of completion packets returned.
  * \param DeferredWork A pointer to a WORKER_FACTORY_DEFERRED_WORK structure that describes deferred work to be performed.
  * \return NTSTATUS Successful or errant status.
+ * \remarks The Windows 8 and later declaration has no caller-supplied timeout.
+ * The dequeue call passes a null timeout to IoRemoveIoCompletion.
+ * Factory policy can wake waiters separately from the dequeue.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2687,8 +2697,7 @@ NtWaitForWorkViaWorkerFactory(
  * \see https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysystemtime
  * \remarks The ntdll export is not an ordinary syscall stub, although a kernel routine
  * with this name also exists. Do not attribute user-mode export behavior solely to that kernel entry. Use this
- * wall-clock result for timestamps, not monotonic elapsed-time measurement; NtQueryPerformanceCounter serves
- * a different purpose.
+ * wall-clock result for timestamps, not monotonic elapsed-time measurement; NtQueryPerformanceCounter serves a different purpose.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2772,7 +2781,7 @@ NtSetTimerResolution(
  * \remarks Returns a counter with an optional frequency, each in an 8-byte LARGE_INTEGER.
  * Use the frequency to interpret deltas; these values are not system-time timestamps. The native
  * entry checks 4-byte pointer alignment and forwards to KeQueryPerformanceCounter.
- * \remarks In the x64 implementation, KeQueryPerformanceCounter can use platform-specific
+ * \remarks KeQueryPerformanceCounter can use platform-specific
  * fast paths or dispatch through the selected HAL timer descriptor. The
  * resolved HPET branch is one possible provider. The syscall interface does
  * not specify the active hardware counter.
@@ -2973,7 +2982,7 @@ typedef enum _SYSTEM_INFORMATION_CLASS
     SystemBigPoolInformation,                               // q: SYSTEM_BIGPOOL_INFORMATION
     SystemSessionPoolTagInformation,                        // q: SYSTEM_SESSION_POOLTAG_INFORMATION
     SystemSessionMappedViewInformation,                     // q: SYSTEM_SESSION_MAPPED_VIEW_INFORMATION
-    SystemHotpatchInformation,                              // qs: SYSTEM_HOTPATCH_CODE_INFORMATION
+    SystemHotpatchInformation,                              // qs: SYSTEM_HOTPATCH_CODE_INFORMATION // (s: returns STATUS_NOT_SUPPORTED)
     SystemObjectSecurityMode,                               // q: SYSTEM_OBJECT_SECURITY_MODE_INFORMATION // 70
     SystemWatchdogTimerHandler,                             // s: SYSTEM_WATCHDOG_HANDLER_INFORMATION // (kernel-mode only)
     SystemWatchdogTimerInformation,                         // qs: out: SYSTEM_WATCHDOG_TIMER_INFORMATION (EX in: ULONG WATCHDOG_INFORMATION_CLASS) // NtQuerySystemInformationEx
@@ -3095,7 +3104,7 @@ typedef enum _SYSTEM_INFORMATION_CLASS
     SystemActivityModerationUserSettings,                   // q: SYSTEM_ACTIVITY_MODERATION_USER_SETTINGS
     SystemCodeIntegrityPoliciesFullInformation,             // qs: SYSTEM_CODE_INTEGRITY_POLICIES_FULL_INFORMATION // NtQuerySystemInformationEx
     SystemCodeIntegrityUnlockInformation,                   // q: SYSTEM_CODEINTEGRITY_UNLOCK_INFORMATION // 190
-    SystemIntegrityQuotaInformation,                        // s: SYSTEM_INTEGRITY_QUOTA_INFORMATION (requires SeDebugPrivilege)
+    SystemIntegrityQuotaInformation,                        // s: void (length 0, requires SeDebugPrivilege) // VslRelaxQuotas
     SystemFlushInformation,                                 // q: SYSTEM_FLUSH_INFORMATION
     SystemProcessorIdleMaskInformation,                     // q: ULONG_PTR[ActiveGroupCount] // since REDSTONE3
     SystemSecureDumpEncryptionInformation,                  // qs: SYSTEM_SECURE_DUMP_ENCRYPTION_INFORMATION // NtQuerySystemInformationEx // opaque dump-key transform buffer (q: requires SeDebugPrivilege) (s: 0-length only, requires SeTcbPrivilege)
@@ -3121,16 +3130,16 @@ typedef enum _SYSTEM_INFORMATION_CLASS
     SystemSpacesBootInformation,                            // q: SYSTEM_SPACES_BOOT_INFORMATION // variable-length opaque blob copied from ExpSpacesBootInformation (kernel mode only) // since 20H2
     SystemFwRamdiskInformation,                             // q: SYSTEM_FIRMWARE_RAMDISK_INFORMATION
     SystemWheaIpmiHardwareInformation,                      // q: SYSTEM_WHEA_IPMI_HARDWARE_INFORMATION
-    SystemDifSetRuleClassInformation,                       // s: SYSTEM_DIF_VOLATILE_INFORMATION (requires SeDebugPrivilege)
+    SystemDifSetRuleClassInformation,                       // s: SYSTEM_DIF_VOLATILE_INFORMATION, SYSTEM_DIF_VOLATILE_INFORMATION_V2 (requires SeDebugPrivilege)
     SystemDifClearRuleClassInformation,                     // s: NULL (requires SeDebugPrivilege)
-    SystemDifApplyPluginVerificationOnDriver,               // q: SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION (requires SeDebugPrivilege)
-    SystemDifRemovePluginVerificationOnDriver,              // q: SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION (requires SeDebugPrivilege) // 220
+    SystemDifApplyPluginVerificationOnDriver,               // s: SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION (requires SeDebugPrivilege)
+    SystemDifRemovePluginVerificationOnDriver,              // s: SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION (requires SeDebugPrivilege) // 220
     SystemShadowStackInformation,                           // q: SYSTEM_SHADOW_STACK_INFORMATION
     SystemBuildVersionInformation,                          // q: in: SYSTEM_BUILD_VERSION_INFORMATION_INPUT, out: SYSTEM_BUILD_VERSION_INFORMATION // NtQuerySystemInformationEx // CmQueryBuildVersionInformation
     SystemPoolLimitInformation,                             // q: SYSTEM_POOL_LIMIT_INFORMATION (requires SeIncreaseQuotaPrivilege) // NtQuerySystemInformationEx
     SystemCodeIntegrityAddDynamicStore,                     // q: SYSTEM_CODE_INTEGRITY_DYNAMIC_STORE // CodeIntegrity-AllowConfigurablePolicy-CustomKernelSigners
     SystemCodeIntegrityClearDynamicStores,                  // q: SYSTEM_CODE_INTEGRITY_DYNAMIC_STORE // CodeIntegrity-AllowConfigurablePolicy-CustomKernelSigners
-    SystemDifPoolTrackingInformation,                       // s: SYSTEM_DIF_POOL_TRACKING_INFORMATION (requires SeDebugPrivilege)
+    SystemDifPoolTrackingInformation,                       // s: void (requires SeDebugPrivilege) // the buffer is not read, only whether the length is zero // VfPtGenerateTraceInformation
     SystemPoolZeroingInformation,                           // q: SYSTEM_POOL_ZEROING_INFORMATION
     SystemDpcWatchdogInformation,                           // qs: SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION
     SystemDpcWatchdogInformation2,                          // qs: SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION_V2
@@ -3153,14 +3162,19 @@ typedef enum _SYSTEM_INFORMATION_CLASS
     SystemBreakOnContextUnwindFailureInformation,           // q: ULONG (requires SeDebugPrivilege)
     SystemOslRamdiskInformation,                            // q: SYSTEM_OSL_RAMDISK_INFORMATION
     SystemCodeIntegrityPolicyManagementInformation,         // q: SYSTEM_CODEINTEGRITY_POLICY_MANAGEMENT // since 25H2
-    SystemMemoryNumaCacheInformation,                       // q: SYSTEM_MEMORY_NUMA_CACHE_INFORMATION
+    SystemMemoryNumaCacheInformation,                       // q: in: SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_INPUT, out: SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_OUTPUT // NtQuerySystemInformationEx
     SystemProcessorFeaturesBitMapInformation,               // q: ULONG64[2] // RTL_BITMAP_EX // RtlInitializeBitMapEx // 250
     SystemRefTraceInformationEx,                            // q: SYSTEM_REF_TRACE_INFORMATION_EX
     SystemBasicProcessInformation,                          // q: SYSTEM_BASICPROCESS_INFORMATION
     SystemHandleCountInformation,                           // q: SYSTEM_HANDLECOUNT_INFORMATION
     SystemRuntimeAttestationReport,                         // q: in: SYSTEM_RUNTIME_REPORT_INPUT (48 bytes on x64), out: report package // NtQuerySystemInformationEx
     SystemPoolTagInformation2,                              // q: SYSTEM_POOLTAG_INFORMATION2 // since 26H1
-    SystemCodeIntegrityEndpointSecurityInformation,         // q: SYSTEM_CODE_INTEGRITY_ENDPOINT_SECURITY_INFORMATION
+    SystemCodeIntegrityEndpointSecurityInformation,         // q: SYSTEM_CODE_INTEGRITY_ENDPOINT_SECURITY_INFORMATION // 256
+    SystemHypervisorLogicalProcessorInformation,            // q: SYSTEM_HYPERVISOR_LOGICAL_PROCESSOR_INFORMATION // since 27H2
+    SystemFredInformation,                                  // q: SYSTEM_FRED_INFORMATION
+    SystemZombieProcessInformation,                         // q: SYSTEM_ZOMBIEPROCESS_INFORMATION
+    SystemCanonicalizeSystemDlls,                           // s: void (length 0) // PsCanonicalizeSystemDllBackingFile
+    SystemHypervisorMinrootInformationEx,                   // q: SYSTEM_HYPERVISOR_MINROOT_INFORMATION_EX // 261
     MaxSystemInfoClass
 } SYSTEM_INFORMATION_CLASS;
 
@@ -3902,7 +3916,8 @@ typedef enum _EVENT_TRACE_INFORMATION_CLASS
     EventTraceProcessorTraceEventListInformation,       // s: EVENT_TRACE_PROFILE_EVENT_INFORMATION
     EventTraceCoverageSamplerInformation,               // s: EVENT_TRACE_COVERAGE_SAMPLER_INFORMATION
     EventTraceUnifiedStackCachingInformation,           // s: EVENT_TRACE_STACK_CACHING_INFORMATION // since 21H1
-    EventTraceContextRegisterTraceInformation,          // s: EVENT_TRACE_CONTEXT_REGISTER_INFO // 24H2
+    EventTraceContextRegisterTraceInformation,          // s: EVENT_TRACE_CONTEXT_REGISTER_TRACING_INFORMATION // 24H2
+    EventTraceLastBranchGetSystemInformation,           // q: EVENT_TRACE_LASTBRANCH_SYSTEM_INFORMATION // since 27H2
     MaxEventTraceInfoClass
 } EVENT_TRACE_INFORMATION_CLASS;
 
@@ -3961,6 +3976,17 @@ typedef struct _EVENT_TRACE_LAST_BRANCH_CONFIGURATION_INFORMATION
     ULONG EventCount; // Number of valid entries in Events, up to EVENT_TRACE_LAST_BRANCH_MAXIMUM_EVENTS.
     EVENT_TRACE_LAST_BRANCH_EVENT_ID Events[EVENT_TRACE_LAST_BRANCH_MAXIMUM_EVENTS];
 } EVENT_TRACE_LAST_BRANCH_CONFIGURATION_INFORMATION, *PEVENT_TRACE_LAST_BRANCH_CONFIGURATION_INFORMATION;
+
+// private
+/**
+ * The EVENT_TRACE_LASTBRANCH_SYSTEM_INFORMATION structure contains the last branch record capabilities of the system.
+ */
+typedef struct _EVENT_TRACE_LASTBRANCH_SYSTEM_INFORMATION
+{
+    EVENT_TRACE_INFORMATION_CLASS EventTraceInformationClass;
+    ULONG StackSize;
+    ULONG SupportedOptions;
+} EVENT_TRACE_LASTBRANCH_SYSTEM_INFORMATION, *PEVENT_TRACE_LASTBRANCH_SYSTEM_INFORMATION;
 
 /**
  * The EVENT_TRACE_PROCESSOR_TRACE_CONFIGURATION_INFORMATION structure contains event trace processor trace configuration information.
@@ -4097,7 +4123,7 @@ typedef struct _EVENT_TRACE_PROFILE_LIST_INFORMATION
 {
     EVENT_TRACE_INFORMATION_CLASS EventTraceInformationClass;
     ULONG Spare;
-    PPROFILE_SOURCE_INFO Profile[1];
+    //PROFILE_SOURCE_INFO Profile[ANYSIZE_ARRAY]; // evntrace.h
 } EVENT_TRACE_PROFILE_LIST_INFORMATION, *PEVENT_TRACE_PROFILE_LIST_INFORMATION;
 
 /**
@@ -4220,13 +4246,27 @@ typedef struct _EVENT_TRACE_PROFILE_REMOVE_INFORMATION
     ULONG CpuInfoHierarchy[0x3];
 } EVENT_TRACE_PROFILE_REMOVE_INFORMATION, *PEVENT_TRACE_PROFILE_REMOVE_INFORMATION;
 
+// private
+/**
+ * The ETW_COVERAGE_SAMPLER_INFORMATION_CLASS enumeration selects the coverage sampler operation.
+ */
+typedef enum _ETW_COVERAGE_SAMPLER_INFORMATION_CLASS
+{
+    EtwCoverageSamplerCreateInformation = 0,
+    EtwCoverageSamplerQueryInformation = 1,
+    EtwCoverageSamplerBloomInformation = 2,
+    EtwCoverageSamplerPerfInformation = 3,
+    EtwCoverageSamplerStatusInformation = 4,
+    MaxEtwCoverageSamplerInfoClass = 5
+} ETW_COVERAGE_SAMPLER_INFORMATION_CLASS;
+
 /**
  * The EVENT_TRACE_COVERAGE_SAMPLER_INFORMATION structure contains event trace coverage sampler information.
  */
 typedef struct _EVENT_TRACE_COVERAGE_SAMPLER_INFORMATION
 {
     EVENT_TRACE_INFORMATION_CLASS EventTraceInformationClass;
-    UCHAR CoverageSamplerInformationClass;
+    UCHAR CoverageSamplerInformationClass; // ETW_COVERAGE_SAMPLER_INFORMATION_CLASS
     UCHAR MajorVersion;
     UCHAR MinorVersion;
     UCHAR Reserved;
@@ -4245,6 +4285,24 @@ typedef struct _EVENT_TRACE_COVERAGE_SAMPLER_INFORMATION
 //     ETW_CONTEXT_REGISTER_TYPES RegisterTypes;
 //     ULONG Reserved;
 // } EVENT_TRACE_CONTEXT_REGISTER_INFO, *PEVENT_TRACE_CONTEXT_REGISTER_INFO;
+
+// rev
+#define EVENT_TRACE_CONTEXT_REGISTER_MAXIMUM_HOOKS 8
+
+// private
+/**
+ * The EVENT_TRACE_CONTEXT_REGISTER_TRACING_INFORMATION structure specifies the events that capture registers for a trace session.
+ *
+ * \remarks The set requires SeSystemProfilePrivilege. RegisterTypes must combine the control and integer types, and
+ * only the low 16 bits of each hook identifier are used.
+ */
+typedef struct _EVENT_TRACE_CONTEXT_REGISTER_TRACING_INFORMATION
+{
+    EVENT_TRACE_INFORMATION_CLASS EventTraceInformationClass;
+    TRACEHANDLE TraceHandle;
+    ULONG RegisterTypes; // ETW_CONTEXT_REGISTER_TYPES
+    ULONG HookId[ANYSIZE_ARRAY]; // EVENT_TRACE_CONTEXT_REGISTER_MAXIMUM_HOOKS
+} EVENT_TRACE_CONTEXT_REGISTER_TRACING_INFORMATION, *PEVENT_TRACE_CONTEXT_REGISTER_TRACING_INFORMATION;
 
 /**
  * The SYSTEM_EXCEPTION_INFORMATION structure contains system-wide exception dispatching statistics.
@@ -4395,6 +4453,97 @@ typedef struct _SYSTEM_VERIFIER_INFORMATION_LEGACY // pre-19H1
     SIZE_T PeakNonPagedPoolUsageInBytes;
 } SYSTEM_VERIFIER_INFORMATION_LEGACY, *PSYSTEM_VERIFIER_INFORMATION_LEGACY;
 
+// private
+/**
+ * The VRF_RULE_CLASS_ID enumeration identifies a Driver Verifier (DIF) rule class.
+ * Each value is a bit index into the 64-bit RuleClasses array.
+ */
+typedef enum _VRF_RULE_CLASS_ID
+{
+    DifPluginSpecialPool = 0,
+    DifPluginIrqlRuleClass = 1,
+    DifPluginLowResourceSimulation = 2,
+    DifPluginPoolTracking = 3,
+    DifPluginIoRuleClass = 4,
+    DifPluginDeadlock = 5,
+    DifPluginAdvancedIo = 6,
+    DifPluginDmaRuleClass = 7,
+    DifPluginSecurity = 8,
+    DifPluginForceIOPending = 9,
+    DifPluginIrpTracking = 10,
+    DifPluginMiscellaneous = 11,
+    DifMoreDebugging = 12,
+    VrfMDLInvariantStackRuleClass = 13,
+    VrfMDLInvariantDriverRuleClass = 14,
+    DifPluginPowerDelayFuzzing = 15,
+    DifKsAudioRuleClass = 16,
+    DifPluginDdiStandard = 17,
+    DifPluginAutoFail = 18,
+    DifPluginDdiStateful = 19,
+    VrfRuleClassBase = 20,
+    DifPluginNdisWifiRuleClass = 21,
+    DifPluginDriverLogging = 22,
+    DifPluginSyncDelayFuzzing = 23,
+    DifVMSwitchingRuleClass = 24,
+    DifPluginHvci = 25,
+    DifBelow4GBAllocation = 26,
+    DifProcessorBranchTraceRuleClass = 27,
+    DifAdvancedMm = 28,
+    DifExtendingXDVTimeLimit = 29,
+    DifSystemBios = 30,
+    DifHardware = 31,
+    DifPluginDriverIsolation = 32,
+    DifPluginWdfRuleClass = 33,
+    DifPluginDdiMoreirql = 34,
+    DifPluginXdvLaunch = 35,
+    DifPluginFsFilterVerification = 36,
+    DifPluginTest = 37,
+    DifPluginInfoDisclosureIRPRule = 38,
+    DifPluginLwSP = 39,
+    DifPluginAvxCorruption = 40,
+    DifPluginAccessModeMismatch = 41,
+    DifPluginScsiPortVerification = 42,
+    DifPluginStorPortVerification = 43,
+    DifPluginWin32Verification = 44,
+    DifPluginExResource = 45,
+    DifWfpVerification = 46,
+    DifPluginObjTrkDemo = 47,
+    ReservedForDVRF48 = 48,
+    ReservedForDVRF49 = 49,
+    ReservedForDVRF50 = 50,
+    ReservedForDVRF51 = 51,
+    ReservedForDVRF52 = 52,
+    ReservedForDVRF53 = 53,
+    ReservedForDVRF54 = 54,
+    ReservedForDVRF55 = 55,
+    ReservedForDVRF56 = 56,
+    DifPluginMemTracking = 57,
+    ReservedForDVRF58 = 58,
+    ReservedForDVRF59 = 59,
+    ReservedForDVRF60 = 60,
+    ReservedForDVRF61 = 61,
+    ReservedForDVRF62 = 62,
+    ReservedForDVRF63 = 63,
+    VrfRuleClassSizeMax = 64
+} VRF_RULE_CLASS_ID;
+
+// private
+/**
+ * The VRF_TRIAGE_CONTEXT enumeration identifies the Driver Verifier triage context.
+ */
+typedef enum _VRF_TRIAGE_CONTEXT
+{
+    VRF_TRIAGE_CONTEXT_NONE = 0,
+    VRF_TRIAGE_CONTEXT_DEFAULT = 1,
+    VRF_TRIAGE_CONTEXT_DEVELOPMENT = 1,
+    VRF_TRIAGE_CONTEXT_CERTIFICATION = 2,
+    VRF_TRIAGE_CONTEXT_CERTIFICATION_STRICT = 3,
+    VRF_TRIAGE_CONTEXT_FLIGHT_TARGETED = 4,
+    VRF_TRIAGE_CONTEXT_FLIGHT_DIAGNOSTICS = 5,
+    VRF_TRIAGE_CONTEXT_FLIGHT_MONITORING = 6,
+    NUM_VRF_TRIAGE_CONTEXTS = 7
+} VRF_TRIAGE_CONTEXT;
+
 /**
  * The SYSTEM_VERIFIER_INFORMATION structure contains system verifier information.
  */
@@ -4403,9 +4552,18 @@ typedef struct _SYSTEM_VERIFIER_INFORMATION
 {
     ULONG NextEntryOffset;
     ULONG Level;
-    ULONG RuleClasses[2];
-    ULONG TriageContext;
-    ULONG AreAllDriversBeingVerified;
+    ULONG RuleClasses[2]; // bitmap indexed by VRF_RULE_CLASS_ID
+    ULONG TriageContext; // VRF_TRIAGE_CONTEXT
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG AreAllDriversBeingVerified : 1;
+            ULONG DisabledFromCrash : 1;
+            ULONG Spare : 30;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
     UNICODE_STRING DriverName;
     ULONG RaiseIrqls;
     ULONG AcquireSpinLocks;
@@ -4758,7 +4916,10 @@ typedef enum _WATCHDOG_HANDLER_ACTION
     WdActionStartTimer,
     WdActionSetTriggerAction,
     WdActionQueryTriggerAction,
-    WdActionQueryState
+    WdActionQueryState,
+    WdActionSleep,
+    WdActionWake,
+    WdActionMarkHiberPhase
 } WATCHDOG_HANDLER_ACTION;
 
 typedef _Function_class_(SYSTEM_WATCHDOG_HANDLER)
@@ -4979,7 +5140,8 @@ typedef struct _SYSTEM_HYPERVISOR_QUERY_INFORMATION
     BOOLEAN HypervisorConnected;
     BOOLEAN HypervisorDebuggingEnabled;
     BOOLEAN HypervisorPresent;
-    BOOLEAN Spare0[5];
+    UCHAR HypervisorSchedulerType;
+    BOOLEAN Spare0[4];
     ULONGLONG EnabledEnlightenments;
 } SYSTEM_HYPERVISOR_QUERY_INFORMATION, *PSYSTEM_HYPERVISOR_QUERY_INFORMATION;
 
@@ -5007,6 +5169,9 @@ typedef struct _SYSTEM_BOOT_ENVIRONMENT_INFORMATION
             ULONGLONG DbgBugCheckRecovery : 1; // 24H2
             ULONGLONG DbgFASR : 1;
             ULONGLONG DbgUseCachedBcd : 1;
+            ULONGLONG DbgDeferHwInit : 1; // 27H2
+            ULONGLONG DbgPreBoot : 1;
+            ULONGLONG DbgTsmeAlgo256 : 1; // bit 20 before 27H2
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
 } SYSTEM_BOOT_ENVIRONMENT_INFORMATION, *PSYSTEM_BOOT_ENVIRONMENT_INFORMATION;
@@ -5564,7 +5729,7 @@ typedef enum _STORE_INFORMATION_CLASS
     StoreResizeRequest = 17,                    // s: SM_STORE_RESIZE_REQUEST (requires SeProfileSingleProcessPrivilege) // SmProcessResizeRequest
     CacheStoreResizeRequest = 18,               // s: SM_STORE_CACHE_RESIZE_REQUEST (requires SeProfileSingleProcessPrivilege) // SmcProcessResizeRequest
     SmConfigRequest = 19,                       // s: SM_CONFIG_REQUEST (requires SeProfileSingleProcessPrivilege)
-    StoreHighMemoryPriorityRequest = 20,        // s: SM_STORE_HIGH_MEMORY_PRIORITY_REQUEST (requires SeProfileSingleProcessPrivilege)
+    StoreHighMemoryPriorityRequest = 20,        // s: SM_STORE_MEMORY_PRIORITY_REQUEST (requires SeProfileSingleProcessPrivilege) // SmProcessStoreMemoryPriorityRequest
     SystemStoreTrimRequest = 21,                // s: SM_SYSTEM_STORE_TRIM_REQUEST (requires SeProfileSingleProcessPrivilege) // SmProcessSystemStoreTrimRequest
     MemCompressionInfoRequest = 22,             // q: SM_STORE_COMPRESSION_INFORMATION_REQUEST // SmProcessCompressionInfoRequest
     StoreExistsForProcess = 23,                 // q: SM_SYSTEM_STORE_EXISTS_FOR_PROCESS // SmProcessProcessStoreInfoRequest // 25H2
@@ -6565,7 +6730,6 @@ typedef struct _SYSTEM_VERIFIER_COUNTERS_INFORMATION
     ULONG ExecutePageMappings;
     ULONG ExecuteWriteSections;
     ULONG SectionAlignmentFailures;
-    ULONG UnsupportedRelocs;
     ULONG IATInExecutableSection;
 } SYSTEM_VERIFIER_COUNTERS_INFORMATION, *PSYSTEM_VERIFIER_COUNTERS_INFORMATION;
 
@@ -6727,11 +6891,29 @@ typedef struct _PEBS_DS_SAVE_AREA64
 /**
  * The PEBS_DS_SAVE_AREA union describes the PEBS ds save area.
  */
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION < PHNT_WINDOWS_10_19H1
+typedef struct _PEBS_DS_SAVE_AREA
+{
+    ULONGLONG BtsBufferBase;
+    ULONGLONG BtsIndex;
+    ULONGLONG BtsAbsoluteMaximum;
+    ULONGLONG BtsInterruptThreshold;
+    ULONGLONG PebsBufferBase;
+    ULONGLONG PebsIndex;
+    ULONGLONG PebsAbsoluteMaximum;
+    ULONGLONG PebsInterruptThreshold;
+    ULONGLONG PebsCounterReset0;
+    ULONGLONG PebsCounterReset1;
+    ULONGLONG PebsCounterReset2;
+    ULONGLONG PebsCounterReset3;
+} PEBS_DS_SAVE_AREA, *PPEBS_DS_SAVE_AREA;
+#else
 typedef union _PEBS_DS_SAVE_AREA
 {
     PEBS_DS_SAVE_AREA32 As32Bit;
     PEBS_DS_SAVE_AREA64 As64Bit;
 } PEBS_DS_SAVE_AREA, *PPEBS_DS_SAVE_AREA;
+#endif
 
 // private
 /**
@@ -6752,7 +6934,7 @@ typedef struct _PROCESSOR_PROFILE_CONTROL_AREA
  */
 typedef struct _SYSTEM_PROCESSOR_PROFILE_CONTROL_AREA
 {
-    PROCESSOR_PROFILE_CONTROL_AREA ProcessorProfileControlArea;
+    PPROCESSOR_PROFILE_CONTROL_AREA ProcessorProfileControlArea;
     BOOLEAN Allocate;
 } SYSTEM_PROCESSOR_PROFILE_CONTROL_AREA, *PSYSTEM_PROCESSOR_PROFILE_CONTROL_AREA;
 
@@ -6873,7 +7055,7 @@ typedef struct _PHYSICAL_CHANNEL_RUN
     ULONG ChannelNumber;
     ULONGLONG BasePage;
     ULONGLONG PageCount;
-    ULONG Flags;
+    ULONGLONG Flags;
 } PHYSICAL_CHANNEL_RUN, *PPHYSICAL_CHANNEL_RUN;
 
 // private
@@ -7077,7 +7259,11 @@ typedef struct _PROCESS_ENERGY_VALUES
      * First index: QoS bucket (PROCESS_ENERGY_VALUES_QOS_INDEX).
      * Second index: cycle type — user [0] or kernel [1] (PROCESS_ENERGY_VALUES_CYCLE_TYPE_INDEX).
      */
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_10 && PHNT_VERSION < PHNT_WINDOWS_10_RS2
+    ULONGLONG Cycles[4][ProcessEnergyValuesCycleTypeMax];
+#else
     ULONGLONG Cycles[ProcessEnergyValuesQoSMax][ProcessEnergyValuesCycleTypeMax];
+#endif
     /**
      * Energy consumed by disk I/O, in arbitrary energy units.
      */
@@ -7098,6 +7284,35 @@ typedef struct _PROCESS_ENERGY_VALUES
      * Total bytes transmitted and received over Mobile Broadband (MBB) interfaces.
      */
     ULONGLONG MBBTxRxBytes;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_10 && PHNT_VERSION < PHNT_WINDOWS_10_RS2
+    union
+    {
+        ULONGLONG WindowInformation;
+        struct
+        {
+            USHORT Foreground : 1;
+#if PHNT_VERSION >= PHNT_WINDOWS_10_RS1
+            USHORT DesktopVisible : 1;
+            USHORT : 14;
+            USHORT CompositorRendered;
+            USHORT DirtyGenerated;
+            USHORT DirtyPropagated;
+#else
+            USHORT : 15;
+            ULONG PixelArea;
+#endif
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+#if PHNT_VERSION >= PHNT_WINDOWS_10_RS1
+    ULONGLONG DesktopVisibilityReportTimestamp;
+    ULONGLONG DesktopVisibleTime;
+#else
+    ULONGLONG PixelReportTimestamp;
+    ULONGLONG PixelTime;
+#endif
+    ULONGLONG ForegroundReportTimestamp;
+    ULONGLONG ForegroundTime;
+#else
     union
     {
         /**
@@ -7143,6 +7358,7 @@ typedef struct _PROCESS_ENERGY_VALUES
      * Indexed identically to Cycles: [QoS bucket][cycle type].
      */
     ULONGLONG WorkOnBehalfCycles[ProcessEnergyValuesQoSMax][ProcessEnergyValuesCycleTypeMax];
+#endif
 } PROCESS_ENERGY_VALUES, *PPROCESS_ENERGY_VALUES;
 
 /**
@@ -7196,7 +7412,11 @@ typedef struct _PROCESS_ENERGY_VALUES_EXTENSION
     union
     {
         /** Activity timelines indexed by resource type (9 entries pre-RS3, 14 entries RS3+). */
-        TIMELINE_BITMAP Timelines[14]; // 9 for REDSTONE2, 14 for REDSTONE3/4/5
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_10_RS2
+        TIMELINE_BITMAP Timelines[9];
+#else
+        TIMELINE_BITMAP Timelines[14];
+#endif
         struct
         {
             /**
@@ -7235,6 +7455,7 @@ typedef struct _PROCESS_ENERGY_VALUES_EXTENSION
              * DWM composition dirty-propagated timeline.
              */
             TIMELINE_BITMAP CompositionDirtyPropagatedTimeline;
+#if !defined(_AMD64_) || defined(_M_ARM64EC) || PHNT_VERSION != PHNT_WINDOWS_10_RS2
             /**
              * Input activity timeline (REDSTONE3+).
              */
@@ -7255,9 +7476,11 @@ typedef struct _PROCESS_ENERGY_VALUES_EXTENSION
              * Keyboard input activity timeline (REDSTONE3+).
              */
             TIMELINE_BITMAP KeyboardInputTimeline;
+#endif
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
 
+#if !defined(_AMD64_) || defined(_M_ARM64EC) || PHNT_VERSION != PHNT_WINDOWS_10_RS2
     union // REDSTONE3
     {
         /**
@@ -7297,6 +7520,7 @@ typedef struct _PROCESS_ENERGY_VALUES_EXTENSION
      * Number of mouse input events attributed to the process (REDSTONE3+).
      */
     ULONG MouseInput;
+#endif
 } PROCESS_ENERGY_VALUES_EXTENSION, *PPROCESS_ENERGY_VALUES_EXTENSION;
 
 /**
@@ -7337,13 +7561,12 @@ typedef enum _SYSTEM_PROCESS_CLASSIFICATION
  *
  * \details This structure provides additional process accounting, classification, and energy metrics
  * not present in the base SYSTEM_PROCESS_INFORMATION structure. It is returned when querying
- * SystemFullProcessInformation (information class 148) or SystemExtendedProcessInformation (information class 57)
- * via NtQuerySystemInformation.
+ * SystemFullProcessInformation (information class 148) or SystemExtendedProcessInformation (information class 57) via NtQuerySystemInformation.
  *
  * The structure is appended immediately after the SYSTEM_THREAD_INFORMATION array in
  * SYSTEM_EXTENDED_PROCESS_INFORMATION, and the offsets are relative to the start of this extension structure.
  *
- * \since Windows 10 Threshold (version 1507, build 10240)
+ * \since Windows 10 Threshold (version 1507)
  * \remarks This structure contains variable-length data. The UserSidOffset, PackageFullNameOffset,
  * and AppIdOffset fields point to data stored immediately after this structure in memory.
  * Callers must use these offsets to locate the actual strings and SID data.
@@ -7405,8 +7628,7 @@ typedef struct _SYSTEM_PROCESS_INFORMATION_EXTENSION
     /**
      * Offset, in bytes, from the start of this structure to the user SID (Security Identifier).
      * If zero, no user SID is available. The SID data is stored in standard binary format.
-     * Use this offset to locate the process owner's security identifier for access control
-     * and auditing purposes.
+     * Use this offset to locate the process owner's security identifier for access control and auditing purposes.
      */
     ULONG UserSidOffset;
 
@@ -7421,8 +7643,7 @@ typedef struct _SYSTEM_PROCESS_INFORMATION_EXTENSION
     /**
      * Detailed energy accounting values for the process, including CPU cycles, disk energy,
      * network/MBB tail energy, DWM composition metrics, and activity state durations.
-     * Provides per-QoS-bucket breakdowns of energy consumption for foreground/background
-     * resource usage analysis.
+     * Provides per-QoS-bucket breakdowns of energy consumption for foreground/background resource usage analysis.
      * \since Windows 10 Threshold (version 1507)
      */
     PROCESS_ENERGY_VALUES EnergyValues; // since THRESHOLD
@@ -8540,7 +8761,7 @@ typedef struct _SYSTEM_FLUSH_INFORMATION
  */
 typedef struct _SYSTEM_WRITE_CONSTRAINT_INFORMATION
 {
-    ULONG WriteConstraintPolicy;
+    ULONG WriteConstraintPolicy; // RTL_DISK_WRITE_CONSTRAINT_POLICY (inferred)
     ULONG Reserved;
 } SYSTEM_WRITE_CONSTRAINT_INFORMATION, *PSYSTEM_WRITE_CONSTRAINT_INFORMATION;
 
@@ -8703,7 +8924,9 @@ typedef struct _SYSTEM_SPECULATION_CONTROL_INFORMATION
             ULONG MdsHardwareProtected : 1; // since 19H2
             ULONG MbClearEnabled : 1;
             ULONG MbClearReported : 1;
-            ULONG ReservedTaa : 4;
+            ULONG TsxCtrlStatus : 2; // previously ReservedTaa
+            ULONG TsxCtrlReported : 1;
+            ULONG TaaHardwareImmune : 1;
             ULONG Reserved : 1;
         } DUMMYSTRUCTNAME;
     } SpeculationControlFlags;
@@ -8724,12 +8947,17 @@ typedef struct _SYSTEM_SPECULATION_CONTROL_INFORMATION
             ULONG BranchConfusionReported : 1;
             ULONG RdclHardwareProtectedReported : 1;
             ULONG RdclHardwareProtected : 1;
-            ULONG Reserved3 : 4;
-            ULONG Reserved4 : 3;
+            ULONG GdsReported : 1; // previously Reserved3
+            ULONG GdsStatus : 3;
+            ULONG SrsoReported : 1; // previously Reserved4
+            ULONG SrsoStatus : 2;
             ULONG DivideByZeroReported : 1;
             ULONG DivideByZeroStatus : 1;
-            ULONG Reserved5 : 3;
-            ULONG Reserved : 7;
+            ULONG RfdsReported : 1; // previously Reserved5
+            ULONG RfdsStatus : 2;
+            ULONG TsaReported : 1; // previously Reserved6
+            ULONG TsaStatus : 2;
+            ULONG Reserved : 4;
         } DUMMYSTRUCTNAME;
     } SpeculationControlFlags2;
 } SYSTEM_SPECULATION_CONTROL_INFORMATION, *PSYSTEM_SPECULATION_CONTROL_INFORMATION;
@@ -8761,6 +8989,18 @@ typedef struct _SYSTEM_WORKLOAD_ALLOWED_CPU_SET_INFORMATION
     ULONGLONG WorkloadClass;
     ULONGLONG CpuSets[1];
 } SYSTEM_WORKLOAD_ALLOWED_CPU_SET_INFORMATION, *PSYSTEM_WORKLOAD_ALLOWED_CPU_SET_INFORMATION;
+
+// rev
+/**
+ * The SYSTEM_LEAP_SECOND_INFORMATION structure contains the system leap second state.
+ *
+ * \remarks The query returns zero for Flags. The set only uses Enabled and fails inside a server silo.
+ */
+typedef struct _SYSTEM_LEAP_SECOND_INFORMATION
+{
+    BOOLEAN Enabled;
+    ULONG Flags;
+} SYSTEM_LEAP_SECOND_INFORMATION, *PSYSTEM_LEAP_SECOND_INFORMATION;
 
 // private
 /**
@@ -8831,8 +9071,7 @@ typedef struct _SYSTEM_FIRMWARE_RAMDISK_INFORMATION
 // rev
 /**
  * Legacy WHEA/IPMI declaration retained from the existing header; its Windows 10
- * layout was not established. It is NOT the 32-byte SystemWheaIpmiHardwareInformation
- * output described below.
+ * layout was not established. It is NOT the 32-byte SystemWheaIpmiHardwareInformation output described below.
  */
 typedef struct _SYSTEM_WHEA_IPMI_HARDWARE_INFORMATION_WIN10
 {
@@ -8848,7 +9087,7 @@ typedef struct _SYSTEM_WHEA_IPMI_HARDWARE_INFORMATION_WIN10
 // rev: WheaQuerySystemInformation, IpmiHwpParseSpmiTable, IpmiLibpParseDeviceInfo
 /**
  * Describes the IPMI controller used by WHEA, not an IPMI SEL event record.
- * The x64 SystemWheaIpmiHardwareInformation (216) query requires
+ * The SystemWheaIpmiHardwareInformation (216) query requires
  * exactly 32 output bytes. WheaQuerySystemInformation copies the first
  * 32 bytes of WheaIpmiContext after checking that the context is initialized.
  * Use this information to identify the firmware-described IPMI interface.
@@ -8871,6 +9110,42 @@ typedef struct _SYSTEM_WHEA_IPMI_HARDWARE_INFORMATION
 
 // private
 /**
+ * The SYSTEM_DIF_VOLATILE_INFORMATION structure specifies the volatile Driver Verifier (DIF) rule classes and options.
+ */
+typedef struct _SYSTEM_DIF_VOLATILE_INFORMATION
+{
+    ULONG RuleClasses[2]; // bitmap indexed by VRF_RULE_CLASS_ID
+    ULONG VerifierOption;
+    ULONG TriageContext; // VRF_TRIAGE_CONTEXT
+} SYSTEM_DIF_VOLATILE_INFORMATION, *PSYSTEM_DIF_VOLATILE_INFORMATION;
+
+// private
+/**
+ * The SYSTEM_DIF_VOLATILE_INFORMATION_V2 structure adds the pool tags and fault injection settings.
+ *
+ * \remarks The set accepts the size of either version. A zero probability selects the default of 600,
+ * and a zero maximum probability selects the default of 10000.
+ */
+typedef struct _SYSTEM_DIF_VOLATILE_INFORMATION_V2
+{
+    ULONG RuleClasses[2]; // bitmap indexed by VRF_RULE_CLASS_ID
+    ULONG VerifierOption;
+    ULONG TriageContext; // VRF_TRIAGE_CONTEXT
+    ULONG PoolTags[10];
+    SYSTEM_VERIFIER_FAULTS_INFORMATION FaultSetting;
+} SYSTEM_DIF_VOLATILE_INFORMATION_V2, *PSYSTEM_DIF_VOLATILE_INFORMATION_V2;
+
+// rev
+/**
+ * The SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION structure specifies the driver to add to or remove from Driver Verifier (DIF) plugin verification.
+ */
+typedef struct _SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION
+{
+    UNICODE_STRING DriverName;
+} SYSTEM_DIF_PLUGIN_DRIVER_INFORMATION, *PSYSTEM_DIF_PLUGIN_DRIVER_INFORMATION;
+
+// private
+/**
  * The SYSTEM_SHADOW_STACK_INFORMATION structure contains hardware-enforced shadow stack (CET) capability and enablement flags for user and kernel mode.
  */
 typedef struct _SYSTEM_SHADOW_STACK_INFORMATION
@@ -8885,7 +9160,7 @@ typedef struct _SYSTEM_SHADOW_STACK_INFORMATION
             ULONG ReservedForUserCet : 6;
             ULONG KernelCetEnabled : 1;
             ULONG KernelCetAuditModeEnabled : 1;
-            ULONG ReservedForKernelCet : 6; // since Windows 10 build 21387
+            ULONG ReservedForKernelCet : 6;
             ULONG Reserved : 16;
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
@@ -9033,6 +9308,69 @@ typedef struct _SYSTEM_CODE_INTEGRITY_DYNAMIC_STORE
 //    BOOLEAN PoolZeroingSupportPresent;
 //} SYSTEM_POOL_ZEROING_INFORMATION, *PSYSTEM_POOL_ZEROING_INFORMATION;
 
+// rev
+#define SYSTEM_DPC_WATCHDOG_CONFIGURATION_VERSION 1
+#define SYSTEM_DPC_WATCHDOG_CONFIGURATION_VERSION_V2 2
+
+// private
+/**
+ * The SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION structure contains the DPC watchdog timeouts.
+ *
+ * \remarks Each present bit selects the member to update, and members without the bit keep their current value.
+ * The set requires membership of the Administrators group.
+ */
+typedef struct _SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION
+{
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG Version : 8; // SYSTEM_DPC_WATCHDOG_CONFIGURATION_VERSION
+            ULONG SingleDpcTimeLimitPresent : 1;
+            ULONG CumulativeDpcTimeLimitPresent : 1;
+            ULONG SingleDpcSoftTimeLimitPresent : 1;
+            ULONG CumulativeDpcSoftTimeLimitPresent : 1;
+            ULONG Reserved : 20;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    ULONG SingleDpcTimeLimitMs; // 0 or at least 20
+    ULONG CumulativeDpcTimeLimitMs; // 0 or at least 2000
+    ULONG SingleDpcSoftTimeLimitMs; // 0 or at least 20
+    ULONG CumulativeDpcSoftTimeLimitMs; // 0 or at least 2000
+} SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION, *PSYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION;
+
+// private
+/**
+ * The SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION_V2 structure contains the DPC watchdog timeouts and profiling thresholds.
+ */
+typedef struct _SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION_V2
+{
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG Version : 8; // SYSTEM_DPC_WATCHDOG_CONFIGURATION_VERSION_V2
+            ULONG SingleDpcTimeLimitPresent : 1;
+            ULONG CumulativeDpcTimeLimitPresent : 1;
+            ULONG SingleDpcSoftTimeLimitPresent : 1;
+            ULONG CumulativeDpcSoftTimeLimitPresent : 1;
+            ULONG SingleDpcProfileThresholdPresent : 1;
+            ULONG CumulativeDpcProfileThresholdPresent : 1;
+            ULONG ProfileBufferSizePresent : 1;
+            ULONG Reserved : 17;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    ULONG SingleDpcTimeLimitMs; // 0 or at least 20
+    ULONG CumulativeDpcTimeLimitMs; // 0 or at least 2000
+    ULONG SingleDpcSoftTimeLimitMs; // 0 or at least 20
+    ULONG CumulativeDpcSoftTimeLimitMs; // 0 or at least 2000
+    ULONG SingleDpcProfileThresholdMs;
+    ULONG CumulativeDpcProfileThresholdMs;
+    ULONG ProfileBufferSizeBytes; // 0 or at least 0x2000
+} SYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION_V2, *PSYSTEM_DPC_WATCHDOG_CONFIGURATION_INFORMATION_V2;
+
 // private
 /**
  * The HV_MINROOT_NUMA_LPS structure describes the HV minroot NUMA lps.
@@ -9040,7 +9378,7 @@ typedef struct _SYSTEM_CODE_INTEGRITY_DYNAMIC_STORE
 typedef struct _HV_MINROOT_NUMA_LPS
 {
     ULONG NodeIndex;
-    ULONG_PTR Mask[16];
+    ULONG_PTR Mask[32];
 } HV_MINROOT_NUMA_LPS, *PHV_MINROOT_NUMA_LPS;
 
 // private
@@ -9093,6 +9431,37 @@ typedef struct _SYSTEM_HYPERVISOR_MINROOT_INFORMATION
 
 // private
 /**
+ * The HV_MINROOT_NUMA_LPS_EX structure describes the root logical processors of one NUMA node.
+ */
+typedef struct _HV_MINROOT_NUMA_LPS_EX
+{
+    ULONG Size;
+    ULONG NodeIndex;
+    ULONG Reserved;
+    ULONG64 Mask[ANYSIZE_ARRAY];
+} HV_MINROOT_NUMA_LPS_EX, *PHV_MINROOT_NUMA_LPS_EX;
+
+// private
+/**
+ * The SYSTEM_HYPERVISOR_MINROOT_INFORMATION_EX structure contains variable-length hypervisor minroot information.
+ */
+typedef struct _SYSTEM_HYPERVISOR_MINROOT_INFORMATION_EX
+{
+    ULONG Version;
+    ULONG Size;
+    ULONG NumProc;
+    ULONG RootProc;
+    ULONG RootProcPerCore;
+    ULONG RootProcPerNode;
+    ULONG RootProcNumaNodesSpecified;
+    ULONG RootProcNumaNodesOffset;
+    ULONG RootProcNumaNodesLpsSpecified;
+    ULONG RootProcNumaNodeLpsOffset;
+    UCHAR Data[ANYSIZE_ARRAY];
+} SYSTEM_HYPERVISOR_MINROOT_INFORMATION_EX, *PSYSTEM_HYPERVISOR_MINROOT_INFORMATION_EX;
+
+// private
+/**
  * The SYSTEM_HYPERVISOR_BOOT_PAGES_INFORMATION structure contains system hypervisor boot pages information.
  */
 typedef struct _SYSTEM_HYPERVISOR_BOOT_PAGES_INFORMATION
@@ -9117,7 +9486,9 @@ typedef struct _SYSTEM_POINTER_AUTH_INFORMATION
             USHORT GenericAuthSupported : 1;
             USHORT GenericAuthQarma : 1;
             USHORT AddressAuthFaulting : 1;
-            USHORT SupportedReserved : 11;
+            USHORT AddressAuthQarma3 : 1; // newer than 24H2
+            USHORT GenericAuthQarma3 : 1; // newer than 24H2
+            USHORT SupportedReserved : 9;
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
     union
@@ -9226,13 +9597,26 @@ typedef struct _SYSTEM_MEMORY_NUMA_PERFORMANCE_INFORMATION_INPUT
 
 // private
 /**
+ * The SYSTEM_MEMORY_NUMA_PERFORMANCE_DATA_TYPES enumeration defines the data types of a system memory NUMA performance entry.
+ */
+typedef enum _SYSTEM_MEMORY_NUMA_PERFORMANCE_DATA_TYPES
+{
+    SystemMemoryNumaPerformance_ReadLatency,
+    SystemMemoryNumaPerformance_ReadBandwidth,
+    SystemMemoryNumaPerformance_WriteLatency,
+    SystemMemoryNumaPerformance_WriteBandwidth,
+    SystemMemoryNumaPerformance_MaxDataType
+} SYSTEM_MEMORY_NUMA_PERFORMANCE_DATA_TYPES;
+
+// private
+/**
  * The SYSTEM_MEMORY_NUMA_PERFORMANCE_ENTRY structure describes a single system memory NUMA performance entry.
  */
 typedef struct _SYSTEM_MEMORY_NUMA_PERFORMANCE_ENTRY
 {
     ULONG InitiatorNodeNumber;
     ULONG TargetNodeNumber;
-    SYSTEM_MEMORY_NUMA_PERFORMANCE_QUERY_DATA_TYPES DataType;
+    SYSTEM_MEMORY_NUMA_PERFORMANCE_DATA_TYPES DataType;
     union
     {
         BOOLEAN Flags;
@@ -9243,8 +9627,8 @@ typedef struct _SYSTEM_MEMORY_NUMA_PERFORMANCE_ENTRY
             BOOLEAN Reserved : 6;
         } DUMMYSTRUCTNAME;
     } DUMMYUNIONNAME;
-    SIZE_T MinTransferSizeInBytes;
-    ULONG_PTR EntryValue;
+    ULONGLONG MinTransferSizeInBytes;
+    ULONGLONG EntryValue;
 } SYSTEM_MEMORY_NUMA_PERFORMANCE_ENTRY, *PSYSTEM_MEMORY_NUMA_PERFORMANCE_ENTRY;
 
 // private
@@ -9355,35 +9739,83 @@ typedef struct _SYSTEM_CODEINTEGRITY_POLICY_MANAGEMENT
     PUCHAR Arg2;
 } SYSTEM_CODEINTEGRITY_POLICY_MANAGEMENT, *PSYSTEM_CODEINTEGRITY_POLICY_MANAGEMENT;
 
-// rev
+// private
 /**
- * The SYSTEM_MEMORY_NUMA_CACHE_ENTRY structure describes a single system memory NUMA cache entry.
+ * The SYSTEM_MEMORY_NUMA_CACHE_LEVEL enumeration defines the levels of a memory-side cache.
  */
-typedef struct _SYSTEM_MEMORY_NUMA_CACHE_ENTRY
+typedef enum _SYSTEM_MEMORY_NUMA_CACHE_LEVEL
 {
-    ULONG CacheNode;
-    ULONG CacheLevel;
-    ULONG CacheSize;
-    ULONG CacheLineSize;
-    ULONG CacheType;
-    ULONG CacheAttributes;
-    ULONG CacheFlags;
-    UCHAR Present;
-    UCHAR Reserved[3];
-} SYSTEM_MEMORY_NUMA_CACHE_ENTRY, *PSYSTEM_MEMORY_NUMA_CACHE_ENTRY;
+    SystemMemoryNumaCacheLevel_LevelMemory,
+    SystemMemoryNumaCacheLevel_Level1,
+    SystemMemoryNumaCacheLevel_Level2,
+    SystemMemoryNumaCacheLevel_Level3,
+    SystemMemoryNumaCacheLevel_Max
+} SYSTEM_MEMORY_NUMA_CACHE_LEVEL;
 
-// rev
+// private
 /**
- * The SYSTEM_MEMORY_NUMA_CACHE_INFORMATION structure contains system memory NUMA cache information.
+ * The SYSTEM_MEMORY_NUMA_CACHE_ASSOCIATIVITY enumeration defines the associativity of a memory-side cache.
  */
-typedef struct _SYSTEM_MEMORY_NUMA_CACHE_INFORMATION
+typedef enum _SYSTEM_MEMORY_NUMA_CACHE_ASSOCIATIVITY
 {
-    ULONG Version;        // always 1
-    ULONG Size;           // total bytes written, aligned to 0x20
-    ULONG EntryCount;     // number of cache entries
-    ULONG Reserved;       // appears to stay zero
-    SYSTEM_MEMORY_NUMA_CACHE_ENTRY Entries[1]; // Followed by EntryCount records, each 0x20 bytes
-} SYSTEM_MEMORY_NUMA_CACHE_INFORMATION, *PSYSTEM_MEMORY_NUMA_CACHE_INFORMATION;
+    SystemMemoryNumaCacheAssociativity_None,
+    SystemMemoryNumaCacheAssociativity_DirectMapped,
+    SystemMemoryNumaCacheAssociativity_Complex,
+    SystemMemoryNumaCacheAssociativity_Max
+} SYSTEM_MEMORY_NUMA_CACHE_ASSOCIATIVITY;
+
+// private
+/**
+ * The SYSTEM_MEMORY_NUMA_CACHE_WRITE_POLICY enumeration defines the write policy of a memory-side cache.
+ */
+typedef enum _SYSTEM_MEMORY_NUMA_CACHE_WRITE_POLICY
+{
+    SystemMemoryNumaCacheWritePolicy_None,
+    SystemMemoryNumaCacheWritePolicy_WriteBack,
+    SystemMemoryNumaCacheWritePolicy_WriteThrough,
+    SystemMemoryNumaCacheWritePolicy_Max
+} SYSTEM_MEMORY_NUMA_CACHE_WRITE_POLICY;
+
+// private
+/**
+ * The SYSTEM_MEMORY_NUMA_CACHE_ADDRESS_MODE enumeration defines the address mode of a memory-side cache.
+ */
+typedef enum _SYSTEM_MEMORY_NUMA_CACHE_ADDRESS_MODE
+{
+    SystemMemoryNumaCacheAddressMode_Reserved,
+    SystemMemoryNumaCacheAddressMode_ExtendedLinear,
+    SystemMemoryNumaCacheAddressMode_Max
+} SYSTEM_MEMORY_NUMA_CACHE_ADDRESS_MODE;
+
+// private
+/**
+ * The SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_INPUT structure specifies the input parameters for a system memory NUMA cache information query.
+ */
+typedef struct _SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_INPUT
+{
+    ULONG Version;                                          // Must be 1.
+    USHORT NodeNumber;
+    SYSTEM_MEMORY_NUMA_CACHE_LEVEL CacheLevel;
+    ULONG Flags;                                            // Must be 0.
+} SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_INPUT, *PSYSTEM_MEMORY_NUMA_CACHE_INFORMATION_INPUT;
+
+// private
+/**
+ * The SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_OUTPUT structure receives the output of a system memory NUMA cache information query.
+ */
+typedef struct _SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_OUTPUT
+{
+    ULONG Version;                                          // 1
+    ULONG Size;                                             // sizeof(SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_OUTPUT)
+    ULONGLONG CacheSize;
+    ULONG CacheLineSize;
+    USHORT NodeNumber;
+    SYSTEM_MEMORY_NUMA_CACHE_LEVEL TotalCacheLevels;
+    SYSTEM_MEMORY_NUMA_CACHE_LEVEL CacheLevel;
+    SYSTEM_MEMORY_NUMA_CACHE_ASSOCIATIVITY Associativity;
+    SYSTEM_MEMORY_NUMA_CACHE_WRITE_POLICY WritePolicy;
+    SYSTEM_MEMORY_NUMA_CACHE_ADDRESS_MODE AddressMode;
+} SYSTEM_MEMORY_NUMA_CACHE_INFORMATION_OUTPUT, *PSYSTEM_MEMORY_NUMA_CACHE_INFORMATION_OUTPUT;
 
 /**
  * The SYSTEM_REF_TRACE_INFORMATION_EX structure describes configuration
@@ -9513,6 +9945,7 @@ typedef enum _RUNTIME_REPORT_TYPE
 {
     RuntimeReportTypeDriver = 0,
     RuntimeReportTypeCodeIntegrity = 1,
+    RuntimeReportTypeHotpatch = 2, // since 27H2
     RuntimeReportTypeMax
 } RUNTIME_REPORT_TYPE;
 
@@ -9558,6 +9991,7 @@ typedef struct _RUNTIME_REPORT_PACKAGE_HEADER
     // Current valid report types:
     //      RuntimeReportTypeDriver = 0
     //      RuntimeReportTypeCodeIntegrity = 1
+    //      RuntimeReportTypeHotpatch = 2
     //
 
     ULONG_PTR ReportTypesBitmap;
@@ -9626,6 +10060,7 @@ typedef struct _RUNTIME_REPORT_DIGEST_HEADER
     // Current valid values:
     //      RuntimeReportTypeDriver = 0
     //      RuntimeReportTypeCodeIntegrity = 1
+    //      RuntimeReportTypeHotpatch = 2
     //
 
     USHORT ReportType;
@@ -9656,6 +10091,7 @@ typedef struct _RUNTIME_REPORT_HEADER
     // Current valid values:
     //      RuntimeReportTypeDriver = 0
     //      RuntimeReportTypeCodeIntegrity = 1
+    //      RuntimeReportTypeHotpatch = 2
     //
 
     USHORT ReportType;
@@ -9928,6 +10364,37 @@ typedef struct _CODE_INTEGRITY_REPORT_RECORD_HEADER
     ULONG SipaEventCode;
 
 } CODE_INTEGRITY_REPORT_RECORD_HEADER;
+
+//
+// Hotpatch Report Definitions.
+//
+
+// private
+/**
+ * The HOTPATCH_INFO_ENTRY structure describes a single hot patched image.
+ */
+typedef struct _HOTPATCH_INFO_ENTRY
+{
+    UINT32 BaseCheckSum;
+    UINT32 BaseTimeDateStamp;
+    UINT64 BaseAddress;
+    UINT32 ImageSize;
+    UINT32 LatestSequenceNumber;
+    CHAR BaseImageName[32];
+} HOTPATCH_INFO_ENTRY, *PHOTPATCH_INFO_ENTRY;
+
+// private
+/**
+ * The HOTPATCH_RUNTIME_REPORT structure describes the hotpatch runtime report.
+ */
+typedef struct _HOTPATCH_RUNTIME_REPORT
+{
+    RUNTIME_REPORT_HEADER Header;
+    USHORT NumberOfEntries;
+    USHORT Reserved1;
+    UINT32 Reserved2;
+    HOTPATCH_INFO_ENTRY Entries[ANYSIZE_ARRAY];
+} HOTPATCH_RUNTIME_REPORT, *PHOTPATCH_RUNTIME_REPORT;
 #endif // #if defined(SYSTEM_RUNTIME_REPORT)
 
 /**
@@ -9982,6 +10449,79 @@ typedef struct _SYSTEM_CODE_INTEGRITY_ENDPOINT_SECURITY_INFORMATION
     USHORT TssIdNumBytes;
     UCHAR Data[ANYSIZE_ARRAY];
 } SYSTEM_CODE_INTEGRITY_ENDPOINT_SECURITY_INFORMATION, *PSYSTEM_CODE_INTEGRITY_ENDPOINT_SECURITY_INFORMATION;
+
+// private
+/**
+ * The HYPERVISOR_LPINFO structure describes one hypervisor logical processor.
+ */
+typedef struct _HYPERVISOR_LPINFO
+{
+    ULONG LpIndex;
+    ULONG ApicId;
+    USHORT NodeNumber;
+    USHORT PrimaryNodeNumber;
+    ULONG PackageId;
+    ULONG CoreId;
+    ULONG Started : 1;
+    ULONG IsSelectedForVpStart : 1;
+    ULONG IsActiveProcessor : 1;
+    ULONG Reserved1 : 30; // Does not fit in the previous ULONG; starts at offset 0x18.
+    ULONG64 Reserved2;
+} HYPERVISOR_LPINFO, *PHYPERVISOR_LPINFO;
+
+// private
+/**
+ * The SYSTEM_HYPERVISOR_LOGICAL_PROCESSOR_INFORMATION structure contains the logical processors known to the hypervisor.
+ */
+typedef struct _SYSTEM_HYPERVISOR_LOGICAL_PROCESSOR_INFORMATION
+{
+    ULONG Version;
+    ULONG LogicalProcessorRegionsCount;
+    ULONG LogicalProcessorCount;
+    ULONG ActiveProcessorCount;
+    ULONG CoreCount;
+    ULONG PackageCount;
+    ULONG64 Reserved;
+    HYPERVISOR_LPINFO LogicalProcessorInfo[ANYSIZE_ARRAY];
+} SYSTEM_HYPERVISOR_LOGICAL_PROCESSOR_INFORMATION, *PSYSTEM_HYPERVISOR_LOGICAL_PROCESSOR_INFORMATION;
+
+// private
+/**
+ * The SYSTEM_FRED_INFORMATION structure contains the state of Flexible Return and Event Delivery (FRED).
+ */
+typedef struct _SYSTEM_FRED_INFORMATION
+{
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG FredSupported : 1;
+            ULONG LkgsSupported : 1;
+            ULONG FredEnabled : 1;
+            ULONG ReservedFlags : 29;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    ULONG Reserved;
+} SYSTEM_FRED_INFORMATION, *PSYSTEM_FRED_INFORMATION;
+
+// private
+/**
+ * The SYSTEM_ZOMBIEPROCESS_INFORMATION structure describes a process that has exited but is still referenced.
+ */
+typedef struct _SYSTEM_ZOMBIEPROCESS_INFORMATION
+{
+    ULONG NextEntryOffset;
+    NTSTATUS ExitStatus;
+    ULONG64 ThreadCount;
+    ULONG64 HandleCount;
+    HANDLE UniqueProcessId;
+    HANDLE ParentUniqueProcessId;
+    ULONG64 ParentSequenceNumber;
+    ULONG64 ObjectReferenceCount;
+    ULONG64 ExitTime;
+    ULONG64 SequenceNumber;
+} SYSTEM_ZOMBIEPROCESS_INFORMATION, *PSYSTEM_ZOMBIEPROCESS_INFORMATION;
 
 #if (PHNT_MODE != PHNT_MODE_KERNEL)
 
@@ -10127,19 +10667,40 @@ typedef struct _SYSDBG_PHYSICAL
     ULONG Request;
 } SYSDBG_PHYSICAL, *PSYSDBG_PHYSICAL;
 
+// private
+/**
+ * The DEBUG_CONTROL_SPACE_ITEM enumeration selects the item read or written through SYSDBG_CONTROL_SPACE.
+ * The value is passed in Address on x64.
+ */
+typedef enum _DEBUG_CONTROL_SPACE_ITEM
+{
+    DEBUG_CONTROL_SPACE_PCR      = 0, // address of the KPCR
+    DEBUG_CONTROL_SPACE_PRCB     = 1, // address of the KPRCB
+    DEBUG_CONTROL_SPACE_KSPECIAL = 2, // KSPECIAL_REGISTERS
+    DEBUG_CONTROL_SPACE_THREAD   = 3, // address of the current KTHREAD
+    DEBUG_CONTROL_SPACE_MAXIMUM  = 4
+} DEBUG_CONTROL_SPACE_ITEM;
+
 /**
  * The SYSDBG_CONTROL_SPACE structure describes a request to access processor
  * control space through the system debugger interface.
  */
 typedef struct _SYSDBG_CONTROL_SPACE
 {
-    ULONG64 Address;
+    ULONG64 Address; // DEBUG_CONTROL_SPACE_ITEM on x64
     PVOID Buffer;
     ULONG Request;
     ULONG Processor;
 } SYSDBG_CONTROL_SPACE, *PSYSDBG_CONTROL_SPACE;
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmicrosoft-enum-forward-reference"
+#endif
 typedef enum _INTERFACE_TYPE INTERFACE_TYPE;
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 
 /**
  * The SYSDBG_IO_SPACE structure describes a request to access I/O space
@@ -10165,7 +10726,14 @@ typedef struct _SYSDBG_MSR
     ULONG64 Data;
 } SYSDBG_MSR, *PSYSDBG_MSR;
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmicrosoft-enum-forward-reference"
+#endif
 typedef enum _BUS_DATA_TYPE BUS_DATA_TYPE;
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 
 /**
  * The SYSDBG_BUS_DATA structure describes a request to access bus-specific
@@ -11027,6 +11595,35 @@ typedef struct _KUSER_SHARED_DATA
             ULONG DbgElevationEnabled       : 1;
             ULONG DbgVirtEnabled            : 1;
             ULONG DbgInstallerDetectEnabled : 1;
+#if defined(_AMD64_) && !defined(_M_ARM64EC)
+#if PHNT_VERSION < PHNT_WINDOWS_8
+            ULONG DbgSystemDllRelocated     : 1;
+            ULONG DbgDynProcessorEnabled    : 1;
+            ULONG DbgSEHValidationEnabled   : 1;
+            ULONG SpareBits                 : 25;
+#else
+            ULONG DbgLkgEnabled             : 1;
+            ULONG DbgDynProcessorEnabled    : 1;
+            ULONG DbgConsoleBrokerEnabled   : 1;
+            ULONG DbgSecureBootEnabled      : 1;
+#if PHNT_VERSION < PHNT_WINDOWS_10
+            ULONG SpareBits                 : 24;
+#else
+            ULONG DbgMultiSessionSku        : 1;
+#if PHNT_VERSION < PHNT_WINDOWS_10_RS1
+            ULONG SpareBits                 : 23;
+#else
+            ULONG DbgMultiUsersInSessionSku : 1;
+#if PHNT_VERSION < PHNT_WINDOWS_10_RS3
+            ULONG SpareBits                 : 22;
+#else
+            ULONG DbgStateSeparationEnabled : 1;
+            ULONG SpareBits                 : 21;
+#endif
+#endif
+#endif
+#endif
+#else
             ULONG DbgLkgEnabled             : 1;
             ULONG DbgDynProcessorEnabled    : 1;
             ULONG DbgConsoleBrokerEnabled   : 1;
@@ -11037,6 +11634,7 @@ typedef struct _KUSER_SHARED_DATA
             ULONG DbgSplitTokenEnabled      : 1;
             ULONG DbgShadowAdminEnabled     : 1;
             ULONG SpareBits                 : 19;
+#endif
         } DUMMYSTRUCTNAME2;
     } DUMMYUNIONNAME2;
 
@@ -11086,6 +11684,9 @@ typedef struct _KUSER_SHARED_DATA
     // from a running system.
     //
 
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_22H2 && PHNT_VERSION < PHNT_WINDOWS_11_24H2
+    ULONGLONG SystemCallPad[2];
+#else
     ULONGLONG FullNumberOfPhysicalPages;
 
     //
@@ -11093,6 +11694,7 @@ typedef struct _KUSER_SHARED_DATA
     //
 
     ULONGLONG SystemCallPad[1];
+#endif
 
     //
     // The 64-bit tick count.
@@ -11339,7 +11941,12 @@ typedef struct _KUSER_SHARED_DATA
     // UserPointerAuthMask stays at 0x730.
     //
 
-    XSTATE_CONFIGURATION XState;
+    // Older SDKs define a smaller XSTATE_CONFIGURATION. Reserve the full 26H1 slot.
+    union
+    {
+        XSTATE_CONFIGURATION XState;
+        UCHAR XStateStorage[0x358];
+    };
 
     ULONG64 UserPointerAuthMask;
 
@@ -11349,7 +11956,11 @@ typedef struct _KUSER_SHARED_DATA
     //
 
 #if defined(_ARM64_)
-    XSTATE_CONFIGURATION XStateArm64;
+    union
+    {
+        XSTATE_CONFIGURATION XStateArm64;
+        UCHAR XStateArm64Storage[0x358];
+    };
 #else
     ULONG Reserved10[214];
 #endif
@@ -11380,7 +11991,9 @@ typedef struct _KUSER_SHARED_DATA
     XSTATE_CONFIGURATION XStateArm64;
 #endif
 #else
+#if !defined(_AMD64_) || defined(_M_ARM64EC) || PHNT_VERSION < PHNT_WINDOWS_11_22H2 || PHNT_VERSION >= PHNT_WINDOWS_11_24H2
     ULONG Reserved10[210];
+#endif
 #endif
 #endif // PHNT_VERSION >= PHNT_WINDOWS_11_26H1
 
@@ -11393,7 +12006,11 @@ static_assert(sizeof(KUSER_SHARED_DATA) == 0xaa0, "KUSER_SHARED_DATA size is inc
 #elif (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, FeatureConfigurationChangeStamp) == 0x720, "KUSER_SHARED_DATA feature stamp offset is incorrect");
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, UserPointerAuthMask) == 0x730, "KUSER_SHARED_DATA pointer auth mask offset is incorrect");
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION < PHNT_WINDOWS_11_24H2
+static_assert(sizeof(KUSER_SHARED_DATA) == 0x738, "KUSER_SHARED_DATA size is incorrect");
+#else
 static_assert(sizeof(KUSER_SHARED_DATA) == 0xa80, "KUSER_SHARED_DATA size is incorrect");
+#endif
 #endif
 
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, TickCountLowDeprecated)               == 0x000, "KUSER_SHARED_DATA.TickCountLowDeprecated offset is incorrect");
@@ -11445,7 +12062,11 @@ static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, TestRetInstruction)               
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, QpcFrequency)                         == 0x300, "KUSER_SHARED_DATA.QpcFrequency offset is incorrect");
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, SystemCall)                           == 0x308, "KUSER_SHARED_DATA.SystemCall offset is incorrect");
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, Reserved2)                            == 0x30c, "KUSER_SHARED_DATA.Reserved2 offset is incorrect");
-static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, SystemCallPad)                        == 0x318, "KUSER_SHARED_DATA.SystemCallPad offset is incorrect (previously 0x310)");
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_22H2 && PHNT_VERSION < PHNT_WINDOWS_11_24H2
+static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, SystemCallPad)                        == 0x310, "KUSER_SHARED_DATA.SystemCallPad offset is incorrect");
+#else
+static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, SystemCallPad)                        == 0x318, "KUSER_SHARED_DATA.SystemCallPad offset is incorrect");
+#endif
 #if defined(_MSC_EXTENSIONS)
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, TickCount)                            == 0x320, "KUSER_SHARED_DATA.TickCount offset is incorrect");
 static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, TickCountQuad)                        == 0x320, "KUSER_SHARED_DATA.TickCountQuad offset is incorrect");
@@ -11494,7 +12115,7 @@ static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, XState)                           
  * the kernel updates frequently. The mapping is always present and identical across
  * all user processes, it provides a fast and efficient way to retrieve system state.
  */
-#define USER_SHARED_DATA ((KUSER_SHARED_DATA * const)0x7ffe0000)
+#define USER_SHARED_DATA ((KUSER_SHARED_DATA * const)MM_SHARED_USER_DATA_VA)
 
 /**
  * The NtGetTickCount64 routine retrieves the number of milliseconds that have elapsed since the system was started.
@@ -11940,7 +12561,7 @@ NtGetMUIRegistryInfo(
 
 /**
  * The NtAddAtom routine adds or references a name in the atom table obtained from the current session's Win32
- * callout. This is not the per-process local table managed by AddAtomW. The x64 entry forwards to NtAddAtomEx
+ * callout. This is not the per-process local table managed by AddAtomW. The entry forwards to NtAddAtomEx
  * with Flags = 0.
  *
  * \param AtomName Readable UTF-16 name. User-mode input is captured by Length and
@@ -11980,7 +12601,7 @@ NtAddAtom(
 #define ATOM_FLAG_NONE 0x0
 /**
  * Marks a newly allocated entry with bit 0x2, which permits the global-entry
- * path in RtlpAllowsLowBoxAccess on x64. It does not select a separate 
+ * path in RtlpAllowsLowBoxAccess. It does not select a separate 
  * machine-global table, and re-adding a name does not update this flag.
  * Lowbox/AppContainer behavior is distinct from cross-session visibility.
  */
@@ -11993,7 +12614,7 @@ NtAddAtom(
  *
  * \param AtomName Readable UTF-16 name; the kernel terminates the user-mode copy.
  * \param Length Bytes to capture, at most 510 (255 WCHARs). Use an even byte count;
- * nonzero user input requires 2-byte alignment on x64 and WoW64.
+ * nonzero user input requires 2-byte alignment.
  * \param Atom Optional 16-bit output. NULL still performs the addition.
  * \param Flags ATOM_FLAG_NONE (0) or ATOM_FLAG_GLOBAL (0x2); other bits return
  * STATUS_INVALID_PARAMETER. The flag is stored only when a new entry is allocated.
@@ -12030,7 +12651,7 @@ NtAddAtomEx(
  * kernel discards an odd trailing byte.
  * \param Atom Optional 16-bit output; NULL performs a lookup without returning the ID.
  * \return STATUS_OBJECT_NAME_NOT_FOUND if absent, STATUS_OBJECT_NAME_INVALID for an empty captured name, or
- * the lookup's NTSTATUS. On the native x64 path and WoW64, failure paths leave a supplied output identifier
+ * the lookup's NTSTATUS. Failure paths leave a supplied output identifier
  * unchanged.
  * \remarks For ordinary non-AppContainer callers, lookup does not add a reference: do not delete an atom
  * merely because lookup found it. Lowbox lookup can establish internal bookkeeping references; that
@@ -12083,7 +12704,7 @@ typedef enum _ATOM_INFORMATION_CLASS
 
 /**
  * Basic atom snapshot. The fixed prefix is 6 bytes; sizeof is 8 because Name[1]
- * includes a WCHAR. On the native x64 and WoW64 paths, successful queries append
+ * includes a WCHAR. Successful queries append
  * a NUL after the copied name. They can return STATUS_SUCCESS after truncation,
  * so NameLength is the copied byte count, not necessarily the complete name length.
  * Reserve 518 bytes (6 + 255 WCHARs + terminator) for an untruncated maximum name.
@@ -12116,7 +12737,7 @@ typedef struct _ATOM_TABLE_INFORMATION
  *
  * \param Atom Identifier for AtomBasicInformation (0); ignored for AtomTableInformation (1).
  * \param AtomInformationClass Basic information (0) or table enumeration (1).
- * \param AtomInformation Writable, 4-byte-aligned user buffer on x64 and its WoW64 path. 
+ * \param AtomInformation Writable, 4-byte-aligned user buffer.
  * See the selected structure for partial-result semantics.
  * \param AtomInformationLength Bytes available. Basic information requires at least
  * the 6-byte prefix; table information requires at least the 4-byte count prefix.
@@ -12359,6 +12980,7 @@ typedef enum _HOT_PATCH_INFORMATION_CLASS
     ManageHotPatchQuerySinglePatch = 8, // MANAGE_HOT_PATCH_QUERY_SINGLE_PATCH
     ManageHotPatchCheckEnabled = 9, // MANAGE_HOT_PATCH_CHECK_ENABLED
     ManageHotPatchCreatePatchSection = 10, // MANAGE_HOT_PATCH_CREATE_PATCH_SECTION
+    ManageHotPatchQueryPatchForBaseImage = 11, // MANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE // since 27H2
     ManageHotPatchMax
 } HOT_PATCH_INFORMATION_CLASS;
 
@@ -12501,6 +13123,18 @@ typedef struct _MANAGE_HOT_PATCH_CREATE_PATCH_SECTION
     HANDLE SectionHandle;           // Handle to the created section.
 } MANAGE_HOT_PATCH_CREATE_PATCH_SECTION, *PMANAGE_HOT_PATCH_CREATE_PATCH_SECTION;
 
+// private
+/**
+ * The MANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE structure is used to query the hot patch for a base image.
+ */
+typedef struct _MANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE
+{
+    ULONG Version;
+    ULONG Flags;
+    HOT_PATCH_IMAGE_INFO BaseImageInfo;
+    ULONG PatchSequenceNumber;
+} MANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE, *PMANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE;
+
 #if defined(_WIN64)
 static_assert(sizeof(MANAGE_HOT_PATCH_LOAD_PATCH) == 0x68, "Size of MANAGE_HOT_PATCH_LOAD_PATCH is incorrect");
 static_assert(sizeof(MANAGE_HOT_PATCH_UNLOAD_PATCH) == 0x50, "Size of MANAGE_HOT_PATCH_UNLOAD_PATCH is incorrect");
@@ -12510,9 +13144,10 @@ static_assert(sizeof(MANAGE_HOT_PATCH_APPLY_IMAGE_PATCH) == 0x20, "Size of MANAG
 static_assert(sizeof(MANAGE_HOT_PATCH_QUERY_SINGLE_PATCH) == 0x30, "Size of MANAGE_HOT_PATCH_QUERY_SINGLE_PATCH is incorrect");
 static_assert(sizeof(MANAGE_HOT_PATCH_CHECK_ENABLED) == 0x8, "Size of MANAGE_HOT_PATCH_CHECK_ENABLED is incorrect");
 static_assert(sizeof(MANAGE_HOT_PATCH_CREATE_PATCH_SECTION) == 0x28, "Size of MANAGE_HOT_PATCH_CREATE_PATCH_SECTION is incorrect");
+static_assert(sizeof(MANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE) == 0x14, "Size of MANAGE_HOT_PATCH_QUERY_PATCH_FOR_BASE_IMAGE is incorrect");
 #endif // WIN64
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtManageHotPatch routine manages hot patching operations in the system.
@@ -12533,7 +13168,7 @@ NtManageHotPatch(
     _In_ ULONG HotPatchInformationLength,
     _Out_opt_ PULONG ReturnLength
     );
-#endif // PHNT_VERSION >= PHNT_WINDOWS_11
+#endif // PHNT_VERSION >= PHNT_WINDOWS_10_RS5
 
 #endif
 
