@@ -171,7 +171,7 @@ NTSTATUS
 NTAPI
 ZwAcquireCrossVmMutant(
     _In_ HANDLE CrossVmMutant,
-    _In_ PLARGE_INTEGER Timeout
+    _In_opt_ PLARGE_INTEGER Timeout
     );
 
 _Kernel_entry_
@@ -807,7 +807,7 @@ ZwChangeThreadState(
     _In_ HANDLE ThreadStateChangeHandle,
     _In_ HANDLE ThreadHandle,
     _In_ THREAD_STATE_CHANGE_TYPE StateChangeType,
-    _In_opt_ PTHREAD_STATE_CHANGE_EXT ExtendedInformation,
+    _In_reads_bytes_opt_(ExtendedInformationLength) PSUSPEND_THREAD_EXTENDED_PARAMETER ExtendedInformation,
     _In_opt_ SIZE_T ExtendedInformationLength,
     _In_ ULONG Flags
     );
@@ -996,7 +996,7 @@ ZwCreateCpuPartition(
     _Out_ PHANDLE CpuPartitionHandle,
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ POBJECT_ATTRIBUTES ObjectAttributes,
-    _In_reads_opt_(ExtendedParameterCount) PVOID ExtendedParameters,
+    _In_reads_opt_(ExtendedParameterCount) PCPU_PARTITION_EXTENDED_PARAMETER ExtendedParameters,
     _In_ ULONG ExtendedParameterCount
     );
 
@@ -2568,6 +2568,17 @@ _Kernel_entry_
 NTSYSCALLAPI
 NTSTATUS
 NTAPI
+ZwManageWobTicket(
+    _In_ WOB_INFORMATION_CLASS WobInformationClass,
+    _Inout_updates_bytes_(WobInformationLength) PVOID WobInformation,
+    _In_ ULONG WobInformationLength,
+    _Out_opt_ PULONG ReturnLength
+    );
+
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
 ZwMapCMFModule(
     _In_ ULONG What,
     _In_ ULONG Index,
@@ -2934,6 +2945,19 @@ _Kernel_entry_
 NTSYSCALLAPI
 NTSTATUS
 NTAPI
+ZwOpenProcessEx(
+    _Out_ PHANDLE ProcessHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ PCOBJECT_ATTRIBUTES ObjectAttributes,
+    _In_opt_ PCLIENT_ID ClientId,
+    _Inout_updates_opt_(ExtendedParameterCount) PPS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER ExtendedParameters,
+    _In_ SIZE_T ExtendedParameterCount
+    );
+
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
 ZwOpenProcessToken(
     _In_ HANDLE ProcessHandle,
     _In_ ACCESS_MASK DesiredAccess,
@@ -3022,6 +3046,19 @@ ZwOpenThread(
     _In_ ACCESS_MASK DesiredAccess,
     _In_ PCOBJECT_ATTRIBUTES ObjectAttributes,
     _In_opt_ PCLIENT_ID ClientId
+    );
+
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+ZwOpenThreadEx(
+    _Out_ PHANDLE ThreadHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ PCOBJECT_ATTRIBUTES ObjectAttributes,
+    _In_opt_ PCLIENT_ID ClientId,
+    _Inout_updates_opt_(ExtendedParameterCount) PPS_OPEN_PROCESS_THREAD_EXTENDED_PARAMETER ExtendedParameters,
+    _In_ SIZE_T ExtendedParameterCount
     );
 
 _Kernel_entry_
@@ -3750,7 +3787,7 @@ ZwQuerySecurityPolicy(
     _In_ PCUNICODE_STRING Policy,
     _In_ PCUNICODE_STRING KeyName,
     _In_ PCUNICODE_STRING ValueName,
-    _In_ SECURE_SETTING_VALUE_TYPE ValueType,
+    _Out_ PSECURE_SETTING_VALUE_TYPE ValueType,
     _Out_writes_bytes_opt_(*ValueSize) PVOID Value,
     _Inout_ PULONG ValueSize
     );
@@ -4602,7 +4639,7 @@ ZwSetInformationCpuPartition(
     _In_ ULONG CpuPartitionInformationLength,
     _Reserved_ PVOID,
     _Reserved_ ULONG,
-    _Reserved_ ULONG
+    _Out_ PULONG ReturnLength
     );
 
 _Kernel_entry_
@@ -5403,6 +5440,17 @@ ZwWaitForSingleObject(
     _In_ HANDLE Handle,
     _In_ BOOLEAN Alertable,
     _In_opt_ PLARGE_INTEGER Timeout
+    );
+
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+ZwWaitForSingleObjectEx(
+    _In_ HANDLE Handle,
+    _In_ ULONG Flags,
+    _In_reads_opt_(ExtendedParameterCount) POB_WAIT_EXTENDED_PARAMETER ExtendedParameters,
+    _In_ ULONG ExtendedParameterCount
     );
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_8)
