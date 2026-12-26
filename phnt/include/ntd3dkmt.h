@@ -28,8 +28,8 @@ typedef D3DKMT_HANDLE* PD3DKMT_HANDLE;
 
 /**
  * Pre-Windows 8 segment statistics returned in D3DKMT_QUERYSTATISTICS.QueryResult.
- * The three leading byte counters are 32-bit values. The fixed layout is 144 bytes on x86
- * and x64 with 8-byte alignment. SystemMemoryEndAddress and PowerFlags belong to the Windows 8
+ * The three leading byte counters are 32-bit values. The fixed layout is 144 bytes
+ * with 8-byte alignment. SystemMemoryEndAddress and PowerFlags belong to the Windows 8
  * layout, not this version. The corresponding legacy tail consists of eight reserved UINT64s.
  */
 typedef struct _D3DKMT_QUERYSTATISTICS_SEGMENT_INFORMATION_V1
@@ -157,7 +157,7 @@ NtDirectGraphicsCall(
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 //
-// Private D3DKMT exports absent from SDK 10.0.28000.0.
+// Private D3DKMT exports absent from Windows 11 26H1 SDK.
 //
 /**
  * Additional Gdi32 exports resolved through DXCore/Win32u on Windows resolve these names 
@@ -396,7 +396,7 @@ typedef struct _D3DKMT_DUPLICATEHANDLE
  * Flags must be zero; ProcessHandle requires PROCESS_SET_LIMITED_INFORMATION (0x2000).
  * The caller must pass the graphics resource-manager token-membership check.
  *
- * Set Size to D3DKMT_GETPROCESSSCHEDULINGPRIORITYBAND_SIZE on both x64 and WOW64.
+ * Set Size to D3DKMT_GETPROCESSSCHEDULINGPRIORITYBAND_SIZE.
  * The x86 envelope is 16 bytes, but the WOW64 thunk preserves Size and the native handler requires
  * at least 24. The native envelope is 24 bytes; only PriorityBand is an output field.
  */
@@ -493,7 +493,7 @@ D3DKMTCreateSwapChain(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkCreateTrackedWorkload.
 NTSYSAPI
 NTSTATUS
@@ -521,7 +521,7 @@ D3DKMTDDisplayEnum2(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkDestroyTrackedWorkload.
 NTSYSAPI
 NTSTATUS
@@ -540,7 +540,7 @@ D3DKMTDispMgrCreate(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkDispMgrOperation.
 NTSYSAPI
 NTSTATUS
@@ -595,7 +595,7 @@ D3DKMTDisplayMuxSwitchPrepare(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkDisplayPortOperation.
 NTSYSAPI
 NTSTATUS
@@ -623,7 +623,7 @@ D3DKMTExtractBundleObject(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkGetAvailableTrackedWorkloadIndex.
 NTSYSAPI
 NTSTATUS
@@ -687,7 +687,7 @@ D3DKMTGetSwapChainSurfacePhysicalAddress(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkGetTrackedWorkloadStatistics.
 NTSYSAPI
 NTSTATUS
@@ -763,8 +763,7 @@ D3DKMTNetDispStartMiracastDisplayDevice(
  * Builds a Miracast start request and submits it to Win32u. The request size is 552 bytes on x64 and 548 bytes on
  * x86. A readable NUL-terminated DeviceName of 261 or more WCHARs, excluding NUL, is rejected locally with
  * 0x80000008 before the native request. Shorter strings reach a 260-WCHAR destination copy; this is not a promise
- * that all shorter strings are valid device names. Flags and EventHandle are forwarded. Successful dispatch can
- * change display state.
+ * that all shorter strings are valid device names. Flags and EventHandle are forwarded. Successful dispatch can change display state.
  */
 NTSYSAPI
 LONG
@@ -857,7 +856,7 @@ D3DKMTRemoveSurfaceFromSwapChain(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkResetTrackedWorkloadStatistics.
 NTSYSAPI
 NTSTATUS
@@ -965,7 +964,7 @@ D3DKMTUnpinResources(
     );
 
 // rev
-// Not present in SDK 10.0.28000.0 Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
+// Not present in Windows 11 26H1 SDK Gdi32.lib; resolve from Gdi32.dll with GetProcAddress.
 // NtDxgkUpdateTrackedWorkload.
 NTSYSAPI
 NTSTATUS
