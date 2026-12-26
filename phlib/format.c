@@ -56,8 +56,8 @@ CONST PH_STRINGREF PhPrefixUnitNamesCounted[7] =
 };
 CONST PH_STRINGREF PhSiPrefixUnitNamesCounted[7] =
 {
-    PH_STRINGREF_INIT(L" Bps"),
-    PH_STRINGREF_INIT(L" Kbps"),
+    PH_STRINGREF_INIT(L" bps"),
+    PH_STRINGREF_INIT(L" kbps"),
     PH_STRINGREF_INIT(L" Mbps"),
     PH_STRINGREF_INIT(L" Gbps"),
     PH_STRINGREF_INIT(L" Tbps"),

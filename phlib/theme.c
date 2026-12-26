@@ -20,18 +20,63 @@
 #include <vsstyle.h>
 #include <vssym32.h>
 
+typedef struct _PHP_THEME_MENU_METRICS
+{
+    LONG Dpi;
+    LONG TextInset;
+    LONG TextOffsetY;
+    LONG GutterWidth;
+    LONG DefaultItemSize;
+    LONG ExtraItemWidth;
+    LONG ExtraItemHeight;
+} PHP_THEME_MENU_METRICS, *PPHP_THEME_MENU_METRICS;
+
+typedef struct _PHP_THEME_WINDOW_CONTEXT
+{
+    WNDPROC DefaultWindowProc;
+    PHP_THEME_MENU_METRICS MenuMetrics;
+    LONG MenuBarExtraWidth;
+    LONG MenuBarExtraHeight;
+    LONG ButtonImageInset;
+    LONG ButtonImageSpacing;
+} PHP_THEME_WINDOW_CONTEXT, *PPHP_THEME_WINDOW_CONTEXT;
+
+typedef struct _PHP_THEME_LISTVIEW_GROUP_METRICS
+{
+    LONG FontHeight;
+    LONG ButtonSize;
+    LONG ButtonMargin;
+    LONG ChevronHalfWidth;
+    LONG ChevronHalfHeight;
+    LONG PenWidth;
+    LONG ButtonReserve;
+    LONG TextInset;
+    LONG RuleGap;
+} PHP_THEME_LISTVIEW_GROUP_METRICS, *PPHP_THEME_LISTVIEW_GROUP_METRICS;
+
+typedef struct _PHP_THEME_WINDOW_LISTVIEW_CONTEXT
+{
+    WNDPROC DefaultWindowProc;
+    LONG WindowDpi;
+    PHP_THEME_LISTVIEW_GROUP_METRICS GroupMetrics;
+} PHP_THEME_WINDOW_LISTVIEW_CONTEXT, *PPHP_THEME_WINDOW_LISTVIEW_CONTEXT;
+
 typedef struct _PHP_THEME_WINDOW_TAB_CONTEXT
 {
     WNDPROC DefaultWindowProc;
     LONG WindowDpi;
     BOOLEAN MouseActive;
     POINT CursorPos;
+    BOOLEAN Painted;
 } PHP_THEME_WINDOW_TAB_CONTEXT, *PPHP_THEME_WINDOW_TAB_CONTEXT;
 
 typedef struct _PHP_THEME_WINDOW_GROUPBOX_CONTEXT
 {
     WNDPROC DefaultWindowProc;
     LONG WindowDpi;
+    BOOLEAN Painted;
+    LONG TextOffsetX;
+    LONG TextPadding;
 } PHP_THEME_WINDOW_GROUPBOX_CONTEXT, *PPHP_THEME_WINDOW_GROUPBOX_CONTEXT;
 
 typedef struct _PHP_THEME_WINDOW_STATUSBAR_CONTEXT
@@ -45,6 +90,7 @@ typedef struct _PHP_THEME_WINDOW_STATUSBAR_CONTEXT
     HTHEME ThemeHandle;
     ULONG Flags; // status flags for statusbar context (bitfield replacement)
     HRGN NcPaintRegion; // scratch region reused across WM_NCPAINT (dmex)
+    LONG TextPadding;
 } PHP_THEME_WINDOW_STATUSBAR_CONTEXT, *PPHP_THEME_WINDOW_STATUSBAR_CONTEXT;
 
 #define PHP_THEME_STATUSBAR_FLAG_HOT (1u << 3)
@@ -58,6 +104,7 @@ typedef struct _PHP_THEME_WINDOW_COMBO_CONTEXT
     LONG WindowDpi;
     BOOLEAN MouseActive;
     POINT CursorPos;
+    BOOLEAN Painted;
 } PHP_THEME_WINDOW_COMBO_CONTEXT, *PPHP_THEME_WINDOW_COMBO_CONTEXT;
 
 typedef struct _PHP_THEME_WINDOW_EDIT_CONTEXT
@@ -89,6 +136,7 @@ typedef struct _PHP_THEME_WINDOW_PROGRESS_CONTEXT
 {
     WNDPROC DefaultWindowProc;
     LONG WindowDpi;
+    BOOLEAN Painted;
 } PHP_THEME_WINDOW_PROGRESS_CONTEXT, *PPHP_THEME_WINDOW_PROGRESS_CONTEXT;
 
 typedef struct _PHP_THEME_PAINT_BUFFER
@@ -107,7 +155,7 @@ typedef struct _PHP_THEME_WINDOW_ENUM_CONTEXT
     BOOLEAN Reinitialize;
 } PHP_THEME_WINDOW_ENUM_CONTEXT, *PPHP_THEME_WINDOW_ENUM_CONTEXT;
 
-static VOID PhpInitializeWindowTheme(
+VOID PhpInitializeWindowTheme(
     _In_ HWND WindowHandle,
     _In_ BOOLEAN EnableThemeSupport,
     _In_ BOOLEAN IncludeChildren
@@ -130,8 +178,16 @@ BOOLEAN CALLBACK PhpReInitializeThemeWindowEnumChildWindows(
     _In_opt_ PVOID Context
     );
 
+VOID PhpReInitializeThemeDialogWindow(
+    _In_ HWND WindowHandle
+    );
+
 _Function_class_(PH_WINDOW_ENUM_CALLBACK)
-static BOOLEAN CALLBACK PhpThemeWindowForwardSysColorChangeCallback(
+VOID PhpFontZoomInitialize(
+    VOID
+    );
+
+BOOLEAN CALLBACK PhpThemeWindowForwardSysColorChangeCallback(
     _In_ HWND WindowHandle,
     _In_opt_ PVOID Context
     );
@@ -237,6 +293,7 @@ BOOLEAN PhpThemeWindowEditPaintFrame(
     );
 
 VOID ThemeWindowRenderClippedGroupBoxControl(
+    _In_ PPHP_THEME_WINDOW_GROUPBOX_CONTEXT Context,
     _In_ HWND WindowHandle,
     _In_ HDC BufferDc,
     _In_ PRECT ClientRect
@@ -296,49 +353,80 @@ VOID PhpThemeRefreshBackgroundBrush(
 VOID PhpThemeCopyPaletteToGlobals(
     _In_ const PH_WINDOW_THEME_PALETTE* Palette
 );
-
-// Win10-RS5 (uxtheme.dll ordinal 132)
-BOOL (WINAPI *ShouldAppsUseDarkMode_I)(
+VOID PhpThemeUpdateWindowClasses(
     VOID
-    ) = NULL;
-// Win10-RS5 (uxtheme.dll ordinal 138)
-BOOL (WINAPI *ShouldSystemUseDarkMode_I)(
+);
+struct _PHP_THEME_BRUSH* PhpThemeGetClassBrush(
     VOID
-    ) = NULL;
-// Win10-RS5 (uxtheme.dll ordinal 136)
-BOOL (WINAPI* FlushMenuThemes_I)(
-    VOID
-    ) = NULL;
+);
 
 typedef enum _PreferredAppMode
 {
-    PreferredAppModeDisabled,
-    PreferredAppModeDarkOnDark,
-    PreferredAppModeDarkAlways
+    PreferredAppModeDefault,
+    PreferredAppModeAllowDark,
+    PreferredAppModeForceDark,
+    PreferredAppModeForceLight
 } PreferredAppMode;
 
-// Win10-RS5 (uxtheme.dll ordinal 135)
-// Win10 build 17763: AllowDarkModeForApp(BOOL)
-// Win10 build 18334: SetPreferredAppMode(enum PreferredAppMode)
-BOOL (WINAPI* SetPreferredAppMode_I)(
-    _In_ PreferredAppMode AppMode
-    ) = NULL;
+/**
+ * Sets the preferred uxtheme app mode to match the current theme and flushes the menu themes.
+ * \remarks This function requires Windows 10 RS5 or later.
+ */
+VOID PhpApplyUxThemeAppMode(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    static BOOLEAN (WINAPI *allowDarkModeForApp)(BOOLEAN);
+    static PreferredAppMode (WINAPI *setPreferredAppMode)(PreferredAppMode);
+    static VOID (WINAPI *flushMenuThemes)(VOID);
+    BOOLEAN darkMode;
+
+    if (WindowsVersion < WINDOWS_10_RS5)
+        return;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PVOID baseAddress = PhGetLoaderEntryDllBaseZ(L"uxtheme.dll");
+
+        if (!baseAddress)
+            baseAddress = PhLoadLibrary(L"uxtheme.dll");
+
+        if (baseAddress)
+        {
+            if (WindowsVersion >= WINDOWS_10_19H1)
+                setPreferredAppMode = PhGetDllBaseProcedureAddress(baseAddress, NULL, 135);
+            else
+                allowDarkModeForApp = PhGetDllBaseProcedureAddress(baseAddress, NULL, 135);
+
+            flushMenuThemes = PhGetDllBaseProcedureAddress(baseAddress, NULL, 136);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    darkMode = PhThemeWindowUseDarkBackground();
+
+    if (setPreferredAppMode)
+        setPreferredAppMode(!PhEnableThemeSupport ? PreferredAppModeDefault :
+            darkMode ? PreferredAppModeForceDark : PreferredAppModeForceLight);
+    else if (allowDarkModeForApp)
+        allowDarkModeForApp(darkMode);
+
+    if (flushMenuThemes)
+        flushMenuThemes();
+}
 
 // Win10-RS5 (uxtheme.dll ordinal 139)
 BOOL (WINAPI *IsDarkModeAllowedForApp_I)(
     _In_ HWND WindowHandle
     ) = NULL;
 
-//HRESULT (WINAPI* DwmGetColorizationColor_I)(
-//    _Out_ PULONG Colorization,
-//    _Out_ PBOOL OpaqueBlend
-//    );
-
 #ifdef DEBUG
 #define DEBUG_BEGINPAINT_RECT(WindowHandle, RcPaint) \
 {\
     RECT rect;\
-    GetClientRect((WindowHandle), &rect);\
+    PhGetClientRect((WindowHandle), &rect);\
     assert(PhEqualRect(&rect, &(RcPaint)));\
 }
 #else
@@ -352,9 +440,9 @@ BOOLEAN PhEnableThemeNativeButtons = FALSE;
 BOOLEAN PhEnableWindowBorderColor = TRUE;
 HBRUSH PhThemeWindowBackgroundBrush = NULL;
 COLORREF PhThemeWindowForegroundColor = RGB(28, 28, 28);
-COLORREF PhThemeWindowBackgroundColor = RGB(18, 18, 18); // RGB(43, 43, 43);
-COLORREF PhThemeWindowBackground2Color = RGB(26, 26, 26);
-COLORREF PhThemeWindowHighlightColor = RGB(52, 52, 52);
+COLORREF PhThemeWindowBackgroundColor = RGB(0, 0, 0);
+COLORREF PhThemeWindowBackground2Color = RGB(0, 0, 0);
+COLORREF PhThemeWindowHighlightColor = RGB(128, 128, 128);
 COLORREF PhThemeWindowHighlight2Color = RGB(143, 143, 143);
 COLORREF PhThemeWindowTextColor = RGB(255, 255, 255);
 COLORREF PhThemeWindowDisabledTextColor = RGB(155, 155, 155);
@@ -371,6 +459,46 @@ COLORREF PhThemeWindowEditNormalBorderColor = RGB(45, 45, 45);
 COLORREF PhThemeWindowMenuSelectedTextColor = RGB(255, 255, 255);
 COLORREF PhThemeWindowMenuDisabledTextColor = RGB(155, 155, 155);
 
+// Reference-counted window class background brush. Every tracked class holds a
+// reference to the brush it currently uses, so a brush replaced by a theme change
+// is deleted only after the last class has been re-pointed. (dmex)
+typedef struct _PHP_THEME_BRUSH
+{
+    LONG RefCount;
+    COLORREF Color;
+    HBRUSH Brush;
+} PHP_THEME_BRUSH, *PPHP_THEME_BRUSH;
+
+typedef struct _PHP_THEME_WINDOW_CLASS
+{
+    RTL_ATOM Atom;
+    BOOLEAN External;
+    PPH_STRING ClassName;
+    PPHP_THEME_BRUSH Brush;
+} PHP_THEME_WINDOW_CLASS, *PPHP_THEME_WINDOW_CLASS;
+
+PPHP_THEME_WINDOW_CLASS PhpThemeFindWindowClass(
+    _In_ RTL_ATOM Atom
+    );
+PPHP_THEME_WINDOW_CLASS PhpThemeAddWindowClass(
+    _In_ RTL_ATOM Atom,
+    _In_ BOOLEAN External,
+    _In_opt_ PCWSTR ClassName
+    );
+PPHP_THEME_WINDOW_CLASS PhpThemeResolveExternalWindowClass(
+    _In_ HWND WindowHandle,
+    _In_ RTL_ATOM Atom
+    );
+VOID PhpThemeSetWindowClassBrush(
+    _In_ HWND WindowHandle,
+    _Inout_ PPHP_THEME_WINDOW_CLASS Entry,
+    _In_ PPHP_THEME_BRUSH Brush
+    );
+
+PH_QUEUED_LOCK PhpThemeWindowClassLock = PH_QUEUED_LOCK_INIT;
+PPH_LIST PhpThemeWindowClassList = NULL;
+PPHP_THEME_BRUSH PhpThemeClassBrush = NULL;
+
 // Cached NULL brush returned by PhGetStockBrush(NULL_BRUSH)
 HBRUSH PhStockNullBrush = NULL;
 
@@ -381,6 +509,11 @@ HBRUSH PhStockDcBrush = NULL;
 // startup) so PhInitializeWindowTheme's default-palette InitOnce does not clobber
 // the chosen theme with the hard-coded Dark/System default.
 static BOOLEAN PhpWindowThemePaletteApplied = FALSE;
+
+// Registered message posted to themed windows owned by other threads so each
+// window re-applies the theme on its own thread instead of being subclassed
+// and re-themed cross-thread by PhReInitializeWindowTheme. (dmex)
+static ULONG PhpThemeReInitializeMessage = 0;
 
 static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeLightPalette =
 {
@@ -412,9 +545,9 @@ static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeLightPalette =
 static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeDarkPalette =
 {
     RGB(28, 28, 28),    // ForegroundColor
-    RGB(18, 18, 18),    // BackgroundColor // RGB(43, 43, 43)
-    RGB(26, 26, 26),    // Background2Color
-    RGB(52, 52, 52),    // HighlightColor
+    RGB(0, 0, 0),       // BackgroundColor
+    RGB(65, 65, 65),    // Background2Color
+    RGB(128, 128, 128), // HighlightColor
     RGB(143, 143, 143), // Highlight2Color
     RGB(255, 255, 255), // TextColor
     RGB(155, 155, 155), // DisabledTextColor
@@ -495,12 +628,13 @@ static CONST PH_WINDOW_THEME_PALETTE PhpWindowThemeExplorerLightPalette =
 
 static PH_WINDOW_THEME_PALETTE PhpWindowThemeExplorerPalette = { 0 };
 static PH_WINDOW_THEME_PALETTE PhpWindowThemeCustom1Palette = { 0 };
+static BOOLEAN PhpWindowThemeCustom1PaletteInitialized = FALSE;
 static PH_WINDOW_THEME_PALETTE PhpWindowThemeCustom2Palette = { 0 };
 static PH_WINDOW_THEME_PALETTE PhpWindowThemeSystemPalette = { 0 };
 static PH_WINDOW_THEME_PALETTE PhpWindowThemeCurrentPalette =
 {
     RGB(28, 28, 28),
-    RGB(18, 18, 18), // RGB(43, 43, 43)
+    RGB(0, 0, 0),
     RGB(65, 65, 65),
     RGB(128, 128, 128),
     RGB(143, 143, 143),
@@ -536,7 +670,12 @@ static PH_WINDOW_THEME_ID PhpWindowThemeCurrentId = PhWindowThemeDark;
 // palette from current Windows system colors so that drawing code can read
 // from PhpWindowThemeCurrentPalette unconditionally even when the user has
 // disabled custom theming.
-static VOID PhpResolveSystemPalette(
+/**
+ * Builds a palette from the current Windows system colors.
+ *
+ * \param Palette A variable which receives the palette.
+ */
+VOID PhpResolveSystemPalette(
     _Out_ PPH_WINDOW_THEME_PALETTE Palette
     )
 {
@@ -581,7 +720,13 @@ static VOID PhpResolveSystemPalette(
 // is 0x00BBGGRR with the red and blue channels swapped relative to the DWM
 // layout. Returns FALSE when the value is missing so callers keep their
 // neutral fallback colors.
-static BOOLEAN PhpQueryWindowsAccentColor(
+/**
+ * Queries the Windows accent color.
+ *
+ * \param AccentColor A variable which receives the accent color.
+ * \return TRUE if successful, otherwise FALSE.
+ */
+BOOLEAN PhpQueryWindowsAccentColor(
     _Out_ COLORREF* AccentColor
     )
 {
@@ -616,7 +761,15 @@ static BOOLEAN PhpQueryWindowsAccentColor(
 }
 
 // Composites Foreground over Background with the specified alpha (0-255).
-static COLORREF PhpBlendColor(
+/**
+ * Blends two colors.
+ *
+ * \param Background The background color.
+ * \param Foreground The foreground color.
+ * \param Alpha The opacity of the foreground color, from 0 to 255.
+ * \return The blended color.
+ */
+COLORREF PhpBlendColor(
     _In_ COLORREF Background,
     _In_ COLORREF Foreground,
     _In_ ULONG Alpha
@@ -634,7 +787,13 @@ static COLORREF PhpBlendColor(
 // Builds the Explorer palette for the current light/dark preference, tinting the
 // selection and focus colors with the user's accent color the way Explorer does.
 // Re-resolved on every palette selection so accent and light/dark changes apply.
-static VOID PhpResolveExplorerPalette(
+/**
+ * Builds the Explorer palette, tinted with the Windows accent color.
+ *
+ * \param Palette A variable which receives the palette.
+ * \param DarkMode TRUE to build the dark palette, FALSE to build the light palette.
+ */
+VOID PhpResolveExplorerPalette(
     _Out_ PPH_WINDOW_THEME_PALETTE Palette,
     _In_ BOOLEAN DarkMode
     )
@@ -654,7 +813,14 @@ static VOID PhpResolveExplorerPalette(
 }
 
 // Enumerate only direct children; recursive callbacks visit descendants before parents.
-static VOID PhpThemeEnumDirectChildWindows(
+/**
+ * Enumerates the direct child windows of a window.
+ *
+ * \param WindowHandle A handle to the parent window.
+ * \param Callback A callback function invoked for each child window. Return FALSE from the callback to stop enumeration.
+ * \param Context A user-defined value to pass to the callback function.
+ */
+VOID PhpThemeEnumDirectChildWindows(
     _In_ HWND WindowHandle,
     _In_ PH_WINDOW_ENUM_CALLBACK Callback,
     _In_opt_ PVOID Context
@@ -672,16 +838,25 @@ static VOID PhpThemeEnumDirectChildWindows(
 typedef struct _PHP_THEME_WINDOW_CLASS_BRUSH_CONTEXT
 {
     HBRUSH PreviousBrush;
+    PPHP_THEME_BRUSH ClassBrush;
 } PHP_THEME_WINDOW_CLASS_BRUSH_CONTEXT, *PPHP_THEME_WINDOW_CLASS_BRUSH_CONTEXT;
 
+/**
+ * Window enumeration callback which updates the class background brush of a window and its descendants.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context A pointer to a PHP_THEME_WINDOW_CLASS_BRUSH_CONTEXT structure.
+ * \return TRUE to continue enumeration.
+ */
 _Function_class_(PH_WINDOW_ENUM_CALLBACK)
-static BOOLEAN CALLBACK PhpUpdateThemeWindowClassBrushEnumChildWindows(
+BOOLEAN CALLBACK PhpUpdateThemeWindowClassBrushEnumChildWindows(
     _In_ HWND WindowHandle,
     _In_opt_ PVOID Context
     )
 {
     PPHP_THEME_WINDOW_CLASS_BRUSH_CONTEXT context = Context;
-    HBRUSH classBrush;
+    PPHP_THEME_WINDOW_CLASS entry;
+    RTL_ATOM atom;
 
     PhpThemeEnumDirectChildWindows(
         WindowHandle,
@@ -689,11 +864,22 @@ static BOOLEAN CALLBACK PhpUpdateThemeWindowClassBrushEnumChildWindows(
         Context
         );
 
-    classBrush = (HBRUSH)GetClassLongPtr(WindowHandle, GCLP_HBRBACKGROUND);
+    atom = (RTL_ATOM)GetClassWord(WindowHandle, GCW_ATOM);
 
-    if (classBrush == context->PreviousBrush)
+    if (!(entry = PhpThemeFindWindowClass(atom)))
+        entry = PhpThemeResolveExternalWindowClass(WindowHandle, atom);
+
+    // An untracked class still pointing at the previous palette brush is tracked
+    // from now on so it is never left with a deleted handle. (dmex)
+    if (!entry && context->PreviousBrush &&
+        (HBRUSH)GetClassLongPtr(WindowHandle, GCLP_HBRBACKGROUND) == context->PreviousBrush)
     {
-        SetClassLongPtr(WindowHandle, GCLP_HBRBACKGROUND, (LONG_PTR)PhThemeWindowBackgroundBrush);
+        entry = PhpThemeAddWindowClass(atom, TRUE, NULL);
+    }
+
+    if (entry)
+    {
+        PhpThemeSetWindowClassBrush(WindowHandle, entry, context->ClassBrush);
     }
 
     if (PhGetWindowProcedure(WindowHandle) == PhEditBorderWndSubclassProc)
@@ -702,7 +888,7 @@ static BOOLEAN CALLBACK PhpUpdateThemeWindowClassBrushEnumChildWindows(
 
         if (editContext = PhGetWindowContext(WindowHandle, SHRT_MAX))
         {
-            if (editContext->WindowBrush == context->PreviousBrush)
+            if (context->PreviousBrush && editContext->WindowBrush == context->PreviousBrush)
                 editContext->WindowBrush = PhThemeWindowBackgroundBrush;
 
             editContext->FrameBrush = PhStockDcBrush;
@@ -712,27 +898,33 @@ static BOOLEAN CALLBACK PhpUpdateThemeWindowClassBrushEnumChildWindows(
     return TRUE;
 }
 
-static VOID PhpUpdateThemeWindowClassBrushes(
-    _In_ HBRUSH PreviousBrush
+/**
+ * Re-points the background brush of every tracked window class that has a window
+ * in this process. Classes without a window keep their reference to the previous
+ * brush so the handle stays valid.
+ *
+ * \param PreviousBrush The palette brush being replaced, or NULL.
+ */
+VOID PhpUpdateThemeWindowClassBrushes(
+    _In_opt_ HBRUSH PreviousBrush
     )
 {
     PHP_THEME_WINDOW_CLASS_BRUSH_CONTEXT context;
     HWND currentWindow = NULL;
 
-    if (!PreviousBrush)
-        return;
+    PhAcquireQueuedLockExclusive(&PhpThemeWindowClassLock);
 
     context.PreviousBrush = PreviousBrush;
+    context.ClassBrush = PhpThemeGetClassBrush();
 
     do
     {
         if (currentWindow = FindWindowEx(NULL, currentWindow, NULL, NULL))
         {
-            ULONG processID = 0;
+            CLIENT_ID clientId;
 
-            GetWindowThreadProcessId(currentWindow, &processID);
-
-            if (UlongToHandle(processID) == NtCurrentProcessId())
+            if (NT_SUCCESS(PhGetWindowClientId(currentWindow, &clientId)) &&
+                clientId.UniqueProcess == NtCurrentProcessId())
             {
                 HMENU menuHandle;
 
@@ -760,8 +952,25 @@ static VOID PhpUpdateThemeWindowClassBrushes(
             }
         }
     } while (currentWindow);
+
+    PhReleaseQueuedLockExclusive(&PhpThemeWindowClassLock);
 }
 
+/**
+ * Updates the background brush of all tracked window classes to the current brush.
+ */
+VOID PhpThemeUpdateWindowClasses(
+    VOID
+    )
+{
+    PhpUpdateThemeWindowClassBrushes(NULL);
+}
+
+/**
+ * Applies a palette to the theme globals and recreates the background brush.
+ *
+ * \param Palette The palette.
+ */
 VOID PhpApplyWindowThemePalette(
     _In_ const PH_WINDOW_THEME_PALETTE* Palette
     )
@@ -770,6 +979,13 @@ VOID PhpApplyWindowThemePalette(
     PhpThemeRefreshBackgroundBrush(Palette->BackgroundColor);
 }
 
+/**
+ * Selects the window theme palette.
+ *
+ * \param ThemeId The theme identifier.
+ * \param Palette An optional palette for the custom themes. Ignored for other themes.
+ * \return TRUE if successful, or FALSE if the theme identifier is not valid.
+ */
 BOOLEAN PhSetWindowThemePalette(
     _In_ PH_WINDOW_THEME_ID ThemeId,
     _In_opt_ const PH_WINDOW_THEME_PALETTE* Palette
@@ -787,7 +1003,10 @@ BOOLEAN PhSetWindowThemePalette(
         break;
     case PhWindowThemeCustom1:
         if (Palette)
+        {
             PhpWindowThemeCustom1Palette = *Palette;
+            PhpWindowThemeCustom1PaletteInitialized = TRUE;
+        }
 
         selectedPalette = &PhpWindowThemeCustom1Palette;
         break;
@@ -816,6 +1035,13 @@ BOOLEAN PhSetWindowThemePalette(
     return TRUE;
 }
 
+/**
+ * Selects the window theme palette and re-themes a window.
+ *
+ * \param ThemeId The theme identifier.
+ * \param RootWindow An optional handle to the window to re-theme.
+ * \return TRUE if successful, or FALSE if the theme identifier is not valid.
+ */
 BOOLEAN PhSetCurrentWindowTheme(
     _In_ PH_WINDOW_THEME_ID ThemeId,
     _In_opt_ HWND RootWindow
@@ -830,6 +1056,11 @@ BOOLEAN PhSetCurrentWindowTheme(
     return TRUE;
 }
 
+/**
+ * Retrieves the current window theme palette.
+ *
+ * \return The current palette.
+ */
 const PH_WINDOW_THEME_PALETTE* PhGetWindowThemePalette(
     VOID
     )
@@ -837,7 +1068,14 @@ const PH_WINDOW_THEME_PALETTE* PhGetWindowThemePalette(
     return &PhpWindowThemeCurrentPalette;
 }
 
-static VOID PhpThemeFillRect(
+/**
+ * Fills a rectangle with a solid color.
+ *
+ * \param Hdc A handle to the device context.
+ * \param Rect The rectangle.
+ * \param Color The fill color.
+ */
+VOID PhpThemeFillRect(
     _In_ HDC Hdc,
     _In_ PRECT Rect,
     _In_ COLORREF Color
@@ -855,7 +1093,7 @@ static VOID PhpThemeFillRect(
  * \param Eighths The weight of Color in eighths, 0 to 8.
  * \return The blended color.
  */
-static COLORREF PhpThemeBlendColor(
+COLORREF PhpThemeBlendColor(
     _In_ COLORREF Color,
     _In_ COLORREF OtherColor,
     _In_ ULONG Eighths
@@ -874,14 +1112,21 @@ static COLORREF PhpThemeBlendColor(
  * Returns the color of a list view group header's label, rule and collapse button, midway
  * between the text and background colors.
  */
-static COLORREF PhpThemeListViewGroupColor(
+COLORREF PhpThemeListViewGroupColor(
     VOID
     )
 {
     return PhpThemeBlendColor(PhThemeWindowTextColor, PhThemeWindowBackgroundColor, 4);
 }
 
-static VOID PhpThemeFrameRect(
+/**
+ * Draws a one-pixel border around a rectangle.
+ *
+ * \param Hdc A handle to the device context.
+ * \param Rect The rectangle.
+ * \param Color The border color.
+ */
+VOID PhpThemeFrameRect(
     _In_ HDC Hdc,
     _In_ PRECT Rect,
     _In_ COLORREF Color
@@ -912,7 +1157,10 @@ typedef struct _PHP_THEME_COMBO_PAINT_CONTEXT
     WNDPROC WindowProcedure;
 } PHP_THEME_COMBO_PAINT_CONTEXT, *PPHP_THEME_COMBO_PAINT_CONTEXT;
 
-static VOID PhpThemeEnsureBackgroundBrush(
+/**
+ * Creates the theme background brush if it does not already exist.
+ */
+VOID PhpThemeEnsureBackgroundBrush(
     VOID
     )
 {
@@ -932,7 +1180,16 @@ BOOLEAN PhThemeWindowUseDarkBackground(
     if (!PhEnableThemeSupport)
         return FALSE;
 
-    return PhGetColorBrightness(PhThemeWindowBackgroundColor) < 128;
+    switch (PhpWindowThemeCurrentId)
+    {
+    case PhWindowThemeSystem:
+    case PhWindowThemeLight:
+        return FALSE;
+    case PhWindowThemeDark:
+        return TRUE;
+    default:
+        return PhGetColorBrightness(PhThemeWindowBackgroundColor) < 128;
+    }
 }
 
 /**
@@ -948,17 +1205,253 @@ HBRUSH PhGetThemeWindowBackgroundBrush(
     VOID
     )
 {
-    if (PhThemeWindowUseDarkBackground())
-    {
-        PhpThemeEnsureBackgroundBrush();
+    HBRUSH brush;
 
-        return PhThemeWindowBackgroundBrush;
+    PhAcquireQueuedLockExclusive(&PhpThemeWindowClassLock);
+    brush = PhpThemeGetClassBrush()->Brush;
+    PhReleaseQueuedLockExclusive(&PhpThemeWindowClassLock);
+
+    // The theme keeps its own reference to the current brush, so the handle stays
+    // valid until the next theme change. (dmex)
+    return brush;
+}
+
+/**
+ * Increments the reference count of a theme brush.
+ *
+ * \param Brush The theme brush.
+ */
+VOID PhpReferenceThemeBrush(
+    _Inout_ PPHP_THEME_BRUSH Brush
+    )
+{
+    _InterlockedIncrement(&Brush->RefCount);
+}
+
+/**
+ * Decrements the reference count of a theme brush, deleting it when the count reaches zero.
+ *
+ * \param Brush The theme brush.
+ */
+VOID PhpDereferenceThemeBrush(
+    _Inout_ PPHP_THEME_BRUSH Brush
+    )
+{
+    if (_InterlockedDecrement(&Brush->RefCount) == 0)
+    {
+        DeleteBrush(Brush->Brush);
+        PhFree(Brush);
+    }
+}
+
+/**
+ * Retrieves the current window class background brush, replacing it when the
+ * palette or theme support changed. The lock must be held exclusively.
+ *
+ * \return The current brush. The theme holds the reference; callers that store it
+ * must take their own.
+ */
+PPHP_THEME_BRUSH PhpThemeGetClassBrush(
+    VOID
+    )
+{
+    COLORREF color;
+
+    // A light palette (or theme support disabled) uses the system button face color.
+    // It is wrapped in our own brush rather than GetSysColorBrush so every class
+    // brush follows the same lifetime rule. (dmex)
+    if (PhThemeWindowUseDarkBackground())
+        color = PhThemeWindowBackgroundColor;
+    else
+        color = GetSysColor(COLOR_BTNFACE);
+
+    if (!PhpThemeClassBrush || PhpThemeClassBrush->Color != color)
+    {
+        PPHP_THEME_BRUSH previousBrush = PhpThemeClassBrush;
+        PPHP_THEME_BRUSH brush;
+
+        brush = PhAllocate(sizeof(PHP_THEME_BRUSH));
+        brush->RefCount = 1;
+        brush->Color = color;
+        brush->Brush = CreateSolidBrush(color);
+
+        PhpThemeClassBrush = brush;
+
+        if (previousBrush)
+            PhpDereferenceThemeBrush(previousBrush);
     }
 
-    // A real brush handle (rather than the COLOR_BTNFACE + 1 class-brush encoding)
-    // so the result is equally valid for FillRect. System brushes are cached by
-    // the system and must not be deleted. (dmex)
-    return GetSysColorBrush(COLOR_BTNFACE);
+    return PhpThemeClassBrush;
+}
+
+/**
+ * Finds a tracked window class by atom.
+ *
+ * \param Atom The class atom.
+ * \return The window class entry, or NULL if the class is not tracked.
+ */
+PPHP_THEME_WINDOW_CLASS PhpThemeFindWindowClass(
+    _In_ RTL_ATOM Atom
+    )
+{
+    if (!PhpThemeWindowClassList || !Atom)
+        return NULL;
+
+    for (ULONG i = 0; i < PhpThemeWindowClassList->Count; i++)
+    {
+        PPHP_THEME_WINDOW_CLASS entry = PhpThemeWindowClassList->Items[i];
+
+        if (entry->Atom == Atom)
+            return entry;
+    }
+
+    return NULL;
+}
+
+/**
+ * Adds a window class to the list of tracked window classes.
+ *
+ * \param Atom The class atom.
+ * \param External TRUE if the class was not registered by this module, otherwise FALSE.
+ * \param ClassName An optional class name.
+ * \return The new window class entry.
+ */
+PPHP_THEME_WINDOW_CLASS PhpThemeAddWindowClass(
+    _In_ RTL_ATOM Atom,
+    _In_ BOOLEAN External,
+    _In_opt_ PCWSTR ClassName
+    )
+{
+    PPHP_THEME_WINDOW_CLASS entry;
+
+    if (!PhpThemeWindowClassList)
+    {
+        // comctl32 and system classes used by the project. Those not superclassed
+        // are not registered by us, so they are tracked by name and their class
+        // brush is set from their first window. (dmex)
+        static CONST PCWSTR externalClassNames[] =
+        {
+            WC_LISTVIEW, WC_TREEVIEW, WC_TABCONTROL, WC_BUTTON, WC_LISTBOX,
+            WC_SCROLLBAR, WC_LINK, WC_IPADDRESS, WC_PAGESCROLLER, WC_COMBOBOXEX,
+            PROGRESS_CLASS, TRACKBAR_CLASS, UPDOWN_CLASS, TOOLTIPS_CLASS,
+            HOTKEY_CLASS, DATETIMEPICK_CLASS, MONTHCAL_CLASS, ANIMATE_CLASS,
+        };
+
+        PhpThemeWindowClassList = PhCreateList(32);
+
+        for (ULONG i = 0; i < RTL_NUMBER_OF(externalClassNames); i++)
+        {
+            WNDCLASSEX windowClass = { sizeof(WNDCLASSEX) };
+            RTL_ATOM classAtom;
+
+            classAtom = (RTL_ATOM)GetClassInfoEx(NULL, externalClassNames[i], &windowClass);
+
+            if (!PhpThemeFindWindowClass(classAtom))
+                PhpThemeAddWindowClass(classAtom, TRUE, externalClassNames[i]);
+        }
+    }
+
+    entry = PhAllocateZero(sizeof(PHP_THEME_WINDOW_CLASS));
+    entry->Atom = Atom;
+    entry->External = External;
+
+    if (ClassName && !IS_INTRESOURCE(ClassName))
+        entry->ClassName = PhCreateString(ClassName);
+
+    PhAddItemList(PhpThemeWindowClassList, entry);
+
+    return entry;
+}
+
+/**
+ * Points the class of \a WindowHandle at \a Brush and moves the class reference
+ * from its previous brush to \a Brush. The lock must be held exclusively.
+ */
+VOID PhpThemeSetWindowClassBrush(
+    _In_ HWND WindowHandle,
+    _Inout_ PPHP_THEME_WINDOW_CLASS Entry,
+    _In_ PPHP_THEME_BRUSH Brush
+    )
+{
+    PPHP_THEME_BRUSH previousBrush;
+
+    if (Entry->Brush == Brush)
+        return;
+
+    PhpReferenceThemeBrush(Brush);
+    //SetClassLongPtr(WindowHandle, GCLP_HBRBACKGROUND, (LONG_PTR)Brush->Brush);
+
+    previousBrush = Entry->Brush;
+    Entry->Brush = Brush;
+
+    if (previousBrush)
+        PhpDereferenceThemeBrush(previousBrush);
+}
+
+/**
+ * Resolves an external class entry that could not be resolved when it was added
+ * (the class was not registered yet, e.g. before comctl32 initialization).
+ */
+PPHP_THEME_WINDOW_CLASS PhpThemeResolveExternalWindowClass(
+    _In_ HWND WindowHandle,
+    _In_ RTL_ATOM Atom
+    )
+{
+    WCHAR className[256];
+    PWSTR baseName;
+    ULONG length;
+
+    if (!PhpThemeWindowClassList)
+        return NULL;
+
+    if (!(length = GetClassName(WindowHandle, className, RTL_NUMBER_OF(className))))
+        return NULL;
+
+    // comctl32 v6 class names may carry the activation context version prefix
+    // ("6.0.x.y!SysListView32"). (dmex)
+    if (baseName = wcsrchr(className, L'!'))
+        baseName++;
+    else
+        baseName = className;
+
+    for (ULONG i = 0; i < PhpThemeWindowClassList->Count; i++)
+    {
+        PPHP_THEME_WINDOW_CLASS entry = PhpThemeWindowClassList->Items[i];
+
+        if (entry->External && !entry->Atom && entry->ClassName &&
+            PhEqualStringZ(entry->ClassName->Buffer, baseName, TRUE))
+        {
+            entry->Atom = Atom;
+            return entry;
+        }
+    }
+
+    return NULL;
+}
+
+/**
+ * Tracks a class registered by the system or comctl32 so its class background
+ * brush is set and re-pointed whenever a window of that class exists.
+ *
+ * \param ClassName The class name.
+ */
+VOID PhRegisterThemeExternalWindowClass(
+    _In_ PCWSTR ClassName
+    )
+{
+    WNDCLASSEX windowClass = { sizeof(WNDCLASSEX) };
+    RTL_ATOM atom;
+
+    atom = (RTL_ATOM)GetClassInfoEx(NULL, ClassName, &windowClass);
+
+    PhAcquireQueuedLockExclusive(&PhpThemeWindowClassLock);
+
+    // The class might not be registered yet; it is then resolved by name when
+    // its first window is created.
+    if (!PhpThemeFindWindowClass(atom))
+        PhpThemeAddWindowClass(atom, TRUE, ClassName);
+
+    PhReleaseQueuedLockExclusive(&PhpThemeWindowClassLock);
 }
 
 /**
@@ -971,18 +1464,58 @@ VOID PhUpdateWindowClassBackground(
     _In_ HWND WindowHandle
     )
 {
-    SetClassLongPtr(WindowHandle, GCLP_HBRBACKGROUND, (LONG_PTR)PhGetThemeWindowBackgroundBrush());
+    PPHP_THEME_WINDOW_CLASS entry;
+    PPHP_THEME_BRUSH brush;
+    RTL_ATOM atom;
+
+    PhAcquireQueuedLockExclusive(&PhpThemeWindowClassLock);
+
+    brush = PhpThemeGetClassBrush();
+
+    atom = (RTL_ATOM)GetClassWord(WindowHandle, GCW_ATOM);
+
+    // Start tracking an unknown class so its brush is never left dangling.
+    if (!(entry = PhpThemeFindWindowClass(atom)))
+        entry = PhpThemeAddWindowClass(atom, TRUE, NULL);
+
+    PhpThemeSetWindowClassBrush(WindowHandle, entry, brush);
+
+    PhReleaseQueuedLockExclusive(&PhpThemeWindowClassLock);
 }
 
+/**
+ * Fills the clipping region of a device context with the theme background brush.
+ *
+ * \param Hdc A handle to the device context.
+ * \return TRUE.
+ */
+BOOLEAN PhEraseWindowBackground(
+    _In_ HDC Hdc
+    )
+{
+    RECT clipRect;
+
+    if (GetClipBox(Hdc, &clipRect) != ERROR)
+    {
+        FillRect(Hdc, &clipRect, PhThemeWindowBackgroundBrush);
+    }
+
+    return TRUE;
+}
+
+/**
+ * Copies a palette to the current palette and the theme color globals.
+ *
+ * \param Palette The palette.
+ */
 VOID PhpThemeCopyPaletteToGlobals(
     _In_ const PH_WINDOW_THEME_PALETTE* Palette
     )
 {
     PhpWindowThemeCurrentPalette = *Palette;
-
     PhThemeWindowForegroundColor = Palette->ForegroundColor;
-    PhThemeWindowBackgroundColor = Palette->BackgroundColor;
-    PhThemeWindowBackground2Color = Palette->Background2Color;
+    PhThemeWindowBackgroundColor = RGB(0, 0, 0);
+    PhThemeWindowBackground2Color = RGB(0, 0, 0);
     PhThemeWindowHighlightColor = Palette->HighlightColor;
     PhThemeWindowHighlight2Color = Palette->Highlight2Color;
     PhThemeWindowTextColor = Palette->TextColor;
@@ -1001,6 +1534,11 @@ VOID PhpThemeCopyPaletteToGlobals(
     PhThemeWindowMenuDisabledTextColor = Palette->MenuDisabledTextColor;
 }
 
+/**
+ * Replaces the theme background brush and updates the window classes which use it.
+ *
+ * \param BackgroundColor The new background color.
+ */
 VOID PhpThemeRefreshBackgroundBrush(
     _In_ COLORREF BackgroundColor
     )
@@ -1016,6 +1554,13 @@ VOID PhpThemeRefreshBackgroundBrush(
         DeleteBrush(previousBrush);
 }
 
+/**
+ * Restores the original window procedure of a subclassed window and removes its context.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param DefaultWindowProc The original window procedure.
+ * \param ContextTag The tag of the window context.
+ */
 VOID PhpThemeRestoreSubclassWindowProcedure(
     _In_ HWND WindowHandle,
     _In_ WNDPROC DefaultWindowProc,
@@ -1026,7 +1571,56 @@ VOID PhpThemeRestoreSubclassWindowProcedure(
     PhRemoveWindowContext(WindowHandle, ContextTag);
 }
 
-static VOID PhpThemePaintBufferedWindow(
+/**
+ * Removes the theme subclass from a control and frees its context.
+ *
+ * \param WindowHandle A handle to the control.
+ * \param DefaultWindowProc The original window procedure.
+ * \param ContextTag The tag of the window context.
+ * \param Context The context to free.
+ * \param PaintRegion An optional cached paint region to delete.
+ */
+VOID PhpThemeDestroyControlContext(
+    _In_ HWND WindowHandle,
+    _In_ WNDPROC DefaultWindowProc,
+    _In_ ULONG ContextTag,
+    _In_ PVOID Context,
+    _Inout_opt_ HRGN* PaintRegion
+    )
+{
+    PhpThemeRestoreSubclassWindowProcedure(WindowHandle, DefaultWindowProc, ContextTag);
+
+    if (PaintRegion)
+        PhDeleteScratchRegion(PaintRegion);
+
+    PhFree(Context);
+}
+
+/**
+ * Removes the theme subclass from a list box and frees its context.
+ *
+ * \param WindowHandle A handle to the list box.
+ * \param Context The list box context.
+ */
+VOID PhpThemeDestroyListBoxContext(
+    _In_ HWND WindowHandle,
+    _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context
+    )
+{
+    if (Context->ThemeHandle)
+        PhCloseThemeData(Context->ThemeHandle);
+
+    PhpThemeDestroyControlContext(WindowHandle, Context->DefaultWindowProc, LONG_MAX, Context, &Context->NcPaintRegion);
+}
+
+/**
+ * Handles WM_PAINT using a buffered paint callback.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param PaintCallback The paint callback.
+ * \param Context A user-defined value to pass to the paint callback.
+ */
+VOID PhpThemePaintBufferedWindow(
     _In_ HWND WindowHandle,
     _In_ PPHP_THEME_PAINT_CALLBACK PaintCallback,
     _In_opt_ PVOID Context
@@ -1069,7 +1663,13 @@ static VOID PhpThemePaintBufferedWindow(
     EndPaint(WindowHandle, &paintStruct);
 }
 
-static LRESULT PhpThemeWindowHandleCustomDraw(
+/**
+ * Dispatches an NM_CUSTOMDRAW notification to the themed renderer for the control class.
+ *
+ * \param CustomDraw The custom draw information.
+ * \return The custom draw result.
+ */
+LRESULT PhpThemeWindowHandleCustomDraw(
     _In_ LPNMCUSTOMDRAW CustomDraw
     )
 {
@@ -1108,7 +1708,7 @@ static LRESULT PhpThemeWindowHandleCustomDraw(
  * \param InteriorRect The client-area rectangle sibling clipping is limited to. A group box
  * passes the area inside its frame so a control that overlaps the frame does not cut it.
  */
-static VOID PhpThemeExcludeSiblingWindows(
+VOID PhpThemeExcludeSiblingWindows(
     _In_ HWND WindowHandle,
     _In_ HDC Hdc,
     _In_ PRECT InteriorRect
@@ -1152,7 +1752,7 @@ static VOID PhpThemeExcludeSiblingWindows(
  * \param Hdc The group box's client-area device context.
  * \param ClientRect The group box's client rectangle.
  */
-static VOID PhpThemeExcludeGroupBoxSiblings(
+VOID PhpThemeExcludeGroupBoxSiblings(
     _In_ HWND WindowHandle,
     _In_ HDC Hdc,
     _In_ PRECT ClientRect
@@ -1179,7 +1779,15 @@ static VOID PhpThemeExcludeGroupBoxSiblings(
     PhpThemeExcludeSiblingWindows(WindowHandle, Hdc, &interiorRect);
 }
 
-static VOID CALLBACK PhpThemePaintProgressBarCallback(
+/**
+ * Buffered paint callback for themed progress bars.
+ *
+ * \param WindowHandle A handle to the progress bar.
+ * \param PaintDc A handle to the paint device context.
+ * \param ClientRect The client rectangle.
+ * \param Context Unused.
+ */
+VOID CALLBACK PhpThemePaintProgressBarCallback(
     _In_ HWND WindowHandle,
     _In_ HDC PaintDc,
     _In_ PRECT ClientRect,
@@ -1189,7 +1797,15 @@ static VOID CALLBACK PhpThemePaintProgressBarCallback(
     ThemeWindowRenderProgressBarControl(WindowHandle, PaintDc, ClientRect);
 }
 
-static VOID CALLBACK PhpThemePaintTabControlCallback(
+/**
+ * Buffered paint callback for themed tab controls.
+ *
+ * \param WindowHandle A handle to the tab control.
+ * \param PaintDc A handle to the paint device context.
+ * \param ClientRect The client rectangle.
+ * \param Context A pointer to a PHP_THEME_TAB_PAINT_CONTEXT structure.
+ */
+VOID CALLBACK PhpThemePaintTabControlCallback(
     _In_ HWND WindowHandle,
     _In_ HDC PaintDc,
     _In_ PRECT ClientRect,
@@ -1207,7 +1823,15 @@ static VOID CALLBACK PhpThemePaintTabControlCallback(
         );
 }
 
-static VOID CALLBACK PhpThemePaintComboBoxCallback(
+/**
+ * Buffered paint callback for themed combo boxes.
+ *
+ * \param WindowHandle A handle to the combo box.
+ * \param PaintDc A handle to the paint device context.
+ * \param ClientRect The client rectangle.
+ * \param Context A pointer to a PHP_THEME_COMBO_PAINT_CONTEXT structure.
+ */
+VOID CALLBACK PhpThemePaintComboBoxCallback(
     _In_ HWND WindowHandle,
     _In_ HDC PaintDc,
     _In_ PRECT ClientRect,
@@ -1233,15 +1857,130 @@ static VOID CALLBACK PhpThemePaintComboBoxCallback(
         );
 }
 
+/**
+ * Applies the window theme to a window and its child windows.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param EnableThemeSupport TRUE to apply the custom theme, FALSE to apply the system theme only.
+ */
 VOID PhInitializeWindowTheme(
     _In_ HWND WindowHandle,
     _In_ BOOLEAN EnableThemeSupport
     )
 {
+    PhpFontZoomInitialize();
     PhpInitializeWindowTheme(WindowHandle, EnableThemeSupport, TRUE);
 }
 
-static VOID PhpInitializeWindowTheme(
+/**
+ * Calculates the menu metrics for a DPI.
+ *
+ * \param Metrics A variable which receives the metrics.
+ * \param Dpi The DPI.
+ */
+VOID PhpThemeUpdateMenuMetrics(
+    _Out_ PPHP_THEME_MENU_METRICS Metrics,
+    _In_ LONG Dpi
+    )
+{
+    Metrics->Dpi = Dpi;
+    Metrics->TextInset = PhScaleToDisplay(8, Dpi);
+    Metrics->TextOffsetY = PhScaleToDisplay(3, Dpi);
+    Metrics->GutterWidth = PhScaleToDisplay(25, Dpi);
+    Metrics->DefaultItemSize = PhScaleToDisplay(100, Dpi);
+    Metrics->ExtraItemWidth = PhScaleToDisplay(90, Dpi);
+    Metrics->ExtraItemHeight = PhScaleToDisplay(1, Dpi);
+}
+
+/**
+ * Calculates the metrics of a themed window for its current DPI.
+ *
+ * \param Context The themed window context.
+ * \param WindowHandle A handle to the window.
+ */
+VOID PhpThemeUpdateWindowMetrics(
+    _Out_ PPHP_THEME_WINDOW_CONTEXT Context,
+    _In_ HWND WindowHandle
+    )
+{
+    LONG ncDpi = PhGetWindowNcDpi(WindowHandle);
+
+    LONG dpi = PhGetWindowDpi(WindowHandle);
+
+    PhpThemeUpdateMenuMetrics(&Context->MenuMetrics, dpi);
+    Context->ButtonImageInset = PhScaleToDisplay(1, dpi);
+    Context->ButtonImageSpacing = PhScaleToDisplay(5, dpi);
+    Context->MenuBarExtraWidth = PhScaleToDisplay(16, ncDpi) / 2;
+    Context->MenuBarExtraHeight = PhScaleToDisplay(8, ncDpi);
+}
+
+/**
+ * Retrieves the theme context of a themed window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \return The theme context, or NULL if the window is not themed.
+ */
+PPHP_THEME_WINDOW_CONTEXT PhpThemeGetWindowMetricsContext(
+    _In_ HWND WindowHandle
+    )
+{
+    if (PhGetWindowProcedure(WindowHandle) == PhpThemeWindowSubclassProc)
+        return PhGetWindowContext(WindowHandle, LONG_MAX);
+
+    return NULL;
+}
+
+/**
+ * Retrieves the menu metrics of a window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Fallback A variable which receives the metrics if the window is not themed.
+ * \return The menu metrics.
+ */
+PPHP_THEME_MENU_METRICS PhpThemeGetMenuMetrics(
+    _In_ HWND WindowHandle,
+    _Out_ PPHP_THEME_MENU_METRICS Fallback
+    )
+{
+    PPHP_THEME_WINDOW_CONTEXT context = PhpThemeGetWindowMetricsContext(WindowHandle);
+
+    if (context)
+        return &context->MenuMetrics;
+
+    PhpThemeUpdateMenuMetrics(Fallback, PhGetWindowDpi(WindowHandle));
+    return Fallback;
+}
+
+/**
+ * Calculates the list view group header metrics for a DPI.
+ *
+ * \param Metrics A variable which receives the metrics.
+ * \param Dpi The DPI.
+ */
+VOID PhpThemeUpdateListViewGroupMetrics(
+    _Out_ PPHP_THEME_LISTVIEW_GROUP_METRICS Metrics,
+    _In_ LONG Dpi
+    )
+{
+    Metrics->FontHeight = PhScaleToDisplay(-11, Dpi);
+    Metrics->ButtonSize = PhScaleToDisplay(16, Dpi);
+    Metrics->ButtonMargin = PhScaleToDisplay(6, Dpi);
+    Metrics->ChevronHalfWidth = PhScaleToDisplay(4, Dpi);
+    Metrics->ChevronHalfHeight = PhScaleToDisplay(2, Dpi);
+    Metrics->PenWidth = PhScaleToDisplay(1, Dpi);
+    Metrics->ButtonReserve = PhScaleToDisplay(26, Dpi);
+    Metrics->TextInset = PhScaleToDisplay(10, Dpi);
+    Metrics->RuleGap = PhScaleToDisplay(2, Dpi);
+}
+
+/**
+ * Applies the window theme to a window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param EnableThemeSupport TRUE to apply the custom theme, FALSE to apply the system theme only.
+ * \param IncludeChildren TRUE to also theme the child windows, otherwise FALSE.
+ */
+VOID PhpInitializeWindowTheme(
     _In_ HWND WindowHandle,
     _In_ BOOLEAN EnableThemeSupport,
     _In_ BOOLEAN IncludeChildren
@@ -1250,8 +1989,6 @@ static VOID PhpInitializeWindowTheme(
     static PH_INITONCE paletteInitOnce = PH_INITONCE_INIT;
 
     PhBufferedPaintInit();
-
-    PhAllowDarkModeForWindow(WindowHandle, TRUE);
 
     if (PhBeginInitOnce(&paletteInitOnce))
     {
@@ -1263,39 +2000,8 @@ static VOID PhpInitializeWindowTheme(
         // so the chosen Light/Dark/Custom theme is not overwritten.
         if (!PhpWindowThemePaletteApplied)
             PhSetWindowThemePalette(EnableThemeSupport ? PhWindowThemeDark : PhWindowThemeSystem, NULL);
+        PhpApplyUxThemeAppMode();
         PhEndInitOnce(&paletteInitOnce);
-    }
-
-    if (EnableThemeSupport && WindowsVersion >= WINDOWS_10_RS5)
-    {
-        static PH_INITONCE initOnce = PH_INITONCE_INIT;
-
-        if (PhBeginInitOnce(&initOnce))
-        {
-            if (WindowsVersion >= WINDOWS_10_19H2)
-            {
-                PVOID baseAddress;
-
-                if (!(baseAddress = PhGetLoaderEntryDllBaseZ(L"uxtheme.dll")))
-                    baseAddress = PhLoadLibrary(L"uxtheme.dll");
-
-                if (baseAddress)
-                {
-                    SetPreferredAppMode_I = PhGetDllBaseProcedureAddress(baseAddress, NULL, 135);
-                    FlushMenuThemes_I = PhGetDllBaseProcedureAddress(baseAddress, NULL, 136);
-                }
-
-                if (SetPreferredAppMode_I)
-                {
-                    SetPreferredAppMode_I(PreferredAppModeDarkAlways);
-                }
-
-                if (FlushMenuThemes_I)
-                    FlushMenuThemes_I();
-            }
-
-            PhEndInitOnce(&initOnce);
-        }
     }
 
     PhInitializeThemeWindowFrame(WindowHandle);
@@ -1310,7 +2016,11 @@ static VOID PhpInitializeWindowTheme(
 
         if (defaultWindowProc != PhpThemeWindowSubclassProc)
         {
-            PhSetWindowContext(WindowHandle, LONG_MAX, defaultWindowProc);
+            PPHP_THEME_WINDOW_CONTEXT context = PhAllocateZero(sizeof(PHP_THEME_WINDOW_CONTEXT));
+
+            context->DefaultWindowProc = defaultWindowProc;
+            PhpThemeUpdateWindowMetrics(context, WindowHandle);
+            PhSetWindowContext(WindowHandle, LONG_MAX, context);
             PhSetWindowProcedure(WindowHandle, PhpThemeWindowSubclassProc);
 
             if (WindowsVersion >= WINDOWS_10_RS5)
@@ -1321,7 +2031,7 @@ static VOID PhpInitializeWindowTheme(
                 {
                     if (PhEqualStringZ(windowClassName, L"PhTreeNew", FALSE) || PhEqualStringZ(windowClassName, WC_LISTVIEW, FALSE))
                     {
-                        PhAllowDarkModeForWindow(WindowHandle, TRUE);   // HACK for dynamically generated plugin tabs
+                        PhAllowDarkModeForWindow(WindowHandle, PhThemeWindowUseDarkBackground());   // HACK for dynamically generated plugin tabs
                     }
                 }
             }
@@ -1338,8 +2048,8 @@ static VOID PhpInitializeWindowTheme(
 
         // Nested dialogs may initialize here too. Let their invalid regions
         // coalesce instead of painting while ancestors are still being themed.
-        RedrawWindow(WindowHandle, NULL, NULL,
-            RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+      //  RedrawWindow(WindowHandle, NULL, NULL,
+      //      RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
     }
     else
     {
@@ -1347,6 +2057,11 @@ static VOID PhpInitializeWindowTheme(
     }
 }
 
+/**
+ * Removes the window theme from a window, its child windows and the other windows of the process.
+ *
+ * \param WindowHandle A handle to the window.
+ */
 VOID PhUninitializeWindowTheme(
     _In_ HWND WindowHandle
     )
@@ -1354,6 +2069,13 @@ VOID PhUninitializeWindowTheme(
     PhpUninitializeWindowTheme(WindowHandle, TRUE, TRUE);
 }
 
+/**
+ * Removes the window theme from a window and its child windows.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param IncludeProcessWindows TRUE to also remove the theme from the other top-level windows of the process.
+ * \param RedrawRoot TRUE to redraw the window afterwards, otherwise FALSE.
+ */
 VOID PhpUninitializeWindowTheme(
     _In_ HWND WindowHandle,
     _In_ BOOLEAN IncludeProcessWindows,
@@ -1398,14 +2120,14 @@ VOID PhpUninitializeWindowTheme(
             {
                 PhAllowDarkModeForWindow(headerWindow, FALSE);
                 PhSetControlTheme(headerWindow, L"Explorer");
-                InvalidateRect(headerWindow, NULL, FALSE);
+                PhInvalidateRect(headerWindow, NULL, FALSE);
             }
 
             if (headerWindow = TreeNew_GetHeader(WindowHandle))
             {
                 PhAllowDarkModeForWindow(headerWindow, FALSE);
                 PhSetControlTheme(headerWindow, L"Explorer");
-                InvalidateRect(headerWindow, NULL, FALSE);
+                PhInvalidateRect(headerWindow, NULL, FALSE);
             }
         }
 
@@ -1460,6 +2182,16 @@ VOID PhpUninitializeWindowTheme(
 
         PhSetWindowFrameChanged(WindowHandle);
 
+        if (PhGetWindowProcedure(WindowHandle) == PhpThemeWindowListViewControlSubclassProc)
+        {
+            PPHP_THEME_WINDOW_LISTVIEW_CONTEXT context = PhGetWindowContext(WindowHandle, LONG_MAX);
+
+            if (context)
+            {
+                PhpThemeDestroyControlContext(WindowHandle, context->DefaultWindowProc, LONG_MAX, context, NULL);
+            }
+        }
+
         ListView_SetBkColor(WindowHandle, CLR_NONE);
         ListView_SetTextBkColor(WindowHandle, CLR_NONE);
         ListView_SetTextColor(WindowHandle, CLR_DEFAULT);
@@ -1498,12 +2230,7 @@ VOID PhpUninitializeWindowTheme(
             (context = PhGetWindowContext(WindowHandle, LONG_MAX))
             )
         {
-            PhpThemeRestoreSubclassWindowProcedure(WindowHandle, context->DefaultWindowProc, LONG_MAX);
-
-            if (context->ThemeHandle)
-                PhCloseThemeData(context->ThemeHandle);
-
-            PhFree(context);
+            PhpThemeDestroyListBoxContext(WindowHandle, context);
         }
     }
     else if (PhEqualStringZ(windowClassName, WC_COMBOBOX, FALSE))
@@ -1586,9 +2313,7 @@ VOID PhpUninitializeWindowTheme(
             (context = PhGetWindowContext(WindowHandle, SHRT_MAX))
             )
         {
-            PhpThemeRestoreSubclassWindowProcedure(WindowHandle, context->DefaultWindowProc, SHRT_MAX);
-
-            PhFree(context);
+            PhpThemeDestroyControlContext(WindowHandle, context->DefaultWindowProc, SHRT_MAX, context, &context->NcPaintRegion);
         }
 
         SetWindowPos(WindowHandle, NULL, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
@@ -1601,9 +2326,10 @@ VOID PhpUninitializeWindowTheme(
 
     if (PhGetWindowContext(WindowHandle, LONG_MAX) && PhGetWindowProcedure(WindowHandle) == PhpThemeWindowSubclassProc)
     {
-        WNDPROC oldWndProc = (WNDPROC)PhGetWindowContext(WindowHandle, LONG_MAX);
+        PPHP_THEME_WINDOW_CONTEXT context = PhGetWindowContext(WindowHandle, LONG_MAX);
 
-        PhpThemeRestoreSubclassWindowProcedure(WindowHandle, oldWndProc, LONG_MAX);
+        PhpThemeRestoreSubclassWindowProcedure(WindowHandle, context->DefaultWindowProc, LONG_MAX);
+        PhFree(context);
     }
 
     // Only roots request a repaint, after all their descendants are restyled.
@@ -1620,11 +2346,10 @@ VOID PhpUninitializeWindowTheme(
         {
             if (currentWindow = FindWindowEx(NULL, currentWindow, NULL, NULL))
             {
-                ULONG processID = 0;
+                CLIENT_ID clientId;
 
-                GetWindowThreadProcessId(currentWindow, &processID);
-
-                if (UlongToHandle(processID) == NtCurrentProcessId() && currentWindow != WindowHandle)
+                if (NT_SUCCESS(PhGetWindowClientId(currentWindow, &clientId)) &&
+                    clientId.UniqueProcess == NtCurrentProcessId() && currentWindow != WindowHandle)
                 {
                     PhpUninitializeWindowTheme(currentWindow, FALSE, TRUE);
                 }
@@ -1636,71 +2361,43 @@ VOID PhpUninitializeWindowTheme(
 // Reads the per-user "AppsUseLightTheme" preference from the registry. This is
 // the low-level fallback used when the uxtheme dark-mode exports are missing
 // (pre-Win10-RS5). Returns TRUE when apps should use the light theme.
-static BOOLEAN PhpQueryWindowsAppsUseLightTheme(
-    VOID
+/**
+ * Queries a boolean Windows personalization preference.
+ *
+ * \param Name The name of the registry value.
+ * \return TRUE if the preference is enabled or missing, otherwise FALSE.
+ */
+BOOLEAN PhpQueryThemePreference(
+    _In_ PCWSTR Name
     )
 {
     static CONST PH_STRINGREF keyPath = PH_STRINGREF_INIT(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
     HANDLE keyHandle;
-    BOOLEAN appsUseLightTheme = TRUE;
+    BOOLEAN enabled = TRUE;
 
-    if (NT_SUCCESS(PhOpenKey(
-        &keyHandle,
-        KEY_READ,
-        PH_KEY_CURRENT_USER,
-        &keyPath,
-        0
-        )))
+    if (NT_SUCCESS(PhOpenKey(&keyHandle, KEY_READ, PH_KEY_CURRENT_USER, &keyPath, 0)))
     {
-        appsUseLightTheme = !!PhQueryRegistryUlongZ(keyHandle, L"AppsUseLightTheme");
+        // The registry helper returns ULONG_MAX for missing or invalid DWORDs.
+        ULONG value = PhQueryRegistryUlongZ(keyHandle, Name);
+        if (value != ULONG_MAX)
+            enabled = !!value;
         NtClose(keyHandle);
     }
 
-    return appsUseLightTheme;
+    return enabled;
 }
 
-// Resolves the undocumented uxtheme dark-mode query exports. Safe to call
-// independently of PhInitializeWindowTheme (used by PhQueryWindowsUseDarkMode
-// during early startup before the main window exists).
-static VOID PhpInitializeUxThemeDarkModeExports(
-    VOID
-    )
-{
-    static PH_INITONCE initOnce = PH_INITONCE_INIT;
-
-    if (PhBeginInitOnce(&initOnce))
-    {
-        if (WindowsVersion >= WINDOWS_10_RS5)
-        {
-            PVOID baseAddress;
-
-            if (!(baseAddress = PhGetLoaderEntryDllBaseZ(L"uxtheme.dll")))
-                baseAddress = PhLoadLibrary(L"uxtheme.dll");
-
-            if (baseAddress)
-            {
-                ShouldAppsUseDarkMode_I = PhGetDllBaseProcedureAddress(baseAddress, NULL, 132);
-                ShouldSystemUseDarkMode_I = PhGetDllBaseProcedureAddress(baseAddress, NULL, 138);
-            }
-        }
-
-        PhEndInitOnce(&initOnce);
-    }
-}
-
-// Determines whether application windows should use the dark theme. Prefers the
-// uxtheme ShouldAppsUseDarkMode export (reflects the "Choose your default app
-// mode" preference) and falls back to the AppsUseLightTheme registry value.
+// Read the Windows preference independently of the process app-mode override.
+/**
+ * Determines whether Windows is configured to use dark mode for apps.
+ *
+ * \return TRUE if apps should use dark mode, otherwise FALSE.
+ */
 BOOLEAN PhQueryWindowsUseDarkMode(
     VOID
     )
 {
-    PhpInitializeUxThemeDarkModeExports();
-
-    if (ShouldAppsUseDarkMode_I)
-        return !!ShouldAppsUseDarkMode_I();
-
-    return !PhpQueryWindowsAppsUseLightTheme();
+    return !PhpQueryThemePreference(L"AppsUseLightTheme");
 }
 
 // Reads the Windows transparency effects preference (Settings >
@@ -1708,27 +2405,16 @@ BOOLEAN PhQueryWindowsUseDarkMode(
 // when this is off. Kept private: the applications carry their own copy of this
 // query (SystemInformer/delayhook.c, tools/peview/delayhook.c) and phlib must
 // not collide with those symbols at link time.
-static BOOLEAN PhpQueryThemeTransparencyEnabled(
+/**
+ * Determines whether Windows transparency effects are enabled.
+ *
+ * \return TRUE if transparency effects are enabled, otherwise FALSE.
+ */
+BOOLEAN PhpQueryThemeTransparencyEnabled(
     VOID
     )
 {
-    static CONST PH_STRINGREF keyPath = PH_STRINGREF_INIT(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
-    HANDLE keyHandle;
-    BOOLEAN enableTransparency = TRUE;
-
-    if (NT_SUCCESS(PhOpenKey(
-        &keyHandle,
-        KEY_READ,
-        PH_KEY_CURRENT_USER,
-        &keyPath,
-        0
-        )))
-    {
-        enableTransparency = !!PhQueryRegistryUlongZ(keyHandle, L"EnableTransparency");
-        NtClose(keyHandle);
-    }
-
-    return enableTransparency;
+    return PhpQueryThemePreference(L"EnableTransparency");
 }
 
 // Applies a user-facing theme mode (see PH_THEME_MODE) by selecting the
@@ -1736,6 +2422,12 @@ static BOOLEAN PhpQueryThemeTransparencyEnabled(
 // must honour the master gate. When RootWindow is supplied the change is
 // applied live (palette swap + re-theme); otherwise only the palette is
 // selected (startup, before the window exists).
+/**
+ * Applies a theme mode.
+ *
+ * \param Mode The theme mode (PH_THEME_MODE).
+ * \param RootWindow An optional handle to the window to re-theme.
+ */
 VOID PhApplyThemeMode(
     _In_ ULONG Mode,
     _In_opt_ HWND RootWindow
@@ -1754,8 +2446,11 @@ VOID PhApplyThemeMode(
     case PhThemeModeCustom:
         // The custom palette is zero-initialized until configured; seed it from
         // the dark palette so selecting Custom never yields an unusable UI.
-        if (PhpWindowThemeCustom1Palette.BackgroundColor == 0)
+        if (!PhpWindowThemeCustom1PaletteInitialized)
+        {
             PhpWindowThemeCustom1Palette = PhpWindowThemeDarkPalette;
+            PhpWindowThemeCustom1PaletteInitialized = TRUE;
+        }
         themeId = PhWindowThemeCustom1;
         break;
     case PhThemeModeExplorer:
@@ -1767,12 +2462,26 @@ VOID PhApplyThemeMode(
         break;
     }
 
+    if (Mode == PhThemeModeAutomatic || Mode == PhThemeModeExplorer)
+    {
+        HIGHCONTRASTW contrast = { sizeof(HIGHCONTRASTW) };
+
+        if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+            (contrast.dwFlags & HCF_HIGHCONTRASTON))
+            themeId = PhWindowThemeSystem;
+    }
+
     if (RootWindow)
         PhSetCurrentWindowTheme(themeId, RootWindow);
     else
         PhSetWindowThemePalette(themeId, NULL);
 }
 
+/**
+ * Applies the window theme to a window, using dark mode if Windows is configured to use dark mode.
+ *
+ * \param WindowHandle A handle to the window.
+ */
 VOID PhInitializeWindowThemeEx(
     _In_ HWND WindowHandle
     )
@@ -1780,6 +2489,11 @@ VOID PhInitializeWindowThemeEx(
     PhInitializeWindowTheme(WindowHandle, PhQueryWindowsUseDarkMode());
 }
 
+/**
+ * Re-applies the window theme to a window and its child windows after the theme changed.
+ *
+ * \param WindowHandle A handle to the window.
+ */
 VOID PhReInitializeWindowTheme(
     _In_ HWND WindowHandle
     )
@@ -1787,13 +2501,14 @@ VOID PhReInitializeWindowTheme(
     PHP_THEME_WINDOW_ENUM_CONTEXT enumContext;
     HWND currentWindow = NULL;
 
+    PhpApplyUxThemeAppMode();
+
     PhInitializeThemeWindowFrame(WindowHandle);
 
-    // Re-point the class background brush at the new palette. PhpUpdateThemeWindowClassBrushes
-    // only rewrites classes that still hold the *previous* themed brush, so it misses a window
-    // sitting on the system COLOR_BTNFACE brush (a light -> dark switch, or theme support being
-    // turned off entirely). Without this the client margins keep the old color. (dmex)
+    // Re-point the class background brush of every tracked class at the current brush.
+    // Theme support being toggled changes the class brush without a palette change. (dmex)
     PhUpdateWindowClassBackground(WindowHandle);
+    PhpThemeUpdateWindowClasses();
 
     if (!PhEnableThemeSupport)
         return;
@@ -1810,42 +2525,50 @@ VOID PhReInitializeWindowTheme(
         &enumContext
         );
 
-    //RedrawWindow(WindowHandle, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    RedrawWindow(WindowHandle, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+
+    if (!PhpThemeReInitializeMessage)
+        PhpThemeReInitializeMessage = RegisterWindowMessage(L"PhThemeReInitialize");
 
     do
     {
         if (currentWindow = FindWindowEx(NULL, currentWindow, NULL, NULL))
         {
-            ULONG processID = 0;
+            CLIENT_ID clientId;
+            WCHAR windowClassName[MAX_PATH];
 
-            GetWindowThreadProcessId(currentWindow, &processID);
+            if (currentWindow == WindowHandle)
+                continue;
 
-            if (UlongToHandle(processID) == NtCurrentProcessId())
+            if (!NT_SUCCESS(PhGetWindowClientId(currentWindow, &clientId)))
+                continue;
+
+            if (clientId.UniqueProcess != NtCurrentProcessId())
+                continue;
+
+            if (!NT_SUCCESS(PhGetClassName(currentWindow, windowClassName, RTL_NUMBER_OF(windowClassName), NULL)))
+                continue;
+
+            //dprintf("PhReInitializeWindowTheme: %S\r\n", windowClassName);
+
+            if (!PhEqualStringZ(windowClassName, L"#32770", FALSE))
+                continue;
+
+            if (clientId.UniqueThread != NtCurrentThreadId())
             {
-                WCHAR windowClassName[MAX_PATH];
-
-                if (!NT_SUCCESS(PhGetClassName(currentWindow, windowClassName, RTL_NUMBER_OF(windowClassName), NULL)))
-                    windowClassName[0] = UNICODE_NULL;
-
-                //dprintf("PhReInitializeWindowTheme: %S\r\n", windowClassName);
-
-                if (currentWindow != WindowHandle)
+                // Windows owned by other GUI threads (System Information, properties, etc)
+                // must not be subclassed or re-themed from this thread. Ask windows that
+                // are already themed to refresh themselves on their own thread and leave
+                // windows that opted out of the theme subclass untouched. (dmex)
+                if (PhpThemeReInitializeMessage && PhpThemeGetWindowMetricsContext(currentWindow))
                 {
-                    if (PhEqualStringZ(windowClassName, L"#32770", FALSE))
-                    {
-                        PhpApplyThemeWindow(currentWindow, TRUE);
-
-                        PhpThemeEnumDirectChildWindows(
-                            currentWindow,
-                            PhpReInitializeThemeWindowEnumChildWindows,
-                            &enumContext
-                            );
-                        //PhReInitializeWindowTheme(currentWindow);
-                    }
-
-                    //RedrawWindow(currentWindow, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+                    PostMessage(currentWindow, PhpThemeReInitializeMessage, 0, 0);
                 }
+
+                continue;
             }
+
+            PhpReInitializeThemeDialogWindow(currentWindow);
         }
     } while (currentWindow);
 
@@ -1869,6 +2592,15 @@ VOID PhReInitializeWindowTheme(
 #define DWMWA_SYSTEMBACKDROP_TYPE 38
 #endif
 
+/**
+ * Retrieves a DWM window attribute.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param AttributeId The DWMWA_* attribute identifier.
+ * \param Attribute A buffer which receives the attribute value.
+ * \param AttributeLength The size of the buffer, in bytes.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhGetWindowThemeAttribute(
     _In_ HWND WindowHandle,
     _In_ ULONG AttributeId,
@@ -1902,6 +2634,15 @@ HRESULT PhGetWindowThemeAttribute(
     return DwmGetWindowAttribute_I(WindowHandle, AttributeId, Attribute, AttributeLength);
 }
 
+/**
+ * Sets a DWM window attribute.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param AttributeId The DWMWA_* attribute identifier.
+ * \param Attribute The attribute value.
+ * \param AttributeLength The size of the attribute value, in bytes.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhSetWindowThemeAttribute(
     _In_ HWND WindowHandle,
     _In_ ULONG AttributeId,
@@ -1935,6 +2676,13 @@ HRESULT PhSetWindowThemeAttribute(
     return DwmSetWindowAttribute_I(WindowHandle, AttributeId, Attribute, AttributeLength);
 }
 
+/**
+ * Sets the border color of a window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Color The border color.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhSetWindowBorderColor(
     _In_ HWND WindowHandle,
     _In_ COLORREF Color
@@ -1943,6 +2691,15 @@ HRESULT PhSetWindowBorderColor(
     return PhSetWindowThemeAttribute(WindowHandle, DWMWA_BORDER_COLOR, &Color, sizeof(COLORREF));
 }
 
+/**
+ * Retrieves the window border color for the specified state.
+ *
+ * \param IsActive TRUE if the window is active, otherwise FALSE.
+ * \param IsHandleFiltered TRUE if the process handle is filtered, otherwise FALSE.
+ * \param IsProtectedProcess TRUE if the process is protected, otherwise FALSE.
+ * \param IsIsolatedUserMode TRUE if the process is an Isolated User Mode process, otherwise FALSE.
+ * \return The border color. If custom border colors are disabled, the default color is returned.
+ */
 COLORREF PhGetWindowBorderColor(
     _In_ BOOLEAN IsActive,
     _In_ BOOLEAN IsHandleFiltered,
@@ -2007,6 +2764,12 @@ HRESULT PhSetWindowFrameMargins(
     return DwmExtendFrameIntoClientArea_I(WindowHandle, (const MARGINS*)Margins);
 }
 
+/**
+ * Retrieves the window border color for the active state.
+ *
+ * \param IsActive TRUE if the window is active, otherwise FALSE.
+ * \return The border color.
+ */
 COLORREF PhGetWindowActiveBorderColor(
     _In_ BOOLEAN IsActive
     )
@@ -2014,16 +2777,67 @@ COLORREF PhGetWindowActiveBorderColor(
     return PhGetWindowBorderColor(IsActive, FALSE, FALSE, FALSE);
 }
 
-static VOID PhpUpdateThemeWindowBorderColor(
+/**
+ * Updates the border color of a window for the active state.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Active TRUE if the window is active, otherwise FALSE.
+ * \param UseAccentColor Use the DWM colorization color when active.
+ */
+VOID PhUpdateThemeWindowBorderColor(
     _In_ HWND WindowHandle,
-    _In_ BOOLEAN Active
+    _In_ BOOLEAN Active,
+    _In_ BOOLEAN UseAccentColor
     )
 {
-    COLORREF borderColor = PhGetWindowActiveBorderColor(Active);
+    COLORREF borderColor;
+
+    borderColor = PhGetWindowActiveBorderColor(Active);
+
+    if (UseAccentColor && Active && PhEnableWindowBorderColor)
+    {
+        static PH_INITONCE initOnce = PH_INITONCE_INIT;
+        static HRESULT (WINAPI* DwmGetColorizationColor_I)(
+            _Out_ PULONG Colorization,
+            _Out_ PBOOL OpaqueBlend
+            );
+
+        if (PhBeginInitOnce(&initOnce))
+        {
+            PVOID baseAddress;
+
+            baseAddress = PhLoadLibrary(L"dwmapi.dll");
+
+            if (baseAddress)
+            {
+                DwmGetColorizationColor_I = PhGetDllBaseProcedureAddress(baseAddress, "DwmGetColorizationColor", 0);
+            }
+
+            PhEndInitOnce(&initOnce);
+        }
+
+        if (DwmGetColorizationColor_I)
+        {
+            HRESULT status;
+            ULONG colorization;
+            BOOL opaqueBlend;
+
+            status = DwmGetColorizationColor_I(&colorization, &opaqueBlend);
+
+            if (SUCCEEDED(status))
+                borderColor = RGB((colorization >> 16) & 0xff, (colorization >> 8) & 0xff, colorization & 0xff);
+        }
+    }
+
     if (borderColor)
         PhSetWindowBorderColor(WindowHandle, borderColor);
 }
 
+/**
+ * Applies the theme to the frame of a window, such as the dark title bar and the backdrop.
+ *
+ * \param WindowHandle A handle to the window.
+ */
 VOID PhInitializeThemeWindowFrame(
     _In_ HWND WindowHandle
     )
@@ -2035,10 +2849,7 @@ VOID PhInitializeThemeWindowFrame(
 
         if (PhEnableThemeSupport)
         {
-            // The Explorer theme follows the system light/dark preference and lets
-            // DWM draw the caption so the Mica backdrop shows through.
-            BOOLEAN explorerTheme = PhpWindowThemeCurrentId == PhWindowThemeExplorer;
-            BOOLEAN darkMode = !explorerTheme || PhQueryWindowsUseDarkMode();
+            BOOLEAN darkMode = PhThemeWindowUseDarkBackground();
 
             PhAllowDarkModeForWindow(WindowHandle, darkMode);
             PhSetControlTheme(WindowHandle, darkMode ? L"DarkMode_Explorer" : L"Explorer");
@@ -2052,7 +2863,8 @@ VOID PhInitializeThemeWindowFrame(
 
             if (WindowsVersion >= WINDOWS_11)
             {
-                COLORREF captionColor = explorerTheme ? DWMWA_COLOR_DEFAULT : PhThemeWindowBackgroundColor;
+                COLORREF captionColor = (PhpWindowThemeCurrentId == PhWindowThemeExplorer ||
+                    PhpWindowThemeCurrentId == PhWindowThemeSystem) ? DWMWA_COLOR_DEFAULT : PhThemeWindowBackgroundColor;
 
                 PhSetWindowThemeAttribute(WindowHandle, DWMWA_CAPTION_COLOR, &captionColor, sizeof(COLORREF));
             }
@@ -2093,13 +2905,25 @@ VOID PhInitializeThemeWindowFrame(
             PhSetWindowThemeAttribute(WindowHandle, DWMWA_SYSTEMBACKDROP_TYPE, &ulongAttribute, sizeof(ULONG));
         }
 
-        // Fill the DWM redirection bitmap with the theme background (avoids white flashes before paint).
-        PhSetWindowRedirectionBitmapFillColor(WindowHandle, PhEnableThemeSupport ? PhThemeWindowBackgroundColor : 0); // GetSysColor(COLOR_WINDOW))
+        if (WindowsVersion < WINDOWS_11 && !(PhGetWindowStyle(WindowHandle) & WS_CHILD))
+            PhSetWindowFrameChanged(WindowHandle);
+
+        // Fill top-level and layered child windows with the theme background before paint.
+        if (!(PhGetWindowStyle(WindowHandle) & WS_CHILD) || (PhGetWindowStyleEx(WindowHandle) & WS_EX_LAYERED))
+        {
+            PhSetWindowRedirectionBitmapFillColor(WindowHandle, RGB(1, 0, 0));
+        }
     }
 
-    PhpUpdateThemeWindowBorderColor(WindowHandle, GetActiveWindow() == WindowHandle);
+    PhUpdateThemeWindowBorderColor(WindowHandle, GetActiveWindow() == WindowHandle, FALSE);
 }
 
+/**
+ * Enables or disables the dark visual style of a control.
+ *
+ * \param WindowHandle A handle to the control.
+ * \param EnableDarkMode TRUE to enable the dark visual style, otherwise FALSE.
+ */
 VOID PhWindowThemeSetDarkMode(
     _In_ HWND WindowHandle,
     _In_ BOOLEAN EnableDarkMode
@@ -2107,7 +2931,7 @@ VOID PhWindowThemeSetDarkMode(
 {
     //BOOL boolAttribute;
 
-    if (EnableDarkMode && PhEnableThemeSupport) // ShouldAppsUseDarkMode_I()
+    if (EnableDarkMode && PhEnableThemeSupport)
     {
         PhSetControlTheme(WindowHandle, L"DarkMode_Explorer");
         //PhSetControlTheme(WindowHandle, L"DarkMode_ItemsView");
@@ -2139,6 +2963,15 @@ VOID PhWindowThemeSetDarkMode(
     }
 }
 
+/**
+ * Handles WM_CTLCOLOR* messages for themed child controls.
+ *
+ * \param WindowHandle A handle to the parent window.
+ * \param Hdc A handle to the device context of the child control.
+ * \param ChildWindowHandle A handle to the child control.
+ * \param Type The CTLCOLOR_* control type.
+ * \return The background brush of the control.
+ */
 HBRUSH PhWindowThemeControlColor(
     _In_ HWND WindowHandle,
     _In_ HDC Hdc,
@@ -2196,6 +3029,26 @@ HBRUSH PhWindowThemeControlColor(
     return PhThemeWindowBackgroundBrush;
 }
 
+/**
+ * Retrieves the background brush for menu bars.
+ *
+ * \return The background brush.
+ */
+HBRUSH PhpGetThemeBarBackgroundBrush(
+    VOID
+    )
+{
+    if (PhGetColorBrightness(PhGetWindowThemePalette()->BackgroundColor) < 128)
+        return PhGetStockBrush(BLACK_BRUSH);
+
+    return PhThemeWindowBackgroundBrush;
+}
+
+/**
+ * Paints over the line which Windows draws between the menu bar and the client area.
+ *
+ * \param WindowHandle A handle to the window.
+ */
 VOID PhWindowThemeMainMenuBorder(
     _In_ HWND WindowHandle
     )
@@ -2244,13 +3097,18 @@ VOID PhWindowThemeMainMenuBorder(
 
         if (hdc = GetWindowDC(WindowHandle))
         {
-            FillRect(hdc, &rcAnnoyingLine, PhThemeWindowBackgroundBrush);
+            FillRect(hdc, &rcAnnoyingLine, PhpGetThemeBarBackgroundBrush());
 
-            ReleaseDC(WindowHandle, hdc);
+            PhReleaseDC(WindowHandle, hdc);
         }
     }
 }
 
+/**
+ * Subclasses a tab control to draw it with the window theme.
+ *
+ * \param TabControlWindow A handle to the tab control.
+ */
 VOID PhInitializeThemeWindowTabControl(
     _In_ HWND TabControlWindow
     )
@@ -2271,6 +3129,27 @@ VOID PhInitializeThemeWindowTabControl(
     //InvalidateRect(TabControlWindow, NULL, FALSE);
 }
 
+/**
+ * Calculates the metrics of a themed group box for its current DPI.
+ *
+ * \param Context The group box context.
+ * \param WindowHandle A handle to the group box.
+ */
+VOID PhpThemeUpdateGroupBoxMetrics(
+    _Inout_ PPHP_THEME_WINDOW_GROUPBOX_CONTEXT Context,
+    _In_ HWND WindowHandle
+    )
+{
+    Context->WindowDpi = PhGetWindowDpi(WindowHandle);
+    Context->TextOffsetX = PhScaleToDisplay(9, Context->WindowDpi);
+    Context->TextPadding = PhScaleToDisplay(3, Context->WindowDpi);
+}
+
+/**
+ * Subclasses a group box to draw it with the window theme.
+ *
+ * \param GroupBoxHandle A handle to the group box.
+ */
 VOID PhInitializeThemeWindowGroupBox(
     _In_ HWND GroupBoxHandle
     )
@@ -2279,7 +3158,7 @@ VOID PhInitializeThemeWindowGroupBox(
 
     context = PhAllocateZero(sizeof(PHP_THEME_WINDOW_GROUPBOX_CONTEXT));
     context->DefaultWindowProc = PhGetWindowProcedure(GroupBoxHandle);
-    context->WindowDpi = PhGetWindowDpi(GroupBoxHandle);
+    PhpThemeUpdateGroupBoxMetrics(context, GroupBoxHandle);
     PhSetWindowContext(GroupBoxHandle, LONG_MAX, context);
     PhSetWindowProcedure(GroupBoxHandle, PhpThemeWindowGroupBoxSubclassProc);
 
@@ -2288,6 +3167,11 @@ VOID PhInitializeThemeWindowGroupBox(
     //InvalidateRect(GroupBoxHandle, NULL, FALSE);
 }
 
+/**
+ * Subclasses a group box to draw it with the window theme, clipping the frame of sibling controls.
+ *
+ * \param GroupBoxHandle A handle to the group box.
+ */
 VOID PhInitializeThemeWindowGroupBoxEx(
     _In_ HWND GroupBoxHandle
     )
@@ -2312,7 +3196,7 @@ VOID PhInitializeThemeWindowGroupBoxEx(
 
     context = PhAllocateZero(sizeof(PHP_THEME_WINDOW_GROUPBOX_CONTEXT));
     context->DefaultWindowProc = PhGetWindowProcedure(GroupBoxHandle);
-    context->WindowDpi = PhGetWindowDpi(GroupBoxHandle);
+    PhpThemeUpdateGroupBoxMetrics(context, GroupBoxHandle);
     PhSetWindowContext(GroupBoxHandle, LONG_MAX, context);
     PhSetWindowProcedure(GroupBoxHandle, PhThemeWindowGroupBoxExSubclassProc);
 
@@ -2321,14 +3205,28 @@ VOID PhInitializeThemeWindowGroupBoxEx(
     //InvalidateRect(GroupBoxHandle, NULL, FALSE);
 }
 
+typedef struct _PHP_THEME_GROUPBOX_ENUM_CONTEXT
+{
+    ULONG Count;
+    HWND Handles[64];
+} PHP_THEME_GROUPBOX_ENUM_CONTEXT, *PPHP_THEME_GROUPBOX_ENUM_CONTEXT;
+
 // Dialog templates commonly reuse IDC_STATIC for group boxes, so enumerate
 // the child windows rather than looking them up by ID. (dmex)
+/**
+ * Window enumeration callback which collects group box controls.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context A pointer to a PHP_THEME_GROUPBOX_ENUM_CONTEXT structure.
+ * \return TRUE to continue enumeration, or FALSE when the collection is full.
+ */
 _Function_class_(PH_WINDOW_ENUM_CALLBACK)
 BOOLEAN CALLBACK PhpInitializeThemeWindowGroupBoxesEnumCallback(
     _In_ HWND WindowHandle,
     _In_opt_ PVOID Context
     )
 {
+    PPHP_THEME_GROUPBOX_ENUM_CONTEXT context = Context;
     WCHAR windowClassName[16];
 
     if (
@@ -2337,23 +3235,50 @@ BOOLEAN CALLBACK PhpInitializeThemeWindowGroupBoxesEnumCallback(
         (PhGetWindowStyle(WindowHandle) & BS_TYPEMASK) == BS_GROUPBOX
         )
     {
-        PhInitializeThemeWindowGroupBoxEx(WindowHandle);
+        context->Handles[context->Count++] = WindowHandle;
     }
 
-    return TRUE;
+    return context->Count < RTL_NUMBER_OF(context->Handles);
 }
 
+/**
+ * Prepares every group box on a WS_CLIPCHILDREN dialog to paint its own interior.
+ *
+ * WS_CLIPCHILDREN excludes the group box rects from the dialog background erase and the
+ * default group box only draws its frame, so the interior shows stale pixels. Each group
+ * box is clipped against its siblings, moved to the bottom of the z-order (so the controls
+ * it contains stay on top) and subclassed to fill its interior.
+ *
+ * \param ParentWindowHandle The dialog that owns the group boxes.
+ */
 VOID PhInitializeThemeWindowGroupBoxes(
     _In_ HWND ParentWindowHandle
     )
 {
+    PHP_THEME_GROUPBOX_ENUM_CONTEXT context;
+
+    context.Count = 0;
+
     PhpThemeEnumDirectChildWindows(
         ParentWindowHandle,
         PhpInitializeThemeWindowGroupBoxesEnumCallback,
-        NULL
+        &context
         );
+
+    // Reorder after enumerating; SetWindowPos changes the sibling chain. (dmex)
+    for (ULONG i = 0; i < context.Count; i++)
+    {
+        PhSetWindowStyle(context.Handles[i], WS_CLIPSIBLINGS, WS_CLIPSIBLINGS);
+        SetWindowPos(context.Handles[i], HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+        PhInitializeThemeWindowGroupBoxEx(context.Handles[i]);
+    }
 }
 
+/**
+ * Sets the background brush of a menu and its submenus to the theme background brush.
+ *
+ * \param MenuHandle A handle to the menu.
+ */
 VOID PhInitializeWindowThemeMainMenu(
     _In_ HMENU MenuHandle
     )
@@ -2371,13 +3296,23 @@ VOID PhInitializeWindowThemeMainMenu(
 /**
  * Opens the Explorer list-view visual style for menu-bar item backgrounds.
  */
-static HTHEME PhpThemeWindowOpenMenuTheme(
+HTHEME PhpThemeWindowOpenMenuTheme(
     _In_ HWND WindowHandle
     )
 {
     return PhOpenThemeData(NULL, L"Explorer::ListView", PhGetWindowNcDpi(WindowHandle));
 }
 
+/**
+ * Handles the undocumented UAH menu bar messages to draw the menu bar with the window theme.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \param Result A variable which receives the result of the message processing.
+ * \return TRUE if the message was handled, otherwise FALSE.
+ */
 BOOLEAN PhThemeWindowUahWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -2457,11 +3392,13 @@ BOOLEAN PhThemeWindowUahWndProc(
 
             if (GetTextExtentPoint32(item->um.hdc, menuText, menuItemInfo.cch, &textSize))
             {
-                dpiValue = PhGetWindowNcDpi(WindowHandle);
-                item->mis.itemWidth = textSize.cx + PhScaleToDisplay(16, dpiValue) / 2;
+                PPHP_THEME_WINDOW_CONTEXT context = PhpThemeGetWindowMetricsContext(WindowHandle);
+
+                dpiValue = context ? 0 : PhGetWindowNcDpi(WindowHandle);
+                item->mis.itemWidth = textSize.cx + (context ? context->MenuBarExtraWidth : PhScaleToDisplay(16, dpiValue) / 2);
                 item->mis.itemHeight = max(
                     item->mis.itemHeight,
-                    (UINT)(textSize.cy + PhScaleToDisplay(8, dpiValue))
+                    (UINT)(textSize.cy + (context ? context->MenuBarExtraHeight : PhScaleToDisplay(8, dpiValue)))
                     );
             }
 
@@ -2519,7 +3456,7 @@ BOOLEAN PhThemeWindowUahWndProc(
             }
             else
             {
-                FillRect(menu->hdc, &menuRect, PhThemeWindowBackgroundBrush);
+                FillRect(menu->hdc, &menuRect, PhpGetThemeBarBackgroundBrush());
             }
 
             *Result = 0;
@@ -2663,7 +3600,7 @@ BOOLEAN PhThemeWindowUahWndProc(
 
             if (menuItemInfo.fType & MFT_SEPARATOR)
             {
-                FillRect(item->dis.hDC, &itemRect, PhThemeWindowBackgroundBrush);
+                FillRect(item->dis.hDC, &itemRect, PhpGetThemeBarBackgroundBrush());
                 *Result = 0;
                 return TRUE;
             }
@@ -2709,7 +3646,7 @@ BOOLEAN PhThemeWindowUahWndProc(
                 }
                 else
                 {
-                    FillRect(item->dis.hDC, &itemRect, PhThemeWindowBackgroundBrush);
+                    FillRect(item->dis.hDC, &itemRect, PhpGetThemeBarBackgroundBrush());
                 }
             }
 
@@ -2736,6 +3673,11 @@ BOOLEAN PhThemeWindowUahWndProc(
     return FALSE;
 }
 
+/**
+ * Subclasses a list box to draw it with the window theme.
+ *
+ * \param ListBoxControl A handle to the list box.
+ */
 VOID PhInitializeWindowThemeListboxControl(
     _In_ HWND ListBoxControl
     )
@@ -2745,6 +3687,7 @@ VOID PhInitializeWindowThemeListboxControl(
     context = PhAllocateZero(sizeof(PHP_THEME_WINDOW_STATUSBAR_CONTEXT));
     context->DefaultWindowProc = (WNDPROC)GetWindowLongPtr(ListBoxControl, GWLP_WNDPROC);
     context->WindowDpi = PhGetWindowDpi(ListBoxControl);
+    context->TextPadding = PhScaleToDisplay(2, context->WindowDpi);
     context->CursorPos.x = LONG_MIN;
     context->CursorPos.y = LONG_MIN;
 
@@ -2765,6 +3708,11 @@ VOID PhInitializeWindowThemeListboxControl(
     //SetWindowPos(ListBoxControl, HWND_TOP, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
 }
 
+/**
+ * Subclasses a combo box to draw it with the window theme.
+ *
+ * \param ComboBoxControl A handle to the combo box.
+ */
 VOID PhInitializeWindowThemeComboboxControl(
     _In_ HWND ComboBoxControl
     )
@@ -2784,6 +3732,11 @@ VOID PhInitializeWindowThemeComboboxControl(
     //InvalidateRect(ComboBoxControl, NULL, FALSE);
 }
 
+/**
+ * Subclasses an ACL editor window to draw it with the window theme.
+ *
+ * \param ACLUIControl A handle to the ACL editor window.
+ */
 VOID PhInitializeWindowThemeACLUI(
     _In_ HWND ACLUIControl
 )
@@ -2794,6 +3747,11 @@ VOID PhInitializeWindowThemeACLUI(
     //InvalidateRect(ACLUIControl, NULL, FALSE);
 }
 
+/**
+ * Subclasses an edit control to draw its border with the window theme.
+ *
+ * \param EditControl A handle to the edit control.
+ */
 VOID PhInitializeWindowThemeEditControl(
     _In_ HWND EditControl
     )
@@ -2829,12 +3787,19 @@ VOID PhInitializeWindowThemeEditControl(
     //InvalidateRect(EditControl, NULL, FALSE);
 }
 
+/**
+ * Applies the window theme to a window based on its class.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Reinitialize TRUE if the window was already themed and the theme changed, otherwise FALSE.
+ */
 VOID PhpApplyThemeWindow(
     _In_ HWND WindowHandle,
     _In_ BOOLEAN Reinitialize
     )
 {
     WCHAR windowClassName[MAX_PATH];
+    BOOLEAN darkMode = PhThemeWindowUseDarkBackground();
 
     if (!NT_SUCCESS(PhGetClassName(WindowHandle, windowClassName, RTL_NUMBER_OF(windowClassName), NULL)))
         windowClassName[0] = UNICODE_NULL;
@@ -2844,6 +3809,8 @@ VOID PhpApplyThemeWindow(
         if (!PhGetWindowContext(WindowHandle, LONG_MAX) || PhGetWindowProcedure(WindowHandle) != PhpThemeWindowSubclassProc)
             // Descendants were already visited by the children-first traversal.
             PhpInitializeWindowTheme(WindowHandle, TRUE, FALSE);
+        else if (Reinitialize)
+            PhInitializeThemeWindowFrame(WindowHandle);
     }
     else if (PhEqualStringZ(windowClassName, WC_BUTTON, FALSE))
     {
@@ -2858,7 +3825,7 @@ VOID PhpApplyThemeWindow(
         }
         else    // apply theme for CheckBox, Radio (Dart Vanya)
         {
-            PhWindowThemeSetDarkMode(WindowHandle, TRUE);
+            PhWindowThemeSetDarkMode(WindowHandle, darkMode);
         }
     }
     else if (PhEqualStringZ(windowClassName, WC_TABCONTROL, FALSE))
@@ -2872,14 +3839,14 @@ VOID PhpApplyThemeWindow(
     {
         if (WindowsVersion >= WINDOWS_10_RS5)
         {
-            PhWindowThemeSetDarkMode(WindowHandle, TRUE);
+            PhWindowThemeSetDarkMode(WindowHandle, darkMode);
         }
     }
     else if (PhEqualStringZ(windowClassName, L"PhScrollNew", FALSE))
     {
         if (WindowsVersion >= WINDOWS_10_RS5)
         {
-            PhAllowDarkModeForWindow(WindowHandle, TRUE);
+            PhAllowDarkModeForWindow(WindowHandle, darkMode);
             SendMessage(WindowHandle, WM_THEMECHANGED, 0, 0);
         }
     }
@@ -2896,7 +3863,7 @@ VOID PhpApplyThemeWindow(
         // resolves its colors from PhEnableThemeSupport at WM_THEMECHANGED.
         if (WindowsVersion >= WINDOWS_10_RS5)
         {
-            PhAllowDarkModeForWindow(WindowHandle, TRUE);
+            PhAllowDarkModeForWindow(WindowHandle, darkMode);
         }
 
         SendMessage(WindowHandle, WM_THEMECHANGED, 0, 0);
@@ -2911,14 +3878,19 @@ VOID PhpApplyThemeWindow(
         {
             HWND tooltipWindow = ListView_GetToolTips(WindowHandle);
 
-            PhAllowDarkModeForWindow(WindowHandle, TRUE);
-            PhSetControlTheme(WindowHandle, L"DarkMode_ItemsView");
-            PhWindowThemeSetDarkMode(tooltipWindow, TRUE);
+            PhAllowDarkModeForWindow(WindowHandle, darkMode);
+            PhSetControlTheme(WindowHandle, darkMode ? L"DarkMode_ItemsView" : L"Explorer");
+            PhWindowThemeSetDarkMode(tooltipWindow, darkMode);
         }
 
         if (!PhGetWindowContext(WindowHandle, LONG_MAX))
         {
-            PhSetWindowContext(WindowHandle, LONG_MAX, PhGetWindowProcedure(WindowHandle));
+            PPHP_THEME_WINDOW_LISTVIEW_CONTEXT context = PhAllocateZero(sizeof(PHP_THEME_WINDOW_LISTVIEW_CONTEXT));
+
+            context->DefaultWindowProc = PhGetWindowProcedure(WindowHandle);
+            context->WindowDpi = PhGetWindowDpi(WindowHandle);
+            PhpThemeUpdateListViewGroupMetrics(&context->GroupMetrics, context->WindowDpi);
+            PhSetWindowContext(WindowHandle, LONG_MAX, context);
             PhSetWindowProcedure(WindowHandle, PhpThemeWindowListViewControlSubclassProc);
         }
 
@@ -2934,8 +3906,8 @@ VOID PhpApplyThemeWindow(
         {
             HWND tooltipWindow = TreeView_GetToolTips(WindowHandle);
 
-            PhWindowThemeSetDarkMode(WindowHandle, TRUE);
-            PhWindowThemeSetDarkMode(tooltipWindow, TRUE);
+            PhWindowThemeSetDarkMode(WindowHandle, darkMode);
+            PhWindowThemeSetDarkMode(tooltipWindow, darkMode);
         }
 
         TreeView_SetBkColor(WindowHandle, PhThemeWindowBackgroundColor);// RGB(30, 30, 30));
@@ -2947,7 +3919,7 @@ VOID PhpApplyThemeWindow(
     {
         #define EM_SETBKGNDCOLOR (WM_USER + 67)
         SendMessage(WindowHandle, EM_SETBKGNDCOLOR, 0, PhThemeWindowBackgroundColor);
-        PhWindowThemeSetDarkMode(WindowHandle, TRUE);
+        PhWindowThemeSetDarkMode(WindowHandle, darkMode);
         //InvalidateRect(WindowHandle, NULL, FALSE);
     }
     else if (PhEqualStringZ(windowClassName, L"PhTreeNew", FALSE))
@@ -2956,9 +3928,9 @@ VOID PhpApplyThemeWindow(
         {
             HWND tooltipWindow = TreeNew_GetTooltips(WindowHandle);
 
-            PhWindowThemeSetDarkMode(tooltipWindow, TRUE);
-            PhWindowThemeSetDarkMode(WindowHandle, TRUE);
-            PhAllowDarkModeForWindow(WindowHandle, TRUE);
+            PhWindowThemeSetDarkMode(tooltipWindow, darkMode);
+            PhWindowThemeSetDarkMode(WindowHandle, darkMode);
+            PhAllowDarkModeForWindow(WindowHandle, darkMode);
         }
 
         PhSetWindowFrameChanged(WindowHandle);
@@ -2977,16 +3949,16 @@ VOID PhpApplyThemeWindow(
 
             if (headerWindow = TreeNew_GetFixedHeader(WindowHandle))
             {
-                PhAllowDarkModeForWindow(headerWindow, TRUE);
-                PhSetControlTheme(headerWindow, L"DarkMode_ItemsView");
-                InvalidateRect(headerWindow, NULL, FALSE);
+                PhAllowDarkModeForWindow(headerWindow, darkMode);
+                PhSetControlTheme(headerWindow, darkMode ? L"DarkMode_ItemsView" : L"Explorer");
+                PhInvalidateRect(headerWindow, NULL, FALSE);
             }
 
             if (headerWindow = TreeNew_GetHeader(WindowHandle))
             {
-                PhAllowDarkModeForWindow(headerWindow, TRUE);
-                PhSetControlTheme(headerWindow, L"DarkMode_ItemsView");
-                InvalidateRect(headerWindow, NULL, FALSE);
+                PhAllowDarkModeForWindow(headerWindow, darkMode);
+                PhSetControlTheme(headerWindow, darkMode ? L"DarkMode_ItemsView" : L"Explorer");
+                PhInvalidateRect(headerWindow, NULL, FALSE);
             }
         }
 
@@ -2999,7 +3971,7 @@ VOID PhpApplyThemeWindow(
     {
         if (WindowsVersion >= WINDOWS_10_RS5)
         {
-            PhWindowThemeSetDarkMode(WindowHandle, TRUE);
+            PhWindowThemeSetDarkMode(WindowHandle, darkMode);
         }
 
         if (!PhGetWindowContext(WindowHandle, LONG_MAX))
@@ -3020,7 +3992,7 @@ VOID PhpApplyThemeWindow(
 
             if (info.hwndList)
             {
-                PhWindowThemeSetDarkMode(info.hwndList, TRUE);
+                PhWindowThemeSetDarkMode(info.hwndList, darkMode);
             }
         }
 
@@ -3036,7 +4008,7 @@ VOID PhpApplyThemeWindow(
     {
         if (WindowsVersion >= WINDOWS_10_RS5)
         {
-            PhWindowThemeSetDarkMode(WindowHandle, TRUE);
+            PhWindowThemeSetDarkMode(WindowHandle, darkMode);
         }
 
         if (!PhGetWindowContext(WindowHandle, LONG_MAX))
@@ -3051,7 +4023,7 @@ VOID PhpApplyThemeWindow(
         {
             PhWindowThemeSetDarkMode(
                 WindowHandle,
-                PhGetColorBrightness(PhThemeWindowBackgroundColor) < 128
+                darkMode
                 );
         }
 
@@ -3062,12 +4034,19 @@ VOID PhpApplyThemeWindow(
     else if (PhEqualStringZ(windowClassName, WC_LINK, FALSE))
     {
         // SysLink theme support (Dart Vanya)
-        PhAllowDarkModeForWindow(WindowHandle, TRUE);
+        PhAllowDarkModeForWindow(WindowHandle, darkMode);
     }
 
     //RedrawWindow(WindowHandle, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
+/**
+ * Window enumeration callback which applies the window theme to a window and its descendants.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context A pointer to a PHP_THEME_WINDOW_ENUM_CONTEXT structure.
+ * \return TRUE to continue enumeration.
+ */
 _Function_class_(PH_WINDOW_ENUM_CALLBACK)
 BOOLEAN CALLBACK PhpThemeWindowEnumChildWindows(
     _In_ HWND WindowHandle,
@@ -3087,6 +4066,13 @@ BOOLEAN CALLBACK PhpThemeWindowEnumChildWindows(
     return TRUE;
 }
 
+/**
+ * Window enumeration callback which re-applies the window theme to a window and its descendants.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context A pointer to a PHP_THEME_WINDOW_ENUM_CONTEXT structure.
+ * \return TRUE to continue enumeration.
+ */
 _Function_class_(PH_WINDOW_ENUM_CALLBACK)
 BOOLEAN CALLBACK PhpReInitializeThemeWindowEnumChildWindows(
     _In_ HWND WindowHandle,
@@ -3106,6 +4092,37 @@ BOOLEAN CALLBACK PhpReInitializeThemeWindowEnumChildWindows(
     return TRUE;
 }
 
+/**
+ * Re-applies the current theme to a top-level dialog and its descendants.
+ *
+ * \param WindowHandle The dialog window. Must be owned by the calling thread.
+ */
+VOID PhpReInitializeThemeDialogWindow(
+    _In_ HWND WindowHandle
+    )
+{
+    PHP_THEME_WINDOW_ENUM_CONTEXT enumContext;
+
+    enumContext.Reinitialize = TRUE;
+
+    PhpApplyThemeWindow(WindowHandle, TRUE);
+
+    PhpThemeEnumDirectChildWindows(
+        WindowHandle,
+        PhpReInitializeThemeWindowEnumChildWindows,
+        &enumContext
+        );
+
+    RedrawWindow(WindowHandle, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
+/**
+ * Handles WM_DRAWITEM for owner-drawn controls and menus using the window theme.
+ *
+ * \param WindowHandle A handle to the owner window.
+ * \param DrawInfo The draw item information.
+ * \return TRUE if the item was drawn, otherwise FALSE.
+ */
 BOOLEAN PhThemeWindowDrawItem(
     _In_ HWND WindowHandle,
     _In_ PDRAWITEMSTRUCT DrawInfo
@@ -3131,13 +4148,17 @@ BOOLEAN PhThemeWindowDrawItem(
         {
             PPH_EMENU_ITEM menuItemInfo = (PPH_EMENU_ITEM)DrawInfo->itemData;
             RECT rect = DrawInfo->rcItem;
-            LONG dpiValue = PhGetWindowDpi(WindowHandle);
+            PHP_THEME_MENU_METRICS fallback;
+            PPHP_THEME_MENU_METRICS metrics;
+            LONG dpiValue;
             ULONG drawTextFlags = DT_SINGLELINE | DT_NOCLIP;
 
             // Owner-drawn items without an EMENU item (e.g. menu bar buttons)
             // are drawn by the owner window procedure.
             if (!menuItemInfo)
                 return FALSE;
+            metrics = PhpThemeGetMenuMetrics(WindowHandle, &fallback);
+            dpiValue = metrics->Dpi;
             //HFONT fontHandle;
             //HFONT oldFont = NULL;
 
@@ -3202,8 +4223,8 @@ BOOLEAN PhThemeWindowDrawItem(
 
                 oldTextColor = SetTextColor(DrawInfo->hDC, PhThemeWindowTextColor);
 
-                DrawInfo->rcItem.left += PhScaleToDisplay(8, dpiValue);
-                DrawInfo->rcItem.top += PhScaleToDisplay(3, dpiValue);
+                DrawInfo->rcItem.left += metrics->TextInset;
+                DrawInfo->rcItem.top += metrics->TextOffsetY;
                 DrawText(
                     DrawInfo->hDC,
                     menuCheckText.Buffer,
@@ -3211,8 +4232,8 @@ BOOLEAN PhThemeWindowDrawItem(
                     &DrawInfo->rcItem,
                     DT_VCENTER | DT_NOCLIP
                     );
-                DrawInfo->rcItem.left -= PhScaleToDisplay(8, dpiValue);
-                DrawInfo->rcItem.top -= PhScaleToDisplay(3, dpiValue);
+                DrawInfo->rcItem.left -= metrics->TextInset;
+                DrawInfo->rcItem.top -= metrics->TextOffsetY;
 
                 SetTextColor(DrawInfo->hDC, oldTextColor);
             }
@@ -3221,7 +4242,7 @@ BOOLEAN PhThemeWindowDrawItem(
             {
                 FillRect(DrawInfo->hDC, &DrawInfo->rcItem, PhThemeWindowBackgroundBrush);
 
-                //DrawInfo->rcItem.top += PhScaleToDisplay(1, dpiValue);
+                //DrawInfo->rcItem.top += metrics->ExtraItemHeight;
                 //DrawInfo->rcItem.bottom -= PhScaleToDisplay(2, dpiValue);
                 //DrawFocusRect(drawInfo->hDC, &drawInfo->rcItem);
 
@@ -3299,8 +4320,8 @@ BOOLEAN PhThemeWindowDrawItem(
                     DeleteDC(bufferDc);
                 }
 
-                DrawInfo->rcItem.left += PhScaleToDisplay(25, dpiValue);
-                DrawInfo->rcItem.right -= PhScaleToDisplay(25, dpiValue);
+                DrawInfo->rcItem.left += metrics->GutterWidth;
+                DrawInfo->rcItem.right -= metrics->GutterWidth;
 
                 if ((menuItemInfo->Flags & PH_EMENU_MAINMENU) == PH_EMENU_MAINMENU)
                 {
@@ -3355,7 +4376,7 @@ BOOLEAN PhThemeWindowDrawItem(
                     //if (IsThemeBackgroundPartiallyTransparent(themeHandle, MENU_POPUPSUBMENU, isDisabled ? MSM_DISABLED : MSM_NORMAL))
                     //    DrawThemeParentBackground(DrawInfo->hwndItem, DrawInfo->hDC, NULL);
 
-                    rect.left = rect.right - PhScaleToDisplay(25, dpiValue);
+                    rect.left = rect.right - metrics->GutterWidth;
 
                     PhDrawThemeBackground(
                         themeHandle,
@@ -3413,6 +4434,13 @@ BOOLEAN PhThemeWindowDrawItem(
     return FALSE;
 }
 
+/**
+ * Handles WM_MEASUREITEM for owner-drawn menus using the window theme.
+ *
+ * \param WindowHandle A handle to the owner window.
+ * \param DrawInfo The measure item information.
+ * \return TRUE if the item was measured, otherwise FALSE.
+ */
 BOOLEAN PhThemeWindowMeasureItem(
     _In_ HWND WindowHandle,
     _In_ PMEASUREITEMSTRUCT DrawInfo
@@ -3421,15 +4449,19 @@ BOOLEAN PhThemeWindowMeasureItem(
     if (DrawInfo->CtlType == ODT_MENU)
     {
         PPH_EMENU_ITEM menuItemInfo = (PPH_EMENU_ITEM)DrawInfo->itemData;
-        LONG dpiValue = PhGetWindowDpi(WindowHandle);
+        PHP_THEME_MENU_METRICS fallback;
+        PPHP_THEME_MENU_METRICS metrics;
+        LONG dpiValue;
 
         // Owner-drawn items without an EMENU item (e.g. menu bar buttons)
         // are measured by the owner window procedure.
         if (!menuItemInfo)
             return FALSE;
 
-        DrawInfo->itemWidth = PhScaleToDisplay(100, dpiValue);
-        DrawInfo->itemHeight = PhScaleToDisplay(100, dpiValue);
+        metrics = PhpThemeGetMenuMetrics(WindowHandle, &fallback);
+        dpiValue = metrics->Dpi;
+        DrawInfo->itemWidth = metrics->DefaultItemSize;
+        DrawInfo->itemHeight = metrics->DefaultItemSize;
 
         if ((menuItemInfo->Flags & PH_EMENU_SEPARATOR) == PH_EMENU_SEPARATOR)
         {
@@ -3471,8 +4503,8 @@ BOOLEAN PhThemeWindowMeasureItem(
                 {
                     if (GetTextExtentPoint32(hdc, text, (ULONG)textCount, &textSize))
                     {
-                        DrawInfo->itemWidth = textSize.cx + (cyborder * 2) + PhScaleToDisplay(90, dpiValue); // HACK
-                        DrawInfo->itemHeight = cymenu + (cyborder * 2) + PhScaleToDisplay(1, dpiValue);
+                        DrawInfo->itemWidth = textSize.cx + (cyborder * 2) + metrics->ExtraItemWidth; // HACK
+                        DrawInfo->itemHeight = cymenu + (cyborder * 2) + metrics->ExtraItemHeight;
                     }
                 }
 
@@ -3481,7 +4513,7 @@ BOOLEAN PhThemeWindowMeasureItem(
                 //    SelectFont(hdc, oldFont);
                 //}
 
-                ReleaseDC(WindowHandle, hdc);
+                PhReleaseDC(WindowHandle, hdc);
             }
 
             //if (fontHandle)
@@ -3606,6 +4638,14 @@ BOOLEAN PhThemeWindowMeasureItem(
 //    ImageList_Destroy(TreeView_SetImageList(g_hwndChild, himl, TVSIL_STATE));
 //}
 
+/**
+ * Draws the icon of a button.
+ *
+ * \param DrawInfo The custom draw information.
+ * \param ButtonIcon A handle to the icon.
+ * \param ButtonRect The button rectangle.
+ * \param WindowDpi The DPI of the window.
+ */
 VOID PhThemeDrawButtonIcon(
     _In_ LPNMCUSTOMDRAW DrawInfo,
     _In_ HICON ButtonIcon,
@@ -3667,7 +4707,12 @@ VOID PhThemeDrawButtonIcon(
 
         if (Button_GetImageList(DrawInfo->hdr.hwndFrom, &imageList) && imageList.himl)
         {
-            ButtonRect->left += PhScaleToDisplay(1, WindowDpi);
+            PPHP_THEME_WINDOW_CONTEXT context = PhpThemeGetWindowMetricsContext(GetParent(DrawInfo->hdr.hwndFrom));
+            BOOLEAN useCachedMetrics = context && context->MenuMetrics.Dpi == WindowDpi;
+            LONG imageInset = useCachedMetrics ? context->ButtonImageInset : PhScaleToDisplay(1, WindowDpi);
+            LONG imageSpacing = useCachedMetrics ? context->ButtonImageSpacing : PhScaleToDisplay(5, WindowDpi);
+
+            ButtonRect->left += imageInset;
 
             PhImageListDrawIcon(
                 imageList.himl,
@@ -3679,11 +4724,17 @@ VOID PhThemeDrawButtonIcon(
                 FALSE
                 );
 
-            ButtonRect->left += PhScaleToDisplay(5, WindowDpi);
+            ButtonRect->left += imageSpacing;
         }
     }
 }
 
+/**
+ * Handles NM_CUSTOMDRAW for buttons using the window theme.
+ *
+ * \param DrawInfo The custom draw information.
+ * \return The custom draw result.
+ */
 LRESULT CALLBACK PhThemeWindowDrawButton(
     _In_ LPNMCUSTOMDRAW DrawInfo
     )
@@ -3717,7 +4768,7 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
             PPH_STRING buttonText;
             HICON buttonIcon;
             LONG dpiValue;
-            COLORREF frameColor;
+            COLORREF borderColor;
 
             ULONG buttonType = buttonStyle & BS_TYPEMASK;
             BOOLEAN isCheckbox = buttonType == BS_AUTOCHECKBOX || buttonType == BS_CHECKBOX || buttonType == BS_AUTO3STATE || buttonType == BS_3STATE;
@@ -3726,6 +4777,8 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
             if (!isCheckbox && !isRadio && PhEnableThemeNativeButtons && !PhEnableThemeAcrylicWindowSupport)
                 return CDRF_DODEFAULT;
 
+            borderColor = PhGetColorBrightness(PhGetWindowThemePalette()->BackgroundColor) < 128 ?
+                PhThemeWindowBorderColor : PhThemeWindowBackground2Color;
             dpiValue = PhGetWindowDpi(DrawInfo->hdr.hwndFrom);
             buttonText = PhGetWindowText(DrawInfo->hdr.hwndFrom);
 
@@ -3783,7 +4836,7 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
                         FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
                     }
 
-                    PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowEditNormalBorderColor);
+                    PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, borderColor);
 
                     PhThemeDrawButtonIcon(DrawInfo, buttonIcon, &bufferRect, dpiValue);
                 }
@@ -3954,13 +5007,8 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
                     FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
                 }
 
-                if (isFocused)
-                    frameColor = PHP_THEME_WINDOW_BORDER_COLOR;
-                else
-                    frameColor = PhThemeWindowEditNormalBorderColor;
-
                 SetBkMode(DrawInfo->hdc, TRANSPARENT);
-                PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, frameColor);
+                PhpThemeFrameRect(DrawInfo->hdc, &DrawInfo->rc, isFocused ? PhThemeWindowHighlightColor : borderColor);
 
                 PhThemeDrawButtonIcon(DrawInfo, buttonIcon, &bufferRect, dpiValue);
 
@@ -3984,6 +5032,12 @@ LRESULT CALLBACK PhThemeWindowDrawButton(
     return CDRF_DODEFAULT;
 }
 
+/**
+ * Handles NM_CUSTOMDRAW for rebars using the window theme.
+ *
+ * \param DrawInfo The custom draw information.
+ * \return The custom draw result.
+ */
 LRESULT CALLBACK PhThemeWindowDrawRebar(
     _In_ LPNMCUSTOMDRAW DrawInfo
     )
@@ -3996,7 +5050,7 @@ LRESULT CALLBACK PhThemeWindowDrawRebar(
             {
                 // Note: The background is erased by the WM_PAINT in PhRebarWindowHookProcedure
                 SetTextColor(DrawInfo->hdc, PhThemeWindowTextColor);
-                FillRect(DrawInfo->hdc, &DrawInfo->rc, PhThemeWindowBackgroundBrush);
+                FillRect(DrawInfo->hdc, &DrawInfo->rc, PhpGetThemeBarBackgroundBrush());
             }
         }
         return CDRF_NOTIFYITEMDRAW | CDRF_NOTIFYPOSTPAINT;
@@ -4108,6 +5162,12 @@ LRESULT CALLBACK PhThemeWindowDrawRebar(
     return CDRF_DODEFAULT;
 }
 
+/**
+ * Handles NM_CUSTOMDRAW for toolbars using the window theme.
+ *
+ * \param DrawInfo The custom draw information.
+ * \return The custom draw result.
+ */
 LRESULT CALLBACK PhThemeWindowDrawToolbar(
     _In_ LPNMTBCUSTOMDRAW DrawInfo
     )
@@ -4193,7 +5253,7 @@ LRESULT CALLBACK PhThemeWindowDrawToolbar(
             else
             {
                 // normal
-                FillRect(DrawInfo->nmcd.hdc, &DrawInfo->nmcd.rc, PhThemeWindowBackgroundBrush);
+                FillRect(DrawInfo->nmcd.hdc, &DrawInfo->nmcd.rc, PhpGetThemeBarBackgroundBrush());
             }
 
             dpiValue = PhGetWindowDpi(DrawInfo->nmcd.hdr.hwndFrom);
@@ -4291,11 +5351,20 @@ LRESULT CALLBACK PhThemeWindowDrawToolbar(
     return CDRF_DODEFAULT;
 }
 
+/**
+ * Draws the collapse button of a list view group header.
+ *
+ * \param WindowHandle A handle to the list view.
+ * \param Hdc A handle to the device context.
+ * \param HeaderRect The group header rectangle.
+ * \param Metrics The list view group metrics.
+ * \param Collapsed TRUE if the group is collapsed, otherwise FALSE.
+ */
 VOID PhpThemeWindowDrawListViewGroupButton(
     _In_ HWND WindowHandle,
     _In_ HDC Hdc,
     _In_ PRECT HeaderRect,
-    _In_ LONG DpiValue,
+    _In_ const PHP_THEME_LISTVIEW_GROUP_METRICS *Metrics,
     _In_ BOOLEAN Collapsed
     )
 {
@@ -4313,11 +5382,11 @@ VOID PhpThemeWindowDrawListViewGroupButton(
     LONG centerX;
     LONG centerY;
 
-    buttonSize = PhScaleToDisplay(16, DpiValue);
-    buttonMargin = PhScaleToDisplay(6, DpiValue);
-    chevronHalfWidth = PhScaleToDisplay(4, DpiValue);
-    chevronHalfHeight = PhScaleToDisplay(2, DpiValue);
-    penWidth = PhScaleToDisplay(1, DpiValue);
+    buttonSize = Metrics->ButtonSize;
+    buttonMargin = Metrics->ButtonMargin;
+    chevronHalfWidth = Metrics->ChevronHalfWidth;
+    chevronHalfHeight = Metrics->ChevronHalfHeight;
+    penWidth = Metrics->PenWidth;
 
     if (buttonSize < 12)
         buttonSize = 12;
@@ -4337,7 +5406,7 @@ VOID PhpThemeWindowDrawListViewGroupButton(
     buttonRect.bottom = buttonRect.top + buttonSize;
 
     // Hit-test the cursor against the button (CDIS_HOT isn't set for group headers).
-    if (GetCursorPos(&cursorPoint) && ScreenToClient(WindowHandle, &cursorPoint))
+    if (PhGetCursorPos(&cursorPoint) && PhScreenToClient(WindowHandle, &cursorPoint))
     {
         hot = !!PtInRect(&buttonRect, cursorPoint);
     }
@@ -4388,6 +5457,12 @@ VOID PhpThemeWindowDrawListViewGroupButton(
     RestoreDC(Hdc, savedDc);
 }
 
+/**
+ * Handles NM_CUSTOMDRAW for list view group headers using the window theme.
+ *
+ * \param DrawInfo The custom draw information.
+ * \return The custom draw result.
+ */
 LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
     _In_ LPNMLVCUSTOMDRAW DrawInfo
     )
@@ -4396,17 +5471,36 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
     {
     case CDDS_PREPAINT:
         {
-            LONG dpiValue = PhGetWindowDpi(DrawInfo->nmcd.hdr.hwndFrom);
+            HWND windowHandle = DrawInfo->nmcd.hdr.hwndFrom;
+            PPHP_THEME_WINDOW_LISTVIEW_CONTEXT context = NULL;
+            PHP_THEME_LISTVIEW_GROUP_METRICS fallback;
+            const PHP_THEME_LISTVIEW_GROUP_METRICS *groupMetrics;
+            LONG dpiValue;
             HFONT fontHandle = NULL;
             HFONT oldFontHandle = NULL;
             LVGROUP groupInfo;
+
+            if (PhGetWindowProcedure(windowHandle) == PhpThemeWindowListViewControlSubclassProc)
+                context = PhGetWindowContext(windowHandle, LONG_MAX);
+
+            if (context)
+            {
+                dpiValue = context->WindowDpi;
+                groupMetrics = &context->GroupMetrics;
+            }
+            else
+            {
+                dpiValue = PhGetWindowDpi(windowHandle);
+                PhpThemeUpdateListViewGroupMetrics(&fallback, dpiValue);
+                groupMetrics = &fallback;
+            }
 
             {
                 NONCLIENTMETRICS metrics = { sizeof(NONCLIENTMETRICS) };
 
                 if (PhGetSystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, dpiValue))
                 {
-                    metrics.lfMessageFont.lfHeight = PhScaleToDisplay(-11, dpiValue);
+                    metrics.lfMessageFont.lfHeight = groupMetrics->FontHeight;
                     metrics.lfMessageFont.lfWeight = FW_BOLD;
 
                     fontHandle = CreateFontIndirect(&metrics.lfMessageFont);
@@ -4453,7 +5547,7 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
 
                 if (collapsible)
                 {
-                    textRect.right -= PhScaleToDisplay(26, dpiValue);
+                    textRect.right -= groupMetrics->ButtonReserve;
 
                     if (textRect.right < textRect.left)
                         textRect.right = textRect.left;
@@ -4465,7 +5559,7 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
                     RECT measureRect;
                     RECT lineRect;
 
-                    textRect.left += PhScaleToDisplay(10, dpiValue);
+                    textRect.left += groupMetrics->TextInset;
                     DrawText(
                         DrawInfo->nmcd.hdc,
                         groupInfo.pszHeader,
@@ -4483,7 +5577,7 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
                         DT_LEFT | DT_SINGLELINE | DT_HIDEPREFIX | DT_CALCRECT
                         );
 
-                    lineRect.left = measureRect.right + PhScaleToDisplay(2, dpiValue);
+                    lineRect.left = measureRect.right + groupMetrics->ChevronHalfHeight;
                     lineRect.right = textRect.right;
                     lineRect.top = textRect.top + (textRect.bottom - textRect.top) / 2;
                     lineRect.bottom = lineRect.top + 1;
@@ -4500,7 +5594,7 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
                         DrawInfo->nmcd.hdr.hwndFrom,
                         DrawInfo->nmcd.hdc,
                         &DrawInfo->rcText,
-                        dpiValue,
+                        groupMetrics,
                         !!(groupInfo.state & LVGS_COLLAPSED)
                         );
                 }
@@ -4522,8 +5616,15 @@ LRESULT CALLBACK PhpThemeWindowDrawListViewGroup(
     return CDRF_DODEFAULT;
 }
 
+/**
+ * Window enumeration callback which forwards WM_SYSCOLORCHANGE to a child window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context Unused.
+ * \return TRUE to continue enumeration.
+ */
 _Function_class_(PH_WINDOW_ENUM_CALLBACK)
-static BOOLEAN CALLBACK PhpThemeWindowForwardSysColorChangeCallback(
+BOOLEAN CALLBACK PhpThemeWindowForwardSysColorChangeCallback(
     _In_ HWND WindowHandle,
     _In_opt_ PVOID Context
     )
@@ -4536,6 +5637,15 @@ static BOOLEAN CALLBACK PhpThemeWindowForwardSysColorChangeCallback(
     return TRUE;
 }
 
+/**
+ * Subclass window procedure for themed top-level windows and dialogs.
+ *
+ * \param hWnd A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowSubclassProc(
     _In_ HWND hWnd,
     _In_ UINT uMsg,
@@ -4543,17 +5653,32 @@ LRESULT CALLBACK PhpThemeWindowSubclassProc(
     _In_ LPARAM lParam
     )
 {
+    PPHP_THEME_WINDOW_CONTEXT context;
     WNDPROC oldWndProc;
 
-    if (!(oldWndProc = PhGetWindowContext(hWnd, LONG_MAX)))
+    if (!(context = PhGetWindowContext(hWnd, LONG_MAX)))
         return FALSE;
+
+    oldWndProc = context->DefaultWindowProc;
+
+    if (PhpThemeReInitializeMessage && uMsg == PhpThemeReInitializeMessage)
+    {
+        // Posted by PhReInitializeWindowTheme on another thread. (dmex)
+        PhpReInitializeThemeDialogWindow(hWnd);
+        return 0;
+    }
 
     switch (uMsg)
     {
     case WM_NCDESTROY:
         {
             PhpThemeRestoreSubclassWindowProcedure(hWnd, oldWndProc, LONG_MAX);
+            PhFree(context);
         }
+        break;
+    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
+        PhpThemeUpdateWindowMetrics(context, hWnd);
         break;
     case WM_ERASEBKGND:
         {
@@ -4645,7 +5770,7 @@ LRESULT CALLBACK PhpThemeWindowSubclassProc(
             LRESULT result;
 
             if (uMsg == WM_NCACTIVATE)
-                PhpUpdateThemeWindowBorderColor(hWnd, !!wParam);
+                PhUpdateThemeWindowBorderColor(hWnd, !!wParam, FALSE);
 
             result = CallWindowProc(oldWndProc, hWnd, uMsg, wParam, lParam);
 
@@ -4658,6 +5783,14 @@ LRESULT CALLBACK PhpThemeWindowSubclassProc(
     return CallWindowProc(oldWndProc, hWnd, uMsg, wParam, lParam);
 }
 
+/**
+ * Draws a group box using the window theme.
+ *
+ * \param WindowHandle A handle to the group box.
+ * \param bufferDc A handle to the device context.
+ * \param clientRect The client rectangle.
+ * \param WindowProcedure The original window procedure.
+ */
 VOID ThemeWindowRenderGroupBoxControl(
     _In_ HWND WindowHandle,
     _In_ HDC bufferDc,
@@ -4705,11 +5838,19 @@ VOID ThemeWindowRenderGroupBoxControl(
             &bufferRect,
             DT_LEFT | DT_END_ELLIPSIS | DT_SINGLELINE
             );
-        bufferRect.left -= PhScaleToDisplay(10, dpiValue);
     }
 }
 
+/**
+ * Draws a group box using the window theme, excluding the area of sibling controls.
+ *
+ * \param Context The group box context.
+ * \param WindowHandle A handle to the group box.
+ * \param BufferDc A handle to the device context.
+ * \param ClientRect The client rectangle.
+ */
 VOID ThemeWindowRenderClippedGroupBoxControl(
+    _In_ PPHP_THEME_WINDOW_GROUPBOX_CONTEXT Context,
     _In_ HWND WindowHandle,
     _In_ HDC BufferDc,
     _In_ PRECT ClientRect
@@ -4719,7 +5860,6 @@ VOID ThemeWindowRenderClippedGroupBoxControl(
     WCHAR text[0x80];
     HFONT oldFont;
     SIZE textSize = { 0 };
-    LONG dpiValue;
 
     SetBkMode(BufferDc, TRANSPARENT);
     FillRect(BufferDc, ClientRect, PhThemeWindowBackgroundBrush);
@@ -4728,8 +5868,6 @@ VOID ThemeWindowRenderClippedGroupBoxControl(
 
     if (!oldFont)
         oldFont = SelectFont(BufferDc, PhGetStockObject(DEFAULT_GUI_FONT));
-
-    dpiValue = PhGetWindowDpi(WindowHandle);
 
     if (NT_SUCCESS(PhGetWindowTextToBuffer(WindowHandle, PH_GET_WINDOW_TEXT_INTERNAL, text, RTL_NUMBER_OF(text), &returnLength)))
     {
@@ -4766,8 +5904,8 @@ VOID ThemeWindowRenderClippedGroupBoxControl(
 
     if (returnLength)
     {
-        LONG textOffsetX = PhScaleToDisplay(9, dpiValue);
-        LONG textPadding = PhScaleToDisplay(3, dpiValue);
+        LONG textOffsetX = Context->TextOffsetX;
+        LONG textPadding = Context->TextPadding;
         RECT textRect = { textOffsetX, 0, textOffsetX + textSize.cx + textPadding * 2, textSize.cy };
 
         SetTextColor(BufferDc, PhThemeWindowTextColor);
@@ -4781,6 +5919,15 @@ VOID ThemeWindowRenderClippedGroupBoxControl(
         SelectFont(BufferDc, oldFont);
 }
 
+/**
+ * Subclass window procedure for themed group boxes.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowGroupBoxSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -4803,6 +5950,10 @@ LRESULT CALLBACK PhpThemeWindowGroupBoxSubclassProc(
             PhpThemeRestoreSubclassWindowProcedure(WindowHandle, oldWndProc, LONG_MAX);
             PhFree(context);
         }
+        break;
+    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
+        PhpThemeUpdateGroupBoxMetrics(context, WindowHandle);
         break;
     case WM_ERASEBKGND:
     //    {
@@ -4839,12 +5990,12 @@ LRESULT CALLBACK PhpThemeWindowGroupBoxSubclassProc(
 
                 if (PhBeginBufferedPaint(hdc, &paintStruct.rcPaint, PHBF_TOPDOWNDIB, NULL, &paintBuffer, &bufferDc))
                 {
-                    ThemeWindowRenderClippedGroupBoxControl(WindowHandle, bufferDc, &clientRect);
+                    ThemeWindowRenderClippedGroupBoxControl(context, WindowHandle, bufferDc, &clientRect);
                     PhEndBufferedPaint(&paintBuffer, TRUE);
                 }
                 else
                 {
-                    ThemeWindowRenderClippedGroupBoxControl(WindowHandle, hdc, &clientRect);
+                    ThemeWindowRenderClippedGroupBoxControl(context, WindowHandle, hdc, &clientRect);
                 }
             }
 
@@ -4856,6 +6007,105 @@ LRESULT CALLBACK PhpThemeWindowGroupBoxSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Draws a group box using the window theme for PhInitializeThemeWindowGroupBoxEx().
+ *
+ * \param Context The group box context.
+ * \param WindowHandle A handle to the group box.
+ * \param BufferDc A handle to the device context.
+ * \param ClientRect The client rectangle.
+ */
+VOID ThemeWindowRenderGroupBoxExControl(
+    _In_ PPHP_THEME_WINDOW_GROUPBOX_CONTEXT Context,
+    _In_ HWND WindowHandle,
+    _In_ HDC BufferDc,
+    _In_ PRECT ClientRect
+    )
+{
+    HFONT font;
+    HFONT oldFont;
+    PPH_STRING text;
+    SIZE textSize;
+    RECT frameRect;
+    HPEN framePen;
+    HPEN oldPen;
+    HBRUSH oldBrush;
+
+    SetBkMode(BufferDc, TRANSPARENT);
+    FillRect(BufferDc, ClientRect, PhThemeWindowBackgroundBrush);
+
+    // Setup font for text measurement.
+    font = GetWindowFont(WindowHandle);
+    oldFont = SelectFont(BufferDc, font);
+
+    // Get and measure the group box title text using PPH_STRING.
+    text = PhGetWindowText(WindowHandle);
+    textSize.cx = 0;
+    textSize.cy = 0;
+
+    if (!PhIsNullOrEmptyString(text))
+    {
+        GetTextExtentPoint32(
+            BufferDc,
+            text->Buffer,
+            (ULONG)(text->Length / sizeof(WCHAR)),
+            &textSize
+            );
+    }
+
+    // Draw the frame border. The top edge starts at the vertical midpoint of
+    // the text so the label sits centered on the top line.
+    frameRect = *ClientRect;
+    frameRect.top += (textSize.cy / 2);
+
+    framePen = CreatePen(PS_SOLID, 1, PhThemeWindowGroupBoxFrameColor);
+    oldPen = SelectPen(BufferDc, framePen);
+    oldBrush = SelectBrush(BufferDc, PhGetStockObject(NULL_BRUSH));
+
+    Rectangle(BufferDc, frameRect.left, frameRect.top, frameRect.right, frameRect.bottom);
+
+    SelectBrush(BufferDc, oldBrush);
+    SelectPen(BufferDc, oldPen);
+    DeletePen(framePen);
+
+    // Draw the text label over the top border line.
+    if (!PhIsNullOrEmptyString(text))
+    {
+        RECT textRect;
+        LONG textOffsetX = Context->TextOffsetX;
+        LONG textPadding = Context->TextPadding;
+
+        textRect.left = textOffsetX;
+        textRect.top = 0;
+        textRect.right = textOffsetX + textSize.cx + (textPadding * 2);
+        textRect.bottom = textSize.cy;
+
+        FillRect(BufferDc, &textRect, PhThemeWindowBackgroundBrush);
+        SetTextColor(BufferDc, PhThemeWindowTextColor);
+        TextOut(
+            BufferDc,
+            textOffsetX + textPadding,
+            0,
+            text->Buffer,
+            (ULONG)(text->Length / sizeof(WCHAR))
+            );
+    }
+
+    if (text)
+        PhDereferenceObject(text);
+
+    SelectFont(BufferDc, oldFont);
+}
+
+/**
+ * Subclass window procedure for themed group boxes initialized by PhInitializeThemeWindowGroupBoxEx().
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhThemeWindowGroupBoxExSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -4879,6 +6129,10 @@ LRESULT CALLBACK PhThemeWindowGroupBoxExSubclassProc(
             PhFree(context);
         }
         break;
+    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
+        PhpThemeUpdateGroupBoxMetrics(context, WindowHandle);
+        break;
     case WM_ERASEBKGND:
         return TRUE;
     case WM_PAINT:
@@ -4887,14 +6141,6 @@ LRESULT CALLBACK PhThemeWindowGroupBoxExSubclassProc(
             HDC hdc;
             RECT clientRect;
             HDC memoryDc;
-            HFONT font;
-            HFONT oldFont;
-            PPH_STRING text;
-            SIZE textSize;
-            RECT frameRect;
-            HPEN framePen;
-            HPEN oldPen;
-            HBRUSH oldBrush;
             PH_BUFFERED_PAINT paintBuffer;
             PH_PAINTPARAMS paintParams;
             BOOLEAN bufferedPaint;
@@ -4902,87 +6148,32 @@ LRESULT CALLBACK PhThemeWindowGroupBoxExSubclassProc(
             if (!(hdc = BeginPaint(WindowHandle, &ps)))
                 return 0;
 
-            GetClientRect(WindowHandle, &clientRect);
+            context->Painted = TRUE;
+            PhGetClientRect(WindowHandle, &clientRect);
             PhpThemeExcludeGroupBoxSiblings(WindowHandle, hdc, &clientRect);
 
             memset(&paintParams, 0, sizeof(PH_PAINTPARAMS));
             paintParams.Size = sizeof(PH_PAINTPARAMS);
-            paintParams.Flags = BPPF_ERASE;
+            paintParams.Flags = BPPF_ERASE | BPPF_NOCLIP;
 
-            // Paint directly to the window DC when the buffer can't be created. (dmex)
-            bufferedPaint = PhBeginBufferedPaint(hdc, &clientRect, PHBF_COMPATIBLEBITMAP, &paintParams, &paintBuffer, &memoryDc);
-
-            if (!bufferedPaint)
-                memoryDc = hdc;
-
-            SetBkMode(memoryDc, TRANSPARENT);
-            FillRect(memoryDc, &clientRect, PhThemeWindowBackgroundBrush);
-
-            // Setup font for text measurement.
-            font = GetWindowFont(WindowHandle);
-            oldFont = SelectFont(memoryDc, font);
-
-            // Get and measure the group box title text using PPH_STRING.
-            text = PhGetWindowText(WindowHandle);
-            textSize.cx = 0;
-            textSize.cy = 0;
-
-            if (!PhIsNullOrEmptyString(text))
-            {
-                GetTextExtentPoint32(
-                    memoryDc,
-                    text->Buffer,
-                    (ULONG)(text->Length / sizeof(WCHAR)),
-                    &textSize
-                    );
-            }
-
-            // Draw the frame border. The top edge starts at the vertical midpoint of
-            // the text so the label sits centered on the top line.
-            frameRect = clientRect;
-            frameRect.top += (textSize.cy / 2);
-
-            framePen = CreatePen(PS_SOLID, 1, PhThemeWindowGroupBoxFrameColor);
-            oldPen = SelectPen(memoryDc, framePen);
-            oldBrush = SelectBrush(memoryDc, PhGetStockObject(NULL_BRUSH));
-
-            Rectangle(memoryDc, frameRect.left, frameRect.top, frameRect.right, frameRect.bottom);
-
-            SelectBrush(memoryDc, oldBrush);
-            SelectPen(memoryDc, oldPen);
-            DeletePen(framePen);
-
-            // Draw the text label over the top border line.
-            if (!PhIsNullOrEmptyString(text))
-            {
-                RECT textRect;
-                LONG dpiValue = PhGetWindowDpi(WindowHandle);
-                LONG textOffsetX = PhScaleToDisplay(9, dpiValue);
-                LONG textPadding = PhScaleToDisplay(3, dpiValue);
-
-                textRect.left = textOffsetX;
-                textRect.top = 0;
-                textRect.right = textOffsetX + textSize.cx + (textPadding * 2);
-                textRect.bottom = textSize.cy;
-
-                FillRect(memoryDc, &textRect, PhThemeWindowBackgroundBrush);
-                SetTextColor(memoryDc, PhThemeWindowTextColor);
-                TextOut(
-                    memoryDc,
-                    textOffsetX + textPadding,
-                    0,
-                    text->Buffer,
-                    (ULONG)(text->Length / sizeof(WCHAR))
-                    );
-            }
-
-            if (text)
-                PhDereferenceObject(text);
-
-            SelectFont(memoryDc, oldFont);
+            bufferedPaint = PhBeginBufferedPaint(
+                hdc,
+                &clientRect,
+                PHBF_COMPATIBLEBITMAP,
+                &paintParams,
+                &paintBuffer,
+                &memoryDc
+                );
 
             if (bufferedPaint)
+            {
+                ThemeWindowRenderGroupBoxExControl(context, WindowHandle, memoryDc, &clientRect);
                 PhEndBufferedPaint(&paintBuffer, TRUE);
+            }
+            else
+            {
+                ThemeWindowRenderGroupBoxExControl(context, WindowHandle, hdc, &clientRect);
+            }
 
             EndPaint(WindowHandle, &ps);
         }
@@ -4992,6 +6183,13 @@ LRESULT CALLBACK PhThemeWindowGroupBoxExSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Draws a progress bar using the window theme.
+ *
+ * \param WindowHandle A handle to the progress bar.
+ * \param BufferDc A handle to the device context.
+ * \param ClientRect The client rectangle.
+ */
 VOID ThemeWindowRenderProgressBarControl(
     _In_ HWND WindowHandle,
     _In_ HDC BufferDc,
@@ -5013,7 +6211,7 @@ VOID ThemeWindowRenderProgressBarControl(
 
     borderSize = 1;
     fillRect = *ClientRect;
-    InflateRect(&fillRect, -borderSize, -borderSize);
+    PhInflateRect(&fillRect, -borderSize, -borderSize);
 
     state = (INT)SendMessage(WindowHandle, PBM_GETSTATE, 0, 0);
 
@@ -5067,6 +6265,15 @@ VOID ThemeWindowRenderProgressBarControl(
     FrameRect(BufferDc, ClientRect, PhStockDcBrush);
 }
 
+/**
+ * Subclass window procedure for themed progress bars.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowProgressBarSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -5090,6 +6297,7 @@ LRESULT CALLBACK PhpThemeWindowProgressBarSubclassProc(
     case WM_ERASEBKGND:
         return 1;
     case WM_PAINT:
+        context->Painted = TRUE;
         PhpThemePaintBufferedWindow(WindowHandle, PhpThemePaintProgressBarCallback, NULL);
         return 0;
     case PBM_SETPOS:
@@ -5100,7 +6308,7 @@ LRESULT CALLBACK PhpThemeWindowProgressBarSubclassProc(
     case PBM_SETMARQUEE:
         {
             LRESULT result = CallWindowProc(context->DefaultWindowProc, WindowHandle, uMsg, wParam, lParam);
-            InvalidateRect(WindowHandle, NULL, FALSE);
+            PhInvalidateRect(WindowHandle, NULL, FALSE);
             return result;
         }
     }
@@ -5108,6 +6316,11 @@ LRESULT CALLBACK PhpThemeWindowProgressBarSubclassProc(
     return CallWindowProc(context->DefaultWindowProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Subclasses a progress bar to draw it with the window theme.
+ *
+ * \param ProgressBarHandle A handle to the progress bar.
+ */
 VOID PhInitializeThemeWindowProgressBar(
     _In_ HWND ProgressBarHandle
     )
@@ -5124,6 +6337,15 @@ VOID PhInitializeThemeWindowProgressBar(
     //InvalidateRect(ProgressBarHandle, NULL, FALSE);
 }
 
+/**
+ * Draws a tab control using the window theme.
+ *
+ * \param Context The tab control context.
+ * \param WindowHandle A handle to the tab control.
+ * \param bufferDc A handle to the device context.
+ * \param clientRect The client rectangle.
+ * \param WindowProcedure The original window procedure.
+ */
 VOID ThemeWindowRenderTabControl(
     _In_ PPHP_THEME_WINDOW_TAB_CONTEXT Context,
     _In_ HWND WindowHandle,
@@ -5132,8 +6354,8 @@ VOID ThemeWindowRenderTabControl(
     _In_ WNDPROC WindowProcedure
     )
 {
-    INT currentSelection;
-    INT count;
+    LONG currentSelection;
+    LONG count;
     RECT contentRect;
     TCITEM tabItem;
     HFONT oldFont;
@@ -5183,9 +6405,9 @@ VOID ThemeWindowRenderTabControl(
     tabItem.cchTextMax = RTL_NUMBER_OF(tabHeaderText);
     tabItem.pszText = tabHeaderText;
 
-    for (INT pass = 0; pass < 2; pass++)
+    for (LONG pass = 0; pass < 2; pass++)
     {
-        for (INT i = 0; i < count; i++)
+        for (LONG i = 0; i < count; i++)
         {
             RECT itemRect;
             RECT textRect;
@@ -5256,13 +6478,22 @@ VOID ThemeWindowRenderTabControl(
         SelectFont(bufferDc, oldFont);
 }
 
+/**
+ * Draws a tab control using the window theme (previous implementation).
+ *
+ * \param Context The tab control context.
+ * \param WindowHandle A handle to the tab control.
+ * \param bufferDc A handle to the device context.
+ * \param clientRect The client rectangle.
+ * \param WindowProcedure The original window procedure.
+ */
 VOID ThemeWindowRenderTabControlOld(
     _In_ PPHP_THEME_WINDOW_TAB_CONTEXT Context,
     _In_ HWND WindowHandle,
     _In_ HDC bufferDc,
     _In_ PRECT clientRect,
     _In_ WNDPROC WindowProcedure
-)
+    )
 {
     //RECT windowRect;
 
@@ -5345,13 +6576,13 @@ VOID ThemeWindowRenderTabControlOld(
             //        {
             //            SetTextColor(bufferDc, RGB(0xff, 0xff, 0xff));
             //            SetDCBrushColor(bufferDc, PhThemeWindowHighlightColor);
-            //            FillRect(bufferDc, &itemRect, PhGetStockBrush(DC_BRUSH));
+            //            FillRect(bufferDc, &itemRect, PhStockDcBrush);
             //        }
             //        else
             //        {
             //            SetTextColor(bufferDc, PhThemeWindowTextColor);
             //            SetDCBrushColor(bufferDc, PhThemeWindowBackgroundColor);
-            //            FillRect(bufferDc, &itemRect, PhGetStockBrush(DC_BRUSH));
+            //            FillRect(bufferDc, &itemRect, PhStockDcBrush);
             //        }
             //    }
             //    break;
@@ -5407,6 +6638,16 @@ VOID ThemeWindowRenderTabControlOld(
 
     }
 }
+
+/**
+ * Subclass window procedure for themed tab controls.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowTabControlWndSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -5474,13 +6715,13 @@ LRESULT CALLBACK PhpThemeWindowTabControlWndSubclassProc(
                 if (oldIndex >= 0 && TabCtrl_GetItemRect(WindowHandle, oldIndex, &itemRect))
                 {
                     PhInflateRect(&itemRect, cxEdge, cyEdge);
-                    InvalidateRect(WindowHandle, &itemRect, FALSE);
+                    PhInvalidateRect(WindowHandle, &itemRect, FALSE);
                 }
 
                 if (newIndex >= 0 && TabCtrl_GetItemRect(WindowHandle, newIndex, &itemRect))
                 {
                     PhInflateRect(&itemRect, cxEdge, cyEdge);
-                    InvalidateRect(WindowHandle, &itemRect, FALSE);
+                    PhInvalidateRect(WindowHandle, &itemRect, FALSE);
                 }
             }
         }
@@ -5506,7 +6747,7 @@ LRESULT CALLBACK PhpThemeWindowTabControlWndSubclassProc(
                     PhGetSystemMetrics(SM_CXEDGE, context->WindowDpi),
                     PhGetSystemMetrics(SM_CYEDGE, context->WindowDpi)
                     );
-                InvalidateRect(WindowHandle, &itemRect, FALSE);
+                PhInvalidateRect(WindowHandle, &itemRect, FALSE);
             }
         }
         break;
@@ -5518,6 +6759,7 @@ LRESULT CALLBACK PhpThemeWindowTabControlWndSubclassProc(
                 oldWndProc
             };
 
+            context->Painted = TRUE;
             PhpThemePaintBufferedWindow(WindowHandle, PhpThemePaintTabControlCallback, &paintContext);
         }
         return 0;
@@ -5529,7 +6771,7 @@ LRESULT CALLBACK PhpThemeWindowTabControlWndSubclassProc(
 /**
  * Returns whether a list box is painted by the theme instead of by the control.
  */
-static BOOLEAN PhpThemeListBoxIsCustomPainted(
+BOOLEAN PhpThemeListBoxIsCustomPainted(
     _In_ HWND WindowHandle
     )
 {
@@ -5543,7 +6785,7 @@ static BOOLEAN PhpThemeListBoxIsCustomPainted(
 /**
  * Returns the index of the list box item under the cursor, or -1.
  */
-static INT PhpThemeListBoxHotItem(
+INT PhpThemeListBoxHotItem(
     _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context,
     _In_ HWND WindowHandle,
     _In_ WNDPROC WindowProcedure
@@ -5567,7 +6809,7 @@ static INT PhpThemeListBoxHotItem(
  * Paints a list box with the theme's hover and selection colors, which the control would
  * otherwise draw with the system highlight color.
  */
-static VOID PhpThemeWindowRenderListBox(
+VOID PhpThemeWindowRenderListBox(
     _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context,
     _In_ HWND WindowHandle,
     _In_ WNDPROC WindowProcedure,
@@ -5604,7 +6846,7 @@ static VOID PhpThemeWindowRenderListBox(
     if (style & LBS_USETABSTOPS)
         textFlags |= DT_EXPANDTABS;
 
-    textPadding = PhScaleToDisplay(2, Context->WindowDpi);
+    textPadding = Context->TextPadding;
     count = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETCOUNT, 0, 0);
     caretIndex = (INT)CallWindowProc(WindowProcedure, WindowHandle, LB_GETCARETINDEX, 0, 0);
     hotIndex = PhpThemeListBoxHotItem(Context, WindowHandle, WindowProcedure);
@@ -5696,7 +6938,7 @@ static VOID PhpThemeWindowRenderListBox(
  * list box draws selection and focus changes straight to the screen in the system
  * highlight color instead of through WM_PAINT.
  */
-static LRESULT PhpThemeListBoxCallWithoutDrawing(
+LRESULT PhpThemeListBoxCallWithoutDrawing(
     _In_ PPHP_THEME_WINDOW_STATUSBAR_CONTEXT Context,
     _In_ HWND WindowHandle,
     _In_ WNDPROC WindowProcedure,
@@ -5723,6 +6965,15 @@ static LRESULT PhpThemeListBoxCallWithoutDrawing(
     return result;
 }
 
+/**
+ * Subclass window procedure for themed list boxes.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -5742,10 +6993,7 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
     {
     case WM_NCDESTROY:
         {
-            PhpThemeRestoreSubclassWindowProcedure(WindowHandle, oldWndProc, LONG_MAX);
-            PhDeleteScratchRegion(&context->NcPaintRegion);
-
-            PhFree(context);
+            PhpThemeDestroyListBoxContext(WindowHandle, context);
         }
         break;
     case WM_SETREDRAW:
@@ -6003,15 +7251,17 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
                     PhpThemeFrameRect(hdc, &windowRect, PhThemeWindowEditNormalBorderColor);
                 }
 
-                ReleaseDC(WindowHandle, hdc);
+                PhReleaseDC(WindowHandle, hdc);
                 return TRUE;
             }
         }
         break;
+    case WM_DPICHANGED:
     case WM_DPICHANGED_AFTERPARENT:
     case WM_THEMECHANGED:
         {
             context->WindowDpi = PhGetWindowDpi(WindowHandle);
+            context->TextPadding = PhScaleToDisplay(2, context->WindowDpi);
         }
         break;
     }
@@ -6019,6 +7269,13 @@ LRESULT CALLBACK PhpThemeWindowListBoxControlSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Draws the non-client border of a control with the window theme.
+ *
+ * \param WindowHandle A handle to the control.
+ * \param UpdateRegion An optional update region, as passed to WM_NCPAINT.
+ * \return TRUE if the border was drawn, or FALSE if the control has no border.
+ */
 BOOLEAN NTAPI PhThemeWindowDrawControlBorder(
     _In_ HWND WindowHandle,
     _In_opt_ HRGN UpdateRegion
@@ -6081,6 +7338,15 @@ BOOLEAN NTAPI PhThemeWindowDrawControlBorder(
     return TRUE;
 }
 
+/**
+ * Subclass window procedure for themed list views.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowListViewControlSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -6088,15 +7354,23 @@ LRESULT CALLBACK PhpThemeWindowListViewControlSubclassProc(
     _In_ LPARAM lParam
     )
 {
+    PPHP_THEME_WINDOW_LISTVIEW_CONTEXT context;
     WNDPROC oldWndProc;
 
-    if (!(oldWndProc = PhGetWindowContext(WindowHandle, LONG_MAX)))
+    if (!(context = PhGetWindowContext(WindowHandle, LONG_MAX)))
         return FALSE;
+
+    oldWndProc = context->DefaultWindowProc;
 
     switch (uMsg)
     {
     case WM_NCDESTROY:
-        PhpThemeRestoreSubclassWindowProcedure(WindowHandle, oldWndProc, LONG_MAX);
+        PhpThemeDestroyControlContext(WindowHandle, oldWndProc, LONG_MAX, context, NULL);
+        break;
+    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
+        context->WindowDpi = PhGetWindowDpi(WindowHandle);
+        PhpThemeUpdateListViewGroupMetrics(&context->GroupMetrics, context->WindowDpi);
         break;
     case WM_NCPAINT:
         {
@@ -6115,6 +7389,15 @@ LRESULT CALLBACK PhpThemeWindowListViewControlSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Draws a combo box using the window theme.
+ *
+ * \param Context The combo box context.
+ * \param WindowHandle A handle to the combo box.
+ * \param bufferDc A handle to the device context.
+ * \param clientRect The client rectangle.
+ * \param WindowProcedure The original window procedure.
+ */
 VOID ThemeWindowRenderComboBox(
     _In_ PPHP_THEME_WINDOW_COMBO_CONTEXT Context,
     _In_ HWND WindowHandle,
@@ -6214,6 +7497,15 @@ CleanupExit:
         SelectFont(bufferDc, oldFont);
 }
 
+/**
+ * Excludes the edit area of an editable combo box from the clipping region.
+ *
+ * \param Context The combo box context.
+ * \param WindowHandle A handle to the combo box.
+ * \param Hdc A handle to the device context.
+ * \param clientRect The client rectangle.
+ * \param WindowProcedure The original window procedure.
+ */
 VOID ThemeWindowComboBoxExcludeRect(
     _In_ PPHP_THEME_WINDOW_COMBO_CONTEXT Context,
     _In_ HWND WindowHandle,
@@ -6250,6 +7542,15 @@ VOID ThemeWindowComboBoxExcludeRect(
     }
 }
 
+/**
+ * Subclass window procedure for themed combo boxes.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowComboBoxControlSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -6313,13 +7614,13 @@ LRESULT CALLBACK PhpThemeWindowComboBoxControlSubclassProc(
                 context->MouseActive = TRUE;
             }
 
-            GetClientRect(WindowHandle, &clientRect);
+            PhGetClientRect(WindowHandle, &clientRect);
             wasHot = PhPtInRect(&clientRect, &context->CursorPos);
             context->CursorPos.x = GET_X_LPARAM(lParam);
             context->CursorPos.y = GET_Y_LPARAM(lParam);
 
             if (wasHot != PhPtInRect(&clientRect, &context->CursorPos))
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         break;
     case WM_MOUSELEAVE:
@@ -6327,14 +7628,14 @@ LRESULT CALLBACK PhpThemeWindowComboBoxControlSubclassProc(
             BOOLEAN wasHot;
             RECT clientRect;
 
-            GetClientRect(WindowHandle, &clientRect);
+            PhGetClientRect(WindowHandle, &clientRect);
             wasHot = PhPtInRect(&clientRect, &context->CursorPos);
             context->CursorPos.x = LONG_MIN;
             context->CursorPos.y = LONG_MIN;
             context->MouseActive = FALSE;
 
             if (wasHot)
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
         }
         break;
     case WM_PAINT:
@@ -6345,6 +7646,7 @@ LRESULT CALLBACK PhpThemeWindowComboBoxControlSubclassProc(
                 oldWndProc
             };
 
+            context->Painted = TRUE;
             PhpThemePaintBufferedWindow(WindowHandle, PhpThemePaintComboBoxCallback, &paintContext);
         }
         return 0;
@@ -6353,6 +7655,15 @@ LRESULT CALLBACK PhpThemeWindowComboBoxControlSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Subclass window procedure for themed ACL editor windows.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param uMsg The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhpThemeWindowACLUISubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -6371,7 +7682,7 @@ LRESULT CALLBACK PhpThemeWindowACLUISubclassProc(
     case WM_HSCROLL:
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL:
-        InvalidateRect(WindowHandle, NULL, FALSE);
+        PhInvalidateRect(WindowHandle, NULL, FALSE);
         break;
     case WM_NOTIFY:
         {
@@ -6394,7 +7705,7 @@ LRESULT CALLBACK PhpThemeWindowACLUISubclassProc(
                         PhInflateRect(&rectControl, 2, 2);
                         MapWindowRect(customDraw->hdr.hwndFrom, WindowHandle, &rectControl);
                         FillRect(hdc, &rectControl, PhThemeWindowBackgroundBrush);   // fix the annoying white border left by the previous active control
-                        ReleaseDC(WindowHandle, hdc);
+                        PhReleaseDC(WindowHandle, hdc);
                     }
                 }
             }
@@ -6428,6 +7739,14 @@ LRESULT CALLBACK PhpThemeWindowACLUISubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
 }
 
+/**
+ * Draws the border of a control.
+ *
+ * \param Hdc A handle to the device context.
+ * \param Rect The control rectangle.
+ * \param Focused TRUE if the control has the focus, otherwise FALSE.
+ * \param Hot TRUE if the mouse is over the control, otherwise FALSE.
+ */
 VOID PhTheme_PaintControlBorder(
     _In_ HDC Hdc,
     _In_ PRECT Rect,
@@ -6469,11 +7788,17 @@ VOID PhTheme_PaintControlBorder(
     PhInflateRect(&rcInner, -1, -1);
     //if (rcInner.right > rcInner.left && rcInner.bottom > rcInner.top)
     //{
-        SetDCBrushColor(Hdc, PhEnableThemeSupport ? PHP_THEME_WINDOW_EDIT_COLOR : PhThemeWindowBackgroundColor);
+        SetDCBrushColor(Hdc, PhEnableThemeSupport ? PHP_THEME_WINDOW_EDIT_COLOR : GetSysColor(COLOR_WINDOW));
         FrameRect(Hdc, &rcInner, PhStockDcBrush);
     //}
 }
 
+/**
+ * Updates the cached state and metrics of a themed edit control.
+ *
+ * \param Context The edit control context.
+ * \param WindowHandle A handle to the edit control.
+ */
 VOID PhpThemeWindowEditThemeChanged(
     _In_ PPHP_THEME_WINDOW_EDIT_CONTEXT Context,
     _In_ HWND WindowHandle
@@ -6494,6 +7819,11 @@ VOID PhpThemeWindowEditThemeChanged(
     Context->BorderSize = PhGetSystemMetrics(SM_CXEDGE, Context->WindowDpi);
 }
 
+/**
+ * Redraws the frame of an edit control.
+ *
+ * \param WindowHandle A handle to the edit control.
+ */
 VOID PhpThemeWindowEditRedrawFrame(
     _In_ HWND WindowHandle
     )
@@ -6501,6 +7831,12 @@ VOID PhpThemeWindowEditRedrawFrame(
     RedrawWindow(WindowHandle, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);
 }
 
+/**
+ * Ensures that an edit control has the WS_EX_CLIENTEDGE style.
+ *
+ * \param Context The edit control context.
+ * \param WindowHandle A handle to the edit control.
+ */
 VOID PhpThemeWindowEditUpdateFrameStyle(
     _In_ PPHP_THEME_WINDOW_EDIT_CONTEXT Context,
     _In_ HWND WindowHandle
@@ -6509,6 +7845,15 @@ VOID PhpThemeWindowEditUpdateFrameStyle(
     PhSetWindowExStyle(WindowHandle, WS_EX_CLIENTEDGE, WS_EX_CLIENTEDGE);
 }
 
+/**
+ * Excludes the client area of an edit control from the clipping region.
+ *
+ * \param Context The edit control context.
+ * \param WindowHandle A handle to the edit control.
+ * \param Hdc A handle to the window device context.
+ * \param WindowRect The window rectangle, relative to the window.
+ * \param ScreenWindowRect The window rectangle, in screen coordinates.
+ */
 VOID PhpThemeWindowEditExcludeClient(
     _In_ PPHP_THEME_WINDOW_EDIT_CONTEXT Context,
     _In_ HWND WindowHandle,
@@ -6561,6 +7906,14 @@ VOID PhpThemeWindowEditExcludeClient(
     }
 }
 
+/**
+ * Lets the original window procedure paint the non-client area inside the themed border, such as scroll bars.
+ *
+ * \param Context The edit control context.
+ * \param WindowHandle A handle to the edit control.
+ * \param DefaultWindowProc The original window procedure.
+ * \param wParam The update region, as passed to WM_NCPAINT.
+ */
 VOID PhpThemeWindowEditPaintNativeFrame(
     _In_ PPHP_THEME_WINDOW_EDIT_CONTEXT Context,
     _In_ HWND WindowHandle,
@@ -6603,6 +7956,14 @@ VOID PhpThemeWindowEditPaintNativeFrame(
     }
 }
 
+/**
+ * Draws the themed border of an edit control.
+ *
+ * \param Context The edit control context.
+ * \param WindowHandle A handle to the edit control.
+ * \param wParam The update region, as passed to WM_NCPAINT.
+ * \return TRUE if the border was drawn, otherwise FALSE.
+ */
 BOOLEAN PhpThemeWindowEditPaintFrame(
     _In_ PPHP_THEME_WINDOW_EDIT_CONTEXT Context,
     _In_ HWND WindowHandle,
@@ -6677,13 +8038,22 @@ BOOLEAN PhpThemeWindowEditPaintFrame(
         else
             PhTheme_PaintControlBorder(hdc, &windowRect, !!Context->WindowFocus, !!Context->Hot);
 
-        ReleaseDC(WindowHandle, hdc);
+        PhReleaseDC(WindowHandle, hdc);
         return TRUE;
     }
 
     return FALSE;
 }
 
+/**
+ * Subclass window procedure for themed edit controls.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
 LRESULT CALLBACK PhEditBorderWndSubclassProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -6703,11 +8073,7 @@ LRESULT CALLBACK PhEditBorderWndSubclassProc(
     {
     case WM_NCDESTROY:
         {
-            PhpThemeRestoreSubclassWindowProcedure(WindowHandle, oldWndProc, SHRT_MAX);
-
-            PhDeleteScratchRegion(&context->NcPaintRegion);
-
-            PhFree(context);
+            PhpThemeDestroyControlContext(WindowHandle, oldWndProc, SHRT_MAX, context, &context->NcPaintRegion);
         }
         break;
     case WM_SHOWWINDOW:
@@ -6886,4 +8252,349 @@ LRESULT CALLBACK PhEditBorderWndSubclassProc(
     }
 
     return CallWindowProc(oldWndProc, WindowHandle, WindowMessage, wParam, lParam);
+}
+
+//
+// Ctrl + mouse wheel font zoom
+//
+// Zooms the parent of the window under the cursor and all of its children.
+// Messages are intercepted with the process message pump hook (RegisterMessagePumpHook)
+// when available, otherwise with a per-thread WH_GETMESSAGE hook. (dmex)
+//
+
+#define PH_FONT_ZOOM_MIN (-6)
+#define PH_FONT_ZOOM_MAX 20
+#define PH_FONT_ZOOM_ORIGINAL_FONT_PROP L"PhFontZoomOriginalFont"
+
+typedef struct _PH_FONT_ZOOM_FONT
+{
+    HFONT OriginalFont;
+    HFONT ZoomedFont;
+} PH_FONT_ZOOM_FONT, *PPH_FONT_ZOOM_FONT;
+
+typedef struct _PH_FONT_ZOOM_ENTRY
+{
+    HWND WindowHandle;
+    LONG Zoom;
+    PPH_LIST Fonts; // PPH_FONT_ZOOM_FONT
+} PH_FONT_ZOOM_ENTRY, *PPH_FONT_ZOOM_ENTRY;
+
+typedef struct _PH_FONT_ZOOM_APPLY_CONTEXT
+{
+    PPH_FONT_ZOOM_ENTRY Entry;
+    PPH_LIST NewFonts;
+} PH_FONT_ZOOM_APPLY_CONTEXT, *PPH_FONT_ZOOM_APPLY_CONTEXT;
+
+PH_QUEUED_LOCK PhpFontZoomLock = PH_QUEUED_LOCK_INIT;
+PPH_LIST PhpFontZoomEntries = NULL; // PPH_FONT_ZOOM_ENTRY
+__declspec(thread) HHOOK PhpFontZoomThreadHook = NULL;
+
+/**
+ * Deletes the zoomed fonts in a list and frees the list.
+ *
+ * \param Fonts An optional list of PH_FONT_ZOOM_FONT entries.
+ */
+VOID PhpFontZoomFreeFonts(
+    _In_opt_ PPH_LIST Fonts
+    )
+{
+    if (!Fonts)
+        return;
+
+    for (ULONG i = 0; i < Fonts->Count; i++)
+    {
+        PPH_FONT_ZOOM_FONT font = Fonts->Items[i];
+
+        if (font->ZoomedFont)
+            DeleteFont(font->ZoomedFont);
+
+        PhFree(font);
+    }
+
+    PhDereferenceObject(Fonts);
+}
+
+// Removes entries for windows that no longer exist and frees their fonts.
+/**
+ * Removes font zoom entries for windows that no longer exist.
+ */
+VOID PhpFontZoomPruneEntries(
+    VOID
+    )
+{
+    if (!PhpFontZoomEntries)
+        return;
+
+    for (ULONG i = PhpFontZoomEntries->Count; i > 0; i--)
+    {
+        PPH_FONT_ZOOM_ENTRY entry = PhpFontZoomEntries->Items[i - 1];
+
+        if (!IsWindow(entry->WindowHandle))
+        {
+            PhpFontZoomFreeFonts(entry->Fonts);
+            PhFree(entry);
+            PhRemoveItemList(PhpFontZoomEntries, i - 1);
+        }
+    }
+}
+
+/**
+ * Retrieves the zoomed version of a font, creating it if necessary.
+ *
+ * \param Context The font zoom context.
+ * \param OriginalFont A handle to the original font.
+ * \return A handle to the zoomed font, or NULL if the original font should be used.
+ */
+HFONT PhpFontZoomGetZoomedFont(
+    _In_ PPH_FONT_ZOOM_APPLY_CONTEXT Context,
+    _In_ HFONT OriginalFont
+    )
+{
+    PPH_FONT_ZOOM_FONT font;
+    LOGFONT logFont;
+    LONG zoom = Context->Entry->Zoom;
+
+    if (zoom == 0)
+        return NULL; // restore the original font
+
+    for (ULONG i = 0; i < Context->NewFonts->Count; i++)
+    {
+        font = Context->NewFonts->Items[i];
+
+        if (font->OriginalFont == OriginalFont)
+            return font->ZoomedFont;
+    }
+
+    if (!GetObject(OriginalFont, sizeof(LOGFONT), &logFont))
+        return NULL;
+
+    // Negative lfHeight is the character height, positive is the cell height; grow away from zero.
+    if (logFont.lfHeight < 0)
+        logFont.lfHeight = min(logFont.lfHeight - zoom, -1);
+    else if (logFont.lfHeight > 0)
+        logFont.lfHeight = max(logFont.lfHeight + zoom, 1);
+    else
+        return NULL;
+
+    font = PhAllocateZero(sizeof(PH_FONT_ZOOM_FONT));
+    font->OriginalFont = OriginalFont;
+    font->ZoomedFont = CreateFontIndirect(&logFont);
+    PhAddItemList(Context->NewFonts, font);
+
+    return font->ZoomedFont;
+}
+
+/**
+ * Applies the zoomed font to a window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context The font zoom context.
+ */
+VOID PhpFontZoomApplyWindow(
+    _In_ HWND WindowHandle,
+    _In_ PPH_FONT_ZOOM_APPLY_CONTEXT Context
+    )
+{
+    HFONT originalFont;
+    HFONT zoomedFont;
+    WCHAR className[MAX_PATH];
+
+    if (!(originalFont = GetProp(WindowHandle, PH_FONT_ZOOM_ORIGINAL_FONT_PROP)))
+    {
+        if (!(originalFont = GetWindowFont(WindowHandle)))
+            return;
+
+        SetProp(WindowHandle, PH_FONT_ZOOM_ORIGINAL_FONT_PROP, originalFont);
+    }
+
+    zoomedFont = PhpFontZoomGetZoomedFont(Context, originalFont);
+    SetWindowFont(WindowHandle, zoomedFont ? zoomedFont : originalFont, TRUE);
+
+    if (
+        NT_SUCCESS(PhGetClassName(WindowHandle, className, RTL_NUMBER_OF(className), NULL)) &&
+        PhEqualStringZ(className, PH_TREENEW_CLASSNAME, FALSE)
+        )
+    {
+        TreeNew_NodesStructured(WindowHandle);
+    }
+}
+
+/**
+ * Window enumeration callback which applies the zoomed font to a child window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Context A pointer to a PH_FONT_ZOOM_APPLY_CONTEXT structure.
+ * \return TRUE to continue enumeration.
+ */
+_Function_class_(PH_WINDOW_ENUM_CALLBACK)
+BOOLEAN CALLBACK PhpFontZoomEnumChildCallback(
+    _In_ HWND WindowHandle,
+    _In_opt_ PVOID Context
+    )
+{
+    PhpFontZoomApplyWindow(WindowHandle, Context);
+    return TRUE;
+}
+
+/**
+ * Changes the font zoom level of a window and its child windows.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param Step The change in zoom level, such as 1 or -1.
+ */
+VOID PhpFontZoomWindow(
+    _In_ HWND WindowHandle,
+    _In_ LONG Step
+    )
+{
+    PPH_FONT_ZOOM_ENTRY entry = NULL;
+    PH_FONT_ZOOM_APPLY_CONTEXT context;
+    LONG zoom;
+    BOOLEAN zoomChanged;
+
+    PhAcquireQueuedLockExclusive(&PhpFontZoomLock);
+
+    if (!PhpFontZoomEntries)
+        PhpFontZoomEntries = PhCreateList(4);
+
+    PhpFontZoomPruneEntries();
+
+    for (ULONG i = 0; i < PhpFontZoomEntries->Count; i++)
+    {
+        if (((PPH_FONT_ZOOM_ENTRY)PhpFontZoomEntries->Items[i])->WindowHandle == WindowHandle)
+        {
+            entry = PhpFontZoomEntries->Items[i];
+            break;
+        }
+    }
+
+    if (!entry)
+    {
+        entry = PhAllocateZero(sizeof(PH_FONT_ZOOM_ENTRY));
+        entry->WindowHandle = WindowHandle;
+        PhAddItemList(PhpFontZoomEntries, entry);
+    }
+
+    zoom = entry->Zoom + Step;
+    zoom = max(zoom, PH_FONT_ZOOM_MIN);
+    zoom = min(zoom, PH_FONT_ZOOM_MAX);
+
+    zoomChanged = zoom != entry->Zoom;
+
+    if (zoomChanged)
+    {
+        entry->Zoom = zoom;
+        context.Entry = entry;
+        context.NewFonts = PhCreateList(4);
+
+        // Note: Don't use WM_SETREDRAW here. On a top-level window it clears WS_VISIBLE,
+        // so the next wheel messages hit-test through to the window behind us. (dmex)
+        PhpFontZoomApplyWindow(WindowHandle, &context);
+        PhEnumChildWindows(WindowHandle, PhpFontZoomEnumChildCallback, &context);
+
+        // The windows now use the new fonts; release the previous set.
+        PhpFontZoomFreeFonts(entry->Fonts);
+        entry->Fonts = context.NewFonts;
+    }
+
+    PhReleaseQueuedLockExclusive(&PhpFontZoomLock);
+
+    if (zoomChanged)
+    {
+        HWND rootWindow = GetAncestor(WindowHandle, GA_ROOT);
+
+        if (rootWindow)
+        {
+            SendMessage(rootWindow, WM_PH_FONT_ZOOM_CHANGED, 0, 0);
+            RedrawWindow(rootWindow, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+        }
+    }
+}
+
+// Returns TRUE if the message was handled and has been discarded.
+/**
+ * Handles Ctrl+mouse wheel messages to zoom the font of the window under the cursor.
+ *
+ * \param Message The message. The message is changed to WM_NULL if it was handled.
+ * \return TRUE if the message was handled, otherwise FALSE.
+ */
+BOOLEAN PhpFontZoomHandleMessage(
+    _Inout_ PMSG Message
+    )
+{
+    POINT point;
+    HWND targetWindow;
+    HWND parentWindow;
+    CLIENT_ID clientId;
+    SHORT wheelDelta;
+
+    if (Message->message != WM_MOUSEWHEEL)
+        return FALSE;
+    if (!(GET_KEYSTATE_WPARAM(Message->wParam) & MK_CONTROL))
+        return FALSE;
+    if (!(wheelDelta = GET_WHEEL_DELTA_WPARAM(Message->wParam)))
+        return FALSE;
+
+    point.x = GET_X_LPARAM(Message->lParam);
+    point.y = GET_Y_LPARAM(Message->lParam);
+
+    if (!(targetWindow = WindowFromPoint(point)))
+        targetWindow = Message->hwnd;
+    if (!targetWindow)
+        return FALSE;
+
+    // Only zoom windows that belong to this process.
+    if (!NT_SUCCESS(PhGetWindowClientId(targetWindow, &clientId)) ||
+        clientId.UniqueProcess != NtCurrentProcessId())
+        return FALSE;
+
+    if (!(parentWindow = GetAncestor(targetWindow, GA_PARENT)) || parentWindow == GetDesktopWindow())
+        parentWindow = targetWindow;
+
+    PhpFontZoomWindow(parentWindow, wheelDelta > 0 ? 1 : -1);
+
+    Message->message = WM_NULL;
+    return TRUE;
+}
+
+/**
+ * Message hook procedure which handles font zoom messages.
+ *
+ * \param Code The hook code.
+ * \param wParam The removal flag.
+ * \param lParam A pointer to the message.
+ * \return The result of the next hook in the chain.
+ */
+LRESULT CALLBACK PhpFontZoomGetMessageHookProc(
+    _In_ INT Code,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    if (Code == HC_ACTION && wParam == PM_REMOVE)
+    {
+        PhpFontZoomHandleMessage((PMSG)lParam);
+    }
+
+    return CallNextHookEx(NULL, Code, wParam, lParam);
+}
+
+/**
+ * Installs the font zoom message hook for the current thread.
+ */
+VOID PhpFontZoomInitialize(
+    VOID
+    )
+{
+    // A process-wide message pump hook can interfere with the shell's modal
+    // file dialog. Use a standard message hook on each themed UI thread.
+    if (!PhpFontZoomThreadHook)
+    {
+        PhpFontZoomThreadHook = SetWindowsHookEx(
+            WH_GETMESSAGE,
+            PhpFontZoomGetMessageHookProc,
+            NULL,
+            HandleToUlong(NtCurrentThreadId())
+            );
+    }
 }

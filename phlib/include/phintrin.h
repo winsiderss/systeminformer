@@ -160,7 +160,7 @@ PhDetectCpuIdFeaturesSlow(
  *
  * \note This is an external variable initialized by the MSCRT (Microsoft C Runtime).
  */
-extern int __isa_available;
+EXTERN_C int __isa_available;
 #define ISA_AVAILABLE_X86 0
 #define ISA_AVAILABLE_SSE2 1
 #define ISA_AVAILABLE_SSE42 2

@@ -349,12 +349,17 @@ PhCreateWindowsRuntimeStringRef(
     _Out_ PVOID String
     )
 {
-    if (SourceString->Length >= ULONG_MAX)
+    ULONG length;
+
+    if (!NT_SUCCESS(RtlSizeTToULong(SourceString->Length, &length)))
+        return HRESULT_FROM_WIN32(ERROR_OUTOFMEMORY);
+        
+    if (length == ULONG_MAX)
     {
         return HRESULT_FROM_WIN32(ERROR_OUTOFMEMORY);
     }
 
-    return PhCreateWindowsRuntimeStringReferenceEx(SourceString->Buffer, (ULONG)SourceString->Length / sizeof(WCHAR), String);
+    return PhCreateWindowsRuntimeStringReferenceEx(SourceString->Buffer, length / sizeof(WCHAR), String);
 }
 
 PHLIBAPI
