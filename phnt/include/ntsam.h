@@ -337,8 +337,7 @@ typedef enum _DOMAIN_INFORMATION_CLASS
 } DOMAIN_INFORMATION_CLASS;
 
 /**
- * The DOMAIN_SERVER_ENABLE_STATE enumeration indicates whether the domain server is enabled
- * or disabled.
+ * The DOMAIN_SERVER_ENABLE_STATE enumeration indicates whether the domain server is enabled or disabled.
  */
 typedef enum _DOMAIN_SERVER_ENABLE_STATE
 {
@@ -347,8 +346,7 @@ typedef enum _DOMAIN_SERVER_ENABLE_STATE
 } DOMAIN_SERVER_ENABLE_STATE, *PDOMAIN_SERVER_ENABLE_STATE;
 
 /**
- * The DOMAIN_SERVER_ROLE enumeration indicates whether the server is primary or backup for
- * the domain.
+ * The DOMAIN_SERVER_ROLE enumeration indicates whether the server is primary or backup for the domain.
  */
 typedef enum _DOMAIN_SERVER_ROLE
 {
@@ -619,8 +617,7 @@ typedef struct _DOMAIN_LOCALIZABLE_ACCOUNTS
 } DOMAIN_LOCALIZABLE_ACCOUNTS_BASIC, *PDOMAIN_LOCALIZABLE_ACCOUNTS_BASIC;
 
 /**
- * The DOMAIN_LOCALIZABLE_ACCOUNTS_INFO_BUFFER union contains the localizable-account result selected by
- * the information class.
+ * The DOMAIN_LOCALIZABLE_ACCOUNTS_INFO_BUFFER union contains the localizable-account result selected by the information class.
  */
 typedef union _DOMAIN_LOCALIZABLE_INFO_BUFFER
 {
@@ -650,8 +647,7 @@ SamLookupDomainInSamServer(
     );
 
 /**
- * The SamEnumerateDomainsInSamServer method obtains a listing of all domains hosted by the server side
- * of this protocol.
+ * The SamEnumerateDomainsInSamServer method obtains a listing of all domains hosted by the server side of this protocol.
  *
  * \param ServerHandle A handle representing a server.
  * \param EnumerationContext An opaque value that the server can use to continue an enumeration on a subsequent call.
@@ -1677,8 +1673,7 @@ typedef struct _USER_PREFERENCES_INFORMATION
 } USER_PREFERENCES_INFORMATION, *PUSER_PREFERENCES_INFORMATION;
 
 /**
- * The USER_LOGON_INFORMATION structure reports names, paths, allowed workstations and hours, and
- * account logon timestamps.
+ * The USER_LOGON_INFORMATION structure reports names, paths, allowed workstations and hours, and account logon timestamps.
  */
 typedef struct _USER_LOGON_INFORMATION
 {
@@ -1710,6 +1705,7 @@ typedef struct _USER_LOGON_HOURS_INFORMATION
     LOGON_HOURS LogonHours;
 } USER_LOGON_HOURS_INFORMATION, *PUSER_LOGON_HOURS_INFORMATION;
 
+#include <pshpack4.h>
 /**
  * The USER_ACCOUNT_INFORMATION structure contains the account identity, profile paths,
  * logon restrictions and history, password timestamps, and account-control flags.
@@ -1735,6 +1731,7 @@ typedef struct _USER_ACCOUNT_INFORMATION
     LARGE_INTEGER AccountExpires;
     ULONG UserAccountControl;
 } USER_ACCOUNT_INFORMATION, *PUSER_ACCOUNT_INFORMATION;
+#include <poppack.h>
 
 /**
  * The USER_NAME_INFORMATION structure supplies or returns both the account name and full name.
@@ -1862,8 +1859,7 @@ typedef struct _ENCRYPTED_LM_OWF_PASSWORD
 } ENCRYPTED_LM_OWF_PASSWORD, *PENCRYPTED_LM_OWF_PASSWORD;
 
 /**
- * The USER_INTERNAL1_INFORMATION structure carries encrypted NT and LM password hashes with presence
- * and expiration flags.
+ * The USER_INTERNAL1_INFORMATION structure carries encrypted NT and LM password hashes with presence and expiration flags.
  */
 typedef struct _USER_INTERNAL1_INFORMATION
 {
@@ -2091,6 +2087,7 @@ typedef struct _USER_ALL_INFORMATION
 } USER_ALL_INFORMATION, *PUSER_ALL_INFORMATION;
 #include <poppack.h>
 
+#include <pshpack4.h>
 /**
  * The USER_INTERNAL3_INFORMATION structure extends a full user record with the last bad-password time.
  */
@@ -2099,6 +2096,7 @@ typedef struct _USER_INTERNAL3_INFORMATION
     USER_ALL_INFORMATION I1;
     LARGE_INTEGER LastBadPasswordTime;
 } USER_INTERNAL3_INFORMATION, *PUSER_INTERNAL3_INFORMATION;
+#include <poppack.h>
 
 /**
  * The ENCRYPTED_USER_PASSWORD structure holds a fixed-size encrypted password buffer for password changes.
@@ -2574,8 +2572,7 @@ SamGetDisplayEnumerationIndex(
 //
 
 /**
- * The SECURITY_DB_DELTA_TYPE enumeration identifies the kind of account-database change reported to a
- * delta notification routine.
+ * The SECURITY_DB_DELTA_TYPE enumeration identifies the kind of account-database change reported to a delta notification routine.
  */
 typedef enum _SECURITY_DB_DELTA_TYPE
 {
@@ -2729,8 +2726,7 @@ SamGetCompatibilityMode(
 //
 
 /**
- * The PASSWORD_POLICY_VALIDATION_TYPE enumeration selects authentication, password-change, or
- * password-reset validation.
+ * The PASSWORD_POLICY_VALIDATION_TYPE enumeration selects authentication, password-change, or password-reset validation.
  */
 typedef enum _PASSWORD_POLICY_VALIDATION_TYPE
 {
@@ -2758,8 +2754,7 @@ typedef struct _SAM_VALIDATE_PASSWORD_HASH
 #define SAM_VALIDATE_PASSWORD_HISTORY 0x00000020
 
 /**
- * The SAM_VALIDATE_PERSISTED_FIELDS structure carries stored password and lockout state; PresentFields
- * selects valid fields.
+ * The SAM_VALIDATE_PERSISTED_FIELDS structure carries stored password and lockout state; PresentFields selects valid fields.
  */
 typedef struct _SAM_VALIDATE_PERSISTED_FIELDS
 {
@@ -2957,8 +2952,7 @@ SamPerformGenericOperation(
 
 /**
  * The SamQueryLapsManagedAccount function queries the local LAPS-managed account through an internally
- * opened SAM connection. It clears both outputs before connecting; free a returned SID with
- * SamFreeMemory.
+ * opened SAM connection. It clears both outputs before connecting; free a returned SID with SamFreeMemory.
  *
  * \param AccountInformation Receives flags describing the managed account (e.g. SAM_LAPS_MANAGED_ACCOUNT_FLAG_AUTO_MANAGED).
  * \param AccountSid Receives a pointer to the managed account SID. Must be freed with SamFreeMemory when no longer needed.
@@ -3154,8 +3148,7 @@ SamiFindOrCreateShadowAdminAccount(
 
 // rev
 /**
- * The SamiGetBadPasswordErrorMessage function builds a localized message describing the server's
- * password policy requirements.
+ * The SamiGetBadPasswordErrorMessage function builds a localized message describing the server's password policy requirements.
  *
  * \param ServerName The server name, or NULL for the local server.
  * \param ErrorMessage Receives the allocated message. Free with SamFreeMemory.
