@@ -1427,7 +1427,7 @@ typedef enum _POWER_INFORMATION_LEVEL_INTERNAL
     PowerInternalQueryVelocityFeatureEnablement,              // in: POWER_INTERNAL_QUERY_VELOCITY_FEATURE_ENABLEMENT_INPUT, out: POWER_INTERNAL_QUERY_VELOCITY_FEATURE_ENABLEMENT_OUTPUT // feature enabled AND key59996711
     PowerInternalNotifyWin32kSessionConnect,                  // in: POWER_INTERNAL_NOTIFY_WIN32K_SESSION_CONNECT_INPUT, out: POWER_INTERNAL_GET_ADAPTIVE_SESSION_STATE_OUTPUT // feature-gated kernel path; partial output writes
     PowerInternalSetBatteryTestExempt = 99,                   // in: POWER_INTERNAL_BATTERY_TEST_EXEMPT_INPUT; out: NULL; feature-gated, changes battery test policy
-    PowerInternalPpmPerfPolicySync = 100,                     // since 27H2
+    PowerInternalPpmPerfPolicySync = 100,                     // in: POWER_INFORMATION_INTERNAL_HEADER, out: NULL // waits for PpmPerfPolicyLock and releases it; changes nothing, Version ignored // since 27H2
     PowerInformationInternalMaximum = 101
 } POWER_INFORMATION_LEVEL_INTERNAL;
 
