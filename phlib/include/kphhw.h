@@ -48,7 +48,7 @@ typedef struct _KPH_HW_SUPERIO_CHIP
     ULONG Family;
     ULONG Chip;
     ULONG Customer;
-    ULONG Configuration; // the row's configuration register, masked; 0 if none
+    ULONG Configuration; // the row's configuration registers, masked and combined; 0 if none
 } KPH_HW_SUPERIO_CHIP, *PKPH_HW_SUPERIO_CHIP;
 typedef const KPH_HW_SUPERIO_CHIP* PCKPH_HW_SUPERIO_CHIP;
 
