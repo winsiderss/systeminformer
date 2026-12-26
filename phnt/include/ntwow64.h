@@ -478,11 +478,17 @@ typedef struct _PEB32
     };
     ULONG NtGlobalFlag2;
     ULONGLONG ExtendedFeatureDisableMask; // since WIN11
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1)
     WOW64_POINTER(PCLIENTPROCINFO) Win32ClientProcInfo; // Optional 32-bit address of CLIENTPROCINFO (ntpebteb.h).
+#endif
 } PEB32, *PPEB32;
 
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1
+static_assert(sizeof(PEB32) == 0x488, "Size of PEB32 is incorrect");
+#else
 static_assert(UFIELD_OFFSET(PEB32, Win32ClientProcInfo) == 0x488, "PEB32.Win32ClientProcInfo offset incorrect");
 static_assert(sizeof(PEB32) == 0x490, "sizeof(PEB32) is incorrect");
+#endif
 
 // Note: Use PhGetProcessPeb32 instead. (dmex)
 //#define WOW64_GET_PEB32(peb64) \
@@ -492,9 +498,16 @@ static_assert(sizeof(PEB32) == 0x490, "sizeof(PEB32) is incorrect");
 
 typedef struct _GDI_TEB_BATCH32
 {
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
     ULONG Offset : 30;
     ULONG InProcessing : 1;
     ULONG HasRenderingCommand : 1;
+#elif (PHNT_VERSION >= PHNT_WINDOWS_8_1)
+    ULONG Offset : 31;
+    ULONG HasRenderingCommand : 1;
+#else
+    ULONG Offset;
+#endif
     WOW64_POINTER(ULONG_PTR) HDC;
     ULONG Buffer[GDI_BATCH_BUFFER_SIZE];
 } GDI_TEB_BATCH32, *PGDI_TEB_BATCH32;
@@ -555,7 +568,11 @@ typedef struct _TEB32
     LCID CurrentLocale;
     ULONG FpSoftwareStatusRegister;
     WOW64_POINTER(PVOID) ReservedForDebuggerInstrumentation[16];
-    WOW64_POINTER(PVOID) SystemReserved1[21];
+    WOW64_POINTER(PVOID) SystemReserved1[17];
+    ULONG ReservedForHeap;
+    ULONG HeapThreadData;
+    ULONG HeapPgSamplingCount;
+    WOW64_POINTER(PVOID) HeapGlobalLock;
     WOW64_POINTER(PVOID) HeapFlsData;
     WOW64_POINTER(ULONG_PTR) RngState[4];
     CHAR PlaceholderCompatibilityMode;
@@ -646,6 +663,7 @@ typedef struct _TEB32
             USHORT HeapVirtualAffinity; // legacy layout
             USHORT LowFragHeapDataSlot;
         };
+        WOW64_POINTER(PVOID) SparePVOID; // since 26H1
     };
     WOW64_POINTER(HANDLE) CurrentTransactionHandle;
     WOW64_POINTER(PTEB_ACTIVE_FRAME) ActiveFrame;
@@ -659,7 +677,16 @@ typedef struct _TEB32
     union
     {
         USHORT CrossTebFlags;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_11_27H2
+        struct
+        {
+            USHORT LoaderWait : 1;
+            USHORT LoadOwner : 1;
+            USHORT SpareCrossTebBits : 14;
+        };
+#else
         USHORT SpareCrossTebBits : 16;
+#endif
     };
     union
     {
@@ -678,7 +705,11 @@ typedef struct _TEB32
             USHORT RtlExceptionAttached : 1;
             USHORT InitialThread : 1;
             USHORT SessionAware : 1;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_11_27H2
+            USHORT UnusedBit : 1;
+#else
             USHORT LoadOwner : 1;
+#endif
             USHORT LoaderWorker : 1;
             USHORT SkipLoaderInit : 1;
             USHORT SkipFileAPIBrokering : 1;
@@ -697,10 +728,14 @@ typedef struct _TEB32
     ULONGLONG LastSleepCounter; // WIN11
     ULONG SpinCallCount;
     ULONGLONG ExtendedFeatureDisableMask;
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_24H2)
     WOW64_POINTER(PVOID) SchedulerSharedDataSlot; // 24H2
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_26H1 && PHNT_VERSION <= PHNT_WINDOWS_11_27H2)
     WOW64_POINTER(PVOID) HeapWalkContext;
+#endif
     GROUP_AFFINITY32 PrimaryGroupAffinity;
     ULONG Rcu[2];
+#endif
 } TEB32, *PTEB32;
 
 static_assert(FIELD_OFFSET(TEB32, ProcessEnvironmentBlock) == 0x030, "FIELD_OFFSET(TEB32, ProcessEnvironmentBlock) is incorrect");
@@ -713,9 +748,17 @@ static_assert(FIELD_OFFSET(TEB32, MuiImpersonation) == 0xfc4, "FIELD_OFFSET(TEB3
 static_assert(FIELD_OFFSET(TEB32, EffectiveContainerId) == 0xff0, "FIELD_OFFSET(TEB32, EffectiveContainerId) is incorrect");
 static_assert(UFIELD_OFFSET(TEB32, ActivationStack) == 0x184, "TEB32.ActivationStack offset incorrect");
 static_assert(UFIELD_OFFSET(TEB32, WowTebOffset) == 0xfdc, "TEB32.WowTebOffset offset incorrect");
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_24H2
+static_assert(sizeof(TEB32) == 0x1018, "Size of TEB32 is incorrect");
+#elif defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_26H1 && PHNT_VERSION <= PHNT_WINDOWS_11_27H2
+static_assert(FIELD_OFFSET(TEB32, PrimaryGroupAffinity) == 0x101c, "TEB32.PrimaryGroupAffinity offset is incorrect");
+static_assert(FIELD_OFFSET(TEB32, Rcu) == 0x1028, "TEB32.Rcu offset is incorrect");
+static_assert(sizeof(TEB32) == 0x1030, "Size of TEB32 is incorrect");
+#else
 static_assert(UFIELD_OFFSET(TEB32, SchedulerSharedDataSlot) == 0x1018, "TEB32.SchedulerSharedDataSlot offset incorrect");
 static_assert(UFIELD_OFFSET(TEB32, Rcu) == 0x102c, "TEB32.Rcu offset incorrect");
 static_assert(sizeof(TEB32) == 0x1038, "sizeof(TEB32) is incorrect");
+#endif
 
 //
 // Conversion
@@ -758,7 +801,7 @@ FORCEINLINE VOID UStrToUStr32(
 }
 
 // WOW64INFO follows the guest PEB32, not the TEB32, and is shared by the guest and host modules.
-// from SDK/10.0.10240.0/um/minwin/wow64t.h (dmex)
+// from um/minwin/wow64t.h in the Windows 10 version 1507 SDK (dmex)
 //
 // Page size on x86 NT
 //
@@ -839,6 +882,10 @@ typedef struct _WOW64INFO
 typedef struct _PEB32_WITH_WOW64INFO
 {
     PEB32 Peb32;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1
+    // Preserve the wrapper's fixed location for Wow64Info.
+    UCHAR PaddingToWow64Info[0x490 - sizeof(PEB32)];
+#endif
     WOW64INFO Wow64Info;
 } PEB32_WITH_WOW64INFO, *PPEB32_WITH_WOW64INFO;
 
