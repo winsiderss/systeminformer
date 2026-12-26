@@ -66,6 +66,7 @@ typedef struct _MH_CONTEXT
     USHORT Board;
     BOOLEAN RocketLake;
     BOOLEAN Stuck; // a request never completed; the device is left alone
+    BOOLEAN FeatureSeen; // a collection listed F0h; never written to
     PCMH_LAYOUT Layout;
     MH_TRANSPORT Transport;
     HANDLE Handle;
@@ -885,6 +886,44 @@ static BOOLEAN MsiHidIsBoardInterface(
 }
 
 /**
+ * Whether an interface is enabled.
+ *
+ * \param Object The interface.
+ * \param Present Receives whether its device is present. An interface that a
+ * device left behind on another port is not enabled and its device not present.
+ * \return TRUE when it is enabled, otherwise FALSE.
+ */
+static BOOLEAN MsiHidIsInterfaceEnabled(
+    _In_ const DEV_OBJECT* Object,
+    _Out_ PBOOLEAN Present
+    )
+{
+    DEVINST deviceInstance;
+
+    *Present = TRUE;
+
+    for (ULONG i = 0; i < Object->cPropertyCount; i++)
+    {
+        const DEVPROPERTY* property = &Object->pProperties[i];
+
+        if (property->Type == DEVPROP_TYPE_BOOLEAN && property->BufferSize == sizeof(DEVPROP_BOOLEAN))
+        {
+            if (*(PDEVPROP_BOOLEAN)property->Buffer != DEVPROP_FALSE)
+            {
+                *Present = TRUE;
+                return TRUE;
+            }
+        }
+        else if (property->Type == DEVPROP_TYPE_STRING)
+        {
+            *Present = CM_Locate_DevNodeW(&deviceInstance, (DEVINSTID_W)property->Buffer, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS;
+        }
+    }
+
+    return FALSE;
+}
+
+/**
  * Finds the board's controller and opens the collection to read.
  *
  * \param Context The context. On success its handle and transport are set.
@@ -895,7 +934,6 @@ static NTSTATUS MsiHidFind(
     )
 {
     NTSTATUS status = STATUS_NO_SUCH_DEVICE;
-    DEVPROP_BOOLEAN enabled = DEVPROP_TRUE;
     ULONG deviceCount = 0;
     const DEV_OBJECT* deviceObjects = NULL;
     BOOLEAN readAll = TRUE;
@@ -904,11 +942,12 @@ static NTSTATUS MsiHidFind(
     {
         { DEVPKEY_DeviceInterface_HID_VendorId, DEVPROP_STORE_SYSTEM, NULL },
         { DEVPKEY_DeviceInterface_HID_ProductId, DEVPROP_STORE_SYSTEM, NULL },
+        { DEVPKEY_DeviceInterface_Enabled, DEVPROP_STORE_SYSTEM, NULL },
+        { DEVPKEY_Device_InstanceId, DEVPROP_STORE_SYSTEM, NULL },
     };
     const DEVPROP_FILTER_EXPRESSION deviceFilter[] =
     {
-        { DEVPROP_OPERATOR_EQUALS, {{ DEVPKEY_DeviceInterface_ClassGuid, DEVPROP_STORE_SYSTEM, NULL }, DEVPROP_TYPE_GUID, sizeof(GUID), (PVOID)&GUID_DEVINTERFACE_HID } },
-        { DEVPROP_OPERATOR_EQUALS, {{ DEVPKEY_DeviceInterface_Enabled, DEVPROP_STORE_SYSTEM, NULL }, DEVPROP_TYPE_BOOLEAN, sizeof(DEVPROP_BOOLEAN), &enabled } }
+        { DEVPROP_OPERATOR_EQUALS, {{ DEVPKEY_DeviceInterface_ClassGuid, DEVPROP_STORE_SYSTEM, NULL }, DEVPROP_TYPE_GUID, sizeof(GUID), (PVOID)&GUID_DEVINTERFACE_HID } }
     };
 
     if (HR_FAILED(PhDevGetObjects(
@@ -931,9 +970,21 @@ static NTSTATUS MsiHidFind(
     {
         MH_COLLECTION collection;
         NTSTATUS queryStatus;
+        BOOLEAN present;
 
         if (!MsiHidIsBoardInterface(Context->Board, &deviceObjects[i]))
             continue;
+
+        if (!MsiHidIsInterfaceEnabled(&deviceObjects[i], &present))
+        {
+            if (present)
+            {
+                readAll = FALSE;
+                status = STATUS_DEVICE_NOT_READY;
+            }
+
+            continue;
+        }
 
         memset(&collection, 0, sizeof(MH_COLLECTION));
         collection.Path = PhCreateString((PWSTR)deviceObjects[i].pszObjectId);
@@ -942,7 +993,12 @@ static NTSTATUS MsiHidFind(
         if (collection.Path->Length >= 2 * sizeof(WCHAR) && collection.Path->Buffer[1] == OBJ_NAME_PATH_SEPARATOR)
             collection.Path->Buffer[1] = L'?';
 
-        if (!NT_SUCCESS(queryStatus = MsiHidQueryCollection(&collection)))
+        queryStatus = MsiHidQueryCollection(&collection);
+
+        if (collection.Feature)
+            Context->FeatureSeen = TRUE;
+
+        if (!NT_SUCCESS(queryStatus))
         {
             readAll = FALSE;
             status = queryStatus;
@@ -971,10 +1027,10 @@ static NTSTATUS MsiHidFind(
             Context->FeatureLength = max(found.FeatureLength, MH_FRAME_LENGTH);
         }
     }
-    else if (found.Output && readAll)
+    else if (found.Output && readAll && !Context->FeatureSeen)
     {
-        // Nothing is written unless every collection was read and none lists
-        // F0h; one that could not be read might.
+        // Nothing is written if a collection of the first interface lists F0h,
+        // or did before, or could not be read.
         status = MsiHidOpen(&Context->Handle, found.Path, FILE_READ_DATA | FILE_WRITE_DATA, 0);
 
         if (NT_SUCCESS(status))
