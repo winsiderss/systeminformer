@@ -652,6 +652,7 @@ static CONST PCWSTR W836SystinLabels[] = { L"SYSTIN1", L"SYSTIN2", L"SYSTIN3" };
 #define NCT668X_VOLTAGE_START 0x60
 #define NCT668X_REG_BUILD 0x604 // build date 604h-606h, version 608h-609h
 #define NCT668X_BUILD_LENGTH 6
+#define NCT668X_DR_CUSTOMER 0x20d
 #define NCT668X_DR_REG_FAN_MODE 0x80f
 #define NCT668X_DR_REG_ENGINE_STATUS 0xcf8
 #define NCT668X_DR_PWMS 2 // CPU and pump duty stay at 160h-161h
@@ -5384,11 +5385,25 @@ static VOID SuperIoAddNct610xRegisters(
     }
 }
 
+// Whether an NCT6687D has the NCT6687D-R firmware map: its board says so, or,
+// on a board that is not listed, its customer ID.
+static BOOLEAN SuperIoIsNct6687dr(
+    _In_ PCMB_CHIP_STATE State
+    )
+{
+    if (State->Board)
+        return !!(State->Board->Flags & MB_BOARD_NCT6687_DR);
+
+    return State->Chip->Id == 0xd590 && State->CustomerId == NCT668X_DR_CUSTOMER;
+}
+
 static VOID SuperIoAddNct668xRegisters(
-    _In_opt_ PCMB_BOARD Board,
+    _In_ PCMB_CHIP_STATE State,
     _Inout_ PMB_REGISTER_LIST List
     )
 {
+    PCMB_BOARD board = State->Board;
+
     for (USHORT i = 0; i < NCT668X_MONITORS; i++)
     {
         SuperIoAddRegister(List, NCT668X_REG_MON_CFG(i));
@@ -5408,23 +5423,23 @@ static VOID SuperIoAddNct668xRegisters(
     }
 
     // The inputs past the monitors are read only where the board names them.
-    for (ULONG i = 0; Board && i < Board->VoltageCount; i++)
+    for (ULONG i = 0; board && i < board->VoltageCount; i++)
     {
-        ULONG index = Board->Voltages[i].Index;
+        ULONG index = board->Voltages[i].Index;
 
         if (index >= NCT668X_MONITORS && index < NCT668X_MONITORS + NCT668X_PAGE8_VOLTAGES)
             SuperIoAddWord(List, (USHORT)NCT668X_REG_PAGE8_VOLTAGE(index - NCT668X_MONITORS));
     }
 
-    for (ULONG i = 0; Board && i < Board->FanCount; i++)
+    for (ULONG i = 0; board && i < board->FanCount; i++)
     {
-        ULONG index = Board->Fans[i].Index;
+        ULONG index = board->Fans[i].Index;
 
         if (index >= NCT668X_PAGE8_FAN_FIRST && index < NCT668X_PAGE8_FAN_FIRST + NCT668X_PAGE8_FANS)
             SuperIoAddWord(List, (USHORT)NCT668X_REG_PAGE8_FAN(index));
     }
 
-    if (Board && (Board->Flags & MB_BOARD_NCT6687_DR))
+    if (SuperIoIsNct6687dr(State))
     {
         SuperIoAddRegister(List, NCT668X_DR_REG_PWM9);
 
@@ -5436,14 +5451,14 @@ static VOID SuperIoAddNct668xRegisters(
 // EC firmware build date and version, and the NCT6687D-R fan mode and engine
 // status: printed, never decoded.
 static VOID SuperIoAddNct668xReportRegisters(
-    _In_opt_ PCMB_BOARD Board,
+    _In_ PCMB_CHIP_STATE State,
     _Inout_ PMB_REGISTER_LIST List
     )
 {
     for (USHORT i = 0; i < NCT668X_BUILD_LENGTH; i++)
         SuperIoAddRegister(List, (USHORT)(NCT668X_REG_BUILD + i));
 
-    if (Board && (Board->Flags & MB_BOARD_NCT6687_DR))
+    if (SuperIoIsNct6687dr(State))
     {
         SuperIoAddRegister(List, NCT668X_DR_REG_FAN_MODE);
         SuperIoAddRegister(List, NCT668X_DR_REG_ENGINE_STATUS);
@@ -5656,7 +5671,7 @@ ULONG SuperIoGetRegisters(
             SuperIoAddNct67Registers(State->Chip->Variant, State->Chip->Id, State->Board, &list);
         break;
     case MB_FAMILY_NUVOTON_EC:
-        SuperIoAddNct668xRegisters(State->Board, &list);
+        SuperIoAddNct668xRegisters(State, &list);
         break;
     case MB_FAMILY_ITE:
         SuperIoAddIteRegisters(State->Chip->Variant, &list);
@@ -5708,7 +5723,7 @@ ULONG SuperIoGetReportRegisters(
     list.Capacity = Capacity;
 
     if (State->Chip->Family == MB_FAMILY_NUVOTON_EC)
-        SuperIoAddNct668xReportRegisters(State->Board, &list);
+        SuperIoAddNct668xReportRegisters(State, &list);
 
     return list.Count;
 }
@@ -6754,13 +6769,12 @@ static VOID SuperIoDecodeNct668x(
     )
 {
     PCMB_REGISTERS registers = Context->Registers;
-    PCMB_BOARD board = Context->State->Board;
     BOOLEAN dr;
     BOOLEAN msiLabels;
     UCHAR value8;
     USHORT value16;
 
-    dr = board && (board->Flags & MB_BOARD_NCT6687_DR);
+    dr = SuperIoIsNct6687dr(Context->State);
     msiLabels = !dr && Context->State->Chip->Id == 0xd590 && MB_CUSTOMER_MSI(Context->State->CustomerId);
 
     for (USHORT i = 0; i < NCT668X_MONITORS; i++)
