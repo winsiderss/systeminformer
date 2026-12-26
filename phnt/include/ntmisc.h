@@ -25,6 +25,10 @@ typedef _Enum_is_bitflag_ enum _AHC_INFO_CLASS
     AhcInfoClassIsSystemFile            = 0x00000200,
     AhcInfoClassMonitoringFlags         = 0x00000400,
     AhcInfoClassExeType                 = 0x00000800,
+    AhcInfoClassDxType                  = 0x00001000,
+    AhcInfoClassExeTypesArray           = 0x00002000,
+    AhcInfoClassClearOnRebootFlag       = 0x00004000,
+    AhcInfoClassMaskAllExeTypesForQueryResults = 0xffff0000,
 } AHC_INFO_CLASS, *PAHC_INFO_CLASS;
 
 #define AHC_INFO_CLASS_FILTER_ON_FILETIME_CHANGE            \
@@ -114,6 +118,7 @@ typedef struct _AHC_SERVICE_LOOKUP
     UNICODE_STRING ExeSignature;                // Executable file signature.
     PCZZWSTR Environment;                       // Environment block.
     UINT EnvironmentSize;                       // Size of environment block in bytes.
+    UNICODE_STRING ProcessCommandLine;          // Process command line.
 } AHC_SERVICE_LOOKUP, *PAHC_SERVICE_LOOKUP;
 
 /**
@@ -212,6 +217,7 @@ typedef struct _AHC_MAIN_STATISTICS
     ULONG Clear;                                // Count of clear calls.
     ULONG SnapStatistics;                       // Count of snap statistics calls.
     ULONG SnapCache;                            // Count of snap store calls.
+    ULONG LookupProcess;                        // Count of lookup process calls.
 } AHC_MAIN_STATISTICS, *PAHC_MAIN_STATISTICS;
 
 /**
@@ -272,6 +278,17 @@ typedef struct _AHC_SERVICE_HWID_QUERY
     UNICODE_STRING HwId;                        // Query HwId; can contain wildcards
 } AHC_SERVICE_HWID_QUERY, *PAHC_SERVICE_HWID_QUERY;
 
+// private
+/**
+ * The AHC_SERVICE_INIT_PROCESS_DATA structure contains the parameters for an application compatibility (AppHelp) process data initialization request.
+ */
+typedef struct _AHC_SERVICE_INIT_PROCESS_DATA
+{
+    HANDLE ProcessHandle;                       // User space process handle.
+    PVOID Data;                                 // Process data.
+    ULONG DataSize;                             // Size of the process data in bytes.
+} AHC_SERVICE_INIT_PROCESS_DATA, *PAHC_SERVICE_INIT_PROCESS_DATA;
+
 /**
  * The AHC_SERVICE_DATA structure contains the service data passed to NtApphelpCacheControl.
  */
@@ -284,6 +301,7 @@ typedef struct _AHC_SERVICE_DATA
     AHC_SERVICE_CLEAR Clear;                    // Clear flags for all exes/packages.
     AHC_SERVICE_REMOVE Remove;                  // Remove EXE/Package.
     AHC_SERVICE_HWID_QUERY HwIdQuery;           // For HWID cache queries.
+    AHC_SERVICE_INIT_PROCESS_DATA InitData;     // For initializing process data.
     NTSTATUS DriverStatus;                      // Receive the status from the cache driver. Set error code in IoStatus block causes driver verifier violation.
     PVOID ParamsOut;                            // Parameters out data.
     ULONG ParamsOutSize;                        // Parameters out size.
@@ -488,7 +506,8 @@ ApiSetQueryApiSetPresence(
  * \param[out] Present Pointer to a variable that receives TRUE if the API set is present.
  * \return NTSTATUS Successful or errant status; inspect the separate BOOLEAN outputs for presence.
  * \remarks Distinguishes schema membership from a usable host mapping without loading a DLL. The native
- * entry returns NTSTATUS; IsInSchema and Present are separate one-byte BOOLEAN outputs. Malformed contract syntax returns STATUS_INVALID_PARAMETER with both outputs FALSE.
+ * entry returns NTSTATUS; IsInSchema and Present are separate one-byte BOOLEAN outputs.
+ * Malformed contract syntax returns STATUS_INVALID_PARAMETER with both outputs FALSE.
  */
 NTSYSAPI
 NTSTATUS
@@ -519,7 +538,7 @@ typedef enum _SECURE_SETTING_VALUE_TYPE
  * \param[in] Policy The name of the security policy to query.
  * \param[in] KeyName The name of the policy key.
  * \param[in] ValueName The name of the value to query.
- * \param[in] ValueType The type of the value to retrieve.
+ * \param[out] ValueType Pointer to a variable that receives the type of the value.
  * \param[out, optional] Value Pointer to a buffer that receives the value data.
  * \param[in, out] ValueSize On input, the size, in bytes, of the buffer; on output, the size of the data returned.
  * \return NTSTATUS Successful or errant status.
@@ -532,13 +551,13 @@ NtQuerySecurityPolicy(
     _In_ PCUNICODE_STRING Policy,
     _In_ PCUNICODE_STRING KeyName,
     _In_ PCUNICODE_STRING ValueName,
-    _In_ SECURE_SETTING_VALUE_TYPE ValueType,
+    _Out_ PSECURE_SETTING_VALUE_TYPE ValueType,
     _Out_writes_bytes_opt_(*ValueSize) PVOID Value,
     _Inout_ PULONG ValueSize
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtCreateCrossVmEvent routine creates a cross-VM event object for communication between virtual machine partitions.
@@ -563,7 +582,9 @@ NtCreateCrossVmEvent(
     _In_ LPCGUID VMID,
     _In_ LPCGUID ServiceID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtCreateCrossVmMutant routine creates a cross-VM mutant object for synchronization between virtual machine partitions.
@@ -594,8 +615,14 @@ NtCreateCrossVmMutant(
  * The NtAcquireCrossVmMutant routine acquires (waits on) a cross-VM mutant object.
  *
  * \param[in] CrossVmMutant Handle to the cross-VM mutant object.
- * \param[in] Timeout Pointer to the timeout value for the acquire operation.
+ * \param[in] Timeout Optional timeout in 100-nanosecond units. NULL waits
+ * indefinitely and zero polls. Negative values are relative intervals measured
+ * in unbiased interrupt time, which excludes sleep and hibernation. Positive
+ * values are absolute NT system times.
  * \return NTSTATUS Successful or errant status.
+ * \remarks The inspected providers are vkrnlintvsp.sys (root)
+ * and vkrnlintvsc.sys (guest). Both pass Timeout unchanged to a local
+ * KeWaitForSingleObject. The guest's VMBus acquire message carries no timeout.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -603,7 +630,7 @@ NTSTATUS
 NTAPI
 NtAcquireCrossVmMutant(
     _In_ HANDLE CrossVmMutant,
-    _In_ PLARGE_INTEGER Timeout
+    _In_opt_ PLARGE_INTEGER Timeout
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
@@ -618,7 +645,7 @@ NtAcquireCrossVmMutant(
  * \param[out, optional] OutputBuffer Pointer to the output buffer.
  * \param[out] ReturnLength Pointer to a variable that receives the number of bytes returned.
  * \return NTSTATUS Successful or errant status.
- * \remarks The native x64 service returns STATUS_NOT_IMPLEMENTED. The matching
+ * \remarks The native service returns STATUS_NOT_IMPLEMENTED. The matching
  * WoW64 wrapper forwards to that service. Do not infer availability of a graphics operation from the presence
  * of this export or attempt to treat its opaque arguments as a stable graphics ABI.
  */
@@ -634,6 +661,45 @@ NtDirectGraphicsCall(
     _Out_ PULONG ReturnLength
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
+
+// private
+/**
+ * Identifies the payload of a CPU_PARTITION_EXTENDED_PARAMETER record.
+ */
+typedef enum _CPU_PARTITION_EXTENDED_PARAMETER_TYPE
+{
+    CpuPartitionExtendedParameterInvalidType = 0,
+    CpuPartitionExtendedParameterParentHandle = 1, // Handle, parent CPU partition
+    CpuPartitionExtendedParameterCreatePermanent = 2, // Boolean, make the partition a permanent object
+    CpuPartitionExtendedParameterTag = 3, // ULong64, partition tag
+    CpuPartitionExtendedParameterMax
+} CPU_PARTITION_EXTENDED_PARAMETER_TYPE, *PCPU_PARTITION_EXTENDED_PARAMETER_TYPE;
+
+#define CPU_PARTITION_EXTENDED_PARAMETER_TYPE_BITS 8
+
+// private
+/**
+ * Extended parameter record for NtCreateCpuPartition.
+ * \remarks The record is 16 bytes.
+ */
+typedef struct DECLSPEC_ALIGN(8) _CPU_PARTITION_EXTENDED_PARAMETER
+{
+    struct
+    {
+        ULONG64 Type : CPU_PARTITION_EXTENDED_PARAMETER_TYPE_BITS;
+        ULONG64 Reserved : 64 - CPU_PARTITION_EXTENDED_PARAMETER_TYPE_BITS;
+    };
+
+    union
+    {
+        ULONG64 ULong64;
+        PVOID Pointer;
+        SIZE_T Size;
+        HANDLE Handle;
+        ULONG ULong;
+        BOOLEAN Boolean;
+    };
+} CPU_PARTITION_EXTENDED_PARAMETER, *PCPU_PARTITION_EXTENDED_PARAMETER;
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
@@ -674,19 +740,30 @@ NtCreateCpuPartition(
     _Out_ PHANDLE CpuPartitionHandle,
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ POBJECT_ATTRIBUTES ObjectAttributes,
-    _In_reads_opt_(ExtendedParameterCount) PVOID ExtendedParameters,
+    _In_reads_opt_(ExtendedParameterCount) PCPU_PARTITION_EXTENDED_PARAMETER ExtendedParameters,
     _In_ ULONG ExtendedParameterCount
     );
+
+// private
+/**
+ * The CPU_PARTITION_SET_INFORMATION_CLASS enumeration selects the information set by NtSetInformationCpuPartition.
+ */
+typedef enum _CPU_PARTITION_SET_INFORMATION_CLASS
+{
+    CpuPartitionSetMoveCpus = 0,
+    CpuPartitionSetMax = 1
+} CPU_PARTITION_SET_INFORMATION_CLASS;
 
 // rev
 /**
  * The NtSetInformationCpuPartition routine sets information for a CPU partition object.
  *
  * \param[in] CpuPartitionHandle Handle to the CPU partition object.
- * \param[in] CpuPartitionInformationClass The type of information to set.
+ * \param[in] CpuPartitionInformationClass The type of information to set (CPU_PARTITION_SET_INFORMATION_CLASS).
  * \param[in] CpuPartitionInformation Pointer to a buffer that contains the information to set.
  * \param[in] CpuPartitionInformationLength The size, in bytes, of the information buffer.
- * \remarks The remaining parameters are reserved.
+ * \param[out] ReturnLength Pointer to a variable that receives zero. The pointer is required. The name is inferred.
+ * \remarks The unnamed parameters are reserved.
  * \return NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
@@ -700,15 +777,25 @@ NtSetInformationCpuPartition(
     _In_ ULONG CpuPartitionInformationLength,
     _Reserved_ PVOID,
     _Reserved_ ULONG,
-    _Reserved_ ULONG
+    _Out_ PULONG ReturnLength
     );
+
+// private
+/**
+ * The CPU_PARTITION_QUERY_INFORMATION_CLASS enumeration selects the information returned by NtQueryInformationCpuPartition.
+ */
+typedef enum _CPU_PARTITION_QUERY_INFORMATION_CLASS
+{
+    CpuPartitionQueryCpus = 0,
+    CpuPartitionQueryMax = 1
+} CPU_PARTITION_QUERY_INFORMATION_CLASS;
 
 // rev
 /**
  * The NtQueryInformationCpuPartition routine queries information about a CPU partition object.
  *
  * \param[in] CpuPartitionHandle Handle to the CPU partition object.
- * \param[in] CpuPartitionInformationClass The type of information to query.
+ * \param[in] CpuPartitionInformationClass The type of information to query (CPU_PARTITION_QUERY_INFORMATION_CLASS).
  * \param[out, optional] CpuPartitionInformation Pointer to a buffer that receives the information.
  * \param[in] CpuPartitionInformationLength The size, in bytes, of the information buffer.
  * \param[out, optional] ReturnLength Pointer to a variable that receives the number of bytes returned.
@@ -828,7 +915,8 @@ typedef enum _PackageApplicationProperty
     PackageApplicationProperty_StaticContentURIRulesCount = 13,  // q: ULONG
     PackageApplicationProperty_StaticContentURIRules = 14,       // q: WCHAR[] (multi-sz)
     PackageApplicationProperty_DynamicContentURIRulesCount = 15, // q: ULONG
-    PackageApplicationProperty_DynamicContentURIRules = 16       // q: WCHAR[] (multi-sz)
+    PackageApplicationProperty_DynamicContentURIRules = 16,      // q: WCHAR[] (multi-sz)
+    PackageApplicationProperty_StartOfReserved = 17
 } PackageApplicationProperty;
 
 // private
@@ -960,8 +1048,7 @@ GetPackageContext(
  * a 32-bit byte capacity, not the capacity value itself. NULL Buffer is permitted only when *BufferSize is
  * zero. A recognized property with insufficient space reports its required byte size with
  * ERROR_INSUFFICIENT_BUFFER (122). NULL context or size pointer, or NULL buffer with nonzero capacity, returns
- * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller
- * responsibilities.
+ * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller responsibilities.
  *
  * \param PackageContext The PACKAGE_CONTEXT_REFERENCE to query.
  * \param PropertyId The property to retrieve.
@@ -984,8 +1071,7 @@ GetPackageProperty(
  * The GetPackagePropertyString routine retrieves a string property into a caller-owned WCHAR buffer. BufferLength points to a 32-bit character
  * capacity; the wrapper doubles it for the byte-oriented API and converts the reported length back to WCHARs.
  * NULL buffer is permitted with zero capacity. Capacities above 0x7FFFFFFF return ERROR_INVALID_PARAMETER
- * before doubling. Only string-valued infoclasses are accepted; this is not a generic binary-property
- * conversion.
+ * before doubling. Only string-valued infoclasses are accepted; this is not a generic binary-property conversion.
  *
  * \param PackageContext The PACKAGE_CONTEXT_REFERENCE to query.
  * \param PropertyId The property to retrieve.
@@ -1067,8 +1153,7 @@ GetPackageApplicationContext(
  * a 32-bit byte capacity, not the capacity value itself. NULL Buffer is permitted only when *BufferSize is
  * zero. A recognized property with insufficient space reports its required byte size with
  * ERROR_INSUFFICIENT_BUFFER (122). NULL context or size pointer, or NULL buffer with nonzero capacity, returns
- * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller
- * responsibilities.
+ * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller responsibilities.
  *
  * \param PackageApplicationContext The PACKAGE_APPLICATION_CONTEXT_REFERENCE to query.
  * \param PropertyId The property to retrieve.
@@ -1091,8 +1176,7 @@ GetPackageApplicationProperty(
  * The GetPackageApplicationPropertyString routine retrieves a string property into a caller-owned WCHAR buffer. BufferLength points to a 32-bit character
  * capacity; the wrapper doubles it for the byte-oriented API and converts the reported length back to WCHARs.
  * NULL buffer is permitted with zero capacity. Capacities above 0x7FFFFFFF return ERROR_INVALID_PARAMETER
- * before doubling. Only string-valued infoclasses are accepted; this is not a generic binary-property
- * conversion.
+ * before doubling. Only string-valued infoclasses are accepted; this is not a generic binary-property conversion.
  *
  * \param PackageApplicationContext The PACKAGE_APPLICATION_CONTEXT_REFERENCE to query.
  * \param PropertyId The property to retrieve.
@@ -1261,8 +1345,7 @@ GetPackageSecurityContext(
  * a 32-bit byte capacity, not the capacity value itself. NULL Buffer is permitted only when *BufferSize is
  * zero. A recognized property with insufficient space reports its required byte size with
  * ERROR_INSUFFICIENT_BUFFER (122). NULL context or size pointer, or NULL buffer with nonzero capacity, returns
- * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller
- * responsibilities.
+ * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller responsibilities.
  *
  * \param PackageSecurityContext The PACKAGE_SECURITY_CONTEXT_REFERENCE to query.
  * \param PropertyId The property to retrieve.
@@ -1328,8 +1411,7 @@ GetTargetPlatformContext(
  * a 32-bit byte capacity, not the capacity value itself. NULL Buffer is permitted only when *BufferSize is
  * zero. A recognized property with insufficient space reports its required byte size with
  * ERROR_INSUFFICIENT_BUFFER (122). NULL context or size pointer, or NULL buffer with nonzero capacity, returns
- * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller
- * responsibilities.
+ * ERROR_INVALID_PARAMETER (87). Context validity and property-specific payload schemas remain caller responsibilities.
  *
  * \param TargetPlatformContext The TARGET_PLATFORM_CONTEXT_REFERENCE to query.
  * \param PropertyId The property to retrieve.
@@ -1604,6 +1686,22 @@ static_assert(sizeof(SWITCH_CONTEXT_ATTRIBUTE) == 0x18, "SWITCH_CONTEXT_ATTRIBUT
 static_assert(sizeof(SWITCH_CONTEXT_ATTRIBUTE) == 0x10, "SWITCH_CONTEXT_ATTRIBUTE size mismatch");
 #endif
 
+// private
+/**
+ * The SWITCH_CONTEXT_SOURCE enumeration identifies where a switch context came from.
+ * The members are named SOURCE_* in the symbols, without the prefix.
+ */
+typedef enum _SWITCH_CONTEXT_SOURCE
+{
+    SWITCH_CONTEXT_SOURCE_UNKNOWN = 0,
+    SWITCH_CONTEXT_SOURCE_PE_SYSTEM = 1,
+    SWITCH_CONTEXT_SOURCE_APPX_MANIFEST = 2,
+    SWITCH_CONTEXT_SOURCE_UAC_MANIFEST = 3,
+    SWITCH_CONTEXT_SOURCE_ENVIRONMENT = 4,
+    SWITCH_CONTEXT_SOURCE_SHIM_OVERRIDE = 5,
+    SWITCH_CONTEXT_SOURCE_DEFAULT = 6
+} SWITCH_CONTEXT_SOURCE;
+
 /**
  * The SWITCH_CONTEXT_DATA structure contains the data for an application compatibility switch context.
  */
@@ -1614,7 +1712,7 @@ typedef struct tagSWITCH_CONTEXT_DATA
     ULONGLONG ContextMinimum;
     GUID Platform;
     GUID MinPlatform;
-    ULONG ContextSource;
+    ULONG ContextSource; // SWITCH_CONTEXT_SOURCE
     ULONG ElementCount;
     GUID Elements[48];
 } SWITCH_CONTEXT_DATA, * PSWITCH_CONTEXT_DATA;
@@ -1665,8 +1763,31 @@ typedef struct _SDB_CSTRUCT_COBALT_PROCFLAG
     union
     {
         ULONGLONG Group1AsUINT64;
-        struct _SDB_CSTRUCT_COBALT_PROCFLAG* Specified;
-    } DUMMYUNIONNAME;
+        struct
+        {
+            UCHAR AffinityMask : 1;
+            UCHAR CPUIDEcxOverride : 1;
+            UCHAR CPUIDEdxOverride : 1;
+            UCHAR ProcessorGroup : 1;
+            UCHAR FastSelfModThreshold : 1;
+            UCHAR Reserved1 : 1;
+            UCHAR Reserved2 : 1;
+            UCHAR BackgroundWork : 1;
+            UCHAR CPUIDBrand : 1;
+            UCHAR Reserved3 : 1;
+            UCHAR RdtscScaling : 1;
+            UCHAR Reserved4 : 1;
+            UCHAR UnalignedAtomicApproach : 1;
+            UCHAR Win11Atomics : 1;
+            UCHAR RunOnSingleCore : 1;
+            UCHAR X64CPUID : 1;
+            UCHAR PatchUnaligned : 1;
+            UCHAR InterpreterOrJitter : 1;
+            UCHAR ForceSegmentHeap : 1;
+            UCHAR Reserved5 : 1;
+            UCHAR Reserved6 : 1;
+        } DUMMYSTRUCTNAME;
+    } Specified; // indicates the members with a value
 } SDB_CSTRUCT_COBALT_PROCFLAG, *PSDB_CSTRUCT_COBALT_PROCFLAG;
 
 #ifdef _WIN64
@@ -1708,6 +1829,9 @@ typedef struct _APPCOMPAT_EXE_DATA
     SDB_CSTRUCT_COBALT_PROCFLAG CobaltProcFlags;
     ULONG FullMatchDbSizeCb;
     ULONG FullMatchDbOffset;
+    //ULONG CobaltProcFlags2Size; // newer than 24H2
+    //ULONG CobaltProcFlags2Offset; // newer than 24H2
+    //GUID CobaltProcFlags2Guid; // newer than 24H2
 } APPCOMPAT_EXE_DATA;
 
 #ifdef _WIN64
