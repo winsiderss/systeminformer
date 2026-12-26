@@ -73,8 +73,7 @@ typedef struct _NDIS_OBJECT_HEADER
 typedef GUID NPIID, *PNPIID;
 
 /**
- * The NPI_MODULEID_TYPE values say how an NPI_MODULEID identifies its module: by GUID (all NSI providers) or by
- * interface LUID.
+ * The NPI_MODULEID_TYPE values say how an NPI_MODULEID identifies its module: by GUID (all NSI providers) or by interface LUID.
  */
 typedef enum _NPI_MODULEID_TYPE
 {
@@ -330,8 +329,7 @@ typedef enum _NSI_ICMP_SET_ACTION
 
 /**
  * The NSI_TCP_APPLIED_SETTING values identify the TCP setting template applied to a connection
- * (Get-NetTCPSetting: Internet, Datacenter, Compat and their custom variants). Reported in
- * NSI_TCP_STATUS_ROW.AppliedSetting.
+ * (Get-NetTCPSetting: Internet, Datacenter, Compat and their custom variants). Reported in NSI_TCP_STATUS_ROW.AppliedSetting.
  */
 typedef enum _NSI_TCP_APPLIED_SETTING
 {
@@ -382,8 +380,7 @@ typedef enum _NSI_NMR_MODULE_STATE
 } NSI_NMR_MODULE_STATE;
 
 /**
- * The NSI_NMR_BINDING_STATE values are the state of an NMR client/provider binding, returned as the read-only dynamic
- * block of NsiNmrObjectBinding.
+ * The NSI_NMR_BINDING_STATE values are the state of an NMR client/provider binding, returned as the read-only dynamic block of NsiNmrObjectBinding.
  */
 typedef enum _NSI_NMR_BINDING_STATE
 {
@@ -653,8 +650,7 @@ typedef enum _NSI_NMR_OBJECT_ID
 } NSI_NMR_OBJECT_ID;
 
 /**
- * The NSI_AFD_OBJECT_ID values are the NSI object IDs of the Ancillary Function Driver (NPI_MS_AFD_MODULEID;
- * afd!AfdAttachNsiClient).
+ * The NSI_AFD_OBJECT_ID values are the NSI object IDs of the Ancillary Function Driver (NPI_MS_AFD_MODULEID; afd!AfdAttachNsiClient).
  */
 typedef enum _NSI_AFD_OBJECT_ID
 {
@@ -662,8 +658,7 @@ typedef enum _NSI_AFD_OBJECT_ID
 } NSI_AFD_OBJECT_ID;
 
 /**
- * The NSI_TDX_OBJECT_ID values are the NSI object IDs of the TDI translation driver (NPI_MS_TDX_MODULEID;
- * tdx!TdxNsiProviderDispatch).
+ * The NSI_TDX_OBJECT_ID values are the NSI object IDs of the TDI translation driver (NPI_MS_TDX_MODULEID; tdx!TdxNsiProviderDispatch).
  */
 typedef enum _NSI_TDX_OBJECT_ID
 {
@@ -1129,8 +1124,7 @@ static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_GUID_ROS, CompartmentId) == 0x00
 
 /**
  * The NSI_NDIS_COMPARTMENT_GUID_PARAMETER_ID values are byte offsets for NsiNdisObjectCompartmentGuid (key: GUID, the
- * compartment GUID). NsiNdisCompartmentGuidType2Id reads the compartment ID from the read-only static block;
- * ConvertCompartmentGuidToId uses it.
+ * compartment GUID). NsiNdisCompartmentGuidType2Id reads the compartment ID from the read-only static block; ConvertCompartmentGuidToId uses it.
  *
  * ndis.sys registers only a GetParameter handler (ndisNsiGetCompartmentIdForGuid); there is no GetAll or enumeration.
  * The request must use a 16-byte key, NsiParameterTypeReadOnlyStatic, offset 0, a length of exactly 4 and NsiGetExact;
@@ -1204,8 +1198,7 @@ static_assert(FIELD_OFFSET(NDIS_NSI_COMPARTMENT_RW, Header) == 0x000, "NDIS_NSI_
  * NsiGetExact looks up the key's compartment ID (STATUS_OBJECT_NAME_NOT_FOUND if absent). NsiGetFirst/NsiGetNext walk
  * the compartments in ID order, write the found ID back into the key and end with STATUS_NO_MORE_ENTRIES. A compartment
  * whose NamespaceGuid differs from the caller's is visible only when the caller is in NET_IF_COMPARTMENT_ID_PRIMARY and
- * the compartment is not NotEnumerable. The caller's compartment is the thread's, else its session's, else
- * NET_IF_COMPARTMENT_ID_PRIMARY.
+ * the compartment is not NotEnumerable. The caller's compartment is the thread's, else its session's, else NET_IF_COMPARTMENT_ID_PRIMARY.
  */
 typedef enum _NSI_NDIS_COMPARTMENT_PARAMETER_ID
 {
@@ -1324,8 +1317,7 @@ static_assert(FIELD_OFFSET(NDIS_NSI_INTERFACE_INFORMATION_RW, ifAlias) == 0x014,
 
 /**
  * The NSI_NDIS_INTERFACE_RW_PARAMETER_ID values are byte offsets into NDIS_NSI_INTERFACE_INFORMATION_RW
- * (NsiNdisObjectInterface, read/write block; ndisNsiGetInterfaceRwInformation). NsiNdisIfType0Alias is ifAlias
- * (ConvertInterfaceLuidToAlias).
+ * (NsiNdisObjectInterface, read/write block; ndisNsiGetInterfaceRwInformation). NsiNdisIfType0Alias is ifAlias (ConvertInterfaceLuidToAlias).
  */
 typedef enum _NSI_NDIS_INTERFACE_RW_PARAMETER_ID
 {
@@ -1890,6 +1882,58 @@ static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoMax) == FIELD_OFFSET(NSI_TCP_G
 static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, MaxConn) == FIELD_OFFSET(NSI_TCP_GLOBAL_HEADER, MaxConn), "NSI_TCP_GLOBAL_ROS.MaxConn offset mismatch");
 static_assert(FIELD_OFFSET(NSI_TCP_GLOBAL_ROS, RtoAlgorithm) == 0x0, "NSI_TCP_GLOBAL_ROS.RtoAlgorithm offset mismatch");
 
+// rev
+/**
+ * The NSI_TCP_CONGESTION_ALGORITHM enumeration identifies the TCP congestion provider. Names are the netsh keywords.
+ */
+typedef enum _NSI_TCP_CONGESTION_ALGORITHM
+{
+    NsiTcpCongestionAlgorithmNone = 0,
+    NsiTcpCongestionAlgorithmNewReno = 1,
+    NsiTcpCongestionAlgorithmCtcp = 2,
+    NsiTcpCongestionAlgorithmDctcp = 3,
+    NsiTcpCongestionAlgorithmLedbat = 4,
+    NsiTcpCongestionAlgorithmCubic = 5,
+    NsiTcpCongestionAlgorithmBbr2 = 6
+} NSI_TCP_CONGESTION_ALGORITHM;
+
+// rev
+/**
+ * The NSI_TCP_TIMESTAMPS_MODE enumeration selects the use of TCP timestamps. Names are the netsh keywords.
+ */
+typedef enum _NSI_TCP_TIMESTAMPS_MODE
+{
+    NsiTcpTimestampsDisabled = 0,
+    NsiTcpTimestampsEnabled = 1,
+    NsiTcpTimestampsAllowed = 2
+} NSI_TCP_TIMESTAMPS_MODE;
+
+// rev
+/**
+ * The NSI_TCP_AUTO_TUNING_LEVEL enumeration selects the receive-window auto-tuning level. Names are the netsh keywords.
+ */
+typedef enum _NSI_TCP_AUTO_TUNING_LEVEL
+{
+    NsiTcpAutoTuningLevelNotConfigured = -2,
+    NsiTcpAutoTuningLevelDisabled = 0,
+    NsiTcpAutoTuningLevelHighlyRestricted = 1,
+    NsiTcpAutoTuningLevelRestricted = 2,
+    NsiTcpAutoTuningLevelNormal = 3,
+    NsiTcpAutoTuningLevelExperimental = 4
+} NSI_TCP_AUTO_TUNING_LEVEL;
+
+// rev
+/**
+ * The NSI_TCP_PACING_PROFILE enumeration selects when TCP paces its sends. Names are the netsh keywords; 4 is accepted but has no keyword.
+ */
+typedef enum _NSI_TCP_PACING_PROFILE
+{
+    NsiTcpPacingProfileOff = 0,
+    NsiTcpPacingProfileInitialWindow = 1,
+    NsiTcpPacingProfileSlowStart = 2,
+    NsiTcpPacingProfileAlways = 3
+} NSI_TCP_PACING_PROFILE;
+
 /**
  * The NSI_TCP_GLOBAL_RW structure is the read/write parameter block of the TCP global object (NPI_MS_TCP_MODULEID,
  * NsiTcpObjectGlobal; key: ADDRESS_FAMILY). These are the "netsh interface tcp set global" settings. On a set,
@@ -1912,15 +1956,15 @@ typedef struct _NSI_TCP_GLOBAL_RW
     ULONG TimedWaitDelay;               // Seconds, 2..300. Default 120.
     ULONG SillyWindowTimeout;           // Milliseconds, 200..60000. Default 5000.
     ULONG FinWait2Timeout;              // Seconds, 30..2073600. Default 120.
-    UCHAR CongestionAlgorithm;          // 0..7. Default 0.
-    UCHAR UseRfc1323Timestamps;         // 0 = disabled, 1 = enabled, 2 = allowed (default).
+    UCHAR CongestionAlgorithm;          // NSI_TCP_CONGESTION_ALGORITHM, 0..7. Default 0.
+    UCHAR UseRfc1323Timestamps;         // NSI_TCP_TIMESTAMPS_MODE. Default 2 (allowed).
     UCHAR Reserved1[2];                 // alignment padding; nothing reads or writes it
-    LONG AutoTuningLevelLocal;          // Receive-window auto-tuning level, -2..4 (-2 = not configured). Default 3.
-    LONG AutoTuningLevelGroupPolicy;    // Group-policy auto-tuning level, -2..4 (-2 = not configured). Default -2.
+    LONG AutoTuningLevelLocal;          // Receive-window auto-tuning level (NSI_TCP_AUTO_TUNING_LEVEL). Default 3.
+    LONG AutoTuningLevelGroupPolicy;    // Group-policy auto-tuning level (NSI_TCP_AUTO_TUNING_LEVEL). Default -2.
     BOOLEAN DisableRsc;                 // Receive segment coalescing (OlmUpdateTcpGlobalParameters).
     BOOLEAN NotifyOnAllRetransmitTimeouts;
     UCHAR Reserved2[2];                 // alignment padding; nothing reads or writes it
-    ULONG PacingProfile;                // TCP pacing profile, 0..4; TcpCacheAfOptions copies it into each TCB unless the
+    ULONG PacingProfile;                // TCP pacing profile (NSI_TCP_PACING_PROFILE), 0..4; TcpCacheAfOptions copies it into each TCB unless the
                                         //      TcpPacingRate override is set. Default 0. Not in tcpip's ETW events (best-effort name).
 } NSI_TCP_GLOBAL_RW, *PNSI_TCP_GLOBAL_RW;
 
@@ -1956,8 +2000,7 @@ static_assert(FIELD_OFFSET(NETIO_UDP_STATS_DYNAMIC, OutDatagrams) == 0x10, "NETI
 
 /**
  * The NSI_UDP_GLOBAL_RW structure is the read/write parameter block of the UDP global object (NPI_MS_UDP_MODULEID,
- * NsiUdpObjectGlobal; key: ADDRESS_FAMILY). These are the "netsh interface udp set global" settings. On a set, 0xFF leaves a
- * field unchanged.
+ * NsiUdpObjectGlobal; key: ADDRESS_FAMILY). These are the "netsh interface udp set global" settings. On a set, 0xFF leaves a field unchanged.
  */
 typedef struct _NSI_UDP_GLOBAL_RW
 {
@@ -1966,6 +2009,20 @@ typedef struct _NSI_UDP_GLOBAL_RW
 } NSI_UDP_GLOBAL_RW, *PNSI_UDP_GLOBAL_RW;
 
 static_assert(sizeof(NSI_UDP_GLOBAL_RW) == 2, "NSI_UDP_GLOBAL_RW size mismatch");
+
+// rev
+/**
+ * The NSI_UDP_URO_DISABLE_REASONS enumeration lists why UDP receive offload is not allowed. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _NSI_UDP_URO_DISABLE_REASONS
+{
+    NSI_UDP_URO_DISABLE_REASON_CALLOUT     = 0x00000008, // An incompatible callout is registered
+    NSI_UDP_URO_DISABLE_REASON_HARDWARE    = 0x00000010, // No hardware support
+    NSI_UDP_URO_DISABLE_REASON_IPSEC       = 0x00000040, // IPsec
+    NSI_UDP_URO_DISABLE_REASON_GLOBAL_IPV4 = 0x00000080, // Disabled by the global IPv4 setting
+    NSI_UDP_URO_DISABLE_REASON_GLOBAL      = 0x00000400 // Fallback, reached by the global IPv6 setting
+} NSI_UDP_URO_DISABLE_REASONS;
+DEFINE_ENUM_FLAG_OPERATORS(NSI_UDP_URO_DISABLE_REASONS);
 
 /**
  * The NSI_UDP_URO_STATS_ROD structure is the read-only dynamic parameter block for NsiUdpObjectUroStats.
@@ -1979,7 +2036,7 @@ typedef struct _NSI_UDP_URO_STATS_ROD
     UCHAR HardwareSupported; // UDP RSC capability from OID_TCP_OFFLOAD_HARDWARE_CAPABILITIES.
     UCHAR Enabled;           // Current UDP RSC configuration of the first matching entry.
     UCHAR Reserved[2];       // Unwritten by UdpOffloadUroGetAllStats.
-    ULONG DisableReasons;    // Bitwise OR of the disable-reason masks for all matching entries.
+    ULONG DisableReasons;    // Bitwise OR of the disable-reason masks (NSI_UDP_URO_DISABLE_REASONS) for all matching entries.
 } NSI_UDP_URO_STATS_ROD, *PNSI_UDP_URO_STATS_ROD;
 
 static_assert(sizeof(NSI_UDP_URO_STATS_ROD) == 8, "NSI_UDP_URO_STATS_ROD size mismatch");
@@ -2137,8 +2194,7 @@ static_assert(FIELD_OFFSET(ICMP_NOTIFICATION_V6, ScopeId) == 0x2C, "ICMP_NOTIFIC
 
 /**
  * The ICMP_NOTIFICATION_MESSAGE structure is the parameter-data argument of the ICMP NSI change-notification callback.
- * NotificationData points to an ICMP_NOTIFICATION_V4 or ICMP_NOTIFICATION_V6 depending on the module the handle was
- * registered with.
+ * NotificationData points to an ICMP_NOTIFICATION_V4 or ICMP_NOTIFICATION_V6 depending on the module the handle was registered with.
  */
 typedef struct _ICMP_NOTIFICATION_MESSAGE
 {
@@ -2529,8 +2585,7 @@ static_assert(sizeof(NSI_ESTATS_SND_CONG_RW_v0) == 1, "Unexpected SND_CONG RW si
 
 /**
  * The NSI_ESTATS_TCP_KEY structure is the key that selects a TCP connection for the extended statistics (ESTATS)
- * objects. It holds both an IPv4 and an IPv6 address slot for each endpoint; only the slot matching the address family
- * is used.
+ * objects. It holds both an IPv4 and an IPv6 address slot for each endpoint; only the slot matching the address family is used.
  */
 typedef struct _NSI_ESTATS_TCP_KEY
 {
@@ -2813,8 +2868,7 @@ static_assert(sizeof(NSI_PERSISTENT_ENUMERATE_REQUEST) == 0x2C, "NSI_PERSISTENT_
 /**
  * The NSI_GET_ALL_PARAMETERS_EX_REQUEST structure is the input of NsiGetAllParametersEx. It reads the read/write,
  * read-only dynamic and read-only static blocks of one object in a single call; any buffer may be NULL.
- * \remarks Nsi.dll fails the call with STATUS_INVALID_PARAMETER if the provider returns a read/write block smaller than
- * ReadWriteBufferSize. 
+ * \remarks Nsi.dll fails the call with STATUS_INVALID_PARAMETER if the provider returns a read/write block smaller than ReadWriteBufferSize.
  */
 typedef struct _NSI_GET_ALL_PARAMETERS_EX_REQUEST
 {
@@ -2881,8 +2935,7 @@ static_assert(sizeof(MIB_IP_ANYCAST_KEY_ROW_V4) == 0x10, "MIB_IP_ANYCAST_KEY_ROW
 static_assert(FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_ANYCAST_KEY_ROW_V4, Address), "MIB_IP_ANYCAST_KEY_ROW_V4.AddressValue offset mismatch");
 
 /**
- * The MIB_IP_ANYCAST_KEY_ROW_V6 structure is the key of an IPv6 anycast address (NPI_MS_IPV6_MODULEID,
- * NsiIpObjectAnycastAddress).
+ * The MIB_IP_ANYCAST_KEY_ROW_V6 structure is the key of an IPv6 anycast address (NPI_MS_IPV6_MODULEID, NsiIpObjectAnycastAddress).
  */
 typedef struct _MIB_IP_ANYCAST_KEY_ROW_V6
 {
@@ -3050,8 +3103,7 @@ static_assert(sizeof(MIB_IP_ROUTE_STATIC_ROW) == 8, "MIB_IP_ROUTE_STATIC_ROW siz
 
 /**
  * The MIB_IP_UNICAST_DYNAMIC_ROW structure is the read-only dynamic row of a unicast address
- * (NsiIpObjectUnicastAddress): the address scope and duplicate address detection state (MIB_UNICASTIPADDRESS_ROW
- * ScopeId and DadState).
+ * (NsiIpObjectUnicastAddress): the address scope and duplicate address detection state (MIB_UNICASTIPADDRESS_ROW ScopeId and DadState).
  */
 typedef struct _MIB_IP_UNICAST_DYNAMIC_ROW
 {
@@ -3103,8 +3155,7 @@ static_assert(sizeof(MIB_IP_UNICAST_KEY_ROW_V4) == 0x10, "MIB_IP_UNICAST_KEY_ROW
 static_assert(FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V4, AddressValue) == FIELD_OFFSET(MIB_IP_UNICAST_KEY_ROW_V4, Address), "MIB_IP_UNICAST_KEY_ROW_V4.AddressValue offset mismatch");
 
 /**
- * The MIB_IP_UNICAST_KEY_ROW_V6 structure is the key of an IPv6 unicast address (NPI_MS_IPV6_MODULEID,
- * NsiIpObjectUnicastAddress).
+ * The MIB_IP_UNICAST_KEY_ROW_V6 structure is the key of an IPv6 unicast address (NPI_MS_IPV6_MODULEID, NsiIpObjectUnicastAddress).
  */
 typedef struct _MIB_IP_UNICAST_KEY_ROW_V6
 {
@@ -3315,8 +3366,7 @@ static_assert(sizeof(NDIS_NSI_RCV_ADDRESS_ROD) == 0x8, "NDIS_NSI_RCV_ADDRESS_ROD
  * The NDIS_NSI_PERSISTENT_ISOLATION_KEY structure is the key of NsiNdisObjectPersistentIsolation. The object has no
  * provider handlers; it exists only in the NSI persistent store. tcpip.sys reads it with
  * NsiAllocateAndGetTable(NsiPersistent) (InternalCleanPersistentIsolationInfo) and deletes a record with
- * NsiSetAllParameters(NsiPersistent, NsiSetDelete) when a framing-layer virtual interface goes away
- * (FlIfDeleteVirtualInterface).
+ * NsiSetAllParameters(NsiPersistent, NsiSetDelete) when a framing-layer virtual interface goes away (FlIfDeleteVirtualInterface).
  */
 typedef struct _NDIS_NSI_PERSISTENT_ISOLATION_KEY
 {
@@ -3329,8 +3379,7 @@ static_assert(sizeof(NDIS_NSI_PERSISTENT_ISOLATION_KEY) == 0x10, "NDIS_NSI_PERSI
 
 /**
  * The NDIS_NSI_PERSISTENT_ISOLATION_RW structure is the read/write block of NsiNdisObjectPersistentIsolation. For each
- * record that matches an interface, tcpip deletes the persistent IP addresses, routes, neighbors and IP interface
- * settings of IsolatedInterfaceLuid.
+ * record that matches an interface, tcpip deletes the persistent IP addresses, routes, neighbors and IP interface settings of IsolatedInterfaceLuid.
  */
 typedef struct _NDIS_NSI_PERSISTENT_ISOLATION_RW
 {
@@ -3405,8 +3454,7 @@ static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, AddressValue) == FIELD_OFFSET(
 static_assert(FIELD_OFFSET(NSI_NEIGHBOR_IPV6_ROW, AddressValue) == 0x0, "NSI_NEIGHBOR_IPV6_ROW.AddressValue offset mismatch");
 
 /**
- * The NSI_NEIGHBOR_IPV6_TABLE structure is a System Informer-defined table of NSI_NEIGHBOR_IPV6_ROW entries (not a
- * Windows structure).
+ * The NSI_NEIGHBOR_IPV6_TABLE structure is a System Informer-defined table of NSI_NEIGHBOR_IPV6_ROW entries (not a Windows structure).
  */
 typedef struct _NSI_NEIGHBOR_IPV6_TABLE
 {
@@ -3486,8 +3534,7 @@ typedef NSI_CHANGE_CALLBACK *PNSI_CHANGE_CALLBACK;
 /**
  * The NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST structure is the input of NsiRegisterChangeNotificationEx. Netio.sys
  * calls ChangeCallback(CallerContext, ...) whenever an object of ObjectId is added, deleted or changed; with NotifyCurrent
- * set it is also called once per existing object. The handle returned in *NotificationHandle is passed to
- * NsiDeregisterChangeNotificationEx.
+ * set it is also called once per existing object. The handle returned in *NotificationHandle is passed to NsiDeregisterChangeNotificationEx.
  */
 typedef struct _NSI_REGISTER_CHANGE_NOTIFICATION_EX_REQUEST
 {
@@ -4755,8 +4802,7 @@ typedef struct _NSI_FL_RDMA_GLOBAL_RW
 static_assert(sizeof(NSI_FL_RDMA_GLOBAL_RW) == 1, "NSI_FL_RDMA_GLOBAL_RW size mismatch");
 
 /**
- * The NSI_FL_RDMA_LOCAL_ENDPOINT_KEY structure is the key of NsiFlRdmaObjectLocalEndpoint (enumeration only,
- * tcpip!FlRdmaNsiEnumerateNdkItemsCommon).
+ * The NSI_FL_RDMA_LOCAL_ENDPOINT_KEY structure is the key of NsiFlRdmaObjectLocalEndpoint (enumeration only, tcpip!FlRdmaNsiEnumerateNdkItemsCommon).
  */
 typedef struct _NSI_FL_RDMA_LOCAL_ENDPOINT_KEY
 {
@@ -4779,8 +4825,7 @@ typedef struct _NSI_FL_RDMA_CONNECTION_KEY
 static_assert(sizeof(NSI_FL_RDMA_CONNECTION_KEY) == 0x3C, "NSI_FL_RDMA_CONNECTION_KEY size mismatch");
 
 /**
- * The NSI_FL_RDMA_ENDPOINT_ROS structure is the read-only static block of NsiFlRdmaObjectConnection and
- * NsiFlRdmaObjectLocalEndpoint.
+ * The NSI_FL_RDMA_ENDPOINT_ROS structure is the read-only static block of NsiFlRdmaObjectConnection and NsiFlRdmaObjectLocalEndpoint.
  */
 typedef struct _NSI_FL_RDMA_ENDPOINT_ROS
 {
@@ -4800,8 +4845,7 @@ static_assert(sizeof(NSI_FL_RDMA_ENDPOINT_ROS) == 8, "NSI_FL_RDMA_ENDPOINT_ROS s
 typedef MIB_UDPSTATS2 NSI_RAW_GLOBAL_ROD, *PNSI_RAW_GLOBAL_ROD;
 
 /**
- * The NSI_RSS_INTERFACE_ROD structure is the read-only dynamic block of NsiRssObjectInterface (key: NET_IFINDEX;
- * tcpip!RssGetAllInterfaceParameters).
+ * The NSI_RSS_INTERFACE_ROD structure is the read-only dynamic block of NsiRssObjectInterface (key: NET_IFINDEX; tcpip!RssGetAllInterfaceParameters).
  */
 typedef struct _NSI_RSS_INTERFACE_ROD
 {
@@ -4965,8 +5009,7 @@ static_assert(sizeof(NSI_TCP_NC_CONTEXT_KEY) == 0x10, "NSI_TCP_NC_CONTEXT_KEY si
 
 /**
  * The NSI_TCP_NC_CONTEXT_RW structure is the read/write block of NsiTcpObjectNcContext.
- * TcpSetAllNcContextParameters requires at least 0x2C8 bytes for creation and passes the block to
- * netio!NetioNcmNotificationChannelContextRequest.
+ * TcpSetAllNcContextParameters requires at least 0x2C8 bytes for creation and passes the block to netio!NetioNcmNotificationChannelContextRequest.
  */
 typedef struct _NSI_TCP_NC_CONTEXT_RW
 {
@@ -5177,6 +5220,50 @@ static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, InHdrErrors) == 0x80, "NSI_IP_
 static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, RoutingDiscards) == 0xBC, "NSI_IP_STATISTICS_ROD.RoutingDiscards offset mismatch");
 static_assert(FIELD_OFFSET(NSI_IP_STATISTICS_ROD, TemporaryRandomTime) == 0xC0, "NSI_IP_STATISTICS_ROD.TemporaryRandomTime offset mismatch");
 
+// rev
+/**
+ * The NSI_IP_SOURCE_ROUTING_BEHAVIOR enumeration selects how source-routed packets are handled. Names are the netsh keywords.
+ */
+typedef enum _NSI_IP_SOURCE_ROUTING_BEHAVIOR
+{
+    NsiIpSourceRoutingForward = 0,
+    NsiIpSourceRoutingDontForward = 1,
+    NsiIpSourceRoutingDrop = 2
+} NSI_IP_SOURCE_ROUTING_BEHAVIOR;
+
+// rev
+/**
+ * The NSI_IP_MLD_LEVEL enumeration selects the level of multicast group support. Names are the netsh keywords.
+ */
+typedef enum _NSI_IP_MLD_LEVEL
+{
+    NsiIpMldLevelNone = 0,
+    NsiIpMldLevelSendOnly = 1,
+    NsiIpMldLevelAll = 2
+} NSI_IP_MLD_LEVEL;
+
+// rev
+/**
+ * The NSI_IP_MLD_VERSION enumeration selects the IGMP or MLD version. Names are the netsh keywords.
+ */
+typedef enum _NSI_IP_MLD_VERSION
+{
+    NsiIpMldVersion1 = 2, // IPv4 only
+    NsiIpMldVersion2 = 3,
+    NsiIpMldVersion3 = 4
+} NSI_IP_MLD_VERSION;
+
+// rev
+/**
+ * The NSI_IP_LOOPBACK_EXECUTION_MODE enumeration selects how loopback packets are delivered. Names are the netsh keywords.
+ */
+typedef enum _NSI_IP_LOOPBACK_EXECUTION_MODE
+{
+    NsiIpLoopbackExecutionInline = 0,
+    NsiIpLoopbackExecutionWorker = 1,
+    NsiIpLoopbackExecutionAdaptive = 2
+} NSI_IP_LOOPBACK_EXECUTION_MODE;
+
 /**
  * The NSI_IP_GLOBAL_RW structure is the read/write parameter block of the IP global object (NPI_MS_IPV4_MODULEID or
  * NPI_MS_IPV6_MODULEID, NsiIpObjectGlobal). It holds the "netsh interface ipv4|ipv6 set global" and "set privacy"
@@ -5211,9 +5298,9 @@ typedef struct _NSI_IP_GLOBAL_RW
         IN_ADDR LinkLayerSuffixPrefixAddress;   // Unicast prefix for addresses formed from the link-layer suffix.
     } DUMMYUNIONNAME;
     ULONG LinkLayerSuffixPrefixLength;          // IPv4 only, write-only: 1..32.
-    ULONG SourceRoutingBehavior;                // "sourceroutingbehavior" (0 = forward, 1 = dontforward, 2 = drop).
-    ULONG MldLevel;                             // "mldlevel" (0 = none, 1 = sendonly, 2 = all).
-    ULONG MldVersion;                           // "mldversion": 2 = version1 (IPv4 only), 3 = version2, 4 = version3.
+    ULONG SourceRoutingBehavior;                // "sourceroutingbehavior" (NSI_IP_SOURCE_ROUTING_BEHAVIOR).
+    ULONG MldLevel;                             // "mldlevel" (NSI_IP_MLD_LEVEL).
+    ULONG MldVersion;                           // "mldversion" (NSI_IP_MLD_VERSION).
     ULONG DefaultDadTransmits;                  // 0..3: duplicate address detection transmits for new interfaces (IpFlcAddInterface); 0xFFFFFFFF uses the framing layer's value. Server SKUs start at 0.
     BOOLEAN DefaultForwardingDisabled;          // TRUE when new compartments start with NSI_IP_COMPARTMENT_RW.Forwarding = 0 (IppCreateCompartment). Best-effort name.
     BOOLEAN IcmpRedirects;                      // "icmpredirects"
@@ -5238,7 +5325,7 @@ typedef struct _NSI_IP_GLOBAL_RW
     BOOLEAN LoopbackLargeMtu;                   // "loopbacklargemtu"
     UCHAR LoopbackWorkerCount;                  // "loopbackworkercount", 1..16.
     UCHAR Reserved83;                           // alignment padding; nothing reads or writes it
-    ULONG LoopbackExecutionMode;                // "loopbackexecutionmode" (0 = inline, 1 = worker, 2 = adaptive).
+    ULONG LoopbackExecutionMode;                // "loopbackexecutionmode" (NSI_IP_LOOPBACK_EXECUTION_MODE).
     BOOLEAN SourceBasedEcmp;                    // "SourceBasedEcmp"
     UCHAR Reserved89;                           // alignment padding; nothing reads or writes it
     USHORT ReassemblyOutOfOrderLimit;           // "reassemblyoutoforderlimit", fragments.
@@ -5514,8 +5601,7 @@ typedef MIB_IP_ANYCAST_KEY_ROW_V4 NSI_IP_PROXY_NEIGHBOR_KEY_V4, *PNSI_IP_PROXY_N
 typedef MIB_IP_ANYCAST_KEY_ROW_V6 NSI_IP_PROXY_NEIGHBOR_KEY_V6, *PNSI_IP_PROXY_NEIGHBOR_KEY_V6;
 
 /**
- * The NSI_IP_MULTICAST_ADDRESS_ROD structure is the read-only dynamic block of NsiIpObjectMulticastAddress
- * (tcpip!IppFillMulticastAddressRod).
+ * The NSI_IP_MULTICAST_ADDRESS_ROD structure is the read-only dynamic block of NsiIpObjectMulticastAddress (tcpip!IppFillMulticastAddressRod).
  */
 typedef struct _NSI_IP_MULTICAST_ADDRESS_ROD
 {
@@ -5588,13 +5674,22 @@ typedef struct _NSI_IP_PROXY_NEIGHBOR_RW
 
 static_assert(sizeof(NSI_IP_PROXY_NEIGHBOR_RW) == 1, "NSI_IP_PROXY_NEIGHBOR_RW size mismatch");
 
+// rev
 /**
- * The NSI_IP_SITE_PREFIX_KEY structure is the key of NsiIpObjectSitePrefix (IPv6 only;
- * tcpip!IppFindSitePrefixEntryUnderSpinLock).
+ * The NSI_IP_SITE_PREFIX_KIND enumeration identifies the kind of a site prefix entry. Names are inferred.
+ */
+typedef enum _NSI_IP_SITE_PREFIX_KIND
+{
+    NsiIpSitePrefixKindSite = 0,
+    NsiIpSitePrefixKindSharedAutonomous = 1
+} NSI_IP_SITE_PREFIX_KIND;
+
+/**
+ * The NSI_IP_SITE_PREFIX_KEY structure is the key of NsiIpObjectSitePrefix (IPv6 only; tcpip!IppFindSitePrefixEntryUnderSpinLock).
  */
 typedef struct _NSI_IP_SITE_PREFIX_KEY
 {
-    ULONG PrefixKind;                   // 0 for a site-prefix entry, 1 for a shared autonomous prefix.
+    ULONG PrefixKind;                   // NSI_IP_SITE_PREFIX_KIND
     ULONG Reserved04;                    // Not compared by IppFindSitePrefixEntryUnderSpinLock.
     NET_LUID InterfaceLuid;             // Interface of the site prefix.
     IN6_ADDR Prefix;                    // Site prefix.
@@ -5728,8 +5823,7 @@ typedef struct _NSI_IP_SORTED_ADDRESS_PAIR
 static_assert(sizeof(NSI_IP_SORTED_ADDRESS_PAIR) == 8, "NSI_IP_SORTED_ADDRESS_PAIR size mismatch");
 
 /**
- * The NSI_IP_SORTED_ADDRESS_ROD structure is the read-only dynamic block of NsiIpObjectSortedAddress
- * (tcpip!IppCreateSortedAddressPairsEx).
+ * The NSI_IP_SORTED_ADDRESS_ROD structure is the read-only dynamic block of NsiIpObjectSortedAddress (tcpip!IppCreateSortedAddressPairsEx).
  */
 typedef struct _NSI_IP_SORTED_ADDRESS_ROD
 {
@@ -5961,10 +6055,21 @@ typedef enum _NSI_IP_FEATURE_FALLBACK_REASON
     NsiIpFeatureFallbackReasonSynAckCookieRequest = 7
 } NSI_IP_FEATURE_FALLBACK_REASON;
 
+// rev
+/**
+ * The NSI_IP_FEATURE_FALLBACK_FLAGS enumeration describes the recorded fallback attempt. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _NSI_IP_FEATURE_FALLBACK_FLAGS
+{
+    NSI_IP_FEATURE_FALLBACK_FAILURE_RECORDED = 0x00000001, // FailureReason holds a recorded failure
+    NSI_IP_FEATURE_FALLBACK_SUCCEEDED        = 0x00000002 // An attempt succeeded
+} NSI_IP_FEATURE_FALLBACK_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(NSI_IP_FEATURE_FALLBACK_FLAGS);
+
 typedef struct _NSI_IP_FEATURE_FALLBACK_ROD
 {
     ULONG PendingAttemptCount;              // FallbackCheck starts an attempt and FallbackUpdate consumes it.
-    UCHAR Flags;                            // Bit 0 marks a recorded failure value. Bit 1 marks a successful attempt.
+    UCHAR Flags;                            // NSI_IP_FEATURE_FALLBACK_FLAGS
     UCHAR FailureReason;                    // Low byte rendered as a TFO fallback reason (NSI_IP_FEATURE_FALLBACK_REASON).
     USHORT Reserved;
 } NSI_IP_FEATURE_FALLBACK_ROD, *PNSI_IP_FEATURE_FALLBACK_ROD;
@@ -5992,8 +6097,7 @@ static_assert(sizeof(NSI_IP_LOCALITY_PRIVATE_RW) == 0x14, "NSI_IP_LOCALITY_PRIVA
  * (tcpip!IppPersistAndDeleteLocationTableForNetwork) and reloads them at startup (tcpip!IppPopulateNetworkTable). The key
  * is the 16-byte network GUID. Entries whose LastSeenTime is more than 30 days old are deleted on load. If
  * AddressConfigTime is more than 30 days old, the RA flags are reset to 0xFF and the time to 0. NSI stores each entry under
- * HKLM\SYSTEM\CurrentControlSet\Control\Nsi\{EB004A01-9B1A-11D4-9123-0050047759BC}\28, as this block followed by a
- * same-size field mask.
+ * HKLM\SYSTEM\CurrentControlSet\Control\Nsi\{EB004A01-9B1A-11D4-9123-0050047759BC}\28, as this block followed by a same-size field mask.
  */
 typedef struct _NSI_IP_ADDRESS_MANAGER_RW
 {
@@ -6139,8 +6243,7 @@ static_assert(FIELD_OFFSET(NSI_IP_ROUTER_INFORMATION_PREF64_ENTRY, PrefixLength)
 /**
  * The NSI_IP_ROUTER_INFORMATION_PREF64_DATA structure is the variable extension at output offset 0x34C, present when
  * CLAT PREF64-from-RA is enabled and the caller supplies a 0x410-byte output buffer. The count is followed by two bytes of
- * alignment padding and up to eight 24-byte records (tcpip!Ipv6GetAllRouterInformation, 0x1400821c6..0x1400822a5,
- * 0x1401c586e..0x1401c58ba).
+ * alignment padding and up to eight 24-byte records (tcpip!Ipv6GetAllRouterInformation, 0x1400821c6..0x1400822a5, 0x1401c586e..0x1401c58ba).
  */
 typedef struct _NSI_IP_ROUTER_INFORMATION_PREF64_DATA
 {
@@ -6164,8 +6267,7 @@ typedef struct _NSI_IP_SLAAC_SECRET_KEY_RW
 static_assert(sizeof(NSI_IP_SLAAC_SECRET_KEY_RW) == 0x10, "NSI_IP_SLAAC_SECRET_KEY_RW size mismatch");
 
 /**
- * The NSI_IP_ROUTING_EPOCH_ROD structure is the read-only dynamic block of NsiIpObjectRoutingEpoch (no key; change
- * notifications only).
+ * The NSI_IP_ROUTING_EPOCH_ROD structure is the read-only dynamic block of NsiIpObjectRoutingEpoch (no key; change notifications only).
  */
 typedef struct _NSI_IP_ROUTING_EPOCH_ROD
 {
@@ -6175,8 +6277,7 @@ typedef struct _NSI_IP_ROUTING_EPOCH_ROD
 static_assert(sizeof(NSI_IP_ROUTING_EPOCH_ROD) == 0x4, "NSI_IP_ROUTING_EPOCH_ROD size mismatch");
 
 /**
- * The NSI_NMR_MODULE_KEY structure is the key of NsiNmrObjectProvider and NsiNmrObjectClient: the NPI and the module
- * registered for it.
+ * The NSI_NMR_MODULE_KEY structure is the key of NsiNmrObjectProvider and NsiNmrObjectClient: the NPI and the module registered for it.
  */
 typedef struct _NSI_NMR_MODULE_KEY
 {
@@ -6337,8 +6438,7 @@ static_assert(sizeof(NSI_WINNAT_BINDING_ROD) == 0x20, "NSI_WINNAT_BINDING_ROD si
 
 /**
  * The NSI_WINNAT_SESSION_KEY structure is the key of NsiWinNatObjectSessionEntry and NsiWinNatObjectSlbSession
- * (winnat!WinNatLibEnumerateSessions): the flow on the internal side. Field names are from the WinNat session ETW events
- * (1001-1005).
+ * (winnat!WinNatLibEnumerateSessions): the flow on the internal side. Field names are from the WinNat session ETW events (1001-1005).
  */
 typedef struct _NSI_WINNAT_SESSION_KEY
 {
@@ -6408,15 +6508,25 @@ typedef struct _NSI_WINNAT_SLB_INSTANCE_KEY
 
 static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_KEY) == 0x50, "NSI_WINNAT_SLB_INSTANCE_KEY size mismatch");
 
+// rev
+/**
+ * The NSI_WINNAT_ROUTING_DOMAIN_TYPE enumeration selects the compartment of an SLB instance. Names are inferred.
+ */
+typedef enum _NSI_WINNAT_ROUTING_DOMAIN_TYPE
+{
+    NsiWinNatRoutingDomainCompartment1 = 1, // Compartment 1
+    NsiWinNatRoutingDomainCompartment0 = 2, // Compartment 0
+    NsiWinNatRoutingDomainId           = 3 // The compartment of InternalRoutingDomainId
+} NSI_WINNAT_ROUTING_DOMAIN_TYPE;
+
 /**
  * The NSI_WINNAT_SLB_INSTANCE_RW structure is the read/write block of NsiWinNatObjectSlbInstance (winnat!SlbNatCreateInstance).
  * Field names are from the WinNat SLB instance ETW events (1019, 1023). Exactly one of the internal and external prefix
- * lengths is non-zero (1-32), and one of the prefixes must be AF_INET. An UdpIdleSessionTimeout of 300 is replaced by the
- * SLB global default.
+ * lengths is non-zero (1-32), and one of the prefixes must be AF_INET. An UdpIdleSessionTimeout of 300 is replaced by the SLB global default.
  */
 typedef struct _NSI_WINNAT_SLB_INSTANCE_RW
 {
-    ULONG RoutingDomainType;                // 1: compartment 1; 2: compartment 0; 3: compartment of InternalRoutingDomainId.
+    ULONG RoutingDomainType;                // NSI_WINNAT_ROUTING_DOMAIN_TYPE
     GUID InternalRoutingDomainId;           // Routing domain of the internal side.
     ADDRESS_FAMILY InternalPrefixFamily;    // Address family of the internal prefix.
     UCHAR InternalPrefixLength;             // Length in bits of InternalPrefix.
@@ -6456,8 +6566,7 @@ typedef struct _NSI_WINNAT_SLB_INSTANCE_ROD
 static_assert(sizeof(NSI_WINNAT_SLB_INSTANCE_ROD) == 0x20, "NSI_WINNAT_SLB_INSTANCE_ROD size mismatch");
 
 /**
- * The NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY structure is the key of NsiWinNatObjectSlbExternalAddress
- * (winnat!SlbNatFindAndReturnExternalAddress).
+ * The NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY structure is the key of NsiWinNatObjectSlbExternalAddress (winnat!SlbNatFindAndReturnExternalAddress).
  */
 typedef struct _NSI_WINNAT_SLB_EXTERNAL_ADDRESS_KEY
 {
@@ -6483,8 +6592,7 @@ typedef struct _NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW
 static_assert(sizeof(NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW) == 0x18, "NSI_WINNAT_SLB_EXTERNAL_ADDRESS_RW size mismatch");
 
 /**
- * The NSI_WINNAT_SLB_STATIC_MAPPING_KEY structure is the key of NsiWinNatObjectSlbStaticMapping
- * (winnat!SlbNatEnumerateStaticMappings).
+ * The NSI_WINNAT_SLB_STATIC_MAPPING_KEY structure is the key of NsiWinNatObjectSlbStaticMapping (winnat!SlbNatEnumerateStaticMappings).
  */
 typedef struct _NSI_WINNAT_SLB_STATIC_MAPPING_KEY
 {
@@ -6494,17 +6602,26 @@ typedef struct _NSI_WINNAT_SLB_STATIC_MAPPING_KEY
 
 static_assert(sizeof(NSI_WINNAT_SLB_STATIC_MAPPING_KEY) == 0x54, "NSI_WINNAT_SLB_STATIC_MAPPING_KEY size mismatch");
 
+// rev
+/**
+ * The NSI_WINNAT_STATIC_MAPPING_TYPE enumeration selects how a static mapping matches. Names are inferred.
+ */
+typedef enum _NSI_WINNAT_STATIC_MAPPING_TYPE
+{
+    NsiWinNatStaticMappingAnyRemote    = 1, // No remote-prefix match
+    NsiWinNatStaticMappingRemotePrefix = 2 // Match RemoteAddressPrefix
+} NSI_WINNAT_STATIC_MAPPING_TYPE;
+
 /**
  * The NSI_WINNAT_SLB_STATIC_MAPPING_RW structure is the read/write block of NsiWinNatObjectSlbStaticMapping (static
- * mapping entry +0x24). Field names are from the WinNat static mapping ETW events (1027-1029); ports are in network byte
- * order.
+ * mapping entry +0x24). Field names are from the WinNat static mapping ETW events (1027-1029); ports are in network byte order.
  */
 typedef struct _NSI_WINNAT_SLB_STATIC_MAPPING_RW
 {
     UCHAR TransportProtocol;                // Transport protocol of the mapping (IPPROTO value).
     UCHAR Reserved1;
     ADDRESS_FAMILY Family;                  // Address family of the mapping.
-    ULONG MappingType;                      // SlbNatCreateStaticMapping accepts 1 (no remote-prefix match) or 2 (remote-prefix match); public names for these modes are unverified.
+    ULONG MappingType;                      // NSI_WINNAT_STATIC_MAPPING_TYPE
     NSI_WINNAT_ADDRESS ExternalAddress;     // External address of the mapping.
     NSI_WINNAT_ADDRESS InternalAddress;     // Internal address of the mapping.
     USHORT ExternalPort;                    // External port of the mapping.
@@ -6869,8 +6986,7 @@ NsiGetAllParametersEx(
  * \param[in] Store The NSI store to update.
  * \param[in] Action The set action (NSI_SET_ACTION): NsiSetDefault to update an existing instance,
  * NsiSetCreateOnly, NsiSetCreateOrSet, NsiSetDelete, NsiSetReset (flush), NsiSetClear, or the
- * reference-counted NsiSetCreateOrSetWithReference/NsiSetDeleteWithReference (used by
- * EnableRouter/UnenableRouter).
+ * reference-counted NsiSetCreateOrSetWithReference/NsiSetDeleteWithReference (used by EnableRouter/UnenableRouter).
  * \param[in] ModuleId A pointer to the NPI module identifier.
  * \param[in] ObjectId The identifier of the NSI object.
  * \param[in] Key A pointer to the key identifying the object instance.
@@ -7042,8 +7158,7 @@ NsiRequestChangeNotificationEx(
  * \param[in] Key A pointer to the key identifying the object instance.
  * \param[in] KeySize The size of the key in bytes.
  * \param[out] ParameterData Optional buffer receiving the persisted row.
- * \param[out] ParameterMask Optional buffer receiving the field mask (same size as ParameterData; 0xFF bytes mark
- * persisted fields).
+ * \param[out] ParameterMask Optional buffer receiving the field mask (same size as ParameterData; 0xFF bytes mark persisted fields).
  * \param[in] ParameterDataSize The size of ParameterData and of ParameterMask in bytes.
  * \return A Win32 error code. ERROR_SUCCESS on success.
  */
@@ -7169,8 +7284,7 @@ NsiFreePersistentDataWithMaskTable(
 /**
  * The NsiFreeTable routine frees up to four independent NSI table allocations using the NSI heap. NULL
  * entries are skipped. Pass allocation values returned by NsiAllocateAndGetTable, not output-slot addresses.
- * Caller variables are not cleared, and there is no status result. Repeated allocation values would cause
- * repeated frees.
+ * Caller variables are not cleared, and there is no status result. Repeated allocation values would cause repeated frees.
  *
  * \param[in] KeyTable Optional key-table allocation to free.
  * \param[in] ReadWriteTable Optional read/write table allocation to free.
