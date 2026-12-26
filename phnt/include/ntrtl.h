@@ -30,7 +30,6 @@ typedef struct _IO_RESOURCE_DESCRIPTOR IO_RESOURCE_DESCRIPTOR, *PIO_RESOURCE_DES
 
 typedef PVOID PRTL_LENGTH_FUNCTION;
 typedef ULONGLONG REGHANDLE, *PREGHANDLE;
-typedef PVOID PRTL_DYNAMIC_TIME_ZONE_INFORMATION;
 
 //
 // Pointer arithmetic macros (type safe)
@@ -226,6 +225,48 @@ typedef enum _RTL_RESOURCE_POLICY_CLASS
     RtlResourcePolicyDiskSpeed = 2,
     RtlResourcePolicyDiskWriteConstraint = 3
 } RTL_RESOURCE_POLICY_CLASS, *PRTL_RESOURCE_POLICY_CLASS;
+
+// private
+/**
+ * The RTL_PHYSICAL_MEMORY_POLICY enumeration lists the values of RtlResourcePolicyPhysicalMemory.
+ */
+typedef enum _RTL_PHYSICAL_MEMORY_POLICY
+{
+    RtlPhysicalMemoryPolicyLow = 10,
+    RtlPhysicalMemoryPolicyNormal = 20
+} RTL_PHYSICAL_MEMORY_POLICY;
+
+// private
+/**
+ * The RTL_DISK_SPACE_POLICY enumeration lists the values of RtlResourcePolicyDiskSpace.
+ */
+typedef enum _RTL_DISK_SPACE_POLICY
+{
+    RtlDiskSpacePolicyVeryLow = 5,
+    RtlDiskSpacePolicyLow = 10,
+    RtlDiskSpacePolicyBelowNormal = 15,
+    RtlDiskSpacePolicyNormal = 20
+} RTL_DISK_SPACE_POLICY;
+
+// private
+/**
+ * The RTL_DISK_SPEED_POLICY enumeration lists the values of RtlResourcePolicyDiskSpeed.
+ */
+typedef enum _RTL_DISK_SPEED_POLICY
+{
+    RtlDiskSpeedPolicyNormal = 10,
+    RtlDiskSpeedPolicyFast = 20
+} RTL_DISK_SPEED_POLICY;
+
+// private
+/**
+ * The RTL_DISK_WRITE_CONSTRAINT_POLICY enumeration lists the values of RtlResourcePolicyDiskWriteConstraint.
+ */
+typedef enum _RTL_DISK_WRITE_CONSTRAINT_POLICY
+{
+    RtlDiskWriteConstraintPolicyLimited = 50,
+    RtlDiskWriteConstraintPolicyNormal = 100
+} RTL_DISK_WRITE_CONSTRAINT_POLICY;
 
 //
 // Errors
@@ -1377,8 +1418,7 @@ typedef struct _RTL_SPLAY_LINKS
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/nf-ntddk-rtlsplay
  * \remarks Manipulates caller-owned splay links without allocating or freeing the containing objects.
  * Roots use the self-parent convention.
- * Retain the returned or updated root after mutation and serialize access; generic-table element ownership is a
- * separate callback-based layer.
+ * Retain the returned or updated root after mutation and serialize access; generic-table element ownership is a separate callback-based layer.
  */
 NTSYSAPI
 PRTL_SPLAY_LINKS
@@ -1395,8 +1435,7 @@ RtlSplay(
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/nf-ntddk-rtldelete
  * \remarks Manipulates caller-owned splay links without allocating or freeing the containing objects.
  * Roots use the self-parent convention.
- * Retain the returned or updated root after mutation and serialize access; generic-table element ownership is a
- * separate callback-based layer.
+ * Retain the returned or updated root after mutation and serialize access; generic-table element ownership is a separate callback-based layer.
  */
 NTSYSAPI
 PRTL_SPLAY_LINKS
@@ -1412,8 +1451,7 @@ RtlDelete(
  * \param Root A pointer to the root of the splay tree.
  * \remarks Manipulates caller-owned splay links without allocating or freeing the containing objects.
  * Roots use the self-parent convention.
- * Retain the returned or updated root after mutation and serialize access; generic-table element ownership is a
- * separate callback-based layer.
+ * Retain the returned or updated root after mutation and serialize access; generic-table element ownership is a separate callback-based layer.
  */
 NTSYSAPI
 VOID
@@ -2469,7 +2507,7 @@ RtlStronglyEnumerateEntryHashTable(
  * \param HashTable A pointer to the dynamic hash table.
  * \param Enumerator A pointer to the enumerator to terminate.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/nf-ntddk-rtlendstrongenumerationhashtable
- * \remarks The x64/x86 export is a no-op compatibility entry point.
+ * \remarks The export is a no-op compatibility entry point.
  * It does not release a lock or clear the caller enumerator; retain the API pairing without inferring
  * ordinary-enumerator accounting from this call.
  */
@@ -2591,8 +2629,7 @@ RtlInitializeCriticalSectionEx(
  * \param CriticalSection A pointer to the critical section object to delete.
  * \return NTSTATUS Successful or errant status.
  * \remarks Deletes the synchronization resources, not the caller storage.
- * The caller must ensure no owner, waiter or later user remains; deletion is not a cancellation or a substitute for
- * balanced leaves.
+ * The caller must ensure no owner, waiter or later user remains; deletion is not a cancellation or a substitute for balanced leaves.
  */
 NTSYSAPI
 NTSTATUS
@@ -2724,8 +2761,7 @@ RtlSetCriticalSectionSpinCount(
  * \param ExactMatchOwnerAddress If `TRUE`, requires an exact match of the owner address.
  * \return A handle to the owning thread, or `NULL` if the critical section is not owned.
  * \remarks Performs a best-effort search of the runtime debug critical-section list, using a try-acquired shared list lock. 
- * A zero result can mean no tracked match or an unavailable list lock, not proof that no thread owns the underlying
- * synchronization object.
+ * A zero result can mean no tracked match or an unavailable list lock, not proof that no thread owns the underlying synchronization object.
  */
 NTSYSAPI
 HANDLE
@@ -3218,8 +3254,7 @@ RtlRcuReadUnlock(
  *
  * \param State A pointer to the RCU state.
  * \remarks Waits for a read-side grace period; call outside an active read section on the same state.
- * This is not a general lifetime barrier against future readers, and the caller must still coordinate publication and
- * final shutdown.
+ * This is not a general lifetime barrier against future readers, and the caller must still coordinate publication and final shutdown.
  */
 _Requires_lock_not_held_(*State)
 NTSYSAPI
@@ -3433,8 +3468,7 @@ RtlBarrierForDelete(
  * - A negative value specifies an interval relative to the current time.
  * - A positive value specifies an absolute time, measured in 100-nanosecond intervals since January 1, 1601 (UTC).
  * \remarks WaitOnAddress is guaranteed to return when the address is signaled, but it is also allowed to return for other reasons.
- * For this reason, the caller should compare the new value with the original undesired value to confirm that the value
- * has actually changed.
+ * For this reason, the caller should compare the new value with the original undesired value to confirm that the value has actually changed.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress
  * \remarks Accepts comparison widths 1, 2, 4 or 8 bytes; other widths return STATUS_INVALID_PARAMETER.
  * A differing value can return immediately, while an equal value waits subject to Timeout.
@@ -5068,8 +5102,7 @@ RtlUnicodeToUTF8N(
  * \param BytesInCustomCPString The number of bytes in the custom code page source string.
  * \return NTSTATUS Successful or errant status.
  * \remarks NULL CustomCP selects UTF-8, as does a table whose CodePage is 65001. No terminator is added.
- * UTF-8 output exhaustion is mapped to STATUS_BUFFER_OVERFLOW; the upcasing custom-code-page routine does not share the
- * NULL-table contract.
+ * UTF-8 output exhaustion is mapped to STATUS_BUFFER_OVERFLOW; the upcasing custom-code-page routine does not share the NULL-table contract.
  */
 NTSYSAPI
 NTSTATUS
@@ -5094,8 +5127,7 @@ RtlCustomCPToUnicodeN(
  * \param BytesInUnicodeString The number of bytes in the Unicode source string.
  * \return NTSTATUS Successful or errant status.
  * \remarks NULL CustomCP selects UTF-8, as does a table whose CodePage is 65001. No terminator is added.
- * UTF-8 output exhaustion is mapped to STATUS_BUFFER_OVERFLOW; the upcasing custom-code-page routine does not share the
- * NULL-table contract.
+ * UTF-8 output exhaustion is mapped to STATUS_BUFFER_OVERFLOW; the upcasing custom-code-page routine does not share the NULL-table contract.
  */
 NTSYSAPI
 NTSTATUS
@@ -5155,9 +5187,8 @@ RtlInitCodePageTable(
  * \param OemNlsBase A pointer to the OEM code page NLS data.
  * \param LanguageNlsBase A pointer to the language (case-mapping) NLS data.
  * \param TableInfo A pointer to the NLSTABLEINFO structure that receives the initialized table information.
- * \remarks The Windows 11 ntdll x64 and x86 exports are no-op compatibility stubs.
- * Do not rely on these exports to populate a table or replace process translation state on that build; the historical
- * signature is retained.
+ * \remarks The Windows 11 ntdll exports are no-op compatibility stubs.
+ * Do not rely on these exports to populate a table or replace process translation state on that build; the historical signature is retained.
  */
 NTSYSAPI
 VOID
@@ -5174,9 +5205,8 @@ RtlInitNlsTables(
  * The RtlResetRtlTranslations routine resets the code page translation tables used by the run-time library to those described by the specified NLS table information.
  *
  * \param TableInfo A pointer to the NLSTABLEINFO structure that describes the translation tables.
- * \remarks The Windows 11 ntdll x64 and x86 exports are no-op compatibility stubs.
- * Do not rely on these exports to populate a table or replace process translation state on that build; the historical
- * signature is retained.
+ * \remarks The Windows 11 ntdll exports are no-op compatibility stubs.
+ * Do not rely on these exports to populate a table or replace process translation state on that build; the historical signature is retained.
  */
 NTSYSAPI
 VOID
@@ -5808,8 +5838,7 @@ typedef struct _COMPRESSED_DATA_INFO
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-rtlgetcompressionworkspacesize
  * \remarks The dispatcher uses the low 8 bits as the format and high 8 bits as the engine.
  * Formats 0 and 1 return STATUS_INVALID_PARAMETER; formats above 8 return STATUS_UNSUPPORTED_COMPRESSION.
- * Support within 2..8 still depends on implementation and engine: check the workspace-query result before allocating or
- * compressing.
+ * Support within 2..8 still depends on implementation and engine: check the workspace-query result before allocating or compressing.
  */
 NTSYSAPI
 NTSTATUS
@@ -5834,8 +5863,7 @@ RtlGetCompressionWorkSpaceSize(
  * \return NTSTATUS Successful or errant status.
  * \remarks The dispatcher uses the low 8 bits as the format and high 8 bits as the engine.
  * Formats 0 and 1 return STATUS_INVALID_PARAMETER; formats above 8 return STATUS_UNSUPPORTED_COMPRESSION.
- * Support within 2..8 still depends on implementation and engine: check the workspace-query result before allocating or
- * compressing.
+ * Support within 2..8 still depends on implementation and engine: check the workspace-query result before allocating or compressing.
  */
 NTSYSAPI
 NTSTATUS
@@ -6370,16 +6398,16 @@ RtlGetSystemPreferredUILanguages(
 /**
  * The RtlpGetSystemDefaultUILanguage routine retrieves the system default UI language.
  *
- * \param DefaultUILanguageId The default UI language identifier.
- * \param Lcid A pointer to a variable that receives the corresponding locale identifier.
+ * \param DefaultUILanguageId A pointer to a variable that receives the default UI language identifier.
+ * \param RegistryInfo An optional pointer to the MUI registry information. If NULL, the information of the process is used.
  * \return NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 RtlpGetSystemDefaultUILanguage(
-    _Out_ LANGID DefaultUILanguageId,
-    _Inout_ PLCID Lcid
+    _Out_ LANGID *DefaultUILanguageId,
+    _Inout_opt_ PVOID RegistryInfo // MUI_REGISTRY_INFO
     );
 
 // rev from GetUserPreferredUILanguages
@@ -6437,9 +6465,8 @@ RtlGetUILanguageInfo(
  * \param BaseAddress A pointer to a variable that receives the base address of the mapped locale data file.
  * \param DefaultLocaleId A pointer to a variable that receives the default system locale identifier.
  * \param DefaultCasingTableSize An optional pointer to a variable that receives the size, in bytes, of the default casing table.
- * \param CurrentNLSVersion An optional pointer to a variable that receives the current NLS version.
  * \return NTSTATUS Successful or errant status.
- * \remarks Returns borrowed process-cached NLS mapping information.
+ * \remarks DefaultCasingTableSize is not written by this version. Returns borrowed process-cached NLS mapping information.
  * It does not transfer allocation ownership to the caller, so do not heap-free or unmap the returned address as if it
  * were a private buffer. Check the status before consuming either output.
  */
@@ -6449,8 +6476,7 @@ NTAPI
 RtlGetLocaleFileMappingAddress(
     _Out_ PVOID *BaseAddress,
     _Out_ PLCID DefaultLocaleId,
-    _Out_opt_ PLARGE_INTEGER DefaultCasingTableSize,
-    _Out_opt_ PULONG CurrentNLSVersion
+    _Out_opt_ PLARGE_INTEGER DefaultCasingTableSize
     );
 
 //
@@ -7135,21 +7161,16 @@ typedef struct _RTL_USER_PROCESS_INFORMATION
  * \param NtImagePathName The path of the image to be executed.
  * \param ExtendedParameters Reserved
  * \param ProcessParameters The process parameter information.
- * \param ProcessSecurityDescriptor The security descriptor for the new process. If NULL, the process gets a
- * default security descriptor.
- * \param ThreadSecurityDescriptor The security descriptor for the initial thread. If NULL, the thread gets a
- * default security descriptor.
- * \param ParentProcess The handle of a process to use (instead of the calling process) as the parent for the
- * process being created.
+ * \param ProcessSecurityDescriptor The security descriptor for the new process. If NULL, the process gets a default security descriptor.
+ * \param ThreadSecurityDescriptor The security descriptor for the initial thread. If NULL, the thread gets a default security descriptor.
+ * \param ParentProcess The handle of a process to use (instead of the calling process) as the parent for the process being created.
  * \param InheritHandles If this parameter is TRUE, each inheritable handle in the calling process is
  * inherited by the new process.
- * \param DebugPort The handle of an ALPC port for debug messages. If NULL, the process gets a default port.
- * (WindowsErrorReportingServicePort)
+ * \param DebugPort The handle of an ALPC port for debug messages. If NULL, the process gets a default port. (WindowsErrorReportingServicePort)
  * \param TokenHandle The handle of a Token to use as the security context.
  * \param ProcessInformation The user process information.
  * \return NTSTATUS Successful or errant status.
- * \sa
- * https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
+ * \sa https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
  * \remarks Creates operating-system process/thread resources through internal creation helpers, unlike
  * process-parameter allocation. Returned handles and partially completed creation require lifecycle-aware
  * cleanup. Process creation flags and loader initialization have separate requirements.
@@ -7174,6 +7195,14 @@ RtlCreateUserProcess(
  * Version number of the RTL_USER_PROCESS_EXTENDED_PARAMETERS structure.
  */
 #define RTL_USER_PROCESS_EXTENDED_PARAMETERS_VERSION 1
+#define RTL_USER_PROCESS_EXTENDED_PARAMETERS_VERSION_2 2 // rev
+
+// rev
+// ProcessCreateFlags2. Other bits are ignored.
+#define RTL_USER_PROCESS_CREATE_FLAGS2_BLOCK_NON_MICROSOFT_BINARIES 0x00000001 // PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON
+#define RTL_USER_PROCESS_CREATE_FLAGS2_AUDIT_BLOCK_NON_MICROSOFT_BINARIES 0x00000002 // Audit only
+#define RTL_USER_PROCESS_CREATE_FLAGS2_PROHIBIT_DYNAMIC_CODE 0x00000004 // PROCESS_CREATION_MITIGATION_POLICY_PROHIBIT_DYNAMIC_CODE_ALWAYS_ON
+#define RTL_USER_PROCESS_CREATE_FLAGS2_AUDIT_PROHIBIT_DYNAMIC_CODE 0x00000008 // Audit only
 
 // private
 /**
@@ -7191,27 +7220,32 @@ typedef struct _RTL_USER_PROCESS_EXTENDED_PARAMETERS
     HANDLE JobHandle;
 } RTL_USER_PROCESS_EXTENDED_PARAMETERS, *PRTL_USER_PROCESS_EXTENDED_PARAMETERS;
 
+// private
+/**
+ * Specifies version 2 of the extended parameters for creating a user-mode process.
+ * \remarks Set v1.Version to RTL_USER_PROCESS_EXTENDED_PARAMETERS_VERSION_2 and pass a pointer to v1.
+ */
+typedef struct _RTL_USER_PROCESS_EXTENDED_PARAMETERS_V2
+{
+    RTL_USER_PROCESS_EXTENDED_PARAMETERS v1;
+    ULONG64 ProcessCreateFlags2; // RTL_USER_PROCESS_CREATE_FLAGS2_*
+} RTL_USER_PROCESS_EXTENDED_PARAMETERS_V2, *PRTL_USER_PROCESS_EXTENDED_PARAMETERS_V2;
+
 #if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 /**
  * The RtlCreateUserProcessEx routine creates a new process and its primary thread, with extended parameters.
  *
  * \param NtImagePathName Pointer to a UNICODE_STRING that specifies the path of the image to be executed.
- * \param ProcessParameters Pointer to a RTL_USER_PROCESS_PARAMETERS structure that contains process parameter
- * information.
- * \param InheritHandles If TRUE, each inheritable handle in the calling process is inherited by the new
- * process.
+ * \param ProcessParameters Pointer to a RTL_USER_PROCESS_PARAMETERS structure that contains process parameter information.
+ * \param InheritHandles If TRUE, each inheritable handle in the calling process is inherited by the new process.
  * \param ProcessExtendedParameters Optional pointer to a RTL_USER_PROCESS_EXTENDED_PARAMETERS structure for
  * additional process creation options. Can be NULL.
  * \param ProcessInformation Pointer to a RTL_USER_PROCESS_INFORMATION structure that receives information
  * about the new process and its primary thread.
  * \return NTSTATUS Successful or errant status.
  * \remarks This function is available on Windows 10 RS2 and later. It allows for more advanced process
- * creation scenarios than RtlCreateUserProcess.
- * \sa
- * https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
- * \remarks Creates operating-system process/thread resources through internal creation helpers, unlike
- * process-parameter allocation. Returned handles and partially completed creation require lifecycle-aware
- * cleanup. Process creation flags and loader initialization have separate requirements.
+ * creation scenarios than RtlCreateUserProcess. The caller must close the returned process and thread handles.
+ * \sa https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
  */
 NTSYSAPI
 NTSTATUS
@@ -7230,8 +7264,7 @@ RtlCreateUserProcessEx(
  *
  * \param ExitStatus The exit status for the process and all threads.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess
- * \remarks This function does not return to the caller. It terminates the process and all threads
- * immediately.
+ * \remarks This function does not return to the caller. It terminates the process and all threads immediately.
  * \remarks These alter execution lifecycle rather than just creating/freeing a data structure. Thread exit
  * can become process exit for the last thread; runtime loader notifications and synchronization matter.
  */
@@ -7258,12 +7291,9 @@ RtlExitUserProcess(
  * The RtlCloneUserProcess routine creates a new process from the current process.
  *
  * \param ProcessFlags The path of the image to be executed.
- * \param ProcessSecurityDescriptor The security descriptor for the new process. If NULL, the process gets a
- * default security descriptor.
- * \param ThreadSecurityDescriptor The security descriptor for the initial thread. If NULL, the thread gets a
- * default security descriptor.
- * \param DebugPort The handle of an ALPC port for debug messages. If NULL, the process gets a default port.
- * (WindowsErrorReportingServicePort)
+ * \param ProcessSecurityDescriptor The security descriptor for the new process. If NULL, the process gets a default security descriptor.
+ * \param ThreadSecurityDescriptor The security descriptor for the initial thread. If NULL, the thread gets a default security descriptor.
+ * \param DebugPort The handle of an ALPC port for debug messages. If NULL, the process gets a default port. (WindowsErrorReportingServicePort)
  * \param ProcessInformation The new process information.
  * \return NTSTATUS Successful or errant status.
  * \remarks These are process-lifecycle operations, not memory-copy helpers. They coordinate runtime locks and
@@ -7372,16 +7402,14 @@ typedef RTLP_PROCESS_REFLECTION_REFLECTION_INFORMATION PROCESS_REFLECTION_INFORM
 
 // rev
 /**
- * The RtlCreateProcessReflection function creates a lightweight copy of a process for debugging or snapshot
- * purposes.
+ * The RtlCreateProcessReflection function creates a lightweight copy of a process for debugging or snapshot purposes.
  *
  * \param ProcessHandle Handle to the process to reflect.
  * \param Flags Flags that control the behavior of the reflection. See RTL_PROCESS_REFLECTION_FLAGS_*.
  * \param StartRoutine Optional pointer to a routine to execute in the reflected process.
  * \param StartContext Optional pointer to context to pass to the start routine.
  * \param EventHandle Optional handle to an event to signal when the reflection is complete.
- * \param ReflectionInformation Optional pointer to a structure that receives information about the reflected
- * process.
+ * \param ReflectionInformation Optional pointer to a structure that receives information about the reflected process.
  * \return NTSTATUS Successful or errant status.
  * \remarks Creates operating-system process and thread resources. Flags control suspension, handle
  * inheritance, and synchronization. Check the returned status before reading ReflectionInformation.
@@ -7546,8 +7574,7 @@ typedef USER_THREAD_START_ROUTINE* PUSER_THREAD_START_ROUTINE;
  * If FALSE, the thread starts running immediately.
  * \param ZeroBits Optional number of high-order address bits that must be zero in the stack's base address.
  * Usually set to 0.
- * \param MaximumStackSize Optional maximum size, in bytes, of the stack for the new thread. If 0, the default
- * size is used.
+ * \param MaximumStackSize Optional maximum size, in bytes, of the stack for the new thread. If 0, the default size is used.
  * \param CommittedStackSize Optional initial size, in bytes, of committed stack for the new thread. If 0, the
  * default size is used.
  * \param StartAddress Pointer to the application-defined function to be executed by the thread.
@@ -7913,7 +7940,7 @@ RtlLocateExtendedFeature(
  *
  * \param ContextEx The extended context to search.
  * \param FeatureId The XSTATE feature identifier to locate.
- * \param XState The XSTATE configuration describing feature layout.
+ * \param XState A pointer to the XSTATE configuration describing feature layout.
  * \param Length An optional pointer that receives the length, in bytes, of the feature save area.
  * \return A pointer to the feature save area, or NULL if the feature is not present.
  * \remarks Operates on initialized extended-context metadata and machine-supported feature layouts.
@@ -7927,7 +7954,7 @@ NTAPI
 RtlLocateExtendedFeature2(
     _In_ PCONTEXT_EX ContextEx,
     _In_ ULONG FeatureId,
-    _In_ XSTATE_CONFIGURATION XState,
+    _In_ PXSTATE_CONFIGURATION XState,
     _Out_opt_ PULONG Length
     );
 
@@ -8183,10 +8210,10 @@ RtlUnhandledExceptionFilter(
 
 // rev
 /**
- * The RtlUnhandledExceptionFilter2 routine is the default filter that handles exceptions not handled by any other filter, with additional control flags.
+ * The RtlUnhandledExceptionFilter2 routine is the default filter that handles exceptions not handled by any other filter, and reports the function name.
  *
  * \param ExceptionPointers A pointer to the EXCEPTION_POINTERS structure that describes the exception.
- * \param Flags Flags that control the filtering behavior.
+ * \param Function The name of the function to report in the debugger output.
  * \return An exception disposition value, such as EXCEPTION_CONTINUE_SEARCH or EXCEPTION_EXECUTE_HANDLER.
  */
 NTSYSAPI
@@ -8194,7 +8221,7 @@ LONG
 NTAPI
 RtlUnhandledExceptionFilter2(
     _In_ PEXCEPTION_POINTERS ExceptionPointers,
-    _In_ ULONG Flags
+    _In_ PCSTR Function
     );
 
 // rev
@@ -8359,6 +8386,28 @@ RtlInterlockedPushListSListEx(
     _In_ ULONG Count
     );
 
+// rev
+/**
+ * The RtlInterlockedPushListSList routine inserts an entire singly linked list at the front of another singly linked list.
+ *
+ * \param ListHead A pointer to the destination list head.
+ * \param List A pointer to the first entry in the list being inserted.
+ * \param ListEnd A pointer to the last entry in the list being inserted.
+ * \param Count The number of entries in the list being inserted.
+ * \return The previous first entry in the destination list, or NULL if the
+ * destination list was empty.
+ * \remarks FASTCALL variant of RtlInterlockedPushListSListEx.
+ */
+NTSYSAPI
+PSLIST_ENTRY
+FASTCALL
+RtlInterlockedPushListSList(
+    _Inout_ PSLIST_HEADER ListHead,
+    _Inout_ __drv_aliasesMem PSLIST_ENTRY List,
+    _Inout_ PSLIST_ENTRY ListEnd,
+    _In_ ULONG Count
+    );
+
 /**
  * The RtlInterlockedFlushSList routine removes all entries from a singly linked list.
  *
@@ -8492,8 +8541,7 @@ RtlIsActivationContextActive(
  * \param Cookie A pointer to a variable that receives a cookie used to deactivate the context.
  * \return NTSTATUS Successful or errant status.
  * \remarks Activation cookies belong to the target thread activation stack, not a process-global handle
- * table. Pair activation/deactivation in the correct thread and stack order. Invalid or out-of-order cookies
- * can raise exceptions.
+ * table. Pair activation/deactivation in the correct thread and stack order. Invalid or out-of-order cookies can raise exceptions.
  */
 NTSYSAPI
 NTSTATUS
@@ -8519,8 +8567,7 @@ RtlActivateActivationContext(
  * \param Cookie A pointer to a variable that receives a cookie used to deactivate the context.
  * \return NTSTATUS Successful or errant status.
  * \remarks Activation cookies belong to the target thread activation stack, not a process-global handle
- * table. Pair activation/deactivation in the correct thread and stack order. Invalid or out-of-order cookies
- * can raise exceptions.
+ * table. Pair activation/deactivation in the correct thread and stack order. Invalid or out-of-order cookies can raise exceptions.
  */
 NTSYSAPI
 NTSTATUS
@@ -8539,14 +8586,12 @@ RtlActivateActivationContextEx(
 
 // private
 /**
- * The RtlDeactivateActivationContext routine deactivates an activation context previously activated on the
- * calling thread.
+ * The RtlDeactivateActivationContext routine deactivates an activation context previously activated on the calling thread.
  *
  * \param Flags Flags that control the deactivation.
  * \param Cookie The cookie returned when the activation context was activated.
  * \remarks Activation cookies belong to the target thread activation stack, not a process-global handle
- * table. Pair activation/deactivation in the correct thread and stack order. Invalid or out-of-order cookies
- * can raise exceptions.
+ * table. Pair activation/deactivation in the correct thread and stack order. Invalid or out-of-order cookies can raise exceptions.
  */
 NTSYSAPI
 VOID
@@ -8637,8 +8682,7 @@ RtlFindActivationContextSectionGuid(
  *
  * \param Flags Reserved. Must be zero.
  * \param ActivationContext A pointer to the activation context to query.
- * \param SettingsNameSpace An optional pointer to the settings namespace URI. If NULL,
- * http://schemas.microsoft.com/SMI/2005/WindowsSettings is used.
+ * \param SettingsNameSpace An optional pointer to the settings namespace URI. If NULL, http://schemas.microsoft.com/SMI/2005/WindowsSettings is used.
  * \param SettingName A pointer to the name of the setting to query.
  * \param Buffer A buffer that receives the setting value.
  * \param BufferLength The size, in bytes, of the buffer.
@@ -8817,16 +8861,20 @@ LdrRscIsTypeExist(
 /**
  * The LdrSetAppCompatDllRedirectionCallback routine registers a callback used to redirect application-compatibility DLL loads.
  *
+ * \param Flags Reserved flags.
  * \param Callback The redirection callback routine to register (see LDR_DLL_REDIRECTION_CALLBACK).
+ * \param CallbackData An optional context value passed to the callback.
  * \return NTSTATUS Successful or errant status.
- * \remarks On 10.0.26100 the export is a shared stub that ignores its arguments and returns STATUS_SUCCESS without
+ * \remarks On Windows 11 24H2 the export is a shared stub that ignores its arguments and returns STATUS_SUCCESS without
  * registering anything; the stub does not establish a callable parameter contract.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 LdrSetAppCompatDllRedirectionCallback(
-    _In_ PVOID Callback
+    _In_ ULONG Flags,
+    _In_ PVOID Callback,
+    _In_opt_ PVOID CallbackData
     );
 
 // rev
@@ -9085,8 +9133,7 @@ RtlCompareMemory(
  * \param Pattern The ULONG pattern to compare against.
  * \return The number of leading bytes that match the pattern.
  * \remarks Compares complete ULONG-sized units against the repeated pattern and reports a byte count.
- * A nonmultiple-of-4 suffix is not a complete compared ULONG; do not use the result as bytewise validation of arbitrary
- * trailing bytes.
+ * A nonmultiple-of-4 suffix is not a complete compared ULONG; do not use the result as bytewise validation of arbitrary trailing bytes.
  */
 _Must_inspect_result_
 NTSYSAPI
@@ -9701,8 +9748,7 @@ RtlExpandEnvironmentStrings_U(
     );
 
 /**
- * The RtlSetEnvironmentStrings routine replaces the environment block of the current process with the
- * specified environment strings.
+ * The RtlSetEnvironmentStrings routine replaces the environment block of the current process with the specified environment strings.
  *
  * \param NewEnvironment A pointer to the new environment block, consisting of null-terminated name=value
  * strings terminated by an additional null character.
@@ -9838,8 +9884,7 @@ RtlIsDosDeviceName_U(
  * \param BufferLength The length of the buffer for the file path string, in WCHARs. The buffer length must
  * include room for a terminating null character.
  * \param Buffer A pointer to the buffer that receives the file path string.
- * \param FilePart A pointer to a buffer that receives the address (within Buffer) of the final file name
- * component.
+ * \param FilePart A pointer to a buffer that receives the address (within Buffer) of the final file name component.
  * \return If the function succeeds, the return value specifies the number of characters that are written to
  * the buffer, not including the terminating null character.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfullpathnamea
@@ -9866,8 +9911,7 @@ RtlGetFullPathName_U(
  * \param BufferLength The length of the buffer for the file path string, in bytes. The buffer length must
  * include room for a terminating null character.
  * \param Buffer A pointer to the buffer that receives the file path string.
- * \param FilePart A pointer to a buffer that receives the address (within Buffer) of the final file name
- * component.
+ * \param FilePart A pointer to a buffer that receives the address (within Buffer) of the final file name component.
  * \param BytesRequired Receives a byte count: written bytes excluding NUL on a full copy, or required bytes
  * including NUL when capacity is insufficient.
  * \return NTSTATUS Successful or errant status.
@@ -9938,8 +9982,7 @@ RtlGetCurrentDirectory_U(
  * The RtlSetCurrentDirectory_U routine changes the current directory for the current process.
  *
  * \param PathName The path to the new current directory. This parameter may specify a relative path or a full
- * path. In either case, the full path of the specified directory is calculated and stored as the current
- * directory.
+ * path. In either case, the full path of the specified directory is calculated and stored as the current directory.
  * \return If the function succeeds, the return value specifies the number of characters that are written to
  * the buffer, not including the terminating null character.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcurrentdirectory
@@ -10409,8 +10452,7 @@ RtlGetSearchPath(
 
 // rev
 /**
- * The RtlSetSearchPathMode routine sets the search path mode used when locating images and files for the
- * current process.
+ * The RtlSetSearchPathMode routine sets the search path mode used when locating images and files for the current process.
  *
  * \param Flags Flags that specify the search path mode.
  * \return NTSTATUS Successful or errant status.
@@ -11142,8 +11184,7 @@ RtlProtectHeap(
  * \return `TRUE` if the heap was locked, otherwise `FALSE`.
  * \remarks Use a matching lock/unlock pair when a stable multi-step heap walk is required.
  * Individual heap-operation serialization does not preserve a traversal across concurrent allocations.
- * WalkHeap uses caller-owned cursor storage and can return STATUS_NO_MORE_ENTRIES; it does not transfer ownership of
- * enumerated blocks.
+ * WalkHeap uses caller-owned cursor storage and can return STATUS_NO_MORE_ENTRIES; it does not transfer ownership of enumerated blocks.
  */
 _When_(return != 0, _Acquires_lock_(HeapHandle))
 NTSYSAPI
@@ -11160,8 +11201,7 @@ RtlLockHeap(
  * \return `TRUE` if the heap was unlocked, otherwise `FALSE`.
  * \remarks Use a matching lock/unlock pair when a stable multi-step heap walk is required.
  * Individual heap-operation serialization does not preserve a traversal across concurrent allocations.
- * WalkHeap uses caller-owned cursor storage and can return STATUS_NO_MORE_ENTRIES; it does not transfer ownership of
- * enumerated blocks.
+ * WalkHeap uses caller-owned cursor storage and can return STATUS_NO_MORE_ENTRIES; it does not transfer ownership of enumerated blocks.
  */
 _When_(return != 0, _Releases_lock_(HeapHandle))
 NTSYSAPI
@@ -11515,8 +11555,7 @@ typedef struct _RTL_HEAP_WALK_ENTRY
  * \return NTSTATUS Successful or errant status.
  * \remarks Use a matching lock/unlock pair when a stable multi-step heap walk is required.
  * Individual heap-operation serialization does not preserve a traversal across concurrent allocations.
- * WalkHeap uses caller-owned cursor storage and can return STATUS_NO_MORE_ENTRIES; it does not transfer ownership of
- * enumerated blocks.
+ * WalkHeap uses caller-owned cursor storage and can return STATUS_NO_MORE_ENTRIES; it does not transfer ownership of enumerated blocks.
  */
 NTSYSAPI
 NTSTATUS
@@ -11566,13 +11605,24 @@ typedef struct _RTLP_TAG_INFO
  */
 #define RTLP_HEAP_TAGGING_INFO_VERSION 0x1
 
+// rev
+/**
+ * The RTLP_HEAP_TAGGING_FLAGS enumeration describes how the heap entries are tagged. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _RTLP_HEAP_TAGGING_FLAGS
+{
+    RTLP_HEAP_TAGGING_MULTIPLE_TAGS   = 0x00000001, // Multiple tags
+    RTLP_HEAP_TAGGING_SINGLE_TAG_HASH = 0x00000002 // Single tag and hash
+} RTLP_HEAP_TAGGING_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(RTLP_HEAP_TAGGING_FLAGS);
+
 /**
  * Contains heap tagging information for a heap.
  */
 typedef struct _RTLP_HEAP_TAGGING_INFO
 {
     USHORT Version;
-    USHORT Flags; // 1: Multiple Tags, 2: Single Tag + Hash
+    USHORT Flags; // RTLP_HEAP_TAGGING_FLAGS
     HANDLE ProcessHandle;
     SIZE_T EntriesCount;
     RTLP_TAG_INFO Entries[1];
@@ -11680,6 +11730,7 @@ typedef struct _HEAP_PERFORMANCE_COUNTERS_INFORMATION
     ULONG VirtualBlocks;
     ULONG CommitRate;
     ULONG DecommitRate;
+    SIZE_T HeapTag_;
     SEGMENT_HEAP_PERFORMANCE_COUNTER_INFORMATION SegmentHeapPerfInformation; // since WIN8
 } HEAP_PERFORMANCE_COUNTERS_INFORMATION, *PHEAP_PERFORMANCE_COUNTERS_INFORMATION;
 
@@ -11935,8 +11986,7 @@ RtlQueryHeapInformation(
 /**
  * The RtlSetHeapInformation routine sets information for a heap or process heap policy.
  *
- * \param HeapHandle Handle to the heap to configure. Some information classes allow NULL to apply
- * process-wide policy.
+ * \param HeapHandle Handle to the heap to configure. Some information classes allow NULL to apply process-wide policy.
  * \param HeapInformationClass The information class to set.
  * \param HeapInformation Pointer to the class-specific input data.
  * \param HeapInformationLength Size, in bytes, of HeapInformation.
@@ -11969,8 +12019,7 @@ RtlSetHeapInformation(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapalloc
  * \remarks Returns the number of successful operations, not NTSTATUS.
  * Processing stops at the first allocation/free failure without rolling back earlier successes.
- * Only the returned allocation prefix is initialized/owned; free exactly those successful blocks and do not assume
- * failure is all-or-nothing.
+ * Only the returned allocation prefix is initialized/owned; free exactly those successful blocks and do not assume failure is all-or-nothing.
  */
 NTSYSAPI
 ULONG
@@ -11994,8 +12043,7 @@ RtlMultipleAllocateHeap(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapfree
  * \remarks Returns the number of successful operations, not NTSTATUS.
  * Processing stops at the first allocation/free failure without rolling back earlier successes.
- * Only the returned allocation prefix is initialized/owned; free exactly those successful blocks and do not assume
- * failure is all-or-nothing.
+ * Only the returned allocation prefix is initialized/owned; free exactly those successful blocks and do not assume failure is all-or-nothing.
  */
 NTSYSAPI
 ULONG
@@ -12150,8 +12198,7 @@ RtlLockMemoryZone(
     );
 
 /**
- * The RtlUnlockMemoryZone routine unlocks the memory backing a memory zone previously locked with
- * RtlLockMemoryZone.
+ * The RtlUnlockMemoryZone routine unlocks the memory backing a memory zone previously locked with RtlLockMemoryZone.
  *
  * \param MemoryZone The memory zone to unlock.
  * \return NTSTATUS Successful or errant status.
@@ -12218,7 +12265,7 @@ RtlDestroyMemoryBlockLookaside(
  * \param BlockSize The number of bytes to allocate.
  * \param Block Receives a pointer to the allocated block.
  * \return NTSTATUS Successful or errant status.
- * \remarks BlockSize is SIZE_T, including on x64.
+ * \remarks BlockSize is SIZE_T.
  * Requests above the configured maximum return STATUS_INVALID_PARAMETER before changing the output pointer; initialize
  * outputs before failure-prone calls.
  * Blocks are returned to the same lookaside with RtlFreeMemoryBlockLookaside, not freed on an arbitrary heap.
@@ -12285,8 +12332,7 @@ RtlResetMemoryBlockLookaside(
     );
 
 /**
- * The RtlLockMemoryBlockLookaside routine locks the memory backing a memory block lookaside into the working
- * set.
+ * The RtlLockMemoryBlockLookaside routine locks the memory backing a memory block lookaside into the working set.
  *
  * \param MemoryBlockLookaside The lookaside to lock.
  * \return NTSTATUS Successful or errant status.
@@ -12501,7 +12547,7 @@ RtlConvertLuidToUlonglong(
  * \param SourceLuid A pointer to the LUID to copy.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlcopyluid
  * \remarks Copies caller-owned values without allocating storage or changing token privileges.
- * The array routine writes Count destination elements; on the x64/x86 build each LUID_AND_ATTRIBUTES element is 12
+ * The array routine writes Count destination elements; each LUID_AND_ATTRIBUTES element is 12
  * bytes. Provide valid complete arrays and do not assume overlapping ranges are supported.
  */
 NTSYSAPI
@@ -12520,7 +12566,7 @@ RtlCopyLuid(
  * \param Src A pointer to the source array of LUID_AND_ATTRIBUTES structures.
  * \param Dest A pointer to the destination array that receives the copied structures.
  * \remarks Copies caller-owned values without allocating storage or changing token privileges.
- * The array routine writes Count destination elements; on the x64/x86 build each LUID_AND_ATTRIBUTES element is 12
+ * The array routine writes Count destination elements; each LUID_AND_ATTRIBUTES element is 12
  * bytes. Provide valid complete arrays and do not assume overlapping ranges are supported.
  */
 NTSYSAPI
@@ -12733,8 +12779,7 @@ typedef RTL_TRACE_HASH_FUNCTION *PRTL_TRACE_HASH_FUNCTION;
  * RtlQueryProcessDebugInformation routine.
  *
  * \param MaximumCommit The maximum number of bytes to commit for the buffer, or zero for the default.
- * \param UseEventPair A boolean that specifies whether an event pair is used to synchronize with the target
- * process.
+ * \param UseEventPair A boolean that specifies whether an event pair is used to synchronize with the target process.
  * \return PRTL_DEBUG_INFORMATION A pointer to the allocated debug buffer, or NULL on failure.
  * \remarks Use the matched allocator/destructor, not RtlFreeHeap. The creator defaults to 0x400000 bytes per
  * reserved region and creates two regions; it initially commits descriptor storage (208 bytes x64, 104 bytes
@@ -12750,8 +12795,7 @@ RtlCreateQueryDebugBuffer(
     );
 
 /**
- * The RtlDestroyQueryDebugBuffer routine frees a debug information buffer previously allocated by
- * RtlCreateQueryDebugBuffer.
+ * The RtlDestroyQueryDebugBuffer routine frees a debug information buffer previously allocated by RtlCreateQueryDebugBuffer.
  *
  * \param Buffer A pointer to the debug buffer to free.
  * \return NTSTATUS Successful or errant status.
@@ -12783,7 +12827,7 @@ PVOID
 NTAPI
 RtlCommitDebugInfo(
     _Inout_ PRTL_DEBUG_INFORMATION Buffer,
-    _In_ SIZE_T Size
+    _In_ ULONG Size
     );
 
 // private
@@ -12803,7 +12847,7 @@ NTAPI
 RtlDeCommitDebugInfo(
     _Inout_ PRTL_DEBUG_INFORMATION Buffer,
     _In_ PVOID p,
-    _In_ SIZE_T Size
+    _In_ ULONG Size
     );
 
 /**
@@ -12830,12 +12874,10 @@ RtlDeCommitDebugInfo(
  *
  * \param UniqueProcessId The unique process identifier of the process to query.
  * \param Flags Flags that specify which classes of debug information are collected.
- * \param Buffer A pointer to a debug buffer, allocated by RtlCreateQueryDebugBuffer, that receives the
- * information.
+ * \param Buffer A pointer to a debug buffer, allocated by RtlCreateQueryDebugBuffer, that receives the information.
  * \return NTSTATUS Successful or errant status.
  * \remarks May perform substantially more work than a local data query, including target-process cooperation
- * and helper-thread paths. Flags select different contracts and ownership. Manage debug-query buffers and
- * target-process synchronization separately.
+ * and helper-thread paths. Flags select different contracts and ownership. Manage debug-query buffers and target-process synchronization separately.
  */
 NTSYSAPI
 NTSTATUS
@@ -12858,8 +12900,7 @@ RtlQueryProcessDebugInformation(
  * - 0x2 (RTL_QUERY_PROCESS_BACKTRACES): Reconfigures the stack trace database (RtlControlStackTraceDataBase).
  *   Buffer->BackTraces points to a caller-filled control block, not RTL_PROCESS_BACKTRACES: a ULONG command
  *   code (only 0, initialize, is supported) and a ULONG size (must be 0x18), followed by the parameters.
- * \param Buffer A pointer to a debug buffer, allocated by RtlCreateQueryDebugBuffer, that contains the
- * information.
+ * \param Buffer A pointer to a debug buffer, allocated by RtlCreateQueryDebugBuffer, that contains the information.
  * \return NTSTATUS Successful or errant status. STATUS_NO_MEMORY if the input pointer for a requested flag is NULL.
  * \remarks For another process, the buffer is mapped into the target and the call is repeated on a remote
  * thread, after the BackTraces and VerifierOptions pointers are rebased to the target view. Flags is
@@ -13121,13 +13162,11 @@ RtlFindMessage(
  * \param MaximumWidth The maximum line width, in characters, or zero for no limit.
  * \param IgnoreInserts A boolean that specifies whether insert sequences are left unexpanded.
  * \param ArgumentsAreAnsi A boolean that specifies whether the arguments are ANSI strings.
- * \param ArgumentsAreAnArray A boolean that specifies whether the arguments are supplied as an array rather
- * than a va_list.
+ * \param ArgumentsAreAnArray A boolean that specifies whether the arguments are supplied as an array rather than a va_list.
  * \param Arguments A pointer to the insert arguments.
  * \param Buffer A buffer that receives the formatted message.
  * \param Length The size, in bytes, of the output buffer.
- * \param ReturnLength An optional pointer to a variable that receives the length, in bytes, of the formatted
- * message.
+ * \param ReturnLength An optional pointer to a variable that receives the length, in bytes, of the formatted message.
  * \return NTSTATUS Successful or errant status.
  * \remarks Length and ReturnLength are byte counts. Formatting consumes a format language and possibly
  * variadic/array arguments; use a trusted format and correctly typed argument storage. Formatting flags and
@@ -13177,15 +13216,12 @@ typedef struct _PARSE_MESSAGE_CONTEXT
  * \param MaximumWidth The maximum line width, in characters, or zero for no limit.
  * \param IgnoreInserts A boolean that specifies whether insert sequences are left unexpanded.
  * \param ArgumentsAreAnsi A boolean that specifies whether the arguments are ANSI strings.
- * \param ArgumentsAreAnArray A boolean that specifies whether the arguments are supplied as an array rather
- * than a va_list.
+ * \param ArgumentsAreAnArray A boolean that specifies whether the arguments are supplied as an array rather than a va_list.
  * \param Arguments A pointer to the insert arguments.
  * \param Buffer A buffer that receives the formatted message.
  * \param Length The size, in bytes, of the output buffer.
- * \param ReturnLength An optional pointer to a variable that receives the length, in bytes, of the formatted
- * message.
- * \param ParseContext An optional pointer to a parse-message context that receives extended parse
- * information.
+ * \param ReturnLength An optional pointer to a variable that receives the length, in bytes, of the formatted message.
+ * \param ParseContext An optional pointer to a parse-message context that receives extended parse information.
  * \return NTSTATUS Successful or errant status.
  * \remarks Length and ReturnLength are byte counts. Formatting consumes a format language and possibly
  * variadic/array arguments; use a trusted format and correctly typed argument storage. Formatting flags and
@@ -13272,8 +13308,7 @@ RtlLoadString(
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlntstatustodoserror
  * \remarks Maps status values rather than testing NT_SUCCESS. The ordinary variant updates TEB.LastStatusValue;
  * NoTeb does not. Neither alone is a general SetLastError operation.
- * Customer-defined status bits and unmapped values have special mappings, so preserve the original status when
- * diagnostics need it.
+ * Customer-defined status bits and unmapped values have special mappings, so preserve the original status when diagnostics need it.
  */
 _When_(Status < 0, _Out_range_(>, 0))
 _When_(Status >= 0, _Out_range_(==, 0))
@@ -13291,8 +13326,7 @@ RtlNtStatusToDosError(
  * \return ULONG The corresponding Windows error code.
  * \remarks Maps status values rather than testing NT_SUCCESS. The ordinary variant updates TEB.LastStatusValue;
  * NoTeb does not. Neither alone is a general SetLastError operation.
- * Customer-defined status bits and unmapped values have special mappings, so preserve the original status when
- * diagnostics need it.
+ * Customer-defined status bits and unmapped values have special mappings, so preserve the original status when diagnostics need it.
  */
 _When_(Status < 0, _Out_range_(>, 0))
 _When_(Status >= 0, _Out_range_(==, 0))
@@ -13456,8 +13490,7 @@ RtlReportException(
 #if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
- * The RtlReportExceptionEx routine reports an exception to Windows Error Reporting (WER) for the specified
- * process and thread.
+ * The RtlReportExceptionEx routine reports an exception to Windows Error Reporting (WER) for the specified process and thread.
  *
  * \param ExceptionRecord A pointer to the exception record describing the exception.
  * \param ContextRecord A pointer to the context record captured at the time of the exception.
@@ -13481,16 +13514,14 @@ RtlReportExceptionEx(
 #endif // PHNT_VERSION >= PHNT_WINDOWS_10_RS1
 
 /**
- * The RtlWerpReportException routine submits an exception report for the specified process to Windows Error
- * Reporting (WER).
+ * The RtlWerpReportException routine submits an exception report for the specified process to Windows Error Reporting (WER).
  *
  * \param ProcessId The identifier of the process for which the exception is reported.
  * \param CrashReportSharedMem A handle to the shared memory section containing the crash report data.
  * \param Entries An optional array of crash report entry pointers.
  * \param EntryCount The number of entries in the Entries array.
  * \param Flags Flags that control how the exception is reported.
- * \param CrashVerticalProcessHandle A pointer to a variable that receives a handle to the WER vertical
- * process.
+ * \param CrashVerticalProcessHandle A pointer to a variable that receives a handle to the WER vertical process.
  * \return NTSTATUS Successful or errant status.
  * \remarks These can produce external error-reporting side effects, waits, process interaction or termination
  * paths; they are not passive formatters.
@@ -13652,9 +13683,9 @@ RtlCharToInteger(
     );
 
 /**
- * The RtlLargeIntegerToChar routine converts a large integer to its character-string representation in the specified base.
+ * The RtlLargeIntegerToChar routine converts an unsigned 64-bit integer to its character-string representation in the specified base.
  *
- * \param Value A pointer to the large integer to convert.
+ * \param Value A pointer to the unsigned value to convert. All 64 bits contribute to the magnitude.
  * \param Base The numeric base for the conversion, or zero for base 10.
  * \param OutputLength The size, in characters, of the output buffer. A negative value pads the result to the given width.
  * \param String A buffer that receives the converted character string.
@@ -13668,27 +13699,42 @@ NTSYSAPI
 NTSTATUS
 NTAPI
 RtlLargeIntegerToChar(
-    _In_ PLARGE_INTEGER Value,
+    _In_ PULARGE_INTEGER Value,
     _In_opt_ ULONG Base,
     _In_ LONG OutputLength,
     _Out_ PSTR String
     );
 
+#ifndef PHNT_LEGACY_LARGE_INTEGER_MACROS
+#define RtlLargeIntegerGreaterThan(X,Y) ((X).QuadPart > (Y).QuadPart)
+#define RtlLargeIntegerGreaterThanOrEqualTo(X,Y) ((X).QuadPart >= (Y).QuadPart)
+#define RtlLargeIntegerEqualTo(X,Y) ((X).QuadPart == (Y).QuadPart)
+#define RtlLargeIntegerNotEqualTo(X,Y) ((X).QuadPart != (Y).QuadPart)
+#define RtlLargeIntegerLessThan(X,Y) ((X).QuadPart < (Y).QuadPart)
+#define RtlLargeIntegerLessThanOrEqualTo(X,Y) ((X).QuadPart <= (Y).QuadPart)
+#define RtlLargeIntegerGreaterThanZero(X) ((X).QuadPart > 0)
+#define RtlLargeIntegerGreaterOrEqualToZero(X) ((X).QuadPart >= 0)
+#define RtlLargeIntegerEqualToZero(X) ((X).QuadPart == 0)
+#define RtlLargeIntegerNotEqualToZero(X) ((X).QuadPart != 0)
+#define RtlLargeIntegerLessThanZero(X) ((X).QuadPart < 0)
+#define RtlLargeIntegerLessOrEqualToZero(X) ((X).QuadPart <= 0)
+#else
 /**
- * Compatibility macros implementing LARGE_INTEGER comparison and arithmetic.
+ * Compatibility macros implementing LARGE_INTEGER comparison.
  */
 #define RtlLargeIntegerGreaterThan(X,Y) ((((X).HighPart == (Y).HighPart) && ((X).LowPart > (Y).LowPart)) || ((X).HighPart > (Y).HighPart))
 #define RtlLargeIntegerGreaterThanOrEqualTo(X,Y) ((((X).HighPart == (Y).HighPart) && ((X).LowPart >= (Y).LowPart)) || ((X).HighPart > (Y).HighPart))
 #define RtlLargeIntegerEqualTo(X,Y) (!(((X).LowPart ^ (Y).LowPart) | ((X).HighPart ^ (Y).HighPart)))
-#define RtlLargeIntegerNotEqualTo(X,Y) ((((X).LowPart ^ (Y).LowPart) | ((X).HighPart ^ (Y).HighPart)))
+#define RtlLargeIntegerNotEqualTo(X,Y) ((((X).LowPart ^ (Y).LowPart) | ((X).HighPart ^ (Y).HighPart)) != 0)
 #define RtlLargeIntegerLessThan(X,Y) ((((X).HighPart == (Y).HighPart) && ((X).LowPart < (Y).LowPart)) || ((X).HighPart < (Y).HighPart))
 #define RtlLargeIntegerLessThanOrEqualTo(X,Y) ((((X).HighPart == (Y).HighPart) && ((X).LowPart <= (Y).LowPart)) || ((X).HighPart < (Y).HighPart))
-#define RtlLargeIntegerGreaterThanZero(X) ((((X).HighPart == 0) && ((X).LowPart > 0)) || ((X).HighPart > 0 ))
+#define RtlLargeIntegerGreaterThanZero(X) ((((X).HighPart == 0) && ((X).LowPart > 0)) || ((X).HighPart > 0))
 #define RtlLargeIntegerGreaterOrEqualToZero(X) ((X).HighPart >= 0)
 #define RtlLargeIntegerEqualToZero(X) (!((X).LowPart | (X).HighPart))
-#define RtlLargeIntegerNotEqualToZero(X) (((X).LowPart | (X).HighPart))
+#define RtlLargeIntegerNotEqualToZero(X) (((X).LowPart | (X).HighPart) != 0)
 #define RtlLargeIntegerLessThanZero(X) (((X).HighPart < 0))
 #define RtlLargeIntegerLessOrEqualToZero(X) (((X).HighPart < 0) || !((X).LowPart | (X).HighPart))
+#endif // PHNT_LEGACY_LARGE_INTEGER_MACROS
 
 /**
  * The RtlIntegerToUnicodeString routine converts an unsigned integer to its Unicode-string representation in the specified base.
@@ -13815,8 +13861,7 @@ typedef IN_ADDR CONST *PCIN_ADDR;
 typedef IN6_ADDR CONST *PCIN6_ADDR;
 
 /**
- * The RtlIpv4AddressToStringA routine converts an IPv4 address to a null-terminated ANSI string in standard
- * dotted-decimal notation.
+ * The RtlIpv4AddressToStringA routine converts an IPv4 address to a null-terminated ANSI string in standard dotted-decimal notation.
  *
  * \param Address The IPv4 address in network byte order.
  * \param AddressString A caller-supplied buffer that receives the string form.
@@ -14355,6 +14400,9 @@ RtlSecondsSince1970ToTime(
  * The RtlGetSystemTimePrecise routine returns the current system time with the highest available precision.
  *
  * \return ULONGLONG The current system time, in 100-nanosecond intervals since January 1, 1601 (UTC).
+ * \remarks The ntdll implementation reads shared SystemTime
+ * and BaselineSystemTimeQpc under TimeUpdateLock. It applies the scaled QPC
+ * delta to the UTC baseline. The QPC fallback calls NtQueryPerformanceCounter.
  */
 NTSYSAPI
 ULONGLONG
@@ -14392,12 +14440,16 @@ RtlGetSystemTimeAndBias(
  *
  * \param PerformanceCounter A pointer to a variable that receives the performance counter value correlated with the returned interrupt time.
  * \return ULONGLONG The current interrupt time, in 100-nanosecond intervals.
+ * \remarks The ntdll implementation uses the shared
+ * InterruptTime and BaselineInterruptTimeQpc fields and adds the scaled QPC
+ * delta. The resulting interrupt time is biased. The QPC fallback calls
+ * NtQueryPerformanceCounter.
  */
 NTSYSAPI
 ULONGLONG
 NTAPI
 RtlGetInterruptTimePrecise(
-    _Out_ PLARGE_INTEGER PerformanceCounter
+    _Out_ PULARGE_INTEGER PerformanceCounter
     );
 #endif // PHNT_VERSION >= PHNT_WINDOWS_10
 
@@ -14407,6 +14459,9 @@ RtlGetInterruptTimePrecise(
  *
  * \param InterruptTime A pointer to a variable that receives the current unbiased interrupt time, in 100-nanosecond intervals.
  * \return Returns `TRUE` if the unbiased interrupt time was retrieved successfully, otherwise `FALSE`.
+ * \remarks The ntdll implementation subtracts the shared
+ * InterruptTimeBias from InterruptTime. The kernel updates the bias through
+ * the writable shared-page alias during time adjustment and eligible DRIPS exits.
  */
 NTSYSAPI
 BOOLEAN
@@ -14465,6 +14520,10 @@ typedef struct _RTL_MULTI_TIME_PRECISE
  * \remarks Only fields selected by ProvidedMask are valid outputs; other fields are not initialized.
  * RequestedMask zero succeeds, sets ProvidedMask to zero and leaves TimesOut untouched.
  * The implementation ignores unrecognized bits; callers should request only documented bits 0x1, 0x2 and 0x4.
+ * \remarks The kernel uses one QPC sample.
+ * Its hypervisor-correlated result adds the hypervisor shared-page bias and
+ * subtracts the kernel shared-page QpcBias. Its shared user time result uses
+ * the shared UTC system-time baseline and a scaled QPC delta.
  */
 NTSYSAPI
 NTSTATUS
@@ -14518,6 +14577,17 @@ typedef struct _RTL_TIME_ZONE_INFORMATION
     TIME_FIELDS DaylightStart;
     LONG DaylightBias;
 } RTL_TIME_ZONE_INFORMATION, *PRTL_TIME_ZONE_INFORMATION;
+
+// private
+/**
+ * Describes a time zone, including its registry key name and dynamic daylight-saving setting.
+ */
+typedef struct _RTL_DYNAMIC_TIME_ZONE_INFORMATION
+{
+    RTL_TIME_ZONE_INFORMATION tzi;
+    WCHAR TimeZoneKeyName[128];
+    BOOLEAN DynamicDaylightTimeDisabled;
+} RTL_DYNAMIC_TIME_ZONE_INFORMATION, *PRTL_DYNAMIC_TIME_ZONE_INFORMATION;
 
 /**
  * The RtlQueryTimeZoneInformation routine retrieves the current time zone information for the system.
@@ -15897,7 +15967,7 @@ RtlSetAllBitsEx(
  * \param NumberToFind The number of consecutive set bits to locate.
  * \param HintIndex The zero-based index at which to begin the search.
  * \return ULONG64 The starting index of the located run, or -1 if no such run exists.
- * \remarks On x64, NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
+ * \remarks NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
  * hint becomes zero. Failed nonempty search returns 0xFFFFFFFFFFFFFFFF.
  * These Ex exports are absent from matching x86 ntdll; check target-architecture availability.
  * Search-and-modify is not an atomic allocator.
@@ -15918,7 +15988,7 @@ RtlFindSetBitsEx(
  * \param NumberToFind The number of consecutive set bits to locate and clear.
  * \param HintIndex The zero-based index at which to begin the search.
  * \return ULONG64 The starting index of the located run, or -1 if no such run exists.
- * \remarks On x64, NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
+ * \remarks NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
  * hint becomes zero. Failed nonempty search returns 0xFFFFFFFFFFFFFFFF.
  * These Ex exports are absent from matching x86 ntdll; check target-architecture availability.
  * Search-and-modify is not an atomic allocator.
@@ -15952,7 +16022,7 @@ RtlNumberOfClearBitsEx(
  * \param NumberToFind The number of consecutive clear bits to locate and set.
  * \param HintIndex The zero-based index at which to begin the search.
  * \return ULONGLONG The starting index of the located run, or -1 if no such run exists.
- * \remarks On x64, NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
+ * \remarks NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
  * hint becomes zero. Failed nonempty search returns 0xFFFFFFFFFFFFFFFF.
  * These Ex exports are absent from matching x86 ntdll; check target-architecture availability.
  * Search-and-modify is not an atomic allocator.
@@ -15973,7 +16043,7 @@ RtlFindClearBitsAndSetEx(
  * \param NumberToFind The number of consecutive clear bits to locate.
  * \param HintIndex The zero-based index at which to begin the search.
  * \return ULONGLONG The starting index of the located run, or -1 if no such run exists.
- * \remarks On x64, NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
+ * \remarks NumberToFind zero returns the effective hint rounded down to an 8-bit boundary; an out-of-bounds
  * hint becomes zero. Failed nonempty search returns 0xFFFFFFFFFFFFFFFF.
  * These Ex exports are absent from matching x86 ntdll; check target-architecture availability.
  * Search-and-modify is not an atomic allocator.
@@ -16080,8 +16150,8 @@ VOID
 NTAPI
 RtlInterlockedClearBitRunEx(
     _In_ PRTL_BITMAP_EX BitMapHeader,
-    _In_range_(0, BitMapHeader->SizeOfBitMap - NumberToClear) ULONG64 StartingIndex,
-    _In_range_(0, BitMapHeader->SizeOfBitMap - StartingIndex) ULONG64 NumberToClear
+    _In_range_(0, BitMapHeader->SizeOfBitMap - NumberToClear) ULONGLONG StartingIndex,
+    _In_range_(0, BitMapHeader->SizeOfBitMap - StartingIndex) ULONGLONG NumberToClear
     );
 
 // rev
@@ -16205,8 +16275,7 @@ RtlInitializeHandleTable(
  * \param HandleTable A pointer to the RTL_HANDLE_TABLE to destroy.
  * \return NTSTATUS Successful or errant status.
  * \remarks Releases backing VM or heap storage according to HeapAllocated.
- * The table descriptor is not reset and must not be reused or destroyed twice without reinitialization; all entry
- * pointers become invalid.
+ * The table descriptor is not reset and must not be reused or destroyed twice without reinitialization; all entry pointers become invalid.
  */
 NTSYSAPI
 NTSTATUS
@@ -16223,8 +16292,7 @@ RtlDestroyHandleTable(
  * \return PRTL_HANDLE_TABLE_ENTRY A pointer to the allocated handle table entry, or `NULL` on failure.
  * \remarks Removes and clears a free-list entry but does not set RTL_HANDLE_ALLOCATED.
  * The caller must set that low bit before validation helpers accept the entry. HandleIndex is optional.
- * Allocation may grow/reallocate a heap-backed table, invalidating earlier entry pointers; retain indexes and reacquire
- * pointers after growth.
+ * Allocation may grow/reallocate a heap-backed table, invalidating earlier entry pointers; retain indexes and reacquire pointers after growth.
  */
 NTSYSAPI
 PRTL_HANDLE_TABLE_ENTRY
@@ -16561,8 +16629,7 @@ RtlLengthRequiredSid(
  * \param Sid The SID to free.
  * \return NULL.
  * \remarks Frees a SID allocated by the RTL SID allocation routines using the process heap.
- * Returns NULL on successful release and the original pointer on failure; it does not clear any caller variable that
- * holds the pointer.
+ * Returns NULL on successful release and the original pointer on failure; it does not clear any caller variable that holds the pointer.
  */
 NTSYSAPI
 PVOID
@@ -16687,8 +16754,7 @@ RtlInitializeSidEx(
  * \return PSID_IDENTIFIER_AUTHORITY A pointer to the SID_IDENTIFIER_AUTHORITY within the SID.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlidentifierauthoritysid
  * \remarks Returns a borrowed pointer into the caller SID, not newly allocated storage.
- * The accessor does not validate the SID or bounds; keep the owning buffer alive and validate any requested index
- * before dereferencing it.
+ * The accessor does not validate the SID or bounds; keep the owning buffer alive and validate any requested index before dereferencing it.
  */
 NTSYSAPI
 PSID_IDENTIFIER_AUTHORITY
@@ -16705,8 +16771,7 @@ RtlIdentifierAuthoritySid(
  * \return PULONG A pointer to the requested subauthority value within the SID.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlsubauthoritysid
  * \remarks Returns a borrowed pointer into the caller SID, not newly allocated storage.
- * The accessor does not validate the SID or bounds; keep the owning buffer alive and validate any requested index
- * before dereferencing it.
+ * The accessor does not validate the SID or bounds; keep the owning buffer alive and validate any requested index before dereferencing it.
  */
 NTSYSAPI
 PULONG
@@ -16723,8 +16788,7 @@ RtlSubAuthoritySid(
  * \return PUCHAR A pointer to the subauthority count field within the SID.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlsubauthoritycountsid
  * \remarks Returns a borrowed pointer into the caller SID, not newly allocated storage.
- * The accessor does not validate the SID or bounds; keep the owning buffer alive and validate any requested index
- * before dereferencing it.
+ * The accessor does not validate the SID or bounds; keep the owning buffer alive and validate any requested index before dereferencing it.
  */
 NTSYSAPI
 PUCHAR
@@ -18482,8 +18546,7 @@ RtlQuerySecurityObject(
  *
  * \param SecurityInformation A SECURITY_INFORMATION value specifying which components to modify.
  * \param ModificationDescriptor A pointer to the security descriptor that supplies the new information.
- * \param ObjectsSecurityDescriptor A pointer to a variable that references the object's security descriptor,
- * updated on success.
+ * \param ObjectsSecurityDescriptor A pointer to a variable that references the object's security descriptor, updated on success.
  * \param GenericMapping A pointer to the GENERIC_MAPPING for the object type.
  * \param TokenHandle An optional handle to the token representing the client making the modification.
  * \return NTSTATUS Successful or errant status.
@@ -18504,13 +18567,11 @@ RtlSetSecurityObject(
     );
 
 /**
- * The RtlSetSecurityObjectEx routine applies a modification to an object's security descriptor, with control
- * over auto-inheritance.
+ * The RtlSetSecurityObjectEx routine applies a modification to an object's security descriptor, with control over auto-inheritance.
  *
  * \param SecurityInformation A SECURITY_INFORMATION value specifying which components to modify.
  * \param ModificationDescriptor A pointer to the security descriptor that supplies the new information.
- * \param ObjectsSecurityDescriptor A pointer to a variable that references the object's security descriptor,
- * updated on success.
+ * \param ObjectsSecurityDescriptor A pointer to a variable that references the object's security descriptor, updated on success.
  * \param AutoInheritFlags A combination of SEF_ flags controlling automatic inheritance.
  * \param GenericMapping A pointer to the GENERIC_MAPPING for the object type.
  * \param TokenHandle An optional handle to the token representing the client making the modification.
@@ -18533,8 +18594,7 @@ RtlSetSecurityObjectEx(
     );
 
 /**
- * The RtlConvertToAutoInheritSecurityObject routine converts a security descriptor so that it uses automatic
- * inheritance.
+ * The RtlConvertToAutoInheritSecurityObject routine converts a security descriptor so that it uses automatic inheritance.
  *
  * \param ParentDescriptor An optional pointer to the security descriptor of the parent object.
  * \param CurrentSecurityDescriptor A pointer to the security descriptor to convert.
@@ -19536,8 +19596,7 @@ LdrProcessInitializationComplete(
  * - SmtDelayMaxYield: Upper limit on the pause.
  *
  * If both SmtDelayBaseYield and SmtFactorYield are 0 (absent), the feature is off and the function behaves like
- * plain NtDelayExecution. The pause length is converted to a number of pause instructions using
- * KUSER_SHARED_DATA->CyclesPerYield.
+ * plain NtDelayExecution. The pause length is converted to a number of pause instructions using KUSER_SHARED_DATA->CyclesPerYield.
  * \remarks Timing impact of the SMT yield backoff introduced on Windows 11 (derived from the RtlDelayExecution disassembly).
  *
  * Not affected:
@@ -19607,8 +19666,7 @@ RtlDelayExecution(
  *
  * \param TimerQueueHandle A pointer to a variable that receives the handle to the newly created timer queue.
  * \return NTSTATUS Successful or errant status.
- * \remarks Timer-queue timers are lightweight objects that enable you to specify a callback function to be called at a
- * specified time.
+ * \remarks Timer-queue timers are lightweight objects that enable you to specify a callback function to be called at a specified time.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-createtimerqueue
  * \remarks Creates caller-owned legacy timer-queue state or adds a timer callback to a queue.
  * DueTime and Period are in milliseconds, unlike native TP timer LARGE_INTEGER due times.
@@ -20329,8 +20387,7 @@ typedef struct _WOW64_CROSS_PROCESS_WORK_ENTRY
 // rev
 /**
  * The RtlWow64PopAllCrossProcessWorkFromWorkList routine atomically detaches all pending work
- * items from the shared WOW64 cross-process work list and returns them as a self-contained,
- * base-relative singly-linked chain.
+ * items from the shared WOW64 cross-process work list and returns them as a self-contained, base-relative singly-linked chain.
  *
  * The 64-bit header at *WorkList is a bitfield:
  *   [63]    Busy flag (set by a concurrent producer)
@@ -20670,8 +20727,7 @@ RtlIsProcessorFeaturePresent(
  * \return The function returns the current processor number.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessornumber
  * \remarks Processor identity is a momentary observation and can change immediately if the thread migrates.
- * The Ex routine writes a PROCESSOR_NUMBER and clears its Reserved byte; it is not the NTSTATUS-returning
- * NtGetCurrentProcessorNumberEx contract.
+ * The Ex routine writes a PROCESSOR_NUMBER and clears its Reserved byte; it is not the NTSTATUS-returning NtGetCurrentProcessorNumberEx contract.
  */
 NTSYSAPI
 ULONG
@@ -20690,8 +20746,7 @@ RtlGetCurrentProcessorNumber(
  * \return This function does not return a value.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessornumberex
  * \remarks Processor identity is a momentary observation and can change immediately if the thread migrates.
- * The Ex routine writes a PROCESSOR_NUMBER and clears its Reserved byte; it is not the NTSTATUS-returning
- * NtGetCurrentProcessorNumberEx contract.
+ * The Ex routine writes a PROCESSOR_NUMBER and clears its Reserved byte; it is not the NTSTATUS-returning NtGetCurrentProcessorNumberEx contract.
  */
 NTSYSAPI
 VOID
@@ -20733,8 +20788,8 @@ NTSYSAPI
 NTSTATUS
 NTAPI
 RtlpApplyLengthFunction(
-    _In_ ULONG_PTR Reserved,
-    _In_ ULONG Type,
+    _In_ ULONG Reserved,
+    _In_ SIZE_T Type,
     _Inout_ PUNICODE_STRING Destination,
     _In_ PRTL_LENGTH_FUNCTION LengthFunction
     );
@@ -20879,6 +20934,16 @@ RtlpCreateProcessRegistryInfo(
 
 // rev
 /**
+ * The RTL_ENSURE_BUFFER_SIZE_FLAGS enumeration lists the flags of RtlpEnsureBufferSize.
+ */
+typedef _Enum_is_bitflag_ enum _RTL_ENSURE_BUFFER_SIZE_FLAGS
+{
+    RTL_SKIP_BUFFER_COPY = 0x00000001 // Do not copy the existing contents on reallocation
+} RTL_ENSURE_BUFFER_SIZE_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(RTL_ENSURE_BUFFER_SIZE_FLAGS);
+
+// rev
+/**
  * The RtlpEnsureBufferSize routine ensures an RTL_BUFFER can hold at least RequiredSize bytes, growing it via the atom-table allocator if necessary.
  *
  * \details No-op if the buffer is already large enough. If the request still
@@ -20887,7 +20952,7 @@ RtlpCreateProcessRegistryInfo(
  * existing contents are copied unless \p Flags requests otherwise, any
  * prior dynamic allocation is released with \c RtlpSysVolFree, and the
  * buffer is repointed. The buffer is never shrunk.
- * \param[in] Flags Bit 0 skips copying the existing contents on reallocation (RTL_SKIP_BUFFER_COPY); all other bits must be zero.
+ * \param[in] Flags Bit 0 skips copying the existing contents on reallocation (RTL_ENSURE_BUFFER_SIZE_FLAGS); all other bits must be zero.
  * \param[in,out] BufferState The RTL_BUFFER to enlarge.
  * \param[in] RequiredSize The minimum required capacity, in bytes.
  * \return STATUS_SUCCESS on success.
@@ -21069,6 +21134,7 @@ RtlpNtCreateKey(
  * \param KeyHandle A handle to the key whose subkeys are enumerated.
  * \param SubKeyName A pointer to a UNICODE_STRING that receives the name of the subkey.
  * \param Index The zero-based index of the subkey to retrieve.
+ * \param Reserved Reserved; not used.
  * \return NTSTATUS Successful or errant status.
  */
 NTSYSAPI
@@ -21076,8 +21142,9 @@ NTSTATUS
 NTAPI
 RtlpNtEnumerateSubKey(
     _In_ HANDLE KeyHandle,
-    _Inout_ PCUNICODE_STRING SubKeyName,
-    _In_ ULONG Index
+    _Inout_ PUNICODE_STRING SubKeyName,
+    _In_ ULONG Index,
+    _Reserved_ ULONG Reserved
     );
 
 // rev
@@ -21101,7 +21168,9 @@ RtlpNtMakeTemporaryKey(
  * \param KeyHandle A pointer to a variable that receives the handle to the opened key.
  * \param DesiredAccess The access mask requested on the key.
  * \param ObjectAttributes An optional pointer to the OBJECT_ATTRIBUTES that specify the key name and attributes.
+ * \param Reserved Reserved; not used.
  * \return NTSTATUS Successful or errant status.
+ * \remarks OBJ_PERMANENT and OBJ_EXCLUSIVE are cleared from the attributes.
  */
 NTSYSAPI
 NTSTATUS
@@ -21109,7 +21178,8 @@ NTAPI
 RtlpNtOpenKey(
     _Out_ PHANDLE KeyHandle,
     _In_ ACCESS_MASK DesiredAccess,
-    _Inout_opt_ PCOBJECT_ATTRIBUTES ObjectAttributes
+    _Inout_opt_ POBJECT_ATTRIBUTES ObjectAttributes,
+    _Reserved_ ULONG Reserved
     );
 
 // rev
@@ -21120,6 +21190,7 @@ RtlpNtOpenKey(
  * \param Type An optional pointer to a variable that receives the value type (REG_*).
  * \param Data An optional buffer that receives the value data.
  * \param DataLength On input specifies the buffer size; on output receives the data size, in bytes.
+ * \param Reserved Reserved; not used.
  * \return NTSTATUS Successful or errant status.
  */
 NTSYSAPI
@@ -21129,7 +21200,8 @@ RtlpNtQueryValueKey(
     _In_ HANDLE KeyHandle,
     _Out_opt_ PULONG Type,
     _Out_writes_bytes_opt_(*DataLength) PVOID Data,
-    _Inout_opt_ PINT DataLength
+    _Inout_opt_ PINT DataLength,
+    _Reserved_ ULONG Reserved
     );
 
 // rev
@@ -21247,14 +21319,26 @@ RtlActivateActivationContextUnsafeFast(
     _In_opt_ PVOID ActivationContext
     );
 
+// private
+/**
+ * The RTL_RXACT_OPERATION enumeration identifies an action in a registry transaction (RXACT).
+ */
+typedef enum _RTL_RXACT_OPERATION
+{
+    RtlRXactOperationDelete = 1,
+    RtlRXactOperationSetValue = 2,
+    RtlRXactOperationDelAttribute = 3,
+    RtlRXactOperationSetAttribute = 4
+} RTL_RXACT_OPERATION;
+
 // rev
 /**
  * The RtlAddActionToRXact routine adds a registry action to a registry transaction (RXACT) context.
  *
  * \param RxactContext A pointer to the RTL_RXACT_CONTEXT to modify.
- * \param ActionType The type of action to add.
+ * \param ActionType The type of action to add (RTL_RXACT_OPERATION; values above 2 are rejected).
  * \param Name A pointer to the Unicode string that names the registry key affected by the action.
- * \param Operation The operation code for the action.
+ * \param ValueType The type of the registry value.
  * \param Data An optional pointer to the data associated with the action.
  * \param DataSize The size, in bytes, of the data.
  * \return NTSTATUS Successful or errant status.
@@ -21266,9 +21350,9 @@ RtlAddActionToRXact(
     _Inout_ PRTL_RXACT_CONTEXT RxactContext,
     _In_ ULONG ActionType,
     _In_ PCUNICODE_STRING Name,
-    _In_ ULONG Operation,
+    _In_ ULONG ValueType,
     _In_reads_bytes_opt_(DataSize) const VOID *Data,
-    _In_ SIZE_T DataSize
+    _In_ ULONG DataSize
     );
 
 // rev
@@ -21276,9 +21360,9 @@ RtlAddActionToRXact(
  * The RtlAddAttributeActionToRXact routine adds a registry value attribute action to a registry transaction (RXACT) context.
  *
  * \param RxactContext A pointer to the RTL_RXACT_CONTEXT to modify.
- * \param ActionType The type of action to add.
+ * \param ActionType The type of action to add (RTL_RXACT_OPERATION; values above 2 are rejected).
  * \param KeyName A pointer to the Unicode string that names the registry key.
- * \param AttributeIndex The index of the attribute affected by the action.
+ * \param KeyHandle A handle to the registry key, or INVALID_HANDLE_VALUE to open the key by name.
  * \param ValueName A pointer to the Unicode string that names the registry value.
  * \param ValueType The type of the registry value.
  * \param Data An optional pointer to the data associated with the action.
@@ -21292,11 +21376,11 @@ RtlAddAttributeActionToRXact(
     _Inout_ PRTL_RXACT_CONTEXT RxactContext,
     _In_ ULONG ActionType,
     _In_ PCUNICODE_STRING KeyName,
-    _In_ LONGLONG AttributeIndex,
+    _In_ HANDLE KeyHandle,
     _In_ PCUNICODE_STRING ValueName,
     _In_ ULONG ValueType,
     _In_reads_bytes_opt_(DataSize) const VOID *Data,
-    _In_ SIZE_T DataSize
+    _In_ ULONG DataSize
     );
 
 // rev
@@ -21489,6 +21573,44 @@ RtlClearThreadWorkOnBehalfTicket(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+// rev
+/**
+ * The RtlQueryPriorityForWobTicket routine queries the priority of the thread that a work-on-behalf ticket identifies.
+ *
+ * \param[in] Ticket A pointer to the work-on-behalf ticket.
+ * \param[out] Priority A pointer to a variable that receives the priority.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks Later 24H2 servicing builds also have this routine.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+RtlQueryPriorityForWobTicket(
+    _In_ PPS_WOB_TICKET Ticket,
+    _Out_ PKPRIORITY Priority
+    );
+
+// rev
+/**
+ * The RtlQueryQosForWobTicket routine queries the scheduling QoS of the thread that a work-on-behalf ticket identifies.
+ *
+ * \param[in] Ticket A pointer to the work-on-behalf ticket.
+ * \param[in] Version WOB_INFORMATION_QOS_LEVEL_VERSION.
+ * \param[out] QosLevel A pointer to a variable that receives the QoS level.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks Later 24H2 servicing builds also have this routine.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+RtlQueryQosForWobTicket(
+    _In_ PPS_WOB_TICKET Ticket,
+    _In_ ULONG Version,
+    _Out_ PPS_QOS_LEVEL QosLevel
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+
 // rev
 /**
  * RtlCmDecodeMemIoResource contract.
@@ -21671,15 +21793,19 @@ RtlDeleteElementGenericTableAvlEx(
 /**
  * The RtlDisownModuleHeapAllocation routine relinquishes ownership of a module's heap allocation so that it is not freed when the module unloads.
  *
+ * \param HeapHandle A handle to the heap.
+ * \param BaseAddress A pointer to the heap allocation.
  * \return NTSTATUS Successful or errant status.
- * \remarks The x64/x86 ntdll entry returns STATUS_SUCCESS without performing the operation suggested by its historical name.
+ * \remarks The ntdll entry returns STATUS_SUCCESS without performing the operation suggested by its historical name.
  * Treat it as a version-specific stub, not proof that a package, allocation-tracking or telemetry action occurred.
+ * The x86 export removes 8 bytes of arguments. The parameters are inferred.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 RtlDisownModuleHeapAllocation(
-    VOID
+    _In_ PVOID HeapHandle,
+    _In_ PVOID BaseAddress
     );
 
 // rev
@@ -21862,7 +21988,8 @@ RtlFreeUserFiberShadowStack( // NtSetInformationProcess(ProcessFreeFiberShadowSt
  * The RtlGetFeatureToggleConfiguration routine returns the configuration value for a feature toggle.
  *
  * \param FeatureId The identifier of the feature toggle to query.
- * \param ConfigurationType The type of configuration value to retrieve.
+ * \param DefaultConfiguration The configuration value to use when the feature has no configuration.
+ * \param Reserved Reserved; not used.
  * \return ULONGLONG The configuration value for the feature toggle.
  */
 NTSYSAPI
@@ -21870,7 +21997,8 @@ ULONGLONG
 NTAPI
 RtlGetFeatureToggleConfiguration(
     _In_ ULONG FeatureId,
-    _In_ ULONGLONG ConfigurationType
+    _In_ ULONGLONG DefaultConfiguration,
+    _Reserved_ ULONG Reserved
     );
 
 // rev
@@ -21982,7 +22110,7 @@ RtlInitializeRXact(
  *
  * \param Callback An optional callback invoked by the atom package.
  * \return NTSTATUS Successful or errant status.
- * \remarks The x64/x86 ntdll entry returns STATUS_SUCCESS without performing the operation suggested by its historical name.
+ * \remarks The ntdll entry returns STATUS_SUCCESS without performing the operation suggested by its historical name.
  * Treat it as a version-specific stub, not proof that a package, allocation-tracking or telemetry action occurred.
  */
 NTSYSAPI
@@ -22014,26 +22142,6 @@ RtlInitializeNtUserPfn(
     _In_ SIZE_T NtUserPfnTable2Size,
     _In_opt_ PVOID NtUserPfnTable3,
     _In_ SIZE_T NtUserPfnTable3Size
-    );
-
-// rev
-/**
- * The RtlInterlockedPushListSList routine atomically pushes a list of entries onto a singly linked interlocked list (SLIST).
- *
- * \param Header The SLIST header to push onto.
- * \param List A pointer to the first entry in the list being inserted.
- * \param ListEnd A pointer to the last entry in the list being inserted.
- * \param Count The number of entries in the list being inserted.
- * \return The previous first entry of the list.
- */
-NTSYSAPI
-PSLIST_ENTRY
-FASTCALL
-RtlInterlockedPushListSList(
-    _Inout_ PSLIST_HEADER Header,
-    _Inout_ PSLIST_ENTRY List,
-    _Inout_ PSLIST_ENTRY ListEnd,
-    _In_ ULONG Count
     );
 
 // rev
@@ -22136,13 +22244,14 @@ RtlLogStackBackTrace(
 /**
  * The RtlLogUnexpectedCodepath routine records that an unexpected code path was reached for diagnostic purposes.
  *
+ * \param Codepath A pointer to the three ULONG values that identify the code path. The name is inferred.
  * \return NTSTATUS Successful or errant status.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 RtlLogUnexpectedCodepath(
-    VOID
+    _In_reads_(3) PULONG Codepath
     );
 
 // rev
@@ -22283,7 +22392,8 @@ RtlQueryModuleInformation(
  *
  * \param PolicyClass The RTL_RESOURCE_POLICY_CLASS that identifies the policy to query.
  * \param Reserved Reserved; must be zero.
- * \param PolicyValue A pointer to a variable that receives the policy value.
+ * \param PolicyValue A pointer to a variable that receives the policy value (RTL_PHYSICAL_MEMORY_POLICY,
+ * RTL_DISK_SPACE_POLICY, RTL_DISK_SPEED_POLICY or RTL_DISK_WRITE_CONSTRAINT_POLICY).
  * \param ValueSize The size, in bytes, of the value buffer; must be sizeof(ULONG).
  * \return NTSTATUS Successful or errant status.
  */
@@ -22294,7 +22404,7 @@ RtlQueryResourcePolicy(
     _In_ RTL_RESOURCE_POLICY_CLASS PolicyClass,
     _Reserved_ ULONG Reserved,
     _Out_ PULONG PolicyValue,
-    _In_ ULONG ValueSize
+    _In_ SIZE_T ValueSize
     );
 
 // rev
@@ -22331,16 +22441,21 @@ RtlRegisterForWnfMetaNotification(
 /**
  * The RtlReportSqmEscalation routine reports a Software Quality Metrics (SQM) escalation event.
  *
- * \param Callback A callback that supplies the escalation data.
  * \return NTSTATUS Successful or errant status.
- * \remarks The x64/x86 ntdll entry returns STATUS_SUCCESS without performing the operation suggested by its historical name.
+ * \remarks The ntdll entry returns STATUS_SUCCESS without performing the operation suggested by its historical name.
  * Treat it as a version-specific stub, not proof that a package, allocation-tracking or telemetry action occurred.
+ * The x86 export removes 24 bytes of arguments. The original parameters are unknown.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 RtlReportSqmEscalation(
-    _In_ PVOID Callback
+    _Reserved_ ULONG_PTR Reserved1,
+    _Reserved_ ULONG_PTR Reserved2,
+    _Reserved_ ULONG_PTR Reserved3,
+    _Reserved_ ULONG_PTR Reserved4,
+    _Reserved_ ULONG_PTR Reserved5,
+    _Reserved_ ULONG_PTR Reserved6
     );
 
 // rev
@@ -22811,6 +22926,12 @@ RtlLocateSupervisorFeature(
 #define ELEVATION_FLAG_VIRTUALIZATION 0x00000002
 #define ELEVATION_FLAG_SHORTCUT_REDIR 0x00000004
 #define ELEVATION_FLAG_NO_SIGNATURE_CHECK 0x00000008
+
+// Encoded values for RTL_ELEVATION_FLAGS.AdminApprovalModeType.
+// Read the mode by masking Flags with ELEVATION_FLAG_ADMIN_APPROVAL_MODE_MASK and comparing the result
+#define ELEVATION_FLAG_ADMIN_APPROVAL_MODE_MASK         0x00000018
+#define ELEVATION_FLAG_ADMIN_APPROVAL_MODE_SPLIT_TOKEN  0x00000008
+#define ELEVATION_FLAG_ADMIN_APPROVAL_MODE_SHADOW_ADMIN 0x00000010
 
 // private
 /**
@@ -23300,6 +23421,9 @@ RtlPcToFileHeader(
  * \remarks Returns a LOGICAL success indication, not NTSTATUS.
  * Counter values and frequency are for elapsed-time measurement; frequency is counts per second.
  * Shared/hypervisor/native-query paths differ, so do not interpret counter ticks as wall-clock time.
+ * \remarks The ntdll implementation can read the counter
+ * through a hypervisor shared page or the processor counter. When the shared
+ * bypass is unavailable it calls NtQueryPerformanceCounter.
  */
 NTSYSAPI
 LOGICAL
@@ -23355,6 +23479,7 @@ typedef enum _IMAGE_MITIGATION_POLICY
     ImageUserShadowStackPolicy,         // RTL_IMAGE_MITIGATION_USER_SHADOW_STACK_POLICY
     ImageRedirectionTrustPolicy,        // RTL_IMAGE_MITIGATION_REDIRECTION_TRUST_POLICY
     ImageUserPointerAuthPolicy,         // RTL_IMAGE_MITIGATION_USER_POINTER_AUTH_POLICY
+    ImageNTLMAuthenticationBlockPolicy, // RTL_IMAGE_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY // since 27H2
     MaxImageMitigationPolicy
 } IMAGE_MITIGATION_POLICY;
 
@@ -23425,6 +23550,7 @@ typedef struct _RTL_IMAGE_MITIGATION_STRICT_HANDLE_CHECK_POLICY
 typedef struct _RTL_IMAGE_MITIGATION_SYSTEM_CALL_DISABLE_POLICY
 {
     RTL_IMAGE_MITIGATION_POLICY BlockWin32kSystemCalls;
+    RTL_IMAGE_MITIGATION_POLICY BlockFsctlSystemCalls;
 } RTL_IMAGE_MITIGATION_SYSTEM_CALL_DISABLE_POLICY, *PRTL_IMAGE_MITIGATION_SYSTEM_CALL_DISABLE_POLICY;
 
 // rev
@@ -23546,6 +23672,15 @@ typedef struct _RTL_IMAGE_MITIGATION_USER_POINTER_AUTH_POLICY
 {
     RTL_IMAGE_MITIGATION_POLICY PointerAuthUserIp;
 } RTL_IMAGE_MITIGATION_USER_POINTER_AUTH_POLICY, *PRTL_IMAGE_MITIGATION_USER_POINTER_AUTH_POLICY;
+
+// private
+/**
+ * The RTL_IMAGE_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY structure describes the NTLM authentication block mitigation policy for an image.
+ */
+typedef struct _RTL_IMAGE_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY
+{
+    RTL_IMAGE_MITIGATION_POLICY NTLMAuthenticationBlock;
+} RTL_IMAGE_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY, *PRTL_IMAGE_MITIGATION_NTLM_AUTHENTICATION_BLOCK_POLICY;
 
 // rev
 /**
@@ -24469,7 +24604,7 @@ RtlAppxIsFileOwnedByTrustedInstaller(
 typedef struct _PS_PKG_CLAIM
 {
     ULONG Flags;  // PSM_ACTIVATION_TOKEN_*
-    ULONG Origin; // PackageOrigin
+    ULONG Origin : 8; // PackageOrigin
 } PS_PKG_CLAIM, *PPS_PKG_CLAIM;
 
 // private // WIN://BGKD
@@ -24707,20 +24842,132 @@ typedef enum _RTL_BSD_ITEM_TYPE
     RtlBsdItemMax
 } RTL_BSD_ITEM_TYPE;
 
+// private
+/**
+ * The POP_SLEEP_CHECKPOINT_STATUS enumeration describes whether sleep checkpoints are recorded.
+ */
+typedef enum _POP_SLEEP_CHECKPOINT_STATUS
+{
+    PopSleepCheckpointStatusDisabled = 0,
+    PopSleepCheckpointStatusEnabledDueToDirtyShutdown = 1,
+    PopSleepCheckpointStatusEnabledManually = 4,
+    PopSleepCheckpointStatusEnabledExperiment = 4,
+    PopSleepCheckpointStatusEnabledMax = 7,
+    PopSleepCheckpointStatusFailedNotEfiSystem = 8,
+    PopSleepCheckpointStatusFailedInsufficientSpace = 9,
+    PopSleepCheckpointStatusFailedTooSlow = 0xa,
+    PopSleepCheckpointStatusFailedOtherError = 0xf,
+    PopSleepCheckpointStatusMax = 0xf
+} POP_SLEEP_CHECKPOINT_STATUS;
+
+// private
+/**
+ * The POP_SLEEP_CHECKPOINT enumeration identifies the last checkpoint reached during a sleep transition.
+ */
+typedef enum _POP_SLEEP_CHECKPOINT
+{
+    PopSleepCheckpointInvalid = 0,
+    PopSleepCheckpointPowerTransitionStart = 1,
+    PopSleepCheckpointSuspendAppsBefore = 2,
+    PopSleepCheckpointSuspendAppsAfter = 3,
+    PopSleepCheckpointSuspendServicesBefore = 4,
+    PopSleepCheckpointSuspendServicesAfter = 5,
+    PopSleepCheckpointNotifySuperfetchBefore = 6,
+    PopSleepCheckpointNotifySuperfetchAfter = 7,
+    PopSleepCheckpointNotifyCallbacksBefore = 8,
+    PopSleepCheckpointNotifyCallbacksAfter = 9,
+    PopSleepCheckpointSleepTransactionCommitted = 0xa,
+    PopSleepCheckpointQueryDriversBefore = 0xb,
+    PopSleepCheckpointQueryDriversAfter = 0xc,
+    PopSleepCheckpointAllocatingHiberContext = 0xd,
+    PopSleepCheckpointSuspendDriversBefore = 0xe,
+    PopSleepCheckpointPreSleepNotification = 0x10,
+    PopSleepCheckpointInterruptsDisabledBegin = 0x11,
+    PopSleepCheckpointInvokeHandlerBefore = 0x12,
+    PopSleepCheckpointSaveHiberContextBegin = 0x13,
+    PopSleepCheckpointInitializeDumpStackFailed = 0x14,
+    PopSleepCheckpointHiberWriteFailed = 0x15,
+    PopSleepCheckpointHiberFileTooSmall = 0x16,
+    PopSleepCheckpointSaveHiberContextFailed = 0x17,
+    PopSleepCheckpointSaveHiberContextEnd = 0x18,
+    PopSleepCheckpointHiberKernelHandoff = 0x19,
+    PopSleepCheckpointInvokeHandlerAfter = 0x1a,
+    PopSleepCheckpointReadHiberfileBefore = 0x1b,
+    PopSleepCheckpointInitializeDumpStackForReadFailed = 0x1c,
+    PopSleepCheckpointHiberReadFailed = 0x1d,
+    PopSleepCheckpointChecksumFailure = 0x1e,
+    PopSleepCheckpointDecompressionFailed = 0x1f,
+    PopSleepCheckpointReadHiberfileAfter = 0x20,
+    PopSleepCheckpointInterruptsDisabledEnd = 0x21,
+    PopSleepCheckpointWakeDriversAfter = 0x24,
+    PopSleepCheckpointResumeAppsBefore = 0x25,
+    PopSleepCheckpointResumeAppsAfter = 0x26,
+    PopSleepCheckpointResumeServicesBefore = 0x27,
+    PopSleepCheckpointResumeServicesAfter = 0x28,
+    PopSleepCheckpointPowerTransitionEnd = 0x29,
+    PopSleepCheckpointAllocatingHiberContextNoFileObject = 0x2a,
+    PopSleepCheckpointAllocatingHiberContextGetDumpStackFailed = 0x2b,
+    PopSleepCheckpointAllocatingHiberContextLoadResumeContextFailed = 0x2c,
+    PopSleepCheckpointAllocatingHiberContextBcdOpenFailed = 0x2d,
+    PopSleepCheckpointAllocatingHiberContextEstablishResumeObjectFailed = 0x2e,
+    PopSleepCheckpointAllocatingHiberContextSetPendingResumeFailed = 0x2f,
+    PopSleepCheckpointAllocatingHiberContextAllocateIoPagesPagesFailed = 0x30,
+    PopSleepCheckpointAllocatingHiberContextAdapterBuffersInvalid1 = 0x31,
+    PopSleepCheckpointAllocatingHiberContextAllocateDumpPagesFailed = 0x32,
+    PopSleepCheckpointAllocatingHiberContextAdapterBuffersInvalid2 = 0x33,
+    PopSleepCheckpointAllocatingHiberContextUnHibernatedMdlFailed = 0x34,
+    PopSleepCheckpointAllocatingHiberContextSecureResourcesFailed = 0x35,
+    PopSleepCheckpointPrepareSleepBefore = 0x36,
+    PopSleepCheckpointPrepareSleepAfter = 0x37,
+    PopSleepCheckpointBootstatAvailable = 0x38,
+    PopSleepCheckpointMax = 0x39
+} POP_SLEEP_CHECKPOINT;
+
+// rev
 /**
  * Describes a power transition record stored in the Boot Status Data.
  */
 typedef struct _RTL_BSD_DATA_POWER_TRANSITION
 {
-    UCHAR PowerButton : 1;
-    UCHAR SleepButton : 1;
-    UCHAR LidClose : 1;
-    UCHAR SystemIdle : 1;
-    UCHAR UserPresent : 1; // Power setting "Keep Alive"
-    UCHAR ApmBattery : 1;
-    UCHAR Reserved : 2;
+    LARGE_INTEGER PowerButtonTimestamp;
+    struct
+    {
+        UCHAR SystemRunning : 1;
+        UCHAR ConnectedStandbyInProgress : 1;
+        UCHAR UserShutdownInProgress : 1;
+        UCHAR SystemShutdownInProgress : 1;
+        UCHAR SleepInProgress : 4;
+    };
+    UCHAR Reserved0;
+    struct
+    {
+        UCHAR ConnectedStandbyEntryReason : 6;
+        UCHAR LastBatteryLevel : 2;
+    };
+    struct
+    {
+        UCHAR ConnectedStandbyExitReason : 6;
+        UCHAR LidState : 2;
+    };
+    USHORT SleepTransitionsToOn;
+    struct
+    {
+        UCHAR SleepCheckpointStatus : 4; // POP_SLEEP_CHECKPOINT_STATUS
+        UCHAR AutoChkCausedReboot : 1;
+        UCHAR LongPowerButtonPressDetected : 1; // set by the kernel at boot, not stored
+        UCHAR DisplayState : 2;
+    };
+    struct
+    {
+        UCHAR BatteryPercentage : 7;
+        UCHAR OnBattery : 1;
+    };
+    LARGE_INTEGER LastReferenceTime;
+    ULONG LastReferenceTimeChecksum; // RtlComputeCrc32(LastReferenceTime)
+    ULONG LastStateTransitionBootId;
 } RTL_BSD_DATA_POWER_TRANSITION, *PRTL_BSD_DATA_POWER_TRANSITION;
 
+// rev
 /**
  * Describes boot error information stored in the Boot Status Data.
  */
@@ -24729,31 +24976,76 @@ typedef struct _RTL_BSD_DATA_ERROR_INFO
     ULONG BootId;           // The Boot ID where the error occurred
     ULONG RepeatCount;      // How many times this specific error happened
     ULONG OtherErrorCount;  // Count of other errors
+    ULONG ErrorCode;
+    ULONG ErrorStatus;
 } RTL_BSD_DATA_ERROR_INFO, *PRTL_BSD_DATA_ERROR_INFO;
 
+// rev
 /**
  * Describes power button press information stored in the Boot Status Data.
  */
 typedef struct _RTL_BSD_POWER_BUTTON_PRESS_INFO
 {
-    ULONG LastPressBootId;
-    ULONG LastPressTime;         // Time in seconds since boot
-    ULONG LastReleaseTime;
-    ULONG ButtonPressCount;
-    ULONG CoalescedPressTime;    // Total time pressed across recent boots
-    ULONG CoalescedPressCount;
+    LARGE_INTEGER LastPressTime;
+    ULONG CumulativePressCount;
+    USHORT LastPressBootId;
+    UCHAR LastPowerWatchdogStage;
+    struct
+    {
+        UCHAR PowerWatchdogArmed : 1;
+        UCHAR ShutdownInProgress : 1;
+        UCHAR LongPowerButtonPressDetected : 1;
+        UCHAR Reserved0 : 5;
+    };
+    GUID PressInstanceGuid;
+    LARGE_INTEGER LastReleaseTime;
+    ULONG CumulativeReleaseCount;
+    USHORT LastReleaseBootId;
+    USHORT ErrorCount;
+    UCHAR CurrentConnectedStandbyPhase;
+    UCHAR Reserved1[3];
+    ULONG TransitionLatestCheckpointId;
+    ULONG TransitionLatestCheckpointType;
+    ULONG TransitionLatestCheckpointSequenceNumber;
 } RTL_BSD_POWER_BUTTON_PRESS_INFO, *PRTL_BSD_POWER_BUTTON_PRESS_INFO;
 
+// rev
 /**
  * Extends a Boot Status Data power transition record with additional fields.
  */
 typedef struct _RTL_BSD_DATA_POWER_TRANSITION_EXTENSION
 {
-    UCHAR SystemIdleTransition : 1;
-    UCHAR FanError : 1;
-    UCHAR ThermalShutdown : 1;
-    UCHAR Reserved : 5;
+    UCHAR ShutdownDeviceType; // 0xFF when no shutdown is in progress
+    struct
+    {
+        UCHAR SetupInProgress : 1;
+        UCHAR OobeInProgress : 1;
+        UCHAR SleepCheckpointSource : 2;
+        UCHAR LidReliability : 1;
+        UCHAR Reserved0 : 3;
+    };
+    UCHAR SleepCheckpoint; // POP_SLEEP_CHECKPOINT
+    UCHAR InputSuppressionState;
+    UCHAR PowerButtonSuppressionState;
+    UCHAR Reserved1[18];
+    struct
+    {
+        UCHAR ConnectedStandbyEntryReasonCategory : 4;
+        UCHAR ConnectedStandbyExitReasonCategory : 4;
+    };
+    ULONG64 ConnectedStandbyEntryScenarioInstanceId;
 } RTL_BSD_DATA_POWER_TRANSITION_EXTENSION, *PRTL_BSD_DATA_POWER_TRANSITION_EXTENSION;
+
+// rev
+/**
+ * Describes the revocation list information stored in the Boot Status Data.
+ *
+ * \remarks Only the size of this item is established. The meaning of its members is unknown.
+ */
+typedef struct _RTL_BSD_ITEM_REVOCATION_LIST
+{
+    ULONG Reserved[3];
+} RTL_BSD_ITEM_REVOCATION_LIST, *PRTL_BSD_ITEM_REVOCATION_LIST;
 
 // private
 /**
@@ -25058,13 +25350,53 @@ typedef PVOID RTL_FEATURE_CONFIGURATION_CHANGE_REGISTRATION, *PRTL_FEATURE_CONFI
 
 // private
 /**
+ * Specifies the kind of feature usage being reported.
+ * Named wil_details_ServiceReportingKind in the symbols.
+ */
+typedef enum _RTL_FEATURE_REPORTING_KIND
+{
+    FeatureReportingKindUniqueUsage = 0,
+    FeatureReportingKindUniqueOpportunity = 1,
+    FeatureReportingKindDeviceUsage = 2,
+    FeatureReportingKindDeviceOpportunity = 3,
+    FeatureReportingKindPotentialUniqueUsage = 4,
+    FeatureReportingKindPotentialUniqueOpportunity = 5,
+    FeatureReportingKindPotentialDeviceUsage = 6,
+    FeatureReportingKindPotentialDeviceOpportunity = 7,
+    FeatureReportingKindEnabledTotalDuration = 8,
+    FeatureReportingKindEnabledPausedDuration = 9,
+    FeatureReportingKindDisabledTotalDuration = 0xa,
+    FeatureReportingKindDisabledPausedDuration = 0xb,
+    FeatureReportingKindCustomEnabledBase = 0x64,
+    FeatureReportingKindCustomDisabledBase = 0x96,
+    FeatureReportingKindStore = 0xfe,
+    FeatureReportingKindNone = 0xff,
+    FeatureReportingKindVariantDevicePotentialBase = 0x100,
+    FeatureReportingKindVariantDeviceUsageBase = 0x140,
+    FeatureReportingKindVariantUniquePotentialBase = 0x180,
+    FeatureReportingKindVariantUniqueUsageBase = 0x1c0
+} RTL_FEATURE_REPORTING_KIND;
+
+// private
+/**
+ * Specifies options for a feature usage report.
+ * Named wil_details_ServiceReportingOptions in the symbols.
+ */
+typedef enum _RTL_FEATURE_REPORTING_OPTIONS
+{
+    FeatureReportingOptionsNone = 0,
+    FeatureReportingOptionsWexpReporting = 1
+} RTL_FEATURE_REPORTING_OPTIONS;
+
+// private
+/**
  * Describes a feature usage report submitted to the feature configuration store.
  */
 typedef struct _RTL_FEATURE_USAGE_REPORT
 {
     ULONG FeatureId;
-    USHORT ReportingKind;
-    USHORT ReportingOptions;
+    USHORT ReportingKind; // RTL_FEATURE_REPORTING_KIND
+    USHORT ReportingOptions; // RTL_FEATURE_REPORTING_OPTIONS
 } RTL_FEATURE_USAGE_REPORT, *PRTL_FEATURE_USAGE_REPORT;
 
 // private
@@ -25156,7 +25488,8 @@ typedef enum _SYSTEM_FEATURE_CONFIGURATION_SECTION_TYPE
     SystemFeatureConfigurationSectionTypeBoot = 0,
     SystemFeatureConfigurationSectionTypeRuntime = 1,
     SystemFeatureConfigurationSectionTypeUsageTriggers = 2,
-    SystemFeatureConfigurationSectionTypeGoverned = 3,
+    SystemFeatureConfigurationSectionTypeCountV1 = 3,
+    SystemFeatureConfigurationSectionTypeGoverned = SystemFeatureConfigurationSectionTypeCountV1,
     SystemFeatureConfigurationSectionTypeCount
 } SYSTEM_FEATURE_CONFIGURATION_SECTION_TYPE;
 
@@ -25205,15 +25538,18 @@ typedef enum _RTL_FEATURE_CONFIGURATION_PRIORITY
     FeatureConfigurationPriorityEKB            = 1,
     FeatureConfigurationPrioritySafeguard      = 2,
     FeatureConfigurationPriorityPersistent     = FeatureConfigurationPrioritySafeguard,
-    FeatureConfigurationPriorityReserved3      = 3,
+    FeatureConfigurationPriorityImageDefaultEditionOverride = 3,
+    FeatureConfigurationPriorityReserved3      = FeatureConfigurationPriorityImageDefaultEditionOverride,
     FeatureConfigurationPriorityService        = 4,
     FeatureConfigurationPriorityReserved5      = 5,
     FeatureConfigurationPriorityDynamic        = 6,
     FeatureConfigurationPriorityReserved7      = 7,
     FeatureConfigurationPriorityUser           = 8,
     FeatureConfigurationPrioritySecurity       = 9,
+    FeatureConfigurationPriorityServiceGuard   = FeatureConfigurationPrioritySecurity,
     FeatureConfigurationPriorityUserPolicy     = 10,
-    FeatureConfigurationPriorityReserved11     = 11,
+    FeatureConfigurationPriorityConfigurationSystem = 11,
+    FeatureConfigurationPriorityReserved11     = FeatureConfigurationPriorityConfigurationSystem,
     FeatureConfigurationPriorityTest           = 12,
     FeatureConfigurationPriorityReserved13     = 13,
     FeatureConfigurationPriorityReserved14     = 14,
@@ -25285,24 +25621,21 @@ typedef struct _RTL_FEATURE_CONFIGURATION_UPDATE
 
     union
     {
-        ULONG VariantFlags;
         struct
         {
             UCHAR Variant;
-            UCHAR Flags;
-            USHORT ReservedFlags;
+            UCHAR Reserved[3];
         } DUMMYSTRUCTNAME;
         struct
         {
-            ULONG Variant_ : 8;
+            ULONG Padding : 8;
             ULONG ChangeTimeUpgrade : 1;
             ULONG HasGroupBypass : 1;
-            ULONG Reserved_ : 22;
+            ULONG ReservedFlags : 22;
         } DUMMYSTRUCTNAME2;
     } DUMMYUNIONNAME;
 
     RTL_FEATURE_VARIANT_PAYLOAD_KIND VariantPayloadKind;
-    UCHAR Reserved[3];
     RTL_FEATURE_VARIANT_PAYLOAD VariantPayload;
     RTL_FEATURE_CONFIGURATION_OPERATION Operation;
 } RTL_FEATURE_CONFIGURATION_UPDATE, *PRTL_FEATURE_CONFIGURATION_UPDATE;
@@ -25323,8 +25656,8 @@ typedef struct _RTL_FEATURE_USAGE_SUBSCRIPTION_TARGET
 typedef struct _SYSTEM_FEATURE_USAGE_SUBSCRIPTION_DETAILS
 {
     RTL_FEATURE_ID FeatureId;
-    USHORT ReportingKind;
-    USHORT ReportingOptions;
+    USHORT ReportingKind; // RTL_FEATURE_REPORTING_KIND
+    USHORT ReportingOptions; // RTL_FEATURE_REPORTING_OPTIONS
     RTL_FEATURE_USAGE_SUBSCRIPTION_TARGET ReportingTarget;
 } SYSTEM_FEATURE_USAGE_SUBSCRIPTION_DETAILS, *PSYSTEM_FEATURE_USAGE_SUBSCRIPTION_DETAILS;
 
@@ -25335,7 +25668,7 @@ typedef struct _SYSTEM_FEATURE_USAGE_SUBSCRIPTION_DETAILS
 typedef struct _RTL_FEATURE_USAGE_DATA
 {
     RTL_FEATURE_ID FeatureId;
-    USHORT ReportingKind;
+    USHORT ReportingKind; // RTL_FEATURE_REPORTING_KIND
     USHORT UsageCount;
 } RTL_FEATURE_USAGE_DATA, *PRTL_FEATURE_USAGE_DATA;
 
@@ -25346,8 +25679,8 @@ typedef struct _RTL_FEATURE_USAGE_DATA
 typedef struct _RTL_FEATURE_USAGE_SUBSCRIPTION_DETAILS
 {
     RTL_FEATURE_ID FeatureId;
-    USHORT ReportingKind;
-    USHORT ReportingOptions;
+    USHORT ReportingKind; // RTL_FEATURE_REPORTING_KIND
+    USHORT ReportingOptions; // RTL_FEATURE_REPORTING_OPTIONS
     RTL_FEATURE_USAGE_SUBSCRIPTION_TARGET ReportingTarget;
 } RTL_FEATURE_USAGE_SUBSCRIPTION_DETAILS, *PRTL_FEATURE_USAGE_SUBSCRIPTION_DETAILS;
 
@@ -25370,6 +25703,18 @@ typedef struct _SYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE_ENTRY
     ULONG Remove;
     RTL_FEATURE_USAGE_SUBSCRIPTION_DETAILS Details;
 } SYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE_ENTRY, *PSYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE_ENTRY;
+
+// private
+/**
+ * Describes a set of feature usage subscription updates.
+ *
+ * \remarks The buffer length must exactly match the number of entries.
+ */
+typedef struct _SYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE
+{
+    ULONG UpdateCount;
+    _Field_size_(UpdateCount) SYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE_ENTRY Updates[ANYSIZE_ARRAY];
+} SYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE, *PSYSTEM_FEATURE_USAGE_SUBSCRIPTION_UPDATE;
 
 // private
 typedef _Function_class_(RTL_FEATURE_CONFIGURATION_CHANGE_CALLBACK)
@@ -25555,24 +25900,25 @@ RtlQueryAllInternalFeatureConfigurations(
 
 // private
 /**
- * The RtlQueryAllInternalRuntimeFeatureConfigurations routine retrieves all internal runtime feature configurations related to the specified feature.
+ * The RtlQueryAllInternalRuntimeFeatureConfigurations routine retrieves all internal runtime feature configurations.
  *
- * \param FeatureId The identifier of the feature whose runtime configurations are queried.
- * \param ConfigurationType The RTL_FEATURE_CONFIGURATION_TYPE that selects the configuration store to query.
  * \param ChangeStamp An optional pointer to a variable that receives the change stamp of the returned configurations.
- * \param Configurations A buffer that receives the array of RTL_FEATURE_CONFIGURATION entries.
+ * \param Configurations A buffer that receives the internal runtime feature configurations.
  * \param ConfigurationCount A pointer to the number of entries the buffer can hold; updated with the number of entries available or written.
- * \return NTSTATUS Successful or errant status.
+ * \param GovernedFeatures A buffer that receives the governed feature data.
+ * \param GovernedFeaturesLength A pointer to the size, in bytes, of the governed feature buffer; updated with the size available or written.
+ * \return NTSTATUS Successful or errant status. STATUS_BUFFER_OVERFLOW is returned when either buffer is too small.
+ * \remarks The names of the governed feature parameters are inferred.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 RtlQueryAllInternalRuntimeFeatureConfigurations(
-    _In_ RTL_FEATURE_ID FeatureId,
-    _In_ RTL_FEATURE_CONFIGURATION_TYPE ConfigurationType,
     _Out_opt_ PRTL_FEATURE_CHANGE_STAMP ChangeStamp,
-    _Out_writes_(*ConfigurationCount) PRTL_FEATURE_CONFIGURATION Configurations,
-    _Inout_ PSIZE_T ConfigurationCount
+    _Out_writes_(*ConfigurationCount) PRTL_FEATURE_CONFIGURATION_INTERNAL Configurations,
+    _Inout_ PSIZE_T ConfigurationCount,
+    _Out_writes_bytes_(*GovernedFeaturesLength) PVOID GovernedFeatures,
+    _Inout_ PSIZE_T GovernedFeaturesLength
     );
 
 // private
