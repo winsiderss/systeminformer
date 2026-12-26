@@ -853,16 +853,25 @@ static NTSTATUS MsiHidQueryCollection(
 
 /**
  * Whether an interface is a collection of the board's controller.
+ *
+ * \param Board The MS number.
+ * \param Object The interface.
+ * \param Secondary Receives whether it is on the controller's second USB
+ * interface, which is not used for readings.
+ * \return TRUE when it is, otherwise FALSE.
  */
 static BOOLEAN MsiHidIsBoardInterface(
     _In_ USHORT Board,
-    _In_ const DEV_OBJECT* Object
+    _In_ const DEV_OBJECT* Object,
+    _Out_ PBOOLEAN Secondary
     )
 {
     static CONST PH_STRINGREF secondInterface = PH_STRINGREF_INIT(L"&mi_01");
     USHORT vendorId = 0;
     USHORT productId = 0;
     PH_STRINGREF path;
+
+    *Secondary = FALSE;
 
     for (ULONG i = 0; i < Object->cPropertyCount; i++)
     {
@@ -882,7 +891,10 @@ static BOOLEAN MsiHidIsBoardInterface(
 
     PhInitializeStringRefLongHint(&path, Object->pszObjectId);
 
-    return vendorId != MH_VENDOR_MYSTIC || PhFindStringInStringRef(&path, &secondInterface, TRUE) == SIZE_MAX;
+    if (vendorId == MH_VENDOR_MYSTIC && PhFindStringInStringRef(&path, &secondInterface, TRUE) != SIZE_MAX)
+        *Secondary = TRUE;
+
+    return TRUE;
 }
 
 /**
@@ -916,7 +928,7 @@ static BOOLEAN MsiHidIsInterfaceEnabled(
         }
         else if (property->Type == DEVPROP_TYPE_STRING)
         {
-            *Present = CM_Locate_DevNodeW(&deviceInstance, (DEVINSTID_W)property->Buffer, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS;
+            *Present = CM_Locate_DevNodeW(&deviceInstance, (DEVINSTID_W)property->Buffer, CM_LOCATE_DEVNODE_NORMAL) != CR_NO_SUCH_DEVNODE;
         }
     }
 
@@ -970,9 +982,10 @@ static NTSTATUS MsiHidFind(
     {
         MH_COLLECTION collection;
         NTSTATUS queryStatus;
+        BOOLEAN secondary;
         BOOLEAN present;
 
-        if (!MsiHidIsBoardInterface(Context->Board, &deviceObjects[i]))
+        if (!MsiHidIsBoardInterface(Context->Board, &deviceObjects[i], &secondary))
             continue;
 
         if (!MsiHidIsInterfaceEnabled(&deviceObjects[i], &present))
@@ -1003,7 +1016,7 @@ static NTSTATUS MsiHidFind(
             readAll = FALSE;
             status = queryStatus;
         }
-        else if (collection.Feature || (collection.Output && !found.Output))
+        else if (!secondary && (collection.Feature || (collection.Output && !found.Output)))
         {
             PhMoveReference(&found.Path, collection.Path);
             found.Feature = collection.Feature;
@@ -1029,8 +1042,8 @@ static NTSTATUS MsiHidFind(
     }
     else if (found.Output && readAll && !Context->FeatureSeen)
     {
-        // Nothing is written if a collection of the first interface lists F0h,
-        // or did before, or could not be read.
+        // Nothing is written if a collection lists F0h, or did before, or
+        // could not be read.
         status = MsiHidOpen(&Context->Handle, found.Path, FILE_READ_DATA | FILE_WRITE_DATA, 0);
 
         if (NT_SUCCESS(status))
