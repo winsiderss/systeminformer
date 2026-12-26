@@ -9880,7 +9880,8 @@ typedef struct _SYSTEM_HANDLECOUNT_INFORMATION
  * Requests a signed runtime-attestation report through NtQuerySystemInformationEx
  * with SystemRuntimeAttestationReport (254). InputBufferLength must be exactly 48
  * bytes on x64. InputVersion and PackageVersion must both be 1,
- * and the implementation accepts only ReportTypesBitmap == 1. Nonce supplies 32 caller bytes.
+ * and ReportTypesBitmap accepts bits 0-1 (bits 0-2 since 27H2). The entire request fails
+ * when any requested report is unavailable. Nonce supplies 32 caller bytes.
  * A NULL output buffer with zero output length requests the required report size;
  * a non-NULL output buffer must have a nonzero length. The output is a report-package
  * byte buffer, not another SYSTEM_RUNTIME_REPORT_INPUT.
