@@ -301,6 +301,37 @@ typedef struct _PROCESSOR_POWER_INFORMATION
 
 // rev
 /**
+ * The BATTERY_DEVICE_STATE structure contains the battery information and status returned by BatteryDeviceState.
+ *
+ * \remarks The members are the BATTERY_INFORMATION and BATTERY_STATUS structures from batclass.h. The grouping is inferred
+ * from the two copies made by the kernel.
+ */
+typedef struct _BATTERY_DEVICE_STATE
+{
+    struct
+    {
+        ULONG Capabilities; // BATTERY_*
+        UCHAR Technology;
+        UCHAR Reserved[3];
+        UCHAR Chemistry[4];
+        ULONG DesignedCapacity;
+        ULONG FullChargedCapacity;
+        ULONG DefaultAlert1;
+        ULONG DefaultAlert2;
+        ULONG CriticalBias;
+        ULONG CycleCount;
+    } Information; // BATTERY_INFORMATION
+    struct
+    {
+        ULONG PowerState; // BATTERY_*
+        ULONG Capacity;
+        ULONG Voltage;
+        LONG Rate;
+    } Status; // BATTERY_STATUS
+} BATTERY_DEVICE_STATE, *PBATTERY_DEVICE_STATE;
+
+// rev
+/**
  * The SYSTEM_NOTIFY_USER_MODE_LEGACY_POWER_EVENT structure describes a legacy user-mode power event delivered to registered listeners.
  */
 typedef struct _SYSTEM_NOTIFY_USER_MODE_LEGACY_POWER_EVENT
@@ -792,9 +823,16 @@ typedef struct _SYSTEM_POWER_STATE_CONTEXT
             ULONG CurrentSystemState : 4;
             ULONG IgnoreHibernationPath : 1;
             ULONG PseudoTransition : 1;
+#if defined(_AMD64_) && PHNT_VERSION < PHNT_WINDOWS_10_RS3
+            ULONG Reserved2 : 10;
+#elif defined(_AMD64_) && PHNT_VERSION < PHNT_WINDOWS_10_RS5
+            ULONG KernelSoftReboot : 1;
+            ULONG Reserved2 : 9;
+#else
             ULONG KernelSoftReboot : 1;
             ULONG DirectedDripsTransition : 1;
             ULONG Reserved2 : 8;
+#endif
         };
         ULONG ContextAsUlong;
     };
@@ -1080,7 +1118,8 @@ typedef enum _PO_WAKE_SOURCE_TYPE
 typedef enum _PO_INTERNAL_WAKE_SOURCE_TYPE
 {
     InternalWakeSourceDozeToHibernate = 0,
-    InternalWakeSourcePredictedUserPresence = 1
+    InternalWakeSourcePredictedUserPresence = 1,
+    InternalWakeSourceTimerOverride = 2
 } PO_INTERNAL_WAKE_SOURCE_TYPE;
 
 /**
@@ -1388,7 +1427,8 @@ typedef enum _POWER_INFORMATION_LEVEL_INTERNAL
     PowerInternalQueryVelocityFeatureEnablement,              // in: POWER_INTERNAL_QUERY_VELOCITY_FEATURE_ENABLEMENT_INPUT, out: POWER_INTERNAL_QUERY_VELOCITY_FEATURE_ENABLEMENT_OUTPUT // feature enabled AND key59996711
     PowerInternalNotifyWin32kSessionConnect,                  // in: POWER_INTERNAL_NOTIFY_WIN32K_SESSION_CONNECT_INPUT, out: POWER_INTERNAL_GET_ADAPTIVE_SESSION_STATE_OUTPUT // feature-gated kernel path; partial output writes
     PowerInternalSetBatteryTestExempt = 99,                   // in: POWER_INTERNAL_BATTERY_TEST_EXEMPT_INPUT; out: NULL; feature-gated, changes battery test policy
-    PowerInformationInternalMaximum = 100
+    PowerInternalPpmPerfPolicySync = 100,                     // since 27H2
+    PowerInformationInternalMaximum = 101
 } POWER_INFORMATION_LEVEL_INTERNAL;
 
 /**
@@ -2479,8 +2519,7 @@ typedef union _POWER_INTERNAL_FIRMWARE_RESET_REASON_BASIC
  * only when the loader's Supplied flag is nonzero. Reserved0 is alignment space.
  *
  * Use this snapshot to correlate boot/reset diagnostics. Component codes and AdditionalInfo
- * meanings are not established here. Buffer preserves the full record. The typed record
- * has 8-byte alignment.
+ * meanings are not established here. Buffer preserves the full record. The typed record has 8-byte alignment.
  * \sa POWER_INTERNAL_FIRMWARE_RESET_REASON_BASIC
  * \sa POWER_INTERNAL_FIRMWARE_RESET_REASON_INPUT
  */
@@ -2997,8 +3036,7 @@ typedef struct _POWER_INTERNAL_POWER_REQUEST_TERMINAL_CORE_WINDOW_INPUT
  * The POWER_INTERNAL_WAKE_ON_VOICE_STATE_INPUT struct publishes the reported wake-on-voice state to its WNF notification channel.
  * \remarks User-mode infoclass 39 requires exactly 12 input bytes and publishes the raw Enabled byte at +8 as
  * a 1-byte WNF_PO_WAKE_ON_VOICE_STATE update. Use FALSE/TRUE to report disabled/enabled. This is not an audio
- * capture request or proof that hardware wake routing has been armed. The WNF update status is propagated to
- * the caller.
+ * capture request or proof that hardware wake routing has been armed. The WNF update status is propagated to the caller.
  *
  * Use NULL/0 output: a supplied output is ignored by this route. Kernel-mode calls return
  * STATUS_NOT_SUPPORTED, and Version is not checked. No infoclass-specific user privilege or capability check
@@ -3262,8 +3300,7 @@ typedef struct _POWER_INTERNAL_VM_PERF_CONTROL_SUPPORT_OUTPUT
 
 // rev
 /**
- * The POWER_INTERNAL_SLEEP_DETAILED_DIAG_UPDATE_INPUT structure requests a change to the detailed
- * sleep-reliability diagnostic setting.
+ * The POWER_INTERNAL_SLEEP_DETAILED_DIAG_UPDATE_INPUT structure requests a change to the detailed sleep-reliability diagnostic setting.
  * \remarks Set Enable to TRUE or FALSE with PowerInternalSleepDetailedDiagUpdate when an authorized diagnostic
  * component needs to control detailed sleep instrumentation. This is a state-changing request, not a query for
  * sleep statistics; it returns no report and should not be issued merely to detect support.
@@ -3287,12 +3324,10 @@ typedef struct _POWER_INTERNAL_SLEEP_DETAILED_DIAG_UPDATE_INPUT
 
 // rev
 /**
- * The POWER_INTERNAL_PROCESSOR_CLASS_BAND_STATS_INPUT structure selects accumulated frequency-band statistics for
- * processor efficiency-class banks.
+ * The POWER_INTERNAL_PROCESSOR_CLASS_BAND_STATS_INPUT structure selects accumulated frequency-band statistics for processor efficiency-class banks.
  * \remarks Use this header with PowerInternalProcessorClassFrequencyBandsStats and a full
  * POWER_INTERNAL_PROCESSOR_CLASS_BAND_STATS_OUTPUT buffer to query the distribution of accounted cycles across
- * frequency bands and QoS categories. The query aggregates registered processors rather than selecting an
- * individual CPU.
+ * frequency bands and QoS categories. The query aggregates registered processors rather than selecting an individual CPU.
  * \remarks Selector 72 requires at least the 8-byte header and 2304 output bytes.
  * Both caller modes are accepted; Version is ignored. PpmCheckRegistered processors with
  * available performance-check storage contribute under PpmPerfPolicyLock. No new hardware
@@ -3310,8 +3345,7 @@ typedef struct _POWER_INTERNAL_PROCESSOR_CLASS_BAND_STATS_INPUT
  * state to the adaptive power-management path.
  * \remarks An authorized host integration component can report present, not-present, or inactive state when
  * synchronizing host presence with power policy. Set UserPresenceState to the appropriate USER_ACTIVITY_PRESENCE
- * value and pass no output buffer. This changes reported state; it is not a presence-detection or statistics
- * query.
+ * value and pass no output buffer. This changes reported state; it is not a presence-detection or statistics query.
  *
  * Updates host global user presence with a ULONG state, not a BOOLEAN.
  * Input length must be >= 12; output must be absent. No range check is performed.
@@ -3330,8 +3364,7 @@ typedef struct _POWER_INTERNAL_HOST_GLOBAL_USER_PRESENCE_STATE_UPDATE_INPUT
 
 // rev
 /**
- * The POWER_INTERNAL_IDLE_INTERVAL_STATS_INPUT structure identifies a processor parking node for an idle-interval
- * or concurrency-statistics query.
+ * The POWER_INTERNAL_IDLE_INTERVAL_STATS_INPUT structure identifies a processor parking node for an idle-interval or concurrency-statistics query.
  * \remarks Select PowerInternalCpuNodeIdleIntervalStats, PowerInternalClassIdleIntervalStats,
  * PowerInternalCpuNodeConcurrencyStats, or PowerInternalClassConcurrencyStats in InternalType and set Node to the
  * requested parking-node infoclass. Choose the matching output layout: idle-interval durations are in 100-ns units,
@@ -3461,8 +3494,7 @@ typedef enum _POWER_INTERNAL_FREQUENCY_QOS_BUCKET
  * accumulated cycles indexed by QoS category and frequency band.
  * \remarks CyclesByFreqBand records execution cycles by frequency band for the High, Low, and Total QoS indices.
  * Each bank has 3 rows of 48 counters. This layout can support frequency-distribution diagnostics,
- * but its counters are not wall-clock residency times and its Total row must not be added to its component rows as
- * independent work.
+ * but its counters are not wall-clock residency times and its Total row must not be added to its component rows as independent work.
  */
 typedef struct _POWER_INTERNAL_PPM_PERF_FREQUENCY_BAND_STATS_BANK
 {
@@ -3475,8 +3507,7 @@ typedef struct _POWER_INTERNAL_PPM_PERF_FREQUENCY_BAND_STATS_BANK
  * grouped by QoS category and frequency band.
  * \remarks Use the bank to compare the distribution of accounted cycles between frequency ranges or QoS
  * categories. Matched snapshot differences can characterize an observation interval, provided counters have not
- * reset and the contributing processor set is unchanged. The data does not directly measure energy consumption or
- * instantaneous frequency.
+ * reset and the contributing processor set is unchanged. The data does not directly measure energy consumption or instantaneous frequency.
  *
  * One 0x480-byte class bank: QoS rows High, Low, Total; 48 frequency bands per row.
  * Band index is min(FrequencyMhz / 100, 47); band 47 includes >= 4700 MHz.
@@ -3563,8 +3594,7 @@ typedef struct _POWER_INTERNAL_GET_ADAPTIVE_SESSION_STATE_INPUT
  * The POWER_INTERNAL_GET_ADAPTIVE_SESSION_STATE_OUTPUT struct receives adaptive session timeout decisions in seconds plus a one-byte suppression flag.
  * \remarks Selector 81 requires exactly 16 output bytes. DisplayTimeout, DimTimeout, and
  * InputTimeout are DWORDs at 0, 4, and 8. Only the Boolean at +12 is written for the final
- * field: bytes +13..15 remain caller contents. Initialize the output before calling and read
- * InputTimeoutSuppressed.
+ * field: bytes +13..15 remain caller contents. Initialize the output before calling and read InputTimeoutSuppressed.
  *
  * Remote evaluation sets display/dim timeouts to zero; input timeout becomes zero when inactive
  * or expired. Console decisions incorporate display/lock/override policy. The flag is also set
@@ -4385,8 +4415,7 @@ typedef struct _POWER_INTERNAL_VM_PERF_CONTROL_CONFIG_OUTPUT
 
 // rev
 /**
- * The POWER_INTERNAL_CONCURRENCY_STATS_OUTPUT structure provides the legacy generic view of accumulated node or
- * class concurrency histograms.
+ * The POWER_INTERNAL_CONCURRENCY_STATS_OUTPUT structure provides the legacy generic view of accumulated node or class concurrency histograms.
  *
  * \remarks Use the infoclass-specific structures for new code so that processor counts and QPC-tick arrays are not
  * mistaken for idle-interval time buckets. These histograms can show how accounted time is distributed across
@@ -4447,8 +4476,7 @@ typedef struct _POWER_INTERNAL_CPU_NODE_CONCURRENCY_STATS_OUTPUT
  * \remarks Use this response to compare active-processor-count distributions across classes in the selected
  * parking node. Each present class contributes ProcessorCount[n]+1 raw-QPC-tick counters, with at most two classes
  * copied. Missing classes contribute no array, so topology/class-presence information is required for ambiguous
- * zero-count cases; do not assume two fixed-size arrays or derive the entire allocation size solely from the two
- * counts.
+ * zero-count cases; do not assume two fixed-size arrays or derive the entire allocation size solely from the two counts.
  * \remarks Selector 77's allocation is 8+8*(nodeProcessorCount+max(nodeClassCount,2))
  * bytes, while only at most two present class histograms are copied in increasing slot order.
  * Missing class storage consumes no array; counts alone cannot disambiguate a missing class
@@ -4488,12 +4516,10 @@ typedef enum _PROCESSOR_MEASUREMENT_ID
 
 // rev
 /**
- * The POWER_INTERNAL_QUERY_MEASUREMENT_CAPABILITIES structure selects the processor-measurement
- * provider-capability query.
+ * The POWER_INTERNAL_QUERY_MEASUREMENT_CAPABILITIES structure selects the processor-measurement provider-capability query.
  * \remarks Use the 8-byte header with PowerInternalQueryProcMeasurementCapabilities before constructing a
  * measurement mask. The header is required through NtPowerInformation even though there is no additional payload.
- * The response reports the first domain with an available capability callback, not a union of every domain
- * capability.
+ * The response reports the first domain with an available capability callback, not a union of every domain capability.
  *
  * The POWER_INTERNAL_QUERY_MEASUREMENT_CAPABILITIES structure contains the 8-byte internal request header.
  * \remarks Selector 78 accepts both caller modes, at least 8 input bytes and at least
@@ -4527,12 +4553,10 @@ typedef struct _POWER_INTERNAL_QUERY_MEASUREMENT_CAPABILITIES_OUTPUT
 
 // rev
 /**
- * The POWER_INTERNAL_QUERY_MEASUREMENT_VALUES structure requests records from the processor-measurement providers
- * selected by MeasurementMask.
+ * The POWER_INTERNAL_QUERY_MEASUREMENT_VALUES structure requests records from the processor-measurement providers selected by MeasurementMask.
  * \remarks Use a nonzero supported provider mask with PowerInternalQueryProcMeasurementValues and exactly 12 input
  * bytes. First request a 4-byte count-only result, then use the count to size the full response. This request
- * selects measurement categories, not a processor index; mask 0x3 requests both known Intel categories when
- * available.
+ * selects measurement categories, not a processor index; mask 0x3 requests both known Intel categories when available.
  *
  * The POWER_INTERNAL_QUERY_MEASUREMENT_VALUES structure requests the nonzero provider mask in a 12-byte input.
  * \remarks Selector 79 requires exactly 12 input bytes in either caller mode; Version
@@ -4577,8 +4601,7 @@ typedef struct _POWER_INTERNAL_QUERY_MEASUREMENT_VALUES_ENTRY
 
 // rev
 /**
- * The POWER_INTERNAL_QUERY_MEASUREMENT_VALUES_COUNT structure contains the number of records reported by the
- * count-only processor-measurement query.
+ * The POWER_INTERNAL_QUERY_MEASUREMENT_VALUES_COUNT structure contains the number of records reported by the count-only processor-measurement query.
  * \remarks Use an output length of 4 bytes to obtain EntryCount, then compute the full response length as 8 + 24 *
  * EntryCount with overflow checks. This is a sizing response, not a measurement record or the byte length itself;
  * handle a subsequent failure if availability changes between queries.
@@ -4651,8 +4674,7 @@ typedef struct _POWER_INTERNAL_PREPARE_FOR_SYSTEM_INITIATED_REBOOT_INPUT
  *
  * TargetState at +12 accepts codes 0..6. TargetStateFlag at +8 is normalized into internal bit3. State 0 with
  * a nonzero flag is invalid; state 0 with flag FALSE clears the low state and flag bits. The precise named
- * meaning of bit3 and all target codes is not established; do not substitute SYSTEM_POWER_STATE for the
- * target-state code.
+ * meaning of bit3 and all target codes is not established; do not substitute SYSTEM_POWER_STATE for the target-state code.
  * \sa POWER_INTERNAL_PREPARE_FOR_SYSTEM_INITIATED_REBOOT_INPUT
  */
 typedef struct _POWER_INTERNAL_OVERRIDE_SYSTEM_INITIATED_REBOOT_STATE_INPUT
@@ -4935,8 +4957,7 @@ typedef struct _POWER_INTERNAL_NOTIFY_WIN32K_SESSION_CONNECT_INPUT
  * The POWER_INTERNAL_BATTERY_TEST_EXEMPT_INPUT struct updates the feature-gated battery test-exemption policy (numeric infoclass 99).
  * \remarks Requires at least 12 input bytes and NULL/0 output. Both caller modes are accepted by route with
  * no extra infoclass-specific privilege check; Version is ignored. Feature Servicing_BatteryTestExempt must be
- * enabled, otherwise INVALID_PARAMETER. The raw byte at +8 is stored as a policy value; use FALSE/TRUE
- * convention.
+ * enabled, otherwise INVALID_PARAMETER. The raw byte at +8 is stored as a policy value; use FALSE/TRUE convention.
  *
  * A change persists policy through the registry helper and can cancel/wait for battery monitoring I/O,
  * remove/restart monitoring, reinitialize adapters and update capability notifications. This is not a passive
@@ -5114,8 +5135,7 @@ typedef struct _POWER_INFORMATION_ENERGY_TRACKER_QUERY_OUTPUT
  * ActivityFlags contains POWER_INFORMATION_ENERGY_TRACKER_ACTIVITY_* bits ORed during nonempty energy-delta
  * aggregation: 0x1 for nonzero ForegroundDuration and 0x2 for nonzero DesktopVisibleDuration in a
  * contributing input snapshot. The kernel tests accumulated Duration values (excluding IsInState), not
- * calculated interval deltas. These flags therefore do not prove activity occurred in the current query
- * interval.
+ * calculated interval deltas. These flags therefore do not prove activity occurred in the current query interval.
  * \remarks Snapshot reasons are internal discriminators passed as the fourth argument to
  * PopEtEnergyTrackerUpdateAggregate, not output flags or energy units:
  * - Reason 2 (explicit query): PopEtEnergyTrackerQuery enumerates processes through
@@ -5234,6 +5254,16 @@ typedef struct _POWER_INFORMATION_BBR_DIRECT_ACCESS_REQUEST_CATEGORY
 
 // rev
 /**
+ * The POWER_INFORMATION_BBR_UPDATE_REQUEST_FLAGS enumeration lists the flags of UpdateBlackBoxRecorder. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _POWER_INFORMATION_BBR_UPDATE_REQUEST_FLAGS
+{
+    POWER_INFORMATION_BBR_UPDATE_REQUEST_WRITE_AT_OFFSET = 0x00000001 // Write Length bytes at Offset. When clear, the snapshot is replaced (up to 4096 bytes).
+} POWER_INFORMATION_BBR_UPDATE_REQUEST_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(POWER_INFORMATION_BBR_UPDATE_REQUEST_FLAGS);
+
+// rev
+/**
  * The POWER_INFORMATION_BBR_UPDATE_REQUEST_INPUT structure contains the input parameters for the UpdateBlackBoxRecorder (94) information level,
  * used to write a payload into the power black-box recorder entry selected by Index.
  * \remarks InputBufferLength must be sizeof(POWER_INFORMATION_BBR_UPDATE_REQUEST_INPUT) (0x20).
@@ -5245,7 +5275,7 @@ typedef struct _POWER_INFORMATION_BBR_UPDATE_REQUEST_INPUT
     SIZE_T Length;  // Length, in bytes, of the data at Buffer.
     SIZE_T Offset;  // Destination offset within the entry (used when Flags & 1).
     ULONG Index;    // Recorder entry/category index (valid range 0..24).
-    ULONG Flags;    // Bit 0: 1 = write Length bytes at Offset, 0 = replace snapshot (up to 4096 bytes).
+    ULONG Flags;    // POWER_INFORMATION_BBR_UPDATE_REQUEST_FLAGS
 } POWER_INFORMATION_BBR_UPDATE_REQUEST_INPUT, *PPOWER_INFORMATION_BBR_UPDATE_REQUEST_INPUT;
 
 // rev
