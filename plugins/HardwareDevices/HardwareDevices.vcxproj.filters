@@ -116,6 +116,9 @@
     <ClCompile Include="superio.c">
       <Filter>Source Files\Motherboard</Filter>
     </ClCompile>
+    <ClCompile Include="msihid.c">
+      <Filter>Source Files\Motherboard</Filter>
+    </ClCompile>
     <ClCompile Include="hiddevices.c">
       <Filter>Source Files\Devices</Filter>
     </ClCompile>

@@ -64,6 +64,12 @@ typedef struct _MB_SLOT
     UCHAR ReportValues[MB_MAX_REGISTERS];
 } MB_SLOT, *PMB_SLOT;
 
+typedef struct _MB_BASEBOARD
+{
+    PPH_STRING Manufacturer;
+    PPH_STRING Product;
+} MB_BASEBOARD, *PMB_BASEBOARD;
+
 typedef struct _MB_CONTEXT
 {
     PH_QUEUED_LOCK Lock;
@@ -101,11 +107,11 @@ static BOOLEAN NTAPI MotherboardSmbiosCallback(
     )
 {
     static CONST PH_STRINGREF whitespace = PH_STRINGREF_INIT(L" \t");
-    PMB_CONTEXT context = Context;
+    PMB_BASEBOARD baseboard = Context;
     PPH_STRING string;
     PH_STRINGREF trimmed;
 
-    if (!context || Entry->Header.Type != SMBIOS_BASEBOARD_INFORMATION_TYPE)
+    if (!baseboard || Entry->Header.Type != SMBIOS_BASEBOARD_INFORMATION_TYPE)
         return FALSE;
 
     if (PH_SMBIOS_CONTAINS_STRING(Entry, Baseboard, Manufacturer) &&
@@ -113,7 +119,7 @@ static BOOLEAN NTAPI MotherboardSmbiosCallback(
     {
         trimmed = string->sr;
         PhTrimStringRef(&trimmed, &whitespace, 0);
-        context->Manufacturer = PhCreateString2(&trimmed);
+        baseboard->Manufacturer = PhCreateString2(&trimmed);
         PhDereferenceObject(string);
     }
 
@@ -122,11 +128,33 @@ static BOOLEAN NTAPI MotherboardSmbiosCallback(
     {
         trimmed = string->sr;
         PhTrimStringRef(&trimmed, &whitespace, 0);
-        context->Product = PhCreateString2(&trimmed);
+        baseboard->Product = PhCreateString2(&trimmed);
         PhDereferenceObject(string);
     }
 
     return TRUE;
+}
+
+/**
+ * Queries the baseboard's manufacturer and product, without the spaces and
+ * tabs around them.
+ *
+ * \param Manufacturer Receives the manufacturer, or NULL. The caller
+ * dereferences it.
+ * \param Product Receives the product, or NULL. The caller dereferences it.
+ */
+VOID HardwareDevicesQueryBaseboard(
+    _Outptr_result_maybenull_ PPH_STRING* Manufacturer,
+    _Outptr_result_maybenull_ PPH_STRING* Product
+    )
+{
+    MB_BASEBOARD baseboard;
+
+    memset(&baseboard, 0, sizeof(MB_BASEBOARD));
+    PhEnumSMBIOS(MotherboardSmbiosCallback, &baseboard);
+
+    *Manufacturer = baseboard.Manufacturer;
+    *Product = baseboard.Product;
 }
 
 static VOID MotherboardPublish(
@@ -611,7 +639,7 @@ static VOID NTAPI MotherboardSensorSourceCallback(
     if (!context->SmbiosRead)
     {
         context->SmbiosRead = TRUE;
-        PhEnumSMBIOS(MotherboardSmbiosCallback, context);
+        HardwareDevicesQueryBaseboard(&context->Manufacturer, &context->Product);
         MotherboardQuerySenseTable(context);
     }
 

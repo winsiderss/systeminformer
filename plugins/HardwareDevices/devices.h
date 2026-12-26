@@ -1570,6 +1570,11 @@ BOOLEAN QueryDiskDeviceInterfaceDescription(
 
 // motherboard.c
 
+VOID HardwareDevicesQueryBaseboard(
+    _Outptr_result_maybenull_ PPH_STRING* Manufacturer,
+    _Outptr_result_maybenull_ PPH_STRING* Product
+    );
+
 VOID MotherboardInitialize(
     VOID
     );
@@ -1597,6 +1602,55 @@ VOID HidDevicesInitialize(
 
 VOID HidDevicesUninitialize(
     VOID
+    );
+
+// msihid.c
+
+#define MH_FRAME_LENGTH 64
+#define MH_RAILS_MAX 3
+#define MH_RAIL_ROCKET_LAKE 0x1 // only with a CPUID signature of A067xh
+
+typedef struct _MH_RAIL
+{
+    UCHAR Offset; // little-endian millivolts in the frame
+    UCHAR Flags;
+    FLOAT Factor;
+    PCWSTR Label;
+} MH_RAIL, *PMH_RAIL;
+typedef const MH_RAIL* PCMH_RAIL;
+
+typedef struct _MH_LAYOUT
+{
+    ULONG Count;
+    MH_RAIL Rails[MH_RAILS_MAX];
+} MH_LAYOUT, *PMH_LAYOUT;
+typedef const MH_LAYOUT* PCMH_LAYOUT;
+
+_Success_(return)
+BOOLEAN MsiHidFindBoard(
+    _In_opt_ PCPH_STRINGREF Manufacturer,
+    _In_opt_ PCPH_STRINGREF Product,
+    _Out_ PUSHORT Board,
+    _Outptr_ PCMH_LAYOUT* Layout
+    );
+
+BOOLEAN MsiHidIsBoardDevice(
+    _In_ USHORT Board,
+    _In_ USHORT VendorId,
+    _In_ USHORT ProductId
+    );
+
+BOOLEAN MsiHidIsFrame(
+    _In_reads_bytes_(Length) PUCHAR Frame,
+    _In_ ULONG Length,
+    _In_ UCHAR ReportId
+    );
+
+_Success_(return)
+BOOLEAN MsiHidDecodeRail(
+    _In_reads_bytes_(MH_FRAME_LENGTH) PUCHAR Frame,
+    _In_ PCMH_RAIL Rail,
+    _Out_ PFLOAT Volts
     );
 
 // usbdisk.c

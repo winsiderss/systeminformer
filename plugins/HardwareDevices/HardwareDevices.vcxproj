@@ -128,6 +128,7 @@
     <ClCompile Include="lenovows.c" />
     <ClCompile Include="disktemp.c" />
     <ClCompile Include="motherboard.c" />
+    <ClCompile Include="msihid.c" />
     <ClCompile Include="ndis.c" />
     <ClCompile Include="netoptions.c" />
     <ClCompile Include="power.c" />

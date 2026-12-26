@@ -79,6 +79,7 @@ set(SOURCES_MOTHERBOARD
     "lenovoshm.c"
     "lenovows.c"
     "motherboard.c"
+    "msihid.c"
     "superio.c"
 )
 source_group("Source Files\\Motherboard" FILES ${SOURCES_MOTHERBOARD})
