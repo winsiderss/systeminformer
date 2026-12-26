@@ -1668,7 +1668,7 @@ typedef enum _FILE_KNOWN_FOLDER_TYPE
     KnownFolderPictures,
     KnownFolderVideos,
     KnownFolderOther,
-    KnownFolderMax
+    KnownFolderMax = KnownFolderOther
 } FILE_KNOWN_FOLDER_TYPE;
 
 /**
@@ -2313,8 +2313,7 @@ NtCreateFile(
  *
  * \param[out] FileHandle Pointer to a variable that receives a handle to the pipe.
  * \param[in] DesiredAccess The requested access to the object.
- * \param[in] ObjectAttributes Pointer to an OBJECT_ATTRIBUTES structure that contains the object attributes,
- * including pipe name.
+ * \param[in] ObjectAttributes Pointer to an OBJECT_ATTRIBUTES structure that contains the object attributes, including pipe name.
  * \param[out] IoStatusBlock Pointer to an IO_STATUS_BLOCK structure that receives the final completion status
  * and information about the operation.
  * \param[in] ShareAccess Specifies the type of share access for the file.
@@ -2324,10 +2323,8 @@ NtCreateFile(
  * \param[in] ReadMode Mode in which to read the pipe (byte-type or message-type).
  * \param[in] CompletionMode Specifies blocking or non-blocking mode of the pipe.
  * \param[in] MaximumInstances Maximum number of simultaneous instances of the named pipe.
- * \param[in] InboundQuota Specifies the pool quota that is reserved for writes to the inbound side of the
- * named pipe.
- * \param[in] OutboundQuota Specifies the pool quota that is reserved for writes to the outbound side of the
- * named pipe.
+ * \param[in] InboundQuota Specifies the pool quota that is reserved for writes to the inbound side of the named pipe.
+ * \param[in] OutboundQuota Specifies the pool quota that is reserved for writes to the outbound side of the named pipe.
  * \param[in] DefaultTimeout Pointer to the default timeout used when waiting for a named-pipe instance. See
  * the NULL-timeout restriction below.
  * \return NTSTATUS Successful or errant status.
@@ -2405,8 +2402,7 @@ NtCreateMailslotFile(
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntopenfile
  * \remarks Opens an existing file or directory; this is the FILE_OPEN disposition, not create-if-missing. Choose
  * FILE_DIRECTORY_FILE or FILE_NON_DIRECTORY_FILE to constrain the object kind. Synchronous open options
- * require SYNCHRONIZE in DesiredAccess. The returned handle is owned by the caller and must be closed with
- * NtClose.
+ * require SYNCHRONIZE in DesiredAccess. The returned handle is owned by the caller and must be closed with NtClose.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2720,8 +2716,7 @@ NtQueryDirectoryFile(
  * \remarks Uses the same directory IRP builder as NtQueryDirectoryFile. The builder forwards
  * QueryFlags & 0x1B (restart, single entry, on-disk entries only, and no cursor update); this does not make
  * arbitrary other bits supported. The ULONG parameter is not a byte-sized public ABI even when the final IRP
- * field is a byte. Parse records only within IoStatusBlock.Information and retain output storage until pending
- * I/O completes.
+ * field is a byte. Parse records only within IoStatusBlock.Information and retain output storage until pending I/O completes.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2873,8 +2868,7 @@ NtSetQuotaInformationFile(
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryvolumeinformationfile
  * \remarks The file handle identifies the containing volume, while FsInformationClass selects a FILE_FS_* output
  * record. Each class has independent minimum length, alignment and access requirements. For example,
- * FileFsDeviceInformation returns the 8-byte device-type/characteristics record; it is not a device-control
- * output buffer.
+ * FileFsDeviceInformation returns the 8-byte device-type/characteristics record; it is not a device-control output buffer.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2925,8 +2919,7 @@ NtSetVolumeInformationFile(
  * \remarks Cancels I/O associated with this file and the calling thread; use NtCancelIoFileEx when selecting a
  * particular request or cancellation beyond the issuing thread is required. A valid file
  * with no outstanding requests still returns STATUS_SUCCESS and writes cancellation IoStatusBlock.Status =
- * STATUS_SUCCESS and Information = 0. This cancellation status block is not the final status block of each
- * original request.
+ * STATUS_SUCCESS and Information = 0. This cancellation status block is not the final status block of each original request.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3075,8 +3068,7 @@ NtFsControlFile(
  * \remarks The file must grant FILE_READ_DATA. Length and ByteOffset are byte quantities; successful transfer length is
  * IoStatusBlock.Information, which can be smaller than Length. For STATUS_PENDING, wait for the requested
  * completion mechanism before consuming the buffer or releasing its storage. WoW64 status-block/APC conversion
- * is handled by the thunk and I/O manager, not by reinterpreting a 32-bit IO_STATUS_BLOCK as the native
- * structure.
+ * is handled by the thunk and I/O manager, not by reinterpreting a 32-bit IO_STATUS_BLOCK as the native structure.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3216,11 +3208,10 @@ NtWriteFileGather(
  * \param[in] ExclusiveLock If TRUE, the routine requests an exclusive lock.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfile
- * \remarks Locks the byte range described by ByteOffset and Length, not the entire file object. FailImmediately avoids
- * waiting for a conflicting lock; ExclusiveLock selects an exclusive rather than shared range lock. Key
+ * \remarks ByteOffset and Length are unsigned. For a nonempty range, ByteOffset + Length - 1 must fit in 64 bits.
+ * FailImmediately avoids waiting for a conflicting lock. ExclusiveLock requests an exclusive range lock. Key
  * participates in lock identity and must be preserved for the matching unlock. If Event is supplied, the
- * entry requests EVENT_MODIFY_STATE (0x2). Pending requests still require completion observation
- * before reusing IoStatusBlock.
+ * entry requests EVENT_MODIFY_STATE (0x2). Pending requests still require completion observation before reusing IoStatusBlock.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3249,7 +3240,7 @@ NtLockFile(
  * \param[in] Key The value specified for the lock.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-unlockfile
- * \remarks Releases the range lock identified by this file object, ByteOffset, Length and Key. Preserve the lock
+ * \remarks ByteOffset and Length are unsigned. Releases the range lock identified by this file object, ByteOffset, Length and Key. Preserve the lock
  * identity used by NtLockFile; this is not a general unlock-all operation. Lock ownership and conflict
  * semantics are enforced by the fast-I/O or file-system path after the initial file-object reference.
  */
@@ -3355,8 +3346,7 @@ NtQueryFullAttributesFile(
  * \remarks Requests asynchronous directory-change records in FILE_NOTIFY_INFORMATION format; internally it selects
  * DirectoryNotifyInformation (1). CompletionFilter must be nonzero and use supported FILE_NOTIFY_CHANGE_*
  * bits. Retain the output buffer and original IoStatusBlock until completion, including after requesting
- * cancellation with NtCancelIoFileEx. A successful cancellation request does not by itself permit freeing
- * pending notification storage.
+ * cancellation with NtCancelIoFileEx. A successful cancellation request does not by itself permit freeing pending notification storage.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3481,8 +3471,7 @@ typedef struct _FILE_NOTIFY_FULL_INFORMATION
  * \remarks The information class determines the change-notification record format, independently of
  * CompletionFilter. The entry rejects a zero filter or bits outside 0xFFF, probes nonempty output at 4-byte
  * alignment, and requests FILE_LIST_DIRECTORY (0x1). An optional event requires EVENT_MODIFY_STATE (0x2).
- * Event, APC and completion-port delivery have different lifetime rules; consume the record only after the
- * request actually completes.
+ * Event, APC and completion-port delivery have different lifetime rules; consume the record only after the request actually completes.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3588,7 +3577,7 @@ typedef struct _IO_COMPLETION_BASIC_INFORMATION
  * permits depth queries; IO_COMPLETION_MODIFY_STATE (0x2) permits posting/removing.
  * \param[in, optional] ObjectAttributes Optional name, root directory and security attributes.
  * \param[in] NumberOfConcurrentThreads Concurrency limit for active queue consumers,
- * not a packet-capacity limit. Zero selects the active processor count; on x64
+ * not a packet-capacity limit. Zero selects the active processor count.
  * KeInitializeQueue queries all processor groups (0xFFFF).
  * \return STATUS_SUCCESS for a new port. OBJ_OPENIF can return
  * STATUS_OBJECT_NAME_EXISTS for an existing named port without clearing its queue
@@ -3634,11 +3623,9 @@ NtOpenIoCompletion(
  *
  * \param[in] IoCompletionHandle Handle with IO_COMPLETION_QUERY_STATE (0x1).
  * \param[in] IoCompletionInformationClass IoCompletionBasicInformation (0).
- * \param[out] IoCompletionInformation Writable IO_COMPLETION_BASIC_INFORMATION. User-mode output must be
- * 4-byte aligned on native x64 and WoW64.
+ * \param[out] IoCompletionInformation Writable IO_COMPLETION_BASIC_INFORMATION. User-mode output must be 4-byte aligned.
  * \param[in] IoCompletionInformationLength Exactly 4 bytes.
- * \param[out, optional] ReturnLength Receives 4 on success; invalid class, size, alignment and access checks
- * leave it unchanged.
+ * \param[out, optional] ReturnLength Receives 4 on success; invalid class, size, alignment and access checks leave it unchanged.
  * \return STATUS_INVALID_INFO_CLASS for unsupported classes, STATUS_INFO_LENGTH_MISMATCH for incorrect size,
  * or the query's NTSTATUS. A NULL/zero-size call is not a supported size-discovery protocol.
  */
@@ -3730,10 +3717,11 @@ NtSetIoCompletionEx(
  * \return STATUS_SUCCESS when a packet was removed; STATUS_TIMEOUT means none was
  * obtained. STATUS_ABANDONED can report queue rundown. Do not use NT_SUCCESS alone
  * to decide that outputs describe a packet.
- * \remarks On the native x64 and WoW64 paths, timeout preserves
+ * \remarks Timeout preserves
  * KeyContext, ApcContext and IoStatusBlock. Use outputs only on STATUS_SUCCESS.
  * Context values are data, not kernel pointers to free or callback routines to invoke.
  * \sa https://learn.microsoft.com/en-us/windows/win32/devnotes/ntremoveiocompletion
+ * \remarks The completion queue accounts for negative relative timeouts using unbiased interrupt time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3768,25 +3756,22 @@ typedef struct _FILE_IO_COMPLETION_INFORMATION
  * \param[in] IoCompletionHandle Handle with IO_COMPLETION_MODIFY_STATE (0x2).
  * \param[out] IoCompletionInformation Array of Count caller-owned records. Each
  * FILE_IO_COMPLETION_INFORMATION is 32 bytes on x64 and 16 bytes on x86. Native x64 user output must be
- * 8-byte aligned; WoW64 converts an aligned temporary native array to the x86 output, accepting an unaligned
- * original x86 buffer.
+ * 8-byte aligned; WoW64 converts an aligned temporary native array to the x86 output, accepting an unaligned original x86 buffer.
  * \param[in] Count Nonzero array capacity. The native x64 entry rejects values above 0x07FFFFFF with
  * STATUS_INVALID_PARAMETER before probing the array.
  * \param[out] NumEntriesRemoved Required ULONG output for the number returned. Timeout or an alertable
- * interruption writes 0; negative handle/access errors leave it unchanged. Only that many array entries are
- * valid.
+ * interruption writes 0; negative handle/access errors leave it unchanged. Only that many array entries are valid.
  * \param[in, optional] Timeout In 100-nanosecond units: negative relative interval, nonnegative absolute
  * deadline, zero to poll, or NULL for no deadline.
  * \param[in] Alertable Whether a blocking dequeue can return for a user APC or alert.
  * \return STATUS_SUCCESS for removed packets, STATUS_TIMEOUT for no packet, STATUS_USER_APC or STATUS_ALERTED
- * for interruption, or another NTSTATUS. Each returned IoStatusBlock.Status is the packet's independent
- * completion status.
+ * for interruption, or another NTSTATUS. Each returned IoStatusBlock.Status is the packet's independent completion status.
  * \remarks For native Count greater than 16, the kernel attempts to allocate 8 * Count bytes for packet
  * pointers. If allocation fails it falls back to a 16-pointer stack buffer and limits that removal to 16
  * entries. WoW64 additionally allocates a 32 * Count-byte native-record conversion buffer before the syscall;
- * do not assume native allocation-failure behavior applies unchanged to WoW64. The unused output-array suffix
- * remains untouched s.
+ * do not assume native allocation-failure behavior applies unchanged to WoW64. The unused output-array suffix remains untouched s.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiet-getqueuedcompletionstatusex
+ * \remarks The completion queue accounts for negative relative timeouts using unbiased interrupt time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -3964,14 +3949,435 @@ NtCopyFileChunk(
 //
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
+// private
+/**
+ * The NT_IORING_CREATE_REQUIRED_FLAGS enumeration defines the creation flags an I/O ring implementation must support.
+ */
+typedef enum _NT_IORING_CREATE_REQUIRED_FLAGS
+{
+    NT_IORING_CREATE_REQUIRED_FLAG_NONE = 0
+} NT_IORING_CREATE_REQUIRED_FLAGS;
+
+// private
+/**
+ * The NT_IORING_CREATE_ADVISORY_FLAGS enumeration defines the creation flags an I/O ring implementation can ignore.
+ */
+typedef enum _NT_IORING_CREATE_ADVISORY_FLAGS
+{
+    NT_IORING_CREATE_ADVISORY_FLAG_NONE = 0,
+    NT_IORING_CREATE_SKIP_BUILDER_PARAM_CHECKS = 0x1
+} NT_IORING_CREATE_ADVISORY_FLAGS;
+
+// private
+/**
+ * The NT_IORING_CREATE_FLAGS structure contains the creation flags of an I/O ring.
+ */
+typedef struct _NT_IORING_CREATE_FLAGS
+{
+    NT_IORING_CREATE_REQUIRED_FLAGS Required;
+    NT_IORING_CREATE_ADVISORY_FLAGS Advisory;
+} NT_IORING_CREATE_FLAGS, *PNT_IORING_CREATE_FLAGS;
+
+// private
+/**
+ * The NT_IORING_SQ_FLAGS enumeration defines the submission queue flags.
+ */
+typedef enum _NT_IORING_SQ_FLAGS
+{
+    NT_IORING_SQ_FLAG_NONE = 0
+} NT_IORING_SQ_FLAGS;
+
+// private
+/**
+ * The NT_IORING_SQE_FLAGS enumeration defines the submission queue entry flags.
+ */
+typedef enum _NT_IORING_SQE_FLAGS
+{
+    NT_IORING_SQE_FLAG_NONE = 0,
+    NT_IORING_SQE_FLAG_DRAIN_PRECEDING_OPS = 0x1
+} NT_IORING_SQE_FLAGS;
+
+// private
+/**
+ * The NT_IORING_OP_FLAGS enumeration defines the flags common to all I/O ring operations.
+ */
+typedef enum _NT_IORING_OP_FLAGS
+{
+    NT_IORING_OP_FLAG_NONE = 0,
+    NT_IORING_OP_FLAG_REGISTERED_FILE = 0x1,
+    NT_IORING_OP_FLAG_REGISTERED_BUFFER = 0x2
+} NT_IORING_OP_FLAGS;
+
+// private
+/**
+ * The NT_IORING_REG_FILES_REQ_FLAGS enumeration defines the required flags for registering files.
+ */
+typedef enum _NT_IORING_REG_FILES_REQ_FLAGS
+{
+    NT_IORING_REG_FILES_REQ_FLAG_NONE = 0
+} NT_IORING_REG_FILES_REQ_FLAGS;
+
+// private
+/**
+ * The NT_IORING_REG_FILES_ADV_FLAGS enumeration defines the advisory flags for registering files.
+ */
+typedef enum _NT_IORING_REG_FILES_ADV_FLAGS
+{
+    NT_IORING_REG_FILES_ADV_FLAG_NONE = 0
+} NT_IORING_REG_FILES_ADV_FLAGS;
+
+// private
+/**
+ * The NT_IORING_REG_FILES_FLAGS structure contains the flags for registering files.
+ */
+typedef struct _NT_IORING_REG_FILES_FLAGS
+{
+    NT_IORING_REG_FILES_REQ_FLAGS Required;
+    NT_IORING_REG_FILES_ADV_FLAGS Advisory;
+} NT_IORING_REG_FILES_FLAGS, *PNT_IORING_REG_FILES_FLAGS;
+
+// private
+/**
+ * The NT_IORING_REG_BUFFERS_REQ_FLAGS enumeration defines the required flags for registering buffers.
+ */
+typedef enum _NT_IORING_REG_BUFFERS_REQ_FLAGS
+{
+    NT_IORING_REG_BUFFERS_REQ_FLAG_NONE = 0
+} NT_IORING_REG_BUFFERS_REQ_FLAGS;
+
+// private
+/**
+ * The NT_IORING_REG_BUFFERS_ADV_FLAGS enumeration defines the advisory flags for registering buffers.
+ */
+typedef enum _NT_IORING_REG_BUFFERS_ADV_FLAGS
+{
+    NT_IORING_REG_BUFFERS_ADV_FLAG_NONE = 0
+} NT_IORING_REG_BUFFERS_ADV_FLAGS;
+
+// private
+/**
+ * The NT_IORING_REG_BUFFERS_FLAGS structure contains the flags for registering buffers.
+ */
+typedef struct _NT_IORING_REG_BUFFERS_FLAGS
+{
+    NT_IORING_REG_BUFFERS_REQ_FLAGS Required;
+    NT_IORING_REG_BUFFERS_ADV_FLAGS Advisory;
+} NT_IORING_REG_BUFFERS_FLAGS, *PNT_IORING_REG_BUFFERS_FLAGS;
+
+// private
+/**
+ * The NT_WRITE_FLAGS enumeration defines the flags for I/O ring write operations.
+ */
+typedef enum _NT_WRITE_FLAGS
+{
+    NT_WRITE_FLAG_NONE = 0,
+    NT_WRITE_FLAG_WRITE_THROUGH = 0x1
+} NT_WRITE_FLAGS;
+
+// private
+/**
+ * The NT_IORING_HANDLEREF union references a file by handle or by registered index.
+ */
+typedef union _NT_IORING_HANDLEREF
+{
+    HANDLE Handle;
+    ULONG HandleIndex; // NT_IORING_OP_FLAG_REGISTERED_FILE
+} NT_IORING_HANDLEREF, *PNT_IORING_HANDLEREF;
+
+// private
+/**
+ * The NT_IORING_BUFFERREF union references a buffer by address or by registered index.
+ */
+typedef union _NT_IORING_BUFFERREF
+{
+    PVOID Address;
+    struct
+    {
+        ULONG BufferIndex;
+        ULONG Offset;
+    } FixedBuffer; // IORING_REGISTERED_BUFFER // NT_IORING_OP_FLAG_REGISTERED_BUFFER
+} NT_IORING_BUFFERREF, *PNT_IORING_BUFFERREF;
+
+// private
+/**
+ * The NT_IORING_OP_READ structure describes a read operation.
+ */
+typedef struct _NT_IORING_OP_READ
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    ULONG Padding;
+    NT_IORING_HANDLEREF File;
+    NT_IORING_BUFFERREF Buffer;
+    ULONG64 Offset;
+    ULONG Length;
+    ULONG Key;
+} NT_IORING_OP_READ, *PNT_IORING_OP_READ;
+
+// private
+/**
+ * The NT_IORING_OP_WRITE structure describes a write operation.
+ */
+typedef struct _NT_IORING_OP_WRITE
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    NT_WRITE_FLAGS Flags;
+    NT_IORING_HANDLEREF File;
+    NT_IORING_BUFFERREF Buffer;
+    ULONG64 Offset;
+    ULONG Length;
+    ULONG Key;
+} NT_IORING_OP_WRITE, *PNT_IORING_OP_WRITE;
+
+// private
+/**
+ * The NT_IORING_OP_FLUSH structure describes a flush operation.
+ */
+typedef struct _NT_IORING_OP_FLUSH
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    ULONG Flags; // FLUSH_FLAGS_*
+    NT_IORING_HANDLEREF File;
+} NT_IORING_OP_FLUSH, *PNT_IORING_OP_FLUSH;
+
+// private
+/**
+ * The NT_IORING_OP_REGISTER_FILES structure describes a file registration operation.
+ */
+typedef struct _NT_IORING_OP_REGISTER_FILES
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    NT_IORING_REG_FILES_FLAGS Flags;
+    ULONG Count;
+    _Field_size_(Count) PHANDLE Handles;
+} NT_IORING_OP_REGISTER_FILES, *PNT_IORING_OP_REGISTER_FILES;
+
+// private
+/**
+ * The NT_IORING_OP_REGISTER_BUFFERS structure describes a buffer registration operation.
+ */
+typedef struct _NT_IORING_OP_REGISTER_BUFFERS
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    NT_IORING_REG_BUFFERS_FLAGS Flags;
+    ULONG Count;
+    struct IORING_BUFFER_INFO *Buffers; // ntioring_x.h
+} NT_IORING_OP_REGISTER_BUFFERS, *PNT_IORING_OP_REGISTER_BUFFERS;
+
+// private
+/**
+ * The NT_IORING_OP_CANCEL structure describes a cancel operation.
+ */
+typedef struct _NT_IORING_OP_CANCEL
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    NT_IORING_HANDLEREF File;
+    ULONG64 CancelId;
+} NT_IORING_OP_CANCEL, *PNT_IORING_OP_CANCEL;
+
+// private
+/**
+ * The NT_IORING_OP_READ_SCATTER structure describes a scatter read operation.
+ */
+typedef struct _NT_IORING_OP_READ_SCATTER
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    ULONG Padding;
+    NT_IORING_HANDLEREF File;
+    ULONG SegmentCount;
+    union _FILE_SEGMENT_ELEMENT *SegmentArray;
+    ULONG64 Offset;
+    ULONG Length;
+    ULONG Key;
+} NT_IORING_OP_READ_SCATTER, *PNT_IORING_OP_READ_SCATTER;
+
+// private
+/**
+ * The NT_IORING_OP_WRITE_GATHER structure describes a gather write operation.
+ */
+typedef struct _NT_IORING_OP_WRITE_GATHER
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    NT_WRITE_FLAGS Flags;
+    NT_IORING_HANDLEREF File;
+    ULONG SegmentCount;
+    union _FILE_SEGMENT_ELEMENT *SegmentArray;
+    ULONG64 Offset;
+    ULONG Length;
+    ULONG Key;
+} NT_IORING_OP_WRITE_GATHER, *PNT_IORING_OP_WRITE_GATHER;
+
+// private
+/**
+ * The NT_IORING_OP_BATCH_START structure describes the start of a batch of operations.
+ *
+ * \remarks Available since 27H2.
+ */
+typedef struct _NT_IORING_OP_BATCH_START
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+} NT_IORING_OP_BATCH_START, *PNT_IORING_OP_BATCH_START;
+
+// private
+/**
+ * The NT_IORING_BATCH_SIGNAL_TYPE enumeration defines the objects signaled when a batch of operations completes.
+ *
+ * \remarks Available since 27H2. The type is named IORING_BATCH_SIGNAL_TYPE in the symbols, without the prefix.
+ */
+typedef enum _NT_IORING_BATCH_SIGNAL_TYPE
+{
+    NtIoRingBatchSignalNone = 0,
+    NtIoRingBatchSignalEvent = 1,
+    NtIoRingBatchSignalSemaphore = 2,
+    NtIoRingBatchSignalDxgxFence = 3
+} NT_IORING_BATCH_SIGNAL_TYPE;
+
+// private
+/**
+ * The NT_IORING_OP_BATCH_END structure describes the end of a batch of operations.
+ *
+ * \remarks Available since 27H2.
+ */
+typedef struct _NT_IORING_OP_BATCH_END
+{
+    NT_IORING_OP_FLAGS CommonOpFlags;
+    NT_IORING_BATCH_SIGNAL_TYPE SignalType; // IORING_BATCH_SIGNAL_TYPE
+    HANDLE SignalHandle;
+    ULONG64 SignalContext;
+} NT_IORING_OP_BATCH_END, *PNT_IORING_OP_BATCH_END;
+
+// private
+/**
+ * The NT_IORING_OP_RESERVED structure reserves space for the largest I/O ring operation.
+ */
+typedef struct _NT_IORING_OP_RESERVED
+{
+    ULONG64 Argument1;
+    ULONG64 Argument2;
+    ULONG64 Argument3;
+    ULONG64 Argument4;
+    ULONG64 Argument5;
+    ULONG64 Argument6;
+} NT_IORING_OP_RESERVED, *PNT_IORING_OP_RESERVED;
+
+// private
+/**
+ * The NT_IORING_SQE structure describes a submission queue entry.
+ */
+typedef struct _NT_IORING_SQE
+{
+    ULONG OpCode; // IORING_OP_CODE
+    NT_IORING_SQE_FLAGS Flags;
+    union
+    {
+        ULONG64 UserData;
+        ULONG64 PaddingUserDataForWow;
+    };
+    union
+    {
+        NT_IORING_OP_READ Read;
+        NT_IORING_OP_REGISTER_FILES RegisterFiles;
+        NT_IORING_OP_REGISTER_BUFFERS RegisterBuffers;
+        NT_IORING_OP_CANCEL Cancel;
+        NT_IORING_OP_WRITE Write;
+        NT_IORING_OP_FLUSH Flush;
+        NT_IORING_OP_READ_SCATTER ReadScatter;
+        NT_IORING_OP_WRITE_GATHER WriteGather;
+        NT_IORING_OP_BATCH_START BatchStart; // since 27H2
+        NT_IORING_OP_BATCH_END BatchEnd;
+        NT_IORING_OP_RESERVED ReservedMaxSizePadding;
+    };
+} NT_IORING_SQE, *PNT_IORING_SQE;
+
+// private
+/**
+ * The NT_IORING_CQE structure describes a completion queue entry.
+ */
+typedef struct _NT_IORING_CQE
+{
+    union
+    {
+        ULONG64 UserData;
+        ULONG64 PaddingUserDataForWow;
+    };
+    IO_STATUS_BLOCK IoStatus;
+} NT_IORING_CQE, *PNT_IORING_CQE;
+
+// private
+/**
+ * The NT_IORING_SUBMISSION_QUEUE structure contains the submission queue shared with the kernel.
+ */
+typedef struct _NT_IORING_SUBMISSION_QUEUE
+{
+    ULONG Head;
+    ULONG Tail;
+    NT_IORING_SQ_FLAGS Flags;
+    NT_IORING_SQE Entries[ANYSIZE_ARRAY];
+} NT_IORING_SUBMISSION_QUEUE, *PNT_IORING_SUBMISSION_QUEUE;
+
+// private
+/**
+ * The NT_IORING_COMPLETION_QUEUE structure contains the completion queue shared with the kernel.
+ */
+typedef struct _NT_IORING_COMPLETION_QUEUE
+{
+    ULONG Head;
+    ULONG Tail;
+    NT_IORING_CQE Entries[ANYSIZE_ARRAY];
+} NT_IORING_COMPLETION_QUEUE, *PNT_IORING_COMPLETION_QUEUE;
+
+// private
+/**
+ * The NT_IORING_INFO structure contains the queues and settings of an I/O ring, returned by NtCreateIoRing.
+ */
+typedef struct _NT_IORING_INFO
+{
+    ULONG IoRingVersion; // IORING_VERSION
+    NT_IORING_CREATE_FLAGS Flags;
+    ULONG SubmissionQueueSize;
+    ULONG SubmissionQueueRingMask;
+    ULONG CompletionQueueSize;
+    ULONG CompletionQueueRingMask;
+    PNT_IORING_SUBMISSION_QUEUE SubmissionQueue;
+    PNT_IORING_COMPLETION_QUEUE CompletionQueue;
+} NT_IORING_INFO, *PNT_IORING_INFO;
+
+// rev
+/**
+ * The NT_IORING_CREATE_PARAMETERS structure specifies the settings for a new I/O ring.
+ *
+ * \remarks The structure and member names are inferred.
+ */
+typedef struct _NT_IORING_CREATE_PARAMETERS
+{
+    ULONG IoRingVersion; // IORING_VERSION
+    ULONG SubmissionQueueSize;
+    ULONG CompletionQueueSize;
+    NT_IORING_CREATE_FLAGS Flags;
+} NT_IORING_CREATE_PARAMETERS, *PNT_IORING_CREATE_PARAMETERS;
+
+// rev
+/**
+ * The NT_IORING_CAPABILITIES structure contains the I/O ring capabilities of the system.
+ *
+ * \remarks The structure and member names are inferred.
+ */
+typedef struct _NT_IORING_CAPABILITIES
+{
+    ULONG MaximumVersion; // IORING_VERSION
+    ULONG OpCodeCount;
+    ULONG FeatureFlags; // IORING_FEATURE_FLAGS
+    ULONG MaximumSubmissionQueueSize;
+    ULONG MaximumCompletionQueueSize;
+} NT_IORING_CAPABILITIES, *PNT_IORING_CAPABILITIES;
+
 /**
  * The NtCreateIoRing routine creates an I/O ring.
  *
  * \param[out] IoRingHandle Pointer to a variable that receives a handle to the I/O ring.
  * \param[in] CreateParametersLength The size of the create parameters buffer.
- * \param[in] CreateParameters Pointer to a caller-allocated buffer containing the create parameters.
+ * \param[in] CreateParameters Pointer to a caller-allocated NT_IORING_CREATE_PARAMETERS structure.
  * \param[in] OutputParametersLength The size of the output parameters buffer.
- * \param[out] OutputParameters Pointer to a buffer that receives the output parameters.
+ * \param[out] OutputParameters Pointer to an NT_IORING_INFO structure that receives the output parameters.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/ioringapi/nf-ioringapi-createioring
  * \remarks This is the native handle/buffer interface, not the Win32 CreateIoRing/HIORING interface. The
@@ -4006,6 +4412,8 @@ NtCreateIoRing(
  * Timeout only when WaitOperations is nonzero. The producer/consumer indices and queue capacities are
  * validated and submission is serialized. Use Flags = 0 unless a flag's contract has been established;
  * acceptance of high bits by a particular build is not a public feature declaration.
+ * \remarks Negative relative intervals use unbiased interrupt time.
+ * The completion-event helper uses a dispatcher wait.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4022,11 +4430,11 @@ NtSubmitIoRing(
  * The NtQueryIoRingCapabilities routine queries the capabilities of I/O rings on the system.
  *
  * \param[in] IoRingCapabilitiesLength The size of the capabilities buffer.
- * \param[out] IoRingCapabilities Pointer to a buffer that receives the capabilities.
+ * \param[out] IoRingCapabilities Pointer to an NT_IORING_CAPABILITIES structure that receives the capabilities.
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/ioringapi/nf-ioringapi-queryioringcapabilities
  * \remarks The native interface requires at least 20 bytes and writes five ULONG values: 400, 9, 2,
- * 65536, and 131072. Output alignment is 1 byte in this implementation. These are native capability words, not
+ * 65536, and 131072 (500, 11, 6, 65536 and 131072 on 27H2). Output alignment is 1 byte in this implementation. These are native capability words, not
  * permission to cast the buffer to the Win32 IORING_CAPABILITIES structure or treat its version encoding as
  * identical. Extra caller capacity is not necessarily initialized.
  */
@@ -4775,7 +5183,7 @@ typedef struct _FLT_CONNECT_CONTEXT
 /**
  * The FLT_PORT_FULL_EA structure is the full extended attribute buffer used to open a filter communication port.
  *
- * EaValue starts at byte 16 on both x86 and x64. EaValueLength excludes the
+ * EaValue starts at byte 16. EaValueLength excludes the
  * EA header and name and equals FLT_PORT_FULL_EA_VALUE_SIZE + SizeOfContext.
  * Pass FLT_PORT_FULL_EA_SIZE + EaValueLength as NtCreateFile's EaLength.
  * Open with FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE and FILE_OPEN_IF;
@@ -4894,7 +5302,7 @@ typedef enum _FLT_LINK_TYPE
 /**
  * The FLT_LINK structure contains the parameters describing a filter manager link operation.
  *
- * Input to FLT_CTL_LINK_HANDLE; this header is 8 bytes on x86 and x64.
+ * Input to FLT_CTL_LINK_HANDLE; this header is 8 bytes.
  * For FILTER, FILTER_INSTANCE and FILTER_VOLUME, place the corresponding
  * parameter block immediately after this header and set ParametersOffset to 8.
  * String offsets are relative to that parameter block, not to FLT_LINK.
@@ -4971,7 +5379,7 @@ typedef enum _ATTACH_TYPE
 /**
  * The FLT_ATTACH structure contains the parameters used to attach a minifilter instance to a volume.
  *
- * Input to FLT_CTL_ATTACH; the fixed header is 20 bytes on x86 and x64.
+ * Input to FLT_CTL_ATTACH; the fixed header is 20 bytes.
  * All sizes and offsets are byte counts relative to this structure. Strings
  * are counted UTF-16; filter/instance names are limited to 0x1FE bytes each,
  * volume names to 0x800 bytes, and altitude strings to 0xFFFE bytes.
