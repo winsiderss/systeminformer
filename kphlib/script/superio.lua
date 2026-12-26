@@ -482,6 +482,15 @@ local W836_PINS = { [4] = { 0x29, 0x06, 0x00 }, [5] = { 0x24, 0x02, 0x00 } }
 local W836_HG_PINS = { [4] = { 0x27, 0x40, 0x40 }, [5] = { 0x27, 0x20, 0x20 } }
 local W836_CONTROL = { 0x0047, 0x01 }
 
+-- The global configuration registers identify returns, by chip ID, each with
+-- its mask and its place in the field.
+local NCT5525_CONFIG = {}
+for _, first in ipairs({ 0xd290, 0xd2b0 }) do
+  for id = first, first + 7 do
+    NCT5525_CONFIG[id] = { { 0x1b, 0x03, 0 }, { 0x2a, 0x01, 2 } }
+  end
+end
+
 local NUVOTON_ROWS = {
   {
     chips = {
@@ -598,6 +607,54 @@ local NUVOTON_ROWS = {
           { 0x0311, 0x3 },
           { 0x0318, 0x2 },
           { 0x0460, 0x4 },
+        },
+      }
+    end,
+  },
+  {
+    chips = {
+      0xd290,
+      0xd291,
+      0xd292,
+      0xd293,
+      0xd294,
+      0xd295,
+      0xd296,
+      0xd297,
+      0xd2b0,
+      0xd2b1,
+      0xd2b2,
+      0xd2b3,
+      0xd2b4,
+      0xd2b5,
+      0xd2b6,
+      0xd2b7,
+    },
+    ldn = 0x0b,
+    exit = EXIT_KEY_AA,
+    bank_mask = 0xff,
+    config_read = NCT5525_CONFIG,
+    monitor = function()
+      return {
+        ids = {
+          { 0x80fe, 0x5c, 0x5c },
+          { 0x00fe, 0xa3, 0xa3 },
+        },
+        reads = {
+          { 0x00fe, 0x1 },
+          { 0x80fe, 0x1 },
+          { 0x0001, 0x3 },
+          { 0x0005, 0x5 },
+          { 0x0010, 0x3 },
+          { 0x0018, 0x2 },
+          { 0x0020, 0x4 },
+          { 0x0028, 0x2 },
+          { 0x004a, 0x2 },
+          { 0x0059, 0x4 },
+          { 0x00b0, 0x3 },
+          { 0x0110, 0x1 },
+          { 0x0120, 0x1 },
+          { 0x01a9, 0x1 },
         },
       }
     end,
@@ -1527,8 +1584,7 @@ local FINTEK_ROWS = {
     active = true,
     bank_mask = 0x00,
     config_id = { 0x23, 0x1934 },
-    -- A global configuration register and mask identify returns, by chip ID.
-    config_read = { [0x0341] = { 0x29, 0x03 } },
+    config_read = { [0x0341] = { { 0x29, 0x03, 0 } } },
     monitor = function()
       return {
         ids = {},
@@ -2163,7 +2219,10 @@ local function configure(s, family)
   s.identified = true
   local read_config = s.configuration_wanted and s.row.config_read and s.row.config_read[id]
   if read_config then
-    s.configuration = rc(s, read_config[1]) & read_config[2]
+    s.configuration = 0
+    for _, c in ipairs(read_config) do
+      s.configuration = s.configuration | (rc(s, c[1]) & c[2]) << c[3]
+    end
   end
   s.orig_ldn = rc(s, 0x07)
   s.ldn_select = true
