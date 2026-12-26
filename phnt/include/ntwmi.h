@@ -36,6 +36,62 @@ typedef ULONG64 CONTROLTRACE_ID;
 #define MAX_ETW_BUFFER_SIZE_WIN7 (1 * 1024)    // in KBytes
 #define MAX_ETW_EVENT_SIZE       0xFFFF        // MAX_USHORT
 
+#define ETW_BYTES_PER_KIB 1024u
+#define ETW_KIB_PER_MIB 1024u
+#define ETW_PRIVATE_SESSION_FLAG 0x01000000u
+#define ETW_PRIVATE_LOGGER_ID_FLAG 0x8000u
+#define ETW_IN_PROCESS_LOGGER_ID_MIN 8
+#define ETW_IN_PROCESS_LOGGER_ID_LIMIT 64
+// Controller fallback when the configured logger limit cannot be queried.
+#define ETW_LOGGER_LIMIT_FALLBACK 128
+#define ETW_CKCL_LOGGER_ID 2
+#define ETW_EVENT_NAME_FILTER_MIN_SIZE 25
+#define ETW_STACKWALK_LEVEL_KW_FILTER_SIZE 24
+#define ETW_FULL_PATH_CHARS 1024
+#define ETW_LOGGER_NAME_CHARS 1024
+#define ETW_LOG_FILE_NAME_CHARS 1040
+#define ETW_QUERY_NAME_CHARS 2048
+
+#define TRACELOGGING_CHANNEL 11
+#define ETW_PROVIDER_TRAITS_CHANNEL 12
+#define TRACELOGGING_TAG_BITS 28
+#define TRACELOGGING_TAG_GROUP_BITS 7
+#define TRACELOGGING_TAG_GROUP_MASK 0x7fu
+#define TRACELOGGING_METADATA_CHAIN_FLAG 0x80u
+#define TRACELOGGING_INPUT_TYPE_MASK 0x1fu
+#define TRACELOGGING_FIXED_COUNT_FLAG 0x20u
+#define TRACELOGGING_VARIABLE_COUNT_FLAG 0x40u
+#define TRACELOGGING_COUNT_FLAGS (TRACELOGGING_FIXED_COUNT_FLAG | TRACELOGGING_VARIABLE_COUNT_FLAG)
+#define TRACELOGGING_TEMPLATE_TAG_SHIFT 4
+
+#define TRACE_HEADER_MARKER_TYPE_MASK 0xffff0000u
+#define ETW_MAX_FILE_BUFFER_SIZE (MAX_ETW_BUFFER_SIZE * ETW_BYTES_PER_KIB)
+#define ETW_REALTIME_BUFFER_LIMIT (64ULL * ETW_KIB_PER_MIB * ETW_BYTES_PER_KIB)
+#define ETW_REALTIME_BUFFERS_PER_PROCESSOR 2
+#define ETW_MAX_EXTENDED_ITEMS 16
+#define ETW_EXTENDED_ITEM_HEADER_WORDS 4
+#define ETW_EXTENDED_ITEM_HEADER_SIZE (ETW_EXTENDED_ITEM_HEADER_WORDS * sizeof(USHORT))
+#define ETW_EXTENDED_ITEM_LINK_FLAG 1u
+// The trace consumer decodes all four PMC count bits in serialized records.
+#define TRACE_HEADER_RECORD_PMC_COUNT_MASK 0x0f00u
+#define ETW_LEGACY_NO_CPUTIME_FLAG 0x02u
+#define ETW_LEGACY_MESSAGE_FLAG 0x04u
+#define ETW_PROCESS_TRACE_HANDLE_LIMIT 64
+#define ETW_RUNDOWN_CHECKPOINT_COUNT 2
+
+// Trace controller and consumer buffer defaults.
+#define ETW_INITIAL_EVENT_CAPACITY 128
+#define ETW_SESSION_BUFFER_SIZE_KIB 64
+#define ETW_INITIAL_EVENT_INFO_SIZE ETW_BYTES_PER_KIB
+#define ETW_TDH_CONTEXT_LIMIT 4
+#define ETW_BITS_PER_BYTE 8
+#define ETW_ULONG_BITS (sizeof(ULONG) * ETW_BITS_PER_BYTE)
+#define ETW_IPV6_ADDRESS_SIZE 16
+#define ETW_INITIAL_MAP_DATA_SIZE 256
+#define ETW_INITIAL_FORMAT_CHARS 256
+#define ETW_INITIAL_STRING_BUILDER_SIZE 256
+#define ETW_INLINE_LOGGER_NAME_BYTES (4 * ETW_BYTES_PER_KIB)
+
 // SystemTraceControlGuid
 #define ETW_KERNEL_RUNDOWN_START 0x00000001
 #define ETW_KERNEL_RUNDOWN_STOP  0x00000002
@@ -2166,23 +2222,24 @@ typedef struct _WMI_MUI_LOAD_STRING
 #include <poppack.h>
 typedef struct _WMI_JOB_INFORMATION
 {
-    GUID JobId;
-    ULONG JobHandle;
+    GUID ContainerId;
+    ULONG JobId;
     ULONG Flags;
     NTSTATUS Status;
 } WMI_JOB_INFORMATION, *PWMI_JOB_INFORMATION;
 
 typedef struct _WMI_JOB_ASSIGN_PROCESS
 {
-    GUID JobId;
-    ULONG JobHandle;
+    GUID ContainerId;
+    ULONG JobId;
     ULONG UniqueProcessId;
     NTSTATUS Status;
 } WMI_JOB_ASSIGN_PROCESS, *PWMI_JOB_ASSIGN_PROCESS;
 
 typedef struct _WMI_JOB_REMOVE_PROCESS
 {
-    GUID JobId;
+    GUID ContainerId;
+    ULONG JobId;
     ULONG UniqueProcessId;
     ULONG RemovalFlags;
     NTSTATUS ExitStatus;
@@ -2203,14 +2260,15 @@ typedef struct _WMI_JOB_SET_QUERY_NET_RATE
 
 typedef struct _WMI_JOB_SET_QUERY_INFORMATION
 {
-    GUID JobId;
-    ULONG JobHandle;
+    GUID ContainerId;
+    ULONG JobId;
     ULONG JobObjectInformationClass;
 } WMI_JOB_SET_QUERY_INFORMATION, *PWMI_JOB_SET_QUERY_INFORMATION;
 
 typedef struct _WMI_JOB_SEND_NOTIFICATION_INFORMATION
 {
-    GUID JobId;
+    GUID ContainerId;
+    ULONG JobId;
     ULONG NotificationId;
 } WMI_JOB_SEND_NOTIFICATION_INFORMATION, *PWMI_JOB_SEND_NOTIFICATION_INFORMATION;
 
@@ -2315,6 +2373,7 @@ typedef struct _WMI_EXTENDED_THREAD_INFORMATION
     UCHAR PagePriority;
     UCHAR IoPriority;
     UCHAR Flags;
+    WCHAR ThreadName[ANYSIZE_ARRAY];
 } WMI_EXTENDED_THREAD_INFORMATION, *PWMI_EXTENDED_THREAD_INFORMATION;
 
 typedef struct _WMI_EXTENDED_THREAD_INFORMATION64
@@ -2337,6 +2396,7 @@ typedef struct _WMI_EXTENDED_THREAD_INFORMATION64
     UCHAR PagePriority;
     UCHAR IoPriority;
     UCHAR Flags;
+    WCHAR ThreadName[ANYSIZE_ARRAY];
 } WMI_EXTENDED_THREAD_INFORMATION64, *PWMI_EXTENDED_THREAD_INFORMATION64;
 
 //
@@ -2932,12 +2992,36 @@ typedef struct _WMI_CONTEXTSWAP
         CHAR SpareByte;
     } DUMMYUNIONNAME2;
     UCHAR OldThreadWaitReason;
-    CHAR OldThreadWaitMode;
+    union
+    {
+        struct
+        {
+            UCHAR OldThreadWaitMode : 1;
+            UCHAR OldThreadBamQosLevel : 3;
+            UCHAR NewThreadBamQosLevel : 3;
+            UCHAR Reserved : 1;
+        } DUMMYSTRUCTNAME;
+        UCHAR Flags;
+    } DUMMYUNIONNAME3;
     UCHAR OldThreadState;
     UCHAR OldThreadIdealProcessor;
 
     ULONG NewThreadWaitTime;
     LONG OldThreadRemainingQuantum;
+
+    union
+    {
+        struct
+        {
+            UCHAR OldThreadApcDisabled : 1;
+            UCHAR OldThreadAllApcDisabled : 1;
+            UCHAR NewThreadApcDisabled : 1;
+            UCHAR NewThreadAllApcDisabled : 1;
+            UCHAR Flags2Reserved : 4;
+        } DUMMYSTRUCTNAME;
+        UCHAR Flags2;
+    } DUMMYUNIONNAME4;
+    UCHAR Spare[3];
 } WMI_CONTEXTSWAP, *PWMI_CONTEXTSWAP;
 
 #define WMI_SPINLOCK_EVENT_EXECUTE_DPC_BIT         6
@@ -3120,7 +3204,7 @@ typedef struct _ETW_ANTI_STARVATION_BOOST_EVENT
     ULONG ThreadId;
     USHORT ProcessorIndex;
     SCHAR OldPriority;
-    UCHAR SpareByte;
+    SCHAR NewPriority; // since 27H2
 } ETW_ANTI_STARVATION_BOOST_EVENT, *PETW_ANTI_STARVATION_BOOST_EVENT;
 
 //
@@ -3136,8 +3220,10 @@ typedef struct _ETW_AUTOBOOST_SET_PRIORITY_FLOOR_EVENT
     {
         struct
         {
-            SCHAR NewIoPriorityFloor : 4;
-            SCHAR OldIoPriority : 4;
+            SCHAR NewIoPriorityFloor : 3;
+            SCHAR OldIoPriority : 3;
+            SCHAR NewIoQoSPriorityFloor : 1;
+            SCHAR OldIoQoSPriority : 1;
         };
         SCHAR IoPriorities;
     };
@@ -3148,8 +3234,8 @@ typedef struct _ETW_AUTOBOOST_SET_PRIORITY_FLOOR_EVENT
         {
             UCHAR ExecutingDpc : 1;
             UCHAR WakeupBoost : 1;
-            UCHAR BoostedOutstandingIrps : 1;
-            UCHAR Reserved : 5;
+            UCHAR BoostedOutstandingIrps : 2;
+            UCHAR Reserved : 4;
         };
         UCHAR Flags;
     };
@@ -3195,10 +3281,21 @@ typedef struct _ETW_PRIORITY_EVENT
 
 typedef struct _ETW_THREAD_AFFINITY_EVENT
 {
-    KAFFINITY Mask;
     ULONG ThreadId;
-    USHORT Group;
-    USHORT Reserved;
+    USHORT PrimaryGroup;
+    union
+    {
+        struct
+        {
+            UCHAR FullSystemAffinity : 1;
+            UCHAR SystemAffinityActive : 1;
+            UCHAR RundownEvent : 1;
+            UCHAR ReservedFlags : 5;
+        };
+        UCHAR AllFlags;
+    };
+    UCHAR GroupMasksCount;
+    // The affinity masks follow this structure.
 } ETW_THREAD_AFFINITY_EVENT, *PETW_THREAD_AFFINITY_EVENT;
 
 
@@ -3329,6 +3426,7 @@ typedef struct _ETW_WAKE_COUNTER_EVENT
     ULONG_PTR Tag;
     ULONG ProcessId;
     LONG Count;
+    ULONG64 CounterValue;
 } ETW_WAKE_COUNTER_EVENT, *PETW_WAKE_COUNTER_EVENT;
 
 //
@@ -3424,12 +3522,13 @@ typedef struct _ETW_HEAP_EVENT_CREATE
 #define HEAP_LOG_ALLOCATE_NEW_SEGMENT 12
 #define HEAP_LOG_DECOMMIT_PAGE_RANGE 13
 
+#include <pshpack1.h>
 typedef struct _HEAP_EVENT_COMMIT_DECOMMIT
 {
     PVOID  HeapHandle;
     PVOID  Block;
     SIZE_T Size;
-    ULONG  Caller;
+    ULONG  Caller; // trailing padding removed after 24H2
 } HEAP_EVENT_COMMIT_DECOMMIT, *PHEAP_EVENT_COMMIT_DECOMMIT;
 
 typedef struct _HEAP_COMMIT_DECOMMIT
@@ -3437,6 +3536,19 @@ typedef struct _HEAP_COMMIT_DECOMMIT
     SYSTEM_TRACE_HEADER Header;
     HEAP_EVENT_COMMIT_DECOMMIT Event;
 } HEAP_COMMIT_DECOMMIT, *PHEAP_COMMIT_DECOMMIT;
+#include <poppack.h>
+
+// private
+/**
+ * The HEAP_TYPE enumeration identifies the heap implementation.
+ */
+typedef enum _HEAP_TYPE
+{
+    HeapTypeUndefined = 0,
+    HeapTypeNTHeap = 1,
+    HeapTypeSegmentHeap = 2,
+    HeapTypeMax = 3
+} HEAP_TYPE;
 
 typedef struct _HEAP_EVENT_SUBSEGMENT_ALLOC_FREE
 {
@@ -3444,6 +3556,8 @@ typedef struct _HEAP_EVENT_SUBSEGMENT_ALLOC_FREE
     PVOID  SubSegment;
     SIZE_T SubSegmentSize;
     SIZE_T BlockSize;
+    UCHAR HeapType; // HEAP_TYPE (inferred) // newer than 24H2
+    UCHAR Spare[7];
 } HEAP_EVENT_SUBSEGMENT_ALLOC_FREE, *PHEAP_EVENT_SUBSEGMENT_ALLOC_FREE;
 
 typedef struct _HEAP_SUBSEGMENT_FREE
@@ -3512,6 +3626,7 @@ typedef struct _ETW_HEAP_EVENT_SNAPSHOT
     ULONG FreeListLength;
     ULONG UCRLength;
     SIZE_T AllocatedSpace;          // Total allocated space in heap, in bytes
+    ULONG_PTR HeapTag_;
 } ETW_HEAP_EVENT_SNAPSHOT, *PETW_HEAP_EVENT_SNAPSHOT;
 
 typedef struct _ETW_HEAP_EVENT_RUNDOWN_RANGE
@@ -3730,7 +3845,8 @@ typedef struct _ETW_SET_TIMER_EVENT
     ULONG Period;
     UCHAR EncodedDelay;
     UCHAR Reserved0;
-    USHORT Reserved1;
+    USHORT UniqueProcessId;
+    ULONG64 InterruptTime; // newer than 24H2
 } ETW_SET_TIMER_EVENT, *PETW_SET_TIMER_EVENT;
 
 typedef struct _ETW_CANCEL_TIMER_EVENT
@@ -3744,11 +3860,13 @@ typedef struct _ETW_TIMER_EXPIRATION_EVENT
     ULONG_PTR TimerAddress;
     ULONG_PTR DeferredRoutine;
     UCHAR EncodedDelay;
+    ULONG64 InterruptTime; // newer than 24H2
 } ETW_TIMER_EXPIRATION_EVENT, *PETW_TIMER_EXPIRATION_EVENT;
 
 typedef struct _ETW_TIMER_EXPIRATION_START_EVENT
 {
     ULONG64 InterruptTime;
+    BOOLEAN HrTimerExpirationOnly;
 } ETW_TIMER_EXPIRATION_START_EVENT, *PETW_TIMER_EXPIRATION_START_EVENT;
 
 #define ETW_KTIMER2_HAS_CALLBACK        0x01
@@ -3777,6 +3895,7 @@ typedef struct _ETW_SET_KTIMER2_EVENT
     ULONG_PTR Callback;
     ULONG_PTR CallbackContextKey;
     UCHAR Flags;
+    ULONG64 InterruptTime; // newer than 24H2
 } ETW_SET_KTIMER2_EVENT, *PETW_SET_KTIMER2_EVENT;
 
 typedef ETW_SET_KTIMER2_EVENT ETW_KTIMER2_EXPIRATION_EVENT, *PETW_KTIMER2_EXPIRATION_EVENT;
@@ -3817,6 +3936,7 @@ typedef enum _PERFINFO_DYNAMIC_TICK_VETO_REASON
     DynamicTickVetoClockConstraint,
     DynamicTickVetoClockOutOfSync,
     DynamicTickVetoClockUpdateFailed,
+    DynamicTickVetoNoDeepSleep,
     DynamicTickVetoMax
 } PERFINFO_DYNAMIC_TICK_VETO_REASON, *PPERFINFO_DYNAMIC_TICK_VETO_REASON;
 
@@ -4310,7 +4430,21 @@ DEFINE_GUID( /* 2d9f3a42-01d4-4733-97f7-041e8021dc84 */
     0x97, 0xf7, 0x04, 0x1e, 0x80, 0x21, 0xdc, 0x84
     );
 
-/** GUID for kernel rundown events. */
+/**
+ * Selects rundown from a built-in logger via EVENT_CONTROL_CODE_ENABLE_PROVIDER.
+ * The source logger's current configuration selects the event families.
+ * The session handle supplied with the request selects the destination.
+ *
+ * | MatchAnyKeyword | Source | Phase |
+ * |---|---|---|
+ * | ETW_KERNEL_RUNDOWN_START (0x1) | Built-in kernel logger | Start |
+ * | ETW_KERNEL_RUNDOWN_STOP (0x2) | Built-in kernel logger | Stop |
+ * | ETW_CKCL_RUNDOWN_START (0x4) | Circular Kernel Context Logger | Start |
+ * | ETW_CKCL_RUNDOWN_STOP (0x8) | Circular Kernel Context Logger | Stop |
+ * | ETW_FILENAME_RUNDOWN (0x10) | Dedicated file-name rundown handler | File-name rundown |
+ *
+ * Start and stop select the rundown phase and leave the logger running.
+ */
 DEFINE_GUID( /* 3b9c9951-3480-4220-9377-9c8e5184f5cd */
     KernelRundownGuid,
     0x3b9c9951,
@@ -5008,6 +5142,23 @@ typedef struct _PERFINFO_PPM_IDLE_STATE_CHANGE
 #define PERFINFO_PPM_IDLE_FLAG_PLATFORM_HINT_OVERRIDE (1 << 12)
 #define PERFINFO_PPM_IDLE_FLAG_DURATION_EXPIRATION    (1 << 13)
 
+// private
+/**
+ * The KCLOCK_TIMER_DEADLINE_TYPE enumeration identifies the timer that is expected to wake an idle processor.
+ */
+typedef enum _KCLOCK_TIMER_DEADLINE_TYPE
+{
+    KClockTimerKTimerExpirationNonHr = 0,
+    KClockTimerKTimerExpirationPseudoHr = 1,
+    KClockTimerKTimer2ExpirationHr = 2,
+    KClockTimerKTimersMax = 2,
+    KClockTimerQuantumEnd = 3,
+    KClockTimerGroupSchedulingGenerationEnd = 4,
+    KClockTimerIdlePromotion = 5,
+    KClockTimerBamQosHysteresisEnd = 6,
+    KClockTimerMax = 7
+} KCLOCK_TIMER_DEADLINE_TYPE;
+
 typedef struct _PERFINFO_PPM_IDLE_STATE_ENTER
 {
     ULONG State;
@@ -5016,7 +5167,7 @@ typedef struct _PERFINFO_PPM_IDLE_STATE_ENTER
         struct
         {
             USHORT Properties;
-            UCHAR ExpectedWakeReason;
+            UCHAR ExpectedWakeReason; // KCLOCK_TIMER_DEADLINE_TYPE (inferred)
             UCHAR Reserved;
         };
         ULONG Flags;
@@ -5339,9 +5490,9 @@ typedef struct _PERFINFO_PAGE_RANGE_IDENTITY
     {
         PVOID ProtoPteAddress;              // Large page PFMapped sections.
         ULONG_PTR PageFrameIndex;           // DriverLocked/UserPhysical Mdls, and WS rundown.
+        PVOID VirtualAddress;                   // Page virtual address (set by MiQueryLeafPte).
     };
     SIZE_T PageCount;                       // Number of pages.
-    PVOID VirtualAddress;                   // Page virtual address (set by MiQueryLeafPte).
 } PERFINFO_PAGE_RANGE_IDENTITY, *PPERFINFO_PAGE_RANGE_IDENTITY;
 
 // WsShareable / PFN-info rundown events (e.g. PERFINFO_LOG_TYPE_WSSHAREABLE_RUNDOWN, EVENT_TRACE_GROUP_MEMORY | 0x84):
@@ -6349,7 +6500,11 @@ typedef struct _ETW_SYSTEM_LOGGER_SETTINGS
     ETW_SYSTEM_LOGGER EtwpSystemLogger[8];         // (silo +0x1198)
     volatile ULONG EtwpActiveSystemLoggers;       // (silo +0x11A8)
     PERFINFO_GROUPMASK SiloGlobalGroupMask;       // (silo +0x11AC)
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_10_RS3
+    PERFINFO_GROUPMASK EtwpGroupMasks[9];
+#else
     PERFINFO_GROUPMASK EtwpGroupMasks[10];        // (silo +0x11CC)
+#endif
 } ETW_SYSTEM_LOGGER_SETTINGS, *PETW_SYSTEM_LOGGER_SETTINGS;
 
 //
@@ -6648,6 +6803,7 @@ typedef struct _ETW_ENABLE_NOTIFICATION_PACKET
     UCHAR ReplyLevel;
     UCHAR ReplySource;
     ULONG ReplyEnableProperty;
+    ULONG ReplyEnableNotificationType;
     ULONG FilterDescCount;
     //EVENT_FILTER_DESCRIPTOR FilterDescriptors[ANYSIZE_ARRAY]; // optional
 } ETW_ENABLE_NOTIFICATION_PACKET, *PETW_ENABLE_NOTIFICATION_PACKET;
@@ -6775,7 +6931,14 @@ EtwEventUnregister(
     _In_ REGHANDLE RegHandle
     );
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmicrosoft-enum-forward-reference"
+#endif
 typedef enum _EVENT_INFO_CLASS EVENT_INFO_CLASS;
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 
 /**
  * The EtwEventSetInformation routine configures registration options for an ETW event provider.
@@ -6823,7 +6986,8 @@ EtwRegisterSecurityProvider(
  * \param Keyword The keyword bitmask to test.
  * \return TRUE if the provider is enabled for the specified level and keyword; otherwise, FALSE.
  * \remarks Returns an enablement predicate for the registration and event filtering, not a delivery guarantee. 
- * A disabled provider can make a subsequent event write succeed without recording anything. Enablement can change between query and write.
+ * A disabled provider can make a subsequent event write succeed without recording anything.
+ * Enablement can change between query and write.
  */
 NTSYSAPI
 BOOLEAN
@@ -6841,7 +7005,8 @@ EtwEventProviderEnabled(
  * \param EventDescriptor A pointer to the descriptor of the event to test.
  * \return TRUE if the event is enabled; otherwise, FALSE.
  * \remarks Returns an enablement predicate for the registration and event filtering, not a delivery guarantee.
- * A disabled provider can make a subsequent event write succeed without recording anything. Enablement can change between query and write.
+ * A disabled provider can make a subsequent event write succeed without recording anything.
+ * Enablement can change between query and write.
  */
 NTSYSAPI
 BOOLEAN
@@ -6859,7 +7024,8 @@ EtwEventEnabled(
  * \param UserDataCount The number of user data descriptor items in UserData.
  * \param UserData Optional pointer to an array of event data descriptor items.
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Returns a Win32 error code. ERROR_SUCCESS does not prove an event was recorded: a disabled provider takes a successful no-delivery path. 
+ * \remarks Returns a Win32 error code.
+ * ERROR_SUCCESS does not prove an event was recorded: a disabled provider takes a successful no-delivery path.
  * Descriptor counts are element counts and payload lengths are bytes; user data pointers remain caller-owned for the call. 
  * Full consumer/session delivery is separate from provider registration.
  */
@@ -7042,7 +7208,8 @@ EtwEventWriteNoRegistration(
  * \param ControlCode The activity identifier control code to perform.
  * \param ActivityId A pointer to a GUID that specifies or receives the activity identifier.
  * \return A Win32 error code. ERROR_SUCCESS on success.
- * \remarks Controls the calling thread activity identifier. GET_ID, SET_ID and CREATE_ID have different input/output use of ActivityId; 
+ * \remarks Controls the calling thread activity identifier.
+ * GET_ID, SET_ID and CREATE_ID have different input/output use of ActivityId;
  * preserve and restore an existing identifier around temporary instrumentation. The result is a Win32 error code, not NTSTATUS.
  */
 NTSYSAPI
@@ -7063,7 +7230,8 @@ EtwEventActivityIdControl(
  * \param RegHandle Receives the registration handle.
  * \return A Win32 error code. ERROR_SUCCESS on success.
  * \remarks Participates in the ETW provider notification/request/reply protocol and reports Win32 errors. 
- * It is not an event-payload write or an arbitrary IPC replacement. Notification buffers, callback lifetimes and reply ownership must follow their specific protocol.
+ * It is not an event-payload write or an arbitrary IPC replacement.
+ * Notification buffers, callback lifetimes and reply ownership must follow their specific protocol.
  */
 NTSYSAPI
 ULONG
@@ -7083,7 +7251,8 @@ EtwNotificationRegister(
  * \param Context Optional pointer receiving the context previously supplied during registration.
  * \return A Win32 error code. ERROR_SUCCESS on success.
  * \remarks Unregisters the provider/notification handle through the ETW runtime. 
- * The result is a Win32 error code, not NTSTATUS. A registration handle is not a kernel HANDLE for NtClose; use the corresponding ETW lifetime operation.
+ * The result is a Win32 error code, not NTSTATUS.
+ * A registration handle is not a kernel HANDLE for NtClose; use the corresponding ETW lifetime operation.
  */
 NTSYSAPI
 ULONG
@@ -7117,6 +7286,21 @@ EtwSendNotification(
     _Out_ PULONG ReplySizeNeeded
     );
 
+// Delivers a notification to providers in an in-process ETW session.
+NTSYSAPI
+ULONG
+NTAPI
+EtwDeliverDataBlock(
+    _In_ PETW_NOTIFICATION_HEADER DataBlock
+    );
+
+NTSYSAPI
+ULONG
+NTAPI
+EtwProcessPrivateLoggerRequest(
+    _Inout_ PETW_NOTIFICATION_HEADER Notification
+    );
+
 /**
  * The EtwReplyNotification routine replies to an ETW notification delivered to a notification callback.
  *
@@ -7141,7 +7325,8 @@ EtwReplyNotification(
  * \param ReturnLength Receives the number of bytes written or required.
  * \return A Win32 error code. ERROR_SUCCESS on success.
  * \remarks Enumerates process registrations, with Win32 sizing/error conventions. 
- * This exposes registration metadata rather than captured events or a list of enabled consumers. Respect output capacity and the reported size/count.
+ * This exposes registration metadata rather than captured events or a list of enabled consumers.
+ * Respect output capacity and the reported size/count.
  */
 NTSYSAPI
 ULONG
@@ -7384,12 +7569,12 @@ typedef enum _ETWTRACECONTROLCODE
     EtwRealtimeTransition = 7,                      // inout WMI_LOGGER_INFORMATION (>= 0xB0)
     // reserved
     EtwRealtimeConnectCode = 11,                    // inout ETW_REALTIME_CONNECT_INFORMATION
-    EtwActivityIdCreate = 12,                       // out ETW_ACTIVITY_ID_CREATE_INFORMATION
+    EtwActivityIdCreate = 12,                       // out ETW_ACTIVITY_ID_CREATE_INFORMATION (also in on Windows 7)
     EtwWdiScenarioCode = 13,                        // in ETW_WDI_SCENARIO_INFORMATION
     EtwRealtimeDisconnectCode = 14,                 // in ETW_REALTIME_DISCONNECT_INFORMATION
     EtwRegisterGuidsCode = 15,                      // in ETW_UM_REGISTRATION_INFORMATION, out ETW_UM_REGISTRATION_REPLY
     EtwReceiveNotification = 16,                    // out ETW_NOTIFICATION_HEADER + payload
-    EtwSendDataBlock = 17,                          // in ETW_ENABLE_NOTIFICATION_PACKET, out ETW_SESSION_NOTIFICATION_PACKET
+    EtwSendDataBlock = 17,                          // in ETW_ENABLE_NOTIFICATION_PACKET, out ETW_NOTIFICATION_HEADER (0x48)
     EtwSendReplyDataBlock = 18,                     // in ETW_NOTIFICATION_HEADER + payload
     EtwReceiveReplyDataBlock = 19,                  // in ETW_RECEIVE_REPLY_DATA_BLOCK_INFORMATION, out ETW_NOTIFICATION_HEADER + payload
     EtwWdiSemUpdate = 20,                           // inout no input/output buffers
@@ -7402,7 +7587,7 @@ typedef enum _ETWTRACECONTROLCODE
     EtwAddNotificationEvent = 27,                   // in ETW_NOTIFICATION_EVENT_INFORMATION
     EtwUpdateDisallowList = 28,                     // in ETW_UPDATE_DISALLOW_LIST_INFORMATION
     EtwSetEnableAllKeywordsCode = 29,               // in not implemented
-    EtwSetProviderTraitsCode = 30,                  // in ETW_SET_PROVIDER_TRAITS_INFORMATION, out ETW_SET_PROVIDER_TRAITS_REPLY
+    EtwSetProviderTraitsCode = 30,                  // in ETW_SET_PROVIDER_TRAITS_INFORMATION, out ETW_ENABLE_NOTIFICATION_PACKET (>= 0x78)
     EtwUseDescriptorTypeCode = 31,                  // in ETW_USE_DESCRIPTOR_TYPE_INFORMATION
     EtwEnumTraceGroupList = 32,                     // out ETW_TRACE_GUID_LIST
     EtwGetTraceGroupInfo = 33,                      // in ETW_TRACE_GROUP_INFO_INFORMATION, out ETW_TRACE_GROUP_INFO
@@ -7419,24 +7604,92 @@ typedef enum _ETWTRACECONTROLCODE
     EtwQueryUsedProcessorCount = 44,                // in ETW_QUERY_USED_PROCESSOR_COUNT_INFORMATION (LoggerId), out ULONG // since WIN11
     EtwGetPmcOwnership = 45,                        // inout ETW_PMC_OWNERSHIP_INFORMATION
     EtwGetPmcSessions = 46,                         // out ETW_PMC_SESSION_INFORMATION[]
-    EtwTraceControlMax = 47,
+    EtwTrackProviderBinaryEx = 47,                  // in ETW_PROVIDER_BINARY_TRACKING_INFORMATION // rev (name inferred)
+    EtwTraceControlMax = 48,
 } ETWTRACECONTROLCODE;
 
 // rev
+// The Windows 7 and Windows 8 real-time connect request uses 0x50 bytes.
+typedef struct _ETW_REALTIME_CONNECT_INFORMATION_WIN7
+{
+    ULONG LoggerId;                            // Identifier of the logger to connect to.
+    ULONG BufferSize;                          // Size of the reserved buffer region, in bytes.
+    union
+    {
+        ULONGLONG BufferValue;                 // Fixed-width address of the reserved buffer region.
+        PVOID Buffer;                          // Base address of the reserved buffer region.
+    };
+    union
+    {
+        ULONGLONG BufferBitMapValue;           // Fixed-width address of the bitmap backing words.
+        PULONG BufferBitMap;                   // RTL_BITMAP.Buffer for the reserved buffer region.
+    };
+    ULONGLONG DisconnectEvent;                 // Event signaled when the consumer disconnects.
+    ULONGLONG DataAvailableEvent;              // Event signaled when trace buffers are ready.
+    ULONGLONG UserBufferListHead;              // Address of the consumer buffer list head.
+    union
+    {
+        ULONGLONG UserBufferCountValue;        // Fixed-width address of the consumer buffer count.
+        PULONG UserBufferCount;                // Address of the consumer buffer count.
+    };
+    ULONGLONG ConnectionHandle;                // Handle returned for the connection.
+    LONGLONG ReferenceTime;                    // Reference system time for timestamp conversion.
+    LONGLONG ReferenceCounter;                 // Counter value corresponding to ReferenceTime.
+} ETW_REALTIME_CONNECT_INFORMATION_WIN7, *PETW_REALTIME_CONNECT_INFORMATION_WIN7;
+
+// rev
+// Addresses and handles occupy fixed-width slots in the trace-control buffer.
 typedef struct _ETW_REALTIME_CONNECT_INFORMATION
 {
-    ULONG LoggerId;
-    ULONG BufferSize;
-    PVOID ReservedBufferSpace;
-    PVOID ReservedBufferSpaceBitMap;
-    HANDLE DisconnectEvent;
-    HANDLE DataAvailableEvent;
-    PSINGLE_LIST_ENTRY UserBufferListHead;
-    PULONG UserBufferCount;
-    PULONG EventsLostCount;
-    PULONG BuffersLostCount;
-    HANDLE ConnectionHandle;
-    ULONG Reserved[4];
+    ULONG LoggerId;                            // Identifier of the logger to connect to.
+    ULONG BufferSize;                          // Size of the reserved buffer region, in bytes.
+    union
+    {
+        ULONGLONG BufferValue;                 // Fixed-width address of the reserved buffer region.
+        PVOID Buffer;                          // Base address of the reserved buffer region.
+    };
+    union
+    {
+        ULONGLONG BufferBitMapValue;           // Fixed-width address of the bitmap backing words.
+        PULONG BufferBitMap;                   // RTL_BITMAP.Buffer for the reserved buffer region.
+    };
+    union
+    {
+        ULONGLONG DisconnectEventValue;        // Fixed-width disconnect event handle.
+        HANDLE DisconnectEvent;                // Event signaled when the consumer disconnects.
+    };
+    union
+    {
+        ULONGLONG DataAvailableEventValue;     // Fixed-width data-available event handle.
+        HANDLE DataAvailableEvent;             // Event signaled when trace buffers are ready.
+    };
+    union
+    {
+        ULONGLONG UserBufferListHeadValue;     // Fixed-width address of the consumer buffer list head.
+        PSINGLE_LIST_ENTRY UserBufferListHead; // Address of the consumer buffer list head.
+    };
+    union
+    {
+        ULONGLONG UserBufferCountValue;        // Fixed-width address of the consumer buffer count.
+        PULONG UserBufferCount;                // Address of the consumer buffer count.
+    };
+    union
+    {
+        ULONGLONG EventsLostCountValue;        // Fixed-width address of the lost event count.
+        PULONG EventsLostCount;                // Address of the lost event count.
+    };
+    union
+    {
+        ULONGLONG BuffersLostCountValue;       // Fixed-width address of the lost buffer count.
+        PULONG BuffersLostCount;               // Address of the lost buffer count.
+    };
+    union
+    {
+        ULONGLONG ConnectionHandleValue;       // Fixed-width handle returned for the connection.
+        HANDLE ConnectionHandle;               // Handle returned for the connection.
+    };
+    LONGLONG ReferenceTime;                    // Reference system time for timestamp conversion.
+    LONGLONG ReferenceCounter;                 // Counter value corresponding to ReferenceTime.
 } ETW_REALTIME_CONNECT_INFORMATION, *PETW_REALTIME_CONNECT_INFORMATION;
 
 // rev
@@ -7460,8 +7713,14 @@ typedef struct _ETW_WDI_SCENARIO_INFORMATION
 // rev
 typedef struct _ETW_REALTIME_DISCONNECT_INFORMATION
 {
-    HANDLE Handle;
+    union
+    {
+        ULONGLONG HandleValue;
+        HANDLE Handle;
+    };
 } ETW_REALTIME_DISCONNECT_INFORMATION, *PETW_REALTIME_DISCONNECT_INFORMATION;
+
+static_assert(sizeof(ETW_REALTIME_DISCONNECT_INFORMATION) == 0x8, "ETW_REALTIME_DISCONNECT_INFORMATION");
 
 // rev
 typedef struct _ETW_UM_REGISTRATION_INFORMATION
@@ -7470,8 +7729,16 @@ typedef struct _ETW_UM_REGISTRATION_INFORMATION
     ULONG RegType;
     USHORT LoggerId;
     USHORT Reserved0;
-    HANDLE ReplyHandle;
-    PVOID ReplyCallback;
+    union
+    {
+        ULONGLONG ReplyHandleValue;
+        HANDLE ReplyHandle;
+    };
+    union
+    {
+        ULONGLONG ReplyCallbackValue;
+        PVOID ReplyCallback;
+    };
     ULONG ReplyBufferSize;
     ULONG Reserved1;
     UCHAR Reserved2[0x40];
@@ -7483,6 +7750,8 @@ typedef struct _ETW_UM_REGISTRATION_INFORMATION
     ULONG TraitsFlags;
     ULONG HasPayload;
 } ETW_UM_REGISTRATION_INFORMATION, *PETW_UM_REGISTRATION_INFORMATION;
+
+static_assert(sizeof(ETW_UM_REGISTRATION_INFORMATION) == 0xA0, "ETW_UM_REGISTRATION_INFORMATION");
 
 // rev
 typedef struct _ETW_SCHEMATIZED_FILTER
@@ -7541,6 +7810,21 @@ typedef struct _ETW_PROVIDER_BINARY_TRACKING_INFORMATION
 } ETW_PROVIDER_BINARY_TRACKING_INFORMATION, *PETW_PROVIDER_BINARY_TRACKING_INFORMATION;
 
 // rev
+typedef struct _ETW_SET_PROVIDER_TRAITS_INFORMATION
+{
+    HANDLE RegHandle;
+    PVOID Traits; // ETW_PROVIDER_TRAITS
+    USHORT TraitsLength;
+} ETW_SET_PROVIDER_TRAITS_INFORMATION, *PETW_SET_PROVIDER_TRAITS_INFORMATION;
+
+// rev
+typedef struct _ETW_USE_DESCRIPTOR_TYPE_INFORMATION
+{
+    HANDLE RegHandle;
+    BOOLEAN UseDescriptorType;
+} ETW_USE_DESCRIPTOR_TYPE_INFORMATION, *PETW_USE_DESCRIPTOR_TYPE_INFORMATION;
+
+// rev
 typedef struct _ETW_NOTIFICATION_EVENT_INFORMATION
 {
     HANDLE RegHandle;
@@ -7577,6 +7861,11 @@ typedef struct _ETW_MAX_PMC_COUNTER_INFORMATION
  * \param OutputBufferLength The size of the output buffer, in bytes.
  * \param ReturnLength A pointer to a variable that receives the size of the data returned in the output buffer.
  * \return NTSTATUS Successful or errant status.
+ * \remarks The StartTrace operation initializes the logger
+ * clock from the session settings. The traced timestamp sources include QPC,
+ * precise UTC system time, and the processor cycle counter. Where the host
+ * performance counter is available, its HAL implementation adds QPC bias to
+ * the hypervisor reference time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -7678,7 +7967,8 @@ typedef struct _TELEMETRY_COVERAGE_POINT
  *
  * \param CoveragePoint A pointer to a TELEMETRY_COVERAGE_POINT structure.
  * \return BOOLEAN TRUE if the coverage point is covered, FALSE otherwise.
- * \remarks Queries the runtime telemetry-coverage helper. A Boolean result here is not an ETW consumer health or event-delivery acknowledgement.
+ * \remarks Queries the runtime telemetry-coverage helper.
+ * A Boolean result here is not an ETW consumer health or event-delivery acknowledgement.
  */
 NTSYSAPI
 BOOLEAN
@@ -7761,8 +8051,7 @@ WmiQueryAllDataW(
 /**
  * The WmiQueryAllDataMultipleA routine queries multiple WMI blocks into caller storage. HandleCount must be
  * 1 through 4095 on the inspected client; zero or 4096 rejects before handle-array access. InOutBufferSize
- * is bytes. Short storage uses an internal sizing buffer; NULL output is supported for a zero-capacity
- * sizing request.
+ * is bytes. Short storage uses an internal sizing buffer; NULL output is supported for a zero-capacity sizing request.
  *
  * \param HandleList An array of WMI data block handles.
  * \param HandleCount The number of handles in HandleList.
@@ -7783,8 +8072,7 @@ WmiQueryAllDataMultipleA(
 /**
  * The WmiQueryAllDataMultipleW routine queries multiple WMI blocks into caller storage. HandleCount must be
  * 1 through 4095 on the inspected client; zero or 4096 rejects before handle-array access. InOutBufferSize
- * is bytes. Short storage uses an internal sizing buffer; NULL output is supported for a zero-capacity
- * sizing request.
+ * is bytes. Short storage uses an internal sizing buffer; NULL output is supported for a zero-capacity sizing request.
  *
  * \param HandleList An array of WMI data block handles.
  * \param HandleCount The number of handles in HandleList.
@@ -8157,8 +8445,7 @@ typedef struct _MOFRESOURCEINFOW
 /**
  * The WmiMofEnumerateResourcesW routine enumerates registered MOF resource metadata, not one caller-supplied
  * module. MofResourceHandle must be NULL on the inspected implementation; non-NULL rejects with
- * ERROR_INVALID_PARAMETER (87) before enumeration. Successful output is a WMI-owned allocation released with
- * WmiFreeBuffer.
+ * ERROR_INVALID_PARAMETER (87) before enumeration. Successful output is a WMI-owned allocation released with WmiFreeBuffer.
  *
  * \param MofResourceHandle Optional resource handle; must be NULL on the inspected implementation.
  * \param MofResourceCount Receives the number of resources.
@@ -8177,8 +8464,7 @@ WmiMofEnumerateResourcesW(
 /**
  * The WmiMofEnumerateResourcesA routine enumerates registered MOF resource metadata, not one caller-supplied
  * module. MofResourceHandle must be NULL on the inspected implementation; non-NULL rejects with
- * ERROR_INVALID_PARAMETER (87) before enumeration. Successful output is a WMI-owned allocation released with
- * WmiFreeBuffer.
+ * ERROR_INVALID_PARAMETER (87) before enumeration. Successful output is a WMI-owned allocation released with WmiFreeBuffer.
  *
  * \param MofResourceHandle Optional resource handle; must be NULL on the inspected implementation.
  * \param MofResourceCount Receives the number of resources.
