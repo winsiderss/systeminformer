@@ -168,8 +168,7 @@ BcdInitializeBcdSyncMutant(
 /**
  * The BcdGetSystemStorePath routine returns an allocated, NUL-terminated system-store path through a
  * required output slot. Free the returned string itself with RtlFreeHeap(RtlProcessHeap(),0,string), not the
- * address of the output slot. Firmware/platform lookup failures can leave the slot unchanged; initialize it
- * before calling.
+ * address of the output slot. Firmware/platform lookup failures can leave the slot unchanged; initialize it before calling.
  *
  * \param BcdSystemStorePath Receives an allocated system-store path.
  * \return NTSTATUS Successful or errant status.
@@ -210,8 +209,7 @@ BcdOpenSystemStore(
 
 /**
  * The BcdOpenStoreFromFile routine forwards the counted path to BcdOpenStore with flags zero. Opening can
- * update store metadata; it is not a side-effect-free file query. The output is a BCD store handle, not an
- * ordinary file handle.
+ * update store metadata; it is not a side-effect-free file query. The output is a BCD store handle, not an ordinary file handle.
  *
  * \param BcdFilePath Path to the BCD store file.
  * \param BcdStoreHandle Receives the opened store handle.
@@ -343,8 +341,7 @@ typedef enum _BCD_OPEN_FLAGS
 /**
  * The BcdOpenStore routine opens an explicit BCD path or, when BcdFilePath is NULL and offline flag 0x1 is
  * clear, the system store. NULL with offline flag 0x1 is rejected. Opening an explicit file can delete
- * GuidCache and clear the system-store marker; this is not guaranteed to be a read-only operation. Close
- * only with BcdCloseStore.
+ * GuidCache and clear the system-store marker; this is not guaranteed to be a read-only operation. Close only with BcdCloseStore.
  *
  * \param BcdFilePath Optional path to the BCD store file.
  * \param BcdOpenFlags Flags controlling how the store is opened.
@@ -634,8 +631,7 @@ typedef struct _BCD_OBJECT
  * The BcdEnumerateObjects routine enumerates matching object GUID/description pairs into caller storage.
  * BufferSize is bytes, ObjectCount is elements. NULL Buffer requires input size zero; descriptor version
  * zero is rejected. The x64 output contains 24-byte object records plus 8-byte descriptions referenced
- * inside the same buffer. Retry on STATUS_INFO_LENGTH_MISMATCH; retain the allocation while using embedded
- * pointers.
+ * inside the same buffer. Retry on STATUS_INFO_LENGTH_MISMATCH; retain the allocation while using embedded pointers.
  *
  * \param BcdStoreHandle Handle to the BCD store.
  * \param BcdEnumDescriptor Descriptor selecting objects to enumerate.
@@ -941,8 +937,7 @@ static_assert(sizeof(BCD_ELEMENT_DATATYPE) == sizeof(ULONG), "sizeof(BCD_ELEMENT
 /**
  * The BcdEnumerateElementTypes routine enumerates 32-bit BCD element type values. BufferSize is bytes and
  * becomes 4 times ElementCount. A short buffer can receive a prefix before STATUS_BUFFER_TOO_SMALL
- * (0xC0000023); the returned count is not proof that every element was copied. NULL Buffer requires input
- * size zero.
+ * (0xC0000023); the returned count is not proof that every element was copied. NULL Buffer requires input size zero.
  *
  * \param BcdObjectHandle BCD object handle.
  * \param Buffer Optional buffer receiving element data types.
