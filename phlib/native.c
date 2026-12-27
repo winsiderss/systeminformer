@@ -28,6 +28,15 @@ static PPH_STRING PhDeviceMupPrefixes[PH_DEVICE_MUP_PREFIX_MAX_COUNT] = { 0 };
 static ULONG PhDeviceMupPrefixesCount = 0;
 static PH_QUEUED_LOCK PhDeviceMupPrefixesLock = PH_QUEUED_LOCK_INIT;
 
+/**
+ * Writes an integer to a buffer as lowercase digits.
+ *
+ * \param Destination The buffer.
+ * \param Value The value.
+ * \param Base The base, such as 10 or 16.
+ * \param MinimumDigits The minimum number of digits to write, padded with zeros.
+ * \return A pointer to the character after the last digit written.
+ */
 static PWSTR PhpAppendSidInteger(
     _Out_ PWSTR Destination,
     _In_ ULONG64 Value,
@@ -51,6 +60,16 @@ static PWSTR PhpAppendSidInteger(
     return Destination;
 }
 
+/**
+ * Converts a SID to its string format (S-R-I-S...).
+ *
+ * \param StringRef A string reference. If AllocateDestinationString is FALSE, the buffer and length
+ * specify the destination buffer. Receives the null-terminated string.
+ * \param Sid The SID.
+ * \param AllocateDestinationString TRUE to allocate the string buffer, otherwise FALSE.
+ * Free an allocated buffer with PhFree() when you no longer need it.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhConvertSidToStringRef(
     _Inout_ PPH_STRINGREF StringRef,
     _In_ PSID Sid,
@@ -265,6 +284,8 @@ NTSTATUS PhMergeSystemAcls(
         aceTypesToReplace |= PROCESS_TRUST_ACE_TYPE_MASK;
     if (FlagOn(SecurityInformation, ACCESS_FILTER_SECURITY_INFORMATION))
         aceTypesToReplace |= ACCESS_FILTER_ACE_TYPE_MASK;
+    if (FlagOn(SecurityInformation, MANDATORY_ACCESS_SECURITY_INFORMATION))
+        aceTypesToReplace |= MANDATORY_ACCESS_ACE_TYPE_MASK;
 
     // Calculate the size of ACEs to keep from the lower SACL
 
@@ -1162,6 +1183,15 @@ typedef struct _OPEN_DRIVER_BY_BASE_ADDRESS_CONTEXT
     HANDLE DriverHandle;
 } OPEN_DRIVER_BY_BASE_ADDRESS_CONTEXT, *POPEN_DRIVER_BY_BASE_ADDRESS_CONTEXT;
 
+/**
+ * Directory enumeration callback which opens the driver object whose image starts at the requested base address.
+ *
+ * \param RootDirectory A handle to the object directory.
+ * \param Name The name of the object.
+ * \param TypeName The type name of the object.
+ * \param Context The enumeration context. Receives the driver handle if a match is found.
+ * \return STATUS_SUCCESS if the driver was found, otherwise a status to continue enumeration.
+ */
 _Function_class_(PH_ENUM_DIRECTORY_OBJECTS)
 NTSTATUS NTAPI PhpOpenDriverByBaseAddressCallback(
     _In_ HANDLE RootDirectory,
@@ -1478,6 +1508,13 @@ NTSTATUS PhGetDriverServiceKeyName(
     return status;
 }
 
+/**
+ * Unloads a driver, creating a temporary service key if necessary.
+ *
+ * \param ServiceKeyName The name of the service key.
+ * \param DriverFileName The file name of the driver.
+ * \return Successful or errant status.
+ */
 static NTSTATUS PhpUnloadDriver(
     _In_ PCPH_STRINGREF ServiceKeyName,
     _In_ PCPH_STRINGREF DriverFileName
@@ -2679,6 +2716,14 @@ typedef struct _PH_IS_CONTAINER_CONTEXT
     BOOLEAN Found;
 } PH_IS_CONTAINER_CONTEXT, *PPH_IS_CONTAINER_CONTEXT;
 
+/**
+ * Key enumeration callback which checks whether a process belongs to the job object of a Host Compute Service compute system.
+ *
+ * \param RootDirectory A handle to the parent key.
+ * \param Information A pointer to a KEY_BASIC_INFORMATION structure.
+ * \param Context A pointer to a PH_IS_CONTAINER_CONTEXT structure.
+ * \return TRUE to continue enumeration, or FALSE when the process was found.
+ */
 _Function_class_(PH_ENUM_KEY_CALLBACK)
 static BOOLEAN NTAPI PhEnumHostComputeServiceKeyCallback(
     _In_ HANDLE RootDirectory,
@@ -2770,6 +2815,15 @@ NTSTATUS PhEnumHostComputeService(
     return status;
 }
 
+/**
+ * Directory enumeration callback which checks whether a process belongs to a job object.
+ *
+ * \param RootDirectory A handle to the object directory.
+ * \param Name The name of the object.
+ * \param TypeName The type name of the object.
+ * \param Context A pointer to a PH_IS_CONTAINER_CONTEXT structure.
+ * \return STATUS_NO_MORE_ENTRIES when the process was found, otherwise a status to continue enumeration.
+ */
 _Function_class_(PH_ENUM_DIRECTORY_OBJECTS)
 static NTSTATUS NTAPI PhIsContainerEnumCallback(
     _In_ HANDLE RootDirectory,
@@ -2925,6 +2979,13 @@ NTSTATUS PhGetProcessIsDotNet(
     return PhGetProcessIsDotNetEx(ProcessId, NULL, 0, IsDotNet, NULL);
 }
 
+/**
+ * Module enumeration callback which detects the .NET runtime modules loaded in a process.
+ *
+ * \param Module The loader entry of the module.
+ * \param Context A pointer to a ULONG which receives PH_CLR_* flags.
+ * \return TRUE to continue enumeration.
+ */
 _Function_class_(PH_ENUM_PROCESS_MODULES_CALLBACK)
 static BOOLEAN NTAPI PhpIsDotNetEnumProcessModulesCallback(
     _In_ PLDR_DATA_TABLE_ENTRY Module,
@@ -3021,6 +3082,14 @@ typedef struct _PHP_PIPE_NAME_HASH
     ULONG Found;
 } PHP_PIPE_NAME_HASH, *PPHP_PIPE_NAME_HASH;
 
+/**
+ * Directory enumeration callback which searches the named pipe directory for a pipe name hash.
+ *
+ * \param RootDirectory A handle to the directory.
+ * \param Information The directory entry.
+ * \param Context A pointer to a PHP_PIPE_NAME_HASH structure.
+ * \return FALSE when the pipe was found, otherwise TRUE to continue enumeration.
+ */
 _Function_class_(PH_ENUM_DIRECTORY_FILE)
 static BOOLEAN NTAPI PhpDotNetCorePipeHashCallback(
     _In_ HANDLE RootDirectory,
@@ -3293,6 +3362,9 @@ VOID PhpInitializeDevicePrefixes(
     }
 }
 
+/**
+ * Updates the cached device prefixes of the network providers registered with the Multiple UNC Provider.
+ */
 VOID PhUpdateMupDevicePrefixes(
     VOID
     )
@@ -3558,11 +3630,17 @@ NTSTATUS PhGetVolumePathNamesForVolumeName(
     ULONG outputBufferLength;
     ULONG attempts = 16;
 
-    inputBufferLength = UFIELD_OFFSET(MOUNTMGR_TARGET_NAME, DeviceName[VolumeName->Length]) + sizeof(UNICODE_NULL);
+    if (VolumeName->Length % sizeof(WCHAR) != 0)
+        return STATUS_INVALID_PARAMETER;
+    if (VolumeName->Length > UNICODE_STRING_MAX_BYTES)
+        return STATUS_NAME_TOO_LONG;
+
+    inputBufferLength = UFIELD_OFFSET(MOUNTMGR_TARGET_NAME, DeviceName) + (ULONG)VolumeName->Length + sizeof(UNICODE_NULL);
     inputBuffer = PhAllocateStack(inputBufferLength); // Volume{guid}, CM_Get_Device_Interface_List, SymbolicLinks, [??]
     if (!inputBuffer) return STATUS_NO_MEMORY;
     inputBuffer->DeviceNameLength = (USHORT)VolumeName->Length;
     RtlCopyMemory(inputBuffer->DeviceName, VolumeName->Buffer, VolumeName->Length);
+    inputBuffer->DeviceName[VolumeName->Length / sizeof(WCHAR)] = UNICODE_NULL;
 
     outputBufferLength = UFIELD_OFFSET(MOUNTMGR_VOLUME_PATHS, MultiSz[DOS_MAX_PATH_LENGTH]) + sizeof(UNICODE_NULL);
     outputBuffer = PhAllocateSafe(outputBufferLength);
@@ -3592,7 +3670,16 @@ NTSTATUS PhGetVolumePathNamesForVolumeName(
 
         if (status == STATUS_BUFFER_OVERFLOW)
         {
-            outputBufferLength = (outputBuffer->MultiSzLength * sizeof(WCHAR)) + sizeof(UNICODE_NULL);
+            status = RtlULongAdd(
+                UFIELD_OFFSET(MOUNTMGR_VOLUME_PATHS, MultiSz),
+                outputBuffer->MultiSzLength,
+                &outputBufferLength
+                );
+
+            if (!NT_SUCCESS(status))
+                break;
+
+            status = STATUS_BUFFER_OVERFLOW;
             PhFree(outputBuffer);
             outputBuffer = PhAllocateSafe(outputBufferLength);
             if (!outputBuffer)
@@ -3679,7 +3766,7 @@ NTSTATUS PhFlushVolumeCache(
     {
         PMOUNTMGR_MOUNT_POINT mountPoint = &objectMountPoints->MountPoints[i];
         objectName.Length = mountPoint->SymbolicLinkNameLength;
-        objectName.MaximumLength = mountPoint->SymbolicLinkNameLength + sizeof(UNICODE_NULL);
+        objectName.MaximumLength = objectName.Length;
         objectName.Buffer = PTR_ADD_OFFSET(objectMountPoints, mountPoint->SymbolicLinkNameOffset);
 
         if (MOUNTMGR_IS_VOLUME_NAME(&objectName)) // \\??\\Volume{1111-2222}
@@ -5726,6 +5813,13 @@ typedef struct _PH_EXECUTIONREQUEST_CACHE_ENTRY
     HANDLE ExecutionRequestHandle;
 } PH_EXECUTIONREQUEST_CACHE_ENTRY, *PPH_EXECUTIONREQUEST_CACHE_ENTRY;
 
+/**
+ * Compares two execution request cache entries by process ID.
+ *
+ * \param Entry1 The first entry.
+ * \param Entry2 The second entry.
+ * \return TRUE if the entries are equal, otherwise FALSE.
+ */
 _Function_class_(PH_HASHTABLE_EQUAL_FUNCTION)
 static BOOLEAN NTAPI PhExecutionRequestHashtableEqualFunction(
     _In_ PVOID Entry1,
@@ -5737,6 +5831,12 @@ static BOOLEAN NTAPI PhExecutionRequestHashtableEqualFunction(
         ((PPH_EXECUTIONREQUEST_CACHE_ENTRY)Entry2)->ProcessId;
 }
 
+/**
+ * Computes the hash code of an execution request cache entry.
+ *
+ * \param Entry The entry.
+ * \return The hash code.
+ */
 _Function_class_(PH_HASHTABLE_HASH_FUNCTION)
 static ULONG NTAPI PhExecutionRequestHashtableHashFunction(
     _In_ PVOID Entry
@@ -5899,6 +5999,13 @@ typedef struct _PH_KNOWNDLL_CACHE_ENTRY
     PPH_STRING FileName;
 } PH_KNOWNDLL_CACHE_ENTRY, *PPH_KNOWNDLL_CACHE_ENTRY;
 
+/**
+ * Compares two known DLL cache entries by file name.
+ *
+ * \param Entry1 The first entry.
+ * \param Entry2 The second entry.
+ * \return TRUE if the entries are equal, otherwise FALSE.
+ */
 _Function_class_(PH_HASHTABLE_EQUAL_FUNCTION)
 static BOOLEAN NTAPI PhKnownDllsHashtableEqualFunction(
     _In_ PVOID Entry1,
@@ -5911,6 +6018,12 @@ static BOOLEAN NTAPI PhKnownDllsHashtableEqualFunction(
     return PhEqualStringRef(&entry1->FileName->sr, &entry2->FileName->sr, FALSE);
 }
 
+/**
+ * Computes the hash code of a known DLL cache entry.
+ *
+ * \param Entry The entry.
+ * \return The hash code.
+ */
 _Function_class_(PH_HASHTABLE_HASH_FUNCTION)
 static ULONG NTAPI PhKnownDllsHashtableHashFunction(
     _In_ PVOID Entry
@@ -5921,6 +6034,15 @@ static ULONG NTAPI PhKnownDllsHashtableHashFunction(
     return PhHashStringRefEx(&entry->FileName->sr, FALSE, PH_STRING_HASH_XXH32);
 }
 
+/**
+ * Directory enumeration callback which maps each known DLL section and adds its file name to the known DLL cache.
+ *
+ * \param RootDirectory A handle to the KnownDlls object directory.
+ * \param Name The name of the section.
+ * \param TypeName The type name of the object.
+ * \param Context Unused.
+ * \return STATUS_SUCCESS to continue enumeration.
+ */
 _Function_class_(PH_ENUM_DIRECTORY_OBJECTS)
 static NTSTATUS NTAPI PhpKnownDllObjectsCallback(
     _In_ HANDLE RootDirectory,
@@ -6763,6 +6885,12 @@ BOOLEAN PhIsProcessorFeaturePresent(
 }
 
 #if defined(PHNT_EXPERIMENTAL)
+/**
+ * Determines whether a processor feature is present, including the additional features above PF_* 63.
+ *
+ * \param ProcessorFeature The PF_* processor feature.
+ * \return TRUE if the feature is present, otherwise FALSE.
+ */
 BOOLEAN PhIsProcessorFeaturePresentEx(
     _In_ ULONG ProcessorFeature
     )
@@ -6831,9 +6959,11 @@ BOOLEAN PhIsProcessorFeaturePresentEx(
 #if !defined(_M_ARM64)
 // clang requires the rdpid target feature for the intrinsic; callers must
 // check PF_RDPID_INSTRUCTION_AVAILABLE before calling. (dmex)
-#if defined(__clang__)
-__attribute__((target("rdpid")))
-#endif
+/**
+ * Reads the processor ID using the RDPID instruction.
+ *
+ * \return The processor ID.
+ */
 static ULONG PhpReadProcessorId(
     VOID
     )
@@ -7119,6 +7249,17 @@ NTSTATUS PhGetNumaProximityNode(
     return status;
 }
 
+/**
+ * Calls NtSetInformationVirtualMemory with Control Flow Guard checks disabled.
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param VmInformationClass The type of information to set.
+ * \param NumberOfEntries The number of address ranges.
+ * \param VirtualAddresses The address ranges.
+ * \param VmInformation The information.
+ * \param VmInformationLength The length of the information, in bytes.
+ * \return Successful or errant status.
+ */
 DECLSPEC_GUARDNOCF
 static NTSTATUS PhpSetInformationVirtualMemory(
     _In_ HANDLE ProcessHandle,
@@ -7184,6 +7325,15 @@ NTSTATUS PhPrefetchVirtualMemory(
 }
 
 // rev from OfferVirtualMemory (dmex)
+/**
+ * Indicates that the data in a range of memory is no longer needed and can be discarded (OfferVirtualMemory).
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param VirtualAddress The start of the range.
+ * \param NumberOfBytes The size of the range, in bytes.
+ * \param Priority The page priority of the offered memory.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhOfferVirtualMemory(
     _In_ HANDLE ProcessHandle,
     _In_ PVOID VirtualAddress,
@@ -7220,6 +7370,14 @@ NTSTATUS PhOfferVirtualMemory(
 }
 
 // rev from DiscardVirtualMemory (dmex)
+/**
+ * Discards the contents of a range of memory (DiscardVirtualMemory).
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param VirtualAddress The start of the range.
+ * \param NumberOfBytes The size of the range, in bytes.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhDiscardVirtualMemory(
     _In_ HANDLE ProcessHandle,
     _In_ PVOID VirtualAddress,
@@ -7287,6 +7445,13 @@ NTSTATUS PhSetVirtualMemoryPagePriority(
 }
 
 // rev from SetProcessValidCallTargets (dmex)
+/**
+ * Marks an address as a valid Control Flow Guard call target in a process.
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param VirtualAddress The address.
+ * \return Successful or errant status.
+ */
 __declspec(deprecated("deprecated by PhGuardGrantSuppressedCallAccess"))
 NTSTATUS PhSetProcessValidCallTarget(
     _In_ HANDLE ProcessHandle,
@@ -7395,6 +7560,14 @@ NTSTATUS PhGuardGrantSuppressedCallAccess(
     return status;
 }
 
+/**
+ * Compares two Control Flow Guard function table RVAs for binary search.
+ *
+ * \param Context Unused.
+ * \param Key A pointer to the RVA to find.
+ * \param Datum A pointer to a table entry.
+ * \return A negative value, zero or a positive value.
+ */
 static INT __cdecl PhGuardFunctionTargetCompare(
     _In_ PVOID Context,
     _In_ const void* Key,
@@ -7912,7 +8085,7 @@ NTSTATUS PhOpenMutant(
     InitializeObjectAttributes(
         &objectAttributes,
         &objectName,
-        OBJ_CASE_INSENSITIVE,
+        OBJ_CASE_INSENSITIVE | Attributes,
         RootDirectory,
         NULL
         );
@@ -8460,17 +8633,20 @@ NTSTATUS PhEnumVirtualMemoryAttributes(
         NULL
         );
 
-    if (NT_SUCCESS(status))
+    if (!NT_SUCCESS(status))
     {
-        status = Callback(
-            ProcessHandle,
-            BaseAddress,
-            Size,
-            numberOfPages,
-            info,
-            Context
-            );
+        PhFreePage(info);
+        goto CleanupExit;
     }
+
+    status = Callback(
+        ProcessHandle,
+        BaseAddress,
+        Size,
+        numberOfPages,
+        info,
+        Context
+        );
 
     PhFreePage(info);
 
@@ -8735,6 +8911,12 @@ NTSTATUS PhEnumProcessEnclaves(
 
 #ifdef _M_ARM64
 // rev from ntdll!RtlEcContextToNativeContext (jxy-s)
+/**
+ * Converts an ARM64EC context to an x64 context.
+ *
+ * \param Context A variable which receives the x64 context.
+ * \param EcContext The ARM64EC context.
+ */
 VOID PhEcContextToNativeContext(
     _Out_ PCONTEXT Context,
     _In_ PARM64EC_NT_CONTEXT EcContext
@@ -8844,6 +9026,13 @@ VOID PhEcContextToNativeContext(
 }
 
 // rev from ntdll!RtlNativeContextToEcContext (jxy-s)
+/**
+ * Converts an x64 context to an ARM64EC context.
+ *
+ * \param EcContext The ARM64EC context.
+ * \param Context The x64 context.
+ * \param InitializeEc TRUE to initialize the ARM64EC context, FALSE to update an existing context.
+ */
 VOID PhNativeContextToEcContext(
     _When_(InitializeEc, _Out_) _When_(!InitializeEc, _Inout_) PARM64EC_NT_CONTEXT EcContext,
     _In_ PCONTEXT Context,
@@ -9010,6 +9199,14 @@ VOID PhNativeContextToEcContext(
 }
 
 // rev from ntdll!RtlIsEcCode (jxy-s)
+/**
+ * Determines whether an address in a process contains ARM64EC code.
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param CodePointer The address.
+ * \param IsEcCode A variable which receives TRUE if the address contains ARM64EC code, otherwise FALSE.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhIsEcCode(
     _In_ HANDLE ProcessHandle,
     _In_ PVOID CodePointer,
