@@ -179,6 +179,8 @@
 
 #endif
 
+#if (PHNT_MODE != PHNT_MODE_KERNEL)
+
 /**
  * Returns a pseudo-handle to the calling process.
  */
@@ -213,6 +215,8 @@
  * \remarks Uses the thread's impersonation token, or the process's primary token if the thread is not impersonating.
  */
 #define NtCurrentThreadEffectiveToken() ((HANDLE)(LONG_PTR)-6)
+
+#endif // (PHNT_MODE != PHNT_MODE_KERNEL)
 
 /**
  * Returns a pseudo-handle to the current silo for APIs that accept a silo handle.
