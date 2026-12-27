@@ -1934,6 +1934,16 @@ NTSTATUS PhFreeVirtualMemory(
     return status;
 }
 
+/**
+ * Changes the protection of a region of virtual memory in a process.
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param BaseAddress The base address of the region.
+ * \param RegionSize The size of the region, in bytes.
+ * \param NewProtection The new page protection.
+ * \param OldProtection A variable which receives the previous page protection.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhProtectVirtualMemory(
     _In_ HANDLE ProcessHandle,
     _In_ PVOID BaseAddress,
@@ -4737,6 +4747,55 @@ FLOAT PhMaxMemorySingles(
     return maximum;
 }
 
+ * (such as the zero register) into the caller ahead of the PhHasAVX check.
+ */
+DECLSPEC_NOINLINE
+FLOAT PhpAddPlusMaxMemorySinglesAvx2(
+    _In_reads_(Count) PFLOAT A,
+    _In_reads_(Count) PFLOAT B,
+    _In_ SIZE_T Count
+    )
+{
+    FLOAT maximum;
+    PFLOAT end;
+    __m256 a;
+    __m256 b;
+    __m256 c;
+    __m128 lo;
+    __m128 hi;
+    __m128 d;
+
+    end = A + Count;
+    c = _mm256_setzero_ps();
+
+    while (A != end)
+    {
+        a = _mm256_loadu_ps(A);
+        b = _mm256_loadu_ps(B);
+        a = _mm256_add_ps(b, a);
+        c = _mm256_max_ps(c, a);
+
+        A += 8;
+        B += 8;
+    }
+
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));
+
+    lo = _mm256_castps256_ps128(c);
+    hi = _mm256_extractf128_ps(c, 1);
+    d = _mm_max_ps(lo, hi);
+
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
+    maximum = _mm_cvtss_f32(d);
+
+    PhZeroUpper();
+
+    return maximum;
+}
+#endif
+
 /**
  * Adds one array of floats to another and returns the maximum.
  *
@@ -4764,42 +4823,10 @@ FLOAT PhAddPlusMaxMemorySingles(
         if (count != 0)
         {
             PFLOAT end;
-            __m256 a;
-            __m256 b;
-            __m256 c;
-            __m128 lo;
-            __m128 hi;
-            __m128 d;
+        maximum = PhpAddPlusMaxMemorySinglesAvx2(A, B, count);
 
-            end = A + count;
-            c = _mm256_setzero_ps();
-
-            while (A != end)
-            {
-                a = _mm256_loadu_ps(A);
-                b = _mm256_loadu_ps(B);
-                a = _mm256_add_ps(b, a);
-                c = _mm256_max_ps(c, a);
-
-                A += 8;
-                B += 8;
-            }
-
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));
-
-            lo = _mm256_castps256_ps128(c);
-            hi = _mm256_extractf128_ps(c, 1);
             d = _mm_max_ps(lo, hi);
-
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
-            maximum = _mm_cvtss_f32(d);
-
-            PhZeroUpper();
-
-            Count &= 0x7;
-        }
+        A += count;
     }
 #endif
 
@@ -4935,6 +4962,74 @@ VOID PhAddMemorySingles(
 
     while (Count--)
         *A++ += *B++;
+}
+
+/**
+ * Sums an array of floats with double precision.
+ *
+ * \param A The array.
+ * \param Count The total number of array elements.
+ * \return The sum of all elements.
+ */
+DECLSPEC_NOINLINE
+DOUBLE PhSumMemorySingles(
+    _In_reads_(Count) const FLOAT* A,
+    _In_ SIZE_T Count
+    )
+{
+    DOUBLE sum = 0.0;
+    SIZE_T i = 0;
+
+#ifndef _ARM64_
+    if (PhHasAVX && Count >= 8)
+    {
+        __m256d acc0 = _mm256_setzero_pd();
+        __m256d acc1 = _mm256_setzero_pd();
+
+        for (; i + 8 <= Count; i += 8)
+        {
+            acc0 = _mm256_add_pd(acc0, _mm256_cvtps_pd(_mm_loadu_ps(&A[i])));
+            acc1 = _mm256_add_pd(acc1, _mm256_cvtps_pd(_mm_loadu_ps(&A[i + 4])));
+        }
+
+        acc0 = _mm256_add_pd(acc0, acc1);
+        __m128d lo = _mm256_castpd256_pd128(acc0);
+        __m128d hi = _mm256_extractf128_pd(acc0, 1);
+        __m128d s = _mm_add_pd(lo, hi);
+        s = _mm_add_sd(s, _mm_unpackhi_pd(s, s));
+        sum = _mm_cvtsd_f64(s);
+        PhZeroUpper();
+    }
+    else if (PhHasIntrinsics && Count >= 4)
+    {
+        __m128d acc0 = _mm_setzero_pd();
+        __m128d acc1 = _mm_setzero_pd();
+
+        for (; i + 4 <= Count; i += 4)
+        {
+            __m128 f = _mm_loadu_ps(&A[i]);
+            acc0 = _mm_add_pd(acc0, _mm_cvtps_pd(f));
+            acc1 = _mm_add_pd(acc1, _mm_cvtps_pd(_mm_movehl_ps(f, f)));
+        }
+
+        acc0 = _mm_add_pd(acc0, acc1);
+        acc0 = _mm_add_sd(acc0, _mm_unpackhi_pd(acc0, acc0));
+        sum = _mm_cvtsd_f64(acc0);
+    }
+#else
+    if (Count >= 4)
+    {
+        float64x2_t acc0 = vdupq_n_f64(0.0);
+        }
+
+        sum = vaddvq_f64(vaddq_f64(acc0, acc1));
+    }
+#endif
+
+    for (; i < Count; i++)
+        sum += (DOUBLE)A[i];
+
+    return sum;
 }
 
 /**
@@ -5124,7 +5219,6 @@ VOID PhConvertCopyMemoryUlong64(
             const __m256i deinterleave_mask = _mm256_setr_epi32(0, 2, 4, 6, 1, 3, 5, 7);
             // Mask to clear the sign bit for correct unsigned conversion.
             const __m256i mask31 = _mm256_set1_epi32(0x7FFFFFFF);
-            const BOOLEAN hasFma = PhHasFMA;
 
             while (From != end)
             {
@@ -5150,7 +5244,7 @@ VOID PhConvertCopyMemoryUlong64(
                     _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_srli_epi32(all_his, 31)), ps2p31)
                     );
 
-                __m256 val = hasFma
+                __m256 val = PhHasFMA
                     ? _mm256_fmadd_ps(his_ps, ps2p32, los_ps)
                     : _mm256_add_ps(_mm256_mul_ps(his_ps, ps2p32), los_ps);
 
@@ -6148,7 +6242,11 @@ PVOID PhTlsGetValue(
 {
     if (WindowsVersion < WINDOWS_NEW && Index < TLS_MINIMUM_AVAILABLE)
     {
+#ifndef PHNT_TEB_INTRINSICS
         return NtCurrentTeb()->TlsSlots[Index];
+#else
+        return NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, TlsSlots) + Index * (ULONG)sizeof(PVOID));
+#endif
     }
 
     return TlsGetValue(Index);
@@ -6169,6 +6267,7 @@ NTSTATUS PhTlsGetValueEx(
     if (WindowsVersion < WINDOWS_NEW && Index < TLS_MINIMUM_AVAILABLE)
     {
         *Value = NtCurrentTeb()->TlsSlots[Index];
+#else
         return STATUS_SUCCESS;
     }
 

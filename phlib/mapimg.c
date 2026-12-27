@@ -6742,6 +6742,35 @@ MappedReadExit:
     return mappedReadStatus;
 }
 
+#ifndef _ARM64_
+/**
+ * Applies an XOR key to an array of 32-bit values (AVX2).
+ *
+ * \param Buffer The array.
+ * \param Key The key to apply to each element.
+ * \param Count The number of array elements, a multiple of 8.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register) into the caller ahead of the PhHasAVX check.
+ */
+DECLSPEC_NOINLINE
+VOID PhXorMemoryUlongAvx2(
+    _Inout_updates_(Count) PULONG Buffer,
+    _In_ ULONG Key,
+    _In_ SIZE_T Count
+    )
+{
+    __m256i key = _mm256_set1_epi32((INT)Key);
+
+    for (SIZE_T i = 0; i < Count; i += 8)
+    {
+        __m256i value = _mm256_loadu_si256((__m256i const*)&Buffer[i]);
+        _mm256_storeu_si256((__m256i*)&Buffer[i], _mm256_xor_si256(value, key));
+    }
+
+    PhZeroUpper();
+}
+#endif
+
 /**
  * Gets mapped image prod id header.
  *
@@ -6926,15 +6955,11 @@ NTSTATUS PhGetMappedImageProdIdHeader(
 #ifndef _ARM64_
                     if (PhHasAVX && (SIZE_T)(richHeaderContentBufferEnd - p) >= 8)
                     {
-                        __m256i vKey = _mm256_set1_epi32((INT)richHeaderKey);
+                        SIZE_T count = (SIZE_T)(richHeaderContentBufferEnd - p) & ~(SIZE_T)0x7;
 
-                        for (; p + 8 <= richHeaderContentBufferEnd; p += 8)
-                        {
-                            __m256i v = _mm256_loadu_si256((__m256i const*)p);
-                            _mm256_storeu_si256((__m256i*)p, _mm256_xor_si256(v, vKey));
-                        }
+                        PhXorMemoryUlongAvx2(p, richHeaderKey, count);
 
-                        PhZeroUpper();
+                        p += count;
                     }
                     else if (PhHasIntrinsics && (SIZE_T)(richHeaderContentBufferEnd - p) >= 4)
                     {

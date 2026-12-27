@@ -4601,7 +4601,10 @@ BOOLEAN PhEncodeUnicode(
  * \param Input The original ASCII string.
  * \param InputLength The length of \a Input.
  * \param Output A buffer which will contain the converted string.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register) into callers ahead of the PhHasAVX check.
  */
+DECLSPEC_NOINLINE
 VOID PhZeroExtendToUtf16Buffer(
     _In_reads_bytes_(InputLength) PCCH Input,
     _In_ SIZE_T InputLength,
@@ -6785,7 +6788,10 @@ PhpHashX65599Block16(
  * \param IgnoreCase If TRUE, the hash computation ignores case differences; otherwise, case is considered.
  * \param HashAlgorithm The hash algorithm to use for computing the hash value.
  * \return The computed hash value as an unsigned long.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register) into callers ahead of the PhHasAVX check.
  */
+DECLSPEC_NOINLINE
 ULONG PhHashStringRefEx(
     _In_ PCPH_STRINGREF String,
     _In_ BOOLEAN IgnoreCase,
@@ -6845,6 +6851,8 @@ ULONG PhHashStringRefEx(
                     _mm256_zeroupper();
                 }
 #endif
+                // Same result as RtlHashUnicodeString(CaseInSensitive = TRUE), which the
+                // loader uses for LDR_DATA_TABLE_ENTRY::BaseNameHashValue. (dmex)
                 for (; p != end; p++)
                 {
                     WCHAR c = *p;

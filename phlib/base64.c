@@ -142,6 +142,7 @@ FORCEINLINE __m256i PhpBase64EncodeBlock256(
 #endif
 
 _Success_(return)
+DECLSPEC_NOINLINE
 BOOLEAN PhBase64Encode(
     _In_reads_bytes_(InputLength) const UCHAR* Input,
     _In_ SIZE_T InputLength,
