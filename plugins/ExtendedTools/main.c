@@ -60,7 +60,7 @@ BOOLEAN EtEnableScaleText = FALSE;
 BOOLEAN EtPropagateCpuUsage = FALSE;
 BOOLEAN EtEnableAvxSupport = FALSE;
 
-EXTENDEDTOOLS_INTERFACE PluginInterface =
+CONST EXTENDEDTOOLS_INTERFACE PluginInterface =
 {
     EXTENDEDTOOLS_INTERFACE_VERSION,
     EtLookupTotalGpuAdapterUtilization,
@@ -1692,7 +1692,7 @@ LOGICAL DllMain(
 
             info->DisplayName = L"Extended Tools";
             info->Description = L"Extended functionality for Windows 7 and above, including ETW, GPU, Disk and Firewall monitoring tabs.";
-            info->Interface = &PluginInterface;
+            info->Interface = (PVOID)&PluginInterface;
 
             PhRegisterCallback(
                 PhGetPluginCallback(PluginInstance, PluginCallbackLoad),

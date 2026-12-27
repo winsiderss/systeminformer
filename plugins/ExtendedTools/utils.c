@@ -861,11 +861,11 @@ VOID EtpInitializeD3DKMTFunctions(
 
     if (PhBeginInitOnce(&initOnce))
     {
-        HMODULE gdi32Module = PhGetDllHandle(L"gdi32.dll");
-        if (gdi32Module)
+        PVOID baseAddress = PhGetDllHandle(L"gdi32.dll");
+        if (baseAddress)
         {
-            D3DKMTEnumProcesses_I = PhGetProcedureAddress(gdi32Module, "D3DKMTEnumProcesses", 0);
-            D3DKMTGetProcessList_I = PhGetProcedureAddress(gdi32Module, "D3DKMTGetProcessList", 0);
+            D3DKMTEnumProcesses_I = PhGetProcedureAddressT(baseAddress, D3DKMTEnumProcesses);
+            D3DKMTGetProcessList_I = PhGetProcedureAddressT(baseAddress, D3DKMTGetProcessList);
         }
 
         PhEndInitOnce(&initOnce);
@@ -946,7 +946,7 @@ NTSTATUS EtAdapterGetProcessList(
     _Out_ PSIZE_T ProcessCount
     )
 {
-    NTSTATUS status;
+    NTSTATUS status = STATUS_UNSUCCESSFUL;
     PHANDLE buffer;
     SIZE_T bufferLength;
     SIZE_T returnLength;
@@ -1003,7 +1003,7 @@ NTSTATUS EtAdapterEnumProcessList(
     _Out_ PSIZE_T ProcessCount
     )
 {
-    NTSTATUS status;
+    NTSTATUS status = STATUS_UNSUCCESSFUL;
     PULONG buffer;
     SIZE_T bufferLength;
     SIZE_T returnLength;
@@ -1228,8 +1228,8 @@ PPH_LIST EtInitializeGraphicsAdapters(
 
         if (!EtpD3DKMTEnumAdapters3)
         {
-            PVOID gdi32 = PhGetDllHandle(L"gdi32.dll");
-            if (gdi32) EtpD3DKMTEnumAdapters3 = PhGetProcedureAddressT(gdi32, D3DKMTEnumAdapters3);
+            PVOID baseAddress = PhGetDllHandle(L"gdi32.dll");
+            if (baseAddress) EtpD3DKMTEnumAdapters3 = PhGetProcedureAddressT(baseAddress, D3DKMTEnumAdapters3);
         }
 
         if (EtpD3DKMTEnumAdapters3)
@@ -1237,8 +1237,8 @@ PPH_LIST EtInitializeGraphicsAdapters(
             D3DKMT_ENUMADAPTERS3 enumAdapters;
 
             RtlZeroMemory(&enumAdapters, sizeof(D3DKMT_ENUMADAPTERS3));
-            enumAdapters.Filter.IncludeComputeOnly = 1;
-            enumAdapters.Filter.IncludeDisplayOnly = 1;
+            enumAdapters.Filter.IncludeComputeOnly = TRUE;
+            enumAdapters.Filter.IncludeDisplayOnly = TRUE;
 
             if (NT_SUCCESS(EtpD3DKMTEnumAdapters3(&enumAdapters)) && enumAdapters.NumAdapters > 0)
             {

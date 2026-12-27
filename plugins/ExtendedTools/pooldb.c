@@ -157,7 +157,7 @@ VOID EtLoadPoolTagDatabase(
             return;
         }
 
-        if (fileSize.QuadPart == 0)
+        if (PhLargeIntegerEqualToZero(fileSize))
         {
             NtClose(fileHandle);
             PhDereferenceObject(poolTagFilePath);

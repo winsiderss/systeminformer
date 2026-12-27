@@ -1044,7 +1044,7 @@ VOID WctAddChildWaitNode(
         childNode->ObjectNameString = PhCreateString(WctNode->LockObject.ObjectName);
     }
 
-    if (WctNode->LockObject.Timeout.QuadPart > 0)
+    if (PhLargeIntegerGreaterThanZero(WctNode->LockObject.Timeout))
     {
         SYSTEMTIME systemTime;
         PPH_STRING dateString;
@@ -1126,7 +1126,7 @@ VOID EtWaitChainUpdateResults(
             rootNode->WaitTimeString = PhFormatUInt64(rootNode->WaitTime, TRUE);
             rootNode->ContextSwitchesString = PhFormatUInt64(rootNode->ContextSwitches, TRUE);
 
-            if (rootNode->Timeout.QuadPart > 0)
+            if (PhLargeIntegerGreaterThanZero(rootNode->Timeout))
             {
                 SYSTEMTIME systemTime;
                 PPH_STRING dateString;

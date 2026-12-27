@@ -360,7 +360,7 @@ void HandleDxgkBlt(EVENT_HEADER const& hdr, uint64_t WindowHandle, bool redirect
 // events that we expect before a Flip/FlipMPO are a runtime present start, or
 // a previous FlipMPO.  Afterwards, we expect an MMIOFlip packet on the same
 // thread used to trace the flip to screen.
-void HandleDxgkFlip(EVENT_HEADER const& hdr, int32_t flipInterval, bool isMMIOFlip, bool isMPOFlip)
+std::shared_ptr<PresentEvent> HandleDxgkFlip(EVENT_HEADER const& hdr, int32_t flipInterval, bool isMMIOFlip, bool isMPOFlip)
 {
     std::shared_ptr<PresentEvent> presentEvent;
 
@@ -369,7 +369,7 @@ void HandleDxgkFlip(EVENT_HEADER const& hdr, int32_t flipInterval, bool isMMIOFl
         presentEvent = FindOrCreatePresent(hdr);
 
         if (presentEvent == nullptr)
-            return;
+            return nullptr;
 
         if (std::cmp_equal(presentEvent->QueueSubmitSequence, 0) && !presentEvent->SeenDxgkPresent)
             break;
@@ -414,6 +414,8 @@ void HandleDxgkFlip(EVENT_HEADER const& hdr, int32_t flipInterval, bool isMMIOFl
             std::swap(presentEvent->DependentPresents, mPresentsWaitingForDWM);
         }
     }
+
+    return presentEvent;
 }
 
 void HandleDxgkQueueSubmit(
@@ -791,9 +793,26 @@ void HandleDXGKEvent(EVENT_RECORD* pEventRecord)
         break;
     }
     case Microsoft_Windows_DxgKrnl::FlipMultiPlaneOverlay_Info::Id:
+    {
+        EventDataDesc desc[] = {
+            { L"VidPnSourceId" },
+            { L"LayerIndex" },
+        };
+        uint32_t fieldCount;
+        std::shared_ptr<PresentEvent> present;
+
+        fieldCount = _countof(desc);
+        mMetadata.GetEventData(pEventRecord, desc, &fieldCount);
+
         TRACK_PRESENT_PATH_GENERATE_ID();
-        HandleDxgkFlip(hdr, -1, true, true);
+        present = HandleDxgkFlip(hdr, -1, true, true);
+        if (present && present->SwapChainAddress == 0 && fieldCount == _countof(desc))
+        {
+            present->SwapChainAddress =
+                (static_cast<uint64_t>(desc[0].GetData<uint32_t>()) << 32) | desc[1].GetData<uint32_t>();
+        }
         break;
+    }
     case Microsoft_Windows_DxgKrnl::QueuePacket_Start::Id:
     {
         EventDataDesc desc[] = {

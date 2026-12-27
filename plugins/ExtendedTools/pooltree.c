@@ -45,6 +45,9 @@ VOID EtLoadSettingsPoolTagTreeList(
 
     sortSettings = PhGetIntegerPairSetting(SETTING_NAME_POOL_TREE_LIST_SORT);
     TreeNew_SetSort(Context->TreeNewHandle, (ULONG)sortSettings.X, (PH_SORT_ORDER)sortSettings.Y);
+
+    PhCmLoadSettings(Context->TreeNewHandle, &settings->sr);
+    PhDereferenceObject(settings);
 }
 
 VOID EtSaveSettingsPoolTagTreeList(

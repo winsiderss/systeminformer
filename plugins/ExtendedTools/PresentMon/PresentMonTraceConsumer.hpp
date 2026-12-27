@@ -160,7 +160,7 @@ struct DeferredCompletions
 //   Assume DWM will compose this buffer on next present (missing InFrame event), follow windowed blit paths to screen time
 
 void HandleDxgkBlt(EVENT_HEADER const& hdr, uint64_t WindowHandle, bool redirectedPresent);
-void HandleDxgkFlip(EVENT_HEADER const& hdr, int32_t flipInterval, bool isMMIOFlip, bool isMPOFlip);
+std::shared_ptr<PresentEvent> HandleDxgkFlip(EVENT_HEADER const& hdr, int32_t flipInterval, bool isMMIOFlip, bool isMPOFlip);
 void HandleDxgkQueueSubmit(EVENT_HEADER const& hdr, uint64_t hContext, uint32_t submitSequence, uint32_t packetType, bool isPresentPacket, bool isWin7);
 void HandleDxgkQueueComplete(uint64_t timestamp, uint64_t hContext, uint32_t submitSequence);
 void HandleDxgkMMIOFlip(uint64_t timestamp, uint32_t submitSequence, uint32_t flags);

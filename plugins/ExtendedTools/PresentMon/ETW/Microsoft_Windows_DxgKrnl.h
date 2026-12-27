@@ -68,6 +68,7 @@ enum class Keyword : uint64_t {
     Microsoft_Windows_DxgKrnl_Contention  = 0x1000000000000000,
     Microsoft_Windows_DxgKrnl_Admin       = 0x800000000000000,
     Microsoft_Windows_DxgKrnl_Operational = 0x400000000000000,
+    Deprecated = 0x80000000,
 };
 
 enum class Level : uint8_t {
@@ -85,7 +86,509 @@ enum class Channel : uint8_t {
     Microsoft_Windows_DxgKrnl_Operational = 0x15,
 };
 
-// Event descriptors:
+// Task and opcode metadata from the registered provider.
+enum class Task : uint16_t {
+    HighPagingLevel = 0x0001,                                     // HighPagingLevel_Info
+    ExcessiveMemoryTransfer = 0x0002,                             // ExcessiveMemoryTransfer_Info
+    PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode = 0x2710,         // PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode_Start, PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode_Stop_10001_V0, PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode_Stop_10002_V0
+    DMM_SnapPerfCounters = 0x271a,                                // DMM_SnapPerfCounters_Info
+    PerfTrack_Dxgkrnl_StateChangeNotify = 0x271b,                 // PerfTrack_Dxgkrnl_StateChangeNotify_Info
+    Blit = 0x0067,                                                // Blit_Info_166_V0, Blit_Info
+    BlitRect = 0x0068,                                            // BlitRect_Info
+    Flip = 0x0003,                                                // Flip_Info_168_V0, Flip_Info
+    Render = 0x0004,                                              // Render_Info
+    RenderKm = 0x0005,                                            // RenderKm_Info
+    PresentHistory = 0x0006,                                      // PresentHistory_Start_171_V2, PresentHistory_Info_172_V2, PresentHistory_Stop, PresentHistory_Info, PresentHistory_Start
+    ACPIEvent = 0x0007,                                           // ACPIEvent_Info
+    DmaPacket = 0x0008,                                           // DmaPacket_Start, DmaPacket_Stop, DmaPacket_Info_177_V1, DmaPacket_Info_450_V0, DmaPacket_Info_451_V0
+    QueuePacket = 0x0009,                                         // QueuePacket_Start, QueuePacket_Info, QueuePacket_Stop, QueuePacket_Start_244_V1, QueuePacket_Start_244_V2, QueuePacket_Start_245_V2, QueuePacket_Start_245_V3
+    VSyncInterrupt = 0x000a,                                      // VSyncInterrupt_Info
+    VSyncDPC = 0x000b,                                            // VSyncDPC_Info_17_V0, VSyncDPC_Info
+    UpdateContextRunningTime = 0x004a,                            // UpdateContextRunningTime_Info
+    WorkerThread = 0x000c,                                        // WorkerThread_Start, WorkerThread_Stop
+    UpdateContextStatus = 0x000d,                                 // UpdateContextStatus_Info
+    ChangePriority = 0x000e,                                      // ChangePriority_Info
+    AttemptPreemption = 0x000f,                                   // AttemptPreemption_Info
+    SelectContext = 0x0010,                                       // SelectContext_Info
+    MMIOFlip = 0x0011,                                            // MMIOFlip_Info_116_V0, MMIOFlip_Info
+    Adapter = 0x0012,                                             // Adapter_Start, Adapter_Stop, Adapter_DC_Start
+    Device = 0x0013,                                              // Device_Start, Device_Stop, Device_DC_Start
+    Context = 0x0014,                                             // Context_Start, Context_Stop, Context_DC_Start
+    AdapterAllocation = 0x0015,                                   // AdapterAllocation_Start, AdapterAllocation_Stop, AdapterAllocation_DC_Start
+    DeviceAllocation = 0x0016,                                    // DeviceAllocation_Start, DeviceAllocation_Stop, DeviceAllocation_DC_Start
+    TerminateAllocation = 0x0017,                                 // TerminateAllocation_Info
+    ProcessTerminateAllocation = 0x004b,                          // ProcessTerminateAllocation_Info
+    Lock = 0x0018,                                                // Lock_Info_41_V0, Lock_Info_340_V0
+    Unlock = 0x0019,                                              // Unlock_Info_42_V0, Unlock_Info_341_V0
+    ReferenceAllocations = 0x001b,                                // ReferenceAllocations_Info
+    PatchLocationList = 0x001c,                                   // PatchLocationList_Info
+    SetAllocationPriority = 0x001d,                               // SetAllocationPriority_Info
+    MigrateAllocation = 0x001e,                                   // MigrateAllocation_Start, MigrateAllocation_Info, MigrateAllocation_Stop
+    MemoryTransfer = 0x001f,                                      // MemoryTransfer_Info
+    ApertureMapping = 0x0020,                                     // ApertureMapping_Info
+    ApertureUnmapping = 0x004c,                                   // ApertureUnmapping_Info
+    PagingOpTransfer = 0x0021,                                    // PagingOpTransfer_Info
+    PagingOpFill = 0x0022,                                        // PagingOpFill_Info
+    PagingOpDiscard = 0x0023,                                     // PagingOpDiscard_Info
+    PagingOpReadPhysical = 0x0024,                                // PagingOpReadPhysical_Info
+    PagingOpWritePhysical = 0x0025,                               // PagingOpWritePhysical_Info
+    PagingOpMapApertureSegment = 0x0026,                          // PagingOpMapApertureSegment_Info
+    PagingOpUnmapApertureSegment = 0x0027,                        // PagingOpUnmapApertureSegment_Info
+    PagingOpSpecialLockTransfer = 0x0028,                         // PagingOpSpecialLockTransfer_Info
+    Preparation = 0x0029,                                         // Preparation_Start, Preparation_Info, Preparation_Stop
+    RenameAllocation = 0x002a,                                    // RenameAllocation_Start, RenameAllocation_Stop
+    SkipSegment = 0x002c,                                         // SkipSegment_Info
+    ReserveResource = 0x002d,                                     // ReserveResource_Start, ReserveResource_Stop
+    InnerIteration = 0x002e,                                      // InnerIteration_Start, InnerIteration_Stop
+    AllocationFault = 0x002f,                                     // AllocationFault_Info_71_V1, AllocationFault_Info_71_V2
+    MarkAllocation = 0x0030,                                      // MarkAllocation_Info
+    PageInAllocation = 0x0031,                                    // PageInAllocation_Info_73_V1, PageInAllocation_Info_73_V2
+    EvictAllocation = 0x0032,                                     // EvictAllocation_Info
+    Unreset = 0x0033,                                             // Unreset_Info
+    AddDmaBuffer = 0x0034,                                        // AddDmaBuffer_Start, AddDmaBuffer_Stop
+    ReportSegment = 0x0035,                                       // ReportSegment_Info
+    ReportCommittedAllocation = 0x0037,                           // ReportCommittedAllocation_Info
+    ProcessPolicyChange = 0x0038,                                 // ProcessPolicyChange_Info
+    SegmentPolicyChange = 0x0039,                                 // SegmentPolicyChange_Info
+    DmaPoolTrimmingPolicy = 0x003a,                               // DmaPoolTrimmingPolicy_Info
+    SetProcessWorkingSet = 0x003b,                                // SetProcessWorkingSet_Info
+    SynchronizationMutex = 0x003c,                                // SynchronizationMutex_Start, SynchronizationMutex_Info, SynchronizationMutex_Stop, SynchronizationMutex_DC_Start
+    Semaphore = 0x003d,                                           // Semaphore_Start, Semaphore_Info, Semaphore_Stop, Semaphore_DC_Start
+    Fence = 0x003e,                                               // Fence_Start, Fence_Info, Fence_Stop, Fence_DC_Start
+    CPUNotification = 0x003f,                                     // CPUNotification_Start, CPUNotification_Info, CPUNotification_Stop, CPUNotification_DC_Start
+    SignalSynchronizationObject = 0x0040,                         // SignalSynchronizationObject_Info
+    SetDisplayMode = 0x0041,                                      // SetDisplayMode_Info
+    BlockThread = 0x0042,                                         // BlockThread_Info
+    PerformanceWarning = 0x0043,                                  // PerformanceWarning_Info
+    Profiler = 0x0044,                                            // Profiler_Start, Profiler_Stop, Profiler_Info
+    ExtendedProfiler = 0x0045,                                    // ExtendedProfiler_Start, ExtendedProfiler_Stop, ExtendedProfiler_Info
+    SetPointerPosition = 0x0046,                                  // SetPointerPosition_Info
+    DpiReportAdapter = 0x0047,                                    // DpiReportAdapter_Info
+    InvalidateModeCache = 0x0048,                                 // InvalidateModeCache_Info
+    RebuildModeCache = 0x0049,                                    // RebuildModeCache_Start, RebuildModeCache_Stop
+    WaitForSynchronizationObject = 0x004d,                        // WaitForSynchronizationObject_Info
+    DpiDispatchPnp = 0x004e,                                      // DpiDispatchPnp_Start, DpiDispatchPnp_Stop
+    DpiDispatchPower = 0x004f,                                    // DpiDispatchPower_Start, DpiDispatchPower_Stop
+    DpiDispatchIoctl = 0x0050,                                    // DpiDispatchIoctl_Start, DpiDispatchIoctl_Stop
+    DpiDispatchInternalIoctl = 0x0051,                            // DpiDispatchInternalIoctl_Start, DpiDispatchInternalIoctl_Stop
+    DpiDispatchSystemControl = 0x0052,                            // DpiDispatchSystemControl_Start, DpiDispatchSystemControl_Stop
+    DdiAddDevice = 0x0053,                                        // DdiAddDevice_Start, DdiAddDevice_Stop
+    DdiStartDevice = 0x0054,                                      // DdiStartDevice_Start, DdiStartDevice_Stop
+    DdiStopDevice = 0x0055,                                       // DdiStopDevice_Start, DdiStopDevice_Stop
+    DdiRemoveDevice = 0x0056,                                     // DdiRemoveDevice_Start, DdiRemoveDevice_Stop
+    DdiDispatchIoRequest = 0x0057,                                // DdiDispatchIoRequest_Start, DdiDispatchIoRequest_Stop
+    DdiProtectedCallback = 0x0058,                                // DdiProtectedCallback_Start, DdiProtectedCallback_Stop
+    DdiQueryChildRelations = 0x0059,                              // DdiQueryChildRelations_Start, DdiQueryChildRelations_Stop
+    DdiQueryChildStatus = 0x005a,                                 // DdiQueryChildStatus_Start, DdiQueryChildStatus_Stop
+    DdiQueryDeviceDescriptor = 0x005b,                            // DdiQueryDeviceDescriptor_Start, DdiQueryDeviceDescriptor_Stop
+    DdiSetPowerState = 0x005c,                                    // DdiSetPowerState_Start, DdiSetPowerState_Stop
+    DdiNotifyAcpiEvent = 0x005d,                                  // DdiNotifyAcpiEvent_Start, DdiNotifyAcpiEvent_Stop
+    DdiUnload = 0x005e,                                           // DdiUnload_Start, DdiUnload_Stop
+    DdiQueryInterface = 0x005f,                                   // DdiQueryInterface_Start, DdiQueryInterface_Stop
+    DdiLinkDevice = 0x0060,                                       // DdiLinkDevice_Start, DdiLinkDevice_Stop
+    DpiAddDevice = 0x0061,                                        // DpiAddDevice_Start, DpiAddDevice_Stop
+    DpiDriverUnload = 0x0062,                                     // DpiDriverUnload_Start, DpiDriverUnload_Stop
+    DpiDispatchCreate = 0x0063,                                   // DpiDispatchCreate_Start, DpiDispatchCreate_Stop
+    DpiDispatchClose = 0x0064,                                    // DpiDispatchClose_Start, DpiDispatchClose_Stop
+    EtwVersion = 0x0065,                                          // EtwVersion_Stop
+    ExternalEvent = 0x0066,                                       // ExternalEvent_Stop
+    GetDeviceState = 0x0069,                                      // GetDeviceState_Info
+    GetDevicePresentState = 0x006a,                               // GetDevicePresentState_Info
+    Present = 0x006b,                                             // Present_Info_184_V1, Present_Info
+    RecordQueuePacketTimestamps = 0x006c,                         // RecordQueuePacketTimestamps_Info
+    OfferAllocation = 0x006d,                                     // OfferAllocation_Start, OfferAllocation_Info, OfferAllocation_Stop
+    ReportOfferAllocation = 0x006e,                               // ReportOfferAllocation_Info
+    ReclaimAllocation = 0x006f,                                   // ReclaimAllocation_Info
+    DiscardAllocation = 0x0070,                                   // DiscardAllocation_Info
+    Dxgk_Diag_OutputDupl_Connect = 0x0071,                        // Dxgk_Diag_OutputDupl_Connect_Info
+    Dxgk_Diag_OutputDupl_Destroy = 0x0072,                        // Dxgk_Diag_OutputDupl_Destroy_Info
+    Dxgk_Diag_OutputDupl_Process_Present = 0x0073,                // Dxgk_Diag_OutputDupl_Process_Present_Info
+    Dxgk_Diag_OutputDupl_Process_Pointer_Shape = 0x0074,          // Dxgk_Diag_OutputDupl_Process_Pointer_Shape_Info
+    Dxgk_Diag_OutputDupl_Process_Pointer_Position = 0x0075,       // Dxgk_Diag_OutputDupl_Process_Pointer_Position_Info
+    Dxgk_Diag_OutputDupl_High_Level_Update_Start = 0x0076,        // Dxgk_Diag_OutputDupl_High_Level_Update_Start_Info
+    Dxgk_Diag_OutputDupl_High_Level_Update_Stop = 0x0077,         // Dxgk_Diag_OutputDupl_High_Level_Update_Stop_Info
+    Dxgk_Diag_OutputDupl_Get_Frame_Data = 0x0078,                 // Dxgk_Diag_OutputDupl_Get_Frame_Data_Info
+    Dxgk_Diag_OutputDupl_Get_Meta_Data = 0x0079,                  // Dxgk_Diag_OutputDupl_Get_Meta_Data_Info_200_V0, Dxgk_Diag_OutputDupl_Get_Meta_Data_Info_201_V0
+    Dxgk_Diag_OutputDupl_Get_Pointer_Shape_Data = 0x007a,         // Dxgk_Diag_OutputDupl_Get_Pointer_Shape_Data_Info
+    RuntimePowerManagement = 0x007b,                              // RuntimePowerManagement_Start_203_V0, RuntimePowerManagement_Stop_204_V0, RuntimePowerManagement_Start_205_V0, RuntimePowerManagement_Stop_206_V0, RuntimePowerManagement_Start_207_V0, RuntimePowerManagement_Stop_208_V0, RuntimePowerManagement_Info_209_V0, RuntimePowerManagement_Info_214_V1, RuntimePowerManagement_Info_220_V0, RuntimePowerManagement_Info_221_V0, RuntimePowerManagement_Info_222_V0, RuntimePowerManagement_Info_223_V0, RuntimePowerManagement_Info_228_V0, RuntimePowerManagement_Info_229_V0, RuntimePowerManagement_Start_232_V0, RuntimePowerManagement_Stop_233_V0, RuntimePowerManagement_Info_234_V0, RuntimePowerManagement_Info_235_V0, RuntimePowerManagement_Info_236_V0, RuntimePowerManagement_Info_237_V0, RuntimePowerManagement_Info_243_V0, RuntimePowerManagement_Info_253_V0, RuntimePowerManagement_Info_254_V0, RuntimePowerManagement_Info_255_V0, RuntimePowerManagement_Info_256_V0, RuntimePowerManagement_Info_257_V0, RuntimePowerManagement_Info_258_V0, RuntimePowerManagement_Info_269_V0, RuntimePowerManagement_Info_270_V0, RuntimePowerManagement_Info_283_V0, RuntimePowerManagement_Info_442_V1, RuntimePowerManagement_Info_459_V1, RuntimePowerManagement_Info_460_V1
+    DdiStopDeviceAndReleasePostDisplayOwnership = 0x007c,         // DdiStopDeviceAndReleasePostDisplayOwnership_Start, DdiStopDeviceAndReleasePostDisplayOwnership_Stop
+    Dxgk_Diag_OutputDupl_Release_Frame = 0x007d,                  // Dxgk_Diag_OutputDupl_Release_Frame_Info
+    PresentHistoryDetailed = 0x007e,                              // PresentHistoryDetailed_Start_215_V2, PresentHistoryDetailed_Start
+    BlockGpuAccess = 0x007f,                                      // BlockGpuAccess_Info
+    DelayContextScheduling = 0x0080,                              // DelayContextScheduling_Info
+    DdiGetChildContainerId = 0x0081,                              // DdiGetChildContainerId_Start, DdiGetChildContainerId_Stop
+    ProcessAllocation = 0x0082,                                   // ProcessAllocation_Start, ProcessAllocation_Stop
+    ReportCommittedGlobalAllocation = 0x0083,                     // ReportCommittedGlobalAllocation_DC_Start
+    SignalSynchronizationObject2 = 0x0084,                        // SignalSynchronizationObject2_Info
+    WaitForSynchronizationObject2 = 0x0085,                       // WaitForSynchronizationObject2_Info
+    UnwaitQueuePacket = 0x0086,                                   // UnwaitQueuePacket_Info
+    ChangeInProcessPriority = 0x0087,                             // ChangeInProcessPriority_Info
+    DdiNotifySurpriseRemoval = 0x0088,                            // DdiNotifySurpriseRemoval_Start, DdiNotifySurpriseRemoval_Stop
+    ResetBackingStore = 0x0089,                                   // ResetBackingStore_Info
+    GpuWork = 0x008a,                                             // GpuWork_Info
+    VSync = 0x008b,                                               // VSync_Start, VSync_Stop
+    AllocationTerminationListTimer = 0x008c,                      // AllocationTerminationListTimer_Info
+    NodeMetadata = 0x008d,                                        // NodeMetadata_Info
+    PresentMultiPlaneOverlay = 0x008e,                            // PresentMultiPlaneOverlay_Info
+    FlipMultiPlaneOverlay = 0x008f,                               // FlipMultiPlaneOverlay_Info_252_V0, FlipMultiPlaneOverlay_Info
+    MMIOFlipMultiPlaneOverlay = 0x0090,                           // MMIOFlipMultiPlaneOverlay_Info_259_V3, MMIOFlipMultiPlaneOverlay_Info
+    DpiFdoThermalActiveCooling = 0x0091,                          // DpiFdoThermalActiveCooling_Info
+    DpiFdoThermalPassiveCooling = 0x0092,                         // DpiFdoThermalPassiveCooling_Info
+    CalibrateGpuClockTask = 0x0093,                               // CalibrateGpuClockTask_Info
+    HistoryBuffer = 0x0094,                                       // HistoryBuffer_Info
+    YieldDueToStarvationThresholdExceeded = 0x0095,               // YieldDueToStarvationThresholdExceeded_Info
+    ScheduleHighestReadyPriorityLevel = 0x0096,                   // ScheduleHighestReadyPriorityLevel_Info
+    IndependentFlip = 0x0097,                                     // IndependentFlip_Info_266_V3, IndependentFlip_Info_V3_LegacyKeyword, IndependentFlip_Info
+    IndependentFlipTransition = 0x0098,                           // IndependentFlipTransition_Info
+    CancelFlip = 0x0099,                                          // CancelFlip_Info
+    DxgkSetPresenterViewMode = 0x009a,                            // DxgkSetPresenterViewMode_Info
+    DxgkCbIndicateChildStatus = 0x009b,                           // DxgkCbIndicateChildStatus_Info
+    CheckMultiPlaneOverlaySuccess = 0x009c,                       // CheckMultiPlaneOverlaySuccess_Info
+    CheckMultiPlaneOverlayFail = 0x009d,                          // CheckMultiPlaneOverlayFail_Info
+    CheckMultiPlaneOverlaySupportPlane = 0x009e,                  // CheckMultiPlaneOverlaySupportPlane_Info
+    VSyncDPCMultiPlane = 0x009f,                                  // VSyncDPCMultiPlane_Info_273_V4, VSyncDPCMultiPlane_Info
+    TotalBytesResidentInSegment = 0x00a0,                         // TotalBytesResidentInSegment_Info
+    Brightness = 0x00a1,                                          // Brightness_Info
+    BacklightOptimizationLevel = 0x00a2,                          // BacklightOptimizationLevel_Info
+    VidMmDereferenceObjectAsync = 0x00a3,                         // VidMmDereferenceObjectAsync_Start, VidMmDereferenceObjectAsync_Stop
+    VidMmUnmapViewAsync = 0x00a4,                                 // VidMmUnmapViewAsync_Start, VidMmUnmapViewAsync_Stop
+    PagingPreparation = 0x00a5,                                   // PagingPreparation_Start, PagingPreparation_Stop
+    CddStandardAllocation = 0x00a6,                               // CddStandardAllocation_Info_284_V0, CddStandardAllocation_Info_285_V0, CddStandardAllocation_Info_286_V0, CddStandardAllocation_Info_287_V0
+    ProcessAllocationDetails = 0x00a7,                            // ProcessAllocationDetails_Start, ProcessAllocationDetails_Stop
+    MonitoredFence = 0x00a8,                                      // MonitoredFence_Start, MonitoredFence_Info, MonitoredFence_Stop, MonitoredFence_DC_Start
+    SignalSynchronizationObjectFromGpu = 0x00a9,                  // SignalSynchronizationObjectFromGpu_Info
+    WaitForSynchronizationObjectFromGpu = 0x00aa,                 // WaitForSynchronizationObjectFromGpu_Info
+    SignalSynchronizationObjectFromCpu = 0x00ab,                  // SignalSynchronizationObjectFromCpu_Info
+    WaitForSynchronizationObjectFromCpu = 0x00ac,                 // WaitForSynchronizationObjectFromCpu_Info
+    VidMmMakeResident = 0x00ad,                                   // VidMmMakeResident_Info, VidMmMakeResident_DC_Start
+    VidMmEvict = 0x00ae,                                          // VidMmEvict_Info
+    CreateSyncPoint = 0x00af,                                     // CreateSyncPoint_Info
+    RetireSyncPoint = 0x00b0,                                     // RetireSyncPoint_Info
+    UnwaitCpuWaiter = 0x00b1,                                     // UnwaitCpuWaiter_Info_300_V0, UnwaitCpuWaiter_Info_300_V1
+    PagingQueuePacket = 0x00b2,                                   // PagingQueuePacket_Start_322_V1, PagingQueuePacket_Start_323_V1, PagingQueuePacket_Info, PagingQueuePacket_Stop
+    ClearFlipDevice = 0x00b3,                                     // ClearFlipDevice_Info
+    RecycleRangeTracking = 0x00b4,                                // RecycleRangeTracking_Info_301_V0, RecycleRangeTracking_Info_302_V0, RecycleRangeTracking_Info_303_V0
+    GpuVirtualAddressRange = 0x00b5,                              // GpuVirtualAddressRange_DC_Start, GpuVirtualAddressRange_Start, GpuVirtualAddressRange_Stop
+    GpuVirtualAddressRangeMapping = 0x00b6,                       // GpuVirtualAddressRangeMapping_DC_Start, GpuVirtualAddressRangeMapping_Start, GpuVirtualAddressRangeMapping_Stop
+    GpuVirtualAddressAllocator = 0x00b7,                          // GpuVirtualAddressAllocator_DC_Start, GpuVirtualAddressAllocator_Start, GpuVirtualAddressAllocator_Stop
+    MakeResident = 0x00b8,                                        // MakeResident_Start, MakeResident_Stop
+    HardwareContentProtectionTeardown = 0x00b9,                   // HardwareContentProtectionTeardown_Info
+    VidMmProfiler = 0x00ba,                                       // VidMmProfiler_Start, VidMmProfiler_Stop
+    VidMmSendTrimNotification = 0x00bb,                           // No event descriptor
+    VidMmSelectOperation = 0x00bc,                                // VidMmSelectOperation_Info
+    VidMmTryOperation = 0x00bd,                                   // VidMmTryOperation_Info
+    VidMmSuspendDevice = 0x00be,                                  // VidMmSuspendDevice_Info
+    VidMmYieldDevice = 0x00bf,                                    // VidMmYieldDevice_Info
+    VidMmDemoteDevice = 0x00c0,                                   // VidMmDemoteDevice_Info
+    VidMmResumeDevice = 0x00c1,                                   // VidMmResumeDevice_Info
+    UpdateVPR = 0x00c2,                                           // UpdateVPR_Info
+    YieldStartAdapter = 0x00c3,                                   // YieldStartAdapter_Info
+    YieldStartNode = 0x00c4,                                      // YieldStartNode_Info
+    YieldStopNode = 0x00c5,                                       // YieldStopNode_Info
+    YieldSetExpirationTimer = 0x00c6,                             // YieldSetExpirationTimer_Info
+    YieldCancelExpirationTimer = 0x00c7,                          // YieldCancelExpirationTimer_Info
+    YieldConditionEvaluation = 0x00c8,                            // YieldConditionEvaluation_Info
+    FlushScheduler = 0x00c9,                                      // FlushScheduler_Info
+    AbortQueuePacket = 0x00ca,                                    // AbortQueuePacket_Info
+    ReferenceWrittenPrimaries = 0x00cb,                           // ReferenceWrittenPrimaries_Info
+    VidMmWorkerThreadWake = 0x00cc,                               // VidMmWorkerThreadWake_Info
+    PagingOpVirtualTransfer = 0x00cd,                             // PagingOpVirtualTransfer_Info
+    PagingOpVirtualFill = 0x00ce,                                 // PagingOpVirtualFill_Info
+    PagingOpInitContextResource = 0x00cf,                         // PagingOpInitContextResource_Info
+    PagingOpUpdatePageTable = 0x00d0,                             // PagingOpUpdatePageTable_Info
+    PagingOpFlushTlb = 0x00d1,                                    // PagingOpFlushTlb_Info
+    PagingOpUpdateContextAllocation = 0x00d2,                     // PagingOpUpdateContextAllocation_Info
+    PagingOpNotifyResidency = 0x00d3,                             // PagingOpNotifyResidency_Info
+    ReportSyncObject = 0x00d4,                                    // ReportSyncObject_Info, ReportSyncObject_Start
+    YieldAccumulateRunningTime = 0x00d5,                          // YieldAccumulateRunningTime_Info
+    LockAllocationBackingStore = 0x00d6,                          // LockAllocationBackingStore_Info
+    UnlockAllocationBackingStore = 0x00d7,                        // UnlockAllocationBackingStore_Info
+    PagingOpSysmemCommit = 0x00d8,                                // PagingOpSysmemCommit_Info
+    PagingOpSysmemUncommit = 0x00d9,                              // PagingOpSysmemUncommit_Info
+    VidMmProcessBudgetChange = 0x00da,                            // VidMmProcessBudgetChange_Info
+    VidMmProcessUsageChange = 0x00db,                             // VidMmProcessUsageChange_Info
+    PowerRequestDuringD3 = 0x00dc,                                // PowerRequestDuringD3_Info
+    GdiRenderDuringCS = 0x00dd,                                   // GdiRenderDuringCS_Info
+    VidMmProcessDemotedCommitmentChange = 0x00de,                 // VidMmProcessDemotedCommitmentChange_Info
+    VidMmProcessCommitmentChange = 0x00df,                        // VidMmProcessCommitmentChange_Info
+    CheckMultiPlaneOverlaySupportPostComposition = 0x00e0,        // CheckMultiPlaneOverlaySupportPostComposition_Info
+    TransferAllocationOwnership = 0x00e1,                         // TransferAllocationOwnership_Info
+    PeriodicMonitoredFence = 0x00e2,                              // PeriodicMonitoredFence_Start, PeriodicMonitoredFence_Info, PeriodicMonitoredFence_Stop, PeriodicMonitoredFence_DC_Start
+    CreatePeriodicFrameNotification = 0x00e3,                     // CreatePeriodicFrameNotification_Info
+    PeriodicFrameNotificationTimer = 0x00e4,                      // PeriodicFrameNotificationTimer_Info
+    HSyncInterrupt = 0x00e5,                                      // HSyncInterrupt_Info
+    HSyncDPCMultiPlane = 0x00e6,                                  // HSyncDPCMultiPlane_Info_382_V2, HSyncDPCMultiPlane_Info
+    MultiPlaneOverlayDisable = 0x00e7,                            // MultiPlaneOverlayDisable_Info
+    ContextHasNegativeQuantum = 0x00e8,                           // ContextHasNegativeQuantum_Info
+    SelectingContextWithNegativeQuantum = 0x00e9,                 // SelectingContextWithNegativeQuantum_Info
+    MMIOFlipMultiPlaneOverlay3 = 0x00ea,                          // MMIOFlipMultiPlaneOverlay3_Info
+    DestroyPeriodicFrameNotification = 0x00eb,                    // DestroyPeriodicFrameNotification_Info
+    VGPUEtwSession = 0x00ec,                                      // VGPUEtwSession_Start, VGPUEtwSession_Stop, VGPUEtwSession_Info
+    ReportMarkedGlobalAllocation = 0x00ed,                        // ReportMarkedGlobalAllocation_DC_Start
+    VmBusSendCommand = 0x00ee,                                    // VmBusSendCommand_Start, VmBusSendCommand_Stop, VmBusSendCommand_Info
+    VmBusProcessPacketDpc = 0x00ef,                               // VmBusProcessPacketDpc_Start, VmBusProcessPacketDpc_Stop
+    VmBusProcessPacketWorker = 0x00f0,                            // VmBusProcessPacketWorker_Start, VmBusProcessPacketWorker_Stop
+    GpuPartitioning = 0x00f1,                                     // GpuPartitioning_Start, GpuPartitioning_Stop
+    DestroyDisplayedAllocation = 0x00f2,                          // DestroyDisplayedAllocation_Info
+    VmBusProcessPacketGlobalWorker = 0x00f3,                      // VmBusProcessPacketGlobalWorker_Start, VmBusProcessPacketGlobalWorker_Stop
+    VmBusProcessPacketHostToVmDpc = 0x00f4,                       // VmBusProcessPacketHostToVmDpc_Start, VmBusProcessPacketHostToVmDpc_Stop
+    VmBusProcessPacketGlobalDpc = 0x00f5,                         // VmBusProcessPacketGlobalDpc_Start, VmBusProcessPacketGlobalDpc_Stop
+    VmBusSendCommandGlobal = 0x00f6,                              // VmBusSendCommandGlobal_Start, VmBusSendCommandGlobal_Stop, VmBusSendCommandGlobal_Info
+    VmBusSendCommandHostToVm = 0x00f7,                            // VmBusSendCommandHostToVm_Start, VmBusSendCommandHostToVm_Stop, VmBusSendCommandHostToVm_Info
+    VmBusProcessPacketHostToVmWorker = 0x00f8,                    // VmBusProcessPacketHostToVmWorker_Start, VmBusProcessPacketHostToVmWorker_Stop
+    DisplayConfigPlaneChange = 0x00f9,                            // DisplayConfigPlaneChange_Info
+    DisplayConfigPostCompositionChange = 0x00fa,                  // DisplayConfigPostCompositionChange_Info
+    VidMmVprDefragmentCheck = 0x00fb,                             // VidMmVprDefragmentCheck_Info
+    VidMmVprDefragmentLowCommit = 0x00fc,                         // VidMmVprDefragmentLowCommit_Info
+    PeriodicFrameNotificationInterrupt = 0x00fd,                  // PeriodicFrameNotificationInterrupt_Info
+    PeriodicFrameNotificationDpc = 0x00fe,                        // PeriodicFrameNotificationDpc_Info
+    HwQueue = 0x00ff,                                             // HwQueue_Start, HwQueue_Stop, HwQueue_DC_Start
+    FlushPresentReferencesAndDisableOverlays = 0x0100,            // FlushPresentReferencesAndDisableOverlays_Info
+    ResumeSchedulerForVidPnSource = 0x0101,                       // ResumeSchedulerForVidPnSource_Info
+    SetTimingsFromVidPn = 0x0102,                                 // SetTimingsFromVidPn_Info
+    CalibrateGpuClockTask2 = 0x0103,                              // CalibrateGpuClockTask2_Info
+    SchedulingLog = 0x0104,                                       // SchedulingLog_Info
+    AssociateDxgSchedulerObject = 0x0105,                         // AssociateDxgSchedulerObject_Info
+    PagingOpSignalMonitoredFence = 0x0106,                        // PagingOpSignalMonitoredFence_Info
+    SelectContext2 = 0x0107,                                      // SelectContext2_Info
+    MMIOFlipMultiPlaneOverlayDirtyRect = 0x0108,                  // MMIOFlipMultiPlaneOverlayDirtyRect_Info
+    DdiSaveMemoryForHotUpdate = 0x0109,                           // DdiSaveMemoryForHotUpdate_Start_438_V0, DdiSaveMemoryForHotUpdate_Start_439_V0
+    DdiRestoreMemoryForHotUpdate = 0x010a,                        // DdiRestoreMemoryForHotUpdate_Start_440_V0, DdiRestoreMemoryForHotUpdate_Start_441_V0
+    TrackedWorkloadDeadline = 0x010b,                             // TrackedWorkloadDeadline_Info
+    TrackedWorkload = 0x010c,                                     // TrackedWorkload_Start, TrackedWorkload_DC_Start, TrackedWorkload_Stop
+    CreateVirtualGpu = 0x010d,                                    // CreateVirtualGpu_Info_445_V1, CreateVirtualGpu_Info_446_V1, CreateVirtualGpu_Stop
+    TrackedWorkloadDeadlineMissed = 0x010e,                       // TrackedWorkloadDeadlineMissed_Info
+    TrackedWorkloadSetPowerLevel = 0x010f,                        // TrackedWorkloadSetPowerLevel_Info
+    SchedulingLogContextStateChange = 0x0110,                     // SchedulingLogContextStateChange_Info
+    OpenVirtualGpu = 0x0111,                                      // OpenVirtualGpu_Info_453_V0, OpenVirtualGpu_Info_454_V0, OpenVirtualGpu_Stop
+    DxgkAddDevice = 0x0112,                                       // DxgkAddDevice_Start
+    DxgkStartDevice = 0x0113,                                     // DxgkStartDevice_Start
+    DdiControlInterrupt2 = 0x0114,                                // DdiControlInterrupt2_Info
+    RenderGdi = 0x0115,                                           // RenderGdi_Info
+    SignalSynchronizationObjectImmediate = 0x0116,                // SignalSynchronizationObjectImmediate_Info
+    VirtualGpuGuestEvent = 0x0117,                                // VirtualGpuGuestEvent_Info_463_V0, VirtualGpuGuestEvent_Info_464_V0
+    BddFallback = 0x0118,                                         // BddFallback_Info
+    RenderGdiAlloc = 0x0119,                                      // RenderGdiAlloc_Info
+    VidSchMarkDeviceAsError = 0x011a,                             // VidSchMarkDeviceAsError_Info
+    NodePerfData = 0x011b,                                        // NodePerfData_Info
+    PresentQueuePacket = 0x011c,                                  // PresentQueuePacket_Start, PresentQueuePacket_Stop
+    Process = 0x011d,                                             // Process_Start_471_V0, Process_Start_472_V0, Process_Stop_473_V0, Process_Stop_477_V0, Process_DC_Start_491_V0, Process_DC_Start_492_V0
+    SetInterruptTargetPresentId = 0x011e,                         // SetInterruptTargetPresentId_Info
+    VirtualMachine = 0x011f,                                      // VirtualMachine_Start, VirtualMachine_Stop, VirtualMachine_DC_Start
+    VSyncWaiterChange = 0x0120,                                   // VSyncWaiterChange_Info
+    VirtualGpu = 0x0121,                                          // VirtualGpu_Start
+    AdapterFeatureState = 0x0122,                                 // AdapterFeatureState_Info
+    VirtualGpup = 0x0123,                                         // VirtualGpup_Info
+    VirtualGpupAlloc = 0x0124,                                    // VirtualGpupAlloc_Info
+    ReprogramVSyncSuppressionForPresent = 0x0125,                 // ReprogramVSyncSuppressionForPresent_Info
+    ResetVirtualMachine = 0x0126,                                 // ResetVirtualMachine_Info
+    TrackedWorkloadInternalMonitor = 0x0127,                      // TrackedWorkloadInternalMonitor_Info
+    TrackedWorkloadInternalStats = 0x0128,                        // TrackedWorkloadInternalStats_Info
+    VmBusSecondaryWorkItem = 0x0129,                              // VmBusSecondaryWorkItem_Info
+    VmBusAsyncCommandFailure = 0x012a,                            // VmBusAsyncCommandFailure_Info
+    VmBusSendPacketGlobal = 0x012b,                               // VmBusSendPacketGlobal_Info
+    VmBusSendPacketHostToVm = 0x012c,                             // VmBusSendPacketHostToVm_Info
+    VmBusSendPacket = 0x012d,                                     // VmBusSendPacket_Info
+    VmBusCompletePacket = 0x012e,                                 // VmBusCompletePacket_Info
+    AzureTriage = 0x01ee,                                         // AzureTriage_DC_Start
+    VirtualizeFlipSubmissionRate = 0x012f,                        // VirtualizeFlipSubmissionRate_Info
+    WaitForVerticalBlankEventInternal = 0x0130,                   // WaitForVerticalBlankEventInternal_Info
+    SetBaseDesktopDuration = 0x0131,                              // SetBaseDesktopDuration_Info
+    SetPresentDurationPlane = 0x0132,                             // SetPresentDurationPlane_Info
+    BoostUnboostRefreshRate = 0x0133,                             // BoostUnboostRefreshRate_Info
+    CancelPresentAtFlips = 0x0134,                                // CancelPresentAtFlips_Info
+    BlitCancel = 0x0135,                                          // BlitCancel_Info_501_V0, BlitCancel_Info
+    VSyncSmoothenedTime = 0x0136,                                 // VSyncSmoothenedTime_Info
+    VSyncTimeStatistics = 0x0137,                                 // VSyncTimeStatistics_Info
+    MonitorPowerStateTransition = 0x0138,                         // MonitorPowerStateTransition_Info
+    VSyncHwFlipQueueLogUpdate = 0x0139,                           // VSyncHwFlipQueueLogUpdate_Info
+    ResetSmoother = 0x013a,                                       // ResetSmoother_Info
+    VSyncSmoothenedPeriod = 0x013b,                               // VSyncSmoothenedPeriod_Info
+    FlipManagerIFlipPresentCancel = 0x013c,                       // FlipManagerIFlipPresentCancel_Info
+    GpuPerfTracing = 0x013d,                                      // GpuPerfTracing_Info
+    PagingOpMapApertureSegment2 = 0x013e,                         // PagingOpMapApertureSegment2_Info
+    IddSignal = 0x013f,                                           // IddSignal_Start
+    UpdateGpuVirtualAddress = 0x0140,                             // UpdateGpuVirtualAddress_Info
+    UpdateGpuVirtualAddressFailure = 0x0141,                      // UpdateGpuVirtualAddressFailure_Info
+    ChangeHwContextPriority = 0x0142,                             // ChangeHwContextPriority_Info
+    PendingFlipsForThisEntry = 0x0143,                            // PendingFlipsForThisEntry_Info
+    MmIoFlipRetry = 0x0144,                                       // MmIoFlipRetry_Info
+    SelectPresentAtFlip = 0x0145,                                 // SelectPresentAtFlip_Info
+    CancelHwQueuedFlips = 0x0146,                                 // CancelHwQueuedFlips_Info
+    CancelAndRequeueFlips = 0x0147,                               // CancelAndRequeueFlips_Info
+    CommitPageTable = 0x0148,                                     // CommitPageTable_Info
+    EvictPageTable = 0x0149,                                      // EvictPageTable_Info
+    PrimaryAllocationBusy = 0x014a,                               // PrimaryAllocationBusy_Info
+    MmIoFlipResubmit = 0x014b,                                    // MmIoFlipResubmit_Info
+    DdiSetVidPnMultiPlaneOverlay3 = 0x014c,                       // DdiSetVidPnMultiPlaneOverlay3_Start, DdiSetVidPnMultiPlaneOverlay3_Stop
+    VSyncSmoothenedReset = 0x014d,                                // VSyncSmoothenedReset_Info
+    FlipManagerIFlipPresentConvertToNonIFlip = 0x014e,            // FlipManagerIFlipPresentConvertToNonIFlip_Info
+    VidMmPagingQueue = 0x014f,                                    // VidMmPagingQueue_Start, VidMmPagingQueue_Stop
+    EnqueueTask = 0x0150,                                         // EnqueueTask_Info
+    DequeueTask = 0x0151,                                         // DequeueTask_Info
+    SelectTask = 0x0152,                                          // SelectTask_Info
+    DeselectTask = 0x0153,                                        // DeselectTask_Info
+    PreemptTask = 0x0154,                                         // PreemptTask_Info
+    CompleteTask = 0x0155,                                        // CompleteTask_Info
+    TdrPayloadEngineTimeout = 0x0156,                             // TdrPayloadEngineTimeout_Info
+    TdrPayloadVSyncTimeout = 0x0157,                              // TdrPayloadVSyncTimeout_Info
+    NativeFence = 0x0158,                                         // NativeFence_Start, NativeFence_Info, NativeFence_Stop, NativeFence_DC_Start
+    PageTableDemotion64 = 0x0159,                                 // PageTableDemotion64_Info
+    TdrCaptureDumpStart = 0x015a,                                 // TdrCaptureDumpStart_Info
+    TdrCaptureDumpFinish = 0x015b,                                // TdrCaptureDumpFinish_Info
+    DpiFdoStartAdapterFailed = 0x015c,                            // DpiFdoStartAdapterFailed_Info
+    VidSchiSignalSynchronizationObjectFromCpu = 0x015d,           // VidSchiSignalSynchronizationObjectFromCpu_Info
+    VidSchSignalSyncObjectsFromGpuImmediate = 0x015e,             // VidSchSignalSyncObjectsFromGpuImmediate_Info
+    VidSchiCompleteSignalCommmand = 0x015f,                       // VidSchiCompleteSignalCommmand_Info
+    VidSchiSyncObjectSetToAlwaysSignaled = 0x0160,                // VidSchiSyncObjectSetToAlwaysSignaled_Info
+    VidSchiUpdateFlipManagerStats = 0x0161,                       // VidSchiUpdateFlipManagerStats_Info
+    FrontBufferRenderingAllowed = 0x0162,                         // FrontBufferRenderingAllowed_Info
+    DdiQueryMonitorDescriptor = 0x0167,                           // DdiQueryMonitorDescriptor_Start, DdiQueryMonitorDescriptor_Stop
+    NotifyProcessDefaultQosChange = 0x0166,                       // NotifyProcessDefaultQosChange_Info
+    DdiI2CTransactionData = 0x016a,                               // DdiI2CTransactionData_Info
+    DdiI2CIoctl = 0x016b,                                         // DdiI2CIoctl_Start, DdiI2CIoctl_Stop
+    AcquireExclusiveEngineAccess = 0x016c,                        // AcquireExclusiveEngineAccess_Info
+    CheckEngineAccess = 0x016d,                                   // CheckEngineAccess_Info
+    SetContextQosOverride = 0x0170,                               // SetContextQosOverride_Info
+    GetContextQos = 0x0171,                                       // GetContextQos_Info
+    DxgkDdiMiracastQueryCaps = 0x03e8,                            // DxgkDdiMiracastQueryCaps_Start, DxgkDdiMiracastQueryCaps_Stop
+    DxgkDdiMiracastCreateContext = 0x03e9,                        // DxgkDdiMiracastCreateContext_Start, DxgkDdiMiracastCreateContext_Stop
+    DxgkDdiMiracastIoControl = 0x03ea,                            // DxgkDdiMiracastIoControl_Start, DxgkDdiMiracastIoControl_Stop
+    DxgkDdiMiracastDestroyContext = 0x03eb,                       // DxgkDdiMiracastDestroyContext_Start, DxgkDdiMiracastDestroyContext_Stop
+    DxgkCbSendUserModeMessage = 0x03ec,                           // DxgkCbSendUserModeMessage_Start, DxgkCbSendUserModeMessage_Stop
+    MiracastStartMiracastSession = 0x03ed,                        // MiracastStartMiracastSession_Info
+    MiracastStopMiracastSession = 0x03ee,                         // MiracastStopMiracastSession_Info
+    MiracastSendUserModeRequest = 0x03ef,                         // MiracastSendUserModeRequest_Start, MiracastSendUserModeRequest_Stop, MiracastSendUserModeRequest_Info
+    MiracastStartMiracastSessionStage = 0x03f0,                   // MiracastStartMiracastSessionStage_Info
+    MiracastStopMiracastSessionStage = 0x03f1,                    // MiracastStopMiracastSessionStage_Info
+    MiracastStartMiracastSessionFail = 0x03f2,                    // MiracastStartMiracastSessionFail_Info
+    MiracastStopMiracastSessionFail = 0x03f3,                     // No event descriptor
+    MiracastDeviceStateChange = 0x03f4,                           // MiracastDeviceStateChange_Info
+    MiracastInterrupt = 0x03f5,                                   // MiracastInterrupt_Info
+    MiracastDPC = 0x03f6,                                         // MiracastDPC_Info
+    MiracastUmdDriverCreateMiracastContext = 0x03f7,              // MiracastUmdDriverCreateMiracastContext_Start, MiracastUmdDriverCreateMiracastContext_Stop
+    MiracastUmdDriverDestroyMiracastContext = 0x03f8,             // MiracastUmdDriverDestroyMiracastContext_Start, MiracastUmdDriverDestroyMiracastContext_Stop
+    MiracastUmdDriverStartMiracastSession = 0x03f9,               // MiracastUmdDriverStartMiracastSession_Start, MiracastUmdDriverStartMiracastSession_Stop
+    MiracastUmdDriverStopMiracastSession = 0x03fa,                // MiracastUmdDriverStopMiracastSession_Start, MiracastUmdDriverStopMiracastSession_Stop
+    MiracastUmdDriverHandleKernelModeMessage = 0x03fb,            // MiracastUmdDriverHandleKernelModeMessage_Start, MiracastUmdDriverHandleKernelModeMessage_Stop
+    MiracastUmdDriverCbReportSessionStatus = 0x03fc,              // MiracastUmdDriverCbReportSessionStatus_Info
+    MiracastUmdDriverCbMiracastIoControl = 0x03fd,                // MiracastUmdDriverCbMiracastIoControl_Info
+    MiracastUmdDriverCbGetNextChunkData = 0x03fe,                 // MiracastUmdDriverCbGetNextChunkData_Start, MiracastUmdDriverCbGetNextChunkData_Stop
+    MiracastUmdDriverCbRegisterForDataRateNotifications = 0x03ff, // MiracastUmdDriverCbRegisterForDataRateNotifications_Info
+    MiracastUmdReportEncodeComplete = 0x0400,                     // MiracastUmdReportEncodeComplete_Info
+    MiracastUmdReportChunkSent = 0x0401,                          // MiracastUmdReportChunkSent_Info
+    MiracastUmdReportProtocolEvent = 0x0402,                      // MiracastUmdReportProtocolEvent_Info
+    MiracastUmdSendMiracastEscape = 0x0403,                       // MiracastUmdSendMiracastEscape_Start, MiracastUmdSendMiracastEscape_Stop
+    DxgkMiracastCbReportChunkInfo = 0x0404,                       // DxgkMiracastCbReportChunkInfo_Info
+    MiracastUmdQoSDataRate = 0x0405,                              // MiracastUmdQoSDataRate_Info
+    MiracastUmdOpenMiracastSessionDataRate = 0x0406,              // MiracastUmdOpenMiracastSessionDataRate_Info
+    MiracastDetectedUmdDriverWatchdogTimeOut = 0x0407,            // MiracastDetectedUmdDriverWatchdogTimeOut_Info
+    MiracastStopMiracastSessionAbnormal = 0x0408,                 // MiracastStopMiracastSessionAbnormal_Info
+    MiracastPerfTrackStartMiracastSession = 0x0409,               // MiracastPerfTrackStartMiracastSession_Start
+    MiracastPerfTrackStartMiracastSessionDone = 0x040a,           // MiracastPerfTrackStartMiracastSessionDone_Stop
+    MiracastPerfTrackStartMiracastSessionDoneNoMonitor = 0x040b,  // MiracastPerfTrackStartMiracastSessionDoneNoMonitor_Stop
+    MiracastPerfTrackStartMiracastSessionFailed = 0x040c,         // MiracastPerfTrackStartMiracastSessionFailed_Stop
+    MiracastPerfTrackSourceDroppedFrames = 0x040d,                // MiracastPerfTrackSourceDroppedFrames_Info
+    MiracastPerfTrackGraphicsLatency = 0x040e,                    // MiracastPerfTrackGraphicsLatency_Info
+    MiracastPerfTrackIFrameRequest = 0x040f,                      // MiracastPerfTrackIFrameRequest_Info
+    MiracastGlobalConfiguration = 0x0410,                         // MiracastGlobalConfiguration_Info
+    MiracastChunkReportViolation = 0x0411,                        // MiracastChunkReportViolation_Info
+    MiracastPerfTrackStartMiracastSessionNoSend = 0x0412,         // MiracastPerfTrackStartMiracastSessionNoSend_Stop
+    DWMVsyncCountWait = 0x0413,                                   // DWMVsyncCountWait_Info
+    DWMVsyncSignal = 0x0414,                                      // DWMVsyncSignal_Info
+    CommitVirtualAddress = 0x0415,                                // CommitVirtualAddress_Start, CommitVirtualAddress_Stop
+    SetProcessStatus = 0x0416,                                    // SetProcessStatus_Info
+    IndirectSwapChainCreate = 0x0417,                             // IndirectSwapChainCreate_Info
+    IndirectSwapChainOpen = 0x0418,                               // IndirectSwapChainOpen_Info
+    IndirectSwapChainSurfaceList = 0x0419,                        // IndirectSwapChainSurfaceList_Info
+    IndirectSwapChainCloseHandle = 0x041a,                        // IndirectSwapChainCloseHandle_Info
+    IndirectSwapChainDestroy = 0x041b,                            // IndirectSwapChainDestroy_Info
+    IndirectSwapChainMarkAbandoned = 0x041c,                      // IndirectSwapChainMarkAbandoned_Info
+    IndirectSwapChainAcquire = 0x041d,                            // IndirectSwapChainAcquire_Info
+    IndirectSwapChainRelease = 0x041e,                            // IndirectSwapChainRelease_Info
+    IndirectSwapChainGetMetaData = 0x041f,                        // IndirectSwapChainGetMetaData_Info
+    IndirectSwapChainSetMetaData = 0x0420,                        // IndirectSwapChainSetMetaData_Info
+    BltQueuePresentStats = 0x0421,                                // BltQueuePresentStats_Info
+    BltQueueUpdateVSyncState = 0x0422,                            // BltQueueUpdateVSyncState_Info
+    BltQueueCompleteIndirectPresent = 0x0423,                     // BltQueueCompleteIndirectPresent_Info
+    BltQueueRemoveEntry = 0x0424,                                 // BltQueueRemoveEntry_Info
+    OutputDuplicationCreate = 0x0425,                             // OutputDuplicationCreate_Info
+    OutputDuplicationGetFrameInfo = 0x0426,                       // OutputDuplicationGetFrameInfo_Info
+    OutputDuplicationReleaseFrame = 0x0427,                       // OutputDuplicationReleaseFrame_Info
+    OutputDuplicationProcessHighLevel = 0x0428,                   // OutputDuplicationProcessHighLevel_Info
+    OutputDuplicationBlit = 0x0429,                               // OutputDuplicationBlit_Info
+    OutputDuplicationDestroy = 0x042a,                            // OutputDuplicationDestroy_Info
+    OpmGetCertificate = 0x042b,                                   // OpmGetCertificate_Info
+    OpmGetCertificateSize = 0x042c,                               // OpmGetCertificateSize_Info
+    OpmCreateProtectedOutput = 0x042d,                            // OpmCreateProtectedOutput_Info
+    OPMGetRandomNumber = 0x042e,                                  // OPMGetRandomNumber_Info
+    OPMSetSigningKeyAndSequenceNumbers = 0x042f,                  // OPMSetSigningKeyAndSequenceNumbers_Info
+    OPMGetInformation = 0x0430,                                   // OPMGetInformation_Info
+    OPMGetCOPPCompatibleInformation = 0x0431,                     // OPMGetCOPPCompatibleInformation_Info
+    OPMConfigureProtectedOutput = 0x0432,                         // OPMConfigureProtectedOutput_Info
+    OPMDestroyProtectedOutput = 0x0433,                           // OPMDestroyProtectedOutput_Info
+    OPMSetProtectionLevel = 0x0434,                               // OPMSetProtectionLevel_Info
+    OPMGetConnectorType = 0x0435,                                 // OPMGetConnectorType_Info
+    OPMGetSupportedProtectionTypes = 0x0436,                      // OPMGetSupportedProtectionTypes_Info
+    OPMGetActualProtectionLevel = 0x0437,                         // OPMGetActualProtectionLevel_Info
+    SetVidPnSourceVisibility = 0x0438,                            // SetVidPnSourceVisibility_Info
+    IndirectDisableRenderD3 = 0x0439,                             // IndirectDisableRenderD3_Info
+    DdiExchangePreStartInfo = 0x043a,                             // DdiExchangePreStartInfo_Start, DdiExchangePreStartInfo_Stop
+    TraceAdapterLock = 0x043b,                                    // TraceAdapterLock_Start, TraceAdapterLock_Info, TraceAdapterLock_Stop
+    DdiDisplayDetectControl = 0x043c,                             // DdiDisplayDetectControl_Start, DdiDisplayDetectControl_Stop
+    DdiQueryConnectionChange = 0x043d,                            // DdiQueryConnectionChange_Start, DdiQueryConnectionChange_Stop
+    DdiSetTargetAdjustedColorimetry = 0x043e,                     // DdiSetTargetAdjustedColorimetry_Start, DdiSetTargetAdjustedColorimetry_Stop
+    PresentRedirected = 0x043f,                                   // PresentRedirected_Info
+    VidMmDefragment = 0x0440,                                     // VidMmDefragment_Start, VidMmDefragment_Stop
+    VidMmSaveRestoreResource = 0x0441,                            // VidMmSaveRestoreResource_Start, VidMmSaveRestoreResource_Stop
+    PagingOpSaveRestoreFrameBuffer = 0x0442,                      // PagingOpSaveRestoreFrameBuffer_Info_425_V0, PagingOpSaveRestoreFrameBuffer_Info_426_V0, PagingOpSaveRestoreFrameBuffer_Info_427_V0
+    IndirectSwapChainAddSurface = 0x0443,                         // IndirectSwapChainAddSurface_Info
+    IndirectSwapChainRemoveSurface = 0x0444,                      // IndirectSwapChainRemoveSurface_Info
+    IndirectSwapChainUnOrderedPresent = 0x0445,                   // IndirectSwapChainUnOrderedPresent_Info
+    DripsBlockerTracking_AddProcessEntry = 0x0446,                // DripsBlockerTracking_AddProcessEntry_Info
+    DripsBlockerTracking_AddActiveTime = 0x0447,                  // DripsBlockerTracking_AddActiveTime_Info
+    CSAccountingInProgress = 0x0448,                              // CSAccountingInProgress_Start, CSAccountingInProgress_Stop
+    DripsBlockerTracking_AddD0LagTime = 0x0449,                   // DripsBlockerTracking_AddD0LagTime_Info
+    RemoteMonitorAddMapping = 0x044a,                             // RemoteMonitorAddMapping_Info
+    RemoteMonitorRemoveMapping = 0x044b,                          // RemoteMonitorRemoveMapping_Info
+    RemoteMonitorVSyncTrigger = 0x044c,                           // RemoteMonitorVSyncTrigger_Info
+    VailFrameStatistics = 0x044d,                                 // VailFrameStatistics_Info
+    BltQueueVsyncStart = 0x044e,                                  // BltQueueVsyncStart_Info
+    BltQueueVsyncStop = 0x044f,                                   // BltQueueVsyncStop_Info
+    BltQueueVsyncRecreateSource = 0x0450,                         // BltQueueVsyncRecreateSource_Info
+    BltQueueAddEntry = 0x0451,                                    // BltQueueAddEntry_Info
+    BltQueuePresentDisplayOnlyComplete = 0x0452,                  // BltQueuePresentDisplayOnlyComplete_Info
+    BltQueueDisplayOnlyWarpRenderComplete = 0x0453,               // BltQueueDisplayOnlyWarpRenderComplete_Info
+    DdiDisplayMuxGetRuntimeStatus = 0x0454,                       // DdiDisplayMuxGetRuntimeStatus_Start, DdiDisplayMuxGetRuntimeStatus_Stop
+    DdiDisplayMuxReportPresence = 0x0455,                         // DdiDisplayMuxReportPresence_Info
+    DdiDisplayMuxGetDriverSupportLevel = 0x0456,                  // DdiDisplayMuxGetDriverSupportLevel_Start, DdiDisplayMuxGetDriverSupportLevel_Stop
+    DdiDisplayMuxUpdateState = 0x0457,                            // DdiDisplayMuxUpdateState_Info
+    DdiDisplayMuxPreSwitchAway = 0x0458,                          // DdiDisplayMuxPreSwitchAway_Info
+    DdiDisplayMuxPreSwitchAwayGetPrivateData = 0x0459,            // DdiDisplayMuxPreSwitchAwayGetPrivateData_Info
+    DdiDisplayMuxPreSwitchTo = 0x045a,                            // DdiDisplayMuxPreSwitchTo_Info
+    DdiDisplayMuxSwitchCanceled = 0x045b,                         // DdiDisplayMuxSwitchCanceled_Info
+    DdiDisplayMuxPostSwitchAway = 0x045c,                         // DdiDisplayMuxPostSwitchAway_Info
+    DdiDisplayMuxPostSwitchToPhase1 = 0x045d,                     // DdiDisplayMuxPostSwitchToPhase1_Info
+    DdiDisplayMuxPostSwitchToPhase2 = 0x045e,                     // DdiDisplayMuxPostSwitchToPhase2_Info
+    DpiDxgkDdiWaitWakeArming = 0x045f,                            // DpiDxgkDdiWaitWakeArming_Info
+    DpiDxgkDdiWaitWakeDisarming = 0x0460,                         // DpiDxgkDdiWaitWakeDisarming_Info
+    BltQueuePrepareNextVSync = 0x0461,                            // BltQueuePrepareNextVSync_Info
+    BltQueueWakeReason = 0x0462,                                  // BltQueueWakeReason_Info
+    BltQueueSignalPrivateDwmVSync = 0x0463,                       // BltQueueSignalPrivateDwmVSync_Info
+    BltQueueIndirectPresentStats = 0x0464,                        // BltQueueIndirectPresentStats_Info
+    DdiDisplayMuxSetInternalPanelInfo = 0x0465,                   // DdiDisplayMuxSetInternalPanelInfo_Info
+    BltQueueVSyncDPC = 0x0466,                                    // BltQueueVSyncDPC_Info
+    LargePageUpgrade = 0x1c20,                                    // LargePageUpgrade_Start_7200_V0, LargePageUpgrade_Start_7201_V0, LargePageUpgrade_Start_7202_V0, LargePageUpgrade_Start_7203_V0, LargePageUpgrade_Start_7204_V0, LargePageUpgrade_Start_7205_V0, LargePageUpgrade_Start_7206_V0, LargePageUpgrade_Start_7207_V0, LargePageUpgrade_Start_7208_V0, LargePageUpgrade_Start_7209_V0
+};
+
+enum class Opcode : uint8_t {
+    win_Info = 0x00,
+    win_Start = 0x01,
+    win_Stop = 0x02,
+    win_DC_Start = 0x03,
+};
+
+// Event descriptors from the registered provider on Windows build 26300.10251.
 #define EVENT_DESCRIPTOR_DECL(name_, id_, version_, channel_, level_, opcode_, task_, keyword_) struct name_ { \
     static uint16_t const Id      = id_; \
     static uint8_t  const Version = version_; \
@@ -96,7 +599,723 @@ enum class Channel : uint8_t {
     static Keyword  const Keyword = (enum Keyword) keyword_; \
 };
 
-// BlitCancel needs to be added manually if etw_list run on <Win11:
+EVENT_DESCRIPTOR_DECL(HighPagingLevel_Info, 0x0001, 0x00, 0x10, 0x04, 0x00, 0x0001, 0x8000000000030000)
+EVENT_DESCRIPTOR_DECL(ExcessiveMemoryTransfer_Info, 0x0002, 0x00, 0x10, 0x04, 0x00, 0x0002, 0x8000000000030000)
+EVENT_DESCRIPTOR_DECL(Task0_Info, 0x0003, 0x00, 0x10, 0x00, 0x00, 0x0000, 0x8000000000020000)
+EVENT_DESCRIPTOR_DECL(VSyncDPC_Info_17_V0, 0x0011, 0x00, 0x11, 0x00, 0x00, 0x000b, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(WorkerThread_Start, 0x0012, 0x00, 0x11, 0x00, 0x01, 0x000c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(WorkerThread_Stop, 0x0013, 0x00, 0x11, 0x00, 0x02, 0x000c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(UpdateContextStatus_Info, 0x0014, 0x00, 0x11, 0x00, 0x00, 0x000d, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(ChangePriority_Info, 0x0015, 0x03, 0x11, 0x00, 0x00, 0x000e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AttemptPreemption_Info, 0x0016, 0x00, 0x11, 0x00, 0x00, 0x000f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SelectContext_Info, 0x0017, 0x00, 0x11, 0x00, 0x00, 0x0010, 0x4000000080000000)
+EVENT_DESCRIPTOR_DECL(Adapter_Start, 0x0018, 0x00, 0x11, 0x00, 0x01, 0x0012, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Adapter_Stop, 0x0019, 0x00, 0x11, 0x00, 0x02, 0x0012, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Adapter_DC_Start, 0x001a, 0x00, 0x11, 0x00, 0x03, 0x0012, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Device_Start, 0x001b, 0x02, 0x11, 0x00, 0x01, 0x0013, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Device_Stop, 0x001c, 0x02, 0x11, 0x00, 0x02, 0x0013, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Device_DC_Start, 0x001d, 0x02, 0x11, 0x00, 0x03, 0x0013, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Context_Start, 0x001e, 0x00, 0x11, 0x00, 0x01, 0x0014, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Context_Stop, 0x001f, 0x00, 0x11, 0x00, 0x02, 0x0014, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(Context_DC_Start, 0x0020, 0x00, 0x11, 0x00, 0x03, 0x0014, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(AdapterAllocation_Start, 0x0021, 0x03, 0x11, 0x00, 0x01, 0x0015, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(AdapterAllocation_Stop, 0x0022, 0x03, 0x11, 0x00, 0x02, 0x0015, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(AdapterAllocation_DC_Start, 0x0023, 0x03, 0x11, 0x00, 0x03, 0x0015, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(DeviceAllocation_Start, 0x0024, 0x02, 0x11, 0x00, 0x01, 0x0016, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(DeviceAllocation_Stop, 0x0025, 0x02, 0x11, 0x00, 0x02, 0x0016, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(DeviceAllocation_DC_Start, 0x0026, 0x02, 0x11, 0x00, 0x03, 0x0016, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(TerminateAllocation_Info, 0x0027, 0x00, 0x11, 0x00, 0x00, 0x0017, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(ProcessTerminateAllocation_Info, 0x0028, 0x00, 0x11, 0x00, 0x00, 0x004b, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(Lock_Info_41_V0, 0x0029, 0x00, 0x11, 0x00, 0x00, 0x0018, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Unlock_Info_42_V0, 0x002a, 0x00, 0x11, 0x00, 0x00, 0x0019, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReferenceAllocations_Info, 0x002b, 0x00, 0x11, 0x00, 0x00, 0x001b, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(PatchLocationList_Info, 0x002d, 0x00, 0x11, 0x00, 0x00, 0x001c, 0x4000000000000010)
+EVENT_DESCRIPTOR_DECL(SetAllocationPriority_Info, 0x002e, 0x00, 0x11, 0x00, 0x00, 0x001d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MigrateAllocation_Start, 0x002f, 0x00, 0x11, 0x00, 0x01, 0x001e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MigrateAllocation_Info, 0x0030, 0x00, 0x11, 0x00, 0x00, 0x001e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MigrateAllocation_Stop, 0x0031, 0x00, 0x11, 0x00, 0x02, 0x001e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MemoryTransfer_Info, 0x0032, 0x00, 0x11, 0x00, 0x00, 0x001f, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(ApertureMapping_Info, 0x0033, 0x00, 0x11, 0x00, 0x00, 0x0020, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(ApertureUnmapping_Info, 0x0034, 0x00, 0x11, 0x00, 0x00, 0x004c, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpTransfer_Info, 0x0035, 0x00, 0x11, 0x00, 0x00, 0x0021, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpFill_Info, 0x0036, 0x00, 0x11, 0x00, 0x00, 0x0022, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpDiscard_Info, 0x0037, 0x00, 0x11, 0x00, 0x00, 0x0023, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpReadPhysical_Info, 0x0038, 0x00, 0x11, 0x00, 0x00, 0x0024, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpWritePhysical_Info, 0x0039, 0x00, 0x11, 0x00, 0x00, 0x0025, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpMapApertureSegment_Info, 0x003a, 0x00, 0x11, 0x00, 0x00, 0x0026, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpUnmapApertureSegment_Info, 0x003b, 0x00, 0x11, 0x00, 0x00, 0x0027, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpSpecialLockTransfer_Info, 0x003c, 0x00, 0x11, 0x00, 0x00, 0x0028, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(Preparation_Start, 0x003d, 0x00, 0x11, 0x00, 0x01, 0x0029, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Preparation_Info, 0x003e, 0x00, 0x11, 0x00, 0x00, 0x0029, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Preparation_Stop, 0x003f, 0x00, 0x11, 0x00, 0x02, 0x0029, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RenameAllocation_Start, 0x0040, 0x00, 0x11, 0x00, 0x01, 0x002a, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(RenameAllocation_Stop, 0x0041, 0x00, 0x11, 0x00, 0x02, 0x002a, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(SkipSegment_Info, 0x0042, 0x00, 0x11, 0x00, 0x00, 0x002c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReserveResource_Start, 0x0043, 0x00, 0x11, 0x00, 0x01, 0x002d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReserveResource_Stop, 0x0044, 0x00, 0x11, 0x00, 0x02, 0x002d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(InnerIteration_Start, 0x0045, 0x00, 0x11, 0x00, 0x01, 0x002e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(InnerIteration_Stop, 0x0046, 0x00, 0x11, 0x00, 0x02, 0x002e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AllocationFault_Info_71_V1, 0x0047, 0x01, 0x11, 0x00, 0x00, 0x002f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AllocationFault_Info_71_V2, 0x0047, 0x02, 0x11, 0x00, 0x00, 0x002f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MarkAllocation_Info, 0x0048, 0x00, 0x11, 0x00, 0x00, 0x0030, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PageInAllocation_Info_73_V1, 0x0049, 0x01, 0x11, 0x00, 0x00, 0x0031, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PageInAllocation_Info_73_V2, 0x0049, 0x02, 0x11, 0x00, 0x00, 0x0031, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(EvictAllocation_Info, 0x004a, 0x00, 0x11, 0x00, 0x00, 0x0032, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Unreset_Info, 0x004b, 0x00, 0x11, 0x00, 0x00, 0x0033, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AddDmaBuffer_Start, 0x004c, 0x00, 0x11, 0x00, 0x01, 0x0034, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AddDmaBuffer_Stop, 0x004d, 0x00, 0x11, 0x00, 0x02, 0x0034, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReportSegment_Info, 0x004e, 0x01, 0x11, 0x00, 0x00, 0x0035, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReportCommittedAllocation_Info, 0x0050, 0x00, 0x11, 0x00, 0x00, 0x0037, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ProcessPolicyChange_Info, 0x0051, 0x00, 0x11, 0x00, 0x00, 0x0038, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DmaPoolTrimmingPolicy_Info, 0x0052, 0x00, 0x11, 0x00, 0x00, 0x003a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SetProcessWorkingSet_Info, 0x0053, 0x00, 0x11, 0x00, 0x00, 0x003b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SynchronizationMutex_Start, 0x0054, 0x00, 0x11, 0x00, 0x01, 0x003c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SynchronizationMutex_Info, 0x0055, 0x00, 0x11, 0x00, 0x00, 0x003c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SynchronizationMutex_Stop, 0x0056, 0x00, 0x11, 0x00, 0x02, 0x003c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SynchronizationMutex_DC_Start, 0x0057, 0x00, 0x11, 0x00, 0x03, 0x003c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Semaphore_Start, 0x0058, 0x00, 0x11, 0x00, 0x01, 0x003d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Semaphore_Info, 0x0059, 0x00, 0x11, 0x00, 0x00, 0x003d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Semaphore_Stop, 0x005a, 0x00, 0x11, 0x00, 0x02, 0x003d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Semaphore_DC_Start, 0x005b, 0x00, 0x11, 0x00, 0x03, 0x003d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Fence_Start, 0x005c, 0x00, 0x11, 0x00, 0x01, 0x003e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Fence_Info, 0x005d, 0x00, 0x11, 0x00, 0x00, 0x003e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Fence_Stop, 0x005e, 0x00, 0x11, 0x00, 0x02, 0x003e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Fence_DC_Start, 0x005f, 0x00, 0x11, 0x00, 0x03, 0x003e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CPUNotification_Start, 0x0060, 0x00, 0x11, 0x00, 0x01, 0x003f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CPUNotification_Info, 0x0061, 0x00, 0x11, 0x00, 0x00, 0x003f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CPUNotification_Stop, 0x0062, 0x00, 0x11, 0x00, 0x02, 0x003f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CPUNotification_DC_Start, 0x0063, 0x00, 0x11, 0x00, 0x03, 0x003f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(WaitForSynchronizationObject_Info, 0x0064, 0x00, 0x11, 0x00, 0x00, 0x004d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SignalSynchronizationObject_Info, 0x0065, 0x00, 0x11, 0x00, 0x00, 0x0040, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SetDisplayMode_Info, 0x0066, 0x00, 0x11, 0x00, 0x00, 0x0041, 0x4000000002040001)
+EVENT_DESCRIPTOR_DECL(BlockThread_Info, 0x0067, 0x00, 0x11, 0x00, 0x00, 0x0042, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PerformanceWarning_Info, 0x0068, 0x00, 0x11, 0x00, 0x00, 0x0043, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Profiler_Start, 0x0069, 0x00, 0x11, 0x00, 0x01, 0x0044, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(Profiler_Stop, 0x006a, 0x00, 0x11, 0x00, 0x02, 0x0044, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(ExtendedProfiler_Start, 0x006b, 0x00, 0x11, 0x00, 0x01, 0x0045, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(ExtendedProfiler_Stop, 0x006c, 0x00, 0x11, 0x00, 0x02, 0x0045, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(SetPointerPosition_Info, 0x006d, 0x00, 0x11, 0x00, 0x00, 0x0046, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiReportAdapter_Info, 0x006e, 0x01, 0x11, 0x00, 0x00, 0x0047, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(InvalidateModeCache_Info, 0x006f, 0x00, 0x11, 0x00, 0x00, 0x0048, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RebuildModeCache_Start, 0x0070, 0x00, 0x11, 0x00, 0x01, 0x0049, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(UpdateContextRunningTime_Info, 0x0071, 0x00, 0x11, 0x00, 0x00, 0x004a, 0x4000000080000000)
+EVENT_DESCRIPTOR_DECL(RebuildModeCache_Stop, 0x0073, 0x00, 0x11, 0x00, 0x02, 0x0049, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MMIOFlip_Info_116_V0, 0x0074, 0x00, 0x11, 0x00, 0x00, 0x0011, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(SegmentPolicyChange_Info, 0x0075, 0x00, 0x11, 0x00, 0x00, 0x0039, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiAddDevice_Start, 0x0076, 0x00, 0x11, 0x00, 0x01, 0x0061, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiAddDevice_Stop, 0x0077, 0x00, 0x11, 0x00, 0x02, 0x0061, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDriverUnload_Start, 0x0078, 0x00, 0x11, 0x00, 0x01, 0x0062, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDriverUnload_Stop, 0x0079, 0x00, 0x11, 0x00, 0x02, 0x0062, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchCreate_Start, 0x007a, 0x00, 0x11, 0x00, 0x01, 0x0063, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchCreate_Stop, 0x007b, 0x00, 0x11, 0x00, 0x02, 0x0063, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchClose_Start, 0x007c, 0x00, 0x11, 0x00, 0x01, 0x0064, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchClose_Stop, 0x007d, 0x00, 0x11, 0x00, 0x02, 0x0064, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchPnp_Start, 0x007e, 0x00, 0x11, 0x00, 0x01, 0x004e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchPnp_Stop, 0x007f, 0x00, 0x11, 0x00, 0x02, 0x004e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchPower_Start, 0x0080, 0x00, 0x11, 0x00, 0x01, 0x004f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchPower_Stop, 0x0081, 0x00, 0x11, 0x00, 0x02, 0x004f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchIoctl_Start, 0x0082, 0x00, 0x11, 0x00, 0x01, 0x0050, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchIoctl_Stop, 0x0083, 0x00, 0x11, 0x00, 0x02, 0x0050, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchInternalIoctl_Start, 0x0084, 0x00, 0x11, 0x00, 0x01, 0x0051, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchInternalIoctl_Stop, 0x0085, 0x00, 0x11, 0x00, 0x02, 0x0051, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchSystemControl_Start, 0x0086, 0x00, 0x11, 0x00, 0x01, 0x0052, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDispatchSystemControl_Stop, 0x0087, 0x00, 0x11, 0x00, 0x02, 0x0052, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiAddDevice_Start, 0x0088, 0x00, 0x11, 0x00, 0x01, 0x0053, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiAddDevice_Stop, 0x0089, 0x00, 0x11, 0x00, 0x02, 0x0053, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiStartDevice_Start, 0x008a, 0x00, 0x11, 0x00, 0x01, 0x0054, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiStartDevice_Stop, 0x008b, 0x00, 0x11, 0x00, 0x02, 0x0054, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiStopDevice_Start, 0x008c, 0x00, 0x11, 0x00, 0x01, 0x0055, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiStopDevice_Stop, 0x008d, 0x00, 0x11, 0x00, 0x02, 0x0055, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiRemoveDevice_Start, 0x008e, 0x00, 0x11, 0x00, 0x01, 0x0056, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiRemoveDevice_Stop, 0x008f, 0x00, 0x11, 0x00, 0x02, 0x0056, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDispatchIoRequest_Start, 0x0090, 0x00, 0x11, 0x00, 0x01, 0x0057, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDispatchIoRequest_Stop, 0x0091, 0x00, 0x11, 0x00, 0x02, 0x0057, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiProtectedCallback_Start, 0x0092, 0x00, 0x11, 0x00, 0x01, 0x0058, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiProtectedCallback_Stop, 0x0093, 0x00, 0x11, 0x00, 0x02, 0x0058, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryChildRelations_Start, 0x0094, 0x00, 0x11, 0x00, 0x01, 0x0059, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryChildRelations_Stop, 0x0095, 0x00, 0x11, 0x00, 0x02, 0x0059, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryChildStatus_Start, 0x0096, 0x00, 0x11, 0x00, 0x01, 0x005a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryChildStatus_Stop, 0x0097, 0x00, 0x11, 0x00, 0x02, 0x005a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryDeviceDescriptor_Start, 0x0098, 0x00, 0x11, 0x00, 0x01, 0x005b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryDeviceDescriptor_Stop, 0x0099, 0x00, 0x11, 0x00, 0x02, 0x005b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiSetPowerState_Start, 0x009a, 0x00, 0x11, 0x00, 0x01, 0x005c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiSetPowerState_Stop, 0x009b, 0x00, 0x11, 0x00, 0x02, 0x005c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiNotifyAcpiEvent_Start, 0x009c, 0x00, 0x11, 0x00, 0x01, 0x005d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiNotifyAcpiEvent_Stop, 0x009d, 0x00, 0x11, 0x00, 0x02, 0x005d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiUnload_Start, 0x009e, 0x00, 0x11, 0x00, 0x01, 0x005e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiUnload_Stop, 0x009f, 0x00, 0x11, 0x00, 0x02, 0x005e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryInterface_Start, 0x00a0, 0x00, 0x11, 0x00, 0x01, 0x005f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryInterface_Stop, 0x00a1, 0x00, 0x11, 0x00, 0x02, 0x005f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiLinkDevice_Start, 0x00a2, 0x00, 0x11, 0x00, 0x01, 0x0060, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiLinkDevice_Stop, 0x00a3, 0x00, 0x11, 0x00, 0x02, 0x0060, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(EtwVersion_Stop, 0x00a4, 0x00, 0x11, 0x00, 0x02, 0x0065, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ExternalEvent_Stop, 0x00a5, 0x00, 0x11, 0x00, 0x02, 0x0066, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Blit_Info_166_V0, 0x00a6, 0x00, 0x11, 0x04, 0x00, 0x0067, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(BlitRect_Info, 0x00a7, 0x00, 0x11, 0x04, 0x00, 0x0068, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Flip_Info_168_V0, 0x00a8, 0x00, 0x11, 0x00, 0x00, 0x0003, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(Render_Info, 0x00a9, 0x00, 0x11, 0x00, 0x00, 0x0004, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RenderKm_Info, 0x00aa, 0x00, 0x11, 0x00, 0x00, 0x0005, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PresentHistory_Start_171_V2, 0x00ab, 0x02, 0x11, 0x00, 0x01, 0x0006, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(PresentHistory_Info_172_V2, 0x00ac, 0x02, 0x11, 0x00, 0x00, 0x0006, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(PresentHistory_Stop, 0x00ad, 0x02, 0x11, 0x00, 0x02, 0x0006, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ACPIEvent_Info, 0x00ae, 0x00, 0x11, 0x00, 0x00, 0x0007, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DmaPacket_Start, 0x00af, 0x01, 0x11, 0x00, 0x01, 0x0008, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DmaPacket_Stop, 0x00b0, 0x00, 0x11, 0x00, 0x02, 0x0008, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DmaPacket_Info_177_V1, 0x00b1, 0x01, 0x11, 0x00, 0x00, 0x0008, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Start, 0x00b2, 0x01, 0x11, 0x00, 0x01, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Info, 0x00b3, 0x00, 0x11, 0x00, 0x00, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Stop, 0x00b4, 0x01, 0x11, 0x00, 0x02, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VSyncInterrupt_Info, 0x00b5, 0x00, 0x11, 0x00, 0x00, 0x000a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(GetDeviceState_Info, 0x00b6, 0x00, 0x11, 0x00, 0x00, 0x0069, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(GetDevicePresentState_Info, 0x00b7, 0x00, 0x11, 0x00, 0x00, 0x006a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Present_Info_184_V1, 0x00b8, 0x01, 0x11, 0x00, 0x00, 0x006b, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(RecordQueuePacketTimestamps_Info, 0x00b9, 0x00, 0x11, 0x00, 0x00, 0x006c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OfferAllocation_Start, 0x00ba, 0x00, 0x11, 0x00, 0x01, 0x006d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OfferAllocation_Info, 0x00bb, 0x00, 0x11, 0x00, 0x00, 0x006d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OfferAllocation_Stop, 0x00bc, 0x00, 0x11, 0x00, 0x02, 0x006d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReportOfferAllocation_Info, 0x00bd, 0x00, 0x11, 0x00, 0x00, 0x006e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReclaimAllocation_Info, 0x00be, 0x00, 0x11, 0x00, 0x00, 0x006f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DiscardAllocation_Info, 0x00bf, 0x00, 0x11, 0x00, 0x00, 0x0070, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Connect_Info, 0x00c0, 0x00, 0x11, 0x00, 0x00, 0x0071, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Destroy_Info, 0x00c1, 0x00, 0x11, 0x00, 0x00, 0x0072, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Process_Present_Info, 0x00c2, 0x00, 0x11, 0x00, 0x00, 0x0073, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Process_Pointer_Shape_Info, 0x00c3, 0x00, 0x11, 0x00, 0x00, 0x0074, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Process_Pointer_Position_Info, 0x00c4, 0x00, 0x11, 0x00, 0x00, 0x0075, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_High_Level_Update_Start_Info, 0x00c5, 0x00, 0x11, 0x00, 0x00, 0x0076, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_High_Level_Update_Stop_Info, 0x00c6, 0x00, 0x11, 0x00, 0x00, 0x0077, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Get_Frame_Data_Info, 0x00c7, 0x00, 0x11, 0x00, 0x00, 0x0078, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Get_Meta_Data_Info_200_V0, 0x00c8, 0x00, 0x11, 0x00, 0x00, 0x0079, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Get_Meta_Data_Info_201_V0, 0x00c9, 0x00, 0x11, 0x00, 0x00, 0x0079, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Get_Pointer_Shape_Data_Info, 0x00ca, 0x00, 0x11, 0x00, 0x00, 0x007a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Start_203_V0, 0x00cb, 0x00, 0x11, 0x00, 0x01, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Stop_204_V0, 0x00cc, 0x00, 0x11, 0x00, 0x02, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Start_205_V0, 0x00cd, 0x00, 0x11, 0x00, 0x01, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Stop_206_V0, 0x00ce, 0x00, 0x11, 0x00, 0x02, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Start_207_V0, 0x00cf, 0x00, 0x11, 0x00, 0x01, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Stop_208_V0, 0x00d0, 0x00, 0x11, 0x00, 0x02, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_209_V0, 0x00d1, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DdiStopDeviceAndReleasePostDisplayOwnership_Start, 0x00d2, 0x00, 0x11, 0x00, 0x01, 0x007c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiStopDeviceAndReleasePostDisplayOwnership_Stop, 0x00d3, 0x00, 0x11, 0x00, 0x02, 0x007c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Dxgk_Diag_OutputDupl_Release_Frame_Info, 0x00d4, 0x00, 0x11, 0x00, 0x00, 0x007d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_214_V1, 0x00d6, 0x01, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(PresentHistoryDetailed_Start_215_V2, 0x00d7, 0x02, 0x11, 0x00, 0x01, 0x007e, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(BlockGpuAccess_Info, 0x00d8, 0x00, 0x11, 0x00, 0x00, 0x007f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DelayContextScheduling_Info, 0x00d9, 0x00, 0x11, 0x00, 0x00, 0x0080, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiGetChildContainerId_Start, 0x00da, 0x00, 0x11, 0x00, 0x01, 0x0081, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiGetChildContainerId_Stop, 0x00db, 0x00, 0x11, 0x00, 0x02, 0x0081, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_220_V0, 0x00dc, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_221_V0, 0x00dd, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_222_V0, 0x00de, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_223_V0, 0x00df, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(ProcessAllocation_Start, 0x00e1, 0x01, 0x11, 0x00, 0x01, 0x0082, 0x4000000000000080)
+EVENT_DESCRIPTOR_DECL(ProcessAllocation_Stop, 0x00e2, 0x01, 0x11, 0x00, 0x02, 0x0082, 0x4000000000000080)
+EVENT_DESCRIPTOR_DECL(ReportCommittedGlobalAllocation_DC_Start, 0x00e3, 0x00, 0x11, 0x00, 0x03, 0x0083, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_228_V0, 0x00e4, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_229_V0, 0x00e5, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(SignalSynchronizationObject2_Info, 0x00e6, 0x01, 0x11, 0x00, 0x00, 0x0084, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(WaitForSynchronizationObject2_Info, 0x00e7, 0x00, 0x11, 0x00, 0x00, 0x0085, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Start_232_V0, 0x00e8, 0x00, 0x11, 0x00, 0x01, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Stop_233_V0, 0x00e9, 0x00, 0x11, 0x00, 0x02, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_234_V0, 0x00ea, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_235_V0, 0x00eb, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_236_V0, 0x00ec, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_237_V0, 0x00ed, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(UnwaitQueuePacket_Info, 0x00ee, 0x00, 0x11, 0x00, 0x00, 0x0086, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ChangeInProcessPriority_Info, 0x00ef, 0x00, 0x11, 0x00, 0x00, 0x0087, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiNotifySurpriseRemoval_Start, 0x00f0, 0x00, 0x11, 0x00, 0x01, 0x0088, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiNotifySurpriseRemoval_Stop, 0x00f1, 0x00, 0x11, 0x00, 0x02, 0x0088, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ResetBackingStore_Info, 0x00f2, 0x00, 0x11, 0x00, 0x00, 0x0089, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_243_V0, 0x00f3, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Start_244_V1, 0x00f4, 0x01, 0x11, 0x00, 0x01, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Start_244_V2, 0x00f4, 0x02, 0x11, 0x00, 0x01, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Start_245_V2, 0x00f5, 0x02, 0x11, 0x00, 0x01, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(QueuePacket_Start_245_V3, 0x00f5, 0x03, 0x11, 0x00, 0x01, 0x0009, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(GpuWork_Info, 0x00f6, 0x00, 0x11, 0x00, 0x00, 0x008a, 0x4000000000000800)
+EVENT_DESCRIPTOR_DECL(VSync_Start, 0x00f7, 0x00, 0x11, 0x00, 0x01, 0x008b, 0x4000000000000801)
+EVENT_DESCRIPTOR_DECL(VSync_Stop, 0x00f8, 0x00, 0x11, 0x00, 0x02, 0x008b, 0x4000000000000801)
+EVENT_DESCRIPTOR_DECL(AllocationTerminationListTimer_Info, 0x00f9, 0x00, 0x11, 0x00, 0x00, 0x008c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(NodeMetadata_Info, 0x00fa, 0x00, 0x11, 0x00, 0x00, 0x008d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PresentMultiPlaneOverlay_Info, 0x00fb, 0x02, 0x11, 0x00, 0x00, 0x008e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(FlipMultiPlaneOverlay_Info_252_V0, 0x00fc, 0x00, 0x11, 0x00, 0x00, 0x008f, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_253_V0, 0x00fd, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_254_V0, 0x00fe, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_255_V0, 0x00ff, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_256_V0, 0x0100, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_257_V0, 0x0101, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_258_V0, 0x0102, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(MMIOFlipMultiPlaneOverlay_Info_259_V3, 0x0103, 0x03, 0x11, 0x00, 0x00, 0x0090, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(DpiFdoThermalActiveCooling_Info, 0x0104, 0x00, 0x11, 0x00, 0x00, 0x0091, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DpiFdoThermalPassiveCooling_Info, 0x0105, 0x00, 0x11, 0x00, 0x00, 0x0092, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(CalibrateGpuClockTask_Info, 0x0106, 0x00, 0x11, 0x00, 0x00, 0x0093, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(HistoryBuffer_Info, 0x0107, 0x00, 0x11, 0x00, 0x00, 0x0094, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(YieldDueToStarvationThresholdExceeded_Info, 0x0108, 0x00, 0x11, 0x00, 0x00, 0x0095, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ScheduleHighestReadyPriorityLevel_Info, 0x0109, 0x00, 0x11, 0x00, 0x00, 0x0096, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(IndependentFlip_Info_266_V3, 0x010a, 0x03, 0x11, 0x00, 0x00, 0x0097, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(IndependentFlipTransition_Info, 0x010b, 0x01, 0x11, 0x00, 0x00, 0x0098, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CancelFlip_Info, 0x010c, 0x00, 0x11, 0x00, 0x00, 0x0099, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_269_V0, 0x010d, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_270_V0, 0x010e, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DxgkSetPresenterViewMode_Info, 0x010f, 0x00, 0x11, 0x00, 0x00, 0x009a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DxgkCbIndicateChildStatus_Info, 0x0110, 0x00, 0x11, 0x00, 0x00, 0x009b, 0x4000000000040001)
+EVENT_DESCRIPTOR_DECL(VSyncDPCMultiPlane_Info_273_V4, 0x0111, 0x04, 0x11, 0x00, 0x00, 0x009f, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(TotalBytesResidentInSegment_Info, 0x0112, 0x00, 0x11, 0x00, 0x00, 0x00a0, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Brightness_Info, 0x0113, 0x00, 0x11, 0x00, 0x00, 0x00a1, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BacklightOptimizationLevel_Info, 0x0114, 0x00, 0x11, 0x00, 0x00, 0x00a2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmDereferenceObjectAsync_Start, 0x0115, 0x00, 0x11, 0x00, 0x01, 0x00a3, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmDereferenceObjectAsync_Stop, 0x0116, 0x00, 0x11, 0x00, 0x02, 0x00a3, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmUnmapViewAsync_Start, 0x0117, 0x00, 0x11, 0x00, 0x01, 0x00a4, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmUnmapViewAsync_Stop, 0x0118, 0x00, 0x11, 0x00, 0x02, 0x00a4, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PagingPreparation_Start, 0x0119, 0x00, 0x11, 0x00, 0x01, 0x00a5, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PagingPreparation_Stop, 0x011a, 0x00, 0x11, 0x00, 0x02, 0x00a5, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_283_V0, 0x011b, 0x00, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(CddStandardAllocation_Info_284_V0, 0x011c, 0x00, 0x11, 0x00, 0x00, 0x00a6, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CddStandardAllocation_Info_285_V0, 0x011d, 0x00, 0x11, 0x00, 0x00, 0x00a6, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CddStandardAllocation_Info_286_V0, 0x011e, 0x00, 0x11, 0x00, 0x00, 0x00a6, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CddStandardAllocation_Info_287_V0, 0x011f, 0x00, 0x11, 0x00, 0x00, 0x00a6, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ProcessAllocationDetails_Start, 0x0120, 0x00, 0x11, 0x00, 0x01, 0x00a7, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(ProcessAllocationDetails_Stop, 0x0121, 0x00, 0x11, 0x00, 0x02, 0x00a7, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(MonitoredFence_Start, 0x0122, 0x00, 0x11, 0x00, 0x01, 0x00a8, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MonitoredFence_Info, 0x0123, 0x00, 0x11, 0x00, 0x00, 0x00a8, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MonitoredFence_Stop, 0x0124, 0x00, 0x11, 0x00, 0x02, 0x00a8, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MonitoredFence_DC_Start, 0x0125, 0x00, 0x11, 0x00, 0x03, 0x00a8, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SignalSynchronizationObjectFromGpu_Info, 0x0126, 0x01, 0x11, 0x00, 0x00, 0x00a9, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(WaitForSynchronizationObjectFromGpu_Info, 0x0127, 0x00, 0x11, 0x00, 0x00, 0x00aa, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SignalSynchronizationObjectFromCpu_Info, 0x0128, 0x00, 0x11, 0x00, 0x00, 0x00ab, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(WaitForSynchronizationObjectFromCpu_Info, 0x0129, 0x00, 0x11, 0x00, 0x00, 0x00ac, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CreateSyncPoint_Info, 0x012a, 0x00, 0x11, 0x00, 0x00, 0x00af, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RetireSyncPoint_Info, 0x012b, 0x00, 0x11, 0x00, 0x00, 0x00b0, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(UnwaitCpuWaiter_Info_300_V0, 0x012c, 0x00, 0x11, 0x00, 0x00, 0x00b1, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(UnwaitCpuWaiter_Info_300_V1, 0x012c, 0x01, 0x11, 0x00, 0x00, 0x00b1, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RecycleRangeTracking_Info_301_V0, 0x012d, 0x00, 0x11, 0x00, 0x00, 0x00b4, 0x4000000000000080)
+EVENT_DESCRIPTOR_DECL(RecycleRangeTracking_Info_302_V0, 0x012e, 0x00, 0x11, 0x00, 0x00, 0x00b4, 0x4000000000000080)
+EVENT_DESCRIPTOR_DECL(RecycleRangeTracking_Info_303_V0, 0x012f, 0x00, 0x11, 0x00, 0x00, 0x00b4, 0x4000000000000080)
+EVENT_DESCRIPTOR_DECL(UpdateVPR_Info, 0x0130, 0x01, 0x11, 0x00, 0x00, 0x00c2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReferenceWrittenPrimaries_Info, 0x0131, 0x01, 0x11, 0x00, 0x00, 0x00cb, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(PagingOpVirtualTransfer_Info, 0x0132, 0x01, 0x11, 0x00, 0x00, 0x00cd, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpVirtualFill_Info, 0x0133, 0x01, 0x11, 0x00, 0x00, 0x00ce, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpInitContextResource_Info, 0x0134, 0x00, 0x11, 0x00, 0x00, 0x00cf, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpUpdatePageTable_Info, 0x0135, 0x01, 0x11, 0x00, 0x00, 0x00d0, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpFlushTlb_Info, 0x0136, 0x00, 0x11, 0x00, 0x00, 0x00d1, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpUpdateContextAllocation_Info, 0x0137, 0x00, 0x11, 0x00, 0x00, 0x00d2, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpNotifyResidency_Info, 0x0138, 0x00, 0x11, 0x00, 0x00, 0x00d3, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpSysmemCommit_Info, 0x0139, 0x00, 0x11, 0x00, 0x00, 0x00d8, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpSysmemUncommit_Info, 0x013a, 0x00, 0x11, 0x00, 0x00, 0x00d9, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(CheckMultiPlaneOverlaySuccess_Info, 0x013b, 0x00, 0x11, 0x00, 0x00, 0x009c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CheckMultiPlaneOverlayFail_Info, 0x013c, 0x00, 0x11, 0x00, 0x00, 0x009d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CheckMultiPlaneOverlaySupportPlane_Info, 0x013d, 0x00, 0x11, 0x00, 0x00, 0x009e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DWMVsyncCountWait_Info, 0x013e, 0x00, 0x11, 0x00, 0x00, 0x0413, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DWMVsyncSignal_Info, 0x013f, 0x00, 0x11, 0x00, 0x00, 0x0414, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmMakeResident_Info, 0x0140, 0x00, 0x11, 0x00, 0x00, 0x00ad, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(VidMmEvict_Info, 0x0141, 0x00, 0x11, 0x00, 0x00, 0x00ae, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(PagingQueuePacket_Start_322_V1, 0x0142, 0x01, 0x11, 0x00, 0x01, 0x00b2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PagingQueuePacket_Start_323_V1, 0x0143, 0x01, 0x11, 0x00, 0x01, 0x00b2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PagingQueuePacket_Info, 0x0144, 0x00, 0x11, 0x00, 0x00, 0x00b2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PagingQueuePacket_Stop, 0x0145, 0x00, 0x11, 0x00, 0x02, 0x00b2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ClearFlipDevice_Info, 0x0146, 0x00, 0x11, 0x00, 0x00, 0x00b3, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CommitVirtualAddress_Start, 0x0147, 0x00, 0x11, 0x00, 0x01, 0x0415, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(CommitVirtualAddress_Stop, 0x0148, 0x00, 0x11, 0x00, 0x02, 0x0415, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(SetProcessStatus_Info, 0x0149, 0x00, 0x11, 0x00, 0x00, 0x0416, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressRange_DC_Start, 0x014a, 0x01, 0x11, 0x00, 0x03, 0x00b5, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressRange_Start, 0x014b, 0x01, 0x11, 0x00, 0x01, 0x00b5, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressRange_Stop, 0x014c, 0x01, 0x11, 0x00, 0x02, 0x00b5, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressRangeMapping_DC_Start, 0x014d, 0x01, 0x11, 0x00, 0x03, 0x00b6, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressRangeMapping_Start, 0x014e, 0x01, 0x11, 0x00, 0x01, 0x00b6, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressAllocator_DC_Start, 0x014f, 0x00, 0x11, 0x00, 0x03, 0x00b7, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressAllocator_Start, 0x0150, 0x00, 0x11, 0x00, 0x01, 0x00b7, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressAllocator_Stop, 0x0151, 0x00, 0x11, 0x00, 0x02, 0x00b7, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(MakeResident_Start, 0x0152, 0x00, 0x11, 0x00, 0x01, 0x00b8, 0x4000000008000004)
+EVENT_DESCRIPTOR_DECL(MakeResident_Stop, 0x0153, 0x00, 0x11, 0x00, 0x02, 0x00b8, 0x4000000008000004)
+EVENT_DESCRIPTOR_DECL(Lock_Info_340_V0, 0x0154, 0x00, 0x11, 0x00, 0x00, 0x0018, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Unlock_Info_341_V0, 0x0155, 0x00, 0x11, 0x00, 0x00, 0x0019, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(HardwareContentProtectionTeardown_Info, 0x0156, 0x00, 0x11, 0x00, 0x00, 0x00b9, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Profiler_Info, 0x0157, 0x00, 0x11, 0x00, 0x00, 0x0044, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(ExtendedProfiler_Info, 0x0158, 0x00, 0x11, 0x00, 0x00, 0x0045, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(VidMmSelectOperation_Info, 0x015a, 0x00, 0x11, 0x00, 0x00, 0x00bc, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmTryOperation_Info, 0x015b, 0x00, 0x11, 0x00, 0x00, 0x00bd, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmProfiler_Start, 0x015c, 0x00, 0x11, 0x00, 0x01, 0x00ba, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmProfiler_Stop, 0x015d, 0x00, 0x11, 0x00, 0x02, 0x00ba, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmSuspendDevice_Info, 0x015e, 0x00, 0x11, 0x00, 0x00, 0x00be, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmDemoteDevice_Info, 0x015f, 0x00, 0x11, 0x00, 0x00, 0x00c0, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmYieldDevice_Info, 0x0160, 0x00, 0x11, 0x00, 0x00, 0x00bf, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmResumeDevice_Info, 0x0161, 0x00, 0x11, 0x00, 0x00, 0x00c1, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(YieldStartAdapter_Info, 0x0162, 0x00, 0x11, 0x00, 0x00, 0x00c3, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(YieldStartNode_Info, 0x0163, 0x00, 0x11, 0x00, 0x00, 0x00c4, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(YieldStopNode_Info, 0x0164, 0x00, 0x11, 0x00, 0x00, 0x00c5, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(YieldSetExpirationTimer_Info, 0x0165, 0x00, 0x11, 0x00, 0x00, 0x00c6, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(YieldCancelExpirationTimer_Info, 0x0166, 0x00, 0x11, 0x00, 0x00, 0x00c7, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(YieldConditionEvaluation_Info, 0x0167, 0x00, 0x11, 0x00, 0x00, 0x00c8, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(FlushScheduler_Info, 0x0168, 0x00, 0x11, 0x00, 0x00, 0x00c9, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AbortQueuePacket_Info, 0x0169, 0x00, 0x11, 0x00, 0x00, 0x00ca, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmWorkerThreadWake_Info, 0x016a, 0x00, 0x11, 0x00, 0x00, 0x00cc, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(YieldAccumulateRunningTime_Info, 0x016b, 0x00, 0x11, 0x00, 0x00, 0x00d5, 0x4000000080000000)
+EVENT_DESCRIPTOR_DECL(LockAllocationBackingStore_Info, 0x016c, 0x00, 0x11, 0x00, 0x00, 0x00d6, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(UnlockAllocationBackingStore_Info, 0x016d, 0x00, 0x11, 0x00, 0x00, 0x00d7, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(VidMmProcessBudgetChange_Info, 0x016e, 0x00, 0x11, 0x00, 0x00, 0x00da, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(VidMmProcessUsageChange_Info, 0x016f, 0x00, 0x11, 0x00, 0x00, 0x00db, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(PowerRequestDuringD3_Info, 0x0170, 0x00, 0x12, 0x00, 0x00, 0x00dc, 0x2000000000400000)
+EVENT_DESCRIPTOR_DECL(GdiRenderDuringCS_Info, 0x0171, 0x00, 0x12, 0x00, 0x00, 0x00dd, 0x2000000000400000)
+EVENT_DESCRIPTOR_DECL(VidMmProcessDemotedCommitmentChange_Info, 0x0172, 0x00, 0x11, 0x00, 0x00, 0x00de, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(VidMmProcessCommitmentChange_Info, 0x0173, 0x00, 0x11, 0x00, 0x00, 0x00df, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(CheckMultiPlaneOverlaySupportPostComposition_Info, 0x0174, 0x00, 0x11, 0x00, 0x00, 0x00e0, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(TransferAllocationOwnership_Info, 0x0175, 0x00, 0x11, 0x00, 0x00, 0x00e1, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(VidMmMakeResident_DC_Start, 0x0176, 0x00, 0x11, 0x00, 0x03, 0x00ad, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(PeriodicMonitoredFence_Start, 0x0177, 0x00, 0x11, 0x00, 0x01, 0x00e2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PeriodicMonitoredFence_Info, 0x0178, 0x00, 0x11, 0x00, 0x00, 0x00e2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PeriodicMonitoredFence_Stop, 0x0179, 0x00, 0x11, 0x00, 0x02, 0x00e2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PeriodicMonitoredFence_DC_Start, 0x017a, 0x00, 0x11, 0x00, 0x03, 0x00e2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CreatePeriodicFrameNotification_Info, 0x017b, 0x00, 0x11, 0x00, 0x00, 0x00e3, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(PeriodicFrameNotificationTimer_Info, 0x017c, 0x00, 0x11, 0x00, 0x00, 0x00e4, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(HSyncInterrupt_Info, 0x017d, 0x00, 0x11, 0x00, 0x00, 0x00e5, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(HSyncDPCMultiPlane_Info_382_V2, 0x017e, 0x02, 0x11, 0x00, 0x00, 0x00e6, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(MultiPlaneOverlayDisable_Info, 0x017f, 0x00, 0x11, 0x00, 0x00, 0x00e7, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ContextHasNegativeQuantum_Info, 0x0180, 0x00, 0x11, 0x00, 0x00, 0x00e8, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SelectingContextWithNegativeQuantum_Info, 0x0181, 0x00, 0x11, 0x00, 0x00, 0x00e9, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MMIOFlipMultiPlaneOverlay3_Info, 0x0182, 0x08, 0x11, 0x00, 0x00, 0x00ea, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DestroyPeriodicFrameNotification_Info, 0x0183, 0x00, 0x11, 0x00, 0x00, 0x00eb, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(VGPUEtwSession_Start, 0x0184, 0x00, 0x11, 0x00, 0x01, 0x00ec, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VGPUEtwSession_Stop, 0x0185, 0x00, 0x11, 0x00, 0x02, 0x00ec, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VGPUEtwSession_Info, 0x0186, 0x00, 0x11, 0x00, 0x00, 0x00ec, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(ReportMarkedGlobalAllocation_DC_Start, 0x0187, 0x00, 0x11, 0x00, 0x03, 0x00ed, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommand_Start, 0x0188, 0x00, 0x11, 0x00, 0x01, 0x00ee, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommand_Stop, 0x0189, 0x00, 0x11, 0x00, 0x02, 0x00ee, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommand_Info, 0x018a, 0x00, 0x11, 0x00, 0x00, 0x00ee, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketDpc_Start, 0x018b, 0x00, 0x11, 0x00, 0x01, 0x00ef, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketDpc_Stop, 0x018c, 0x00, 0x11, 0x00, 0x02, 0x00ef, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketWorker_Start, 0x018d, 0x00, 0x11, 0x00, 0x01, 0x00f0, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketWorker_Stop, 0x018e, 0x00, 0x11, 0x00, 0x02, 0x00f0, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(GpuPartitioning_Start, 0x018f, 0x00, 0x11, 0x00, 0x01, 0x00f1, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(GpuPartitioning_Stop, 0x0190, 0x00, 0x11, 0x00, 0x02, 0x00f1, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(DestroyDisplayedAllocation_Info, 0x0191, 0x00, 0x11, 0x00, 0x00, 0x00f2, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommandGlobal_Start, 0x0192, 0x00, 0x11, 0x00, 0x01, 0x00f6, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommandGlobal_Stop, 0x0193, 0x00, 0x11, 0x00, 0x02, 0x00f6, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommandHostToVm_Start, 0x0194, 0x00, 0x11, 0x00, 0x01, 0x00f7, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommandHostToVm_Stop, 0x0195, 0x00, 0x11, 0x00, 0x02, 0x00f7, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommandGlobal_Info, 0x0196, 0x00, 0x11, 0x00, 0x00, 0x00f6, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendCommandHostToVm_Info, 0x0197, 0x00, 0x11, 0x00, 0x00, 0x00f7, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketGlobalDpc_Start, 0x0198, 0x00, 0x11, 0x00, 0x01, 0x00f5, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketGlobalDpc_Stop, 0x0199, 0x00, 0x11, 0x00, 0x02, 0x00f5, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketHostToVmDpc_Start, 0x019a, 0x00, 0x11, 0x00, 0x01, 0x00f4, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketHostToVmDpc_Stop, 0x019b, 0x00, 0x11, 0x00, 0x02, 0x00f4, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketGlobalWorker_Start, 0x019c, 0x00, 0x11, 0x00, 0x01, 0x00f3, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketGlobalWorker_Stop, 0x019d, 0x00, 0x11, 0x00, 0x02, 0x00f3, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketHostToVmWorker_Start, 0x019e, 0x00, 0x11, 0x00, 0x01, 0x00f8, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusProcessPacketHostToVmWorker_Stop, 0x019f, 0x00, 0x11, 0x00, 0x02, 0x00f8, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(DisplayConfigPlaneChange_Info, 0x01a0, 0x00, 0x11, 0x00, 0x00, 0x00f9, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DisplayConfigPostCompositionChange_Info, 0x01a1, 0x00, 0x11, 0x00, 0x00, 0x00fa, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmVprDefragmentCheck_Info, 0x01a2, 0x00, 0x11, 0x00, 0x00, 0x00fb, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(VidMmVprDefragmentLowCommit_Info, 0x01a3, 0x00, 0x11, 0x00, 0x00, 0x00fc, 0x4000000000000004)
+EVENT_DESCRIPTOR_DECL(PeriodicFrameNotificationInterrupt_Info, 0x01a4, 0x00, 0x11, 0x00, 0x00, 0x00fd, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(PeriodicFrameNotificationDpc_Info, 0x01a5, 0x00, 0x11, 0x00, 0x00, 0x00fe, 0x4000000000008000)
+EVENT_DESCRIPTOR_DECL(HwQueue_Start, 0x01a6, 0x00, 0x11, 0x00, 0x01, 0x00ff, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(HwQueue_Stop, 0x01a7, 0x00, 0x11, 0x00, 0x02, 0x00ff, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(HwQueue_DC_Start, 0x01a8, 0x00, 0x11, 0x00, 0x03, 0x00ff, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(PagingOpSaveRestoreFrameBuffer_Info_425_V0, 0x01a9, 0x00, 0x11, 0x00, 0x00, 0x0442, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpSaveRestoreFrameBuffer_Info_426_V0, 0x01aa, 0x00, 0x11, 0x00, 0x00, 0x0442, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(PagingOpSaveRestoreFrameBuffer_Info_427_V0, 0x01ab, 0x00, 0x11, 0x00, 0x00, 0x0442, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(FlushPresentReferencesAndDisableOverlays_Info, 0x01ac, 0x00, 0x11, 0x00, 0x00, 0x0100, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ResumeSchedulerForVidPnSource_Info, 0x01ad, 0x00, 0x11, 0x00, 0x00, 0x0101, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SetTimingsFromVidPn_Info, 0x01ae, 0x00, 0x11, 0x00, 0x00, 0x0102, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CalibrateGpuClockTask2_Info, 0x01af, 0x00, 0x11, 0x00, 0x00, 0x0103, 0x4000000000000002)
+EVENT_DESCRIPTOR_DECL(SchedulingLog_Info, 0x01b0, 0x00, 0x11, 0x00, 0x00, 0x0104, 0x4000000004000000)
+EVENT_DESCRIPTOR_DECL(AssociateDxgSchedulerObject_Info, 0x01b1, 0x01, 0x11, 0x00, 0x00, 0x0105, 0x4000000000000840)
+EVENT_DESCRIPTOR_DECL(PagingOpSignalMonitoredFence_Info, 0x01b2, 0x00, 0x11, 0x00, 0x00, 0x0106, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(GpuVirtualAddressRangeMapping_Stop, 0x01b3, 0x01, 0x11, 0x00, 0x02, 0x00b6, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(SelectContext2_Info, 0x01b4, 0x00, 0x11, 0x00, 0x00, 0x0107, 0x4000000080000000)
+EVENT_DESCRIPTOR_DECL(MMIOFlipMultiPlaneOverlayDirtyRect_Info, 0x01b5, 0x00, 0x11, 0x00, 0x00, 0x0108, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiSaveMemoryForHotUpdate_Start_438_V0, 0x01b6, 0x00, 0x11, 0x00, 0x01, 0x0109, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiSaveMemoryForHotUpdate_Start_439_V0, 0x01b7, 0x00, 0x11, 0x00, 0x01, 0x0109, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiRestoreMemoryForHotUpdate_Start_440_V0, 0x01b8, 0x00, 0x11, 0x00, 0x01, 0x010a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiRestoreMemoryForHotUpdate_Start_441_V0, 0x01b9, 0x00, 0x11, 0x00, 0x01, 0x010a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_442_V1, 0x01ba, 0x01, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(TrackedWorkloadDeadline_Info, 0x01bb, 0x01, 0x11, 0x00, 0x00, 0x010b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(TrackedWorkload_Start, 0x01bc, 0x01, 0x11, 0x00, 0x01, 0x010c, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(CreateVirtualGpu_Info_445_V1, 0x01bd, 0x01, 0x14, 0x02, 0x00, 0x010d, 0x800000000000001)
+EVENT_DESCRIPTOR_DECL(CreateVirtualGpu_Info_446_V1, 0x01be, 0x01, 0x15, 0x00, 0x00, 0x010d, 0x400000000000001)
+EVENT_DESCRIPTOR_DECL(CreateVirtualGpu_Stop, 0x01bf, 0x01, 0x15, 0x00, 0x02, 0x010d, 0x400000000000001)
+EVENT_DESCRIPTOR_DECL(TrackedWorkloadDeadlineMissed_Info, 0x01c0, 0x01, 0x11, 0x00, 0x00, 0x010e, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(TrackedWorkloadSetPowerLevel_Info, 0x01c1, 0x01, 0x11, 0x00, 0x00, 0x010f, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DmaPacket_Info_450_V0, 0x01c2, 0x00, 0x11, 0x00, 0x00, 0x0008, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DmaPacket_Info_451_V0, 0x01c3, 0x00, 0x11, 0x00, 0x00, 0x0008, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SchedulingLogContextStateChange_Info, 0x01c4, 0x00, 0x11, 0x00, 0x00, 0x0110, 0x4000000004000000)
+EVENT_DESCRIPTOR_DECL(OpenVirtualGpu_Info_453_V0, 0x01c5, 0x00, 0x14, 0x02, 0x00, 0x0111, 0x800000000000001)
+EVENT_DESCRIPTOR_DECL(OpenVirtualGpu_Info_454_V0, 0x01c6, 0x00, 0x15, 0x00, 0x00, 0x0111, 0x400000000000001)
+EVENT_DESCRIPTOR_DECL(OpenVirtualGpu_Stop, 0x01c7, 0x00, 0x15, 0x00, 0x02, 0x0111, 0x400000000000001)
+EVENT_DESCRIPTOR_DECL(DxgkAddDevice_Start, 0x01c8, 0x00, 0x14, 0x02, 0x01, 0x0112, 0x800000000000400)
+EVENT_DESCRIPTOR_DECL(DxgkStartDevice_Start, 0x01c9, 0x00, 0x14, 0x02, 0x01, 0x0113, 0x800000000000400)
+EVENT_DESCRIPTOR_DECL(DdiControlInterrupt2_Info, 0x01ca, 0x00, 0x11, 0x00, 0x00, 0x0114, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_459_V1, 0x01cb, 0x01, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RuntimePowerManagement_Info_460_V1, 0x01cc, 0x01, 0x11, 0x00, 0x00, 0x007b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RenderGdi_Info, 0x01cd, 0x00, 0x11, 0x00, 0x00, 0x0115, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SignalSynchronizationObjectImmediate_Info, 0x01ce, 0x00, 0x11, 0x00, 0x00, 0x0116, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualGpuGuestEvent_Info_463_V0, 0x01cf, 0x00, 0x14, 0x02, 0x00, 0x0117, 0x800000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualGpuGuestEvent_Info_464_V0, 0x01d0, 0x00, 0x15, 0x00, 0x00, 0x0117, 0x400000000000001)
+EVENT_DESCRIPTOR_DECL(BddFallback_Info, 0x01d1, 0x01, 0x14, 0x02, 0x00, 0x0118, 0x800000000000001)
+EVENT_DESCRIPTOR_DECL(RenderGdiAlloc_Info, 0x01d2, 0x00, 0x11, 0x00, 0x00, 0x0119, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidSchMarkDeviceAsError_Info, 0x01d3, 0x00, 0x11, 0x00, 0x00, 0x011a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(NodePerfData_Info, 0x01d4, 0x01, 0x11, 0x00, 0x00, 0x011b, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(PresentQueuePacket_Start, 0x01d5, 0x00, 0x11, 0x00, 0x01, 0x011c, 0x4000000008000000)
+EVENT_DESCRIPTOR_DECL(PresentQueuePacket_Stop, 0x01d6, 0x00, 0x11, 0x00, 0x02, 0x011c, 0x4000000008000000)
+EVENT_DESCRIPTOR_DECL(Process_Start_471_V0, 0x01d7, 0x00, 0x11, 0x00, 0x01, 0x011d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Process_Start_472_V0, 0x01d8, 0x00, 0x11, 0x00, 0x01, 0x011d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Process_Stop_473_V0, 0x01d9, 0x00, 0x11, 0x00, 0x02, 0x011d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualMachine_Start, 0x01da, 0x00, 0x11, 0x00, 0x01, 0x011f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualMachine_Stop, 0x01db, 0x00, 0x11, 0x00, 0x02, 0x011f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualGpu_Start, 0x01dc, 0x00, 0x11, 0x00, 0x01, 0x0121, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Process_Stop_477_V0, 0x01dd, 0x00, 0x11, 0x00, 0x02, 0x011d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualGpup_Info, 0x01de, 0x00, 0x11, 0x00, 0x00, 0x0123, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualGpupAlloc_Info, 0x01df, 0x00, 0x11, 0x00, 0x00, 0x0124, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ResetVirtualMachine_Info, 0x01e0, 0x00, 0x11, 0x00, 0x00, 0x0126, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(TrackedWorkload_DC_Start, 0x01e1, 0x01, 0x11, 0x00, 0x03, 0x010c, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(TrackedWorkload_Stop, 0x01e2, 0x01, 0x11, 0x00, 0x02, 0x010c, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(TrackedWorkloadInternalMonitor_Info, 0x01e3, 0x01, 0x11, 0x00, 0x00, 0x0127, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(TrackedWorkloadInternalStats_Info, 0x01e4, 0x01, 0x11, 0x00, 0x00, 0x0128, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(VmBusSecondaryWorkItem_Info, 0x01e5, 0x00, 0x00, 0x00, 0x00, 0x0129, 0x800000)
+EVENT_DESCRIPTOR_DECL(VmBusAsyncCommandFailure_Info, 0x01e6, 0x00, 0x11, 0x00, 0x00, 0x012a, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendPacketGlobal_Info, 0x01e7, 0x00, 0x11, 0x00, 0x00, 0x012b, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendPacketHostToVm_Info, 0x01e8, 0x00, 0x11, 0x00, 0x00, 0x012c, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusSendPacket_Info, 0x01e9, 0x00, 0x11, 0x00, 0x00, 0x012d, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(VmBusCompletePacket_Info, 0x01ea, 0x00, 0x11, 0x00, 0x00, 0x012e, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(Process_DC_Start_491_V0, 0x01eb, 0x00, 0x11, 0x00, 0x03, 0x011d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(Process_DC_Start_492_V0, 0x01ec, 0x00, 0x11, 0x00, 0x03, 0x011d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VirtualMachine_DC_Start, 0x01ed, 0x00, 0x11, 0x00, 0x03, 0x011f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AzureTriage_DC_Start, 0x01ee, 0x00, 0x11, 0x00, 0x03, 0x01ee, 0x4000000040000000)
+EVENT_DESCRIPTOR_DECL(VirtualizeFlipSubmissionRate_Info, 0x01ef, 0x00, 0x00, 0x00, 0x00, 0x012f, 0x1)
+EVENT_DESCRIPTOR_DECL(WaitForVerticalBlankEventInternal_Info, 0x01f0, 0x00, 0x11, 0x00, 0x00, 0x0130, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SetBaseDesktopDuration_Info, 0x01f1, 0x00, 0x00, 0x00, 0x00, 0x0131, 0x1)
+EVENT_DESCRIPTOR_DECL(SetPresentDurationPlane_Info, 0x01f2, 0x00, 0x00, 0x00, 0x00, 0x0132, 0x1)
+EVENT_DESCRIPTOR_DECL(BoostUnboostRefreshRate_Info, 0x01f3, 0x00, 0x00, 0x00, 0x00, 0x0133, 0x1)
+EVENT_DESCRIPTOR_DECL(CancelPresentAtFlips_Info, 0x01f4, 0x00, 0x00, 0x00, 0x00, 0x0134, 0x1)
+EVENT_DESCRIPTOR_DECL(BlitCancel_Info_501_V0, 0x01f5, 0x00, 0x11, 0x04, 0x00, 0x0135, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(VSyncSmoothenedTime_Info, 0x01f6, 0x01, 0x00, 0x00, 0x00, 0x0136, 0x1)
+EVENT_DESCRIPTOR_DECL(VSyncTimeStatistics_Info, 0x01f7, 0x00, 0x00, 0x00, 0x00, 0x0137, 0x1)
+EVENT_DESCRIPTOR_DECL(MonitorPowerStateTransition_Info, 0x01f8, 0x00, 0x00, 0x00, 0x00, 0x0138, 0x1)
+EVENT_DESCRIPTOR_DECL(VSyncHwFlipQueueLogUpdate_Info, 0x01f9, 0x01, 0x00, 0x00, 0x00, 0x0139, 0x1)
+EVENT_DESCRIPTOR_DECL(ResetSmoother_Info, 0x01fa, 0x00, 0x00, 0x00, 0x00, 0x013a, 0x1)
+EVENT_DESCRIPTOR_DECL(VSyncSmoothenedPeriod_Info, 0x01fb, 0x00, 0x00, 0x00, 0x00, 0x013b, 0x1)
+EVENT_DESCRIPTOR_DECL(FlipManagerIFlipPresentCancel_Info, 0x01fc, 0x00, 0x00, 0x00, 0x00, 0x013c, 0x1)
+EVENT_DESCRIPTOR_DECL(GpuPerfTracing_Info, 0x01fd, 0x01, 0x11, 0x00, 0x00, 0x013d, 0x4000000020000000)
+EVENT_DESCRIPTOR_DECL(PagingOpMapApertureSegment2_Info, 0x01fe, 0x00, 0x11, 0x00, 0x00, 0x013e, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(IddSignal_Start, 0x01ff, 0x01, 0x11, 0x00, 0x01, 0x013f, 0x4000000008000000)
+EVENT_DESCRIPTOR_DECL(UpdateGpuVirtualAddress_Info, 0x0200, 0x01, 0x11, 0x00, 0x00, 0x0140, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(UpdateGpuVirtualAddressFailure_Info, 0x0201, 0x01, 0x11, 0x00, 0x00, 0x0141, 0x4000000000100000)
+EVENT_DESCRIPTOR_DECL(VSyncWaiterChange_Info, 0x0202, 0x00, 0x11, 0x00, 0x00, 0x0120, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(ChangeHwContextPriority_Info, 0x0203, 0x03, 0x11, 0x00, 0x00, 0x0142, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PendingFlipsForThisEntry_Info, 0x0204, 0x00, 0x11, 0x00, 0x00, 0x0143, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(MmIoFlipRetry_Info, 0x0205, 0x00, 0x11, 0x00, 0x00, 0x0144, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(SelectPresentAtFlip_Info, 0x0206, 0x00, 0x11, 0x00, 0x00, 0x0145, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(AdapterFeatureState_Info, 0x0207, 0x00, 0x11, 0x00, 0x00, 0x0122, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReprogramVSyncSuppressionForPresent_Info, 0x0208, 0x00, 0x00, 0x00, 0x00, 0x0125, 0x1)
+EVENT_DESCRIPTOR_DECL(CancelHwQueuedFlips_Info, 0x0209, 0x00, 0x00, 0x00, 0x00, 0x0146, 0x1)
+EVENT_DESCRIPTOR_DECL(CancelAndRequeueFlips_Info, 0x020a, 0x00, 0x00, 0x00, 0x00, 0x0147, 0x1)
+EVENT_DESCRIPTOR_DECL(CommitPageTable_Info, 0x020b, 0x00, 0x00, 0x00, 0x00, 0x0148, 0x4)
+EVENT_DESCRIPTOR_DECL(EvictPageTable_Info, 0x020c, 0x00, 0x00, 0x00, 0x00, 0x0149, 0x4)
+EVENT_DESCRIPTOR_DECL(PrimaryAllocationBusy_Info, 0x020d, 0x00, 0x11, 0x00, 0x00, 0x014a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(MmIoFlipResubmit_Info, 0x020e, 0x00, 0x11, 0x00, 0x00, 0x014b, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(DdiSetVidPnMultiPlaneOverlay3_Start, 0x020f, 0x00, 0x11, 0x00, 0x01, 0x014c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiSetVidPnMultiPlaneOverlay3_Stop, 0x0210, 0x00, 0x11, 0x00, 0x02, 0x014c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VSyncSmoothenedReset_Info, 0x0211, 0x00, 0x00, 0x00, 0x00, 0x014d, 0x1)
+EVENT_DESCRIPTOR_DECL(SetInterruptTargetPresentId_Info, 0x0212, 0x00, 0x11, 0x00, 0x00, 0x011e, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(FlipManagerIFlipPresentConvertToNonIFlip_Info, 0x0213, 0x00, 0x00, 0x00, 0x00, 0x014e, 0x1)
+EVENT_DESCRIPTOR_DECL(VidMmPagingQueue_Start, 0x0214, 0x00, 0x11, 0x00, 0x01, 0x014f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmPagingQueue_Stop, 0x0215, 0x00, 0x11, 0x00, 0x02, 0x014f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(EnqueueTask_Info, 0x0216, 0x00, 0x11, 0x00, 0x00, 0x0150, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(DequeueTask_Info, 0x0217, 0x00, 0x11, 0x00, 0x00, 0x0151, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(SelectTask_Info, 0x0218, 0x00, 0x11, 0x00, 0x00, 0x0152, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(DeselectTask_Info, 0x0219, 0x00, 0x11, 0x00, 0x00, 0x0153, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(PreemptTask_Info, 0x021a, 0x00, 0x11, 0x00, 0x00, 0x0154, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(CompleteTask_Info, 0x021b, 0x00, 0x11, 0x00, 0x00, 0x0155, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(TdrPayloadEngineTimeout_Info, 0x021c, 0x00, 0x00, 0x00, 0x00, 0x0156, 0x1)
+EVENT_DESCRIPTOR_DECL(TdrPayloadVSyncTimeout_Info, 0x021d, 0x00, 0x00, 0x00, 0x00, 0x0157, 0x1)
+EVENT_DESCRIPTOR_DECL(NativeFence_Start, 0x021e, 0x00, 0x11, 0x00, 0x01, 0x0158, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(NativeFence_Info, 0x021f, 0x00, 0x11, 0x00, 0x00, 0x0158, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(NativeFence_Stop, 0x0220, 0x00, 0x11, 0x00, 0x02, 0x0158, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(NativeFence_DC_Start, 0x0221, 0x00, 0x11, 0x00, 0x03, 0x0158, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PageTableDemotion64_Info, 0x0222, 0x00, 0x11, 0x00, 0x00, 0x0159, 0x4000000000000040)
+EVENT_DESCRIPTOR_DECL(TdrCaptureDumpStart_Info, 0x0223, 0x00, 0x00, 0x00, 0x00, 0x015a, 0x1)
+EVENT_DESCRIPTOR_DECL(TdrCaptureDumpFinish_Info, 0x0224, 0x00, 0x00, 0x00, 0x00, 0x015b, 0x1)
+EVENT_DESCRIPTOR_DECL(DpiFdoStartAdapterFailed_Info, 0x0225, 0x01, 0x14, 0x02, 0x00, 0x015c, 0x800000000000001)
+EVENT_DESCRIPTOR_DECL(VidSchiSignalSynchronizationObjectFromCpu_Info, 0x0226, 0x00, 0x11, 0x00, 0x00, 0x015d, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(VidSchSignalSyncObjectsFromGpuImmediate_Info, 0x0227, 0x00, 0x11, 0x00, 0x00, 0x015e, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(VidSchiCompleteSignalCommmand_Info, 0x0228, 0x00, 0x11, 0x00, 0x00, 0x015f, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(VidSchiSyncObjectSetToAlwaysSignaled_Info, 0x0229, 0x00, 0x11, 0x00, 0x00, 0x0160, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(VidSchiUpdateFlipManagerStats_Info, 0x022a, 0x01, 0x11, 0x00, 0x00, 0x0161, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(FrontBufferRenderingAllowed_Info, 0x022b, 0x00, 0x11, 0x00, 0x00, 0x0162, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(NotifyProcessDefaultQosChange_Info, 0x022f, 0x00, 0x11, 0x00, 0x00, 0x0166, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(AcquireExclusiveEngineAccess_Info, 0x0232, 0x00, 0x11, 0x00, 0x00, 0x016c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(CheckEngineAccess_Info, 0x0233, 0x00, 0x11, 0x00, 0x00, 0x016d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SetContextQosOverride_Info, 0x0236, 0x00, 0x11, 0x00, 0x00, 0x0170, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(GetContextQos_Info, 0x0237, 0x00, 0x11, 0x00, 0x00, 0x0171, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastQueryCaps_Start, 0x03e8, 0x00, 0x11, 0x00, 0x01, 0x03e8, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastQueryCaps_Stop, 0x03e9, 0x00, 0x11, 0x00, 0x02, 0x03e8, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastCreateContext_Start, 0x03ea, 0x00, 0x11, 0x00, 0x01, 0x03e9, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastCreateContext_Stop, 0x03eb, 0x00, 0x11, 0x00, 0x02, 0x03e9, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastIoControl_Start, 0x03ec, 0x00, 0x11, 0x00, 0x01, 0x03ea, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastIoControl_Stop, 0x03ed, 0x00, 0x11, 0x00, 0x02, 0x03ea, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastDestroyContext_Start, 0x03ee, 0x00, 0x11, 0x00, 0x01, 0x03eb, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkDdiMiracastDestroyContext_Stop, 0x03ef, 0x00, 0x11, 0x00, 0x02, 0x03eb, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkCbSendUserModeMessage_Start, 0x03f0, 0x00, 0x11, 0x00, 0x01, 0x03ec, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkCbSendUserModeMessage_Stop, 0x03f1, 0x00, 0x11, 0x00, 0x02, 0x03ec, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastStartMiracastSession_Info, 0x03f2, 0x00, 0x11, 0x00, 0x00, 0x03ed, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastStopMiracastSession_Info, 0x03f3, 0x00, 0x11, 0x00, 0x00, 0x03ee, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastSendUserModeRequest_Start, 0x03f4, 0x00, 0x11, 0x00, 0x01, 0x03ef, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastSendUserModeRequest_Stop, 0x03f5, 0x00, 0x11, 0x00, 0x02, 0x03ef, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastSendUserModeRequest_Info, 0x03f6, 0x00, 0x11, 0x00, 0x00, 0x03ef, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastStartMiracastSessionStage_Info, 0x03f7, 0x00, 0x11, 0x00, 0x00, 0x03f0, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastStopMiracastSessionStage_Info, 0x03f8, 0x00, 0x11, 0x00, 0x00, 0x03f1, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastDeviceStateChange_Info, 0x03f9, 0x00, 0x11, 0x00, 0x00, 0x03f4, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastInterrupt_Info, 0x03fa, 0x00, 0x11, 0x00, 0x00, 0x03f5, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastDPC_Info, 0x03fb, 0x00, 0x11, 0x00, 0x00, 0x03f6, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCreateMiracastContext_Start, 0x03fc, 0x00, 0x11, 0x00, 0x01, 0x03f7, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCreateMiracastContext_Stop, 0x03fd, 0x00, 0x11, 0x00, 0x02, 0x03f7, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverDestroyMiracastContext_Start, 0x03fe, 0x00, 0x11, 0x00, 0x01, 0x03f8, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverDestroyMiracastContext_Stop, 0x03ff, 0x00, 0x11, 0x00, 0x02, 0x03f8, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverStartMiracastSession_Start, 0x0400, 0x00, 0x11, 0x00, 0x01, 0x03f9, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverStartMiracastSession_Stop, 0x0401, 0x00, 0x11, 0x00, 0x02, 0x03f9, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverStopMiracastSession_Start, 0x0402, 0x00, 0x11, 0x00, 0x01, 0x03fa, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverStopMiracastSession_Stop, 0x0403, 0x00, 0x11, 0x00, 0x02, 0x03fa, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverHandleKernelModeMessage_Start, 0x0404, 0x00, 0x11, 0x00, 0x01, 0x03fb, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverHandleKernelModeMessage_Stop, 0x0405, 0x00, 0x11, 0x00, 0x02, 0x03fb, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCbReportSessionStatus_Info, 0x0406, 0x00, 0x11, 0x00, 0x00, 0x03fc, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCbMiracastIoControl_Info, 0x0407, 0x00, 0x11, 0x00, 0x00, 0x03fd, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCbGetNextChunkData_Start, 0x0408, 0x00, 0x11, 0x00, 0x01, 0x03fe, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCbGetNextChunkData_Stop, 0x0409, 0x00, 0x11, 0x00, 0x02, 0x03fe, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdDriverCbRegisterForDataRateNotifications_Info, 0x040a, 0x00, 0x11, 0x00, 0x00, 0x03ff, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdReportEncodeComplete_Info, 0x040b, 0x00, 0x11, 0x00, 0x00, 0x0400, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdReportChunkSent_Info, 0x040c, 0x00, 0x11, 0x00, 0x00, 0x0401, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdReportProtocolEvent_Info, 0x040d, 0x00, 0x11, 0x00, 0x00, 0x0402, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdSendMiracastEscape_Start, 0x040e, 0x00, 0x11, 0x00, 0x01, 0x0403, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdSendMiracastEscape_Stop, 0x040f, 0x00, 0x11, 0x00, 0x02, 0x0403, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(DxgkMiracastCbReportChunkInfo_Info, 0x0410, 0x00, 0x11, 0x00, 0x00, 0x0404, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdQoSDataRate_Info, 0x0411, 0x00, 0x11, 0x00, 0x00, 0x0405, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastUmdOpenMiracastSessionDataRate_Info, 0x0412, 0x00, 0x11, 0x00, 0x00, 0x0406, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastStartMiracastSessionFail_Info, 0x0413, 0x00, 0x11, 0x00, 0x00, 0x03f2, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastDetectedUmdDriverWatchdogTimeOut_Info, 0x0414, 0x00, 0x11, 0x00, 0x00, 0x0407, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastStopMiracastSessionAbnormal_Info, 0x0415, 0x00, 0x11, 0x00, 0x00, 0x0408, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackStartMiracastSession_Start, 0x0416, 0x00, 0x11, 0x00, 0x01, 0x0409, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackStartMiracastSessionDone_Stop, 0x0417, 0x00, 0x11, 0x00, 0x02, 0x040a, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackStartMiracastSessionDoneNoMonitor_Stop, 0x0418, 0x00, 0x11, 0x00, 0x02, 0x040b, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackStartMiracastSessionFailed_Stop, 0x0419, 0x00, 0x11, 0x00, 0x02, 0x040c, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackSourceDroppedFrames_Info, 0x041a, 0x00, 0x11, 0x00, 0x00, 0x040d, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackGraphicsLatency_Info, 0x041b, 0x00, 0x11, 0x00, 0x00, 0x040e, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackIFrameRequest_Info, 0x041c, 0x00, 0x11, 0x00, 0x00, 0x040f, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastGlobalConfiguration_Info, 0x041d, 0x00, 0x11, 0x00, 0x00, 0x0410, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastChunkReportViolation_Info, 0x041e, 0x00, 0x11, 0x00, 0x00, 0x0411, 0x4000000000040000)
+EVENT_DESCRIPTOR_DECL(MiracastPerfTrackStartMiracastSessionNoSend_Stop, 0x041f, 0x00, 0x11, 0x00, 0x02, 0x0412, 0x4001000000040000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainCreate_Info, 0x0420, 0x00, 0x11, 0x00, 0x00, 0x0417, 0x4000000002080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainOpen_Info, 0x0421, 0x00, 0x11, 0x00, 0x00, 0x0418, 0x4000000002080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainSurfaceList_Info, 0x0422, 0x00, 0x11, 0x00, 0x00, 0x0419, 0x4000000002080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainCloseHandle_Info, 0x0423, 0x00, 0x11, 0x00, 0x00, 0x041a, 0x4000000002080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainDestroy_Info, 0x0424, 0x00, 0x11, 0x00, 0x00, 0x041b, 0x4000000002080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainMarkAbandoned_Info, 0x0425, 0x00, 0x11, 0x00, 0x00, 0x041c, 0x4000000002080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainAcquire_Info, 0x0426, 0x00, 0x11, 0x00, 0x00, 0x041d, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainRelease_Info, 0x0427, 0x00, 0x11, 0x00, 0x00, 0x041e, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainGetMetaData_Info, 0x0428, 0x00, 0x11, 0x00, 0x00, 0x041f, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainSetMetaData_Info, 0x0429, 0x00, 0x11, 0x00, 0x00, 0x0420, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(BltQueuePresentStats_Info, 0x042a, 0x03, 0x11, 0x00, 0x00, 0x0421, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueUpdateVSyncState_Info, 0x042b, 0x02, 0x11, 0x00, 0x00, 0x0422, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueCompleteIndirectPresent_Info, 0x042c, 0x02, 0x11, 0x00, 0x00, 0x0423, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReportSyncObject_Info, 0x042d, 0x02, 0x11, 0x00, 0x00, 0x00d4, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(ReportSyncObject_Start, 0x042e, 0x02, 0x11, 0x00, 0x01, 0x00d4, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueAddEntry_Info, 0x042f, 0x01, 0x11, 0x00, 0x00, 0x0451, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueRemoveEntry_Info, 0x0430, 0x00, 0x11, 0x00, 0x00, 0x0424, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OutputDuplicationCreate_Info, 0x0431, 0x00, 0x11, 0x00, 0x00, 0x0425, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OutputDuplicationGetFrameInfo_Info, 0x0432, 0x00, 0x11, 0x00, 0x00, 0x0426, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OutputDuplicationReleaseFrame_Info, 0x0433, 0x00, 0x11, 0x00, 0x00, 0x0427, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OutputDuplicationProcessHighLevel_Info, 0x0434, 0x00, 0x11, 0x00, 0x00, 0x0428, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OutputDuplicationBlit_Info, 0x0435, 0x00, 0x11, 0x00, 0x00, 0x0429, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OutputDuplicationDestroy_Info, 0x0436, 0x00, 0x11, 0x00, 0x00, 0x042a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OpmGetCertificate_Info, 0x0437, 0x00, 0x11, 0x00, 0x00, 0x042b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OpmGetCertificateSize_Info, 0x0438, 0x00, 0x11, 0x00, 0x00, 0x042c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OpmCreateProtectedOutput_Info, 0x0439, 0x00, 0x11, 0x00, 0x00, 0x042d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMGetRandomNumber_Info, 0x043a, 0x00, 0x11, 0x00, 0x00, 0x042e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMSetSigningKeyAndSequenceNumbers_Info, 0x043b, 0x00, 0x11, 0x00, 0x00, 0x042f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMGetInformation_Info, 0x043c, 0x00, 0x11, 0x00, 0x00, 0x0430, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMGetCOPPCompatibleInformation_Info, 0x043d, 0x00, 0x11, 0x00, 0x00, 0x0431, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMConfigureProtectedOutput_Info, 0x043e, 0x00, 0x11, 0x00, 0x00, 0x0432, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMDestroyProtectedOutput_Info, 0x043f, 0x00, 0x11, 0x00, 0x00, 0x0433, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMSetProtectionLevel_Info, 0x0440, 0x00, 0x11, 0x00, 0x00, 0x0434, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMGetConnectorType_Info, 0x0441, 0x00, 0x11, 0x00, 0x00, 0x0435, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMGetSupportedProtectionTypes_Info, 0x0442, 0x00, 0x11, 0x00, 0x00, 0x0436, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(OPMGetActualProtectionLevel_Info, 0x0443, 0x00, 0x11, 0x00, 0x00, 0x0437, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(SetVidPnSourceVisibility_Info, 0x0444, 0x00, 0x11, 0x00, 0x00, 0x0438, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(IndirectDisableRenderD3_Info, 0x0445, 0x00, 0x12, 0x00, 0x00, 0x0439, 0x2000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiExchangePreStartInfo_Start, 0x0446, 0x00, 0x11, 0x00, 0x01, 0x043a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiExchangePreStartInfo_Stop, 0x0447, 0x00, 0x11, 0x00, 0x02, 0x043a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayDetectControl_Start, 0x0448, 0x00, 0x11, 0x00, 0x01, 0x043c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayDetectControl_Stop, 0x0449, 0x00, 0x11, 0x00, 0x02, 0x043c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryConnectionChange_Start, 0x044a, 0x00, 0x11, 0x00, 0x01, 0x043d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryConnectionChange_Stop, 0x044b, 0x00, 0x11, 0x00, 0x02, 0x043d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(TraceAdapterLock_Start, 0x044c, 0x00, 0x13, 0x00, 0x01, 0x043b, 0x1000000001000000)
+EVENT_DESCRIPTOR_DECL(TraceAdapterLock_Info, 0x044d, 0x00, 0x13, 0x00, 0x00, 0x043b, 0x1000000001000000)
+EVENT_DESCRIPTOR_DECL(TraceAdapterLock_Stop, 0x044e, 0x00, 0x13, 0x00, 0x02, 0x043b, 0x1000000001000000)
+EVENT_DESCRIPTOR_DECL(DdiSetTargetAdjustedColorimetry_Start, 0x044f, 0x00, 0x11, 0x00, 0x01, 0x043e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiSetTargetAdjustedColorimetry_Stop, 0x0450, 0x00, 0x11, 0x00, 0x02, 0x043e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PresentRedirected_Info, 0x0451, 0x00, 0x11, 0x00, 0x00, 0x043f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VidMmDefragment_Start, 0x0452, 0x00, 0x11, 0x00, 0x01, 0x0440, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmDefragment_Stop, 0x0453, 0x00, 0x11, 0x00, 0x02, 0x0440, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmSaveRestoreResource_Start, 0x0454, 0x00, 0x11, 0x00, 0x01, 0x0441, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(VidMmSaveRestoreResource_Stop, 0x0455, 0x00, 0x11, 0x00, 0x02, 0x0441, 0x4000000000200000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainAddSurface_Info, 0x0456, 0x00, 0x11, 0x00, 0x00, 0x0443, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainRemoveSurface_Info, 0x0457, 0x00, 0x11, 0x00, 0x00, 0x0444, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(IndirectSwapChainUnOrderedPresent_Info, 0x0458, 0x00, 0x11, 0x00, 0x00, 0x0445, 0x4000000000080000)
+EVENT_DESCRIPTOR_DECL(DripsBlockerTracking_AddProcessEntry_Info, 0x0459, 0x00, 0x11, 0x00, 0x00, 0x0446, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DripsBlockerTracking_AddActiveTime_Info, 0x045a, 0x00, 0x11, 0x00, 0x00, 0x0447, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(CSAccountingInProgress_Start, 0x045b, 0x00, 0x11, 0x00, 0x01, 0x0448, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(CSAccountingInProgress_Stop, 0x045c, 0x00, 0x11, 0x00, 0x02, 0x0448, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DripsBlockerTracking_AddD0LagTime_Info, 0x045d, 0x00, 0x11, 0x00, 0x00, 0x0449, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(RemoteMonitorAddMapping_Info, 0x045e, 0x00, 0x11, 0x00, 0x00, 0x044a, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(RemoteMonitorRemoveMapping_Info, 0x045f, 0x00, 0x11, 0x00, 0x00, 0x044b, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(RemoteMonitorVSyncTrigger_Info, 0x0460, 0x00, 0x11, 0x00, 0x00, 0x044c, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(BltQueueVsyncStart_Info, 0x0461, 0x00, 0x11, 0x00, 0x00, 0x044e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueVsyncStop_Info, 0x0462, 0x00, 0x11, 0x00, 0x00, 0x044f, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueVsyncRecreateSource_Info, 0x0463, 0x00, 0x11, 0x00, 0x00, 0x0450, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueuePresentDisplayOnlyComplete_Info, 0x0464, 0x00, 0x11, 0x00, 0x00, 0x0452, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueDisplayOnlyWarpRenderComplete_Info, 0x0465, 0x00, 0x11, 0x00, 0x00, 0x0453, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxGetRuntimeStatus_Start, 0x0466, 0x00, 0x11, 0x00, 0x01, 0x0454, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxGetRuntimeStatus_Stop, 0x0467, 0x00, 0x11, 0x00, 0x02, 0x0454, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxUpdateState_Info, 0x0468, 0x00, 0x11, 0x00, 0x00, 0x0457, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxReportPresence_Info, 0x0469, 0x00, 0x11, 0x00, 0x00, 0x0455, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxGetDriverSupportLevel_Start, 0x046a, 0x00, 0x11, 0x00, 0x01, 0x0456, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxGetDriverSupportLevel_Stop, 0x046b, 0x00, 0x11, 0x00, 0x02, 0x0456, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxPreSwitchAway_Info, 0x046c, 0x00, 0x11, 0x00, 0x00, 0x0458, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxPreSwitchAwayGetPrivateData_Info, 0x046d, 0x00, 0x11, 0x00, 0x00, 0x0459, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxPreSwitchTo_Info, 0x046e, 0x00, 0x11, 0x00, 0x00, 0x045a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxSwitchCanceled_Info, 0x046f, 0x00, 0x11, 0x00, 0x00, 0x045b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxPostSwitchAway_Info, 0x0470, 0x00, 0x11, 0x00, 0x00, 0x045c, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxPostSwitchToPhase1_Info, 0x0471, 0x00, 0x11, 0x00, 0x00, 0x045d, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxPostSwitchToPhase2_Info, 0x0472, 0x00, 0x11, 0x00, 0x00, 0x045e, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DpiDxgkDdiWaitWakeArming_Info, 0x0473, 0x00, 0x11, 0x00, 0x00, 0x045f, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(DpiDxgkDdiWaitWakeDisarming_Info, 0x0474, 0x00, 0x11, 0x00, 0x00, 0x0460, 0x4000000000000200)
+EVENT_DESCRIPTOR_DECL(BltQueuePrepareNextVSync_Info, 0x0475, 0x01, 0x11, 0x00, 0x00, 0x0461, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueWakeReason_Info, 0x0476, 0x02, 0x11, 0x00, 0x00, 0x0462, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueSignalPrivateDwmVSync_Info, 0x0477, 0x01, 0x11, 0x00, 0x00, 0x0463, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueIndirectPresentStats_Info, 0x0478, 0x01, 0x11, 0x00, 0x00, 0x0464, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiDisplayMuxSetInternalPanelInfo_Info, 0x0479, 0x00, 0x11, 0x00, 0x00, 0x0465, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(BltQueueVSyncDPC_Info, 0x047a, 0x00, 0x11, 0x00, 0x00, 0x0466, 0x4000000008000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryMonitorDescriptor_Start, 0x0487, 0x00, 0x11, 0x00, 0x01, 0x0167, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiQueryMonitorDescriptor_Stop, 0x0488, 0x00, 0x11, 0x00, 0x02, 0x0167, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiI2CTransactionData_Info, 0x0489, 0x00, 0x11, 0x00, 0x00, 0x016a, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiI2CIoctl_Start, 0x048a, 0x00, 0x11, 0x00, 0x01, 0x016b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(DdiI2CIoctl_Stop, 0x048b, 0x00, 0x11, 0x00, 0x02, 0x016b, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(VailFrameStatistics_Info, 0x04b0, 0x00, 0x11, 0x00, 0x00, 0x044d, 0x4000000000800000)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7200_V0, 0x1c20, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7201_V0, 0x1c21, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7202_V0, 0x1c22, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7203_V0, 0x1c23, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7204_V0, 0x1c24, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7205_V0, 0x1c25, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7206_V0, 0x1c26, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7207_V0, 0x1c27, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7208_V0, 0x1c28, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(LargePageUpgrade_Start_7209_V0, 0x1c29, 0x00, 0x11, 0x00, 0x01, 0x1c20, 0x4000000000000001)
+EVENT_DESCRIPTOR_DECL(PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode_Start, 0x2710, 0x00, 0x11, 0x04, 0x01, 0x2710, 0x4001000000010000)
+EVENT_DESCRIPTOR_DECL(PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode_Stop_10001_V0, 0x2711, 0x00, 0x11, 0x04, 0x02, 0x2710, 0x4001000000010000)
+EVENT_DESCRIPTOR_DECL(PerfTrack_DMM_Hotplug_Monitor_Set_VideoMode_Stop_10002_V0, 0x2712, 0x00, 0x11, 0x04, 0x02, 0x2710, 0x4001000000010000)
+EVENT_DESCRIPTOR_DECL(DMM_SnapPerfCounters_Info, 0x271a, 0x00, 0x11, 0x04, 0x00, 0x271a, 0x4000000000010000)
+EVENT_DESCRIPTOR_DECL(PerfTrack_Dxgkrnl_StateChangeNotify_Info, 0x271b, 0x00, 0x11, 0x04, 0x00, 0x271b, 0x4000000000010100)
+
+// Compatibility descriptors used by PresentMon.
+EVENT_DESCRIPTOR_DECL(IndependentFlip_Info_V3_LegacyKeyword, 0x010a, 0x03, 0x11, 0x00, 0x00, 0x0097, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(BlitCancel_Info               , 0x01f5, 0x00, 0x11, 0x04, 0x00, 0x0135, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(Blit_Info                     , 0x00a6, 0x00, 0x11, 0x04, 0x00, 0x0067, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(FlipMultiPlaneOverlay_Info    , 0x00fc, 0x00, 0x11, 0x00, 0x00, 0x008f, 0x4000000000000001)
@@ -109,8 +1328,6 @@ EVENT_DESCRIPTOR_DECL(PresentHistoryDetailed_Start  , 0x00d7, 0x00, 0x11, 0x00, 
 EVENT_DESCRIPTOR_DECL(PresentHistory_Info           , 0x00ac, 0x00, 0x11, 0x00, 0x00, 0x0006, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(PresentHistory_Start          , 0x00ab, 0x00, 0x11, 0x00, 0x01, 0x0006, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(Present_Info                  , 0x00b8, 0x01, 0x11, 0x00, 0x00, 0x006b, 0x4000000000000001)
-EVENT_DESCRIPTOR_DECL(QueuePacket_Start             , 0x00b2, 0x01, 0x11, 0x00, 0x01, 0x0009, 0x4000000000000001)
-EVENT_DESCRIPTOR_DECL(QueuePacket_Stop              , 0x00b4, 0x01, 0x11, 0x00, 0x02, 0x0009, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(VSyncDPCMultiPlane_Info       , 0x0111, 0x02, 0x11, 0x00, 0x00, 0x009f, 0x4000000000000001)
 EVENT_DESCRIPTOR_DECL(VSyncDPC_Info                 , 0x0011, 0x00, 0x11, 0x00, 0x00, 0x000b, 0x4000000000000001)
 
@@ -233,6 +1450,218 @@ enum class SetVidPnSourceAddressFlags : uint32_t {
     ModeChange = 1,
     FlipImmediate = 2,
     FlipOnNextVSync = 4,
+};
+
+enum class AllocationFlags : uint32_t {
+    CpuVisible = 1,
+    PermanentSysMem = 2,
+    Cached = 4,
+    Protected = 8,
+    ExistingSysMem = 16,
+    ExistingKernelSysMem = 32,
+    FromEndOfSegment = 64,
+    Swizzled = 128,
+    Overlay = 256,
+    Capture = 512,
+    UseAlternateVA = 1024,
+    SynchronousPaging = 2048,
+    LinkMirrored = 4096,
+    LinkInstanced = 8192,
+    CrossAdapter = 1048576,
+    SwapChainBackBuffer = 2097152,
+    SectionSupplied = 4194304,
+    CddCached = 8388608,
+    CddWriteCombined = 16777216,
+    DoDPrimary = 33554432,
+    CddBitmap = 67108864,
+    PinnedBackingStore = 134217728,
+    PagingBuffer = 268435456,
+    Shareable = 536870912,
+    Primary = 1073741824,
+    ManagedPrimary = 2147483648,
+};
+
+enum class ContextFlags : uint32_t {
+    SystemContext = 1,
+    PagingContext = 2,
+    CompanionContext = 4,
+};
+
+enum class D3DFormat : uint32_t {
+    D3DDDIFMT_UNKNOWN = 0,
+    D3DDDIFMT_R8G8B8 = 20,
+    D3DDDIFMT_A8R8G8B8 = 21,
+    D3DDDIFMT_X8R8G8B8 = 22,
+    D3DDDIFMT_R5G6B5 = 23,
+    D3DDDIFMT_X1R5G5B5 = 24,
+    D3DDDIFMT_A1R5G5B5 = 25,
+    D3DDDIFMT_A4R4G4B4 = 26,
+    D3DDDIFMT_R3G3B2 = 27,
+    D3DDDIFMT_A8 = 28,
+    D3DDDIFMT_A8R3G3B2 = 29,
+    D3DDDIFMT_X4R4G4B4 = 30,
+    D3DDDIFMT_A2B10G10R10 = 31,
+    D3DDDIFMT_A8B8G8R8 = 32,
+    D3DDDIFMT_X8B8G8R8 = 33,
+    D3DDDIFMT_G16R16 = 34,
+    D3DDDIFMT_A2R10G10B10 = 35,
+    D3DDDIFMT_A16B16G16R16 = 36,
+    D3DDDIFMT_A8P8 = 40,
+    D3DDDIFMT_P8 = 41,
+    D3DDDIFMT_L8 = 50,
+    D3DDDIFMT_A8L8 = 51,
+    D3DDDIFMT_A4L4 = 52,
+    D3DDDIFMT_V8U8 = 60,
+    D3DDDIFMT_L6V5U5 = 61,
+    D3DDDIFMT_X8L8V8U8 = 62,
+    D3DDDIFMT_Q8W8V8U8 = 63,
+    D3DDDIFMT_V16U16 = 64,
+    D3DDDIFMT_W11V11U10 = 65,
+    D3DDDIFMT_A2W10V10U10 = 67,
+    D3DDDIFMT_D16_LOCKABLE = 70,
+    D3DDDIFMT_D32 = 71,
+    D3DDDIFMT_S1D15 = 72,
+    D3DDDIFMT_D15S1 = 73,
+    D3DDDIFMT_S8D24 = 74,
+    D3DDDIFMT_D24S8 = 75,
+    D3DDDIFMT_X8D24 = 76,
+    D3DDDIFMT_D24X8 = 77,
+    D3DDDIFMT_X4S4D24 = 78,
+    D3DDDIFMT_D24X4S4 = 79,
+    D3DDDIFMT_D16 = 80,
+    D3DDDIFMT_L16 = 81,
+    D3DDDIFMT_D32F_LOCKABLE = 82,
+    D3DDDIFMT_D24FS8 = 83,
+    D3DDDIFMT_D32_LOCKABLE = 84,
+    D3DDDIFMT_S8_LOCKABLE = 85,
+    D3DDDIFMT_G8R8 = 91,
+    D3DDDIFMT_R8 = 92,
+    D3DDDIFMT_VERTEXDATA = 100,
+    D3DDDIFMT_INDEX16 = 101,
+    D3DDDIFMT_INDEX32 = 102,
+    D3DDDIFMT_Q16W16V16U16 = 110,
+    D3DDDIFMT_R16F = 111,
+    D3DDDIFMT_G16R16F = 112,
+    D3DDDIFMT_A16B16G16R16F = 113,
+    D3DDDIFMT_R32F = 114,
+    D3DDDIFMT_G32R32F = 115,
+    D3DDDIFMT_A32B32G32R32F = 116,
+    D3DDDIFMT_CxV8U8 = 117,
+    D3DDDIFMT_A1 = 118,
+    D3DDDIFMT_A2B10G10R10_XR_BIAS = 119,
+    D3DDDIFMT_PICTUREPARAMSDATA = 150,
+    D3DDDIFMT_MACROBLOCKDATA = 151,
+    D3DDDIFMT_RESIDUALDIFFERENCEDATA = 152,
+    D3DDDIFMT_DEBLOCKINGDATA = 153,
+    D3DDDIFMT_INVERSEQUANTIZATIONDATA = 154,
+    D3DDDIFMT_SLICECONTROLDATA = 155,
+    D3DDDIFMT_BITSTREAMDATA = 156,
+    D3DDDIFMT_MOTIONVECTORBUFFER = 157,
+    D3DDDIFMT_FILMGRAINBUFFER = 158,
+    D3DDDIFMT_DXVA_RESERVED9 = 159,
+    D3DDDIFMT_DXVA_RESERVED10 = 160,
+    D3DDDIFMT_DXVA_RESERVED11 = 161,
+    D3DDDIFMT_DXVA_RESERVED12 = 162,
+    D3DDDIFMT_DXVA_RESERVED13 = 163,
+    D3DDDIFMT_DXVA_RESERVED14 = 164,
+    D3DDDIFMT_DXVA_RESERVED15 = 165,
+    D3DDDIFMT_DXVA_RESERVED16 = 166,
+    D3DDDIFMT_DXVA_RESERVED17 = 167,
+    D3DDDIFMT_DXVA_RESERVED18 = 168,
+    D3DDDIFMT_DXVA_RESERVED19 = 169,
+    D3DDDIFMT_DXVA_RESERVED20 = 170,
+    D3DDDIFMT_DXVA_RESERVED21 = 171,
+    D3DDDIFMT_DXVA_RESERVED22 = 172,
+    D3DDDIFMT_DXVA_RESERVED23 = 173,
+    D3DDDIFMT_DXVA_RESERVED24 = 174,
+    D3DDDIFMT_DXVA_RESERVED25 = 175,
+    D3DDDIFMT_DXVA_RESERVED26 = 176,
+    D3DDDIFMT_DXVA_RESERVED27 = 177,
+    D3DDDIFMT_DXVA_RESERVED28 = 178,
+    D3DDDIFMT_DXVA_RESERVED29 = 179,
+    D3DDDIFMT_DXVA_RESERVED30 = 180,
+    D3DDDIFMT_DXVA_RESERVED31 = 181,
+    D3DDDIFMT_BINARYBUFFER = 199,
+    D3DDDIFMT_MULTI2_ARGB8 = 827606349,
+    D3DDDIFMT_DXT1 = 827611204,
+    D3DDDIFMT_DXT2 = 844388420,
+    D3DDDIFMT_YUY2 = 844715353,
+    D3DDDIFMT_DXT3 = 861165636,
+    D3DDDIFMT_DXT4 = 877942852,
+    D3DDDIFMT_DXT5 = 894720068,
+    D3DDDIFMT_G8R8_G8B8 = 1111970375,
+    D3DDDIFMT_R8G8_B8G8 = 1195525970,
+    D3DDDIFMT_UYVY = 1498831189,
+};
+
+enum class DXGK_ENGINE : uint32_t {
+    OTHER = 0,
+    _3D = 1,
+    VIDEO_DECODE = 2,
+    VIDEO_ENCODE = 3,
+    VIDEO_PROCESSING = 4,
+    SCENE_ASSEMBLY = 5,
+    COPY = 6,
+    OVERLAY = 7,
+    // Manually added:
+    CRYPTO = 8,
+};
+
+enum class DeviceClientType : uint32_t {
+    DXGDEVICECLIENT_LEGACYUSER = 0,
+    DXGDEVICECLIENT_USER = 1,
+    DXGDEVICECLIENT_CDD = 2,
+};
+
+enum class DmaInterruptType : uint32_t {
+    DXGK_INTERRUPT_DMA_COMPLETED = 1,
+    DXGK_INTERRUPT_DMA_PREEMPTED = 2,
+    DXGK_INTERRUPT_DMA_FAULTED = 4,
+    DXGK_INTERRUPT_DMA_PAGE_FAULTED = 9,
+};
+
+enum class DmaPacketType : uint32_t {
+    DXGKETW_CLIENT_RENDER_BUFFER = 0,
+    DXGKETW_CLIENT_PAGING_BUFFER = 1,
+    DXGKETW_SYSTEM_PAGING_BUFFER = 2,
+    DXGKETW_SYSTEM_PREEMTION_BUFFER = 3,
+};
+
+enum class DmaPageFaultFlags : uint32_t {
+    Write = 1,
+    FenceInvalid = 2,
+    AdapterResetRequired = 4,
+    EngineResetRequired = 8,
+    FatalHardwareError = 16,
+};
+
+enum class QuantumStatus : uint32_t {
+    VIDSCH_QUANTUM_READY = 0,
+    VIDSCH_QUANTUM_RUNNING = 1,
+    VIDSCH_QUANTUM_EXPIRED = 2,
+    VIDSCH_QUANTUM_PROCESSED_EXPIRE = 3,
+};
+
+enum class SetVidPnSourceAddressInputFlags : uint32_t {
+    FlipStereo = 1,
+    FlipStereoTemporaryMono = 2,
+    FlipStereoPreferRight = 4,
+    RetryAtLowerIrql = 8,
+};
+
+enum class SetVidPnSourceAddressOutputFlags : uint32_t {
+    PrePresentNeeded = 1,
+    HwFlipQueueDrainNeeded = 2,
+};
+
+enum class UsageFlags : uint32_t {
+    PrivateFormat = 1,
+    Swizzled = 2,
+    MipMap = 4,
+    Cube = 8,
+    Volume = 16,
+    Vertex = 32,
+    Index = 64,
 };
 
 }

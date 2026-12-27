@@ -28,7 +28,130 @@ enum class Channel : uint8_t {
     Microsoft_Windows_DXGI_Logging  = 0x11,
 };
 
-// Event descriptors:
+// Task and opcode metadata from the registered provider.
+enum class Task : uint16_t {
+    Factory = 0x0001,                                           // Factory_Start, Factory_Stop, Factory_DC_Start, Factory_Info
+    SwapChain = 0x0002,                                         // SwapChain_Start, SwapChain_Stop, SwapChain_DC_Start, SwapChain_Info
+    Adapter = 0x0003,                                           // Adapter_Start, Adapter_Stop, Adapter_DC_Start
+    Output = 0x0004,                                            // Output_Start, Output_Stop, Output_DC_Start
+    ResizeBuffers = 0x0005,                                     // ResizeBuffers_Start, ResizeBuffers_Stop
+    ResizeTarget = 0x0006,                                      // ResizeTarget_Start, ResizeTarget_Stop
+    SetFullscreenState = 0x0007,                                // SetFullscreenState_Start, SetFullscreenState_Stop
+    FindClosestMatchingMode = 0x0008,                           // FindClosestMatchingMode_Start, FindClosestMatchingMode_Stop
+    Present = 0x0009,                                           // Present_Start, Present_Stop
+    GetFrameStatistics = 0x000a,                                // GetFrameStatistics_Info
+    Profile = 0x000b,                                           // Profile_Start, Profile_Stop
+    DWMRedirection = 0x000c,                                    // DWMRedirection_Info
+    FlipCPUSyncTimeout = 0x000d,                                // FlipCPUSyncTimeout_Info
+    PresentMultiplaneOverlay = 0x000e,                          // PresentMultiplaneOverlay_Start, PresentMultiplaneOverlay_Stop
+    GetMultiplaneOverlayCaps = 0x000f,                          // GetMultiplaneOverlayCaps_Info
+    CheckMultiplaneOverlaySupport = 0x0010,                     // CheckMultiplaneOverlaySupport_Start, CheckMultiplaneOverlaySupport_Stop
+    CheckMultiplaneOverlaySupportFail = 0x0011,                 // CheckMultiplaneOverlaySupportFail_Info_61_V0, CheckMultiplaneOverlaySupportFail_Info_62_V0
+    PresentMultiplaneOverlayChange = 0x0012,                    // PresentMultiplaneOverlayChange_Info
+    CreateDirectFlipResource = 0x0013,                          // CreateDirectFlipResource_Info
+    SetHardwareProtection = 0x0014,                             // SetHardwareProtection_Info
+    SetHardwareProtectionOnSwapChainBuffer = 0x0015,            // SetHardwareProtectionOnSwapChainBuffer_Info
+    ReCreateSwapChainBufferForHardwareProtection = 0x0016,      // ReCreateSwapChainBufferForHardwareProtection_Info
+    SetHardwareProtectionFailure = 0x0017,                      // SetHardwareProtectionFailure_Info
+    CheckOverlayColorSpaceSupport = 0x0018,                     // CheckOverlayColorSpaceSupport_Info
+    SetColorSpace1 = 0x0019,                                    // SetColorSpace1_Info
+    JournalEntry = 0x001a,                                      // JournalEntry_Info
+    BindBackBuffersToDwm = 0x001b,                              // BindBackBuffersToDwm_Info
+    UnBindBackBuffersFromDwm = 0x001c,                          // UnBindBackBuffersFromDwm_Info
+    LoadEffects = 0x001d,                                       // LoadEffects_Info
+    CreateEffect = 0x001e,                                      // CreateEffect_Info
+    DynamicSwitch = 0x01e6,                                     // DynamicSwitch_Info
+    CreateDXGIFactory = 0x001f,                                 // CreateDXGIFactory_Start, CreateDXGIFactory_Stop
+    IDXGIAdapter_QueryInterface = 0x002b,                       // IDXGIAdapter_QueryInterface_Start, IDXGIAdapter_QueryInterface_Stop
+    IDXGIAdapter_AddRef = 0x002c,                               // IDXGIAdapter_AddRef_Start, IDXGIAdapter_AddRef_Stop
+    IDXGIAdapter_Release = 0x002d,                              // IDXGIAdapter_Release_Start, IDXGIAdapter_Release_Stop
+    IDXGIAdapter_SetPrivateData = 0x002e,                       // IDXGIAdapter_SetPrivateData_Start, IDXGIAdapter_SetPrivateData_Stop
+    IDXGIAdapter_SetPrivateDataInterface = 0x002f,              // IDXGIAdapter_SetPrivateDataInterface_Start, IDXGIAdapter_SetPrivateDataInterface_Stop
+    IDXGIAdapter_GetPrivateData = 0x0030,                       // IDXGIAdapter_GetPrivateData_Start, IDXGIAdapter_GetPrivateData_Stop
+    IDXGIAdapter_GetParent = 0x0031,                            // IDXGIAdapter_GetParent_Start, IDXGIAdapter_GetParent_Stop
+    IDXGIAdapter_EnumOutputs = 0x0032,                          // IDXGIAdapter_EnumOutputs_Start, IDXGIAdapter_EnumOutputs_Stop
+    IDXGIAdapter_GetDesc = 0x0033,                              // IDXGIAdapter_GetDesc_Start, IDXGIAdapter_GetDesc_Stop
+    IDXGIAdapter_CheckInterfaceSupport = 0x0034,                // IDXGIAdapter_CheckInterfaceSupport_Start, IDXGIAdapter_CheckInterfaceSupport_Stop
+    IDXGIOutput_QueryInterface = 0x0035,                        // IDXGIOutput_QueryInterface_Start, IDXGIOutput_QueryInterface_Stop
+    IDXGIOutput_AddRef = 0x0036,                                // IDXGIOutput_AddRef_Start, IDXGIOutput_AddRef_Stop
+    IDXGIOutput_Release = 0x0037,                               // IDXGIOutput_Release_Start, IDXGIOutput_Release_Stop
+    IDXGIOutput_SetPrivateData = 0x0038,                        // IDXGIOutput_SetPrivateData_Start, IDXGIOutput_SetPrivateData_Stop
+    IDXGIOutput_SetPrivateDataInterface = 0x0039,               // IDXGIOutput_SetPrivateDataInterface_Start, IDXGIOutput_SetPrivateDataInterface_Stop
+    IDXGIOutput_GetPrivateData = 0x003a,                        // IDXGIOutput_GetPrivateData_Start, IDXGIOutput_GetPrivateData_Stop
+    IDXGIOutput_GetParent = 0x003b,                             // IDXGIOutput_GetParent_Start, IDXGIOutput_GetParent_Stop
+    IDXGIOutput_GetDesc = 0x003c,                               // IDXGIOutput_GetDesc_Start, IDXGIOutput_GetDesc_Stop
+    IDXGIOutput_GetDisplayModeList = 0x003d,                    // IDXGIOutput_GetDisplayModeList_Start, IDXGIOutput_GetDisplayModeList_Stop
+    IDXGIOutput_FindClosestMatchingMode = 0x003e,               // IDXGIOutput_FindClosestMatchingMode_Start, IDXGIOutput_FindClosestMatchingMode_Stop
+    IDXGIOutput_WaitForVBlank = 0x003f,                         // IDXGIOutput_WaitForVBlank_Start, IDXGIOutput_WaitForVBlank_Stop
+    IDXGIOutput_TakeOwnership = 0x0040,                         // IDXGIOutput_TakeOwnership_Start, IDXGIOutput_TakeOwnership_Stop
+    IDXGIOutput_ReleaseOwnership = 0x0041,                      // IDXGIOutput_ReleaseOwnership_Start, IDXGIOutput_ReleaseOwnership_Stop
+    IDXGIOutput_GetGammaControlCapabilities = 0x0042,           // IDXGIOutput_GetGammaControlCapabilities_Start, IDXGIOutput_GetGammaControlCapabilities_Stop
+    IDXGIOutput_SetGammaControl = 0x0043,                       // IDXGIOutput_SetGammaControl_Start, IDXGIOutput_SetGammaControl_Stop
+    IDXGIOutput_GetGammaControl = 0x0044,                       // IDXGIOutput_GetGammaControl_Start, IDXGIOutput_GetGammaControl_Stop
+    IDXGIOutput_SetDisplaySurface = 0x0045,                     // IDXGIOutput_SetDisplaySurface_Start, IDXGIOutput_SetDisplaySurface_Stop
+    IDXGIOutput_GetDisplaySurfaceData = 0x0046,                 // IDXGIOutput_GetDisplaySurfaceData_Start, IDXGIOutput_GetDisplaySurfaceData_Stop
+    IDXGIOutput_GetFrameStatistics = 0x0047,                    // IDXGIOutput_GetFrameStatistics_Start, IDXGIOutput_GetFrameStatistics_Stop
+    IDXGISwapChain_QueryInterface = 0x0048,                     // IDXGISwapChain_QueryInterface_Start, IDXGISwapChain_QueryInterface_Stop
+    IDXGISwapChain_AddRef = 0x0049,                             // IDXGISwapChain_AddRef_Start, IDXGISwapChain_AddRef_Stop
+    IDXGISwapChain_Release = 0x004a,                            // IDXGISwapChain_Release_Start, IDXGISwapChain_Release_Stop
+    IDXGISwapChain_SetPrivateData = 0x004b,                     // IDXGISwapChain_SetPrivateData_Start, IDXGISwapChain_SetPrivateData_Stop
+    IDXGISwapChain_SetPrivateDataInterface = 0x004c,            // IDXGISwapChain_SetPrivateDataInterface_Start, IDXGISwapChain_SetPrivateDataInterface_Stop
+    IDXGISwapChain_GetPrivateData = 0x004d,                     // IDXGISwapChain_GetPrivateData_Start, IDXGISwapChain_GetPrivateData_Stop
+    IDXGISwapChain_GetParent = 0x004e,                          // IDXGISwapChain_GetParent_Start, IDXGISwapChain_GetParent_Stop
+    IDXGISwapChain_GetDevice = 0x004f,                          // IDXGISwapChain_GetDevice_Start, IDXGISwapChain_GetDevice_Stop
+    IDXGISwapChain_Present = 0x0050,                            // IDXGISwapChain_Present_Start, IDXGISwapChain_Present_Stop
+    IDXGISwapChain_GetBuffer = 0x0051,                          // IDXGISwapChain_GetBuffer_Start, IDXGISwapChain_GetBuffer_Stop
+    IDXGISwapChain_SetFullscreenState = 0x0052,                 // IDXGISwapChain_SetFullscreenState_Start, IDXGISwapChain_SetFullscreenState_Stop
+    IDXGISwapChain_GetFullscreenState = 0x0053,                 // IDXGISwapChain_GetFullscreenState_Start, IDXGISwapChain_GetFullscreenState_Stop
+    IDXGISwapChain_GetDesc = 0x0054,                            // IDXGISwapChain_GetDesc_Start, IDXGISwapChain_GetDesc_Stop
+    IDXGISwapChain_ResizeBuffers = 0x0055,                      // IDXGISwapChain_ResizeBuffers_Start, IDXGISwapChain_ResizeBuffers_Stop
+    IDXGISwapChain_ResizeTarget = 0x0056,                       // IDXGISwapChain_ResizeTarget_Start, IDXGISwapChain_ResizeTarget_Stop
+    IDXGISwapChain_GetContainingOutput = 0x0057,                // IDXGISwapChain_GetContainingOutput_Start, IDXGISwapChain_GetContainingOutput_Stop
+    IDXGISwapChain_GetFrameStatistics = 0x0058,                 // IDXGISwapChain_GetFrameStatistics_Start, IDXGISwapChain_GetFrameStatistics_Stop
+    IDXGISwapChain_GetLastPresentCount = 0x0059,                // IDXGISwapChain_GetLastPresentCount_Start, IDXGISwapChain_GetLastPresentCount_Stop
+    IDXGIFactory_QueryInterface = 0x005a,                       // IDXGIFactory_QueryInterface_Start, IDXGIFactory_QueryInterface_Stop
+    IDXGIFactory_AddRef = 0x005b,                               // IDXGIFactory_AddRef_Start, IDXGIFactory_AddRef_Stop
+    IDXGIFactory_Release = 0x005c,                              // IDXGIFactory_Release_Start, IDXGIFactory_Release_Stop
+    IDXGIFactory_SetPrivateData = 0x005d,                       // IDXGIFactory_SetPrivateData_Start, IDXGIFactory_SetPrivateData_Stop
+    IDXGIFactory_SetPrivateDataInterface = 0x005e,              // IDXGIFactory_SetPrivateDataInterface_Start, IDXGIFactory_SetPrivateDataInterface_Stop
+    IDXGIFactory_GetPrivateData = 0x005f,                       // IDXGIFactory_GetPrivateData_Start, IDXGIFactory_GetPrivateData_Stop
+    IDXGIFactory_GetParent = 0x0060,                            // IDXGIFactory_GetParent_Start, IDXGIFactory_GetParent_Stop
+    IDXGIFactory_EnumAdapters = 0x0061,                         // IDXGIFactory_EnumAdapters_Start, IDXGIFactory_EnumAdapters_Stop
+    IDXGIFactory_MakeWindowAssociation = 0x0062,                // IDXGIFactory_MakeWindowAssociation_Start, IDXGIFactory_MakeWindowAssociation_Stop
+    IDXGIFactory_GetWindowAssociation = 0x0063,                 // IDXGIFactory_GetWindowAssociation_Start, IDXGIFactory_GetWindowAssociation_Stop
+    IDXGIFactory_CreateSwapChain = 0x0064,                      // IDXGIFactory_CreateSwapChain_Start, IDXGIFactory_CreateSwapChain_Stop
+    IDXGIFactory_CreateSoftwareAdapter = 0x0065,                // IDXGIFactory_CreateSoftwareAdapter_Start, IDXGIFactory_CreateSoftwareAdapter_Stop
+    CreateDXGIFactory1 = 0x01d1,                                // CreateDXGIFactory1_Start, CreateDXGIFactory1_Stop
+    IDXGISwapChain_SetSourceSize = 0x01d2,                      // IDXGISwapChain_SetSourceSize_Start, IDXGISwapChain_SetSourceSize_Stop
+    IDXGISwapChain_GetSourceSize = 0x01d3,                      // IDXGISwapChain_GetSourceSize_Start, IDXGISwapChain_GetSourceSize_Stop
+    IDXGISwapChainPartner_PresentBuffer = 0x01d4,               // IDXGISwapChainPartner_PresentBuffer_Start, IDXGISwapChainPartner_PresentBuffer_Stop
+    IDXGISwapChain_SetMaximumFrameLatency = 0x01d5,             // IDXGISwapChain_SetMaximumFrameLatency_Start, IDXGISwapChain_SetMaximumFrameLatency_Stop
+    IDXGISwapChain_GetMaximumFrameLatency = 0x01d6,             // IDXGISwapChain_GetMaximumFrameLatency_Start, IDXGISwapChain_GetMaximumFrameLatency_Stop
+    IDXGISwapChain_GetFrameLatencyWaitableObject = 0x01d7,      // IDXGISwapChain_GetFrameLatencyWaitableObject_Start, IDXGISwapChain_GetFrameLatencyWaitableObject_Stop
+    IDXGISwapChainPartner_SetSourceRect = 0x01d8,               // IDXGISwapChainPartner_SetSourceRect_Start, IDXGISwapChainPartner_SetSourceRect_Stop
+    IDXGISwapChainPartner_SetTargetRect = 0x01d9,               // IDXGISwapChainPartner_SetTargetRect_Start, IDXGISwapChainPartner_SetTargetRect_Stop
+    IDXGISwapChainPartner_SetDestSize = 0x01da,                 // IDXGISwapChainPartner_SetDestSize_Start, IDXGISwapChainPartner_SetDestSize_Stop
+    IDXGISwapChainPartner_GetSourceRect = 0x01db,               // IDXGISwapChainPartner_GetSourceRect_Start, IDXGISwapChainPartner_GetSourceRect_Stop
+    IDXGISwapChainPartner_GetTargetRect = 0x01dc,               // IDXGISwapChainPartner_GetTargetRect_Start, IDXGISwapChainPartner_GetTargetRect_Stop
+    IDXGISwapChainPartner_GetDestSize = 0x01dd,                 // IDXGISwapChainPartner_GetDestSize_Start, IDXGISwapChainPartner_GetDestSize_Stop
+    IDXGISwapChainPartner_SetColorSpace = 0x01de,               // IDXGISwapChainPartner_SetColorSpace_Start, IDXGISwapChainPartner_SetColorSpace_Stop
+    IDXGISwapChainPartner_GetColorSpace = 0x01df,               // IDXGISwapChainPartner_GetColorSpace_Start, IDXGISwapChainPartner_GetColorSpace_Stop
+    IDXGISwapChain_SetMatrixTransform = 0x01e0,                 // IDXGISwapChain_SetMatrixTransform_Start, IDXGISwapChain_SetMatrixTransform_Stop
+    IDXGISwapChain_GetMatrixTransform = 0x01e1,                 // IDXGISwapChain_GetMatrixTransform_Start, IDXGISwapChain_GetMatrixTransform_Stop
+    IDXGISwapChainPartner_PresentEx = 0x01e2,                   // IDXGISwapChainPartner_PresentEx_Start, IDXGISwapChainPartner_PresentEx_Stop
+    IDXGISwapChainPartner_SetPresentDuration = 0x01e3,          // IDXGISwapChainPartner_SetPresentDuration_Start, IDXGISwapChainPartner_SetPresentDuration_Stop
+    IDXGISwapChainPartner_CheckPresentDurationSupport = 0x01e4, // IDXGISwapChainPartner_CheckPresentDurationSupport_Start, IDXGISwapChainPartner_CheckPresentDurationSupport_Stop
+    IDXGIAdapter_EnumOutputs2 = 0x01e5,                         // IDXGIAdapter_EnumOutputs2_Start, IDXGIAdapter_EnumOutputs2_Stop
+};
+
+enum class Opcode : uint8_t {
+    win_Info = 0x00,
+    win_Start = 0x01,
+    win_Stop = 0x02,
+    win_DC_Start = 0x03,
+};
+
+// Event descriptors from the registered provider on Windows build 26300.10251.
 #define EVENT_DESCRIPTOR_DECL(name_, id_, version_, channel_, level_, opcode_, task_, keyword_) struct name_ { \
     static uint16_t const Id      = id_; \
     static uint8_t  const Version = version_; \
@@ -39,21 +162,225 @@ enum class Channel : uint8_t {
     static Keyword  const Keyword = (enum Keyword) keyword_; \
 };
 
+EVENT_DESCRIPTOR_DECL(Factory_Start, 0x0001, 0x00, 0x10, 0x00, 0x01, 0x0001, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Factory_Stop, 0x0002, 0x00, 0x10, 0x00, 0x02, 0x0001, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Factory_DC_Start, 0x0003, 0x00, 0x10, 0x00, 0x03, 0x0001, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Adapter_Start, 0x0004, 0x00, 0x10, 0x00, 0x01, 0x0003, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Adapter_Stop, 0x0005, 0x00, 0x10, 0x00, 0x02, 0x0003, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Adapter_DC_Start, 0x0006, 0x00, 0x10, 0x00, 0x03, 0x0003, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Output_Start, 0x0007, 0x00, 0x10, 0x00, 0x01, 0x0004, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Output_Stop, 0x0008, 0x00, 0x10, 0x00, 0x02, 0x0004, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Output_DC_Start, 0x0009, 0x00, 0x10, 0x00, 0x03, 0x0004, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SwapChain_Start, 0x000a, 0x00, 0x10, 0x00, 0x01, 0x0002, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SwapChain_Stop, 0x000b, 0x00, 0x10, 0x00, 0x02, 0x0002, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SwapChain_DC_Start, 0x000c, 0x00, 0x10, 0x00, 0x03, 0x0002, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Profile_Start, 0x0028, 0x00, 0x10, 0x00, 0x01, 0x000b, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Profile_Stop, 0x0029, 0x00, 0x10, 0x00, 0x02, 0x000b, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Present_Start, 0x002a, 0x00, 0x10, 0x00, 0x01, 0x0009, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Present_Stop, 0x002b, 0x00, 0x10, 0x00, 0x02, 0x0009, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(GetFrameStatistics_Info, 0x002c, 0x00, 0x10, 0x00, 0x00, 0x000a, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(ResizeBuffers_Start, 0x002d, 0x00, 0x10, 0x00, 0x01, 0x0005, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(ResizeBuffers_Stop, 0x002e, 0x00, 0x10, 0x00, 0x02, 0x0005, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(ResizeTarget_Start, 0x002f, 0x00, 0x10, 0x00, 0x01, 0x0006, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(ResizeTarget_Stop, 0x0030, 0x00, 0x10, 0x00, 0x02, 0x0006, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SetFullscreenState_Start, 0x0031, 0x00, 0x10, 0x00, 0x01, 0x0007, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SetFullscreenState_Stop, 0x0032, 0x00, 0x10, 0x00, 0x02, 0x0007, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(FindClosestMatchingMode_Start, 0x0033, 0x00, 0x10, 0x00, 0x01, 0x0008, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(FindClosestMatchingMode_Stop, 0x0034, 0x00, 0x10, 0x00, 0x02, 0x0008, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(DWMRedirection_Info, 0x0035, 0x00, 0x10, 0x00, 0x00, 0x000c, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(FlipCPUSyncTimeout_Info, 0x0036, 0x00, 0x10, 0x00, 0x00, 0x000d, 0x8000000000000002)
 EVENT_DESCRIPTOR_DECL(PresentMultiplaneOverlay_Start, 0x0037, 0x00, 0x10, 0x00, 0x01, 0x000e, 0x8000000000000002)
-EVENT_DESCRIPTOR_DECL(PresentMultiplaneOverlay_Stop , 0x0038, 0x00, 0x10, 0x00, 0x02, 0x000e, 0x8000000000000002)
-EVENT_DESCRIPTOR_DECL(Present_Start                 , 0x002a, 0x00, 0x10, 0x00, 0x01, 0x0009, 0x8000000000000002)
-EVENT_DESCRIPTOR_DECL(Present_Stop                  , 0x002b, 0x00, 0x10, 0x00, 0x02, 0x0009, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(PresentMultiplaneOverlay_Stop, 0x0038, 0x00, 0x10, 0x00, 0x02, 0x000e, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CheckMultiplaneOverlaySupport_Start, 0x0039, 0x00, 0x10, 0x00, 0x01, 0x0010, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CheckMultiplaneOverlaySupport_Stop, 0x003a, 0x00, 0x10, 0x00, 0x02, 0x0010, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(GetMultiplaneOverlayCaps_Info, 0x003b, 0x00, 0x10, 0x00, 0x00, 0x000f, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(PresentMultiplaneOverlayChange_Info, 0x003c, 0x00, 0x10, 0x00, 0x00, 0x0012, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CheckMultiplaneOverlaySupportFail_Info_61_V0, 0x003d, 0x00, 0x10, 0x00, 0x00, 0x0011, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CheckMultiplaneOverlaySupportFail_Info_62_V0, 0x003e, 0x00, 0x10, 0x00, 0x00, 0x0011, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CreateDirectFlipResource_Info, 0x003f, 0x00, 0x10, 0x00, 0x00, 0x0013, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SetHardwareProtection_Info, 0x0040, 0x00, 0x10, 0x00, 0x00, 0x0014, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SetHardwareProtectionOnSwapChainBuffer_Info, 0x0041, 0x00, 0x10, 0x00, 0x00, 0x0015, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(ReCreateSwapChainBufferForHardwareProtection_Info, 0x0042, 0x00, 0x10, 0x00, 0x00, 0x0016, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SetHardwareProtectionFailure_Info, 0x0043, 0x00, 0x10, 0x00, 0x00, 0x0017, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CheckOverlayColorSpaceSupport_Info, 0x0044, 0x00, 0x10, 0x00, 0x00, 0x0018, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SetColorSpace1_Info, 0x0045, 0x00, 0x10, 0x00, 0x00, 0x0019, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(JournalEntry_Info, 0x0046, 0x00, 0x10, 0x00, 0x00, 0x001a, 0x8000000000000006)
+EVENT_DESCRIPTOR_DECL(BindBackBuffersToDwm_Info, 0x0047, 0x00, 0x10, 0x00, 0x00, 0x001b, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(UnBindBackBuffersFromDwm_Info, 0x0048, 0x00, 0x10, 0x00, 0x00, 0x001c, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Factory_Info, 0x0049, 0x00, 0x10, 0x00, 0x00, 0x0001, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SwapChain_Info, 0x004a, 0x00, 0x10, 0x00, 0x00, 0x0002, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(LoadEffects_Info, 0x004b, 0x00, 0x10, 0x00, 0x00, 0x001d, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CreateEffect_Info, 0x004c, 0x00, 0x10, 0x00, 0x00, 0x001e, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(DynamicSwitch_Info, 0x004d, 0x00, 0x10, 0x00, 0x00, 0x01e6, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(CreateDXGIFactory_Start, 0x0050, 0x00, 0x11, 0x00, 0x01, 0x001f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(CreateDXGIFactory_Stop, 0x0051, 0x00, 0x11, 0x00, 0x02, 0x001f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_QueryInterface_Start, 0x0068, 0x00, 0x11, 0x00, 0x01, 0x002b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_QueryInterface_Stop, 0x0069, 0x00, 0x11, 0x00, 0x02, 0x002b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_AddRef_Start, 0x006a, 0x00, 0x11, 0x00, 0x01, 0x002c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_AddRef_Stop, 0x006b, 0x00, 0x11, 0x00, 0x02, 0x002c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_Release_Start, 0x006c, 0x00, 0x11, 0x00, 0x01, 0x002d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_Release_Stop, 0x006d, 0x00, 0x11, 0x00, 0x02, 0x002d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_SetPrivateData_Start, 0x006e, 0x00, 0x11, 0x00, 0x01, 0x002e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_SetPrivateData_Stop, 0x006f, 0x00, 0x11, 0x00, 0x02, 0x002e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_SetPrivateDataInterface_Start, 0x0070, 0x00, 0x11, 0x00, 0x01, 0x002f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_SetPrivateDataInterface_Stop, 0x0071, 0x00, 0x11, 0x00, 0x02, 0x002f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_GetPrivateData_Start, 0x0072, 0x00, 0x11, 0x00, 0x01, 0x0030, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_GetPrivateData_Stop, 0x0073, 0x00, 0x11, 0x00, 0x02, 0x0030, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_GetParent_Start, 0x0074, 0x00, 0x11, 0x00, 0x01, 0x0031, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_GetParent_Stop, 0x0075, 0x00, 0x11, 0x00, 0x02, 0x0031, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_EnumOutputs_Start, 0x0076, 0x00, 0x11, 0x00, 0x01, 0x0032, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_EnumOutputs_Stop, 0x0077, 0x00, 0x11, 0x00, 0x02, 0x0032, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_GetDesc_Start, 0x0078, 0x00, 0x11, 0x00, 0x01, 0x0033, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_GetDesc_Stop, 0x0079, 0x00, 0x11, 0x00, 0x02, 0x0033, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_CheckInterfaceSupport_Start, 0x007a, 0x00, 0x11, 0x00, 0x01, 0x0034, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_CheckInterfaceSupport_Stop, 0x007b, 0x00, 0x11, 0x00, 0x02, 0x0034, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_QueryInterface_Start, 0x007c, 0x00, 0x11, 0x00, 0x01, 0x0035, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_QueryInterface_Stop, 0x007d, 0x00, 0x11, 0x00, 0x02, 0x0035, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_AddRef_Start, 0x007e, 0x00, 0x11, 0x00, 0x01, 0x0036, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_AddRef_Stop, 0x007f, 0x00, 0x11, 0x00, 0x02, 0x0036, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_Release_Start, 0x0080, 0x00, 0x11, 0x00, 0x01, 0x0037, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_Release_Stop, 0x0081, 0x00, 0x11, 0x00, 0x02, 0x0037, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetPrivateData_Start, 0x0082, 0x00, 0x11, 0x00, 0x01, 0x0038, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetPrivateData_Stop, 0x0083, 0x00, 0x11, 0x00, 0x02, 0x0038, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetPrivateDataInterface_Start, 0x0084, 0x00, 0x11, 0x00, 0x01, 0x0039, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetPrivateDataInterface_Stop, 0x0085, 0x00, 0x11, 0x00, 0x02, 0x0039, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetPrivateData_Start, 0x0086, 0x00, 0x11, 0x00, 0x01, 0x003a, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetPrivateData_Stop, 0x0087, 0x00, 0x11, 0x00, 0x02, 0x003a, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetParent_Start, 0x0088, 0x00, 0x11, 0x00, 0x01, 0x003b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetParent_Stop, 0x0089, 0x00, 0x11, 0x00, 0x02, 0x003b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetDesc_Start, 0x008a, 0x00, 0x11, 0x00, 0x01, 0x003c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetDesc_Stop, 0x008b, 0x00, 0x11, 0x00, 0x02, 0x003c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetDisplayModeList_Start, 0x008c, 0x00, 0x11, 0x00, 0x01, 0x003d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetDisplayModeList_Stop, 0x008d, 0x00, 0x11, 0x00, 0x02, 0x003d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_FindClosestMatchingMode_Start, 0x008e, 0x00, 0x11, 0x00, 0x01, 0x003e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_FindClosestMatchingMode_Stop, 0x008f, 0x00, 0x11, 0x00, 0x02, 0x003e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_WaitForVBlank_Start, 0x0090, 0x00, 0x11, 0x00, 0x01, 0x003f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_WaitForVBlank_Stop, 0x0091, 0x00, 0x11, 0x00, 0x02, 0x003f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_TakeOwnership_Start, 0x0092, 0x00, 0x11, 0x00, 0x01, 0x0040, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_TakeOwnership_Stop, 0x0093, 0x00, 0x11, 0x00, 0x02, 0x0040, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_ReleaseOwnership_Start, 0x0094, 0x00, 0x11, 0x00, 0x01, 0x0041, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_ReleaseOwnership_Stop, 0x0095, 0x00, 0x11, 0x00, 0x02, 0x0041, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetGammaControlCapabilities_Start, 0x0096, 0x00, 0x11, 0x00, 0x01, 0x0042, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetGammaControlCapabilities_Stop, 0x0097, 0x00, 0x11, 0x00, 0x02, 0x0042, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetGammaControl_Start, 0x0098, 0x00, 0x11, 0x00, 0x01, 0x0043, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetGammaControl_Stop, 0x0099, 0x00, 0x11, 0x00, 0x02, 0x0043, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetGammaControl_Start, 0x009a, 0x00, 0x11, 0x00, 0x01, 0x0044, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetGammaControl_Stop, 0x009b, 0x00, 0x11, 0x00, 0x02, 0x0044, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetDisplaySurface_Start, 0x009c, 0x00, 0x11, 0x00, 0x01, 0x0045, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_SetDisplaySurface_Stop, 0x009d, 0x00, 0x11, 0x00, 0x02, 0x0045, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetDisplaySurfaceData_Start, 0x009e, 0x00, 0x11, 0x00, 0x01, 0x0046, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetDisplaySurfaceData_Stop, 0x009f, 0x00, 0x11, 0x00, 0x02, 0x0046, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetFrameStatistics_Start, 0x00a0, 0x00, 0x11, 0x00, 0x01, 0x0047, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIOutput_GetFrameStatistics_Stop, 0x00a1, 0x00, 0x11, 0x00, 0x02, 0x0047, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_QueryInterface_Start, 0x00a2, 0x00, 0x11, 0x00, 0x01, 0x0048, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_QueryInterface_Stop, 0x00a3, 0x00, 0x11, 0x00, 0x02, 0x0048, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_AddRef_Start, 0x00a4, 0x00, 0x11, 0x00, 0x01, 0x0049, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_AddRef_Stop, 0x00a5, 0x00, 0x11, 0x00, 0x02, 0x0049, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_Release_Start, 0x00a6, 0x00, 0x11, 0x00, 0x01, 0x004a, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_Release_Stop, 0x00a7, 0x00, 0x11, 0x00, 0x02, 0x004a, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetPrivateData_Start, 0x00a8, 0x00, 0x11, 0x00, 0x01, 0x004b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetPrivateData_Stop, 0x00a9, 0x00, 0x11, 0x00, 0x02, 0x004b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetPrivateDataInterface_Start, 0x00aa, 0x00, 0x11, 0x00, 0x01, 0x004c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetPrivateDataInterface_Stop, 0x00ab, 0x00, 0x11, 0x00, 0x02, 0x004c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetPrivateData_Start, 0x00ac, 0x00, 0x11, 0x00, 0x01, 0x004d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetPrivateData_Stop, 0x00ad, 0x00, 0x11, 0x00, 0x02, 0x004d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetParent_Start, 0x00ae, 0x00, 0x11, 0x00, 0x01, 0x004e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetParent_Stop, 0x00af, 0x00, 0x11, 0x00, 0x02, 0x004e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetDevice_Start, 0x00b0, 0x00, 0x11, 0x00, 0x01, 0x004f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetDevice_Stop, 0x00b1, 0x00, 0x11, 0x00, 0x02, 0x004f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_Present_Start, 0x00b2, 0x00, 0x11, 0x00, 0x01, 0x0050, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_Present_Stop, 0x00b3, 0x00, 0x11, 0x00, 0x02, 0x0050, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetBuffer_Start, 0x00b4, 0x00, 0x11, 0x00, 0x01, 0x0051, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetBuffer_Stop, 0x00b5, 0x00, 0x11, 0x00, 0x02, 0x0051, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetFullscreenState_Start, 0x00b6, 0x00, 0x11, 0x00, 0x01, 0x0052, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetFullscreenState_Stop, 0x00b7, 0x00, 0x11, 0x00, 0x02, 0x0052, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetFullscreenState_Start, 0x00b8, 0x00, 0x11, 0x00, 0x01, 0x0053, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetFullscreenState_Stop, 0x00b9, 0x00, 0x11, 0x00, 0x02, 0x0053, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetDesc_Start, 0x00ba, 0x00, 0x11, 0x00, 0x01, 0x0054, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetDesc_Stop, 0x00bb, 0x00, 0x11, 0x00, 0x02, 0x0054, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_ResizeBuffers_Start, 0x00bc, 0x00, 0x11, 0x00, 0x01, 0x0055, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_ResizeBuffers_Stop, 0x00bd, 0x00, 0x11, 0x00, 0x02, 0x0055, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_ResizeTarget_Start, 0x00be, 0x00, 0x11, 0x00, 0x01, 0x0056, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_ResizeTarget_Stop, 0x00bf, 0x00, 0x11, 0x00, 0x02, 0x0056, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetContainingOutput_Start, 0x00c0, 0x00, 0x11, 0x00, 0x01, 0x0057, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetContainingOutput_Stop, 0x00c1, 0x00, 0x11, 0x00, 0x02, 0x0057, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetFrameStatistics_Start, 0x00c2, 0x00, 0x11, 0x00, 0x01, 0x0058, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetFrameStatistics_Stop, 0x00c3, 0x00, 0x11, 0x00, 0x02, 0x0058, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetLastPresentCount_Start, 0x00c4, 0x00, 0x11, 0x00, 0x01, 0x0059, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetLastPresentCount_Stop, 0x00c5, 0x00, 0x11, 0x00, 0x02, 0x0059, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_QueryInterface_Start, 0x00c6, 0x00, 0x11, 0x00, 0x01, 0x005a, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_QueryInterface_Stop, 0x00c7, 0x00, 0x11, 0x00, 0x02, 0x005a, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_AddRef_Start, 0x00c8, 0x00, 0x11, 0x00, 0x01, 0x005b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_AddRef_Stop, 0x00c9, 0x00, 0x11, 0x00, 0x02, 0x005b, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_Release_Start, 0x00ca, 0x00, 0x11, 0x00, 0x01, 0x005c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_Release_Stop, 0x00cb, 0x00, 0x11, 0x00, 0x02, 0x005c, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_SetPrivateData_Start, 0x00cc, 0x00, 0x11, 0x00, 0x01, 0x005d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_SetPrivateData_Stop, 0x00cd, 0x00, 0x11, 0x00, 0x02, 0x005d, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_SetPrivateDataInterface_Start, 0x00ce, 0x00, 0x11, 0x00, 0x01, 0x005e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_SetPrivateDataInterface_Stop, 0x00cf, 0x00, 0x11, 0x00, 0x02, 0x005e, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_GetPrivateData_Start, 0x00d0, 0x00, 0x11, 0x00, 0x01, 0x005f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_GetPrivateData_Stop, 0x00d1, 0x00, 0x11, 0x00, 0x02, 0x005f, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_GetParent_Start, 0x00d2, 0x00, 0x11, 0x00, 0x01, 0x0060, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_GetParent_Stop, 0x00d3, 0x00, 0x11, 0x00, 0x02, 0x0060, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_EnumAdapters_Start, 0x00d4, 0x00, 0x11, 0x00, 0x01, 0x0061, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_EnumAdapters_Stop, 0x00d5, 0x00, 0x11, 0x00, 0x02, 0x0061, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_MakeWindowAssociation_Start, 0x00d6, 0x00, 0x11, 0x00, 0x01, 0x0062, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_MakeWindowAssociation_Stop, 0x00d7, 0x00, 0x11, 0x00, 0x02, 0x0062, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_GetWindowAssociation_Start, 0x00d8, 0x00, 0x11, 0x00, 0x01, 0x0063, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_GetWindowAssociation_Stop, 0x00d9, 0x00, 0x11, 0x00, 0x02, 0x0063, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_CreateSwapChain_Start, 0x00da, 0x00, 0x11, 0x00, 0x01, 0x0064, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_CreateSwapChain_Stop, 0x00db, 0x00, 0x11, 0x00, 0x02, 0x0064, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_CreateSoftwareAdapter_Start, 0x00dc, 0x00, 0x11, 0x00, 0x01, 0x0065, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIFactory_CreateSoftwareAdapter_Stop, 0x00dd, 0x00, 0x11, 0x00, 0x02, 0x0065, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(CreateDXGIFactory1_Start, 0x0350, 0x00, 0x11, 0x00, 0x01, 0x01d1, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(CreateDXGIFactory1_Stop, 0x0351, 0x00, 0x11, 0x00, 0x02, 0x01d1, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetSourceSize_Start, 0x0352, 0x00, 0x11, 0x00, 0x01, 0x01d2, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetSourceSize_Stop, 0x0353, 0x00, 0x11, 0x00, 0x02, 0x01d2, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetSourceSize_Start, 0x0354, 0x00, 0x11, 0x00, 0x01, 0x01d3, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetSourceSize_Stop, 0x0355, 0x00, 0x11, 0x00, 0x02, 0x01d3, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_PresentBuffer_Start, 0x0356, 0x00, 0x11, 0x00, 0x01, 0x01d4, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_PresentBuffer_Stop, 0x0357, 0x00, 0x11, 0x00, 0x02, 0x01d4, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetMaximumFrameLatency_Start, 0x0358, 0x00, 0x11, 0x00, 0x01, 0x01d5, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetMaximumFrameLatency_Stop, 0x0359, 0x00, 0x11, 0x00, 0x02, 0x01d5, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetMaximumFrameLatency_Start, 0x035a, 0x00, 0x11, 0x00, 0x01, 0x01d6, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetMaximumFrameLatency_Stop, 0x035b, 0x00, 0x11, 0x00, 0x02, 0x01d6, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetFrameLatencyWaitableObject_Start, 0x035c, 0x00, 0x11, 0x00, 0x01, 0x01d7, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetFrameLatencyWaitableObject_Stop, 0x035d, 0x00, 0x11, 0x00, 0x02, 0x01d7, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetSourceRect_Start, 0x035e, 0x00, 0x11, 0x00, 0x01, 0x01d8, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetSourceRect_Stop, 0x035f, 0x00, 0x11, 0x00, 0x02, 0x01d8, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetTargetRect_Start, 0x0360, 0x00, 0x11, 0x00, 0x01, 0x01d9, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetTargetRect_Stop, 0x0361, 0x00, 0x11, 0x00, 0x02, 0x01d9, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetDestSize_Start, 0x0362, 0x00, 0x11, 0x00, 0x01, 0x01da, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetDestSize_Stop, 0x0363, 0x00, 0x11, 0x00, 0x02, 0x01da, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetSourceRect_Start, 0x0364, 0x00, 0x11, 0x00, 0x01, 0x01db, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetSourceRect_Stop, 0x0365, 0x00, 0x11, 0x00, 0x02, 0x01db, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetTargetRect_Start, 0x0366, 0x00, 0x11, 0x00, 0x01, 0x01dc, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetTargetRect_Stop, 0x0367, 0x00, 0x11, 0x00, 0x02, 0x01dc, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetDestSize_Start, 0x0368, 0x00, 0x11, 0x00, 0x01, 0x01dd, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetDestSize_Stop, 0x0369, 0x00, 0x11, 0x00, 0x02, 0x01dd, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetColorSpace_Start, 0x036a, 0x00, 0x11, 0x00, 0x01, 0x01de, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetColorSpace_Stop, 0x036b, 0x00, 0x11, 0x00, 0x02, 0x01de, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetColorSpace_Start, 0x036c, 0x00, 0x11, 0x00, 0x01, 0x01df, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_GetColorSpace_Stop, 0x036d, 0x00, 0x11, 0x00, 0x02, 0x01df, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetMatrixTransform_Start, 0x036e, 0x00, 0x11, 0x00, 0x01, 0x01e0, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_SetMatrixTransform_Stop, 0x036f, 0x00, 0x11, 0x00, 0x02, 0x01e0, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetMatrixTransform_Start, 0x0370, 0x00, 0x11, 0x00, 0x01, 0x01e1, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChain_GetMatrixTransform_Stop, 0x0371, 0x00, 0x11, 0x00, 0x02, 0x01e1, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_PresentEx_Start, 0x0372, 0x00, 0x11, 0x00, 0x01, 0x01e2, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_PresentEx_Stop, 0x0373, 0x00, 0x11, 0x00, 0x02, 0x01e2, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetPresentDuration_Start, 0x0374, 0x00, 0x11, 0x00, 0x01, 0x01e3, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_SetPresentDuration_Stop, 0x0375, 0x00, 0x11, 0x00, 0x02, 0x01e3, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_CheckPresentDurationSupport_Start, 0x0376, 0x00, 0x11, 0x00, 0x01, 0x01e4, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGISwapChainPartner_CheckPresentDurationSupport_Stop, 0x0377, 0x00, 0x11, 0x00, 0x02, 0x01e4, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_EnumOutputs2_Start, 0x0378, 0x00, 0x11, 0x00, 0x01, 0x01e5, 0x4000000000000000)
+EVENT_DESCRIPTOR_DECL(IDXGIAdapter_EnumOutputs2_Stop, 0x0379, 0x00, 0x11, 0x00, 0x02, 0x01e5, 0x4000000000000000)
 
 #undef EVENT_DESCRIPTOR_DECL
 
-enum class DXGIPresentFlags : uint32_t {
-    DXGI_PRESENT_TEST = 1,
-    DXGI_PRESENT_DO_NOT_SEQUENCE = 2,
-    DXGI_PRESENT_RESTART = 4,
-    DXGI_PRESENT_DO_NOT_WAIT = 8,
-    DXGI_PRESENT_STEREO_PREFER_RIGHT = 16,
-    DXGI_PRESENT_STEREO_TEMPORARY_MONO = 32,
-    DXGI_PRESENT_RESTRICT_TO_OUTPUT = 64,
+enum class HybridPresentMode : uint32_t {
+    NOT_HYBRID = 0,
+    TWO_COPY_PATH = 1,
+    ONE_COPY_PATH_CASO = 2,
 };
 
 }
