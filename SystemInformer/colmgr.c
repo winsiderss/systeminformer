@@ -70,6 +70,8 @@ VOID PhCmDeleteManager(
         PhFree(column);
     }
 
+    InitializeListHead(&Manager->ColumnListHead);
+
     if (Manager->NotifyList)
         PhDereferenceObject(Manager->NotifyList);
 }

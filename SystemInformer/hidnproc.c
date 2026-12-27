@@ -81,7 +81,6 @@ static HWND PhZombieProcessesWindowHandle = NULL;
 static HWND PhZombieProcessesListViewHandle = NULL;
 static HFONT PhZombieProcessesWindowFont = NULL;
 static PH_LAYOUT_MANAGER WindowLayoutManager;
-static RECT MinimumSize;
 
 static PH_ZOMBIE_PROCESS_METHOD ProcessesMethod;
 static PPH_LIST ProcessesList = NULL;
@@ -237,12 +236,6 @@ INT_PTR CALLBACK PhpZombieProcessesDlgProc(
             ComboBox_AddString(methodHandle, L"Registry handles");
             ComboBox_AddString(methodHandle, L"Ntdll handles");
             PhSelectComboBoxString(methodHandle, L"Process handles", FALSE);
-
-            MinimumSize.left = 0;
-            MinimumSize.top = 0;
-            MinimumSize.right = 330;
-            MinimumSize.bottom = 140;
-            MapDialogRect(hwndDlg, &MinimumSize);
 
             if (PhValidWindowPlacementFromSetting(SETTING_ZOMBIE_PROCESSES_WINDOW_POSITION))
                 PhLoadWindowPlacementFromSetting(SETTING_ZOMBIE_PROCESSES_WINDOW_POSITION, SETTING_ZOMBIE_PROCESSES_WINDOW_SIZE, hwndDlg);
@@ -557,7 +550,7 @@ INT_PTR CALLBACK PhpZombieProcessesDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, MinimumSize.right, MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 330, 140);
         }
         break;
     case WM_CONTEXTMENU:
@@ -965,7 +958,7 @@ NTSTATUS PhpEnumZombieProcessesBruteForce(
             {
                 entry.FileName = fileName;
 
-                if (times.ExitTime.QuadPart != 0)
+                if (PhLargeIntegerNotEqualToZero(times.ExitTime))
                     entry.Type = TerminatedProcess;
                 else if (PhFindItemList(pids, UlongToHandle(pid)) != ULONG_MAX)
                     entry.Type = NormalProcess;
@@ -1069,7 +1062,7 @@ static BOOLEAN NTAPI PhpCsrProcessHandlesCallback(
         {
             entry.FileName = fileName;
 
-            if (times.ExitTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(times.ExitTime))
                 entry.Type = TerminatedProcess;
             else if (context && PhFindItemList(context->Pids, Handle->ProcessId) != ULONG_MAX)
                 entry.Type = NormalProcess;

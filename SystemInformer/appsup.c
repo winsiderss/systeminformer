@@ -26,6 +26,21 @@
 #include <thirdparty.h>
 #include <phconsole.h>
 
+PPH_STRING PhGetCorrelationVectorString(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PhInitializeCorrelationVector(&PhCorrelationVectorContext);
+        PhEndInitOnce(&initOnce);
+    }
+
+    return PhIncrementCorrelationVector(&PhCorrelationVectorContext);
+}
+
 VOID PhApplyThemeModeWithColors(
     _In_ ULONG Mode,
     _In_opt_ HWND RootWindow
@@ -1118,59 +1133,33 @@ VOID PhShellExecuteUserString(
     // here because the string may be a URL. (dmex)
     if (PhFindCharInString(executeString, 0, L':') == SIZE_MAX)
     {
-        static CONST PH_STRINGREF separator = PH_STRINGREF_INIT(L"\"");
         static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
-        PPH_LIST stringArgList;
+        PH_STRINGREF fileNameRef;
+        PH_STRINGREF fileArgsRef;
         PPH_STRING fileName = NULL;
         PPH_STRING fileArgs = NULL;
+        PPH_STRING quotedFileName = NULL;
 
-        // HACK: Escape the individual executeString components. (dmex)
-
-        if (stringArgList = PhCommandLineToList(executeString->Buffer))
+        if (PhParseCommandLineFuzzy(&executeString->sr, &fileNameRef, &fileArgsRef, NULL))
         {
-            fileName = PhReferenceObject(stringArgList->Items[0]);
-
-            if (stringArgList->Count == 2)
-            {
-                fileArgs = PhReferenceObject(stringArgList->Items[1]);
-            }
-
-            PhDereferenceObjects(stringArgList->Items, stringArgList->Count);
-            PhDereferenceObject(stringArgList);
+            fileName = PhCreateString2(&fileNameRef);
+            if (fileArgsRef.Length)
+                fileArgs = PhCreateString2(&fileArgsRef);
         }
 
-        if (fileName && fileArgs)
+        if (fileName)
         {
-            // Make sure the string is absolute and escape the filename.
             if (PhDetermineDosPathNameType(&fileName->sr) == RtlPathTypeRelative)
-            {
-                PhMoveReference(&fileName, PhConcatStringRef3(&separator, &applicationDirectory->sr, &fileName->sr));
-                PhMoveReference(&fileName, PhConcatStringRef2(&fileName->sr, &separator));
-            }
-            else
-            {
-                PhMoveReference(&fileName, PhConcatStringRef3(&separator, &fileName->sr, &separator));
-            }
+                PhMoveReference(&fileName, PhConcatStringRef2(&applicationDirectory->sr, &fileName->sr));
 
-            // Escape the parameters.
-            PhMoveReference(&fileArgs, PhConcatStringRef3(&separator, &fileArgs->sr, &separator));
-
-            // Create the escaped execute string.
-            PhMoveReference(&executeString, PhConcatStringRef3(&fileName->sr, &space, &fileArgs->sr));
-        }
-        else
-        {
-            if (PhDetermineDosPathNameType(&executeString->sr) == RtlPathTypeRelative)
-            {
-                PhMoveReference(&executeString, PhConcatStringRef3(&separator, &applicationDirectory->sr, &executeString->sr));
-                PhMoveReference(&executeString, PhConcatStringRef2(&executeString->sr, &separator));
-            }
+            quotedFileName = PhQuoteCommandLine(&fileName->sr, TRUE);
+            if (fileArgs)
+                PhMoveReference(&executeString, PhConcatStringRef3(&quotedFileName->sr, &space, &fileArgs->sr));
             else
-            {
-                PhMoveReference(&executeString, PhConcatStringRef3(&separator, &executeString->sr, &separator));
-            }
+                PhMoveReference(&executeString, PhReferenceObject(quotedFileName));
         }
 
+        PhClearReference(&quotedFileName);
         PhClearReference(&fileArgs);
         PhClearReference(&fileName);
     }
@@ -1181,6 +1170,26 @@ VOID PhShellExecuteUserString(
         if (PhEqualStringZ(Setting, SETTING_SEARCH_ENGINE, FALSE))
         {
             safeString = PhUrlEncodeString(String);
+            String = safeString->Buffer;
+        }
+        else
+        {
+            if (wcschr(String, L'"'))
+            {
+                PhShowError(WindowHandle, L"%s", L"The selected name contains a quotation mark and cannot be used in this command.");
+                PhDereferenceObject(executeString);
+                PhDereferenceObject(applicationDirectory);
+                return;
+            }
+
+            safeString = PhCreateString(String);
+            if (safeString->Length &&
+                safeString->Buffer[safeString->Length / sizeof(WCHAR) - 1] == L'\\' &&
+                stringAfter.Length && stringAfter.Buffer[0] == L'"')
+            {
+                PhMoveReference(&safeString, PhConcatStringRefZ(&safeString->sr, L"\\"));
+            }
+
             String = safeString->Buffer;
         }
 
@@ -1362,7 +1371,7 @@ VOID PhHandleListViewNotifyBehaviors(
         case 'C':
             if (Behaviors & PH_LIST_VIEW_CTRL_C_BEHAVIOR)
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     PhCopyListView(ListViewHandle);
             }
             break;

@@ -272,7 +272,8 @@ LRESULT CALLBACK PhRebarWindowHookProcedure(
 
             SetBkMode(hdc, TRANSPARENT);
             SetTextColor(hdc, PhThemeWindowTextColor);
-            return (INT_PTR)PhThemeWindowBackground2Color;
+            SetDCBrushColor(hdc, PhThemeWindowBackground2Color);
+            return (LRESULT)PhGetStockBrush(DC_BRUSH);
         }
         break;
     case WM_ERASEBKGND:
@@ -1506,7 +1507,17 @@ LRESULT CALLBACK PhHeaderWindowHookProcedure(
             }
             break;
         case WM_ERASEBKGND:
-            return TRUE;
+            {
+                RECT clipRect;
+                HDC hdc = (HDC)wParam;
+
+                if (GetClipBox(hdc, &clipRect) > NULLREGION)
+                {
+                    FillRect(hdc, &clipRect, PhThemeWindowBackgroundBrush);
+                }
+
+                return TRUE;
+            }
         case WM_MOUSEMOVE:
             {
                 if (GetCapture() == WindowHandle)

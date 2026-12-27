@@ -828,7 +828,7 @@ BOOLEAN NTAPI PhpNetworkTreeNewCallback(
                 {
                     SYSTEMTIME systemTime;
 
-                    if (networkItem->CreateTime.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(networkItem->CreateTime))
                     {
                         PhLargeIntegerToLocalSystemTime(&systemTime, &networkItem->CreateTime);
                         PhMoveReference(&node->TimeStampText, PhFormatDateTime(&systemTime));
@@ -1016,7 +1016,7 @@ BOOLEAN NTAPI PhpNetworkTreeNewCallback(
                 break;
             case PHNETLC_TIMELINE:
                 {
-                    if (networkItem->CreateTime.QuadPart == 0)
+                    if (PhLargeIntegerEqualToZero(networkItem->CreateTime))
                         break; // nothing to draw
 
                     PhCustomDrawTreeTimeLine(

@@ -30,7 +30,6 @@ INT_PTR CALLBACK PhpNetworkStackDlgProc(
     _In_ LPARAM lParam
     );
 
-static RECT MinimumSize = { -1, -1, -1, -1 };
 
 static BOOLEAN LoadSymbolsEnumGenericModulesCallback(
     _In_ PPH_MODULE_INFO Module,
@@ -158,19 +157,6 @@ INT_PTR CALLBACK PhpNetworkStackDlgProc(
             PhAddLayoutItem(&context->LayoutManager, lvHandle, NULL, PH_ANCHOR_ALL);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDOK), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
 
-            if (MinimumSize.left == -1)
-            {
-                RECT rect;
-
-                rect.left = 0;
-                rect.top = 0;
-                rect.right = 190;
-                rect.bottom = 120;
-                MapDialogRect(hwndDlg, &rect);
-                MinimumSize = rect;
-                MinimumSize.left = 0;
-            }
-
             for (i = 0; i < PH_NETWORK_OWNER_INFO_SIZE; i++)
             {
                 PPH_STRING name;
@@ -230,7 +216,7 @@ INT_PTR CALLBACK PhpNetworkStackDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, MinimumSize.right, MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 190, 120);
         }
         break;
     }

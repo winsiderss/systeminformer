@@ -49,7 +49,6 @@ static BOOLEAN PhMipPinned;
 static HWND PhMipWindow = NULL;
 static HWND PhMipLayoutWindow = NULL;
 static PH_LAYOUT_MANAGER PhMipLayoutManager;
-static RECT MinimumSize;
 static PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
 static CONST PH_STRINGREF DownArrowPrefix = PH_STRINGREF_INIT(L"\u25be ");
 static LONG PhMipUpdatePosted;
@@ -206,12 +205,6 @@ VOID PhPinMiniInformation(
 
             if (opacity != 0)
                 PhSetWindowOpacity(PhMipContainerWindow, opacity);
-
-            MinimumSize.left = 0;
-            MinimumSize.top = 0;
-            MinimumSize.right = 210;
-            MinimumSize.bottom = 60;
-            MapDialogRect(PhMipWindow, &MinimumSize);
         }
 
         if ((Flags & PH_MINIINFO_LOAD_POSITION) && PhValidWindowPlacementFromSetting(SETTING_MINI_INFO_WINDOW_POSITION))
@@ -536,7 +529,7 @@ VOID PhMipContainerOnSizing(
     _In_ PRECT DragRectangle
     )
 {
-    PhResizingMinimumSize(DragRectangle, Edge, MinimumSize.right, MinimumSize.bottom);
+    PhResizingMinimumDialogSize(PhMipWindow, DragRectangle, Edge, 210, 60);
 }
 
 VOID PhMipContainerOnExitSizeMove(

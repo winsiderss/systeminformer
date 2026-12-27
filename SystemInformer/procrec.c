@@ -205,12 +205,12 @@ INT_PTR CALLBACK PhpProcessRecordDlgProc(
             if (!context->Record->CommandLine)
                 EnableWindow(GetDlgItem(hwndDlg, IDC_VIEWCOMMANDLINE), FALSE);
 
-            if (context->Record->CreateTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(context->Record->CreateTime))
                 PhSetDialogItemText(hwndDlg, IDC_STARTED, PhpaGetRelativeTimeString(&context->Record->CreateTime)->Buffer);
             else
                 PhSetDialogItemText(hwndDlg, IDC_STARTED, L"N/A");
 
-            if (context->Record->ExitTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(context->Record->ExitTime))
                 PhSetDialogItemText(hwndDlg, IDC_TERMINATED, PhpaGetRelativeTimeString(&context->Record->ExitTime)->Buffer);
             else
                 PhSetDialogItemText(hwndDlg, IDC_TERMINATED, L"N/A");

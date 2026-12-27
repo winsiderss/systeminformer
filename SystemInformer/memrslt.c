@@ -37,7 +37,6 @@ typedef struct _MEMORY_RESULTS_CONTEXT
     PH_SORT_ORDER SortOrder;
 } MEMORY_RESULTS_CONTEXT, *PMEMORY_RESULTS_CONTEXT;
 
-static RECT MinimumSize = { -1, -1, -1, -1 };
 
 static PPH_STRING PhpGetStringForSelectedResults(
     _In_ HWND ListViewHandle,
@@ -304,19 +303,6 @@ INT_PTR CALLBACK PhpMemoryResultsDlgProc(
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_COPY), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_SAVE), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_FILTER), NULL, PH_ANCHOR_BOTTOM | PH_ANCHOR_LEFT);
-
-            if (MinimumSize.left == -1)
-            {
-                RECT rect;
-
-                rect.left = 0;
-                rect.top = 0;
-                rect.right = 250;
-                rect.bottom = 180;
-                MapDialogRect(hwndDlg, &rect);
-                MinimumSize = rect;
-                MinimumSize.left = 0;
-            }
 
             ListView_SetItemCount(lvHandle, context->Results->Count);
 
@@ -769,7 +755,7 @@ INT_PTR CALLBACK PhpMemoryResultsDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, MinimumSize.right, MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 250, 180);
         }
         break;
     case WM_CTLCOLORBTN:

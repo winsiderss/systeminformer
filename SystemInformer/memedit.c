@@ -58,7 +58,6 @@ INT_PTR CALLBACK PhpMemoryEditorDlgProc(
     );
 
 PH_AVL_TREE PhMemoryEditorSet = PH_AVL_TREE_INIT(PhpMemoryEditorCompareFunction);
-static RECT MinimumSize = { -1, -1, -1, -1 };
 
 VOID PhShowMemoryEditorDialog(
     _In_ HWND OwnerWindow,
@@ -260,19 +259,6 @@ INT_PTR CALLBACK PhpMemoryEditorDlgProc(
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_GOTO), NULL, PH_ANCHOR_BOTTOM | PH_ANCHOR_LEFT);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_WRITE), NULL, PH_ANCHOR_BOTTOM | PH_ANCHOR_LEFT);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_REREAD), NULL, PH_ANCHOR_BOTTOM | PH_ANCHOR_LEFT);
-
-            if (MinimumSize.left == -1)
-            {
-                RECT rect;
-
-                rect.left = 0;
-                rect.top = 0;
-                rect.right = 290;
-                rect.bottom = 140;
-                MapDialogRect(hwndDlg, &rect);
-                MinimumSize = rect;
-                MinimumSize.left = 0;
-            }
 
             context->HexEditHandle = GetDlgItem(hwndDlg, IDC_MEMORY);
             PhAddLayoutItem(&context->LayoutManager, context->HexEditHandle, NULL, PH_ANCHOR_ALL);
@@ -581,7 +567,7 @@ INT_PTR CALLBACK PhpMemoryEditorDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, MinimumSize.right, MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 290, 140);
         }
         break;
     case WM_PH_SELECT_OFFSET:

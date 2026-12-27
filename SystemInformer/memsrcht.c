@@ -68,7 +68,6 @@ typedef struct _PH_MEMSTRINGS_CONTEXT
     HWND MessageHandle;
     HWND SearchHandle;
     HWND FilterHandle;
-    RECT MinimumSize;
     ULONG_PTR SearchMatchHandle;
     PH_LAYOUT_MANAGER LayoutManager;
     PH_TN_FILTER_SUPPORT FilterSupport;
@@ -1382,17 +1381,21 @@ INT_PTR CALLBACK PhpMemoryStringsMinimumLengthDlgProc(
                 break;
             case IDOK:
                 {
-                    ULONG64 minimumLength;
+                    LONG64 minimumLength;
+                    ULONG parsedLength;
+                    BOOLEAN valid;
 
-                    PhStringToInteger64(&PhaGetDlgItemText(hwndDlg, IDC_MINIMUMLENGTH)->sr, 0, &minimumLength);
+                    valid = PhStringToInteger64(&PhaGetDlgItemText(hwndDlg, IDC_MINIMUMLENGTH)->sr, 0, &minimumLength);
+                    if (valid)
+                        valid = NT_SUCCESS(RtlLongLongToULong(minimumLength, &parsedLength));
 
-                    if (!minimumLength || minimumLength > MAXULONG32)
+                    if (!valid || !parsedLength)
                     {
                         PhShowError2(hwndDlg, L"Unable to update the length.", L"%s", L"The minimum length is invalid.");
                         break;
                     }
 
-                    *length = (ULONG)minimumLength;
+                    *length = parsedLength;
                     EndDialog(hwndDlg, IDOK);
                 }
                 break;
@@ -1628,12 +1631,6 @@ INT_PTR CALLBACK PhpMemoryStringsDlgProc(
             PhAddLayoutItem(&context->LayoutManager, context->TreeNewHandle, NULL, PH_ANCHOR_ALL);
             PhAddLayoutItem(&context->LayoutManager, context->MessageHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM | PH_ANCHOR_RIGHT);
 
-            context->MinimumSize.left = 0;
-            context->MinimumSize.top = 0;
-            context->MinimumSize.right = 300;
-            context->MinimumSize.bottom = 100;
-            MapDialogRect(hwndDlg, &context->MinimumSize);
-
             if (PhValidWindowPlacementFromSetting(SETTING_MEM_STRINGS_WINDOW_POSITION))
                 PhLoadWindowPlacementFromSetting(SETTING_MEM_STRINGS_WINDOW_POSITION, SETTING_MEM_STRINGS_WINDOW_SIZE, hwndDlg);
             else
@@ -1692,7 +1689,7 @@ INT_PTR CALLBACK PhpMemoryStringsDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, context->MinimumSize.right, context->MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 300, 100);
         }
         break;
     case WM_NOTIFY:
