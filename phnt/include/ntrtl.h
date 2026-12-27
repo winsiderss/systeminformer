@@ -18386,6 +18386,57 @@ RtlAddAccessFilterAce(
     _In_ USHORT BufferLength
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H2)
+// rev
+/**
+ * The RtlAddMandatoryAccessAllowedAce routine adds a SYSTEM_MANDATORY_ACCESS_ALLOWED_ACE_TYPE access control entry (ACE)
+ * to an access control list (ACL).
+ *
+ * \param Acl A pointer to the ACL to modify.
+ * \param AceRevision The revision level of the ACE to add.
+ * \param AceFlags The inheritance flags for the ACE.
+ * \param Sid A pointer to the SID that is allowed access.
+ * \param AccessMask The access mask allowed by the ACE.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+RtlAddMandatoryAccessAllowedAce(
+    _Inout_ PACL Acl,
+    _In_ ULONG AceRevision,
+    _In_ ULONG AceFlags,
+    _In_ PSID Sid,
+    _In_ ACCESS_MASK AccessMask
+    );
+
+// rev
+/**
+ * The RtlAddMandatoryAppAccessAllowedAce routine adds a SYSTEM_MANDATORY_APP_ACCESS_ALLOWED_ACE_TYPE access control entry
+ * (ACE) to an access control list (ACL).
+ *
+ * \param Acl A pointer to the ACL to modify.
+ * \param AceRevision The revision level of the ACE to add.
+ * \param AceFlags The inheritance flags for the ACE.
+ * \param Sid A pointer to the SID that is allowed access.
+ * \param AppSid A pointer to the anti-tamper SID (S-1-20-...) of the application that is allowed access.
+ * \param AccessMask The access mask allowed by the ACE.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks Both SIDs must match for access to be allowed. AppSid is stored immediately after Sid.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+RtlAddMandatoryAppAccessAllowedAce(
+    _Inout_ PACL Acl,
+    _In_ ULONG AceRevision,
+    _In_ ULONG AceFlags,
+    _In_ PSID Sid,
+    _In_ PSID AppSid,
+    _In_ ACCESS_MASK AccessMask
+    );
+#endif // PHNT_VERSION >= PHNT_WINDOWS_11_26H2
+
 //
 // Named pipes
 //
@@ -24648,6 +24699,42 @@ RtlQueryPackageClaims(
     _Out_opt_ PULONG64 AttributesPresent
     );
 #endif // PHNT_VERSION >= PHNT_WINDOWS_10
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H2)
+// rev
+/**
+ * The RtlQueryPackageClaimsEx routine retrieves the package claims associated with a token, including the package family name.
+ * Present in ntdll and ntoskrnl; not exported by either.
+ *
+ * \param TokenObject A handle to the token to query (user mode), or a pointer to the token object (kernel mode).
+ * \param PackageFullName An optional buffer that receives the package full name.
+ * \param PackageSize An optional pointer to the size, in bytes, of the PackageFullName buffer; updated with the written size.
+ * \param AppId An optional buffer that receives the application identifier.
+ * \param AppIdSize An optional pointer to the size, in bytes, of the AppId buffer; updated with the written size.
+ * \param PackageFamilyName An optional buffer that receives the package family name.
+ * \param PackageFamilyNameSize An optional pointer to the size, in bytes, of the PackageFamilyName buffer; updated with the written size.
+ * \param DynamicId An optional pointer to a variable that receives the dynamic package identifier.
+ * \param PkgClaim An optional pointer to a PS_PKG_CLAIM structure that receives the package claim.
+ * \param AttributesPresent An optional pointer to a variable that receives the mask of attributes present.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks The ntdll version ignores PackageFamilyName and PackageFamilyNameSize, leaving both unmodified. Verified on 26300.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+RtlQueryPackageClaimsEx(
+    _In_ PVOID TokenObject,
+    _Out_writes_bytes_to_opt_(*PackageSize, *PackageSize) PWSTR PackageFullName,
+    _Inout_opt_ PSIZE_T PackageSize,
+    _Out_writes_bytes_to_opt_(*AppIdSize, *AppIdSize) PWSTR AppId,
+    _Inout_opt_ PSIZE_T AppIdSize,
+    _Out_writes_bytes_to_opt_(*PackageFamilyNameSize, *PackageFamilyNameSize) PWSTR PackageFamilyName,
+    _Inout_opt_ PSIZE_T PackageFamilyNameSize,
+    _Out_opt_ PGUID DynamicId,
+    _Out_opt_ PPS_PKG_CLAIM PkgClaim,
+    _Out_opt_ PULONG64 AttributesPresent
+    );
+#endif // PHNT_VERSION >= PHNT_WINDOWS_11_26H2
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_8)
 /**
