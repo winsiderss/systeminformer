@@ -12107,6 +12107,17 @@ static_assert(FIELD_OFFSET(KUSER_SHARED_DATA, XState)                           
 //#endif
 
 /**
+ * The fixed user-mode virtual address of the KUSER_SHARED_DATA mapping.
+ */
+#ifndef MM_SHARED_USER_DATA_VA
+#ifdef _WIN64
+#define MM_SHARED_USER_DATA_VA ULONG64_C(0x000000007ffe0000)
+#else
+#define MM_SHARED_USER_DATA_VA ULONG_C(0x7ffe0000)
+#endif
+#endif
+
+/**
  * USER_SHARED_DATA pointer to the Windows KUSER_SHARED_DATA structure at its fixed
  * user-mode mapping address (0x7FFE0000).
  *
