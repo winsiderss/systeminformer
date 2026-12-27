@@ -206,6 +206,11 @@ VOID NTAPI WepWindowPropertiesSheetInitialized(
     _In_opt_ PVOID Context
     );
 
+VOID WepUpdateWindowPropertiesBorderColor(
+    _In_ HWND WindowHandle,
+    _In_ BOOLEAN Active
+    );
+
 LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -215,6 +220,11 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
 
 VOID WepShowWindowPropertiesOptionsMenu(
     _In_ PWINDOW_PROPERTIES_CONTEXT Context
+    );
+
+VOID WepGetWindowPropertiesOptionsButtonRect(
+    _In_ HWND PropertySheetHandle,
+    _Out_ PRECT ButtonRect
     );
 
 VOID WepLayoutWindowPropertiesOptionsButton(
@@ -1077,6 +1087,26 @@ VOID NTAPI WepWindowPropertiesSheetInitialized(
     PhSetWindowContext(HostHandle, WE_WINDOW_PROPERTIES_CONTEXT_SLOT, context);
     context->PropertySheetWindowProcedure = PhGetWindowProcedure(HostHandle);
     PhSetWindowProcedure(HostHandle, WepWindowPropertiesSheetWndProc);
+
+    if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+        PhInitializeWindowTheme(HostHandle, TRUE);
+
+    WepUpdateWindowPropertiesBorderColor(HostHandle, GetActiveWindow() == HostHandle);
+
+    PhRegisterWindowCallback(HostHandle, PH_PLUGIN_WINDOW_EVENT_TYPE_TOPMOST, NULL);
+}
+
+VOID WepUpdateWindowPropertiesBorderColor(
+    _In_ HWND WindowHandle,
+    _In_ BOOLEAN Active
+    )
+{
+    COLORREF borderColor;
+
+    borderColor = PhGetWindowActiveBorderColor(Active);
+
+    if (borderColor)
+        PhSetWindowBorderColor(WindowHandle, borderColor);
 }
 
 LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
@@ -1092,7 +1122,7 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
     context = PhGetWindowContext(WindowHandle, WE_WINDOW_PROPERTIES_CONTEXT_SLOT);
 
     if (!context)
-        return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
+        return DefDlgProc(WindowHandle, WindowMessage, wParam, lParam);
 
     oldWindowProcedure = context->PropertySheetWindowProcedure;
 
@@ -1129,8 +1159,13 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
             WepLayoutWindowPropertiesOptionsButton(context);
             return result;
         }
+    case WM_ACTIVATE:
+        WepUpdateWindowPropertiesBorderColor(WindowHandle, LOWORD(wParam) != WA_INACTIVE);
+        break;
     case WM_NCDESTROY:
         {
+            PhUnregisterWindowCallback(WindowHandle);
+
             WeStopWindowHighlight(
                 &context->HighlightingOverlayWindow,
                 &context->HighlightingWindow,

@@ -2283,6 +2283,14 @@ INT_PTR CALLBACK WepWindowsPageProc(
                 PhEndPropPageLayout(WindowHandle, propPageContext);
         }
         break;
+    case WM_DPICHANGED_AFTERPARENT:
+        {
+            HFONT treeWindowFont;
+
+            if (treeWindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle)))
+                PhSwapReferenceFont(&context->TreeWindowFont, context->TreeNewHandle, treeWindowFont, TRUE);
+        }
+        break;
     case WE_WM_WINDOWS_UPDATED:
         {
             ULONG upToRunId = (ULONG)wParam;
