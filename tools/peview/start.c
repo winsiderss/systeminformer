@@ -977,7 +977,7 @@ BOOLEAN PvSelectFile(
 {
     static PH_FILETYPE_FILTER filters[] =
     {
-        { L"Supported files (*.exe;*.dll;*.com;*.ocx;*.sys;*.scr;*.cpl;*.ax;*.acm;*.lib;*.winmd;*.mui;*.mun;*.efi;*.pdb)", L"*.exe;*.dll;*.com;*.ocx;*.sys;*.scr;*.cpl;*.ax;*.acm;*.lib;*.winmd;*.mui;*.mun;*.efi;*.pdb" },
+        { L"Supported files (*.exe;*.dll;*.com;*.ocx;*.sys;*.scr;*.cpl;*.ax;*.acm;*.lib;*.a;*.obj;*.o;*.winmd;*.mui;*.mun;*.efi;*.pdb)", L"*.exe;*.dll;*.com;*.ocx;*.sys;*.scr;*.cpl;*.ax;*.acm;*.lib;*.a;*.obj;*.o;*.winmd;*.mui;*.mun;*.efi;*.pdb" },
         { L"All files (*.*)", L"*.*" }
     };
     PVOID fileDialog;

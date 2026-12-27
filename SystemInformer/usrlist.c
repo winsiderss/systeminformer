@@ -182,7 +182,6 @@ typedef struct _PH_USER_LIST_CONTEXT
     ULONG_PTR SearchMatchHandle;
     PH_LAYOUT_MANAGER LayoutManager;
     PH_TN_FILTER_SUPPORT FilterSupport;
-    RECT MinimumSize;
     ULONG TreeNewSortColumn;
     PH_SORT_ORDER TreeNewSortOrder;
     PPH_LIST NodeList;
@@ -825,7 +824,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_LOGON_TIME:
                 {
-                    if (user->LogonTime.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->LogonTime))
                     {
                         SYSTEMTIME systemTime;
 
@@ -859,7 +858,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_LAST_SUCCESSFUL_LOGON:
                 {
-                    if (user->LastSuccessfulLogon.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->LastSuccessfulLogon))
                     {
                         SYSTEMTIME systemTime;
 
@@ -871,7 +870,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_LAST_FAILED_LOGON:
                 {
-                    if (user->LastFailedLogon.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->LastFailedLogon))
                     {
                         SYSTEMTIME systemTime;
 
@@ -895,7 +894,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_LOGOFF_TIME:
                 {
-                    if (user->LogoffTime.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->LogoffTime))
                     {
                         SYSTEMTIME systemTime;
 
@@ -907,7 +906,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_KICKOFF_TIME:
                 {
-                    if (user->KickOffTime.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->KickOffTime))
                     {
                         SYSTEMTIME systemTime;
 
@@ -919,7 +918,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_PASSWORD_LAST_SET:
                 {
-                    if (user->PasswordLastSet.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->PasswordLastSet))
                     {
                         SYSTEMTIME systemTime;
 
@@ -931,7 +930,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_PASSWORD_CAN_CHANGE:
                 {
-                    if (user->PasswordCanChange.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->PasswordCanChange))
                     {
                         SYSTEMTIME systemTime;
 
@@ -943,7 +942,7 @@ BOOLEAN NTAPI PhpUserListTreeNewCallback(
                 break;
             case PH_USER_LIST_COLUMN_PASSWORD_MUST_CHANGE:
                 {
-                    if (user->PasswordMustChange.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(user->PasswordMustChange))
                     {
                         SYSTEMTIME systemTime;
 
@@ -1204,12 +1203,6 @@ INT_PTR CALLBACK PhpUserListDlgProc(
             PhAddLayoutItem(&context->LayoutManager, context->TreeNewHandle, NULL, PH_ANCHOR_ALL);
             PhAddLayoutItem(&context->LayoutManager, context->MessageHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM | PH_ANCHOR_RIGHT);
 
-            context->MinimumSize.left = 0;
-            context->MinimumSize.top = 0;
-            context->MinimumSize.right = 300;
-            context->MinimumSize.bottom = 100;
-            MapDialogRect(hwndDlg, &context->MinimumSize);
-
             if (PhValidWindowPlacementFromSetting(SETTING_USER_LIST_WINDOW_POSITION))
                 PhLoadWindowPlacementFromSetting(SETTING_USER_LIST_WINDOW_POSITION, SETTING_USER_LIST_WINDOW_SIZE, hwndDlg);
             else
@@ -1266,7 +1259,7 @@ INT_PTR CALLBACK PhpUserListDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, context->MinimumSize.right, context->MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 300, 100);
         }
         break;
     case WM_CTLCOLORBTN:

@@ -134,8 +134,8 @@ NTSTATUS PhpCloseFileSecurity(
 
 // libprp
 
-VOID PvLibProperties(
-    VOID
+NTSTATUS PvLibProperties(
+    _In_ HANDLE FileHandle
     );
 
 // exlfprp

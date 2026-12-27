@@ -1248,7 +1248,7 @@ VOID PhpThreadProviderUpdate(
                     }
                     else
                     {
-                        if (threadItem->UserTime.QuadPart != 0)
+                        if (PhLargeIntegerNotEqualToZero(threadItem->UserTime))
                         {
                             kernelCpuUsage = newCpuUsage / 2;
                             userCpuUsage = newCpuUsage / 2;

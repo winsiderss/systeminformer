@@ -771,7 +771,14 @@ INT_PTR CALLBACK PvpPeProdIdDlgProc(
 
             PvpPeEnumProdEntries(hwndDlg, context->ListViewHandle, context->HashListViewHandle);
 
-            PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+            PvThemeInitializePageDialog(hwndDlg, PhEnableThemeSupport);
+        }
+        // fall through
+    case WM_THEMECHANGED:
+    case WM_SYSCOLORCHANGE:
+        {
+            PvThemeApplyListView(context->HashListViewHandle);
+            PvThemeApplyListView(context->ListViewHandle);
         }
         break;
     case WM_DESTROY:
@@ -812,17 +819,6 @@ INT_PTR CALLBACK PvpPeProdIdDlgProc(
     case WM_CONTEXTMENU:
         {
             PvHandleListViewCommandCopy(hwndDlg, lParam, wParam, context->ListViewHandle);
-        }
-        break;
-    case WM_CTLCOLORBTN:
-    case WM_CTLCOLORDLG:
-    case WM_CTLCOLORSTATIC:
-    case WM_CTLCOLORLISTBOX:
-        {
-            SetBkMode((HDC)wParam, TRANSPARENT);
-            SetTextColor((HDC)wParam, RGB(0, 0, 0));
-            SetDCBrushColor((HDC)wParam, RGB(255, 255, 255));
-            return (INT_PTR)PhStockDcBrush;
         }
         break;
     }

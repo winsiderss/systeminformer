@@ -17,7 +17,6 @@
 
 PPH_OBJECT_TYPE PvpPropContextType;
 PPH_OBJECT_TYPE PvpPropPageContextType;
-static RECT MinimumSize = { -1, -1, -1, -1 };
 
 _Function_class_(PH_TYPE_DELETE_PROCEDURE)
 VOID NTAPI PvpPropContextDeleteProcedure(
@@ -295,19 +294,6 @@ INT CALLBACK PvpPropSheetProc(
             PhSetWindowContext(hwndDlg, UCHAR_MAX, context);
             PhSetWindowProcedure(hwndDlg, PvpPropSheetWndProc);
 
-            if (MinimumSize.left == -1)
-            {
-                RECT rect;
-
-                rect.left = 0;
-                rect.top = 0;
-                rect.right = 320;
-                rect.bottom = 300;
-                MapDialogRect(hwndDlg, &rect);
-                MinimumSize = rect;
-                MinimumSize.left = 0;
-            }
-
             if (PhEnableThemeSupport)
                 PhInitializeWindowTheme(hwndDlg, TRUE);
         }
@@ -401,7 +387,7 @@ LRESULT CALLBACK PvpPropSheetWndProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, MinimumSize.right, MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hWnd, (PRECT)lParam, wParam, 320, 300);
         }
         break;
     }
@@ -450,9 +436,11 @@ VOID PhpInitializePropSheetLayoutStage2(
     )
 {
     PH_RECTANGLE windowRectangle;
+    RECT minimumSize = { 0, 0, 320, 300 };
     LONG dpiValue;
 
     dpiValue = PhGetWindowDpi(hwnd);
+    MapDialogRect(hwnd, &minimumSize);
 
     windowRectangle.Position = PhGetIntegerPairSetting(L"MainWindowPosition");
     windowRectangle.Size = PhGetScalableIntegerPairSetting(L"MainWindowSize", TRUE, dpiValue).Pair;
@@ -460,10 +448,10 @@ VOID PhpInitializePropSheetLayoutStage2(
     if (!windowRectangle.Position.X)
         return;
 
-    if (windowRectangle.Size.X < MinimumSize.right)
-        windowRectangle.Size.X = MinimumSize.right;
-    if (windowRectangle.Size.Y < MinimumSize.bottom)
-        windowRectangle.Size.Y = MinimumSize.bottom;
+    if (windowRectangle.Size.X < minimumSize.right)
+        windowRectangle.Size.X = minimumSize.right;
+    if (windowRectangle.Size.Y < minimumSize.bottom)
+        windowRectangle.Size.Y = minimumSize.bottom;
 
     PhAdjustRectangleToWorkingArea(NULL, &windowRectangle);
 

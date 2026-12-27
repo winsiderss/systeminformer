@@ -749,8 +749,13 @@ static VOID PhpLoadThreadContextColumns(
         if (PhStringToInteger64(&orderPart, 10, &rank) && rank < MAXULONG)
             ranks[i] = rank;
 
-        if (PhStringToInteger64(&widthPart, 10, &width) && width <= MAXLONG)
-            ListView_SetColumnWidth(Context->ListViewHandle, i, PhScaleToDisplay((LONG)width, dpi));
+        if (PhStringToInteger64(&widthPart, 10, &width))
+        {
+            LONG columnWidth;
+
+            if (NT_SUCCESS(RtlULongLongToLong(width, &columnWidth)))
+                ListView_SetColumnWidth(Context->ListViewHandle, i, PhScaleToDisplay(columnWidth, dpi));
+        }
     }
 
     // Produce a complete permutation even when saved columns are missing or added.

@@ -2123,14 +2123,18 @@ VOID PhpCaptureThreadShadowStack(
 
         regionBase = (ULONG64)(ULONG_PTR)basicInfo.BaseAddress;
         if (basicInfo.State != MEM_COMMIT ||
-            regionBase > cetUserState.Ia32Pl3SspMsr ||
-            basicInfo.RegionSize > MAXULONG64 - regionBase)
+            regionBase > cetUserState.Ia32Pl3SspMsr)
         {
             Context->NewShadowStackStatus = STATUS_INVALID_ADDRESS;
             return;
         }
 
-        regionTop = regionBase + basicInfo.RegionSize;
+        if (!NT_SUCCESS(RtlULongLongAdd(regionBase, basicInfo.RegionSize, &regionTop)))
+        {
+            Context->NewShadowStackStatus = STATUS_INVALID_ADDRESS;
+            return;
+        }
+
         if (cetUserState.Ia32Pl3SspMsr > regionTop)
         {
             Context->NewShadowStackStatus = STATUS_INVALID_ADDRESS;
@@ -2946,10 +2950,7 @@ HRESULT CALLBACK PhpThreadStackTaskDialogCallback(
             NTSTATUS status;
 
             context->TaskDialogHandle = hwndDlg;
-            context->WindowDpi = PhGetWindowDpi(hwndDlg);
-
             PhSetApplicationWindowIcon(hwndDlg);
-            //SendMessage(hwndDlg, TDM_UPDATE_ICON, TDIE_ICON_MAIN, (LPARAM)PhGetApplicationIcon(FALSE, PhGetWindowDpi(hwndDlg)));
 
             SendMessage(hwndDlg, TDM_SET_MARQUEE_PROGRESS_BAR, TRUE, 0);
             SendMessage(hwndDlg, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 1);

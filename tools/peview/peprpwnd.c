@@ -1647,15 +1647,24 @@ VOID PvLayoutTabSectionView(
     {
         RECT clientRect;
 
-        GetClientRect(PvTabContainerControl, &clientRect);
+        if (!PhGetClientRect(PvTabContainerControl, &clientRect) || PhRectEmpty(&clientRect))
+            return;
+
+        RECT pageRect;
+
+        if (PhGetClientRect(PvTabCurrentSection->DialogHandle, &pageRect) &&
+            pageRect.right == clientRect.right && pageRect.bottom == clientRect.bottom)
+        {
+            return;
+        }
 
         SetWindowPos(
             PvTabCurrentSection->DialogHandle,
             NULL,
             0,
             0,
-            clientRect.right - clientRect.left,
-            clientRect.bottom - clientRect.top,
+            clientRect.right,
+            clientRect.bottom,
             SWP_NOACTIVATE | SWP_NOZORDER
             );
     }

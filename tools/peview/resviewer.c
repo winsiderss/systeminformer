@@ -20,7 +20,6 @@ typedef struct _PV_RESOURCE_VIEWER_CONTEXT
     HWND TextHandle;
     HWND LabelHandle;
     PH_LAYOUT_MANAGER LayoutManager;
-    RECT MinimumSize;
 
     PPH_STRING TypeName;
     PPH_STRING Text;
@@ -636,12 +635,6 @@ INT_PTR CALLBACK PvpResourceViewerDlgProc(
             PhAddLayoutItem(&context->LayoutManager, context->TextHandle, NULL, PH_ANCHOR_ALL);
             PhLayoutManagerLayout(&context->LayoutManager);
 
-            context->MinimumSize.left = 0;
-            context->MinimumSize.top = 0;
-            context->MinimumSize.right = 200;
-            context->MinimumSize.bottom = 150;
-            MapDialogRect(hwndDlg, &context->MinimumSize);
-
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
         }
         break;
@@ -677,7 +670,7 @@ INT_PTR CALLBACK PvpResourceViewerDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, context->MinimumSize.right, context->MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 200, 150);
         }
         break;
     case WM_COMMAND:
