@@ -450,6 +450,19 @@ typedef struct _TOKEN_TAMPER_PROTECTION_INFORMATION
     ULONG HasTamperProtection;
 } TOKEN_TAMPER_PROTECTION_INFORMATION, *PTOKEN_TAMPER_PROTECTION_INFORMATION;
 
+// rev
+/**
+ * Access was denied by mandatory access control.
+ *
+ * Returned instead of STATUS_ACCESS_DENIED when the mandatory access control list of a tamper protected process or
+ * thread denies the requested access. Maps to ERROR_ACCESS_DENIED.
+ *
+ * \remarks The SDK does not name this status; the name is not official.
+ */
+#ifndef STATUS_MANDATORY_ACCESS_DENIED
+#define STATUS_MANDATORY_ACCESS_DENIED ((NTSTATUS)0xC00001C0L)
+#endif
+
 typedef struct _TOKEN_AGENT_ID
 {
     WCHAR AgentId[ANYSIZE_ARRAY];
