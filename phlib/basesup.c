@@ -4747,6 +4747,14 @@ FLOAT PhMaxMemorySingles(
     return maximum;
 }
 
+/**
+ * Adds one array of floats to another and returns the maximum (AVX2).
+ *
+ * \param A The first array.
+ * \param B The second array.
+ * \param Count The number of array elements, a non-zero multiple of 8.
+ * \return The maximum of any single element, or zero if every element is negative.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
  * (such as the zero register) into the caller ahead of the PhHasAVX check.
  */
 DECLSPEC_NOINLINE
