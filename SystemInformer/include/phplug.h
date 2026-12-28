@@ -570,6 +570,7 @@ typedef struct _PH_OPTIONS_SECTION
 
     HWND DialogHandle;
     HTREEITEM TreeItemHandle;
+    PPH_STRING SearchText;
     // begin_phapppub
 } PH_OPTIONS_SECTION, *PPH_OPTIONS_SECTION;
 // end_phapppub

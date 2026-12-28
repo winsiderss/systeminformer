@@ -433,6 +433,7 @@ BOOLEAN NTAPI PluginsTreeNewCallback(
                     text = PhIsNullOrEmptyString(node->Name) ? PhGetStringRef(node->InternalName) : PhGetStringRef(node->Name);
                     GetTextExtentPoint32(customDraw->Dc, text.Buffer, (ULONG)text.Length / sizeof(WCHAR), &nameSize);
                     DrawText(customDraw->Dc, text.Buffer, (ULONG)text.Length / sizeof(WCHAR), &rect, DT_TOP | DT_LEFT | DT_END_ELLIPSIS | DT_SINGLELINE);
+                    PhOptionsHighlightSearchText(customDraw->Dc, &text, &rect, DT_TOP | DT_LEFT | DT_SINGLELINE);
 
                     // bottom
                     if (PhEnableThemeSupport)

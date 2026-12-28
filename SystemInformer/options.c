@@ -100,20 +100,17 @@ PPH_OPTIONS_SECTION PhOptionsFindSection(
     _In_ PCPH_STRINGREF Name
     );
 
+static VOID PhpOptionsAppendSectionRows(
+    _Inout_ PPH_STRING_BUILDER StringBuilder,
+    _In_ PPH_OPTIONS_SECTION Section
+    );
+
 VOID PhOptionsOnSize(
     VOID
     );
 
 _Function_class_(PH_OPTIONS_CREATE_SECTION)
 PPH_OPTIONS_SECTION PhOptionsCreateSection(
-    _In_ PCWSTR Name,
-    _In_ PVOID Instance,
-    _In_ PCWSTR Template,
-    _In_ DLGPROC DialogProc,
-    _In_opt_ PVOID Parameter
-    );
-
-PPH_OPTIONS_SECTION PhOptionsCreateSectionAdvanced(
     _In_ PCWSTR Name,
     _In_ PVOID Instance,
     _In_ PCWSTR Template,
@@ -134,7 +131,10 @@ static PH_LAYOUT_MANAGER WindowLayoutManager;
 
 static PPH_LIST SectionList = NULL;
 static PPH_OPTIONS_SECTION CurrentSection = NULL;
+static HWND OptionsSearchControl = NULL;
 static HWND OptionsTreeControl = NULL;
+static BOOLEAN OptionsTreeUpdating = FALSE;
+static PPH_MESSAGE_LOOP_FILTER_ENTRY OptionsMessageLoopFilterEntry = NULL;
 static HWND ContainerControl = NULL;
 static RECT MinimumSize;
 static PCWSTR OptionsInitialSectionName = NULL;
@@ -194,7 +194,13 @@ VOID PhShowOptionsDialog(
             PhInitializeStringRef(&sectionNameSr, SectionName);
 
             if (section = PhOptionsFindSection(&sectionNameSr))
+            {
+                // The search can hide the section.
+                if (!section->TreeItemHandle)
+                    PhSetWindowText(OptionsSearchControl, L"");
+
                 TreeView_SelectItem(OptionsTreeControl, section->TreeItemHandle);
+            }
         }
 
         if (IsMinimized(PhOptionsWindowHandle))
@@ -221,45 +227,6 @@ static HTREEITEM PhpTreeViewInsertItem(
     insert.item.lParam = (LPARAM)Context;
 
     return TreeView_InsertItem(OptionsTreeControl, &insert);
-}
-
-static VOID PhpOptionsShowHideTreeViewItem(
-    _In_ BOOLEAN Hide
-    )
-{
-    static CONST PH_STRINGREF generalName = PH_STRINGREF_INIT(L"General");
-    static CONST PH_STRINGREF advancedName = PH_STRINGREF_INIT(L"Advanced");
-
-    if (Hide)
-    {
-        PPH_OPTIONS_SECTION advancedSection;
-
-        if (advancedSection = PhOptionsFindSection(&advancedName))
-        {
-            if (advancedSection->TreeItemHandle)
-            {
-                TreeView_DeleteItem(OptionsTreeControl, advancedSection->TreeItemHandle);
-                advancedSection->TreeItemHandle = NULL;
-            }
-        }
-    }
-    else
-    {
-        PPH_OPTIONS_SECTION generalSection;
-        PPH_OPTIONS_SECTION advancedSection;
-
-        generalSection = PhOptionsFindSection(&generalName);
-        advancedSection = PhOptionsFindSection(&advancedName);
-
-        if (generalSection && advancedSection && !advancedSection->TreeItemHandle)
-        {
-            advancedSection->TreeItemHandle = PhpTreeViewInsertItem(
-                generalSection->TreeItemHandle,
-                advancedName.Buffer,
-                advancedSection
-                );
-        }
-    }
 }
 
 VOID PhpAdvancedPageSave(
@@ -412,6 +379,127 @@ static VOID PhpOptionsSetImageList(
     }
 }
 
+static BOOLEAN PhpOptionsSectionMatchesSearch(
+    _In_ PPH_OPTIONS_SECTION Section
+    )
+{
+    if (Section->DialogProc == PhpOptionsAdvancedDlgProc && !PhGetIntegerSetting(SETTING_ENABLE_ADVANCED_OPTIONS))
+        return FALSE;
+    if (!PhOptionsSearchMatchHandle)
+        return TRUE;
+
+    if (Section->DialogHandle)
+        return PhOptionsMatchPage(&Section->Name, Section->DialogHandle);
+
+    if (!Section->SearchText)
+    {
+        PH_STRING_BUILDER stringBuilder;
+
+        // Rows that are only known once the page is open, such as those of Plugins, Graphs and the
+        // plugin pages, are missing here.
+        PhInitializeStringBuilder(&stringBuilder, 0x400);
+        PhOptionsAppendTemplateText(&stringBuilder, Section->Instance, Section->Template);
+        PhpOptionsAppendSectionRows(&stringBuilder, Section);
+        Section->SearchText = PhFinalStringBuilderString(&stringBuilder);
+    }
+
+    return PhOptionsMatchSection(&Section->Name, &Section->SearchText->sr);
+}
+
+static VOID PhpOptionsUpdateTreeView(
+    VOID
+    )
+{
+    PPH_OPTIONS_SECTION selectedSection = NULL;
+
+    OptionsTreeUpdating = TRUE;
+    SendMessage(OptionsTreeControl, WM_SETREDRAW, FALSE, 0);
+    TreeView_DeleteAllItems(OptionsTreeControl);
+
+    for (ULONG i = 0; i < SectionList->Count; i++)
+    {
+        PPH_OPTIONS_SECTION section = SectionList->Items[i];
+
+        if (!PhpOptionsSectionMatchesSearch(section))
+        {
+            section->TreeItemHandle = NULL;
+            continue;
+        }
+
+        section->TreeItemHandle = PhpTreeViewInsertItem(TVI_LAST, section->Name.Buffer, section);
+
+        if (!selectedSection || section == CurrentSection)
+            selectedSection = section;
+    }
+
+    SendMessage(OptionsTreeControl, WM_SETREDRAW, TRUE, 0);
+    PhInvalidateRect(OptionsTreeControl, NULL, TRUE);
+    OptionsTreeUpdating = FALSE;
+
+    if (selectedSection)
+        TreeView_SelectItem(OptionsTreeControl, selectedSection->TreeItemHandle);
+}
+
+_Function_class_(PH_SEARCHCONTROL_CALLBACK)
+static VOID NTAPI PhpOptionsSearchControlCallback(
+    _In_ ULONG_PTR MatchHandle,
+    _In_opt_ PVOID Context
+    )
+{
+    static CONST PH_STRINGREF advancedName = PH_STRINGREF_INIT(L"Advanced");
+    PPH_OPTIONS_SECTION previousSection = CurrentSection;
+    PPH_OPTIONS_SECTION advancedSection;
+
+    PhOptionsSearchMatchHandle = MatchHandle;
+
+    // The search box of the Advanced page filters its rows. Clear it, so that all of them are searched.
+    if (MatchHandle && (advancedSection = PhOptionsFindSection(&advancedName)) && advancedSection->DialogHandle)
+        PhSetWindowText(GetDlgItem(advancedSection->DialogHandle, IDC_SEARCH), L"");
+
+    PhpOptionsUpdateTreeView();
+
+    if (CurrentSection == previousSection && CurrentSection->DialogHandle)
+        PhOptionsUpdateSearch(CurrentSection->DialogHandle);
+}
+
+_Function_class_(PH_MESSAGE_LOOP_FILTER)
+static BOOLEAN NTAPI PhpOptionsMessageLoopFilter(
+    _In_ PMSG Message,
+    _In_ PVOID Context
+    )
+{
+    HWND windowHandle = Context;
+
+    if (Message->message != WM_KEYDOWN || !IsChild(windowHandle, Message->hwnd))
+        return FALSE;
+
+    if (Message->wParam == 'F' && PhGetKeyState(VK_CONTROL) && !PhGetKeyState(VK_MENU))
+    {
+        PhSetDialogFocus(windowHandle, OptionsSearchControl);
+        return TRUE;
+    }
+
+    if (Message->hwnd != OptionsSearchControl)
+        return FALSE;
+
+    // The search control would move the focus back to the previous window for these keys, and it takes
+    // Esc even when it's empty.
+    switch (Message->wParam)
+    {
+    case VK_ESCAPE:
+        SendMessage(windowHandle, WM_COMMAND, IDCANCEL, 0);
+        return TRUE;
+    case VK_RETURN: // Don't press the default button.
+        return TRUE;
+    case VK_UP:
+    case VK_DOWN:
+        PhSetDialogFocus(windowHandle, OptionsTreeControl);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
 INT_PTR CALLBACK PhOptionsDialogProc(
     _In_ HWND hwndDlg,
     _In_ UINT uMsg,
@@ -423,6 +511,7 @@ INT_PTR CALLBACK PhOptionsDialogProc(
     {
     case WM_INITDIALOG:
         {
+            OptionsSearchControl = GetDlgItem(hwndDlg, IDC_SEARCH);
             OptionsTreeControl = GetDlgItem(hwndDlg, IDC_SECTIONTREE);
             ContainerControl = GetDlgItem(hwndDlg, IDD_CONTAINER);
 
@@ -435,6 +524,17 @@ INT_PTR CALLBACK PhOptionsDialogProc(
             TreeView_SetExtendedStyle(OptionsTreeControl, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
             TreeView_SetBkColor(OptionsTreeControl, GetSysColor(COLOR_3DFACE));
 
+            PhCreateSearchControl2(
+                hwndDlg,
+                OptionsSearchControl,
+                L"Search (Ctrl+F)",
+                NULL,
+                NULL,
+                PhpOptionsSearchControlCallback,
+                NULL
+                );
+            OptionsMessageLoopFilterEntry = PhRegisterMessageLoopFilter(PhpOptionsMessageLoopFilter, hwndDlg);
+
             MinimumSize.left = 0;
             MinimumSize.top = 0;
             MinimumSize.right = 423;
@@ -442,6 +542,7 @@ INT_PTR CALLBACK PhOptionsDialogProc(
             MapDialogRect(hwndDlg, &MinimumSize);
 
             PhInitializeLayoutManager(&WindowLayoutManager, hwndDlg);
+            PhAddLayoutItem(&WindowLayoutManager, OptionsSearchControl, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP);
             PhAddLayoutItem(&WindowLayoutManager, OptionsTreeControl, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_BOTTOM);
             //PhAddLayoutItem(&WindowLayoutManager, GetDlgItem(hwndDlg, IDC_SEPARATOR), NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&WindowLayoutManager, ContainerControl, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_TOP | PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
@@ -456,13 +557,11 @@ INT_PTR CALLBACK PhOptionsDialogProc(
                 PhInitializeWindowTheme(hwndDlg, TRUE);
 
             {
-                PPH_OPTIONS_SECTION section;
-
                 SectionList = PhCreateList(8);
                 CurrentSection = NULL;
 
-                section = PhOptionsCreateSection(L"General", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTGENERAL), PhpOptionsGeneralDlgProc, NULL);
-                PhOptionsCreateSectionAdvanced(L"Advanced", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTADVANCED), PhpOptionsAdvancedDlgProc, NULL);
+                PhOptionsCreateSection(L"General", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTGENERAL), PhpOptionsGeneralDlgProc, NULL);
+                PhOptionsCreateSection(L"Advanced", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTADVANCED), PhpOptionsAdvancedDlgProc, NULL);
                 PhOptionsCreateSection(L"Highlighting", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTHIGHLIGHTING), PhpOptionsHighlightingDlgProc, NULL);
                 PhOptionsCreateSection(L"Tray Icon", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTTRAYICON), PhpOptionsTrayIconDlgProc, NULL);
                 PhOptionsCreateSection(L"Graphs", PhInstanceHandle, MAKEINTRESOURCE(IDD_OPTGRAPHS), PhGsOptionsPageDlgProc, NULL);
@@ -480,6 +579,8 @@ INT_PTR CALLBACK PhOptionsDialogProc(
                     PhInvokeCallback(PhGetGeneralCallback(GeneralCallbackOptionsWindowInitializing), &pointers);
                 }
 
+                PhpOptionsUpdateTreeView();
+
                 if (OptionsInitialSectionName)
                 {
                     PH_STRINGREF sectionNameSr;
@@ -487,11 +588,10 @@ INT_PTR CALLBACK PhOptionsDialogProc(
 
                     PhInitializeStringRef(&sectionNameSr, OptionsInitialSectionName);
 
-                    if (initialSection = PhOptionsFindSection(&sectionNameSr))
-                        section = initialSection;
+                    if ((initialSection = PhOptionsFindSection(&sectionNameSr)) && initialSection->TreeItemHandle)
+                        TreeView_SelectItem(OptionsTreeControl, initialSection->TreeItemHandle);
                 }
 
-                TreeView_SelectItem(OptionsTreeControl, section->TreeItemHandle);
                 PhSetDialogFocus(hwndDlg, OptionsTreeControl);
                 //PhOptionsEnterSectionView(section);
                 PhOptionsOnSize();
@@ -509,6 +609,10 @@ INT_PTR CALLBACK PhOptionsDialogProc(
             PPH_OPTIONS_SECTION section;
 
             PhSaveWindowPlacementToSetting(SETTING_OPTIONS_WINDOW_POSITION, SETTING_OPTIONS_WINDOW_SIZE, hwndDlg);
+
+            PhUnregisterMessageLoopFilter(OptionsMessageLoopFilterEntry);
+            OptionsMessageLoopFilterEntry = NULL;
+            PhOptionsSearchMatchHandle = 0;
 
             PhDeleteLayoutManager(&WindowLayoutManager);
 
@@ -552,11 +656,24 @@ INT_PTR CALLBACK PhOptionsDialogProc(
             PhResizingMinimumSize((PRECT)lParam, wParam, MinimumSize.right, MinimumSize.bottom);
         }
         break;
+    case WM_CLOSE:
+        {
+            // Don't let the default procedure send IDCANCEL, it only clears an active search.
+            DestroyWindow(hwndDlg);
+        }
+        return TRUE;
     case WM_COMMAND:
         {
             switch (GET_WM_COMMAND_ID(wParam, lParam))
             {
             case IDCANCEL:
+                {
+                    if (GetWindowTextLength(OptionsSearchControl) != 0)
+                        PhSetWindowText(OptionsSearchControl, L"");
+                    else
+                        DestroyWindow(hwndDlg);
+                }
+                break;
             case IDOK:
                 {
                     DestroyWindow(hwndDlg);
@@ -665,7 +782,7 @@ INT_PTR CALLBACK PhOptionsDialogProc(
                     LPNMTREEVIEW treeview = (LPNMTREEVIEW)lParam;
                     PPH_OPTIONS_SECTION section = (PPH_OPTIONS_SECTION)treeview->itemNew.lParam;
 
-                    if (section)
+                    if (section && !OptionsTreeUpdating)
                     {
                         PhOptionsEnterSectionView(section);
                     }
@@ -719,29 +836,6 @@ PPH_OPTIONS_SECTION PhOptionsCreateSection(
     section->Template = Template;
     section->DialogProc = DialogProc;
     section->Parameter = Parameter;
-    section->TreeItemHandle = PhpTreeViewInsertItem(TVI_LAST, Name, section);
-
-    PhAddItemList(SectionList, section);
-
-    return section;
-}
-
-PPH_OPTIONS_SECTION PhOptionsCreateSectionAdvanced(
-    _In_ PCWSTR Name,
-    _In_ PVOID Instance,
-    _In_ PCWSTR Template,
-    _In_ DLGPROC DialogProc,
-    _In_opt_ PVOID Parameter
-    )
-{
-    PPH_OPTIONS_SECTION section;
-
-    section = PhAllocateZero(sizeof(PH_OPTIONS_SECTION));
-    PhInitializeStringRefLongHint(&section->Name, Name);
-    section->Instance = Instance;
-    section->Template = Template;
-    section->DialogProc = DialogProc;
-    section->Parameter = Parameter;
 
     PhAddItemList(SectionList, section);
 
@@ -752,6 +846,7 @@ VOID PhOptionsDestroySection(
     _In_ PPH_OPTIONS_SECTION Section
     )
 {
+    PhClearReference(&Section->SearchText);
     PhFree(Section);
 }
 
@@ -829,7 +924,10 @@ VOID PhOptionsEnterSectionView(
     EndDeferWindowPos(containerDeferHandle);
 
     if (NewSection->DialogHandle)
+    {
+        PhOptionsUpdateSearch(NewSection->DialogHandle);
         RedrawWindow(NewSection->DialogHandle, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }
 }
 
 VOID PhOptionsEnterSectionViewInner(
@@ -863,6 +961,7 @@ VOID PhOptionsCreateSectionDialog(
         );
 
     PhInitializeWindowTheme(Section->DialogHandle, PhEnableThemeSupport);
+    PhOptionsInitializeSearch(Section->DialogHandle);
 }
 
 #define SetDlgItemCheckForSetting(hwndDlg, Id, Name) \
@@ -1715,8 +1814,6 @@ static VOID PhpAdvancedPageLoad(
 
     if (CurrentUserRunPresent)
         ListView_SetCheckState(listViewHandle, PHP_OPTIONS_INDEX_START_ATLOGON, TRUE);
-    if (PhGetIntegerSetting(SETTING_ENABLE_ADVANCED_OPTIONS))
-        PhpOptionsShowHideTreeViewItem(FALSE);
 }
 
 static VOID PhpOptionsNotifyChangeCallback(
@@ -2368,7 +2465,7 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
                                 case PHP_OPTIONS_INDEX_SHOW_ADVANCED_OPTIONS:
                                     {
                                         PhSetIntegerSetting(SETTING_ENABLE_ADVANCED_OPTIONS, TRUE);
-                                        PhpOptionsShowHideTreeViewItem(FALSE);
+                                        PhpOptionsUpdateTreeView();
                                     }
                                     break;
                                 case PHP_OPTIONS_INDEX_ICON_SINGLE_CLICK:
@@ -2386,7 +2483,7 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
                                 case PHP_OPTIONS_INDEX_SHOW_ADVANCED_OPTIONS:
                                     {
                                         PhSetIntegerSetting(SETTING_ENABLE_ADVANCED_OPTIONS, FALSE);
-                                        PhpOptionsShowHideTreeViewItem(TRUE);
+                                        PhpOptionsUpdateTreeView();
                                     }
                                     break;
                                 case PHP_OPTIONS_INDEX_ICON_SINGLE_CLICK:
@@ -4537,3 +4634,46 @@ INT_PTR CALLBACK PhpOptionsThemesDlgProc(
     return FALSE;
 }
 
+_Function_class_(PH_SETTINGS_ENUM_CALLBACK)
+static BOOLEAN PhpOptionsAppendSettingNameCallback(
+    _In_ PPH_SETTING Setting,
+    _In_ PVOID Context
+    )
+{
+    PPH_STRING_BUILDER stringBuilder = Context;
+
+    PhAppendStringBuilder(stringBuilder, &Setting->Name);
+    PhAppendCharStringBuilder(stringBuilder, L'\n');
+
+    return TRUE;
+}
+
+/**
+ * Appends the names of the rows that a built-in section adds to its list when it is opened.
+ *
+ * \param StringBuilder A string builder.
+ * \param Section The section.
+ */
+static VOID PhpOptionsAppendSectionRows(
+    _Inout_ PPH_STRING_BUILDER StringBuilder,
+    _In_ PPH_OPTIONS_SECTION Section
+    )
+{
+    if (Section->DialogProc == PhpOptionsAdvancedDlgProc)
+    {
+        PhEnumSettings(PhpOptionsAppendSettingNameCallback, StringBuilder);
+    }
+    else if (Section->DialogProc == PhpOptionsHighlightingDlgProc)
+    {
+        for (ULONG i = 0; i < RTL_NUMBER_OF(ColorItems); i++)
+            PhAppendFormatStringBuilder(StringBuilder, L"%s\n", ColorItems[i].Name);
+    }
+    else if (Section->DialogProc == PhpOptionsTrayIconDlgProc)
+    {
+        for (ULONG i = 0; i < RTL_NUMBER_OF(TrayIconNotifyItems); i++)
+            PhAppendFormatStringBuilder(StringBuilder, L"%s\n", TrayIconNotifyItems[i].Name);
+
+        for (ULONG i = 0; i < PhTrayIconItemList->Count; i++)
+            PhAppendFormatStringBuilder(StringBuilder, L"%s\n", ((PPH_NF_ICON)PhTrayIconItemList->Items[i])->Text);
+    }
+}
