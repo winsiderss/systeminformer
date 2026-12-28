@@ -286,6 +286,32 @@ static VOID PhReloadGeneralSection(
     GeneralListViewStateInitializing = FALSE;
 }
 
+// Most pages write all their settings when they are destroyed, which would revert a change made on the
+// Advanced page. Close them before such a change. The General page stays open, so save it now and
+// reload it after the change.
+static VOID PhpOptionsCloseOtherSections(
+    VOID
+    )
+{
+    for (ULONG i = 0; i < SectionList->Count; i++)
+    {
+        PPH_OPTIONS_SECTION section = SectionList->Items[i];
+        HWND dialogHandle = section->DialogHandle;
+
+        if (!dialogHandle || section == CurrentSection)
+            continue;
+
+        if (section->DialogProc == PhpOptionsGeneralDlgProc)
+        {
+            PhpAdvancedPageSave(dialogHandle);
+            continue;
+        }
+
+        section->DialogHandle = NULL;
+        DestroyWindow(dialogHandle);
+    }
+}
+
 static VOID PhReloadThemesSection(
     VOID
     )
@@ -1566,20 +1592,54 @@ typedef enum _PHP_OPTIONS_INDEX
     PHP_OPTIONS_INDEX_SHOW_ADVANCED_OPTIONS
 } PHP_OPTIONS_GENERAL_INDEX;
 
+// The General and Tray Icon pages both show this setting, so apply a change at once and update the
+// other page.
+static VOID PhpApplySingleClickSetting(
+    _In_ BOOLEAN SingleClick
+    )
+{
+    static CONST PH_STRINGREF generalName = PH_STRINGREF_INIT(L"General");
+    static CONST PH_STRINGREF trayIconName = PH_STRINGREF_INIT(L"Tray Icon");
+    PPH_OPTIONS_SECTION section;
+
+    PhSetIntegerSetting(SETTING_ICON_SINGLE_CLICK, SingleClick);
+
+    if ((section = PhOptionsFindSection(&generalName)) && section->DialogHandle)
+    {
+        // Don't reload the page, that would discard its other changes.
+        GeneralListViewStateInitializing = TRUE;
+        ListView_SetCheckState(GetDlgItem(section->DialogHandle, IDC_SETTINGS), PHP_OPTIONS_INDEX_ICON_SINGLE_CLICK, SingleClick);
+        GeneralListViewStateInitializing = FALSE;
+    }
+
+    if ((section = PhOptionsFindSection(&trayIconName)) && section->DialogHandle)
+    {
+        Button_SetCheck(GetDlgItem(section->DialogHandle, IDC_TRAYICON_SINGLECLICK), SingleClick ? BST_CHECKED : BST_UNCHECKED);
+    }
+}
+
 static VOID PhpAdvancedPageLoad(
     _In_ HWND hwndDlg,
     _In_ BOOLEAN ReloadOnly
     )
 {
     HWND listViewHandle;
+    ULONG maxSizeUnit;
 
     listViewHandle = GetDlgItem(hwndDlg, IDC_SETTINGS);
+    maxSizeUnit = PhGetIntegerSetting(SETTING_MAX_SIZE_UNIT);
 
+    if (maxSizeUnit == ULONG_MAX)
+        maxSizeUnit = RTL_NUMBER_OF(PhSizeUnitNames) - 1;
+
+    ComboBox_SetCurSel(GetDlgItem(hwndDlg, IDC_MAXSIZEUNIT), maxSizeUnit);
+    PhSetDialogItemText(hwndDlg, IDC_SEARCHENGINE, PhaGetStringSetting(SETTING_SEARCH_ENGINE)->Buffer);
+    PhSetDialogItemText(hwndDlg, IDC_PEVIEWER, PhaGetStringSetting(SETTING_PROGRAM_INSPECT_EXECUTABLES)->Buffer);
+    PhSetDialogItemValue(hwndDlg, IDC_ICONPROCESSES, PhGetIntegerSetting(SETTING_ICON_PROCESSES), FALSE);
+    PhSetDialogItemText(hwndDlg, IDC_DBGHELPSEARCHPATH, PhaGetStringSetting(SETTING_DBGHELP_SEARCH_PATH)->Buffer);
     PhSetDialogItemValue(hwndDlg, IDC_SAMPLECOUNT, PhGetIntegerSetting(SETTING_SAMPLE_COUNT), FALSE);
     SetDlgItemCheckForSetting(hwndDlg, IDC_SAMPLECOUNTAUTOMATIC, SETTING_SAMPLE_COUNT_AUTOMATIC);
-
-    if (PhGetIntegerSetting(SETTING_SAMPLE_COUNT_AUTOMATIC))
-        EnableWindow(GetDlgItem(hwndDlg, IDC_SAMPLECOUNT), FALSE);
+    EnableWindow(GetDlgItem(hwndDlg, IDC_SAMPLECOUNT), !PhGetIntegerSetting(SETTING_SAMPLE_COUNT_AUTOMATIC));
 
     if (!ReloadOnly)
     {
@@ -1857,7 +1917,6 @@ static VOID PhpAdvancedPageSave(
     SetSettingForLvItemCheckRestartRequired(listViewHandle, PHP_OPTIONS_INDEX_ENABLE_IMAGE_COHERENCY, SETTING_ENABLE_IMAGE_COHERENCY_SUPPORT);
     SetSettingForLvItemCheckRestartRequired(listViewHandle, PHP_OPTIONS_INDEX_ENABLE_STAGE2, SETTING_ENABLE_STAGE2);
     SetSettingForLvItemCheckRestartRequired(listViewHandle, PHP_OPTIONS_INDEX_ENABLE_SERVICE_STAGE2, SETTING_ENABLE_SERVICE_STAGE2);
-    SetSettingForLvItemCheck(listViewHandle, PHP_OPTIONS_INDEX_ICON_SINGLE_CLICK, SETTING_ICON_SINGLE_CLICK);
     SetSettingForLvItemCheck(listViewHandle, PHP_OPTIONS_INDEX_ICON_TOGGLE_VISIBILITY, SETTING_ICON_TOGGLES_VISIBILITY);
     SetSettingForLvItemCheck(listViewHandle, PHP_OPTIONS_INDEX_PROPAGATE_CPU_USAGE, SETTING_PROPAGATE_CPU_USAGE);
     SetSettingForLvItemCheck(listViewHandle, PHP_OPTIONS_INDEX_SHOW_ADVANCED_OPTIONS, SETTING_ENABLE_ADVANCED_OPTIONS);
@@ -1958,16 +2017,6 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
 
             for (i = 0; i < RTL_NUMBER_OF(PhSizeUnitNames); i++)
                 ComboBox_AddString(comboBoxHandle, PhSizeUnitNames[i]);
-
-            if (PhMaxSizeUnit != ULONG_MAX)
-                ComboBox_SetCurSel(comboBoxHandle, PhMaxSizeUnit);
-            else
-                ComboBox_SetCurSel(comboBoxHandle, RTL_NUMBER_OF(PhSizeUnitNames) - 1);
-
-            PhSetDialogItemText(hwndDlg, IDC_SEARCHENGINE, PhaGetStringSetting(SETTING_SEARCH_ENGINE)->Buffer);
-            PhSetDialogItemText(hwndDlg, IDC_PEVIEWER, PhaGetStringSetting(SETTING_PROGRAM_INSPECT_EXECUTABLES)->Buffer);
-            PhSetDialogItemValue(hwndDlg, IDC_ICONPROCESSES, PhGetIntegerSetting(SETTING_ICON_PROCESSES), FALSE);
-            PhSetDialogItemText(hwndDlg, IDC_DBGHELPSEARCHPATH, PhaGetStringSetting(SETTING_DBGHELP_SEARCH_PATH)->Buffer);
 
             ReadCurrentUserRun();
 
@@ -2092,6 +2141,7 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
                         SetWindowFont(GetDlgItem(hwndDlg, IDC_FONT), CurrentFontInstance, TRUE);
 
                         // Re-add the listview items for the new font (dmex)
+                        PhpAdvancedPageSave(hwndDlg);
                         GeneralListViewStateInitializing = TRUE;
                         ExtendedListView_SetRedraw(ListViewHandle, FALSE);
                         ListView_DeleteAllItems(ListViewHandle);
@@ -2135,6 +2185,7 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
                         SetWindowFont(GetDlgItem(hwndDlg, IDC_FONTMONOSPACE), CurrentFontMonospaceInstance, TRUE);
 
                         // Re-add the listview items for the new font (dmex)
+                        PhpAdvancedPageSave(hwndDlg);
                         GeneralListViewStateInitializing = TRUE;
                         ExtendedListView_SetRedraw(ListViewHandle, FALSE);
                         ListView_DeleteAllItems(ListViewHandle);
@@ -2320,6 +2371,9 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
                                         PhpOptionsShowHideTreeViewItem(FALSE);
                                     }
                                     break;
+                                case PHP_OPTIONS_INDEX_ICON_SINGLE_CLICK:
+                                    PhpApplySingleClickSetting(TRUE);
+                                    break;
                                 case PHP_OPTIONS_INDEX_ENABLE_START_ASADMIN:
                                     break;
                                 }
@@ -2334,6 +2388,9 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
                                         PhSetIntegerSetting(SETTING_ENABLE_ADVANCED_OPTIONS, FALSE);
                                         PhpOptionsShowHideTreeViewItem(TRUE);
                                     }
+                                    break;
+                                case PHP_OPTIONS_INDEX_ICON_SINGLE_CLICK:
+                                    PhpApplySingleClickSetting(FALSE);
                                     break;
                                 case PHP_OPTIONS_INDEX_ENABLE_START_ASADMIN:
                                     {
@@ -2544,6 +2601,7 @@ static INT_PTR CALLBACK PhpOptionsAdvancedEditDlgProc(
                             );
                     }
 
+                    PhUpdateCachedSettings();
                     PhReloadGeneralSection();
 
                     EndDialog(hwndDlg, IDOK);
@@ -3674,6 +3732,8 @@ INT_PTR CALLBACK PhpOptionsAdvancedDlgProc(
                     {
                         PH_OPTIONS_ADVANCED_EDIT_CONTEXT editContext;
 
+                        PhpOptionsCloseOtherSections();
+
                         editContext.Setting = node->Setting;
                         editContext.Description = node->Description;
                         editContext.SettingSchema = node->SettingSchema;
@@ -3710,6 +3770,9 @@ INT_PTR CALLBACK PhpOptionsAdvancedDlgProc(
                     ULONG numberOfNodes;
                     if (!GetSelectedOptionsAdvancedNodes(context, &nodes, &numberOfNodes))
                         break;
+
+                    PhpOptionsCloseOtherSections();
+
                     for (ULONG i = 0; i < numberOfNodes; i++)
                     {
                         PhSettingFromString(
@@ -3726,6 +3789,7 @@ INT_PTR CALLBACK PhpOptionsAdvancedDlgProc(
                     TreeNew_NodesStructured(context->TreeNewHandle);
                     PhApplyTreeNewFilters(&context->TreeFilterSupport);
 
+                    PhUpdateCachedSettings();
                     PhReloadGeneralSection();
                 }
                 break;
@@ -4260,15 +4324,12 @@ INT_PTR CALLBACK PhpOptionsTrayIconDlgProc(
 {
     static PH_LAYOUT_MANAGER LayoutManager;
     static HWND IconListViewHandle;
-    static BOOLEAN RestartRequired;
 
     switch (uMsg)
     {
     case WM_INITDIALOG:
         {
             ULONG notifyMask;
-
-            RestartRequired = FALSE;
 
             Button_SetCheck(GetDlgItem(hwndDlg, IDC_TRAYICON_LAZYSTART), PhGetIntegerSetting(SETTING_ICON_TRAY_LAZY_START_DELAY) ? BST_CHECKED : BST_UNCHECKED);
             Button_SetCheck(GetDlgItem(hwndDlg, IDC_TRAYICON_PERSISTLAYOUT), PhGetIntegerSetting(SETTING_ICON_TRAY_PERSIST_GUID_ENABLED) ? BST_CHECKED : BST_UNCHECKED);
@@ -4352,7 +4413,6 @@ INT_PTR CALLBACK PhpOptionsTrayIconDlgProc(
             PhSetIntegerSetting(SETTING_ICON_TRAY_LAZY_START_DELAY, lazyStart);
             PhSetIntegerSetting(SETTING_ICON_TRAY_PERSIST_GUID_ENABLED, persistLayout);
             PhSetIntegerSetting(SETTING_ICON_TRANSPARENCY_ENABLED, transparentIcons);
-            PhSetIntegerSetting(SETTING_ICON_SINGLE_CLICK, Button_GetCheck(GetDlgItem(hwndDlg, IDC_TRAYICON_SINGLECLICK)) == BST_CHECKED);
 
             PhNfTransparencyEnabled = transparentIcons;
 
@@ -4382,9 +4442,6 @@ INT_PTR CALLBACK PhpOptionsTrayIconDlgProc(
 
             PhNfSaveSettings();
 
-            if (RestartRequired)
-                PhShowOptionsRestartRequired(hwndDlg);
-
             PhDeleteLayoutManager(&LayoutManager);
         }
         break;
@@ -4405,6 +4462,11 @@ INT_PTR CALLBACK PhpOptionsTrayIconDlgProc(
         {
             switch (GET_WM_COMMAND_ID(wParam, lParam))
             {
+            case IDC_TRAYICON_SINGLECLICK:
+                {
+                    PhpApplySingleClickSetting(Button_GetCheck(GetDlgItem(hwndDlg, IDC_TRAYICON_SINGLECLICK)) == BST_CHECKED);
+                }
+                break;
             case IDC_TRAYICON_RESETLAYOUT:
                 {
                     EXTERN_C VOID PhNfLoadGuids(VOID);
