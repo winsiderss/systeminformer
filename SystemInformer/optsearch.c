@@ -47,6 +47,182 @@ typedef struct _PHP_OPTIONS_CONTROL_CONTEXT
     BOOLEAN Highlighted;
 } PHP_OPTIONS_CONTROL_CONTEXT, *PPHP_OPTIONS_CONTROL_CONTEXT;
 
+typedef struct _PHP_OPTIONS_SEARCH_ALIAS
+{
+    PH_STRINGREF Label;
+    PH_STRINGREF Aliases;
+} PHP_OPTIONS_SEARCH_ALIAS, *PPHP_OPTIONS_SEARCH_ALIAS;
+
+#define ALIAS(Label, Aliases) \
+    { PH_STRINGREF_INIT(Label), PH_STRINGREF_INIT(Aliases) }
+
+// Other words that find a setting. A label is the exact text of a setting or the name of a page. Leave
+// out the mnemonic prefix of labels and buttons, but keep it in list rows, which show it. The aliases
+// apply to that text on any page. A search has to match the start of a word of an alias. Leave out
+// words the label already contains.
+static CONST PHP_OPTIONS_SEARCH_ALIAS PhpOptionsSearchAliases[] =
+{
+    // Pages
+    ALIAS(L"Advanced", L"all settings, hidden settings, expert"),
+    ALIAS(L"Highlighting", L"colors, colours, color coding"),
+    ALIAS(L"Tray Icon", L"system tray, notification area, notifications, toast, alerts"),
+    ALIAS(L"Graphs", L"charts, colors, colours"),
+    ALIAS(L"Plugins", L"extensions, add-ons, addons"),
+    ALIAS(L"Agent Tools", L"AI assistant, Model Context Protocol, LLM"),
+    ALIAS(L"Agent Tools - Agents", L"AI assistant, Model Context Protocol, LLM"),
+    ALIAS(L"Notifications - Processes", L"alerts, toast"),
+    ALIAS(L"Notifications - Services", L"alerts, toast"),
+    ALIAS(L"Notifications - Devices", L"alerts, toast"),
+    ALIAS(L"Notifications - Logging", L"alerts"),
+    ALIAS(L"ExtendedTools", L"Extended Tools"),
+    ALIAS(L"Disk Devices", L"drives, hard disk, HDD, SSD, NVMe, storage"),
+    ALIAS(L"Graphics Devices", L"GPU, graphics card, video card"),
+    ALIAS(L"Network Devices", L"network adapters, Ethernet, Wi-Fi, WiFi, NIC"),
+    ALIAS(L"RAPL Devices", L"power usage, power consumption, watts"),
+    ALIAS(L"OnlineChecks", L"Online Checks"),
+    ALIAS(L"ToolStatus", L"Tool Status"),
+    ALIAS(L"UserNotes", L"User Notes, comments"),
+
+    // General
+    ALIAS(L"Search engine:", L"web search, search online, Google, Bing"),
+    ALIAS(L"PE viewer:", L"peview, portable executable, executable viewer, inspect"),
+    ALIAS(L"Symbol path:", L"debug symbols, PDB, dbghelp"),
+    ALIAS(L"Max. size unit:", L"maximum size, KB, MB, GB"),
+    ALIAS(L"Icon processes:", L"tray menu, number of processes"),
+    ALIAS(L"Application font:", L"typeface, text size, font size"),
+    ALIAS(L"Monospace...", L"fixed-width, fixed width"),
+    ALIAS(L"Graph history length:", L"sample count, samples"),
+    ALIAS(L"Allow only one instance", L"single instance, multiple instances, second instance"),
+    ALIAS(L"Hide when closed", L"close to tray, minimize to tray, run in background"),
+    ALIAS(L"Hide when minimized", L"minimize to tray"),
+    ALIAS(L"Start when I log on", L"startup, start up, autostart, auto-start, login, logon, sign in, boot"),
+    ALIAS(L"Start hidden", L"start minimized, start in tray"),
+    ALIAS(L"Enable warnings", L"confirmation, confirm, prompts"),
+    ALIAS(L"Enable kernel-mode driver", L"kernel driver, KSystemInformer, KSI"),
+    ALIAS(L"Enable monospace fonts", L"fixed-width, fixed width"),
+    ALIAS(L"Enable plugins", L"extensions, add-ons, addons"),
+    ALIAS(L"Enable undecorated symbols", L"demangle, name mangling, mangled names"),
+    ALIAS(L"Enable AVX extensions (experimental)", L"SIMD, vector instructions"),
+    ALIAS(L"Enable column header totals (experimental)", L"sum"),
+    ALIAS(L"Enable cycle-based CPU usage", L"processor usage, cycle time"),
+    ALIAS(L"Enable low-latency mode (experimental)", L"high resolution, high-resolution timer"),
+    ALIAS(L"Enable fixed graph scaling (experimental)", L"graph scale"),
+    ALIAS(L"Enable tray information window", L"system tray, notification area"),
+    ALIAS(L"Remember last selected window", L"last tab, selected tab, restore tab"),
+    ALIAS(L"Enable theme support (experimental)", L"dark mode, dark theme, light mode, light theme, night mode, appearance, color scheme"),
+    ALIAS(L"Enable start as admin (experimental)", L"administrator, run as administrator, elevated, elevation, UAC"),
+    ALIAS(L"Enable streamer mode (disable window capture) (experimental)", L"screen sharing, screen share, screen recording, screenshot, privacy"),
+    ALIAS(L"Resolve network addresses", L"hostnames, host names, reverse DNS"),
+    ALIAS(L"Resolve DNS over HTTPS (DoH)", L"secure DNS, encrypted DNS"),
+    ALIAS(L"Show tooltips instantly", L"hover, tooltip delay"),
+    ALIAS(L"Check images for coherency", L"process hollowing, tampering, modified images"),
+    ALIAS(L"Check images for digital signatures", L"signed, unsigned, verify, certificate, publisher"),
+    ALIAS(L"Check services for digital signatures", L"signed, unsigned, verify, certificate, publisher"),
+    ALIAS(L"Single-click tray icons", L"system tray, notification area, double-click"),
+    ALIAS(L"Icon click toggles visibility", L"tray icon, system tray, notification area"),
+    ALIAS(L"Include usage of collapsed processes", L"child processes, subprocesses, process tree"),
+    ALIAS(L"Show advanced options", L"all settings, hidden settings, expert"),
+
+    // Highlighting
+    ALIAS(L"New objects:", L"started, created"),
+    ALIAS(L"Removed objects:", L"terminated, exited, ended, deleted"),
+    ALIAS(L"Own processes", L"my processes, current user"),
+    ALIAS(L"System processes", L"Local System, NT AUTHORITY"),
+    ALIAS(L"Service processes", L"svchost"),
+    ALIAS(L"Background processes", L"low priority"),
+    ALIAS(L"Job processes", L"job object"),
+    ALIAS(L"32-bit processes", L"WOW64, x86"),
+    ALIAS(L"Elevated processes", L"administrator, UAC"),
+    ALIAS(L"UIAccess processes", L"UI access, accessibility"),
+    ALIAS(L"Pico processes", L"WSL, Windows Subsystem for Linux"),
+    ALIAS(L"Immersive processes and DLLs", L"UWP, Store apps, Modern UI, Metro, packaged apps"),
+    ALIAS(L"Suspended processes and threads", L"paused, frozen"),
+    ALIAS(L".NET processes and DLLs", L"dotnet, managed code, CLR"),
+    ALIAS(L"Packed processes", L"compressed, UPX"),
+    ALIAS(L"Low process image coherency", L"process hollowing, tampering"),
+    ALIAS(L"GUI threads", L"user interface"),
+    ALIAS(L"Suspended", L"paused, frozen"),
+    ALIAS(L"Delay execution", L"sleep"),
+    ALIAS(L"Dual mode", L"dual stack, IPv4 and IPv6"),
+    ALIAS(L"CMD variables", L"command prompt"),
+    ALIAS(L"Elevated", L"administrator, UAC"),
+    ALIAS(L"CFG pages", L"Control Flow Guard"),
+    ALIAS(L"Execute pages", L"executable memory"),
+    ALIAS(L"Untrusted modules", L"unsigned, not signed, digital signature"),
+    ALIAS(L"Low image coherency", L"tampering, modified images"),
+    ALIAS(L".NET modules", L"dotnet, managed code, CLR"),
+    ALIAS(L"Immersive modules", L"UWP, Store apps, Modern UI, Metro, packaged apps"),
+    ALIAS(L"Relocated modules", L"rebased, image base, ASLR"),
+    ALIAS(L"Known DLLs", L"KnownDLLs"),
+    ALIAS(L"Mapped modules", L"memory-mapped files"),
+    ALIAS(L"Relocated DLLs", L"rebased, image base, ASLR"),
+    ALIAS(L"Protected processes", L"PPL, Protected Process Light"),
+    ALIAS(L"Inheritable handles", L"inherited"),
+    ALIAS(L"Untrusted DLLs and Services", L"unsigned, not signed, digital signature"),
+    ALIAS(L"Power efficiency", L"efficiency mode, eco mode, EcoQoS, power throttling"),
+
+    // Tray Icon
+    ALIAS(L"Lazy start", L"delay, delayed start"),
+    ALIAS(L"Persist tray icon layout", L"remember position, icon order"),
+    ALIAS(L"Transparent tray icons", L"opacity"),
+    ALIAS(L"New processes", L"started processes"),
+    ALIAS(L"Terminated processes", L"ended, exited, closed, killed"),
+    ALIAS(L"New services", L"installed services, created services"),
+    ALIAS(L"Deleted services", L"uninstalled services, removed services"),
+    ALIAS(L"Modified services", L"changed services"),
+    ALIAS(L"Arrived devices", L"connected, plugged in, USB"),
+    ALIAS(L"Removed devices", L"disconnected, unplugged, ejected, USB"),
+    ALIAS(L"CPU &usage", L"CPU usage, processor"),
+    ALIAS(L"CPU &history", L"CPU history, processor"),
+    ALIAS(L"&Commit charge history", L"virtual memory, page file"),
+    ALIAS(L"&Physical memory history", L"RAM, memory usage"),
+    ALIAS(L"CPU usage (text)", L"processor"),
+    ALIAS(L"Commit usage (text)", L"virtual memory, page file"),
+    ALIAS(L"Physical usage (text)", L"RAM, memory usage"),
+
+    // Graphs
+    ALIAS(L"Show commit charge instead of physical memory in summary view", L"RAM, virtual memory, system information"),
+
+    // Agent Tools
+    ALIAS(L"Serve agent tools (MCP) for this session", L"AI assistant, Model Context Protocol, LLM"),
+    ALIAS(L"Ask before allowing an agent to connect", L"confirm, permission, consent"),
+
+    // Agent Tools - Agents
+    ALIAS(L"Revoke grants", L"permissions"),
+
+    // ExtendedTools
+    ALIAS(L"Enable Disk and Network monitoring", L"ETW, event tracing"),
+    ALIAS(L"Enable GPU monitoring", L"graphics card, video card"),
+    ALIAS(L"Enable NPU monitoring", L"neural processing unit, AI accelerator"),
+    ALIAS(L"GPU/NPU temperature unit:", L"Celsius, Fahrenheit, degrees"),
+    ALIAS(L"Enable FPS monitoring", L"frames per second, frame rate, framerate"),
+    ALIAS(L"Enable per-process GPU adapter statistics", L"graphics card, video card"),
+
+    // NetworkTools
+    ALIAS(L"Ping packet length:", L"packet size"),
+    ALIAS(L"Max Tracert Hops:", L"traceroute, trace route, maximum hops"),
+    ALIAS(L"GeoLite Update", L"GeoIP, country, IP location"),
+
+    // OnlineChecks
+    ALIAS(L"Enable scanning", L"antivirus, virus, malware"),
+    ALIAS(L"Automatic submission", L"upload"),
+    ALIAS(L"Scan exclusions", L"allowlist, whitelist, exceptions, ignore"),
+
+    // ToolStatus
+    ALIAS(L"Resolve ghost windows to hung windows", L"not responding, frozen"),
+    ALIAS(L"Auto-hide main menu (Alt or F10 key toggle)", L"hide menu bar"),
+    ALIAS(L"Enable auto focus to search box", L"autofocus"),
+    ALIAS(L"Enable large toolbar icons", L"icon size, big icons"),
+    ALIAS(L"Use screen overlay when finding windows", L"window finder"),
+    ALIAS(L"Use snapshot picker when finding windows", L"window finder, screenshot"),
+
+    // Updater
+    ALIAS(L"Check for updates automatically", L"auto-update, auto update, upgrade, new version"),
+    ALIAS(L"Show update notifications instead of update prompts", L"toast"),
+};
+
+#undef ALIAS
+
 #define PHP_OPTIONS_CONTROL_CONTEXT_TAG 0x4F53 // 'OS'
 #define PHP_OPTIONS_MAXIMUM_MATCH_RANGES 32
 
@@ -60,19 +236,77 @@ typedef struct _PHP_OPTIONS_CONTROL_CONTEXT
 
 ULONG_PTR PhOptionsSearchMatchHandle = 0;
 
+static BOOLEAN PhpOptionsMatchAliases(
+    _In_ PCPH_STRINGREF Aliases
+    )
+{
+    PH_SEARCHCONTROL_MATCH_RANGE ranges[PHP_OPTIONS_MAXIMUM_MATCH_RANGES];
+    ULONG rangeCount;
+
+    if (!PhSearchControlMatchEx(PhOptionsSearchMatchHandle, Aliases, ranges, RTL_NUMBER_OF(ranges), &rangeCount))
+        return FALSE;
+
+    for (ULONG i = 0; i < rangeCount; i++)
+    {
+        if (ranges[i].Start == 0 || !iswalnum(Aliases->Buffer[ranges[i].Start - 1]))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+static BOOLEAN PhpOptionsMatchLabelAliases(
+    _In_ PCPH_STRINGREF Label
+    )
+{
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpOptionsSearchAliases); i++)
+    {
+        if (
+            PhEqualStringRef(&PhpOptionsSearchAliases[i].Label, Label, FALSE) &&
+            PhpOptionsMatchAliases(&PhpOptionsSearchAliases[i].Aliases)
+            )
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static BOOLEAN PhpOptionsMatchText(
+    _In_ PCPH_STRINGREF Text
+    )
+{
+    return PhSearchControlMatch(PhOptionsSearchMatchHandle, Text) || PhpOptionsMatchLabelAliases(Text);
+}
+
 /**
  * Determines whether a section matches the search of the options window.
  *
  * \param Name The name of the section.
  * \param Text The text of the section, see PhOptionsAppendTemplateText.
- * \return TRUE if the name, or a text on the page matches the search.
+ * \return TRUE if the name, a text on the page or an alias of either matches the search.
  */
 BOOLEAN PhOptionsMatchSection(
     _In_ PCPH_STRINGREF Name,
     _In_ PCPH_STRINGREF Text
     )
 {
-    return PhSearchControlMatch(PhOptionsSearchMatchHandle, Name) || PhSearchControlMatch(PhOptionsSearchMatchHandle, Text);
+    PH_STRINGREF remaining = *Text;
+    PH_STRINGREF line;
+
+    if (PhpOptionsMatchText(Name) || PhSearchControlMatch(PhOptionsSearchMatchHandle, Text))
+        return TRUE;
+
+    while (remaining.Length != 0)
+    {
+        PhSplitStringRefAtChar(&remaining, L'\n', &line, &remaining);
+
+        if (PhpOptionsMatchLabelAliases(&line))
+            return TRUE;
+    }
+
+    return FALSE;
 }
 
 static PHP_OPTIONS_CONTROL_TYPE PhpOptionsGetControlType(
@@ -262,7 +496,7 @@ static BOOLEAN PhpOptionsFindMatchingCell(
             if (!(text = PhpOptionsGetCellText(WindowHandle, Type, row, column)))
                 continue;
 
-            matched = PhSearchControlMatch(PhOptionsSearchMatchHandle, &text->sr);
+            matched = PhpOptionsMatchText(&text->sr);
             PhDereferenceObject(text);
 
             if (matched)
@@ -362,14 +596,14 @@ static BOOLEAN CALLBACK PhpOptionsMatchPageCallback(
  *
  * \param Name The name of the section.
  * \param DialogHandle A handle to the page.
- * \return TRUE if the name or a text on the page matches the search.
+ * \return TRUE if the name, a text on the page or an alias of either matches the search.
  */
 BOOLEAN PhOptionsMatchPage(
     _In_ PCPH_STRINGREF Name,
     _In_ HWND DialogHandle
     )
 {
-    BOOLEAN matched = PhSearchControlMatch(PhOptionsSearchMatchHandle, Name);
+    BOOLEAN matched = PhpOptionsMatchText(Name);
 
     if (!matched)
         PhEnumChildWindows(DialogHandle, PhpOptionsMatchPageCallback, &matched);
@@ -494,7 +728,8 @@ static ULONG PhpOptionsGetTextLine(
  * \param Rect The rectangle the text was drawn in.
  * \param Format The DrawText format flags the text was drawn with. DT_CENTER, DT_RIGHT,
  * DT_VCENTER, DT_SINGLELINE and DT_WORDBREAK are supported. DT_VCENTER needs DT_SINGLELINE.
- * \remarks The function does nothing if there is no search.
+ * \remarks The function does nothing if there is no search. The whole text is highlighted if only
+ * an alias of the text matches.
  */
 VOID PhOptionsHighlightSearchText(
     _In_ HDC Hdc,
@@ -516,7 +751,14 @@ VOID PhOptionsHighlightSearchText(
     textLength = (ULONG)(Text->Length / sizeof(WCHAR));
 
     if (!PhSearchControlMatchEx(PhOptionsSearchMatchHandle, Text, ranges, RTL_NUMBER_OF(ranges), &rangeCount))
-        return;
+    {
+        if (!PhpOptionsMatchLabelAliases(Text))
+            return;
+
+        ranges[0].Start = 0;
+        ranges[0].Length = textLength;
+        rangeCount = 1;
+    }
 
     if (!GetTextMetrics(Hdc, &textMetrics) || GetClipBox(Hdc, &clipRect) == ERROR)
         return;
