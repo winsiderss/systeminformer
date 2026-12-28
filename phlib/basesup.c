@@ -4747,6 +4747,7 @@ FLOAT PhMaxMemorySingles(
     return maximum;
 }
 
+#ifndef _ARM64_
 /**
  * Adds one array of floats to another and returns the maximum (AVX2).
  *
@@ -4828,13 +4829,11 @@ FLOAT PhAddPlusMaxMemorySingles(
     {
         SIZE_T count = Count & ~0x7;
 
-        if (count != 0)
-        {
-            PFLOAT end;
         maximum = PhpAddPlusMaxMemorySinglesAvx2(A, B, count);
 
-            d = _mm_max_ps(lo, hi);
         A += count;
+        B += count;
+        Count &= 0x7;
     }
 #endif
 
