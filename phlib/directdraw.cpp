@@ -2555,6 +2555,10 @@ BOOLEAN PhCreateWindowShadow(
     if (PhGetWindowContext(WindowHandle, PH_WINDOW_SHADOW_PROPERTY))
         return TRUE;
 
+    // Without DWM (Windows PE), the opaque interior of the shadow is drawn over the popup.
+    if (!PhIsDesktopCompositionEnabled())
+        return FALSE;
+
     windowAtom = PhWindowShadowInitialization();
     if (std::cmp_equal(windowAtom, RTL_ATOM_INVALID_ATOM))
         return FALSE;
@@ -3104,6 +3108,342 @@ VOID PhSetWindowShadowDisplayAffinity(
     if (shadowHandle = static_cast<HWND>(PhGetWindowContext(WindowHandle, PH_WINDOW_SHADOW_PROPERTY)))
     {
         SetWindowDisplayAffinity(shadowHandle, Affinity);
+    }
+}
+
+//
+// Monitor backdrop for prompts.
+//
+// Uses the same arrangement as the drop-shadow above, a layered window directly beneath
+// the owner in the z-order, except it covers the owner's monitor with a uniform color so the
+// owner stands out, and it absorbs the mouse so nothing behind the owner can be clicked.
+//
+
+#define PH_WINDOW_BACKDROP_CLASSNAME L"PhWindowBackdrop"
+#define PH_WINDOW_BACKDROP_PROPERTY ((ULONG)'bkdw')
+#define PH_WINDOW_BACKDROP_CONTEXT_PROPERTY ((ULONG)'bkdc')
+#define PH_WINDOW_BACKDROP_TIMER_ID 1
+#define PH_WINDOW_BACKDROP_TIMER_INTERVAL 15
+#define PH_WINDOW_BACKDROP_MONITOR_TIMER_ID 2
+#define PH_WINDOW_BACKDROP_MONITOR_TIMER_INTERVAL 200
+#define PH_WINDOW_BACKDROP_FADE_TIME 250 // Duration of the fade in milliseconds.
+
+typedef struct _PH_WINDOW_BACKDROP_CONTEXT
+{
+    HWND OwnerHandle;
+    BYTE Opacity;
+    ULONG64 StartTickCount;
+} PH_WINDOW_BACKDROP_CONTEXT, *PPH_WINDOW_BACKDROP_CONTEXT;
+
+/**
+ * Gets the bounds of the monitor a window is on, which its backdrop covers.
+ *
+ * \param WindowHandle The window in front of the backdrop.
+ * \param Rect A variable which receives the bounds of the monitor.
+ * \return TRUE if the bounds were retrieved, otherwise FALSE.
+ */
+BOOLEAN PhGetWindowBackdropRect(
+    _In_ HWND WindowHandle,
+    _Out_ PRECT Rect
+    )
+{
+    MONITORINFO monitorInfo;
+
+    RtlZeroMemory(&monitorInfo, sizeof(MONITORINFO));
+    monitorInfo.cbSize = sizeof(MONITORINFO);
+
+    if (!GetMonitorInfo(MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST), &monitorInfo))
+    {
+        RtlZeroMemory(Rect, sizeof(RECT));
+        return FALSE;
+    }
+
+    *Rect = monitorInfo.rcMonitor;
+    return TRUE;
+}
+
+/**
+ * Moves a backdrop to the monitor its owner is on.
+ *
+ * \param WindowHandle The backdrop window.
+ * \param OwnerHandle The window in front of the backdrop.
+ */
+VOID PhUpdateWindowBackdropPosition(
+    _In_ HWND WindowHandle,
+    _In_ HWND OwnerHandle
+    )
+{
+    RECT monitorRect;
+    RECT windowRect;
+
+    if (!PhGetWindowBackdropRect(OwnerHandle, &monitorRect))
+        return;
+
+    if (GetWindowRect(WindowHandle, &windowRect))
+    {
+        if (EqualRect(&monitorRect, &windowRect))
+            return;
+    }
+
+    SetWindowPos(
+        WindowHandle,
+        nullptr,
+        monitorRect.left,
+        monitorRect.top,
+        monitorRect.right - monitorRect.left,
+        monitorRect.bottom - monitorRect.top,
+        SWP_NOZORDER | SWP_NOACTIVATE
+        );
+}
+
+/**
+ * Window procedure for the window backdrop window.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param WindowMessage The message.
+ * \param wParam The first message parameter.
+ * \param lParam The second message parameter.
+ * \return The result of the message processing.
+ */
+LRESULT CALLBACK PhWindowBackdropWndProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT WindowMessage,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    PPH_WINDOW_BACKDROP_CONTEXT context;
+
+    context = static_cast<PPH_WINDOW_BACKDROP_CONTEXT>(PhGetWindowContext(WindowHandle, PH_WINDOW_BACKDROP_CONTEXT_PROPERTY));
+
+    if (!context)
+        return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
+
+    switch (WindowMessage)
+    {
+    case WM_NCDESTROY:
+        {
+            PhRemoveWindowContext(WindowHandle, PH_WINDOW_BACKDROP_CONTEXT_PROPERTY);
+            PhFree(context);
+        }
+        return 0;
+    case WM_TIMER:
+        {
+            ULONG64 elapsed;
+
+            if (wParam == PH_WINDOW_BACKDROP_MONITOR_TIMER_ID)
+            {
+                // Follow the owner when it is dragged to another monitor.
+                PhUpdateWindowBackdropPosition(WindowHandle, context->OwnerHandle);
+                return 0;
+            }
+
+            if (wParam != PH_WINDOW_BACKDROP_TIMER_ID)
+                break;
+
+            elapsed = NtGetTickCount64() - context->StartTickCount;
+
+            if (elapsed >= PH_WINDOW_BACKDROP_FADE_TIME)
+            {
+                elapsed = PH_WINDOW_BACKDROP_FADE_TIME;
+                KillTimer(WindowHandle, PH_WINDOW_BACKDROP_TIMER_ID);
+            }
+
+            SetLayeredWindowAttributes(
+                WindowHandle,
+                0,
+                static_cast<BYTE>(std::max(context->Opacity * elapsed / PH_WINDOW_BACKDROP_FADE_TIME, 1ULL)),
+                LWA_ALPHA
+                );
+        }
+        return 0;
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+    case WM_MBUTTONDOWN:
+        {
+            INPUT_MESSAGE_SOURCE source;
+
+            // Remote control tools inject their input and work from a capture of the screen, which
+            // may leave out both windows. Let their clicks through from here on, rather than have
+            // the desktop ignore them for no visible reason.
+            if (NT_SUCCESS(PhGetInputMessageSource(&source)))
+            {
+                if (source.originId == IMO_INJECTED)
+                {
+                    PhSetWindowExStyle(WindowHandle, WS_EX_TRANSPARENT, WS_EX_TRANSPARENT);
+                    return 0;
+                }
+            }
+
+            // Point the user back at the window that has to be answered, like a modal owner does.
+            MessageBeep(MB_OK);
+            SetForegroundWindow(context->OwnerHandle);
+        }
+        return 0;
+    case WM_DISPLAYCHANGE:
+        {
+            // Keep covering the monitor when it is resized or removed.
+            PhUpdateWindowBackdropPosition(WindowHandle, context->OwnerHandle);
+        }
+        return 0;
+    }
+
+    return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
+}
+
+/**
+ * Registers the backdrop window class.
+ */
+RTL_ATOM PhWindowBackdropInitialization(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    static RTL_ATOM registered = RTL_ATOM_INVALID_ATOM;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        WNDCLASSEX wcex;
+
+        RtlZeroMemory(&wcex, sizeof(WNDCLASSEX));
+        wcex.cbSize = sizeof(WNDCLASSEX);
+        wcex.style = CS_GLOBALCLASS;
+        wcex.lpfnWndProc = PhWindowBackdropWndProc;
+        wcex.hInstance = static_cast<HINSTANCE>(NtCurrentImageBase());
+        wcex.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wcex.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+        wcex.lpszClassName = PH_WINDOW_BACKDROP_CLASSNAME;
+
+        registered = RegisterClassEx(&wcex);
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    return registered;
+}
+
+/**
+ * Fades the monitor behind a window, and follows the window to other monitors. The backdrop
+ * absorbs mouse input, and clicking it activates the window in front. It never takes the focus
+ * itself. An injected click, such as one from a remote control tool, makes the backdrop pass
+ * the mouse through instead. Other monitors are neither faded nor blocked.
+ *
+ * \param WindowHandle The window to show in front of the backdrop. The window should
+ * already be topmost, otherwise other topmost windows stay above the backdrop.
+ * \param Opacity The final opacity of the backdrop, from 0 to 255.
+ * \return TRUE if the backdrop was created, otherwise FALSE.
+ * \remarks Call from the thread that owns the window, and call PhDestroyWindowBackdrop
+ * before the window is destroyed. Only the mouse is blocked: keyboard input still goes to
+ * the foreground window.
+ */
+BOOLEAN PhCreateWindowBackdrop(
+    _In_ HWND WindowHandle,
+    _In_ BYTE Opacity
+    )
+{
+    HWND backdropHandle;
+    RTL_ATOM windowAtom;
+    ULONG exStyle;
+    ULONG affinity;
+    BOOL clientAnimations;
+    RECT rect;
+    PPH_WINDOW_BACKDROP_CONTEXT context;
+
+    if (PhGetWindowContext(WindowHandle, PH_WINDOW_BACKDROP_PROPERTY))
+        return TRUE;
+
+    // Without DWM (Windows PE), nothing blends the backdrop with the desktop behind it.
+    if (!PhIsDesktopCompositionEnabled())
+        return FALSE;
+
+    if (!PhGetWindowBackdropRect(WindowHandle, &rect))
+        return FALSE;
+
+    windowAtom = PhWindowBackdropInitialization();
+
+    if (std::cmp_equal(windowAtom, RTL_ATOM_INVALID_ATOM))
+        return FALSE;
+
+    exStyle = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+
+    if (PhGetWindowStyleEx(WindowHandle) & WS_EX_TOPMOST)
+        exStyle |= WS_EX_TOPMOST;
+
+    backdropHandle = CreateWindowEx(
+        exStyle,
+        MAKEINTATOM(windowAtom),
+        nullptr,
+        WS_POPUP,
+        rect.left,
+        rect.top,
+        rect.right - rect.left,
+        rect.bottom - rect.top,
+        nullptr,
+        nullptr,
+        static_cast<HINSTANCE>(NtCurrentImageBase()),
+        nullptr
+        );
+
+    if (!backdropHandle)
+        return FALSE;
+
+    context = static_cast<PPH_WINDOW_BACKDROP_CONTEXT>(PhAllocateZero(sizeof(PH_WINDOW_BACKDROP_CONTEXT)));
+    context->OwnerHandle = WindowHandle;
+    context->Opacity = Opacity;
+    context->StartTickCount = NtGetTickCount64();
+    PhSetWindowContext(backdropHandle, PH_WINDOW_BACKDROP_CONTEXT_PROPERTY, context);
+    PhSetWindowContext(WindowHandle, PH_WINDOW_BACKDROP_PROPERTY, backdropHandle);
+
+    // A window hidden from capture shouldn't be given away by its backdrop.
+    if (GetWindowDisplayAffinity(WindowHandle, &affinity))
+    {
+        if (affinity != WDA_NONE)
+            SetWindowDisplayAffinity(backdropHandle, affinity);
+    }
+
+    // Without animations, or a timer to run one, the backdrop starts at its final opacity.
+    if (!PhGetSystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &clientAnimations, 0))
+        clientAnimations = TRUE;
+
+    if (clientAnimations)
+    {
+        if (SetTimer(backdropHandle, PH_WINDOW_BACKDROP_TIMER_ID, PH_WINDOW_BACKDROP_TIMER_INTERVAL, nullptr))
+            Opacity = 1; // The mouse passes through a fully transparent window.
+    }
+
+    SetLayeredWindowAttributes(backdropHandle, 0, Opacity, LWA_ALPHA);
+    SetTimer(backdropHandle, PH_WINDOW_BACKDROP_MONITOR_TIMER_ID, PH_WINDOW_BACKDROP_MONITOR_TIMER_INTERVAL, nullptr);
+
+    SetWindowPos(
+        backdropHandle,
+        WindowHandle,
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+        );
+
+    return TRUE;
+}
+
+/**
+ * Destroys the backdrop behind a window.
+ *
+ * \param WindowHandle The window the backdrop was created for.
+ */
+VOID PhDestroyWindowBackdrop(
+    _In_ HWND WindowHandle
+    )
+{
+    HWND backdropHandle;
+
+    if (backdropHandle = static_cast<HWND>(PhGetWindowContext(WindowHandle, PH_WINDOW_BACKDROP_PROPERTY)))
+    {
+        PhRemoveWindowContext(WindowHandle, PH_WINDOW_BACKDROP_PROPERTY);
+        DestroyWindow(backdropHandle);
     }
 }
 

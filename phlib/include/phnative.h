@@ -628,6 +628,14 @@ PhGetProcessIsWow64(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhGetProcessSubsystemType(
+    _In_ HANDLE ProcessHandle,
+    _Out_ SUBSYSTEM_INFORMATION_TYPE* SubsystemType
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhGetProcessPeb32(
     _In_ HANDLE ProcessHandle,
     _Out_ PVOID* Peb32
@@ -2160,6 +2168,47 @@ PhIsValidAntiTamperSid(
         return FALSE;
 
     return TRUE;
+}
+
+typedef enum _PH_APP_SID_TYPE
+{
+    PhAppSidTypeNone, // not an app SID
+    PhAppSidTypeIdentityPackage, // S-1-20-1-..., hash of the package claims (including WIN://SYSAPPID)
+    PhAppSidTypeIdentityImage, // S-1-20-2-..., hash of the image and its file ID
+    PhAppSidTypeInstance, // S-1-20-3-x-y, boot-wide counter
+    PhAppSidTypeSuite, // S-1-20-5-..., hash of the package claims shared by the suite
+} PH_APP_SID_TYPE;
+
+// rev from RtlIsValidAntiTamperAppSid, SepAppIdentityFromHash, SepAllocateInstanceSid and SepAppSuiteFromHash
+/**
+ * Determines what an anti-tamper app SID identifies, and what an identity was derived from.
+ *
+ * \param Sid The SID.
+ * \return The type of the app SID, or PhAppSidTypeNone if the SID is not an app SID.
+ */
+FORCEINLINE
+PH_APP_SID_TYPE
+NTAPI
+PhGetAppSidType(
+    _In_ PCSID Sid
+    )
+{
+    if (!PhIsValidAntiTamperSid(Sid))
+        return PhAppSidTypeNone;
+
+    switch (((PISID)Sid)->SubAuthority[0])
+    {
+    case 1:
+        return PhAppSidTypeIdentityPackage;
+    case 2:
+        return PhAppSidTypeIdentityImage;
+    case 3:
+        return PhAppSidTypeInstance;
+    case 5:
+        return PhAppSidTypeSuite;
+    }
+
+    return PhAppSidTypeNone;
 }
 
 // rev from RtlSubAuthoritySid (dmex)
@@ -7767,6 +7816,17 @@ PhOpenMutant(
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ HANDLE RootDirectory,
     _In_opt_ PCPH_STRINGREF ObjectName
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhOpenMutantEx(
+    _Out_ PHANDLE MutantHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_opt_ HANDLE RootDirectory,
+    _In_opt_ PCPH_STRINGREF ObjectName,
+    _In_ ULONG Attributes
     );
 
 PHLIBAPI

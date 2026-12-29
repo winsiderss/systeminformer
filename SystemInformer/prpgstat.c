@@ -384,8 +384,7 @@ VOID PhpUpdateProcessStatisticRate(
     _In_ ULONG64 Number
     )
 {
-    if (!PhMultiplyDivide128(Number, 1000, PhProcessProviderElapsedMilliseconds, 0, &Number))
-        Number = 0;
+    Number = PhGetProcessProviderRate(Number);
 
     if (Number != 0)
     {

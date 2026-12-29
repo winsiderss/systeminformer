@@ -232,6 +232,7 @@
 #define PH_EMENU_DX_ENABLE_DROPSHADOW
 //#define PH_EMENU_DX_ENABLE_D3D12
 #define PH_EMENU_DX_ENABLE_D3D11
+#define PH_EMENU_DX_ENABLE_WARP // Render on the CPU instead of loading the display driver (requires PH_EMENU_DX_ENABLE_D3D11)
 //#define PH_EMENU_DX_ENABLE_ANIMATIONS
 //#define PH_EMENU_DX_ENABLE_HOST_ANIMATION // DirectComposition open/close animation (requires PH_EMENU_DX_ENABLE_ANIMATIONS)
 
@@ -435,6 +436,7 @@ public:
 #define PH_EMENU_SHOW_NO_ROUND_CORNERS 0x80000000
 #define PH_EMENU_SHOW_SELECT_FIRST 0x40000000
 
+BOOLEAN PhEnableEMenuDx = TRUE;
 BOOLEAN PhEnableEMenuDxCompact = TRUE;
 
 // Layout metrics in DIPs. The default set matches the modern Windows 11 context menu;
@@ -522,6 +524,8 @@ public:
         _Out_ PPH_EMENU_ITEM* SelectedItem
         );
 
+    static VOID PreloadSharedResources();
+
     static VOID UnregisterWindowClass();
 
     static VOID CancelThreadMenus();
@@ -607,6 +611,7 @@ private:
     HRESULT CreateDCompMenuSurface();
     VOID DestroyDCompMenuSurface();
 
+    HRESULT DrawMenuBitmap();
     HRESULT DrawDCompMenuSurface();
     HRESULT EndDrawRestore(
         _In_opt_ ID2D1Image* PreviousTarget,
@@ -630,6 +635,9 @@ private:
     VOID DestroyDCompShadowTree();
 
 #if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) || defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
+    HRESULT CreateShadowEffect(
+        _Out_ ID2D1Effect** Effect
+        );
     HRESULT DrawShadowSurface();
     VOID ExcludeOccludersFromShadow(
         _In_ POINT Offset
@@ -879,6 +887,9 @@ private:
     static HRESULT CreateSharedTextAndImagingFactories();
     static HRESULT InitializeSharedResources();
     static HRESULT InitializeGlyphResources();
+
+    static VOID PreloadCompositionLibraries();
+    HRESULT PreloadDrawingResources();
 
     static VOID PostCancelThreadMenus();
 
@@ -1204,7 +1215,7 @@ constexpr PH_EMENU_DX_METRICS PhEMenuDxDefaultMetrics =
 };
 
 // The classic menu sizes itself to its content, so there is no minimum width, and
-// shortcuts end in a column left of the submenu arrows in the label font and color.
+// shortcuts are right-aligned left of the submenu arrows in the label font and color.
 constexpr PH_EMENU_DX_METRICS PhEMenuDxCompactMetrics =
 {
     .ItemHeight = 22.0f,  // ItemHeight
@@ -1216,7 +1227,7 @@ constexpr PH_EMENU_DX_METRICS PhEMenuDxCompactMetrics =
     .IconLeft = 10.0f,  // IconLeft
     .IconSize = 16.0f,  // IconSize
     .TextLeft = 36.0f,  // TextLeft
-    .TextShortcutGap = 27.0f,  // TextShortcutGap
+    .TextShortcutGap = 14.0f,  // TextShortcutGap
     .ShortcutRightMargin = 24.0f,  // ShortcutRightMargin
     .ArrowRightMargin = 18.5f,  // ArrowRightMargin
     .ArrowTipMargin = 15.0f,  // ArrowTipMargin
@@ -1255,8 +1266,16 @@ BOOLEAN PhShowEMenuDX(
 {
     *SelectedItem = nullptr;
 
+    // The user can opt out and use the native menus.
+    if (!PhEnableEMenuDx)
+        return FALSE;
+
     // Before Windows 11, use the native menus so menu text is drawn by GDI.
     if (WindowsVersion < WINDOWS_11)
+        return FALSE;
+
+    // The composition tree is only displayed by DWM, which isn't running in Windows PE.
+    if (!PhIsDesktopCompositionEnabled())
         return FALSE;
 
     // Let PhShowEMenu fall back to TrackPopupMenu for menus this renderer can't
@@ -2738,6 +2757,75 @@ HRESULT PH_EMENU_DX::EndDrawRestore(
     return status;
 }
 
+/**
+ * Renders the menu into its fixed-origin bitmap.
+ *
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PH_EMENU_DX::DrawMenuBitmap()
+{
+    HRESULT status;
+    ComPtr<ID2D1Image> previousTarget;
+    FLOAT previousDpiX;
+    FLOAT previousDpiY;
+    const D2D1_SIZE_U surfaceSize = D2D1::SizeU(
+        static_cast<UINT32>(this->GetBodyWidthPixels()),
+        static_cast<UINT32>(this->GetBodyHeightPixels())
+        );
+
+    // DirectComposition places every update at a different atlas offset. Rendering
+    // at that offset translates the menu by offset / Scale DIPs, which is inexact at
+    // fractional scales, so glyph snapping rounds differently from one hover redraw
+    // to the next and the text jumps. Render at a fixed origin with the resource
+    // context instead and copy the pixels to the whole-pixel update offset.
+    if (this->MenuBitmap)
+    {
+        const D2D1_SIZE_U bitmapSize = this->MenuBitmap->GetPixelSize();
+
+        if (std::cmp_not_equal(bitmapSize.width, surfaceSize.width) || std::cmp_not_equal(bitmapSize.height, surfaceSize.height))
+        {
+            this->MenuBitmap->Release();
+            this->MenuBitmap = nullptr;
+        }
+    }
+
+    if (!this->MenuBitmap)
+    {
+        status = this->D2DDeviceContext->CreateBitmap(
+            surfaceSize,
+            nullptr,
+            0,
+            D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+            &this->MenuBitmap
+            );
+
+        if (HR_FAILED(status))
+        {
+            dprintf("PhEMenuDx: Menu bitmap creation failed with 0x%08x\n", status);
+            return status;
+        }
+    }
+
+    this->D2DDeviceContext->GetTarget(&previousTarget);
+    this->D2DDeviceContext->GetDpi(&previousDpiX, &previousDpiY);
+    this->D2DDeviceContext->SetTarget(this->MenuBitmap);
+    this->D2DDeviceContext->SetDpi(this->Dpi, this->Dpi);
+    this->D2DDeviceContext->BeginDraw();
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+
+    this->Render();
+
+    status = this->EndDrawRestore(previousTarget.Get(), previousDpiX, previousDpiY);
+
+    if (HR_FAILED(status))
+    {
+        dprintf("PhEMenuDx: Menu bitmap EndDraw failed with 0x%08x\n", status);
+        return status;
+    }
+
+    return status;
+}
+
 HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
 {
     HRESULT status = E_UNEXPECTED;
@@ -2810,60 +2898,11 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
     ComPtr<ID2D1Image> previousTarget;
     FLOAT previousDpiX;
     FLOAT previousDpiY;
-    const D2D1_SIZE_U surfaceSize = D2D1::SizeU(
-        static_cast<UINT32>(this->GetBodyWidthPixels()),
-        static_cast<UINT32>(this->GetBodyHeightPixels())
-        );
 
-    // DirectComposition places every update at a different atlas offset. Rendering
-    // at that offset translates the menu by offset / Scale DIPs, which is inexact at
-    // fractional scales, so glyph snapping rounds differently from one hover redraw
-    // to the next and the text jumps. Render at a fixed origin with the resource
-    // context instead and copy the pixels to the whole-pixel update offset.
-    if (this->MenuBitmap)
-    {
-        const D2D1_SIZE_U bitmapSize = this->MenuBitmap->GetPixelSize();
-
-        if (std::cmp_not_equal(bitmapSize.width, surfaceSize.width) || std::cmp_not_equal(bitmapSize.height, surfaceSize.height))
-        {
-            this->MenuBitmap->Release();
-            this->MenuBitmap = nullptr;
-        }
-    }
-
-    if (!this->MenuBitmap)
-    {
-        status = this->D2DDeviceContext->CreateBitmap(
-            surfaceSize,
-            nullptr,
-            0,
-            D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
-            &this->MenuBitmap
-            );
-
-        if (HR_FAILED(status))
-        {
-            dprintf("PhEMenuDx: Menu bitmap creation failed with 0x%08x\n", status);
-            return status;
-        }
-    }
-
-    this->D2DDeviceContext->GetTarget(&previousTarget);
-    this->D2DDeviceContext->GetDpi(&previousDpiX, &previousDpiY);
-    this->D2DDeviceContext->SetTarget(this->MenuBitmap);
-    this->D2DDeviceContext->SetDpi(this->Dpi, this->Dpi);
-    this->D2DDeviceContext->BeginDraw();
-    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
-
-    this->Render();
-
-    status = this->EndDrawRestore(previousTarget.Get(), previousDpiX, previousDpiY);
+    status = this->DrawMenuBitmap();
 
     if (HR_FAILED(status))
-    {
-        dprintf("PhEMenuDx: Menu bitmap EndDraw failed with 0x%08x\n", status);
         return status;
-    }
 
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     ComPtr<ICompositionDrawingSurfaceInterop> surfaceInterop;
@@ -2891,6 +2930,8 @@ HRESULT PH_EMENU_DX::DrawDCompMenuSurface()
 
     if (HR_SUCCESS(status))
     {
+        this->D2DDeviceContext->GetTarget(&previousTarget);
+        this->D2DDeviceContext->GetDpi(&previousDpiX, &previousDpiY);
         this->D2DDeviceContext->SetTarget(targetBitmap.Get());
         this->D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
         this->D2DDeviceContext->BeginDraw();
@@ -4015,17 +4056,23 @@ VOID PH_EMENU_DX::DestroyDCompShadowTree()
 }
 
 #if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) || defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
-HRESULT PH_EMENU_DX::DrawShadowSurface()
+/**
+ * Creates the shadow effect of the menu, with the menu-shaped mask as its input.
+ *
+ * \param Effect A variable which receives the effect.
+ * \return HRESULT Successful or errant status.
+ */
+HRESULT PH_EMENU_DX::CreateShadowEffect(
+    _Out_ ID2D1Effect** Effect
+    )
 {
     HRESULT status;
     ComPtr<ID2D1Bitmap1> maskBitmap;
     ComPtr<ID2D1Image> previousTarget;
     ComPtr<ID2D1SolidColorBrush> maskBrush;
-    ComPtr<ID2D1SolidColorBrush> clearBrush;
     ComPtr<ID2D1Effect> shadowEffect;
     FLOAT previousDpiX;
     FLOAT previousDpiY;
-    POINT offset;
     const LONG paddingPixels = this->GetSurfacePaddingPixels();
     const LONG bodyWidth = this->GetBodyWidthPixels();
     const LONG bodyHeight = this->GetBodyHeightPixels();
@@ -4040,6 +4087,8 @@ HRESULT PH_EMENU_DX::DrawShadowSurface()
         );
     // A dark desktop and dark menu swallow a light-theme shadow, so it needs more weight.
     const D2D1_VECTOR_4F shadowColor = { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = this->IsDarkMode ? PH_EMENU_DX_DC_SHADOW_OPACITY_DARK : PH_EMENU_DX_DC_SHADOW_OPACITY };
+
+    *Effect = nullptr;
 
     // The blur is rendered into the surface once instead of being a live composition
     // effect. DWM re-evaluates a visual effect for every dirty rect beneath it (hover
@@ -4062,11 +4111,6 @@ HRESULT PH_EMENU_DX::DrawShadowSurface()
 
     // Only the alpha channel feeds the shadow, so the mask is opaque and matches the menu geometry exactly.
     status = this->D2DDeviceContext->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::White), &maskBrush);
-
-    if (HR_FAILED(status))
-        return status;
-
-    status = this->D2DDeviceContext->CreateSolidColorBrush(PH_EMENU_DX_COLOR_TRANSPARENT, &clearBrush);
 
     if (HR_FAILED(status))
         return status;
@@ -4129,6 +4173,33 @@ HRESULT PH_EMENU_DX::DrawShadowSurface()
         return status;
     }
 
+    *Effect = shadowEffect.Detach();
+    return S_OK;
+}
+
+HRESULT PH_EMENU_DX::DrawShadowSurface()
+{
+    HRESULT status;
+    ComPtr<ID2D1Image> previousTarget;
+    ComPtr<ID2D1SolidColorBrush> clearBrush;
+    ComPtr<ID2D1Effect> shadowEffect;
+    FLOAT previousDpiX;
+    FLOAT previousDpiY;
+    POINT offset;
+    const LONG paddingPixels = this->GetSurfacePaddingPixels();
+    const LONG shadowWidth = this->GetBodyWidthPixels() + paddingPixels * 2;
+    const LONG shadowHeight = this->GetBodyHeightPixels() + paddingPixels * 2;
+
+    status = this->CreateShadowEffect(&shadowEffect);
+
+    if (HR_FAILED(status))
+        return status;
+
+    status = this->D2DDeviceContext->CreateSolidColorBrush(PH_EMENU_DX_COLOR_TRANSPARENT, &clearBrush);
+
+    if (HR_FAILED(status))
+        return status;
+
     // Blur the mask into the shadow surface.
 #ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
     ComPtr<ICompositionDrawingSurfaceInterop> surfaceInterop;
@@ -4162,6 +4233,8 @@ HRESULT PH_EMENU_DX::DrawShadowSurface()
         static_cast<FLOAT>(offset.y + shadowHeight)
         );
 
+    this->D2DDeviceContext->GetTarget(&previousTarget);
+    this->D2DDeviceContext->GetDpi(&previousDpiX, &previousDpiY);
     this->D2DDeviceContext->SetTarget(surfaceBitmap.Get());
     this->D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
     this->D2DDeviceContext->BeginDraw();
@@ -4755,7 +4828,8 @@ VOID PH_EMENU_DX::Render() const
 
                     if (std::cmp_less(i, this->LayoutCount) && this->ShortcutLayouts && this->ShortcutLayouts[i])
                     {
-                        D2D1_POINT_2F origin = D2D1::Point2F(this->Width - this->Metrics->ShortcutRightMargin - this->MaxShortcutWidth,y + (currentHeight - this->ShortcutMetrics[i].height) / PH_EMENU_DX_HALF_FACTOR);
+                        // Shortcuts are right-aligned, like the built-in menu.
+                        D2D1_POINT_2F origin = D2D1::Point2F(this->Width - this->Metrics->ShortcutRightMargin - this->ShortcutMetrics[i].width, y + (currentHeight - this->ShortcutMetrics[i].height) / PH_EMENU_DX_HALF_FACTOR);
 
                         // ShortcutBrush is also the disabled text color.
                         this->D2DDeviceContext->DrawTextLayout(
@@ -4976,6 +5050,13 @@ VOID PH_EMENU_DX::CalculateLayout()
                     &layout
                     )))
                 {
+                    // The built-in menu also draws the default item's shortcut in bold.
+                    if (FlagOn(item->Flags, PH_EMENU_DEFAULT))
+                    {
+                        constexpr DWRITE_TEXT_RANGE range = { .startPosition = 0, .length = UINT32_MAX};
+                        layout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range);
+                    }
+
                     if (HR_SUCCESS(layout->GetMetrics(&shortcutMetrics[i])))
                     {
                         shortcutLayouts[i] = layout;
@@ -6905,7 +6986,11 @@ HRESULT PH_EMENU_DX::CreateSharedD3DDevice()
 
             status = DynamicD3D11CreateDevice(
                 nullptr,
+#ifdef PH_EMENU_DX_ENABLE_WARP
+                D3D_DRIVER_TYPE_WARP,
+#else
                 D3D_DRIVER_TYPE_HARDWARE,
+#endif
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 &SharedD3D11Device,
                 &featureLevel,
@@ -6914,6 +6999,16 @@ HRESULT PH_EMENU_DX::CreateSharedD3DDevice()
 
             if (d3dContext)
                 d3dContext->Release();
+
+            // D2D and the compositors share the immediate context, which isn't thread safe
+            // by default. Menus on other threads and the preload worker use it concurrently.
+            if (HR_SUCCESS(status))
+            {
+                ComPtr<ID3D10Multithread> multithread;
+
+                if (HR_SUCCESS(SharedD3D11Device->QueryInterface(IID_PPV_ARGS(&multithread))))
+                    multithread->SetMultithreadProtected(TRUE);
+            }
         }
         else
         {
@@ -7157,6 +7252,150 @@ HRESULT PH_EMENU_DX::InitializeSharedResources()
     return status;
 }
 
+// Creates the thread-independent shared objects so the first menu doesn't have to, then
+// draws a representative menu off screen. The compositor is bound to the thread showing
+// the menu and is still created on demand. Failures are ignored; the first menu retries
+// whatever is missing.
+VOID PH_EMENU_DX::PreloadSharedResources()
+{
+    HRESULT status;
+    PPH_EMENU menu;
+
+    PhAcquireQueuedLockExclusive(&SharedLock);
+
+    status = CreateSharedD3DDevice();
+
+    if (HR_SUCCESS(status))
+        status = CreateSharedD2DDevice();
+
+    if (HR_SUCCESS(status))
+        status = CreateSharedTextAndImagingFactories();
+
+    PhReleaseQueuedLockExclusive(&SharedLock);
+
+    PreloadCompositionLibraries();
+
+    if (HR_FAILED(status))
+        return;
+
+    // Cover the text styles and glyphs menus use: normal, bold and disabled labels,
+    // shortcuts, a check mark, a separator and the hover highlight.
+    menu = PhCreateEMenu();
+    PhInsertEMenuItem(menu, PhCreateEMenuItem(PH_EMENU_DEFAULT, 1, L"ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz\bEnter", nullptr, nullptr), ULONG_MAX);
+    PhInsertEMenuItem(menu, PhCreateEMenuItem(PH_EMENU_CHECKED, 2, L"ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz\bCtrl+Shift+C", nullptr, nullptr), ULONG_MAX);
+    PhInsertEMenuItem(menu, PhCreateEMenuSeparator(), ULONG_MAX);
+    PhInsertEMenuItem(menu, PhCreateEMenuItem(PH_EMENU_DISABLED, 3, L"&Disabled...\bDel", nullptr, nullptr), ULONG_MAX);
+
+    {
+        PH_EMENU_DX context(menu, 0, 0, PhEnableThemeSupport, nullptr);
+
+        status = context.PreloadDrawingResources();
+
+        if (HR_FAILED(status))
+        {
+            dprintf("PhEMenuDx: Preload drawing failed with 0x%08x\n", status);
+        }
+    }
+
+    PhDestroyEMenu(menu);
+}
+
+// Loads the composition libraries, which are otherwise loaded while the first menu opens.
+VOID PH_EMENU_DX::PreloadCompositionLibraries()
+{
+#ifdef PH_EMENU_DX_ENABLE_WINRT_COMPOSITION
+    ComPtr<IActivationFactory> compositorFactory;
+
+    PhLoadLibrary(L"CoreMessaging.dll");
+    PhDCompGetActivationFactory(RuntimeClass_Windows_UI_Composition_Compositor, IID_PPV_ARGS(&compositorFactory));
+#endif
+}
+
+// Draws the menu and its shadow off screen, with no window or compositor. The first use of
+// each D2D primitive and effect creates its shaders, and the first use of a font loads it;
+// both are cached by the shared device and factories, not by the context drawing them.
+// SharedLock is only held while taking references, so a menu opened meanwhile isn't blocked.
+HRESULT PH_EMENU_DX::PreloadDrawingResources()
+{
+    HRESULT status;
+    ComPtr<ID2D1Bitmap1> targetBitmap;
+    RECT primaryRect = { .left = 0, .top = 0, .right = 1, .bottom = 1 };
+
+    // Glyphs are cached per size, so use the scale of the primary monitor.
+    this->Dpi = static_cast<FLOAT>(PhGetMonitorDpi(nullptr, &primaryRect));
+
+    if (this->Dpi == 0.0f)
+        this->Dpi = PH_EMENU_DX_DPI_BASE;
+
+    this->Scale = this->Dpi / PH_EMENU_DX_DPI_BASE;
+
+    status = this->InitializeTextFormats();
+
+    if (HR_FAILED(status))
+        return status;
+
+    this->CalculateLayout();
+    this->HoverItem = static_cast<PPH_EMENU_ITEM>(this->Menu->Items->Items[0]);
+
+    PhAcquireQueuedLockExclusive(&SharedLock);
+    status = this->CreateD2DDevice();
+    PhReleaseQueuedLockExclusive(&SharedLock);
+
+    if (HR_FAILED(status))
+        return status;
+
+    status = this->CreateDrawingResources();
+
+    if (HR_FAILED(status))
+        return status;
+
+    status = this->InitializeBrushes();
+
+    if (HR_FAILED(status))
+        return status;
+
+    status = this->DrawMenuBitmap();
+
+    if (HR_FAILED(status))
+        return status;
+
+    // Stands in for the composition surfaces.
+    status = this->D2DDeviceContext->CreateBitmap(
+        this->MenuBitmap->GetPixelSize(),
+        nullptr,
+        0,
+        D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+        &targetBitmap
+        );
+
+    if (HR_FAILED(status))
+        return status;
+
+#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) || defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
+    ComPtr<ID2D1Effect> shadowEffect;
+
+    status = this->CreateShadowEffect(&shadowEffect);
+
+    if (HR_FAILED(status))
+        return status;
+#endif
+
+    this->D2DDeviceContext->SetTarget(targetBitmap.Get());
+    this->D2DDeviceContext->SetDpi(PH_EMENU_DX_DPI_BASE, PH_EMENU_DX_DPI_BASE);
+    this->D2DDeviceContext->BeginDraw();
+    this->D2DDeviceContext->SetTransform(D2D1::Matrix3x2F::Identity());
+#if !defined(PH_EMENU_DX_ENABLE_WINRT_COMPOSITION) || defined(PH_EMENU_DX_ENABLE_DROPSHADOW)
+    this->D2DDeviceContext->DrawImage(shadowEffect.Get());
+#endif
+    this->D2DDeviceContext->DrawImage(
+        this->MenuBitmap,
+        D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+        D2D1_COMPOSITE_MODE_SOURCE_COPY
+        );
+
+    return this->EndDrawRestore(nullptr, this->Dpi, this->Dpi);
+}
+
 // Caller must hold SharedLock exclusively. Glyph bitmaps only require the CPU-side
 // D2D/WIC/DWrite factories and must not initialize D3D11 or WinRT Composition.
 HRESULT PH_EMENU_DX::InitializeGlyphResources()
@@ -7350,6 +7589,32 @@ BOOLEAN PH_EMENU_DX::ShowInternal(
 {
     PH_EMENU_DX menuWindow(Menu, Flags, Align, DarkMode, ParentContext);
     return menuWindow.Run(WindowHandle, X, Y, SelectedItem);
+}
+
+/**
+ * Creates the devices, fonts and shaders used by the DirectComposition menus ahead of the first menu.
+ *
+ * \remarks Creating a hardware D3D device loads the display driver and can take from a
+ * hundred milliseconds to several seconds; a WARP device takes tens of milliseconds.
+ * Call this function from a worker thread.
+ */
+VOID PhEMenuDxPreloadResources(
+    VOID
+    )
+{
+    // PhShowEMenuDX always uses the native menus in this case.
+    if (!PhEnableEMenuDx)
+        return;
+
+    // Before Windows 11, PhShowEMenuDX always uses the native menus.
+    if (WindowsVersion < WINDOWS_11)
+        return;
+
+    // Without DWM, PhShowEMenuDX always uses the native menus.
+    if (!PhIsDesktopCompositionEnabled())
+        return;
+
+    PH_EMENU_DX::PreloadSharedResources();
 }
 
 VOID PhEMenuDxUnregisterClass()

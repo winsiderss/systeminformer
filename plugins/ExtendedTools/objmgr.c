@@ -1228,18 +1228,8 @@ NTSTATUS EtpTargetResolverWorkThreadStart(
                         if (NT_SUCCESS(status))
                         {
                             PH_FORMAT format[4];
-                            PWSTR sectionType = L"Unknown";
 
-                            if (basicInfo.AllocationAttributes & SEC_COMMIT)
-                                sectionType = L"Commit";
-                            else if (basicInfo.AllocationAttributes & SEC_FILE)
-                                sectionType = L"File";
-                            else if (basicInfo.AllocationAttributes & SEC_IMAGE)
-                                sectionType = L"Image";
-                            else if (basicInfo.AllocationAttributes & SEC_RESERVE)
-                                sectionType = L"Reserve";
-
-                            PhInitFormatS(&format[0], sectionType);
+                            PhInitFormatS(&format[0], PhGetSectionTypeString(basicInfo.AllocationAttributes));
                             PhInitFormatS(&format[1], L" (");
                             PhInitFormatSize(&format[2], basicInfo.MaximumSize.QuadPart);
                             PhInitFormatC(&format[3], ')');

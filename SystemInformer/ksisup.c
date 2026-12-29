@@ -26,6 +26,7 @@
 #include <svcsup.h>
 
 #include <ksisup.h>
+#include <ntstrsafe.h>
 
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include "../tools/thirdparty/miniz/miniz.h"

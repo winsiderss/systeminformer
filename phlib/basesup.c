@@ -4641,6 +4641,58 @@ VOID PhAddMemoryUlong(
         *A++ += *B++;
 }
 
+#ifndef _ARM64_
+/**
+ * Returns the maximum value of an array of floats (AVX2).
+ *
+ * \param A The array.
+ * \param Count The number of array elements, a non-zero multiple of 8.
+ * \return The maximum of any single element, or zero if every element is negative.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register) into the caller ahead of the PhHasAVX check.
+ */
+DECLSPEC_NOINLINE
+FLOAT PhpMaxMemorySinglesAvx2(
+    _In_reads_(Count) PFLOAT A,
+    _In_ SIZE_T Count
+    )
+{
+    FLOAT maximum;
+    PFLOAT end;
+    __m256 a;
+    __m256 c;
+    __m128 hi;
+    __m128 lo;
+    __m128 d;
+
+    end = A + Count;
+    c = _mm256_setzero_ps();
+
+    while (A != end)
+    {
+        a = _mm256_loadu_ps(A);
+        c = _mm256_max_ps(c, a);
+
+        A += 8;
+    }
+
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));  // swap neighbors
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));  // swap pairs
+
+    lo = _mm256_castps256_ps128(c);
+    hi = _mm256_extractf128_ps(c, 1);
+    d = _mm_max_ps(lo, hi);
+
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
+    maximum = _mm_cvtss_f32(d);
+
+    PhZeroUpper();
+
+    return maximum;
+}
+#endif
+
 /**
  * Returns the maximum value of an array of floats.
  *
@@ -4663,41 +4715,10 @@ FLOAT PhMaxMemorySingles(
     {
         SIZE_T count = Count & ~0x7;
 
-        if (count != 0)
-        {
-            PFLOAT end;
-            __m256 a;
-            __m256 c;
-            __m128 hi;
-            __m128 lo;
-            __m128 d;
+        maximum = PhpMaxMemorySinglesAvx2(A, count);
 
-            end = A + count;
-            c = _mm256_setzero_ps();
-
-            while (A != end)
-            {
-                a = _mm256_loadu_ps(A);
-                c = _mm256_max_ps(c, a);
-
-                A += 8;
-            }
-
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));  // swap neighbors
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));  // swap pairs
-
-            lo = _mm256_castps256_ps128(c);
-            hi = _mm256_extractf128_ps(c, 1);
-            d = _mm_max_ps(lo, hi);
-
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
-            maximum = _mm_cvtss_f32(d);
-
-            PhZeroUpper();
-
-            Count &= 0x7;
-        }
+        A += count;
+        Count &= 0x7;
     }
 #endif
 
@@ -5026,17 +5047,12 @@ DOUBLE PhSumMemorySingles(
 #else
     if (Count >= 4)
     {
-        float64x2_t acc0;
-        float64x2_t acc1;
-
-        acc0 = vdupq_n_f64(0.0);
-        acc1 = vdupq_n_f64(0.0);
+        float64x2_t acc0 = vdupq_n_f64(0.0);
+        float64x2_t acc1 = vdupq_n_f64(0.0);
 
         for (; i + 4 <= Count; i += 4)
         {
-            float32x4_t f;
-
-            f = vld1q_f32(&A[i]);
+            float32x4_t f = vld1q_f32(&A[i]);
             acc0 = vaddq_f64(acc0, vcvt_f64_f32(vget_low_f32(f)));
             acc1 = vaddq_f64(acc1, vcvt_f64_f32(vget_high_f32(f)));
         }
@@ -5475,6 +5491,31 @@ VOID PhConvertCopyMemorySingles(
     {
         *To++ = (ULONG)*From++;
     }
+}
+
+/**
+ * Sums the values in a floating-point circular buffer using double precision.
+ *
+ * \param Buffer The circular buffer to sum.
+ * \return The sum of the stored values, or zero if the buffer is empty.
+ */
+DOUBLE PhSumCircularBufferFloat(
+    _In_ PPH_CIRCULAR_BUFFER_FLOAT Buffer
+    )
+{
+    ULONG tailSize;
+    DOUBLE sum;
+
+    if (Buffer->Count == 0)
+        return 0.0;
+
+    tailSize = min(Buffer->Count, Buffer->Size - Buffer->Index);
+    sum = PhSumMemorySingles(&Buffer->Data[Buffer->Index], tailSize);
+
+    if (Buffer->Count > tailSize)
+        sum += PhSumMemorySingles(Buffer->Data, Buffer->Count - tailSize);
+
+    return sum;
 }
 
 // based on PhCopyCircularBuffer (FLOAT) (\phlib\circbuf_i.h) (dmex)

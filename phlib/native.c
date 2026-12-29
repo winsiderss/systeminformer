@@ -8068,6 +8068,33 @@ NTSTATUS PhOpenMutant(
     _In_opt_ PCPH_STRINGREF ObjectName
     )
 {
+    return PhOpenMutantEx(
+        MutantHandle,
+        DesiredAccess,
+        RootDirectory,
+        ObjectName,
+        0
+        );
+}
+
+/**
+ * Opens an existing mutant (mutex) object with additional object attributes.
+ *
+ * \param MutantHandle A pointer to a variable that receives the handle to the mutant object.
+ * \param DesiredAccess The access mask that specifies the requested access to the mutant object.
+ * \param RootDirectory Optional handle to the root directory for the object name.
+ * \param ObjectName Optional pointer to a string reference specifying the name of the mutant object.
+ * \param Attributes Additional OBJ_* attributes, for example OBJ_DONT_REPARSE.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSTATUS PhOpenMutantEx(
+    _Out_ PHANDLE MutantHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_opt_ HANDLE RootDirectory,
+    _In_opt_ PCPH_STRINGREF ObjectName,
+    _In_ ULONG Attributes
+    )
+{
     NTSTATUS status;
     UNICODE_STRING objectName;
     OBJECT_ATTRIBUTES objectAttributes;

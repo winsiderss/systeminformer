@@ -132,6 +132,11 @@ VOID NTAPI PhpProcessItemDeleteProcedure(
     _In_ ULONG Flags
     );
 
+VOID PhpPrepareProcessProviderUpdatedEvent(
+    _In_ ULONG RunCount,
+    _Out_ PPH_PROVIDER_UPDATED_EVENT UpdatedEvent
+    );
+
 VOID PhpQueueProcessQueryStage1(
     _In_ PPH_PROCESS_ITEM ProcessItem
     );
@@ -3196,18 +3201,19 @@ VOID PhProcessProviderUpdate(
             // Average
             if (FlagOn(PhProcessProviderFlagsMask, PH_PROCESS_PROVIDER_FLAG_AVERAGE))
             {
-                FLOAT value = 0.0f;
-
-                for (ULONG i = 0; i < processItem->CpuKernelHistory.Count; i++)
-                {
-                    value += PhGetItemCircularBuffer_FLOAT(&processItem->CpuKernelHistory, i) +
-                        PhGetItemCircularBuffer_FLOAT(&processItem->CpuUserHistory, i);
-                }
-
                 if (processItem->CpuKernelHistory.Count)
-                    processItem->CpuAverageUsage = (FLOAT)value / (FLOAT)processItem->CpuKernelHistory.Count;
+                {
+                    DOUBLE value;
+
+                    value = PhSumCircularBufferFloat(&processItem->CpuKernelHistory) +
+                        PhSumCircularBufferFloat(&processItem->CpuUserHistory);
+
+                    processItem->CpuAverageUsage = (FLOAT)(value / (DOUBLE)processItem->CpuKernelHistory.Count);
+                }
                 else
+                {
                     processItem->CpuAverageUsage = 0.0f;
+                }
             }
 
             // Max. values

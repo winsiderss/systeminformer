@@ -627,6 +627,7 @@ EXPORTS
     PhDosPathNameToNtPathName
     PhEnumBigPoolInformation
     PhEnumDirectoryFile
+    PhEnumDirectoryNamedPipe
     PhEnumDirectoryObjects
     PhEnumerateKey
     PhEnumerateValueKey

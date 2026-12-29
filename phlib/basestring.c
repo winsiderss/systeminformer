@@ -8641,3 +8641,66 @@ ULONG PhFilterControlOrFormattingString(
 
     return replaced;
 }
+
+/**
+ * Replaces null characters in a buffer with spaces.
+ *
+ * \param Buffer The characters to update in-place.
+ * \param Count The number of characters in the buffer.
+ */
+DECLSPEC_NOINLINE
+VOID PhReplaceNullCharsWithSpace(
+    _Inout_updates_(Count) PWCHAR Buffer,
+    _In_ SIZE_T Count
+    )
+{
+    SIZE_T i = 0;
+
+#ifndef _ARM64_
+    if (PhHasAVX && Count >= 16)
+    {
+        __m256i vZero = _mm256_setzero_si256();
+        __m256i vSpace = _mm256_set1_epi16(L' ');
+
+        for (; i + 16 <= Count; i += 16)
+        {
+            __m256i v = _mm256_loadu_si256((__m256i const*)&Buffer[i]);
+            __m256i mask = _mm256_cmpeq_epi16(v, vZero);
+            _mm256_storeu_si256((__m256i*)&Buffer[i], _mm256_blendv_epi8(v, vSpace, mask));
+        }
+
+        PhZeroUpper();
+    }
+    else if (PhHasIntrinsics && Count >= 8)
+    {
+        __m128i vZero = _mm_setzero_si128();
+        __m128i vSpace = _mm_set1_epi16(L' ');
+
+        for (; i + 8 <= Count; i += 8)
+        {
+            __m128i v = _mm_loadu_si128((__m128i const*)&Buffer[i]);
+            __m128i mask = _mm_cmpeq_epi16(v, vZero);
+            _mm_storeu_si128((__m128i*)&Buffer[i], _mm_or_si128(_mm_and_si128(mask, vSpace), _mm_andnot_si128(mask, v)));
+        }
+    }
+#else
+    if (Count >= 8)
+    {
+        uint16x8_t vZero = vdupq_n_u16(0);
+        uint16x8_t vSpace = vdupq_n_u16(L' ');
+
+        for (; i + 8 <= Count; i += 8)
+        {
+            uint16x8_t v = vld1q_u16((const uint16_t*)&Buffer[i]);
+            uint16x8_t mask = vceqq_u16(v, vZero);
+            vst1q_u16((uint16_t*)&Buffer[i], vbslq_u16(mask, vSpace, v));
+        }
+    }
+#endif
+
+    for (; i < Count; i++)
+    {
+        if (Buffer[i] == UNICODE_NULL)
+            Buffer[i] = L' ';
+    }
+}
