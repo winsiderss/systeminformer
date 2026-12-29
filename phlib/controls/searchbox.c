@@ -76,6 +76,7 @@ typedef struct _PH_SEARCHCONTROL_CONTEXT
     PH_SEARCHCONTROL_BUTTON FuzzyButton;
     PH_SEARCHCONTROL_BUTTON NegateButton;
 
+    ULONG ButtonCount;
     LONG ButtonWidth;
     LONG BorderSize;
     LONG ImageWidth;
@@ -464,6 +465,13 @@ VOID PhSearchControlButtonRect(
     _Out_ PRECT ButtonRect
     )
 {
+    // The option buttons are not available when the control has no option settings.
+    if (Button->Index < PH_SC_BUTTON_COUNT - Context->ButtonCount)
+    {
+        PhSetRectEmpty(ButtonRect);
+        return;
+    }
+
     memcpy(ButtonRect, WindowRect, sizeof(RECT));
 
     ButtonRect->left = ((ButtonRect->right - Context->ButtonWidth) - Context->BorderSize - 1);
@@ -680,6 +688,9 @@ VOID PhSearchControlPaintButton(
 
     PhSearchControlButtonRect(Context, Button, WindowRect, &buttonRect);
 
+    if (PhRectEmpty(&buttonRect))
+        return;
+
     SetDCBrushColor(Hdc, PhSearchControlButtonColor(Context, Button));
     FillRect(Hdc, &buttonRect, Context->DcBrush);
 
@@ -821,7 +832,7 @@ VOID PhSearchControlExcludeClient(
         Hdc,
         WindowRect->left + (Context->BorderSize + 1),
         WindowRect->top + (Context->BorderSize + 1),
-        WindowRect->right - (Context->ButtonWidth * PH_SC_BUTTON_COUNT) - (Context->BorderSize + 1),
+        WindowRect->right - (Context->ButtonWidth * (LONG)Context->ButtonCount) - (Context->BorderSize + 1),
         WindowRect->bottom - (Context->BorderSize + 1)
         );
 }
@@ -1271,7 +1282,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
             // border inset reserved on the other three sides below - otherwise the text
             // area butts directly against the button row with no frame between them,
             // while the other sides show a proper 2px border. (dmex)
-            ncCalcSize->rgrc[0].right -= (context->ButtonWidth * PH_SC_BUTTON_COUNT) + (context->BorderSize + 1);
+            ncCalcSize->rgrc[0].right -= (context->ButtonWidth * (LONG)context->ButtonCount) + (context->BorderSize + 1);
 
             // Note: Also reserve the border drawn by PhSearchControlPaintFrame (a 2px-deep
             // frame: the outer edge plus an inset edge). Without this, the client edit control's
@@ -1884,6 +1895,7 @@ LRESULT CALLBACK PhSearchWndSubclassProc(
  * \param FuzzySetting The setting name for the fuzzy search state.
  * \param Callback A callback function that is invoked when the search text changes.
  * \param Context An optional user-defined value passed to the callback function.
+ * \remarks Pass NULL for the regex and case settings to create a control without the option buttons.
  */
 VOID PhCreateSearchControlEx(
     _In_ HWND ParentWindowHandle,
@@ -1894,8 +1906,8 @@ VOID PhCreateSearchControlEx(
     _In_ PCWSTR SearchButtonActiveResource,
     _In_ PCWSTR RegexButtonResource,
     _In_ PCWSTR CaseButtonResource,
-    _In_ PCWSTR RegexSetting,
-    _In_ PCWSTR CaseSetting,
+    _In_opt_ PCWSTR RegexSetting,
+    _In_opt_ PCWSTR CaseSetting,
     _In_ PCWSTR FuzzySetting,
     _In_ PPH_SEARCHCONTROL_CALLBACK Callback,
     _In_opt_ PVOID Context
@@ -1921,13 +1933,21 @@ VOID PhCreateSearchControlEx(
     context->Callback = Callback;
     context->CallbackContext = Context;
 
-    context->RegexButton.Active = !!PhGetIntegerSetting(context->RegexSetting);
-    context->CaseButton.Active = !!PhGetIntegerSetting(context->CaseSetting);
-    context->FuzzyButton.Active = !!PhGetIntegerSetting(context->FuzzySetting);
+    if (RegexSetting && CaseSetting)
+    {
+        context->ButtonCount = PH_SC_BUTTON_COUNT;
+        context->RegexButton.Active = !!PhGetIntegerSetting(context->RegexSetting);
+        context->CaseButton.Active = !!PhGetIntegerSetting(context->CaseSetting);
+        context->FuzzyButton.Active = !!PhGetIntegerSetting(context->FuzzySetting);
 
-    // The fuzzy setting is shared by every search control; this control's own regex setting wins.
-    if (context->RegexButton.Active)
-        context->FuzzyButton.Active = FALSE;
+        // The fuzzy setting is shared by every search control; this control's own regex setting wins.
+        if (context->RegexButton.Active)
+            context->FuzzyButton.Active = FALSE;
+    }
+    else
+    {
+        context->ButtonCount = 1;
+    }
 
     // Subclass the Edit control window procedure.
     context->DefaultWindowProc = PhGetWindowProcedure(SearchWindowHandle);

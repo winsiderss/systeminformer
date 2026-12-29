@@ -292,6 +292,7 @@
         <ClCompile Include="notiftoast.cpp" />
         <ClCompile Include="ntobjprp.c" />
         <ClCompile Include="options.c" />
+        <ClCompile Include="optsearch.c" />
         <ClCompile Include="pagfiles.c" />
         <ClCompile Include="phsvc\clapi.c" />
         <ClCompile Include="phsvc\svcapi.c" />

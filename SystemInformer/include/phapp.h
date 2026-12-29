@@ -886,6 +886,37 @@ VOID PhShowOptionsDialog(
     _In_opt_ PCWSTR SectionName
     );
 
+// optsearch
+
+extern ULONG_PTR PhOptionsSearchMatchHandle;
+
+VOID PhOptionsAppendTemplateText(
+    _Inout_ PPH_STRING_BUILDER StringBuilder,
+    _In_ PVOID Instance,
+    _In_ PCWSTR Template
+    );
+
+BOOLEAN PhOptionsMatchSection(
+    _In_ PCPH_STRINGREF Name,
+    _In_ PCPH_STRINGREF Text
+    );
+
+BOOLEAN PhOptionsMatchPage(
+    _In_ PCPH_STRINGREF Name,
+    _In_ HWND DialogHandle
+    );
+
+VOID PhOptionsHighlightSearchText(
+    _In_ HDC Hdc,
+    _In_ PCPH_STRINGREF Text,
+    _In_ PRECT Rect,
+    _In_ ULONG Format
+    );
+
+VOID PhOptionsUpdateSearch(
+    _In_ HWND DialogHandle
+    );
+
 // pagfiles
 
 VOID PhShowPagefilesDialog(
@@ -1051,8 +1082,8 @@ PhCreateSearchControl2(
     _In_ HWND ParentWindowHandle,
     _In_ HWND SearchWindowHandle,
     _In_opt_ PCWSTR BannerText,
-    _In_ PCWSTR RegexSetting,
-    _In_ PCWSTR CaseSetting,
+    _In_opt_ PCWSTR RegexSetting,
+    _In_opt_ PCWSTR CaseSetting,
     _In_ PPH_SEARCHCONTROL_CALLBACK Callback,
     _In_opt_ PVOID Context
     );

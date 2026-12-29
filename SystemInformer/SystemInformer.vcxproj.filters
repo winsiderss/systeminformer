@@ -123,6 +123,9 @@
     <ClCompile Include="options.c">
       <Filter>System Informer</Filter>
     </ClCompile>
+    <ClCompile Include="optsearch.c">
+      <Filter>System Informer</Filter>
+    </ClCompile>
     <ClCompile Include="pagfiles.c">
       <Filter>System Informer</Filter>
     </ClCompile>

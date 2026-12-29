@@ -49,7 +49,8 @@ VOID PhCreateSearchControl(
  * \param BannerText An optional string for the cue banner text.
  * \param RegexSetting The registered integer setting used to persist regex mode.
  * \param CaseSetting The registered integer setting used to persist case-sensitive mode.
- * Both setting strings must remain valid for the lifetime of the control.
+ * Both setting strings must remain valid for the lifetime of the control. Pass NULL for both to
+ * create a control without the option buttons.
  * \param Callback A callback function that is invoked when the search text changes.
  * \param Context An optional user-defined value passed to the callback function.
  */
@@ -57,8 +58,8 @@ VOID PhCreateSearchControl2(
     _In_ HWND ParentWindowHandle,
     _In_ HWND SearchWindowHandle,
     _In_opt_ PCWSTR BannerText,
-    _In_ PCWSTR RegexSetting,
-    _In_ PCWSTR CaseSetting,
+    _In_opt_ PCWSTR RegexSetting,
+    _In_opt_ PCWSTR CaseSetting,
     _In_ PPH_SEARCHCONTROL_CALLBACK Callback,
     _In_opt_ PVOID Context
     )
