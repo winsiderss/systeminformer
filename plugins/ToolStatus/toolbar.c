@@ -536,6 +536,9 @@ VOID SearchBoxDestroy(
     if (!SearchboxHandle)
         return;
 
+    // The match handle points into the search box. Clearing the text resets it and refreshes the lists.
+    PhSetWindowText(SearchboxHandle, L"");
+
     if (ProcessTreeFilterEntry)
     {
         PhRemoveTreeNewFilter(PhGetFilterSupportProcessTreeList(), ProcessTreeFilterEntry);
