@@ -1197,7 +1197,7 @@ static ULONGLONG PhpGetInterruptTimePrecise(
 
     return interruptTime + UnsignedMultiplyHigh(qpcDelta, qpcInterruptTimeIncrement);
 #else
-    return RtlGetInterruptTimePrecise(PerformanceCounter);
+    return RtlGetInterruptTimePrecise((PULARGE_INTEGER)PerformanceCounter);
 #endif
 }
 
@@ -5026,7 +5026,19 @@ DOUBLE PhSumMemorySingles(
 #else
     if (Count >= 4)
     {
-        float64x2_t acc0 = vdupq_n_f64(0.0);
+        float64x2_t acc0;
+        float64x2_t acc1;
+
+        acc0 = vdupq_n_f64(0.0);
+        acc1 = vdupq_n_f64(0.0);
+
+        for (; i + 4 <= Count; i += 4)
+        {
+            float32x4_t f;
+
+            f = vld1q_f32(&A[i]);
+            acc0 = vaddq_f64(acc0, vcvt_f64_f32(vget_low_f32(f)));
+            acc1 = vaddq_f64(acc1, vcvt_f64_f32(vget_high_f32(f)));
         }
 
         sum = vaddvq_f64(vaddq_f64(acc0, acc1));
@@ -6273,8 +6285,11 @@ NTSTATUS PhTlsGetValueEx(
 {
     if (WindowsVersion < WINDOWS_NEW && Index < TLS_MINIMUM_AVAILABLE)
     {
+#ifndef PHNT_TEB_INTRINSICS
         *Value = NtCurrentTeb()->TlsSlots[Index];
 #else
+        *Value = NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, TlsSlots) + Index * (ULONG)sizeof(PVOID));
+#endif
         return STATUS_SUCCESS;
     }
 
