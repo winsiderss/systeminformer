@@ -77,26 +77,26 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <Link>
-      <AdditionalDependencies>cfgmgr32.lib;ole32.lib;pdh.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dcomp.lib;dwrite.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;tdh.dll;powrprof.dll;runtimeobject.dll;tbs.dll;d3d11.dll;dxgi.dll;d2d1.dll;dcomp.dll;dwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <AdditionalDependencies>cfgmgr32.lib;pdh.lib;wevtapi.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;propsys.lib;tdh.lib;volatileaccessu.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;wevtapi.dll;tdh.dll;tbs.dll;propsys.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <Link>
-      <AdditionalDependencies>cfgmgr32.lib;ole32.lib;pdh.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dcomp.lib;dwrite.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;tdh.dll;powrprof.dll;runtimeobject.dll;tbs.dll;d3d11.dll;dxgi.dll;d2d1.dll;dcomp.dll;dwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <AdditionalDependencies>cfgmgr32.lib;pdh.lib;wevtapi.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;propsys.lib;tdh.lib;volatileaccessu.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;wevtapi.dll;tdh.dll;tbs.dll;propsys.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Link>
-      <AdditionalDependencies>cfgmgr32.lib;ole32.lib;pdh.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dcomp.lib;dwrite.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;tdh.dll;powrprof.dll;runtimeobject.dll;tbs.dll;d3d11.dll;dxgi.dll;d2d1.dll;dcomp.dll;dwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <AdditionalDependencies>cfgmgr32.lib;pdh.lib;wevtapi.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;propsys.lib;tdh.lib;volatileaccessu.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;wevtapi.dll;tdh.dll;tbs.dll;propsys.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <Link>
-      <AdditionalDependencies>cfgmgr32.lib;ole32.lib;pdh.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dcomp.lib;dwrite.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;tdh.dll;powrprof.dll;runtimeobject.dll;tbs.dll;d3d11.dll;dxgi.dll;d2d1.dll;dcomp.dll;dwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <AdditionalDependencies>cfgmgr32.lib;pdh.lib;wevtapi.lib;powrprof.lib;runtimeobject.lib;tbs.lib;winsta.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;propsys.lib;tdh.lib;volatileaccessu.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <DelayLoadDLLs>cfgmgr32.dll;oleaut32.dll;wevtapi.dll;tdh.dll;tbs.dll;propsys.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
