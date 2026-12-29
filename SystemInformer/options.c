@@ -253,10 +253,10 @@ static VOID PhReloadGeneralSection(
     GeneralListViewStateInitializing = FALSE;
 }
 
-// Most pages write all their settings when they are destroyed, which would revert a change made on the
-// Advanced page. Close them before such a change. The General page stays open, so save it now and
-// reload it after the change.
-static VOID PhpOptionsCloseOtherSections(
+// General, Highlighting and Tray Icon write all their settings when the options window closes, which would
+// revert a change made on the Advanced page. Save them before such a change. The General page stays open and
+// is reloaded after the change, the other two are created again with the new values.
+static VOID PhpOptionsSaveSections(
     VOID
     )
 {
@@ -265,17 +265,18 @@ static VOID PhpOptionsCloseOtherSections(
         PPH_OPTIONS_SECTION section = SectionList->Items[i];
         HWND dialogHandle = section->DialogHandle;
 
-        if (!dialogHandle || section == CurrentSection)
+        if (!dialogHandle)
             continue;
 
         if (section->DialogProc == PhpOptionsGeneralDlgProc)
         {
             PhpAdvancedPageSave(dialogHandle);
-            continue;
         }
-
-        section->DialogHandle = NULL;
-        DestroyWindow(dialogHandle);
+        else if (section->DialogProc == PhpOptionsHighlightingDlgProc || section->DialogProc == PhpOptionsTrayIconDlgProc)
+        {
+            section->DialogHandle = NULL;
+            DestroyWindow(dialogHandle);
+        }
     }
 }
 
@@ -1832,6 +1833,8 @@ static VOID PhpOptionsNotifyChangeCallback(
 
     if (RestartRequired)
     {
+        RestartRequired = FALSE;
+
         if (PhShowMessage2(
             PhMainWndHandle,
             TD_YES_BUTTON | TD_NO_BUTTON,
@@ -2020,10 +2023,8 @@ static VOID PhpAdvancedPageSave(
     if (WindowsVersion >= WINDOWS_10)
         SetSettingForLvItemCheckRestartRequired(listViewHandle, PHP_OPTIONS_INDEX_PROCESS_MONITOR, SETTING_ENABLE_PROCESS_MONITOR);
 
-    WriteCurrentUserRun(
-        ListView_GetCheckState(listViewHandle, PHP_OPTIONS_INDEX_START_ATLOGON) == BST_CHECKED,
-        ListView_GetCheckState(listViewHandle, PHP_OPTIONS_INDEX_START_HIDDEN) == BST_CHECKED
-        );
+    // The startup entry is written when the page is destroyed. Keep the check state for a reload until then.
+    CurrentUserRunPresent = ListView_GetCheckState(listViewHandle, PHP_OPTIONS_INDEX_START_ATLOGON) == BST_CHECKED;
 }
 
 _Function_class_(USER_THREAD_START_ROUTINE)
@@ -2148,6 +2149,11 @@ INT_PTR CALLBACK PhpOptionsGeneralDlgProc(
         break;
     case WM_DESTROY:
         {
+            WriteCurrentUserRun(
+                ListView_GetCheckState(ListViewHandle, PHP_OPTIONS_INDEX_START_ATLOGON) == BST_CHECKED,
+                ListView_GetCheckState(ListViewHandle, PHP_OPTIONS_INDEX_START_HIDDEN) == BST_CHECKED
+                );
+
             if (NewFontSelection)
             {
                 PhSetStringSetting2(SETTING_FONT, &NewFontSelection->sr);
@@ -2665,6 +2671,13 @@ static INT_PTR CALLBACK PhpOptionsAdvancedEditDlgProc(
                     PPH_SETTING setting = editContext->Setting;
                     PPH_STRING settingValue = PH_AUTO(PhGetWindowText(GetDlgItem(hwndDlg, IDC_VALUE)));
 
+                    // Applying the old value would revert an unsaved change of the setting on another page.
+                    if (PhEqualString(settingValue, PH_AUTO_T(PH_STRING, PhSettingToString(setting->Type, setting)), FALSE))
+                    {
+                        EndDialog(hwndDlg, IDCANCEL);
+                        break;
+                    }
+
                     // Schema validation is advisory: warn on a constraint violation but still apply the value.
                     if (editContext->SettingSchema)
                     {
@@ -2682,6 +2695,8 @@ static INT_PTR CALLBACK PhpOptionsAdvancedEditDlgProc(
                             PhClearReference(&warning);
                         }
                     }
+
+                    PhpOptionsSaveSections();
 
                     if (!PhSettingFromString(
                         setting->Type,
@@ -3829,8 +3844,6 @@ INT_PTR CALLBACK PhpOptionsAdvancedDlgProc(
                     {
                         PH_OPTIONS_ADVANCED_EDIT_CONTEXT editContext;
 
-                        PhpOptionsCloseOtherSections();
-
                         editContext.Setting = node->Setting;
                         editContext.Description = node->Description;
                         editContext.SettingSchema = node->SettingSchema;
@@ -3868,7 +3881,7 @@ INT_PTR CALLBACK PhpOptionsAdvancedDlgProc(
                     if (!GetSelectedOptionsAdvancedNodes(context, &nodes, &numberOfNodes))
                         break;
 
-                    PhpOptionsCloseOtherSections();
+                    PhpOptionsSaveSections();
 
                     for (ULONG i = 0; i < numberOfNodes; i++)
                     {
