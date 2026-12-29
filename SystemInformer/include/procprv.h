@@ -56,12 +56,6 @@ typedef enum _PH_PROCESS_PROVIDER_FLAG
 
 extern ULONG PhProcessProviderFlagsMask;
 
-// The time actually spanned by the last process provider run, in milliseconds. Use this instead of
-// PhCsUpdateInterval when converting per-update deltas into per-second rates: the provider can be
-// boosted (View -> Refresh), can overrun the interval, or can be paused, in which case the nominal
-// interval is not the time the delta covers. Guaranteed non-zero once the provider has run. (dmex)
-extern ULONG PhProcessProviderElapsedMilliseconds;
-
 // Defined in mainwnd.c; procprv.c reads the elapsed time actually spanned by the last provider run. (dmex)
 extern PH_PROVIDER_REGISTRATION PhMwpProcessProviderRegistration;
 
@@ -235,7 +229,8 @@ typedef struct _PH_PROCESS_ITEM
             ULONG IsSystemProcess : 1;
             ULONG IsSecureSystem : 1;
             ULONG IsTamperProtected : 1;
-            ULONG Spare : 2;
+            ULONG IsBasicProcess : 1;
+            ULONG Spare : 1;
         };
     };
 
@@ -568,6 +563,13 @@ PhCreateProcessItemFromHandle(
     _In_ HANDLE ProcessId,
     _In_ HANDLE ProcessHandle,
     _In_ BOOLEAN TerminatedProcess
+    );
+
+// Converts a per-update delta to a per-second rate using the last process provider interval.
+ULONG64
+NTAPI
+PhGetProcessProviderRate(
+    _In_ ULONG64 Delta
     );
 
 EXTERN_C_END

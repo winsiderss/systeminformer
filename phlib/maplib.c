@@ -19,6 +19,7 @@
 
 #include <ph.h>
 #include <mapimg.h>
+#include <mapcoff.h>
 
 VOID PhpMappedArchiveProbe(
     _In_ PPH_MAPPED_ARCHIVE MappedArchive,
@@ -351,11 +352,12 @@ BOOLEAN PhIsMappedArchiveMemberShortFormat(
     _In_ PPH_MAPPED_ARCHIVE_MEMBER Member
     )
 {
-    PIMAGE_FILE_HEADER header;
+    PH_COFF_MEMBER view;
 
-    header = (PIMAGE_FILE_HEADER)Member->Data;
-
-    return header->Machine != IMAGE_FILE_MACHINE_UNKNOWN;
+    RtlZeroMemory(&view, sizeof(view));
+    view.Data = Member->Data;
+    view.Size = Member->Size;
+    return PhCoffShortImport(&view);
 }
 
 NTSTATUS PhGetMappedArchiveImportEntry(
@@ -363,23 +365,22 @@ NTSTATUS PhGetMappedArchiveImportEntry(
     _Out_ PPH_MAPPED_ARCHIVE_IMPORT_ENTRY Entry
     )
 {
-    IMPORT_OBJECT_HEADER *importHeader;
+    IMPORT_OBJECT_HEADER UNALIGNED *importHeader;
+    PH_COFF_MEMBER view;
 
-    importHeader = (IMPORT_OBJECT_HEADER *)Member->Data;
-
-    if (
-        importHeader->Sig1 != IMAGE_FILE_MACHINE_UNKNOWN ||
-        importHeader->Sig2 != IMPORT_OBJECT_HDR_SIG2
-        )
+    RtlZeroMemory(&view, sizeof(view));
+    view.Data = Member->Data;
+    view.Size = Member->Size;
+    if (!PhCoffShortImport(&view))
         return STATUS_INVALID_PARAMETER;
 
+    importHeader = Member->Data;
     Entry->Type = (BYTE)importHeader->Type;
     Entry->NameType = (BYTE)importHeader->NameType;
     Entry->Machine = importHeader->Machine;
 
-    // TODO: Probe the name.
-    Entry->Name = PTR_ADD_OFFSET(importHeader, sizeof(IMPORT_OBJECT_HEADER));
-    Entry->DllName = PTR_ADD_OFFSET(Entry->Name, strlen(Entry->Name) + 1);
+    Entry->Name = (PSTR)view.ImportName;
+    Entry->DllName = (PSTR)view.Dll;
 
     // Ordinal/NameHint are union'ed, so these statements are exactly the same.
     // It's there in case this changes in the future.

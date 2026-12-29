@@ -1808,18 +1808,10 @@ VOID PhpUpdateHandleGeneral(
 
         if (NT_SUCCESS(status))
         {
-            PCWSTR sectionType = L"Unknown";
+            PCWSTR sectionType;
             PPH_STRING sectionSize = NULL;
 
-            if (FlagOn(basicInfo.AllocationAttributes, SEC_COMMIT))
-                sectionType = L"Commit";
-            else if (FlagOn(basicInfo.AllocationAttributes, SEC_FILE))
-                sectionType = L"File";
-            else if (FlagOn(basicInfo.AllocationAttributes, SEC_IMAGE))
-                sectionType = L"Image";
-            else if (FlagOn(basicInfo.AllocationAttributes, SEC_RESERVE))
-                sectionType = L"Reserve";
-
+            sectionType = PhGetSectionTypeString(basicInfo.AllocationAttributes);
             sectionSize = PhaFormatSize(basicInfo.MaximumSize.QuadPart, ULONG_MAX);
 
             if (fileName)

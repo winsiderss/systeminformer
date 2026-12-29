@@ -2677,6 +2677,48 @@ HRESULT PhSetWindowThemeAttribute(
 }
 
 /**
+ * Determines whether the desktop of the current thread is composed by DWM.
+ *
+ * \return TRUE if DWM is composing the desktop, otherwise FALSE.
+ * \remarks DWM isn't running in Windows PE and Windows RE. The documentation says
+ * DwmIsCompositionEnabled always returns TRUE since Windows 8, but it still queries
+ * the current state (IsThreadDesktopComposited).
+ */
+BOOLEAN PhIsDesktopCompositionEnabled(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+    static HRESULT (WINAPI* DwmIsCompositionEnabled_I)(
+        _Out_ PBOOL Enabled
+        );
+    HRESULT status;
+    BOOL enabled = FALSE;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PVOID baseAddress;
+
+        if (baseAddress = PhLoadLibrary(L"dwmapi.dll"))
+        {
+            DwmIsCompositionEnabled_I = PhGetDllBaseProcedureAddress(baseAddress, "DwmIsCompositionEnabled", 0);
+        }
+
+        PhEndInitOnce(&initOnce);
+    }
+
+    if (!DwmIsCompositionEnabled_I)
+        return FALSE;
+
+    status = DwmIsCompositionEnabled_I(&enabled);
+
+    if (HR_FAILED(status))
+        return FALSE;
+
+    return !!enabled;
+}
+
+/**
  * Sets the border color of a window.
  *
  * \param WindowHandle A handle to the window.

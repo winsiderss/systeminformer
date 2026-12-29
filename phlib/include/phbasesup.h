@@ -2917,6 +2917,14 @@ PhEncodeUnicode(
     _Out_ PULONG NumberOfCodeUnits
     );
 
+PHLIBAPI
+VOID
+NTAPI
+PhReplaceNullCharsWithSpace(
+    _Inout_updates_(Count) PWCHAR Buffer,
+    _In_ SIZE_T Count
+    );
+
 //
 // 8-bit to UTF-16
 //
@@ -4760,6 +4768,15 @@ PhAddMemorySingles(
 
 DECLSPEC_NOALIAS
 PHLIBAPI
+DOUBLE
+NTAPI
+PhSumMemorySingles(
+    _In_reads_(Count) const FLOAT* A,
+    _In_ SIZE_T Count
+    );
+
+DECLSPEC_NOALIAS
+PHLIBAPI
 VOID
 NTAPI
 PhConvertCopyMemoryUlong(
@@ -4816,9 +4833,17 @@ PhConvertCopyMemorySingles(
     _In_ SIZE_T Count
     );
 
+typedef struct _PH_CIRCULAR_BUFFER_FLOAT* PPH_CIRCULAR_BUFFER_FLOAT;
 typedef struct _PH_CIRCULAR_BUFFER_ULONG* PPH_CIRCULAR_BUFFER_ULONG;
 typedef struct _PH_CIRCULAR_BUFFER_ULONG64* PPH_CIRCULAR_BUFFER_ULONG64;
 typedef struct _PH_CIRCULAR_BUFFER_SIZE_T* PPH_CIRCULAR_BUFFER_SIZE_T;
+
+PHLIBAPI
+DOUBLE
+NTAPI
+PhSumCircularBufferFloat(
+    _In_ PPH_CIRCULAR_BUFFER_FLOAT Buffer
+    );
 
 DECLSPEC_NOALIAS
 PHLIBAPI

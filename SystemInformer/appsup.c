@@ -26,6 +26,8 @@
 #include <thirdparty.h>
 #include <phconsole.h>
 
+PH_CORRELATION_VECTOR_CONTEXT PhCorrelationVectorContext;
+
 PPH_STRING PhGetCorrelationVectorString(
     VOID
     )

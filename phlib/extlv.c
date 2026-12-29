@@ -57,6 +57,8 @@ typedef struct _PH_EXTLV_CONTEXT
 
     LONG EnableRedraw;
     LONG WindowDpi;
+    LONG RemainingSpaceColumn;
+    LONG RemainingSpaceWidth;
     HCURSOR Cursor;
     PPH_LISTVIEW_CONTEXT ListViewContext;
 } PH_EXTLV_CONTEXT, *PPH_EXTLV_CONTEXT;
@@ -137,6 +139,7 @@ VOID PhSetExtendedListViewEx(
     context->ListViewContext = PhListView_Initialize(WindowHandle);
 
     context->WindowDpi = PhGetWindowDpi(WindowHandle);
+    context->RemainingSpaceColumn = INT_ERROR;
 
     if (context->FontHandle = PhCreateTreeWindowFont(context->WindowDpi))
         SetWindowFont(WindowHandle, context->FontHandle, FALSE);
@@ -636,6 +639,9 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                 if (availableWidth < 40)
                     return TRUE;
 
+                context->RemainingSpaceColumn = column;
+                context->RemainingSpaceWidth = availableWidth;
+
                 currentWidth = 0;
 
                 if (context->ListViewContext)
@@ -824,6 +830,7 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
             HFONT fontHandle;
             LONG listviewDpi;
             LVCOLUMN lvColumn;
+            BOOLEAN fillRemainingSpace;
             ULONG i;
 
             i = 0;
@@ -838,6 +845,12 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
 
             // Workaround the ListView using incorrect widths for header columns by re-setting the width. (dmex)
             // Note: This resets the width a second time after the header control has already set the width.
+
+            // The parent may have already sized this column for the new DPI, and scaling it again
+            // would leave it too wide or too narrow. Skip this when the user has resized the column.
+            fillRemainingSpace =
+                context->RemainingSpaceColumn != INT_ERROR &&
+                ListView_GetColumnWidth(WindowHandle, context->RemainingSpaceColumn) == context->RemainingSpaceWidth;
 
             ExtendedListView_SetRedraw(WindowHandle, FALSE);
 
@@ -873,9 +886,12 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                 i++;
             }
 
-            ExtendedListView_SetRedraw(WindowHandle, TRUE);
-
             context->WindowDpi = listviewDpi;
+
+            if (fillRemainingSpace)
+                ExtendedListView_SetColumnWidth(WindowHandle, context->RemainingSpaceColumn, ELVSCW_AUTOSIZE_REMAININGSPACE);
+
+            ExtendedListView_SetRedraw(WindowHandle, TRUE);
         }
         break;
     case WM_MOUSEWHEEL:
