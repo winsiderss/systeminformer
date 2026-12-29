@@ -3559,8 +3559,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoReadDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoWriteDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoOtherDelta.Delta), &number);
-                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                            number = 0;
+                        number = PhGetProcessProviderRate(number);
                     }
 
                     if (number != 0)
@@ -3805,8 +3804,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     {
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoReadDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoOtherDelta.Delta), &number);
-                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                            number = 0;
+                        number = PhGetProcessProviderRate(number);
                     }
 
                     if (number != 0)
@@ -3827,8 +3825,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     if (processItem->IoReadDelta.Delta != processItem->IoReadDelta.Value)
                     {
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoWriteDelta.Delta), &number);
-                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                            number = 0;
+                        number = PhGetProcessProviderRate(number);
                     }
 
                     if (number != 0)
@@ -5842,8 +5839,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     if (number == 0)
                         break;
 
-                    if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                        number = 0;
+                    number = PhGetProcessProviderRate(number);
                     PhInitFormatSize(&format[0], number);
                     PhInitFormatS(&format[1], L"/s");
 

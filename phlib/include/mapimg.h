@@ -1490,58 +1490,58 @@ PhGetMappedImageWdacHash(
 // maphash
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhGetLsHashBufferHash(
     _In_reads_bytes_(Length) PVOID Buffer,
     _In_ SIZE_T Length,
-    _Out_ PPH_STRING* ShortHashString,
-    _Out_ PPH_STRING* LongHashString
+    _Outptr_result_nullonfailure_ PPH_STRING* ShortHashString,
+    _Outptr_result_nullonfailure_ PPH_STRING* LongHashString
     );
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhGetDefenderPartialCrcHashes(
     _In_reads_bytes_(Length) PUCHAR Buffer,
     _In_ SIZE_T Length,
-    _Out_writes_(3) PPH_STRING* PartialCrcStrings
+    _Out_writes_all_(3) PPH_STRING* PartialCrcStrings
     );
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhGetDefenderExtendedKCrcHashes(
     _In_reads_bytes_(Length) PUCHAR Buffer,
     _In_ SIZE_T Length,
-    _Out_ PPH_STRING* ExtendedKCrcString
+    _Outptr_result_nullonfailure_ PPH_STRING* ExtendedKCrcString
     );
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhGetDefenderKCrcHashes(
     _In_ PPH_MAPPED_IMAGE MappedImage,
-    _Out_writes_(3) PPH_STRING* KCrcStrings,
-    _Out_ PPH_STRING* KCrc3nString
+    _Out_writes_all_(3) PPH_STRING* KCrcStrings,
+    _Outptr_result_maybenull_ _On_failure_(_Deref_post_null_) PPH_STRING* KCrc3nString
     );
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhGetDefenderCtphHash(
     _In_reads_bytes_(Length) PVOID Buffer,
     _In_ SIZE_T Length,
-    _Out_ PPH_STRING* HashString
+    _Outptr_result_nullonfailure_ PPH_STRING* HashString
     );
 
 PHLIBAPI
-VOID
+NTSTATUS
 NTAPI
 PhGetDefenderCertificateHashes(
     _In_ PPH_MAPPED_IMAGE MappedImage,
-    _Out_ PPH_STRING* SignerHashString,
-    _Out_ PPH_STRING* IssuerHashString
+    _Outptr_result_nullonfailure_ PPH_STRING* SignerHashString,
+    _Outptr_result_maybenull_ _On_failure_(_Deref_post_null_) PPH_STRING* IssuerHashString
     );
 
 PHLIBAPI

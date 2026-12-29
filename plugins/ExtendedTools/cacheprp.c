@@ -3671,7 +3671,7 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
 
             PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
 
-            if (PhEnableThemeSupport)
+            if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
             {
                 // The double-buffered group box painter avoids caption artifacts while
                 // the overview cells are moved during a resize.
@@ -3942,15 +3942,15 @@ INT_PTR CALLBACK EtCacheLatencyDlgProc(
         }
         break;
     case WM_CTLCOLORBTN:
-        if (PhEnableThemeSupport)
+        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
             return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
         break;
     case WM_CTLCOLORDLG:
-        if (PhEnableThemeSupport)
+        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
             return HANDLE_WM_CTLCOLORDLG(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
         break;
     case WM_CTLCOLORSTATIC:
-        if (PhEnableThemeSupport)
+        if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
             return HANDLE_WM_CTLCOLORSTATIC(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
         break;
     }

@@ -123,6 +123,31 @@ PhGetSectionFileName(
     _Out_ PPH_STRING *FileName
     );
 
+/**
+ * Gets a string representation of the section type.
+ *
+ * \param AllocationAttributes The section allocation attributes (SEC_*).
+ * \return PCWSTR A static string describing the section type.
+ */
+FORCEINLINE
+PCWSTR
+NTAPI
+PhGetSectionTypeString(
+    _In_ ULONG AllocationAttributes
+    )
+{
+    if (FlagOn(AllocationAttributes, SEC_COMMIT))
+        return L"Commit";
+    if (FlagOn(AllocationAttributes, SEC_IMAGE))
+        return L"Image"; // Image sections also have SEC_FILE set, so check SEC_IMAGE first.
+    if (FlagOn(AllocationAttributes, SEC_FILE))
+        return L"File";
+    if (FlagOn(AllocationAttributes, SEC_RESERVE))
+        return L"Reserve";
+
+    return L"Unknown";
+}
+
 PHLIBAPI
 _Callback_ PPH_STRING
 NTAPI

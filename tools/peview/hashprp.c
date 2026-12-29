@@ -1262,15 +1262,15 @@ NTSTATUS PvPeFileHashThread(
     PPH_STRING imphashFuzzyString = NULL;
     PPH_STRING impMsftHashString = NULL;
     PPH_STRING ssdeepHashString = NULL;
-    PPH_STRING lsHashShortString = NULL;
-    PPH_STRING lsHashLongString = NULL;
-    PPH_STRING ctphHashString = NULL;
-    PPH_STRING partialCrcStrings[3] = { NULL };
-    PPH_STRING kcrcStrings[3] = { NULL };
-    PPH_STRING kcrc3nString = NULL;
-    PPH_STRING extendedKCrcString = NULL;
-    PPH_STRING signerHashString = NULL;
-    PPH_STRING issuerHashString = NULL;
+    PPH_STRING lsHashShortString;
+    PPH_STRING lsHashLongString;
+    PPH_STRING ctphHashString;
+    PPH_STRING partialCrcStrings[3];
+    PPH_STRING kcrcStrings[3];
+    PPH_STRING kcrc3nString;
+    PPH_STRING extendedKCrcString;
+    PPH_STRING signerHashString;
+    PPH_STRING issuerHashString;
     char* tlshHashString = NULL;
     char* ssdeepHashStringUtf8 = NULL;
 
@@ -1333,16 +1333,6 @@ NTSTATUS PvPeFileHashThread(
         PvGetTlshBufferHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &tlshHashString);
     }
 
-    PhGetLsHashBufferHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &lsHashShortString, &lsHashLongString);
-
-    // Defender hashes
-
-    PhGetDefenderCtphHash(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &ctphHashString);
-    PhGetDefenderPartialCrcHashes(PvMappedImage.ViewBase, PvMappedImage.ViewSize, partialCrcStrings);
-    PhGetDefenderKCrcHashes(&PvMappedImage, kcrcStrings, &kcrc3nString);
-    PhGetDefenderExtendedKCrcHashes(PvMappedImage.ViewBase, PvMappedImage.ViewSize, &extendedKCrcString);
-    PhGetDefenderCertificateHashes(&PvMappedImage, &signerHashString, &issuerHashString);
-
     // Authentihash (Authenticode)
 
     if (!authentihashSha1String)
@@ -1380,6 +1370,7 @@ NTSTATUS PvPeFileHashThread(
 
     // Update results...
     {
+        NTSTATUS status;
         PPV_PE_HASH_RESULTS results;
 
         results = PhAllocateZero(sizeof(PV_PE_HASH_RESULTS));
@@ -1404,15 +1395,73 @@ NTSTATUS PvPeFileHashThread(
             results->SsdeepHashString = PhConvertUtf8ToUtf16(ssdeepHashStringUtf8);
         if (tlshHashString)
             results->TlshHashString = PhConvertUtf8ToUtf16(tlshHashString);
-        results->LsHashShortString = lsHashShortString;
-        results->LsHashLongString = lsHashLongString;
-        results->CtphHashString = ctphHashString;
-        memcpy(results->PartialCrcString, partialCrcStrings, sizeof(partialCrcStrings));
-        memcpy(results->KCrcString, kcrcStrings, sizeof(kcrcStrings));
-        results->KCrc3nString = kcrc3nString;
-        results->ExtendedKCrcString = extendedKCrcString;
-        results->SignerHashString = signerHashString;
-        results->IssuerHashString = issuerHashString;
+
+        status = PhGetLsHashBufferHash(
+            PvMappedImage.ViewBase,
+            PvMappedImage.ViewSize,
+            &lsHashShortString,
+            &lsHashLongString
+            );
+
+        if (NT_SUCCESS(status))
+        {
+            results->LsHashShortString = lsHashShortString;
+            results->LsHashLongString = lsHashLongString;
+        }
+
+        // Defender hashes
+
+        status = PhGetDefenderCtphHash(
+            PvMappedImage.ViewBase,
+            PvMappedImage.ViewSize,
+            &ctphHashString
+            );
+
+        if (NT_SUCCESS(status))
+            results->CtphHashString = ctphHashString;
+
+        status = PhGetDefenderPartialCrcHashes(
+            PvMappedImage.ViewBase,
+            PvMappedImage.ViewSize,
+            partialCrcStrings
+            );
+
+        if (NT_SUCCESS(status))
+            RtlCopyMemory(results->PartialCrcString, partialCrcStrings, sizeof(partialCrcStrings));
+
+        status = PhGetDefenderKCrcHashes(
+            &PvMappedImage,
+            kcrcStrings,
+            &kcrc3nString
+            );
+
+        if (NT_SUCCESS(status))
+        {
+            RtlCopyMemory(results->KCrcString, kcrcStrings, sizeof(kcrcStrings));
+            results->KCrc3nString = kcrc3nString;
+        }
+
+        status = PhGetDefenderExtendedKCrcHashes(
+            PvMappedImage.ViewBase,
+            PvMappedImage.ViewSize,
+            &extendedKCrcString
+            );
+
+        if (NT_SUCCESS(status))
+            results->ExtendedKCrcString = extendedKCrcString;
+
+        status = PhGetDefenderCertificateHashes(
+            &PvMappedImage,
+            &signerHashString,
+            &issuerHashString
+            );
+
+        if (NT_SUCCESS(status))
+        {
+            results->SignerHashString = signerHashString;
+            results->IssuerHashString = issuerHashString;
+        }
+
         results->PageHashList = pagehashesList;
         free(ssdeepHashStringUtf8);
         free(tlshHashString);

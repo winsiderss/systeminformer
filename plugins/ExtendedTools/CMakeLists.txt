@@ -141,6 +141,7 @@ target_link_libraries(ExtendedTools PRIVATE
     gdi32
     advapi32
     cfgmgr32
+    ole32
     oleaut32
     tdh
     tbs

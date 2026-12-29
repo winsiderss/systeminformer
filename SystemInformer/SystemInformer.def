@@ -47,6 +47,7 @@ EXPORTS
     PhCreateSearchControl2
     PhCreateServiceListControl
     PhCreateWindowTargeting
+    PhDelayLoadResolve
     PhDeleteMemoryItemList
     PhDeleteStaticWindowIcon
     PhDeleteTreeNewColumnMenu
@@ -89,6 +90,7 @@ EXPORTS
     PhGetBuildVersionNumbers
     PhGetClientIdName
     PhGetClientIdNameEx
+    PhGetCorrelationVectorString
     PhGetDeviceIcon
     PhGetDeviceProperty
     PhGetFilterSupportNetworkTreeList
@@ -144,6 +146,8 @@ EXPORTS
     PhInitializeWindowThemeEditControl
     PhInitializeWindowThemeMainMenu
     PhInsertCopyCellEMenuItem
+    PhInsertCopyCellEMenuItemEx
+    PhSetEMenuItemGlyph
     PhInsertCopyListViewEMenuItem
     PhInsertHandleObjectPropertiesEMenuItems
     PhInvalidateAllProcessNodes
@@ -372,8 +376,6 @@ EXPORTS
     PhfWakeForReleaseQueuedLock
 
 ; phconfig
-    PhCpuKernelUsage DATA
-    PhCpuUserUsage DATA
     PhIsExecutingInWow64
     PhSystemBasicInformation DATA
 
@@ -627,6 +629,7 @@ EXPORTS
     PhDosPathNameToNtPathName
     PhEnumBigPoolInformation
     PhEnumDirectoryFile
+    PhEnumDirectoryNamedPipe
     PhEnumDirectoryObjects
     PhEnumerateKey
     PhEnumerateValueKey

@@ -2134,7 +2134,7 @@ VOID EtShowCacheLatencyDialog(
     );
 
 // This plugin's own instance of the interface it publishes.
-extern EXTENDEDTOOLS_INTERFACE PluginInterface;
+extern CONST EXTENDEDTOOLS_INTERFACE PluginInterface;
 
 RTL_ATOM EtCacheGraphInitialization(
     VOID

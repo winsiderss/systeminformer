@@ -1593,7 +1593,13 @@ INT_PTR CALLBACK PvTabWindowDialogProc(
                     // custom draw reaches the dialog procedure normally. (dmex)
                     if (header->hwndFrom == PvTabTreeControl && PvThemeEnabled())
                     {
-                        LRESULT result = PvThemeDrawSidebarItem((LPNMTVCUSTOMDRAW)lParam);
+                        LRESULT result;
+
+                        result = PvThemeDrawSidebarItem(
+                            (LPNMTVCUSTOMDRAW)lParam,
+                            PhScaleToDisplay(3, PvTabWindowDpi),
+                            PhScaleToDisplay(4, PvTabWindowDpi)
+                            );
 
                         SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, result);
                         return TRUE;

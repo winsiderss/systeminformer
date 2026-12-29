@@ -350,6 +350,7 @@ VOID PvLibSymbol(
 
 ULONG PvLibIndex(PPV_LIB_PAGE Page, PPH_COFF_INDEX Result)
 {
+    NTSTATUS status;
     ULONG i;
     ULONG j;
     PH_COFF_INDEX index;
@@ -363,8 +364,12 @@ ULONG PvLibIndex(PPV_LIB_PAGE Page, PPH_COFF_INDEX Result)
         member = Page->File->Members + i;
         if (member->Kind != CoffIndex && member->Kind != CoffSecondIndex)
             continue;
-        if (!PhCoffIndex(member, &index))
+
+        status = PhCoffIndex(member, &index);
+
+        if (!NT_SUCCESS(status))
             continue;
+
         name = index.Names;
         for (j = 0; j < index.Count && !Page->Cancel; j++)
         {
@@ -1778,11 +1783,19 @@ NTSTATUS PvLibProperties(
     status = PhMapViewOfEntireFile(NULL, FileHandle, &base, &size);
     if (!NT_SUCCESS(status))
         return status;
-    if (!PhCoffOpen(&file, base, size))
+
+    status = PhCoffOpen(&file, base, size);
+
+    if (!NT_SUCCESS(status))
     {
         PhUnmapViewOfSection(NtCurrentProcess(), base);
-        return STATUS_IMAGE_SUBSYSTEM_NOT_PRESENT;
+
+        if (status == STATUS_NOT_SUPPORTED)
+            return STATUS_IMAGE_SUBSYSTEM_NOT_PRESENT;
+
+        return status;
     }
+
     PvStartPageFinishLoading();
     context = PvCreatePropContext(PvFileName);
     if (context)

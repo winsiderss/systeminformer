@@ -453,6 +453,39 @@ NTSTATUS PhGetProcessIsWow64(
 }
 
 /**
+ * Gets the subsystem type of a process.
+ *
+ * \param ProcessHandle A handle to a process. The handle must have
+ * PROCESS_QUERY_LIMITED_INFORMATION access.
+ * \param SubsystemType A variable which receives the subsystem type.
+ * \return Successful or errant status.
+ * \remarks The kernel also sets IsSubsystemProcess in the extended basic information of basic
+ * processes, so this is required to tell them apart from WSL processes.
+ */
+NTSTATUS PhGetProcessSubsystemType(
+    _In_ HANDLE ProcessHandle,
+    _Out_ SUBSYSTEM_INFORMATION_TYPE* SubsystemType
+    )
+{
+    NTSTATUS status;
+    SUBSYSTEM_INFORMATION_TYPE subsystemType;
+
+    subsystemType = SubsystemInformationTypeWin32;
+
+    status = NtQueryInformationProcess(
+        ProcessHandle,
+        ProcessSubsystemInformation,
+        &subsystemType,
+        sizeof(SUBSYSTEM_INFORMATION_TYPE),
+        NULL
+        );
+
+    *SubsystemType = subsystemType;
+
+    return status;
+}
+
+/**
  * Gets a process' WOW64 PEB address.
  *
  * \param ProcessHandle A handle to a process. The handle must have
