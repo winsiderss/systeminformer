@@ -913,10 +913,6 @@ VOID PhOptionsHighlightSearchText(
     _In_ ULONG Format
     );
 
-VOID PhOptionsInitializeSearch(
-    _In_ HWND DialogHandle
-    );
-
 VOID PhOptionsUpdateSearch(
     _In_ HWND DialogHandle
     );

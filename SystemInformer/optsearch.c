@@ -1093,39 +1093,6 @@ static LRESULT CALLBACK PhpOptionsControlSubclassProc(
     return CallWindowProc(oldWndProc, WindowHandle, WindowMessage, wParam, lParam);
 }
 
-_Function_class_(PH_WINDOW_ENUM_CALLBACK)
-static BOOLEAN CALLBACK PhpOptionsInitializeSearchCallback(
-    _In_ HWND WindowHandle,
-    _In_opt_ PVOID Context
-    )
-{
-    PPHP_OPTIONS_CONTROL_CONTEXT context;
-    PHP_OPTIONS_CONTROL_TYPE type;
-
-    if ((type = PhpOptionsGetControlType(WindowHandle)) != OptionsControlTypeNone)
-    {
-        context = PhAllocateZero(sizeof(PHP_OPTIONS_CONTROL_CONTEXT));
-        context->DefaultWindowProc = PhGetWindowProcedure(WindowHandle);
-        context->Type = type;
-        PhSetWindowContext(WindowHandle, PHP_OPTIONS_CONTROL_CONTEXT_TAG, context);
-        PhSetWindowProcedure(WindowHandle, PhpOptionsControlSubclassProc);
-    }
-
-    return TRUE;
-}
-
-/**
- * Prepares the controls of an options page for highlighting the matches of a search.
- *
- * \param DialogHandle A handle to the page.
- */
-VOID PhOptionsInitializeSearch(
-    _In_ HWND DialogHandle
-    )
-{
-    PhEnumChildWindows(DialogHandle, PhpOptionsInitializeSearchCallback, NULL);
-}
-
 static VOID PhpOptionsEnsureCellVisible(
     _In_ HWND WindowHandle,
     _In_ PHP_OPTIONS_CONTROL_TYPE Type,
@@ -1165,12 +1132,22 @@ static BOOLEAN CALLBACK PhpOptionsUpdateSearchCallback(
     )
 {
     PPHP_OPTIONS_CONTROL_CONTEXT context;
+    PHP_OPTIONS_CONTROL_TYPE type;
     BOOLEAN wasHighlighted;
     ULONG row;
     ULONG column;
 
     if (!(context = PhGetWindowContext(WindowHandle, PHP_OPTIONS_CONTROL_CONTEXT_TAG)))
-        return TRUE;
+    {
+        if (!PhOptionsSearchMatchHandle || (type = PhpOptionsGetControlType(WindowHandle)) == OptionsControlTypeNone)
+            return TRUE;
+
+        context = PhAllocateZero(sizeof(PHP_OPTIONS_CONTROL_CONTEXT));
+        context->DefaultWindowProc = PhGetWindowProcedure(WindowHandle);
+        context->Type = type;
+        PhSetWindowContext(WindowHandle, PHP_OPTIONS_CONTROL_CONTEXT_TAG, context);
+        PhSetWindowProcedure(WindowHandle, PhpOptionsControlSubclassProc);
+    }
 
     wasHighlighted = context->Highlighted;
     context->Highlighted = PhOptionsSearchMatchHandle && PhpOptionsFindMatchingCell(WindowHandle, context->Type, &row, &column);

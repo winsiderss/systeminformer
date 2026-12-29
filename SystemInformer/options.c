@@ -962,7 +962,6 @@ VOID PhOptionsCreateSectionDialog(
         );
 
     PhInitializeWindowTheme(Section->DialogHandle, PhEnableThemeSupport);
-    PhOptionsInitializeSearch(Section->DialogHandle);
 }
 
 #define SetDlgItemCheckForSetting(hwndDlg, Id, Name) \
