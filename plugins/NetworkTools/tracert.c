@@ -729,7 +729,7 @@ NTSTATUS NetworkTracertThreadStart(
 CleanupExit:
 
     if (icmpHandle && icmpHandle != INVALID_HANDLE_VALUE)
-        PhIcmpCloseHandle(icmpHandle);
+        IcmpCloseHandle(icmpHandle);
 
     context->TracingActive = FALSE;
     PostMessage(context->WindowHandle, NTM_RECEIVEDFINISH, 0, (LPARAM)icmpReplyStatusFatal);
