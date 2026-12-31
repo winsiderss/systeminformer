@@ -64,7 +64,7 @@ BOOLEAN CALLBACK WepEnumDesktopProc(
     _In_opt_ PVOID Context
     )
 {
-    PhAddItemList((PPH_LIST)Context, PhCreateString(DesktopName));
+    PhAddItemList((PPH_LIST)Context, PhaCreateString(DesktopName)->Buffer);
     return TRUE;
 }
 
@@ -120,7 +120,6 @@ VOID NTAPI MenuItemCallback(
                 WeShowWindowsDialog(menuItem->OwnerWindow, &selector);
             }
 
-            PhDereferenceObjects(desktopNames->Items, desktopNames->Count);
             PhDereferenceObject(desktopNames);
         }
         break;
