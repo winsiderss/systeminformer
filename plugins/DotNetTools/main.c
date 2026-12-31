@@ -175,7 +175,7 @@ VOID NTAPI ThreadItemCreateCallback(
 {
     PDN_THREAD_ITEM dnThread = Extension;
 
-    memset(dnThread, 0, sizeof(DN_THREAD_ITEM));
+    RtlZeroMemory(dnThread, sizeof(DN_THREAD_ITEM));
     dnThread->ThreadItem = Object;
 }
 
@@ -275,7 +275,7 @@ DOTNETTOOLS_ASSEMBLY_STATUS NTAPI DotNetToolsEnumProcessAssemblies(
             PDN_DOTNET_ASSEMBLY_ENTRY entry = appDomain->AssemblyList->Items[j];
             DOTNETTOOLS_ASSEMBLY assembly;
 
-            memset(&assembly, 0, sizeof(DOTNETTOOLS_ASSEMBLY));
+            RtlZeroMemory(&assembly, sizeof(DOTNETTOOLS_ASSEMBLY));
             assembly.AppDomainType = appDomain->AppDomainType;
             assembly.AppDomainNumber = appDomain->AppDomainNumber;
             assembly.AppDomainId = appDomain->AppDomainID;

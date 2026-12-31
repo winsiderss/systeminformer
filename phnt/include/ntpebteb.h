@@ -350,6 +350,165 @@ typedef struct _WER_PEB_HEADER_BLOCK
     PVOID Reserved;
 } WER_PEB_HEADER_BLOCK, *PWER_PEB_HEADER_BLOCK;
 
+// private
+/**
+ * The common header of an extended Windows Error Reporting diagnostic data block.
+ */
+typedef struct _WER_EXTENDED_DIAG_DATA_HEADER
+{
+    ULONG Size;
+    ULONG Signature;
+} WER_EXTENDED_DIAG_DATA_HEADER, *PWER_EXTENDED_DIAG_DATA_HEADER;
+
+// private
+/**
+ * Garbage collection state of the JavaScript engine, in WER_WWA_DIAG_DATA.
+ */
+typedef struct _WER_JAVASCRIPT_GC_STATE
+{
+    FILETIME InitialCollectionStartTime;
+    ULONG64 InitialCollectionStartProcessUsedBytes;
+    FILETIME CurrentCollectionStartTime;
+    ULONG64 CurrentCollectionStartProcessUsedBytes;
+    FILETIME ConcurrentMarkFinishTime;
+    FILETIME DisposeStartTime;
+    FILETIME DisposeEndTime;
+    FILETIME ExternalWeakReferenceObjectResolveStartTime;
+    FILETIME ExternalWeakReferenceObjectResolveEndTime;
+    FILETIME CurrentCollectionEndTime;
+    FILETIME LastCollectionEndTime;
+    ULONG ExhaustiveRepeatedCount;
+    FILETIME LastScriptStartTime;
+    FILETIME LastScriptEndTime;
+    FILETIME SuspendStartTime;
+    FILETIME SuspendEndTime;
+} WER_JAVASCRIPT_GC_STATE, *PWER_JAVASCRIPT_GC_STATE;
+
+// private
+/**
+ * Diagnostic data for a JavaScript (WWA) application, in WER_MODERN_APP_DIAG_DATA.
+ */
+typedef struct _WER_WWA_DIAG_DATA
+{
+    FILETIME MainWebInstanceInitializeTime;
+    ULONG AppActivatedDeferralCount;
+    FILETIME AppActivateHandlerInvoked;
+    FILETIME AppActivateHandlerCompleted;
+    FILETIME AppDomContentLoadedCompleted;
+    FILETIME WebPlatformPaintNowStarted;
+    FILETIME WebPlatformPaintNowCompleted;
+    ULONG AppSuspendDeferralCount;
+    FILETIME AppSuspendHandlerInvoked;
+    FILETIME AppSuspendHandlerCompleted;
+    BOOL WebPlatformSuspendDownloadPending;
+    ULONG WebPlatformSuspendDownloadCount;
+    FILETIME WebPlatformSuspendDownloadWaitStart;
+    FILETIME WebPlatformSuspendDownloadWaitEnd;
+    BOOL WebPlatformCleanupPending;
+    FILETIME WebPlatformCleanupStart;
+    FILETIME WebPlatformCleanupEnd;
+    BOOL JavascriptExceptionWerReportDuringSuspend;
+    BOOL UnhandledJavascriptExceptionFromApp;
+    BOOL RequestSuspendTimeoutFailedWithIllegalStateChange;
+    WER_JAVASCRIPT_GC_STATE JavascriptGCState;
+    LONG MSAppPriority;
+} WER_WWA_DIAG_DATA, *PWER_WWA_DIAG_DATA;
+
+// private
+/**
+ * Process lifetime manager (PLM) diagnostic data, in WER_MODERN_APP_DIAG_DATA.
+ */
+typedef struct _WER_PLM_MODERN_APP_DIAG_DATA
+{
+    FILETIME AppStartupTime;
+    FILETIME AppTimeoutReportSubmissionTime;
+    ULONG64 AppIOInBytesRead;
+    ULONG64 AppIOInBytesWrite;
+    ULONG64 SystemIONonLowPriorityIdleTimeInMs;
+    ULONG64 SystemIOAllPriorityIdleTimeInMs;
+    ULONG64 AppCPUUsageTimeInMs;
+    ULONG64 AppCPUReadyTimeInMs;
+    ULONG AppThrottledDurationInMs;
+    CHAR AppTimeoutDescription[128];
+    struct
+    {
+        ULONG AppHalted : 1;
+        ULONG Reserved : 31;
+    } Flags;
+} WER_PLM_MODERN_APP_DIAG_DATA, *PWER_PLM_MODERN_APP_DIAG_DATA;
+
+// private
+/**
+ * Background task diagnostic data, in WER_MODERN_APP_DIAG_DATA.
+ */
+typedef struct _WER_BI_TASK_DIAG_DATA
+{
+    FILETIME TaskStartupTime;
+    FILETIME TaskTimeoutReportSubmissionTime;
+    ULONG64 TaskIOInBytesRead;
+    ULONG64 TaskIOInBytesWrite;
+    ULONG64 SystemIONonLowPriorityIdleTime;
+    ULONG64 SystemIOAllPriorityIdleTime;
+    ULONG64 TaskCPUUsageTime;
+    ULONG64 TaskCPUReadyTime;
+    struct
+    {
+        ULONG CancellationReason : 8;
+        ULONG HostType : 3;
+        ULONG LowPowerEpoch : 1;
+        ULONG AcPower : 1;
+        ULONG Reserved : 19;
+    } Flags;
+} WER_BI_TASK_DIAG_DATA, *PWER_BI_TASK_DIAG_DATA;
+
+// private
+/**
+ * Extended diagnostic data for a packaged application.
+ */
+typedef struct _WER_MODERN_APP_DIAG_DATA
+{
+    WER_EXTENDED_DIAG_DATA_HEADER Header;
+    ULONG UIThread;
+    FILETIME AppObjectRunStartTime;
+    FILETIME AppObjectMainViewInitializeStartTime;
+    FILETIME AppObjectMainViewInitializeEndTime;
+    FILETIME AppObjectPrelaunchActivationStartTime;
+    FILETIME AppObjectFirstActivationStartTime;
+    FILETIME AppObjectActivationEventFiredTime;
+    BOOL AppObjectActivationWasThrottled;
+    FILETIME AppObjectLastSuspendStartTime;
+    BOOL AppObjectSuspendWasThrottled;
+    ULONG AppObjectActivationsInProgress;
+    ULONG AppObjectMainASTASuspendDefferalCount;
+    ULONG AppObjectMTASuspendDefferalCount;
+    FILETIME AppObjectLastResumeStartTime;
+    BOOL CoreWindowMainWindowActivated;
+    FILETIME CoreWindowMainWindowActivatedTime;
+    BOOL CoreWindowLastVisibilityChangedVisibleStatus;
+    FILETIME CoreWindowLastVisibilityChangedNotificationTime;
+    WER_WWA_DIAG_DATA WwaFramework;
+    ULONG AppObjectSuspending;
+    ULONG64 LastAsyncOperationId;
+    WCHAR LastAsyncOperationName[256];
+    FILETIME LastAsyncOperationStartTime;
+
+    union
+    {
+        WER_PLM_MODERN_APP_DIAG_DATA PlmAppDiagData;
+        WER_BI_TASK_DIAG_DATA BiTaskDiagData;
+    };
+
+    ULONG AppObjectNonMainASTASuspendDefferalCount;
+    FILETIME AppObjectBackgroundTransitionStartTime;
+    FILETIME AppObjectBackgroundTransitionDispatchStartTime;
+    LONG AppObjectVisibleViewCount;
+    LONG AppObjectLastLifecycleAction;
+    FILETIME AppObjectLastLifecycleActionStartTime;
+    FILETIME AppObjectLastGetWindowFactoryStartTime;
+    FILETIME AppObjectLastForegroundActivationStartTime;
+    ULONG AppObjectLastForegroundActivationThread;
+} WER_MODERN_APP_DIAG_DATA, *PWER_MODERN_APP_DIAG_DATA;
+
 #define GDI_HANDLE_BUFFER_SIZE32 34
 #define GDI_HANDLE_BUFFER_SIZE64 60
 
@@ -393,7 +552,7 @@ typedef PS_PROCESS_START_ROUTINE* PPS_PROCESS_START_ROUTINE;
  * Process-wide USER client state referenced by PEB.Win32ClientProcInfo.
  * \remarks The tag name is from USER32's gpClientProcInfo symbol. The layout and
  * Flags member name are reverse-engineered: USER32 allocates an 8-byte zero-initialized 
- * block on both x64 and x86 when Feature_UserModeMenus is enabled. Win32kbase accesses 
+ * block when Feature_UserModeMenus is enabled. Win32kbase accesses 
  * the block as a 64-bit flags word. This is OS-managed process state, not TEB.Win32ClientInfo 
  * or a callback table. Inspect it only when the PEB field is non-NULL; do not free or modify it.
  */
@@ -825,7 +984,15 @@ typedef struct _PEB
     //
     // since 19H1 (previously FlsCallback to FlsHighIndex)
     //
-    PVOID SparePointers[2];
+    union
+    {
+        PVOID SparePointers[2];
+        struct
+        {
+            PVOID PointerIgnoreBits; // since 26H1
+            PVOID MemoryTaggingBitMap; // since 26H1
+        };
+    };
 
     //
     // Pointer to the patch loader data.
@@ -1015,13 +1182,19 @@ typedef struct _PEB
     // NULL when not initialized or the feature is disabled. OS-owned; do not free.
     // PEB offset 0x7D0 on x64, 0x488 on x86 for the layout declared here.
     //
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1)
     PCLIENTPROCINFO Win32ClientProcInfo;
+#endif
 } PEB, *PPEB;
 
 #ifdef _WIN64
 static_assert(FIELD_OFFSET(PEB, SessionId) == 0x2C0, "FIELD_OFFSET(PEB, SessionId) is incorrect");
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_26H1
+static_assert(sizeof(PEB) == 0x7D0, "Size of PEB is incorrect");
+#else
 static_assert(FIELD_OFFSET(PEB, Win32ClientProcInfo) == 0x7D0, "PEB.Win32ClientProcInfo offset is incorrect");
 static_assert(sizeof(PEB) == 0x7D8, "Size of PEB is incorrect");
+#endif
 #else
 static_assert(FIELD_OFFSET(PEB, SessionId) == 0x1D4, "FIELD_OFFSET(PEB, SessionId) is incorrect");
 static_assert(FIELD_OFFSET(PEB, Win32ClientProcInfo) == 0x488, "PEB.Win32ClientProcInfo offset is incorrect");
@@ -1035,9 +1208,16 @@ static_assert(sizeof(PEB) == 0x490, "Size of PEB is incorrect"); // Matches the 
  */
 typedef struct _GDI_TEB_BATCH
 {
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
     ULONG Offset : 30;
     ULONG InProcessing : 1;
     ULONG HasRenderingCommand : 1;
+#elif (PHNT_VERSION >= PHNT_WINDOWS_8_1)
+    ULONG Offset : 31;
+    ULONG HasRenderingCommand : 1;
+#else
+    ULONG Offset;
+#endif
     ULONG_PTR HDC;
     ULONG Buffer[GDI_BATCH_BUFFER_SIZE];
 } GDI_TEB_BATCH, *PGDI_TEB_BATCH;
@@ -1209,11 +1389,22 @@ typedef struct _TPP_CALLER_RECORD
     ULONG Reserved;
 } TPP_CALLER_RECORD, *PTPP_CALLER_RECORD;
 
+// rev
+/**
+ * The TPP_THREAD_DATA_FLAGS enumeration describes the lifetime state of TPP_THREAD_DATA. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _TPP_THREAD_DATA_FLAGS
+{
+    TPP_THREAD_DATA_ALLOCATED = 0x00000003, // Allocated
+    TPP_THREAD_DATA_FREEING   = 0x00000004 // Being freed
+} TPP_THREAD_DATA_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(TPP_THREAD_DATA_FLAGS);
+
 // rev // Per-thread state for the NT thread pool (TEB->ThreadPoolData)
 typedef struct _TPP_THREAD_DATA
 {
     PVOID ActiveCallbackObject;             // Pointer to the TP object (TP_WORK/TP_TIMER/TP_IO/TP_WAIT) currently executing on this thread; NULL between callbacks
-    ULONG Flags;                            // Lifecycle flags: 0x3 = allocated, 0x4 = freeing
+    ULONG Flags;                            // TPP_THREAD_DATA_FLAGS
     ULONG CallbackRecordIndex;              // Ring index (0 or 1) selecting which CallbackRecords slot to write next
     ULONGLONG CallbackCount;                // Total callbacks dispatched on this thread
     ULONGLONG ThreadStartTimestamp;         // InterruptTime at TppAllocThreadData
@@ -1314,7 +1505,15 @@ typedef struct _TEB
     //
     // Reserved for floating-point emulation.
     //
-    PVOID SystemReserved1[25];
+    PVOID SystemReserved1[22];
+
+    //
+    // Reserved for the heap. (since 26H1, previously the end of SystemReserved1)
+    //
+    ULONG ReservedForHeap;
+    ULONG HeapThreadData;
+    ULONG64 HeapPgSamplingCount;
+    PVOID HeapGlobalLock;
 
     //
     // Per-thread fiber local storage. (Teb->HasFiberData)
@@ -1626,7 +1825,11 @@ typedef struct _TEB
     //
     // Reserved.
     //
-    ULONG HeapData;
+    union
+    {
+        ULONG HeapData;
+        PVOID SparePVOID; // since 26H1
+    };
 
     //
     // Handle to the current transaction associated with the thread.
@@ -1669,7 +1872,16 @@ typedef struct _TEB
     union
     {
         USHORT CrossTebFlags;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_11_27H2
+        struct
+        {
+            USHORT LoaderWait : 1;
+            USHORT LoadOwner : 1;
+            USHORT SpareCrossTebBits : 14;
+        };
+#else
         USHORT SpareCrossTebBits : 16;
+#endif
     };
 
     //
@@ -1692,7 +1904,11 @@ typedef struct _TEB
             USHORT RtlExceptionAttached : 1;
             USHORT InitialThread : 1;           // Indicates if the thread is the initial thread of the process.
             USHORT SessionAware : 1;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION == PHNT_WINDOWS_11_27H2
+            USHORT UnusedBit : 1;
+#else
             USHORT LoadOwner : 1;               // Indicates if the thread is the owner of the process loader lock.
+#endif
             USHORT LoaderWorker : 1;
             USHORT SkipLoaderInit : 1;
             USHORT SkipFileAPIBrokering : 1;
@@ -1786,12 +2002,15 @@ typedef struct _TEB
     //
     // Reserved.
     //
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_24H2)
     PVOID SchedulerSharedDataSlot; // since 24H2
 
     //
     // Reserved.
     //
+#if !(defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_26H1 && PHNT_VERSION <= PHNT_WINDOWS_11_27H2)
     PVOID HeapWalkContext;
+#endif
 
     //
     // The primary processor group affinity of the thread.
@@ -1802,11 +2021,20 @@ typedef struct _TEB
     // Read-copy-update (RCU) synchronization context.
     //
     ULONG Rcu[2];
+#endif
 } TEB, *PTEB;
 
 #ifdef _WIN64
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11 && PHNT_VERSION < PHNT_WINDOWS_11_24H2
+static_assert(sizeof(TEB) == 0x1850, "Size of TEB is incorrect");
+#elif defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_11_26H1 && PHNT_VERSION <= PHNT_WINDOWS_11_27H2
+static_assert(FIELD_OFFSET(TEB, PrimaryGroupAffinity) == 0x1858, "TEB.PrimaryGroupAffinity offset is incorrect");
+static_assert(FIELD_OFFSET(TEB, Rcu) == 0x1868, "TEB.Rcu offset is incorrect");
+static_assert(sizeof(TEB) == 0x1870, "Size of TEB is incorrect");
+#else
 static_assert(FIELD_OFFSET(TEB, SchedulerSharedDataSlot) == 0x1850, "Size of TEB is incorrect"); // WIN11
 static_assert(sizeof(TEB) == 0x1878, "Size of TEB is incorrect"); // 24H2
+#endif
 #else
 static_assert(FIELD_OFFSET(TEB, SchedulerSharedDataSlot) == 0x1018, "Size of TEB is incorrect"); // WIN11
 static_assert(sizeof(TEB) == 0x1038, "Size of TEB is incorrect"); // 24H2

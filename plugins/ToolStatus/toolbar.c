@@ -1439,7 +1439,7 @@ VOID ToolbarLoadButtonSettings(
     // Allocate the button array
     buttonArray = PhAllocateStack(count * sizeof(TBBUTTON));
     if (!buttonArray) goto CleanupExit;
-    memset(buttonArray, 0, count * sizeof(TBBUTTON));
+    RtlZeroMemory(buttonArray, count * sizeof(TBBUTTON));
 
     for (ULONG index = 0; index < count; index++)
     {

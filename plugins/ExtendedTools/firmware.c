@@ -413,19 +413,6 @@ INT_PTR CALLBACK EtFirmwareDlgProc(
             }
         }
         break;
-    case WM_GETDLGCODE:
-        {
-            if (wParam != VK_ESCAPE)
-            {
-                if (wParam == VK_RETURN)
-                {
-                    return DLGC_WANTMESSAGE;
-                }
-
-                return DLGC_WANTALLKEYS;
-            }
-        }
-        break;
     case WM_CTLCOLORBTN:
         return HANDLE_WM_CTLCOLORBTN(WindowHandle, wParam, lParam, PhWindowThemeControlColor);
     case WM_CTLCOLORDLG:

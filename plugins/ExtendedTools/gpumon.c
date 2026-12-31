@@ -28,15 +28,13 @@ ULONG EtGpuTotalNodeCount = 0;
 ULONG EtGpuTotalSegmentCount = 0;
 ULONG EtGpuNextNodeIndex = 0;
 
-ULONG64 EtGpuSystemRunningTimeDelta = 0;
-
 FLOAT EtGpuNodeUsage = 0;
 PH_CIRCULAR_BUFFER_FLOAT EtGpuNodeHistory;
 PH_CIRCULAR_BUFFER_ULONG EtMaxGpuNodeHistory; // ID of max. GPU usage process
 PH_CIRCULAR_BUFFER_FLOAT EtMaxGpuNodeUsageHistory;
 
-PPH_UINT64_DELTA EtGpuNodesTotalRunningTimeDelta;
-PPH_UINT64_DELTA EtGpuNodesSystemRunningTimeDelta;
+static PET_ACCELERATOR_NODE_SAMPLE EtGpuNodeSamples;
+static PFLOAT EtGpuNodesUsage;
 PPH_CIRCULAR_BUFFER_FLOAT EtGpuNodesHistory;
 
 ULONG64 EtGpuDedicatedLimit = 0;
@@ -110,8 +108,8 @@ VOID EtGpuMonitorInitialization(
 
         if (!EtGpuD3DEnabled)
         {
-            EtGpuNodesTotalRunningTimeDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * EtGpuTotalNodeCount);
-            EtGpuNodesSystemRunningTimeDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * EtGpuTotalNodeCount);
+            EtGpuNodeSamples = PhAllocateZero(sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtGpuTotalNodeCount);
+            EtGpuNodesUsage = PhAllocateZero(sizeof(FLOAT) * EtGpuTotalNodeCount);
         }
 
         EtGpuNodesHistory = PhAllocateZero(sizeof(PH_CIRCULAR_BUFFER_FLOAT) * EtGpuTotalNodeCount);
@@ -194,7 +192,7 @@ PETP_GPU_ADAPTER EtpAddGpuAdapter(
         {
             D3DKMT_NODEMETADATA metaDataInfo;
 
-            memset(&metaDataInfo, 0, sizeof(D3DKMT_NODEMETADATA));
+            RtlZeroMemory(&metaDataInfo, sizeof(D3DKMT_NODEMETADATA));
             metaDataInfo.NodeOrdinalAndAdapterIndex = MAKEWORD(i, 0);
 
             if (adapterHandle && NT_SUCCESS(EtQueryAdapterInformation(
@@ -229,7 +227,6 @@ BOOLEAN EtpGpuInitializeD3DStatistics(
     )
 {
     D3DKMT_QUERYSTATISTICS queryStatistics;
-    D3DKMT_ADAPTER_PERFDATACAPS perfCaps;
     ULONG processedCount = 0;
 
     if (!DiscoveredAdapterList)
@@ -254,7 +251,9 @@ BOOLEAN EtpGpuInitializeD3DStatistics(
             !entry->Attributes.D3D12Graphics &&
             !entry->Attributes.D3D12CoreCompute &&
             (entry->Attributes.TypeNpu || entry->Attributes.TypeMediaAccelerator))
+        {
             continue;
+        }
 
         adapterLuid = entry->AdapterLuid;
 
@@ -290,8 +289,9 @@ BOOLEAN EtpGpuInitializeD3DStatistics(
         if (EtGpuSupported)
         {
             D3DKMT_SEGMENTSIZEINFO segmentInfo;
+            D3DKMT_ADAPTER_PERFDATACAPS perfCaps;
 
-            memset(&segmentInfo, 0, sizeof(D3DKMT_SEGMENTSIZEINFO));
+            RtlZeroMemory(&segmentInfo, sizeof(D3DKMT_SEGMENTSIZEINFO));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 adapterHandle,
@@ -304,7 +304,7 @@ BOOLEAN EtpGpuInitializeD3DStatistics(
                 EtGpuSharedLimit += segmentInfo.SharedSystemMemorySize;
             }
 
-            memset(&perfCaps, 0, sizeof(D3DKMT_ADAPTER_PERFDATACAPS));
+            RtlZeroMemory(&perfCaps, sizeof(D3DKMT_ADAPTER_PERFDATACAPS));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 adapterHandle,
@@ -322,7 +322,7 @@ BOOLEAN EtpGpuInitializeD3DStatistics(
             }
         }
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
         queryStatistics.AdapterLuid = adapterLuid;
 
@@ -345,7 +345,7 @@ BOOLEAN EtpGpuInitializeD3DStatistics(
 
             for (ULONG ii = 0; ii < gpuAdapter->SegmentCount; ii++)
             {
-                memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+                RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
                 queryStatistics.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
                 queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
                 queryStatistics.QuerySegment.SegmentId = ii;
@@ -419,7 +419,7 @@ PETP_GPU_ADAPTER EtpAllocateGpuAdapter(
     sizeNeeded += BYTES_NEEDED_FOR_BITS(NumberOfSegments);
 
     adapter = PhAllocate(sizeNeeded);
-    memset(adapter, 0, sizeNeeded);
+    RtlZeroMemory(adapter, sizeNeeded);
 
     return adapter;
 }
@@ -429,7 +429,7 @@ PETP_GPU_ADAPTER EtpAllocateGpuAdapter(
  *
  * \param Block The process block to clear.
  */
-static VOID EtpZeroProcessGpuAdapterStatistics(
+VOID EtpZeroProcessGpuAdapterStatistics(
     _In_ PET_PROCESS_BLOCK Block
     )
 {
@@ -475,7 +475,7 @@ VOID EtpGpuUpdateProcessSegmentInformation(
         gpuAdapter = EtpGpuAdapterList->Items[i];
 
         // Query dedicated usage (local segment group)
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT_GROUP;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -487,7 +487,7 @@ VOID EtpGpuUpdateProcessSegmentInformation(
         }
 
         // Query shared usage (non-local segment group)
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT_GROUP;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -500,7 +500,7 @@ VOID EtpGpuUpdateProcessSegmentInformation(
 
         for (j = 0; j < gpuAdapter->SegmentCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -522,7 +522,7 @@ VOID EtpGpuUpdateProcessSegmentInformation(
             }
         }
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -581,7 +581,7 @@ VOID EtpGpuUpdateProcessAdapterStatistics(
     {
         gpuAdapter = EtpGpuAdapterList->Items[i];
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_ADAPTER;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
@@ -637,7 +637,7 @@ VOID EtpGpuUpdateSystemSegmentInformation(
 
         for (j = 0; j < gpuAdapter->SegmentCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.QuerySegment.SegmentId = j;
@@ -673,99 +673,112 @@ VOID EtpGpuUpdateSystemSegmentInformation(
     EtGpuSharedUsage = sharedUsage;
 }
 
-/**
- * Updates the GPU node running time information for a specific process block.
- *
- * \param Block The process block to update.
- */
-VOID EtpGpuUpdateProcessNodeInformation(
-    _In_ PET_PROCESS_BLOCK Block
+VOID EtpGpuClearProcessNodeSamples(
+    _Inout_ PET_PROCESS_BLOCK Block
     )
 {
-    ULONG i;
-    ULONG j;
-    PETP_GPU_ADAPTER gpuAdapter;
-    D3DKMT_QUERYSTATISTICS queryStatistics;
-    ULONG64 totalRunningTime;
-
-    for (i = 0; i < EtGpuTotalNodeCount; i++)
-        Block->GpuNodesRunningTimeDelta[i].Delta = 0;
-
-    if (!Block->ProcessItem->QueryHandle)
-        return;
-
-    totalRunningTime = 0;
-
-    for (i = 0; i < EtpGpuAdapterList->Count; i++)
-    {
-        gpuAdapter = EtpGpuAdapterList->Items[i];
-
-        for (j = 0; j < gpuAdapter->NodeCount; j++)
-        {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
-            queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_NODE;
-            queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
-            queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
-            queryStatistics.QueryProcessNode.NodeId = j;
-
-            if (NT_SUCCESS(D3DKMTQueryStatistics(&queryStatistics)))
-            {
-                ULONG nodeIndex;
-                ULONG64 runningTime;
-
-                nodeIndex = gpuAdapter->FirstNodeIndex + j;
-                runningTime = queryStatistics.QueryResult.ProcessNodeInformation.RunningTime.QuadPart;
-                PhUpdateDelta(&Block->GpuNodesRunningTimeDelta[nodeIndex], runningTime);
-
-                totalRunningTime += runningTime;
-                //totalContextSwitches += queryStatistics.QueryResult.ProcessNodeInformation.ContextSwitch;
-            }
-        }
-    }
-
-    PhUpdateDelta(&Block->GpuRunningTimeDelta, totalRunningTime);
+    RtlZeroMemory(Block->GpuNodeSamples, sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtGpuTotalNodeCount);
+    RtlZeroMemory(Block->GpuNodesUtilization, sizeof(FLOAT) * EtGpuTotalNodeCount);
+    Block->GpuRunningTime = 0;
+    Block->GpuNodeUtilization = 0.0f;
 }
 
-/**
- * Updates the global system-wide GPU node running time information.
- */
-VOID EtpGpuUpdateSystemNodeInformation(
-    VOID
+VOID EtpGpuUpdateProcessNodeInformation(
+    _Inout_ PET_PROCESS_BLOCK Block
     )
 {
-    PETP_GPU_ADAPTER gpuAdapter;
-    D3DKMT_QUERYSTATISTICS queryStatistics;
-    ULONG64 totalSystemDelta = 0;
+    ULONG64 totalRunningTime = 0;
+    FLOAT maxUsage = 0.0f;
+    BOOLEAN systemProcess = Block->ProcessItem->ProcessId == SYSTEM_PROCESS_ID;
+
+    if (!systemProcess && !Block->ProcessItem->QueryHandle)
+    {
+        EtpGpuClearProcessNodeSamples(Block);
+        return;
+    }
 
     for (ULONG i = 0; i < EtpGpuAdapterList->Count; i++)
     {
-        gpuAdapter = EtpGpuAdapterList->Items[i];
+        PETP_GPU_ADAPTER gpuAdapter = EtpGpuAdapterList->Items[i];
 
         for (ULONG j = 0; j < gpuAdapter->NodeCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            ULONG nodeIndex = gpuAdapter->FirstNodeIndex + j;
+            PET_ACCELERATOR_NODE_SAMPLE sample = &Block->GpuNodeSamples[nodeIndex];
+            D3DKMT_QUERYSTATISTICS queryStatistics = { 0 };
+            FLOAT usage = 0.0f;
+
+            queryStatistics.Type = systemProcess ? D3DKMT_QUERYSTATISTICS_NODE : D3DKMT_QUERYSTATISTICS_PROCESS_NODE;
+            queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
+            if (systemProcess)
+                queryStatistics.QueryNode.NodeId = j;
+            else
+            {
+                queryStatistics.hProcess = Block->ProcessItem->QueryHandle;
+                queryStatistics.QueryProcessNode.NodeId = j;
+            }
+
+            if (NT_SUCCESS(D3DKMTQueryStatistics(&queryStatistics)))
+            {
+                ULONG64 runningTime = systemProcess ?
+                    queryStatistics.QueryResult.NodeInformation.SystemInformation.RunningTime.QuadPart :
+                    queryStatistics.QueryResult.ProcessNodeInformation.RunningTime.QuadPart;
+
+                usage = EtUpdateAcceleratorNodeSample(sample, runningTime, PhQueryInterruptTimeUnbiased());
+                totalRunningTime += runningTime;
+            }
+            else
+            {
+                sample->Timestamp = 0;
+            }
+
+            Block->GpuNodesUtilization[nodeIndex] = usage;
+            maxUsage = max(maxUsage, usage);
+        }
+    }
+
+    Block->GpuRunningTime = totalRunningTime;
+    Block->GpuNodeUtilization = maxUsage;
+}
+
+FLOAT EtpGpuUpdateSystemNodeInformation(
+    VOID
+    )
+{
+    FLOAT maxUsage = 0.0f;
+
+    for (ULONG i = 0; i < EtpGpuAdapterList->Count; i++)
+    {
+        PETP_GPU_ADAPTER gpuAdapter = EtpGpuAdapterList->Items[i];
+
+        for (ULONG j = 0; j < gpuAdapter->NodeCount; j++)
+        {
+            ULONG nodeIndex = gpuAdapter->FirstNodeIndex + j;
+            PET_ACCELERATOR_NODE_SAMPLE sample = &EtGpuNodeSamples[nodeIndex];
+            D3DKMT_QUERYSTATISTICS queryStatistics = { 0 };
+            FLOAT usage = 0.0f;
+
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_NODE;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.QueryNode.NodeId = j;
 
             if (NT_SUCCESS(D3DKMTQueryStatistics(&queryStatistics)))
             {
-                ULONG nodeIndex = gpuAdapter->FirstNodeIndex + j;
-                ULONG64 runningTime;
-                ULONG64 systemRunningTime;
+                ULONG64 runningTime = queryStatistics.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
 
-                runningTime = queryStatistics.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
-                systemRunningTime = queryStatistics.QueryResult.NodeInformation.SystemInformation.RunningTime.QuadPart;
-
-                PhUpdateDelta(&EtGpuNodesTotalRunningTimeDelta[nodeIndex], runningTime);
-                PhUpdateDelta(&EtGpuNodesSystemRunningTimeDelta[nodeIndex], systemRunningTime);
-
-                totalSystemDelta += EtGpuNodesSystemRunningTimeDelta[nodeIndex].Delta;
+                usage = EtUpdateAcceleratorNodeSample(sample, runningTime, PhQueryInterruptTimeUnbiased());
             }
+            else
+            {
+                sample->Timestamp = 0;
+            }
+
+            EtGpuNodesUsage[nodeIndex] = usage;
+            maxUsage = max(maxUsage, usage);
         }
     }
 
-    EtGpuSystemRunningTimeDelta = totalSystemDelta;
+    return maxUsage;
 }
 
 PPH_LIST EtpBuildGpuProcessList(
@@ -900,13 +913,10 @@ VOID EtpGpuResetAdapterNodeDeltas(
 {
     PLIST_ENTRY listEntry;
 
-    if (EtGpuNodesTotalRunningTimeDelta && EtGpuNodesSystemRunningTimeDelta)
+    if (EtGpuNodeSamples)
     {
         for (ULONG i = 0; i < GpuAdapter->NodeCount; i++)
-        {
-            PhInitializeDelta(&EtGpuNodesTotalRunningTimeDelta[GpuAdapter->FirstNodeIndex + i]);
-            PhInitializeDelta(&EtGpuNodesSystemRunningTimeDelta[GpuAdapter->FirstNodeIndex + i]);
-        }
+            EtGpuNodeSamples[GpuAdapter->FirstNodeIndex + i].Timestamp = 0;
     }
 
     listEntry = EtProcessBlockListHead.Flink;
@@ -915,26 +925,10 @@ VOID EtpGpuResetAdapterNodeDeltas(
     {
         PET_PROCESS_BLOCK block = CONTAINING_RECORD(listEntry, ET_PROCESS_BLOCK, ListEntry);
 
-        if (block->GpuNodesRunningTimeDelta)
+        if (block->GpuNodeSamples)
         {
-            ULONG64 adapterRunningTime = 0;
-
             for (ULONG i = 0; i < GpuAdapter->NodeCount; i++)
-            {
-                PPH_UINT64_DELTA nodeDelta = &block->GpuNodesRunningTimeDelta[GpuAdapter->FirstNodeIndex + i];
-
-                adapterRunningTime += nodeDelta->Value;
-                PhInitializeDelta(nodeDelta);
-            }
-
-            //
-            // The total includes the other adapters, remove only the running time of this
-            // adapter so the next delta doesn't wrap. (dmex)
-            //
-            if (block->GpuRunningTimeDelta.Value > adapterRunningTime)
-                block->GpuRunningTimeDelta.Value -= adapterRunningTime;
-            else
-                block->GpuRunningTimeDelta.Value = 0;
+                block->GpuNodeSamples[GpuAdapter->FirstNodeIndex + i].Timestamp = 0;
         }
 
         listEntry = listEntry->Flink;
@@ -962,7 +956,7 @@ VOID EtpGpuRefreshAdapterLuids(
         if (!gpuAdapter->DeviceInterface)
             continue;
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
 
@@ -1000,7 +994,6 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
 {
     PPH_PROVIDER_UPDATED_EVENT updateEvent = Parameter;
     ULONG runCount;
-    FLOAT elapsedTime = 0; // total GPU node elapsed time in micro-seconds
     FLOAT tempGpuUsage = 0;
     ULONG i;
     PLIST_ENTRY listEntry;
@@ -1036,32 +1029,7 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
     else
     {
         EtpGpuUpdateSystemSegmentInformation();
-        EtpGpuUpdateSystemNodeInformation();
-
-        elapsedTime = (FLOAT)EtGpuSystemRunningTimeDelta;
-
-        if (elapsedTime != 0)
-        {
-            for (i = 0; i < EtGpuTotalNodeCount; i++)
-            {
-                ULONG64 nodeElapsedTime;
-                FLOAT usage;
-
-                nodeElapsedTime = EtGpuNodesSystemRunningTimeDelta[i].Delta;
-
-                if (nodeElapsedTime == 0)
-                    continue;
-
-                usage = (FLOAT)EtGpuNodesTotalRunningTimeDelta[i].Delta / (FLOAT)nodeElapsedTime;
-
-                if (usage > 1)
-                    usage = 1;
-                if (usage > tempGpuUsage)
-                    tempGpuUsage = usage;
-            }
-        }
-
-        EtGpuNodeUsage = tempGpuUsage;
+        EtGpuNodeUsage = EtpGpuUpdateSystemNodeInformation();
     }
 
     if (EtGpuSupported && EtpGpuAdapterList->Count)
@@ -1100,7 +1068,7 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
             if (!adapterHandle)
                 continue;
 
-            memset(&adapterPerfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+            RtlZeroMemory(&adapterPerfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 adapterHandle,
@@ -1188,7 +1156,7 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
         {
             ULONG gpuColumnCount = EtGetGpuAdapterCount() + EtGpuTotalNodeCount;
 
-            block->GpuNodesRunningTimeDelta = PhAllocateZero(sizeof(PH_UINT64_DELTA) * EtGpuTotalNodeCount);
+            block->GpuNodeSamples = PhAllocateZero(sizeof(ET_ACCELERATOR_NODE_SAMPLE) * EtGpuTotalNodeCount);
             block->GpuNodesUtilization = PhAllocateZero(sizeof(FLOAT) * EtGpuTotalNodeCount);
             block->GpuNodesTextCacheValid = PhAllocateZero(sizeof(BOOLEAN) * gpuColumnCount);
             block->GpuNodesTextCacheLength = PhAllocateZero(sizeof(SIZE_T) * gpuColumnCount);
@@ -1276,7 +1244,7 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
             {
                 // Process doesn't use GPU, zero out stats
                 block->GpuNodeUtilization = 0;
-                memset(block->GpuNodesUtilization, 0, sizeof(FLOAT) * EtGpuTotalNodeCount);
+                RtlZeroMemory(block->GpuNodesUtilization, sizeof(FLOAT) * EtGpuTotalNodeCount);
                 block->GpuSharedUsage = 0;
                 block->GpuDedicatedUsage = 0;
                 block->GpuCommitUsage = 0;
@@ -1301,7 +1269,7 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
         else
         {
             // Only query GPU stats if process uses GPU or if we don't have a GPU process list
-            if (found)
+            if (found || block->ProcessItem->ProcessId == SYSTEM_PROCESS_ID)
             {
                 EtpGpuUpdateProcessSegmentInformation(block);
                 EtpGpuUpdateProcessNodeInformation(block);
@@ -1315,50 +1283,21 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
                 block->GpuCommitUsage = 0;
                 block->GpuDedicatedCommitted = 0;
                 block->GpuSharedCommitted = 0;
-                block->GpuNodeUtilization = 0;
-                memset(block->GpuNodesUtilization, 0, sizeof(FLOAT) * EtGpuTotalNodeCount);
+                EtpGpuClearProcessNodeSamples(block);
                 EtpZeroProcessGpuAdapterStatistics(block);
             }
 
-            if (elapsedTime != 0)
+            if (runCount != 0)
             {
-                if (found)
-                {
-                    block->GpuNodeUtilization = (FLOAT)block->GpuRunningTimeDelta.Delta / elapsedTime;
+                block->GpuCurrentUsage = block->GpuNodeUtilization;
+                block->GpuCurrentMemUsage = (ULONG)(block->GpuDedicatedUsage / PAGE_SIZE);
+                block->GpuCurrentMemSharedUsage = (ULONG)(block->GpuSharedUsage / PAGE_SIZE);
+                block->GpuCurrentCommitUsage = (ULONG)(block->GpuCommitUsage / PAGE_SIZE);
 
-                    for (i = 0; i < EtGpuTotalNodeCount; i++)
-                    {
-                        if (EtGpuNodesSystemRunningTimeDelta[i].Delta != 0)
-                        {
-                            block->GpuNodesUtilization[i] =
-                                (FLOAT)block->GpuNodesRunningTimeDelta[i].Delta /
-                                (FLOAT)EtGpuNodesSystemRunningTimeDelta[i].Delta;
-
-                            if (block->GpuNodesUtilization[i] > 1)
-                                block->GpuNodesUtilization[i] = 1;
-                        }
-                        else
-                        {
-                            block->GpuNodesUtilization[i] = 0;
-                        }
-                    }
-
-                    if (block->GpuNodeUtilization > 1)
-                        block->GpuNodeUtilization = 1;
-                }
-
-                if (runCount != 0)
-                {
-                    block->GpuCurrentUsage = block->GpuNodeUtilization;
-                    block->GpuCurrentMemUsage = (ULONG)(block->GpuDedicatedUsage / PAGE_SIZE);
-                    block->GpuCurrentMemSharedUsage = (ULONG)(block->GpuSharedUsage / PAGE_SIZE);
-                    block->GpuCurrentCommitUsage = (ULONG)(block->GpuCommitUsage / PAGE_SIZE);
-
-                    ET_CIRCULAR_BUFFER_ADD_FLOAT(&block->GpuHistory, block->GpuCurrentUsage);
-                    ET_CIRCULAR_BUFFER_ADD_ULONG(&block->GpuMemoryHistory, block->GpuCurrentMemUsage);
-                    ET_CIRCULAR_BUFFER_ADD_ULONG(&block->GpuMemorySharedHistory, block->GpuCurrentMemSharedUsage);
-                    ET_CIRCULAR_BUFFER_ADD_ULONG(&block->GpuCommittedHistory, block->GpuCurrentCommitUsage);
-                }
+                ET_CIRCULAR_BUFFER_ADD_FLOAT(&block->GpuHistory, block->GpuCurrentUsage);
+                ET_CIRCULAR_BUFFER_ADD_ULONG(&block->GpuMemoryHistory, block->GpuCurrentMemUsage);
+                ET_CIRCULAR_BUFFER_ADD_ULONG(&block->GpuMemorySharedHistory, block->GpuCurrentMemSharedUsage);
+                ET_CIRCULAR_BUFFER_ADD_ULONG(&block->GpuCommittedHistory, block->GpuCurrentCommitUsage);
             }
         }
 
@@ -1416,30 +1355,8 @@ VOID NTAPI EtGpuProcessesUpdatedCallback(
         }
         else
         {
-            if (elapsedTime != 0)
-            {
-                for (i = 0; i < EtGpuTotalNodeCount; i++)
-                {
-                    FLOAT usage;
-
-                    if (EtGpuNodesSystemRunningTimeDelta[i].Delta != 0)
-                        usage = (FLOAT)EtGpuNodesTotalRunningTimeDelta[i].Delta / (FLOAT)EtGpuNodesSystemRunningTimeDelta[i].Delta;
-                    else
-                        usage = 0;
-
-                    if (usage > 1)
-                        usage = 1;
-
-                    ET_CIRCULAR_BUFFER_ADD_FLOAT(&EtGpuNodesHistory[i], usage);
-                }
-            }
-            else
-            {
-                for (i = 0; i < EtGpuTotalNodeCount; i++)
-                {
-                    ET_CIRCULAR_BUFFER_ADD_FLOAT(&EtGpuNodesHistory[i], 0);
-                }
-            }
+            for (i = 0; i < EtGpuTotalNodeCount; i++)
+                ET_CIRCULAR_BUFFER_ADD_FLOAT(&EtGpuNodesHistory[i], EtGpuNodesUsage[i]);
         }
 
         if (maxNodeBlock)
@@ -1531,7 +1448,7 @@ VOID EtQueryProcessGpuStatistics(
     PETP_GPU_ADAPTER gpuAdapter;
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(Statistics, 0, sizeof(ET_PROCESS_GPU_STATISTICS));
+    RtlZeroMemory(Statistics, sizeof(ET_PROCESS_GPU_STATISTICS));
 
     for (i = 0; i < EtpGpuAdapterList->Count; i++)
     {
@@ -1542,7 +1459,7 @@ VOID EtQueryProcessGpuStatistics(
 
         for (j = 0; j < gpuAdapter->SegmentCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.hProcess = ProcessHandle;
@@ -1566,7 +1483,7 @@ VOID EtQueryProcessGpuStatistics(
 
         for (j = 0; j < gpuAdapter->NodeCount; j++)
         {
-            memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+            RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
             queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_NODE;
             queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
             queryStatistics.hProcess = ProcessHandle;
@@ -1579,7 +1496,7 @@ VOID EtQueryProcessGpuStatistics(
             }
         }
 
-        memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+        RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
         queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS;
         queryStatistics.AdapterLuid = gpuAdapter->AdapterLuid;
         queryStatistics.hProcess = ProcessHandle;
@@ -1612,7 +1529,7 @@ D3DKMT_CLIENTHINT EtQueryProcessGpuClientHint(
 {
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_PROCESS_ADAPTER;
     queryStatistics.AdapterLuid = AdapterLuid;
     queryStatistics.hProcess = ProcessHandle;

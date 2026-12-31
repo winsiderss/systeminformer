@@ -20,10 +20,20 @@ typedef struct _PV_PE_LOADCONFIG_CONTEXT
     PPV_PROPPAGECONTEXT PropSheetContext;
 } PV_PE_LOADCONFIG_CONTEXT, *PPV_PE_LOADCONFIG_CONTEXT;
 
-#define ADD_VALUE(Name, Value) \
+typedef enum _PV_PE_LOADCONFIG_GROUP_ID
+{
+    PV_PE_LOADCONFIG_GROUP_GENERAL,
+    PV_PE_LOADCONFIG_GROUP_CFG,
+    PV_PE_LOADCONFIG_GROUP_CODE_INTEGRITY,
+    PV_PE_LOADCONFIG_GROUP_RUNTIME,
+    PV_PE_LOADCONFIG_GROUP_ENCLAVE,
+    PV_PE_LOADCONFIG_GROUP_LOCK_PREFIX
+} PV_PE_LOADCONFIG_GROUP_ID;
+
+#define ADD_VALUE(GroupId, Name, Value) \
 { \
     INT lvItemIndex; \
-    lvItemIndex = PhAddListViewItem(lvHandle, MAXINT, Name, NULL); \
+    lvItemIndex = PhAddListViewGroupItem(lvHandle, GroupId, MAXINT, Name, NULL); \
     PhSetListViewSubItem(lvHandle, lvItemIndex, 1, Value); \
 }
 
@@ -161,7 +171,8 @@ PPH_STRING PvpGetPeEnclaveImportsText(
 }
 
 VOID PvpAddPeEnclaveConfig(
-    _In_ HWND lvHandle
+    _In_ HWND lvHandle,
+    _In_ ULONG GroupId
     )
 {
     PH_MAPPED_IMAGE_ENCLAVE_CONFIG enclaveConfigInfo;
@@ -173,35 +184,36 @@ VOID PvpAddPeEnclaveConfig(
     {
         PIMAGE_ENCLAVE_CONFIG32 enclaveConfig = enclaveConfigInfo.EnclaveConfig;
 
-        ADD_VALUE(L"Enclave PolicyFlags", PhaFormatUInt64(enclaveConfig->PolicyFlags, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave FamilyID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->FamilyID))->Buffer);
-        ADD_VALUE(L"Enclave ImageID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->ImageID))->Buffer);
-        ADD_VALUE(L"Enclave ImageVersion", PhaFormatUInt64(enclaveConfig->ImageVersion, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave SecurityVersion", PhaFormatUInt64(enclaveConfig->SecurityVersion, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave EnclaveSize", PhaFormatUInt64(enclaveConfig->EnclaveSize, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave NumberOfThreads", PhaFormatUInt64(enclaveConfig->NumberOfThreads, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave EnclaveFlags", PhaFormatUInt64(enclaveConfig->EnclaveFlags, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave PolicyFlags", PhaFormatUInt64(enclaveConfig->PolicyFlags, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave FamilyID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->FamilyID))->Buffer);
+        ADD_VALUE(GroupId, L"Enclave ImageID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->ImageID))->Buffer);
+        ADD_VALUE(GroupId, L"Enclave ImageVersion", PhaFormatUInt64(enclaveConfig->ImageVersion, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave SecurityVersion", PhaFormatUInt64(enclaveConfig->SecurityVersion, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave EnclaveSize", PhaFormatUInt64(enclaveConfig->EnclaveSize, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave NumberOfThreads", PhaFormatUInt64(enclaveConfig->NumberOfThreads, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave EnclaveFlags", PhaFormatUInt64(enclaveConfig->EnclaveFlags, TRUE)->Buffer);
     }
     else
     {
         PIMAGE_ENCLAVE_CONFIG64 enclaveConfig = enclaveConfigInfo.EnclaveConfig;
 
-        ADD_VALUE(L"Enclave PolicyFlags", PhaFormatUInt64(enclaveConfig->PolicyFlags, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave FamilyID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->FamilyID))->Buffer);
-        ADD_VALUE(L"Enclave ImageID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->ImageID))->Buffer);
-        ADD_VALUE(L"Enclave ImageVersion", PhaFormatUInt64(enclaveConfig->ImageVersion, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave SecurityVersion", PhaFormatUInt64(enclaveConfig->SecurityVersion, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave EnclaveSize", PhaFormatUInt64(enclaveConfig->EnclaveSize, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave NumberOfThreads", PhaFormatUInt64(enclaveConfig->NumberOfThreads, TRUE)->Buffer);
-        ADD_VALUE(L"Enclave EnclaveFlags", PhaFormatUInt64(enclaveConfig->EnclaveFlags, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave PolicyFlags", PhaFormatUInt64(enclaveConfig->PolicyFlags, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave FamilyID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->FamilyID))->Buffer);
+        ADD_VALUE(GroupId, L"Enclave ImageID", PH_AUTO_T(PH_STRING, PhFormatGuid((PGUID)enclaveConfig->ImageID))->Buffer);
+        ADD_VALUE(GroupId, L"Enclave ImageVersion", PhaFormatUInt64(enclaveConfig->ImageVersion, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave SecurityVersion", PhaFormatUInt64(enclaveConfig->SecurityVersion, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave EnclaveSize", PhaFormatUInt64(enclaveConfig->EnclaveSize, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave NumberOfThreads", PhaFormatUInt64(enclaveConfig->NumberOfThreads, TRUE)->Buffer);
+        ADD_VALUE(GroupId, L"Enclave EnclaveFlags", PhaFormatUInt64(enclaveConfig->EnclaveFlags, TRUE)->Buffer);
     }
 
-    ADD_VALUE(L"Enclave NumberOfImports", PhaFormatUInt64(enclaveConfigInfo.NumberOfImports, TRUE)->Buffer);
-    ADD_VALUE(L"Enclave Imports", PH_AUTO_T(PH_STRING, PvpGetPeEnclaveImportsText(&enclaveConfigInfo))->Buffer);
+    ADD_VALUE(GroupId, L"Enclave NumberOfImports", PhaFormatUInt64(enclaveConfigInfo.NumberOfImports, TRUE)->Buffer);
+    ADD_VALUE(GroupId, L"Enclave Imports", PH_AUTO_T(PH_STRING, PvpGetPeEnclaveImportsText(&enclaveConfigInfo))->Buffer);
 }
 
 VOID PvpAddPeLockPrefixTable(
-    _In_ HWND lvHandle
+    _In_ HWND lvHandle,
+    _In_ ULONG GroupId
     )
 {
     PH_MAPPED_IMAGE_LOCK_PREFIX lockPrefix;
@@ -212,7 +224,7 @@ VOID PvpAddPeLockPrefixTable(
 
     for (i = 0; i < lockPrefix.NumberOfEntries; i++)
     {
-        ADD_VALUE(
+        ADD_VALUE(GroupId,
             PhaFormatString(L"Lock prefix %lu", i)->Buffer,
             PhaFormatString(L"0x%I64x", lockPrefix.Entries[i])->Buffer
             );
@@ -267,7 +279,15 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
             PhAddListViewColumn(context->ListViewHandle, 0, 0, 0, LVCFMT_LEFT, 220, L"Name");
             PhAddListViewColumn(context->ListViewHandle, 1, 1, 1, LVCFMT_LEFT, 170, L"Value");
             PhSetExtendedListView(context->ListViewHandle);
+            ListView_EnableGroupView(context->ListViewHandle, TRUE);
+            PhAddListViewGroup(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_GENERAL, L"General");
+            PhAddListViewGroup(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_CFG, L"Control Flow Guard");
+            PhAddListViewGroup(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_CODE_INTEGRITY, L"Code Integrity");
+            PhAddListViewGroup(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_RUNTIME, L"Runtime and relocation");
+            PhAddListViewGroup(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_ENCLAVE, L"Enclave configuration");
+            PhAddListViewGroup(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_LOCK_PREFIX, L"Lock prefix table");
             PhLoadListViewColumnsFromSetting(L"ImageLoadCfgListViewColumns", context->ListViewHandle);
+            PhLoadListViewGroupStatesFromSetting(L"ImageLoadCfgListViewGroupStates", context->ListViewHandle);
             PvConfigTreeBorders(context->ListViewHandle);
 
             PhInitializeLayoutManager(&context->LayoutManager, hwndDlg);
@@ -281,76 +301,76 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
                 PhSecondsSince1970ToTime((Config)->TimeDateStamp, &time); \
                 PhLargeIntegerToLocalSystemTime(&systemTime, &time); \
                 \
-                ADD_VALUE(L"Time stamp", (Config)->TimeDateStamp ? PhaFormatDateTime(&systemTime)->Buffer : L"0"); \
-                ADD_VALUE(L"Version", PhaFormatString(L"%u.%u", (Config)->MajorVersion, (Config)->MinorVersion)->Buffer); \
-                ADD_VALUE(L"Global flags to clear", PhaFormatString(L"0x%x", (Config)->GlobalFlagsClear)->Buffer); \
-                ADD_VALUE(L"Global flags to set", PhaFormatString(L"0x%x", (Config)->GlobalFlagsSet)->Buffer); \
-                ADD_VALUE(L"Critical section default timeout", PhaFormatUInt64((Config)->CriticalSectionDefaultTimeout, TRUE)->Buffer); \
-                ADD_VALUE(L"De-commit free block threshold", PhaFormatUInt64((Config)->DeCommitFreeBlockThreshold, TRUE)->Buffer); \
-                ADD_VALUE(L"De-commit total free threshold", PhaFormatUInt64((Config)->DeCommitTotalFreeThreshold, TRUE)->Buffer); \
-                ADD_VALUE(L"Lock prefix table", PhaFormatString(L"0x%x", (Config)->LockPrefixTable)->Buffer); \
-                ADD_VALUE(L"Maximum allocation size", PhaFormatString(L"0x%Ix", (Config)->MaximumAllocationSize)->Buffer); \
-                ADD_VALUE(L"Virtual memory threshold", PhaFormatString(L"0x%Ix", (Config)->VirtualMemoryThreshold)->Buffer); \
-                ADD_VALUE(L"Process heap flags", PhaFormatString(L"0x%Ix", (Config)->ProcessHeapFlags)->Buffer); \
-                ADD_VALUE(L"Process affinity mask", PhaFormatString(L"0x%Ix", (Config)->ProcessAffinityMask)->Buffer); \
-                ADD_VALUE(L"CSD version", PhaFormatString(L"%u", (Config)->CSDVersion)->Buffer); \
-                ADD_VALUE(L"Dependent load flags", PH_AUTO_T(PH_STRING, PvpGetPeDependentLoadFlagsText((Config)->DependentLoadFlags))->Buffer); \
-                ADD_VALUE(L"Edit list", PhaFormatString(L"0x%Ix", (Config)->EditList)->Buffer); \
-                ADD_VALUE(L"Security cookie", PhaFormatString(L"0x%Ix", (Config)->SecurityCookie)->Buffer); \
-                ADD_VALUE(L"SEH handler table", PhaFormatString(L"0x%Ix", (Config)->SEHandlerTable)->Buffer); \
-                ADD_VALUE(L"SEH handler count", PhaFormatUInt64((Config)->SEHandlerCount, TRUE)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Time stamp", (Config)->TimeDateStamp ? PhaFormatDateTime(&systemTime)->Buffer : L"0"); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Version", PhaFormatString(L"%u.%u", (Config)->MajorVersion, (Config)->MinorVersion)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Global flags to clear", PhaFormatString(L"0x%x", (Config)->GlobalFlagsClear)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Global flags to set", PhaFormatString(L"0x%x", (Config)->GlobalFlagsSet)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Critical section default timeout", PhaFormatUInt64((Config)->CriticalSectionDefaultTimeout, TRUE)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"De-commit free block threshold", PhaFormatUInt64((Config)->DeCommitFreeBlockThreshold, TRUE)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"De-commit total free threshold", PhaFormatUInt64((Config)->DeCommitTotalFreeThreshold, TRUE)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Lock prefix table", PhaFormatString(L"0x%x", (Config)->LockPrefixTable)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Maximum allocation size", PhaFormatString(L"0x%Ix", (Config)->MaximumAllocationSize)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Virtual memory threshold", PhaFormatString(L"0x%Ix", (Config)->VirtualMemoryThreshold)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Process heap flags", PhaFormatString(L"0x%Ix", (Config)->ProcessHeapFlags)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Process affinity mask", PhaFormatString(L"0x%Ix", (Config)->ProcessAffinityMask)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"CSD version", PhaFormatString(L"%u", (Config)->CSDVersion)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Dependent load flags", PH_AUTO_T(PH_STRING, PvpGetPeDependentLoadFlagsText((Config)->DependentLoadFlags))->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Edit list", PhaFormatString(L"0x%Ix", (Config)->EditList)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"Security cookie", PhaFormatString(L"0x%Ix", (Config)->SecurityCookie)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"SEH handler table", PhaFormatString(L"0x%Ix", (Config)->SEHandlerTable)->Buffer); \
+                ADD_VALUE(PV_PE_LOADCONFIG_GROUP_GENERAL, L"SEH handler count", PhaFormatUInt64((Config)->SEHandlerCount, TRUE)->Buffer); \
                 \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, GuardCFCheckFunctionPointer)) \
                 { \
-                    ADD_VALUE(L"CFG guard flags", PH_AUTO_T(PH_STRING, PvpGetPeGuardFlagsText((Config)->GuardFlags))->Buffer); \
-                    ADD_VALUE(L"CFG check-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardCFCheckFunctionPointer)->Buffer); \
-                    ADD_VALUE(L"CFG dispatch-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardCFDispatchFunctionPointer)->Buffer); \
-                    ADD_VALUE(L"CFG function table", PhaFormatString(L"0x%Ix", (Config)->GuardCFFunctionTable)->Buffer); \
-                    ADD_VALUE(L"CFG function table count", PhaFormatUInt64((Config)->GuardCFFunctionCount, TRUE)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG guard flags", PH_AUTO_T(PH_STRING, PvpGetPeGuardFlagsText((Config)->GuardFlags))->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG check-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardCFCheckFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG dispatch-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardCFDispatchFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG function table", PhaFormatString(L"0x%Ix", (Config)->GuardCFFunctionTable)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG function table count", PhaFormatUInt64((Config)->GuardCFFunctionCount, TRUE)->Buffer); \
                     if (RTL_CONTAINS_FIELD((Config), (Config)->Size, GuardAddressTakenIatEntryTable)) \
                     { \
-                        ADD_VALUE(L"CFG IatEntry table", PhaFormatString(L"0x%Ix", (Config)->GuardAddressTakenIatEntryTable)->Buffer); \
-                        ADD_VALUE(L"CFG IatEntry table entry count", PhaFormatUInt64((Config)->GuardAddressTakenIatEntryCount, TRUE)->Buffer); \
+                        ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG IatEntry table", PhaFormatString(L"0x%Ix", (Config)->GuardAddressTakenIatEntryTable)->Buffer); \
+                        ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG IatEntry table entry count", PhaFormatUInt64((Config)->GuardAddressTakenIatEntryCount, TRUE)->Buffer); \
                     } \
                     if (RTL_CONTAINS_FIELD((Config), (Config)->Size, GuardLongJumpTargetTable)) \
                     { \
-                        ADD_VALUE(L"CFG LongJump table", PhaFormatString(L"0x%Ix", (Config)->GuardLongJumpTargetTable)->Buffer); \
-                        ADD_VALUE(L"CFG LongJump table entry count", PhaFormatUInt64((Config)->GuardLongJumpTargetCount, TRUE)->Buffer); \
+                        ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG LongJump table", PhaFormatString(L"0x%Ix", (Config)->GuardLongJumpTargetTable)->Buffer); \
+                        ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"CFG LongJump table entry count", PhaFormatUInt64((Config)->GuardLongJumpTargetCount, TRUE)->Buffer); \
                     } \
                 } \
                 \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, CodeIntegrity)) \
                 { \
-                    ADD_VALUE(L"CI flags", PhaFormatString(L"0x%x", (Config)->CodeIntegrity.Flags)->Buffer); \
-                    ADD_VALUE(L"CI catalog", PhaFormatString(L"0x%Ix", (Config)->CodeIntegrity.Catalog)->Buffer); \
-                    ADD_VALUE(L"CI catalog offset", PhaFormatString(L"0x%Ix", (Config)->CodeIntegrity.CatalogOffset)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CODE_INTEGRITY, L"CI flags", PhaFormatString(L"0x%x", (Config)->CodeIntegrity.Flags)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CODE_INTEGRITY, L"CI catalog", PhaFormatString(L"0x%Ix", (Config)->CodeIntegrity.Catalog)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CODE_INTEGRITY, L"CI catalog offset", PhaFormatString(L"0x%Ix", (Config)->CodeIntegrity.CatalogOffset)->Buffer); \
                 } \
                 \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, DynamicValueRelocTable)) \
                 { \
-                    ADD_VALUE(L"DynamicValue relocation table", PhaFormatString(L"0x%Ix", (Config)->DynamicValueRelocTable)->Buffer); \
-                    ADD_VALUE(L"Hybrid metadata pointer", PhaFormatString(L"0x%Ix", (Config)->CHPEMetadataPointer)->Buffer); \
-                    ADD_VALUE(L"GuardRF failure-function routine", PhaFormatString(L"0x%Ix", (Config)->GuardRFFailureRoutine)->Buffer); \
-                    ADD_VALUE(L"GuardRF failure-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardRFFailureRoutineFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"DynamicValue relocation table", PhaFormatString(L"0x%Ix", (Config)->DynamicValueRelocTable)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"Hybrid metadata pointer", PhaFormatString(L"0x%Ix", (Config)->CHPEMetadataPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"GuardRF failure-function routine", PhaFormatString(L"0x%Ix", (Config)->GuardRFFailureRoutine)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"GuardRF failure-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardRFFailureRoutineFunctionPointer)->Buffer); \
                 } \
                 \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, DynamicValueRelocTableOffset)) \
                 { \
-                    ADD_VALUE(L"DynamicValue relocation table offset", PhaFormatString(L"0x%Ix", (Config)->DynamicValueRelocTableOffset)->Buffer); \
-                    ADD_VALUE(L"DynamicValue relocation section", PhaFormatString(L"%u", (Config)->DynamicValueRelocTableSection)->Buffer); \
-                    ADD_VALUE(L"GuardRF verify-stack pointer", PhaFormatString(L"0x%Ix", (Config)->GuardRFVerifyStackPointerFunctionPointer)->Buffer); \
-                    ADD_VALUE(L"Hot patching table offset", PhaFormatString(L"0x%Ix", (Config)->HotPatchTableOffset)->Buffer); \
-                    ADD_VALUE(L"Enclave configuration pointer", PhaFormatString(L"0x%Ix", (Config)->EnclaveConfigurationPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"DynamicValue relocation table offset", PhaFormatString(L"0x%Ix", (Config)->DynamicValueRelocTableOffset)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"DynamicValue relocation section", PhaFormatString(L"%u", (Config)->DynamicValueRelocTableSection)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"GuardRF verify-stack pointer", PhaFormatString(L"0x%Ix", (Config)->GuardRFVerifyStackPointerFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"Hot patching table offset", PhaFormatString(L"0x%Ix", (Config)->HotPatchTableOffset)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"Enclave configuration pointer", PhaFormatString(L"0x%Ix", (Config)->EnclaveConfigurationPointer)->Buffer); \
                 } \
                 \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, VolatileMetadataPointer)) \
                 { \
-                    ADD_VALUE(L"Volatile metadata pointer", PhaFormatString(L"0x%Ix", (Config)->VolatileMetadataPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_RUNTIME, L"Volatile metadata pointer", PhaFormatString(L"0x%Ix", (Config)->VolatileMetadataPointer)->Buffer); \
                 } \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, GuardEHContinuationTable)) \
                 { \
-                    ADD_VALUE(L"Guard EH Continuation table", PhaFormatString(L"0x%Ix", (Config)->GuardEHContinuationTable)->Buffer); \
-                    ADD_VALUE(L"Guard EH Continuation table entry count", PhaFormatUInt64((Config)->GuardEHContinuationCount, TRUE)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"Guard EH Continuation table", PhaFormatString(L"0x%Ix", (Config)->GuardEHContinuationTable)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"Guard EH Continuation table entry count", PhaFormatUInt64((Config)->GuardEHContinuationCount, TRUE)->Buffer); \
                 } \
             }
 
@@ -358,13 +378,13 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
             { \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, GuardXFGCheckFunctionPointer)) \
                 { \
-                    ADD_VALUE(L"XFG check-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardXFGCheckFunctionPointer)->Buffer); \
-                    ADD_VALUE(L"XFG dispatch-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardXFGDispatchFunctionPointer)->Buffer); \
-                    ADD_VALUE(L"XFG table dispatch-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardXFGTableDispatchFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"XFG check-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardXFGCheckFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"XFG dispatch-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardXFGDispatchFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"XFG table dispatch-function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardXFGTableDispatchFunctionPointer)->Buffer); \
                 } \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, CastGuardOsDeterminedFailureMode)) \
                 { \
-                    ADD_VALUE(L"Cast guard failure mode", PhaFormatString(L"0x%Ix", (Config)->CastGuardOsDeterminedFailureMode)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"Cast guard failure mode", PhaFormatString(L"0x%Ix", (Config)->CastGuardOsDeterminedFailureMode)->Buffer); \
                 } \
             }
 
@@ -372,7 +392,7 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
             { \
                 if (RTL_CONTAINS_FIELD((Config), (Config)->Size, GuardMemcpyFunctionPointer)) \
                 { \
-                    ADD_VALUE(L"Guard memcpy function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardMemcpyFunctionPointer)->Buffer); \
+                    ADD_VALUE(PV_PE_LOADCONFIG_GROUP_CFG, L"Guard memcpy function pointer", PhaFormatString(L"0x%Ix", (Config)->GuardMemcpyFunctionPointer)->Buffer); \
                 } \
             }
 
@@ -387,8 +407,8 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
                 #if defined(NTDDI_WIN10_NI) && (NTDDI_VERSION >= NTDDI_WIN10_NI)
                     ADD_VALUES3(IMAGE_LOAD_CONFIG_DIRECTORY32, config32);
                 #endif
-                    PvpAddPeEnclaveConfig(context->ListViewHandle);
-                    PvpAddPeLockPrefixTable(context->ListViewHandle);
+                    PvpAddPeEnclaveConfig(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_ENCLAVE);
+                    PvpAddPeLockPrefixTable(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_LOCK_PREFIX);
                 }
             }
             else
@@ -402,8 +422,8 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
                 #if defined(NTDDI_WIN10_NI) && (NTDDI_VERSION >= NTDDI_WIN10_NI)
                     ADD_VALUES3(IMAGE_LOAD_CONFIG_DIRECTORY64, config64);
                 #endif
-                    PvpAddPeEnclaveConfig(context->ListViewHandle);
-                    PvpAddPeLockPrefixTable(context->ListViewHandle);
+                    PvpAddPeEnclaveConfig(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_ENCLAVE);
+                    PvpAddPeLockPrefixTable(context->ListViewHandle, PV_PE_LOADCONFIG_GROUP_LOCK_PREFIX);
                 }
             }
 
@@ -413,6 +433,7 @@ INT_PTR CALLBACK PvPeLoadConfigDlgProc(
     case WM_DESTROY:
         {
             PhSaveListViewColumnsToSetting(L"ImageLoadCfgListViewColumns", context->ListViewHandle);
+            PhSaveListViewGroupStatesToSetting(L"ImageLoadCfgListViewGroupStates", context->ListViewHandle);
             PhRemoveWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
             PhFree(context);
         }

@@ -1049,9 +1049,9 @@ PPH_STRING PhGetPnPDeviceName(
             else
                 deviceDesc = PhCreateString2(&displayDesc);
 
-            if (deviceName->Length >= sizeof(UNICODE_NULL) && deviceName->Buffer[deviceName->Length / sizeof(WCHAR)] == UNICODE_NULL)
+            if (deviceName->Length >= sizeof(UNICODE_NULL) && deviceName->Buffer[deviceName->Length / sizeof(WCHAR) - 1] == UNICODE_NULL)
                 deviceName->Length -= sizeof(UNICODE_NULL); // PhTrimToNullTerminatorString(deviceName);
-            if (deviceDesc->Length >= sizeof(UNICODE_NULL) && deviceDesc->Buffer[deviceDesc->Length / sizeof(WCHAR)] == UNICODE_NULL)
+            if (deviceDesc->Length >= sizeof(UNICODE_NULL) && deviceDesc->Buffer[deviceDesc->Length / sizeof(WCHAR) - 1] == UNICODE_NULL)
                 deviceDesc->Length -= sizeof(UNICODE_NULL); // PhTrimToNullTerminatorString(deviceDesc);
 
             if (!PhIsNullOrEmptyString(deviceDesc))
@@ -1195,9 +1195,23 @@ NTSTATUS PhGetSectionFileName(
     NTSTATUS status;
     SIZE_T viewSize;
     PVOID viewBase;
+    ULONG allocationType;
+    SECTION_BASIC_INFORMATION basicInfo;
 
-    viewSize = PAGE_SIZE;
+    viewSize = 1; // Rounded up to a page. PAGE_SIZE fails for sections smaller than a page.
     viewBase = NULL;
+    allocationType = 0;
+
+    // MEM_MAPPED maps image sections without generating image load notifications,
+    // but fails with STATUS_INVALID_PARAMETER for data sections.
+    if (
+        WindowsVersion >= WINDOWS_10_RS3 &&
+        NT_SUCCESS(PhGetSectionBasicInformation(SectionHandle, &basicInfo)) &&
+        FlagOn(basicInfo.AllocationAttributes, SEC_IMAGE)
+        )
+    {
+        allocationType = MEM_MAPPED;
+    }
 
     status = PhMapViewOfSection(
         SectionHandle,
@@ -1207,7 +1221,7 @@ NTSTATUS PhGetSectionFileName(
         NULL,
         &viewSize,
         ViewUnmap,
-        WindowsVersion >= WINDOWS_10_RS2 ? MEM_MAPPED : 0,
+        allocationType,
         PAGE_READONLY
         );
 
@@ -1735,18 +1749,8 @@ NTSTATUS PhpGetBestObjectName(
                 if (NT_SUCCESS(status))
                 {
                     PH_FORMAT format[4];
-                    PCWSTR sectionType = L"Unknown";
 
-                    if (basicInfo.AllocationAttributes & SEC_COMMIT)
-                        sectionType = L"Commit";
-                    else if (basicInfo.AllocationAttributes & SEC_FILE)
-                        sectionType = L"File";
-                    else if (basicInfo.AllocationAttributes & SEC_IMAGE)
-                        sectionType = L"Image";
-                    else if (basicInfo.AllocationAttributes & SEC_RESERVE)
-                        sectionType = L"Reserve";
-
-                    PhInitFormatS(&format[0], sectionType);
+                    PhInitFormatS(&format[0], PhGetSectionTypeString(basicInfo.AllocationAttributes));
                     PhInitFormatS(&format[1], L" (");
                     PhInitFormatSize(&format[2], basicInfo.MaximumSize.QuadPart);
                     PhInitFormatC(&format[3], ')');

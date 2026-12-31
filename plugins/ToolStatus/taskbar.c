@@ -295,7 +295,7 @@ HICON PhBitmapToIcon(
     ICONINFO iconInfo;
     BITMAP bitmapInfo;
 
-    memset(&bitmapInfo, 0, sizeof(BITMAP));
+    RtlZeroMemory(&bitmapInfo, sizeof(BITMAP));
 
     if (GetObject(Bitmap, sizeof(BITMAP), &bitmapInfo) == 0)
         return NULL;
@@ -303,7 +303,7 @@ HICON PhBitmapToIcon(
     if (!(mask = CreateBitmap(bitmapInfo.bmWidth, bitmapInfo.bmHeight, 1, 1, NULL)))
         return NULL;
 
-    memset(&iconInfo, 0, sizeof(ICONINFO));
+    RtlZeroMemory(&iconInfo, sizeof(ICONINFO));
     iconInfo.fIcon = TRUE;
     iconInfo.xHotspot = 0;
     iconInfo.yHotspot = 0;

@@ -106,7 +106,7 @@ VOID EtpQueryAdapterRegistryInfo(
 {
     D3DKMT_ADAPTERREGISTRYINFO adapterInfo;
 
-    memset(&adapterInfo, 0, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
+    RtlZeroMemory(&adapterInfo, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -125,7 +125,7 @@ VOID EtpQueryAdapterDriverModel(
 {
     D3DKMT_DRIVERVERSION d3dkmtDriverVersion;
 
-    memset(&d3dkmtDriverVersion, 0, sizeof(D3DKMT_DRIVERVERSION));
+    RtlZeroMemory(&d3dkmtDriverVersion, sizeof(D3DKMT_DRIVERVERSION));
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -149,8 +149,8 @@ VOID EtpQueryAdapterDriverVersion(
     D3DKMT_UMD_DRIVER_VERSION driverUserVersion;
     D3DKMT_KMD_DRIVER_VERSION driverKernelVersion;
 
-    memset(&driverUserVersion, 0, sizeof(D3DKMT_UMD_DRIVER_VERSION));
-    memset(&driverKernelVersion, 0, sizeof(D3DKMT_KMD_DRIVER_VERSION));
+    RtlZeroMemory(&driverUserVersion, sizeof(D3DKMT_UMD_DRIVER_VERSION));
+    RtlZeroMemory(&driverKernelVersion, sizeof(D3DKMT_KMD_DRIVER_VERSION));
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -193,7 +193,7 @@ VOID EtpQueryAdapterDeviceIds(
 {
     D3DKMT_QUERY_DEVICE_IDS adapterDeviceId;
 
-    memset(&adapterDeviceId, 0, sizeof(D3DKMT_QUERY_DEVICE_IDS));
+    RtlZeroMemory(&adapterDeviceId, sizeof(D3DKMT_QUERY_DEVICE_IDS));
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -224,7 +224,7 @@ VOID EtpQueryAdapterPerfInfo(
     D3DKMT_NODE_PERFDATA nodePerfData;
     D3DKMT_ADAPTER_PERFDATA adapterPerfData;
 
-    memset(&nodePerfData, 0, sizeof(D3DKMT_NODE_PERFDATA));
+    RtlZeroMemory(&nodePerfData, sizeof(D3DKMT_NODE_PERFDATA));
     nodePerfData.NodeOrdinal = 0;
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
@@ -237,24 +237,26 @@ VOID EtpQueryAdapterPerfInfo(
         PH_FORMAT format[2];
         WCHAR formatBuffer[256];
 
-        PhInitFormatI64U(&format[0], nodePerfData.Frequency / 1000 / 1000);
+        PhInitFormatFD(&format[0], (DOUBLE)nodePerfData.Frequency / 1000000.0, 3);
+        format[0].Type |= FormatCropZeros; // keep fractional MHz, drop trailing zeros
         PhInitFormatS(&format[1], L" MHz");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_GPUFREQUENCY, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_GPUFREQUENCY, 1, PhaFormatString(L"%I64u MHz", nodePerfData.Frequency / 1000 / 1000)->Buffer);
+            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_GPUFREQUENCY, 1, PhaFormatString(L"%.3f MHz", (DOUBLE)nodePerfData.Frequency / 1000000.0)->Buffer);
 
-        PhInitFormatI64U(&format[0], nodePerfData.MaxFrequency / 1000 / 1000);
+        PhInitFormatFD(&format[0], (DOUBLE)nodePerfData.MaxFrequency / 1000000.0, 3);
+        format[0].Type |= FormatCropZeros; // keep fractional MHz, drop trailing zeros
         PhInitFormatS(&format[1], L" MHz");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_GPUMAXFREQUENCY, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_GPUMAXFREQUENCY, 1, PhaFormatString(L"%I64u MHz", nodePerfData.MaxFrequency / 1000 / 1000)->Buffer);
+            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_GPUMAXFREQUENCY, 1, PhaFormatString(L"%.3f MHz", (DOUBLE)nodePerfData.MaxFrequency / 1000000.0)->Buffer);
     }
 
-    memset(&adapterPerfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+    RtlZeroMemory(&adapterPerfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -266,13 +268,14 @@ VOID EtpQueryAdapterPerfInfo(
         PH_FORMAT format[2];
         WCHAR formatBuffer[256];
 
-        PhInitFormatI64U(&format[0], adapterPerfData.MemoryFrequency / 1000 / 1000);
+        PhInitFormatFD(&format[0], (DOUBLE)adapterPerfData.MemoryFrequency / 1000000.0, 3);
+        format[0].Type |= FormatCropZeros; // keep fractional MHz, drop trailing zeros
         PhInitFormatS(&format[1], L" MHz");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, PhaFormatString(L"%I64u MHz", adapterPerfData.MemoryFrequency / 1000 / 1000)->Buffer);
+            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, PhaFormatString(L"%.3f MHz", (DOUBLE)adapterPerfData.MemoryFrequency / 1000000.0)->Buffer);
 
         PhInitFormatSize(&format[0], adapterPerfData.MemoryBandwidth);
 
@@ -295,13 +298,18 @@ VOID EtpQueryAdapterPerfInfo(
         else
             PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_FANRPM, 1, PhaFormatUInt64(adapterPerfData.FanRPM, FALSE)->Buffer);
 
-        PhInitFormatI64U(&format[0], PhMultiplyDivide((ULONG)adapterPerfData.Power, 100, 1000));
+        // Power and Temperature are reported in tenths (of a percent and of a degree Celsius). Keep the
+        // fraction: integer division truncated 99.9% to 99% and 65.9 C to 65 C. (dmex)
+        FLOAT powerUsage = (FLOAT)adapterPerfData.Power / 10.0f;
+        FLOAT celsiusTemp = (FLOAT)adapterPerfData.Temperature / 10.0f;
+
+        PhInitFormatF(&format[0], powerUsage, 1);
         PhInitFormatS(&format[1], L"%");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, PhaFormatString(L"%lu%%", PhMultiplyDivide((ULONG)adapterPerfData.Power, 100, 1000))->Buffer);
+            PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, PhaFormatString(L"%.1f%%", powerUsage)->Buffer);
 
         //if (PhGetIntegerSetting(SETTING_NAME_ENABLE_FAHRENHEIT))
         //{
@@ -326,9 +334,7 @@ VOID EtpQueryAdapterPerfInfo(
         //}
         //else
         {
-            ULONG gpuCurrentTemp = PhMultiplyDivide((ULONG)adapterPerfData.Temperature, 100, 1000);
-
-            PhInitFormatI64U(&format[0], gpuCurrentTemp);
+            PhInitFormatF(&format[0], celsiusTemp, 1);
             PhInitFormatS(&format[1], L"\u00b0C");
 
             if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), formatBuffer, sizeof(formatBuffer), NULL))
@@ -338,8 +344,8 @@ VOID EtpQueryAdapterPerfInfo(
             else
             {
                 PhSetListViewSubItem(ListViewClass, GPUADAPTER_DETAILS_INDEX_TEMPERATURE, 1, PhaFormatString(
-                    L"%lu\u00b0C",
-                    gpuCurrentTemp
+                    L"%.1f\u00b0C",
+                    celsiusTemp
                     )->Buffer);
             }
         }
@@ -400,7 +406,8 @@ INT_PTR CALLBACK GraphicsDeviceDetailsDlgProc(
             context->DialogHandle = WindowHandle;
             context->ListViewHandle = GetDlgItem(WindowHandle, IDC_GPULIST);
 
-            PhSetApplicationWindowIconEx(WindowHandle, PhGetWindowDpi(WindowHandle));
+            PhInitializeLayoutManager(&context->LayoutManager, WindowHandle);
+            PhSetApplicationWindowIconEx(WindowHandle, context->LayoutManager.WindowDpi);
 
             PhSetListViewStyle(context->ListViewHandle, FALSE, TRUE);
             PhSetControlTheme(context->ListViewHandle, L"explorer");
@@ -408,10 +415,9 @@ INT_PTR CALLBACK GraphicsDeviceDetailsDlgProc(
             PhAddListViewColumn(context->ListViewHandle, 1, 1, 1, LVCFMT_LEFT, 200, L"Value");
             PhSetExtendedListView(context->ListViewHandle);
 
-            context->WindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle));
+            context->WindowFont = PhCreateTreeWindowFont(context->LayoutManager.WindowDpi);
             SetWindowFont(context->ListViewHandle, context->WindowFont, FALSE);
 
-            PhInitializeLayoutManager(&context->LayoutManager, WindowHandle);
             PhAddLayoutItem(&context->LayoutManager, context->ListViewHandle, NULL, PH_ANCHOR_ALL);
 
             if (PhValidWindowPlacementFromSetting(SETTING_NAME_GRAPHICS_DETAILS_WINDOW_POSITION))

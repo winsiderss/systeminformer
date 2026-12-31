@@ -246,7 +246,7 @@ EXTERN_C NTSTATUS UpdateDownloadFileWithDeliveryOptimization(
     else if (Context->ToastMode)
         UpdaterUpdateProgressToast(Context, L"Initializing Delivery Optimization...");
 
-    memset(Result, 0, sizeof(UPDATER_DOWNLOAD_RESULT));
+    RtlZeroMemory(Result, sizeof(UPDATER_DOWNLOAD_RESULT));
 
     if (Context->SetupFileHandle)
     {

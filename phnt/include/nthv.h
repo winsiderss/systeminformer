@@ -3367,11 +3367,12 @@ typedef union _HV_PARTITION_PRIVILEGE_MASK
         ULONG64  AccessPartitionReferenceTsc : 1;
         ULONG64  AccessGuestIdleReg : 1;
         ULONG64  AccessFrequencyRegs : 1;
-        ULONG64  AccessDebugRegs : 1;
+        ULONG64  AccessDebugRegs : 1; // Reserved0 since 26H1
         ULONG64  AccessReenlightenmentControls : 1;
 // Symbol Files
         ULONG64  AccessRootSchedulerReg : 1;
-        ULONG64  Reserved1:17;
+        ULONG64  AccessTscInvariantControls : 1;
+        ULONG64  Reserved1 : 16;
 
         //
         // Access to hypercalls
@@ -3406,6 +3407,12 @@ typedef union _HV_PARTITION_PRIVILEGE_MASK
         ULONG64  Isolation : 1;
         ULONG64  Reserved3 : 9;
 
+    };
+
+    struct
+    {
+        ULONG64 : 4;
+        ULONG64 AccessIntrCtrlRegs : 1;
     };
 
 } HV_PARTITION_PRIVILEGE_MASK, *PHV_PARTITION_PRIVILEGE_MASK;
@@ -4112,44 +4119,61 @@ typedef struct _HV_X64_HYPERVISOR_FEATURES
     {
         ULONG MaxSupportedCState : 4;
         ULONG HpetNeededForC3PowerState_Deprecated : 1;
-        ULONG Reserved : 27;
+        ULONG InvariantMperfAvailable : 1;
+        ULONG SupervisorShadowStackAvailable : 1;
+        ULONG ArchPmuAvailable : 1;
+        ULONG ExceptionTrapInterceptAvailable : 1;
+        ULONG VpDispatchInterruptInjectionAvailable : 1;
+        ULONG GhcbRootMappingAvailable : 1;
+        ULONG MsrPermissionListAvailable : 1;
+        ULONG Reserved : 20;
     };
 
     //
     // Edx
     //
-    struct
+    union
     {
-        ULONG MwaitAvailable_Deprecated : 1;
-        ULONG GuestDebuggingAvailable : 1;
-        ULONG PerformanceMonitorsAvailable : 1;
-        ULONG CpuDynamicPartitioningAvailable : 1;
-        ULONG XmmRegistersForFastHypercallAvailable : 1;
-        ULONG GuestIdleAvailable : 1;
-        ULONG HypervisorSleepStateSupportAvailable : 1;
-        ULONG NumaDistanceQueryAvailable : 1;
-        ULONG FrequencyRegsAvailable : 1;
-        ULONG SyntheticMachineCheckAvailable : 1;
-        ULONG GuestCrashRegsAvailable : 1;
-        ULONG DebugRegsAvailable : 1;
-        ULONG Npiep1Available : 1;
-        ULONG DisableHypervisorAvailable : 1;
-        ULONG ExtendedGvaRangesForFlushVirtualAddressListAvailable : 1;
-        ULONG FastHypercallOutputAvailable : 1;
-        ULONG SvmFeaturesAvailable : 1;
-        ULONG SintPollingModeAvailable : 1;
-        ULONG HypercallMsrLockAvailable : 1;
-        ULONG DirectSyntheticTimers : 1;
-        ULONG RegisterPatAvailable : 1;
-        ULONG RegisterBndcfgsAvailable : 1;
-        ULONG WatchdogTimerAvailable : 1;
-        ULONG SyntheticTimeUnhaltedTimerAvailable : 1;
-        ULONG DeviceDomainsAvailable : 1;
-        ULONG S1DeviceDomainsAvailable : 1;
-        ULONG LbrAvailable : 1;
-        ULONG IptAvailable : 1;
-        ULONG CrossVtlFlushAvailable : 1;
-        ULONG Reserved1 : 3;
+        struct
+        {
+            ULONG MwaitAvailable_Deprecated : 1;
+            ULONG GuestDebuggingAvailable : 1;
+            ULONG PerformanceMonitorsAvailable : 1;
+            ULONG CpuDynamicPartitioningAvailable : 1;
+            ULONG XmmRegistersForFastHypercallAvailable : 1;
+            ULONG GuestIdleAvailable : 1;
+            ULONG HypervisorSleepStateSupportAvailable : 1;
+            ULONG NumaDistanceQueryAvailable : 1;
+            ULONG FrequencyRegsAvailable : 1;
+            ULONG SyntheticMachineCheckAvailable : 1;
+            ULONG GuestCrashRegsAvailable : 1;
+            ULONG DebugRegsAvailableDeprecated : 1; // DebugRegsAvailable before 26H1
+            ULONG Npiep1Available : 1;
+            ULONG DisableHypervisorAvailable : 1;
+            ULONG ExtendedGvaRangesForFlushVirtualAddressListAvailable : 1;
+            ULONG FastHypercallOutputAvailable : 1;
+            ULONG SvmFeaturesAvailable : 1;
+            ULONG SintPollingModeAvailable : 1;
+            ULONG HypercallMsrLockAvailable : 1;
+            ULONG DirectSyntheticTimers : 1;
+            ULONG RegisterPatAvailable : 1;
+            ULONG RegisterBndcfgsAvailable : 1;
+            ULONG WatchdogTimerAvailable : 1;
+            ULONG SyntheticTimeUnhaltedTimerAvailable : 1;
+            ULONG DeviceDomainsAvailable : 1;
+            ULONG S1DeviceDomainsAvailable : 1;
+            ULONG LbrAvailable : 1;
+            ULONG IptAvailable : 1;
+            ULONG CrossVtlFlushAvailable : 1;
+            ULONG IdleSpecCtrlAvailable : 1;
+            ULONG TranslateGvaFlagsAvailable : 1;
+            ULONG ApicEoiInterceptAvailable : 1;
+        };
+        struct
+        {
+            ULONG : 16;
+            ULONG PasidFeaturesAvailable : 1;
+        };
     };
 } HV_X64_HYPERVISOR_FEATURES, *PHV_X64_HYPERVISOR_FEATURES;
 
@@ -6006,43 +6030,698 @@ typedef union _HV_X64_MSR_RESET_CONTENTS
 //
 typedef ULONG64 HV_PARTITION_PROPERTY, *PHV_PARTITION_PROPERTY;
 
+//
+// The comment on each property names the type of its value. Values are passed as
+// ULONG64, except the 0x0009xxxx properties, which can be larger.
+// q: can be queried, s: can be set, qs: both. No letter means the access is unknown.
+// (inferred) marks a type, access or meaning taken from the property name or its use.
+//
 typedef enum
 {
     //
     // Privilege properties
     //
-    HvPartitionPropertyPrivilegeFlags              = 0x00010000,
+    HvPartitionPropertyPrivilegeFlags                              = 0x00010000, // qs: HV_PARTITION_PRIVILEGE_MASK
+    HvPartitionPropertySyntheticProcFeatures                       = 0x00010001, // qs: HV_PARTITION_SYNTHETIC_PROCESSOR_FEATURES
+    HvPartitionPropertyAllowedParentUserModeHypercalls             = 0x00010002, // qs: ULONG64 mask, bits 0 to 13
+    HvPartitionPrivilegePropertiesMax                              = 0x00010003,
 
     //
     // Scheduling properties
     //
-    HvPartitionPropertyCpuReserve                  = 0x00020001,
-    HvPartitionPropertyCpuCap                      = 0x00020002,
-    HvPartitionPropertyCpuWeight                   = 0x00020003,
+    HvPartitionSchedulingPropertiesMin                             = 0x00020000,
+    HvPartitionPropertySuspend                                     = 0x00020000, // s: BOOLEAN
+    HvPartitionPropertyCpuReserve                                  = 0x00020001, // qs: ULONG, up to HvPartitionPropertyMaximumCpuReserve
+    HvPartitionPropertyCpuCap                                      = 0x00020002, // qs: ULONG, up to HvPartitionPropertyMaximumCpuCap
+    HvPartitionPropertyCpuWeight                                   = 0x00020003, // qs: ULONG, up to HvPartitionPropertyMaximumCpuWeight
+    HvPartitionPropertyCpuGroupId                                  = 0x00020004, // qs: ULONG64
+    HvPartitionPropertyHierarchicalIntegratedSchedulerEnabled      = 0x00020005, // q: BOOLEAN
+    HvPartitionSchedulingPropertiesMax                             = 0x00020006,
 
     //
     // Timer assist properties
     //
-    HvPartitionPropertyEmulatedTimerPeriod         = 0x00030000,
-    HvPartitionPropertyEmulatedTimerControl        = 0x00030001,
-    HvPartitionPropertyPmTimerAssist               = 0x00030002,
+    HvPartitionPropertyEmulatedTimerPeriod                         = 0x00030000, // s: HV_EMULATED_TIMER_PERIOD (inferred)
+    HvPartitionPropertyEmulatedTimerControl                        = 0x00030001, // s: HV_EMULATED_TIMER_CONTROL (inferred)
+    HvPartitionPropertyPmTimerAssist                               = 0x00030002, // s: HV_PM_TIMER_INFO (inferred)
+    HvPartitionTimePropertiesMin                                   = 0x00030003,
+    HvPartitionPropertyTimeFreeze                                  = 0x00030003, // s: BOOLEAN
+    HvPartitionPropertyApicFrequency                               = 0x00030004, // qs: ULONG64, Hz (x64)
+    HvPartitionPropertyReferenceTime                               = 0x00030005, // qs: HV_NANO100_TIME
+    HvPartitionTimePropertiesMax                                   = 0x00030006,
 
     //
     // Debugging properties
     //
-    HvPartitionPropertyDebugChannelId              = 0x00040000,
+    HvPartitionPropertyDebugChannelId                              = 0x00040000, // qs: HV_DEBUG_CHANNEL_IDENTIFIER
+    HvPartitionPropertyDebugChannelId0                             = 0x00040001, // qs: HV_DEBUG_CHANNEL_IDENTIFIER for VTL 0 (inferred)
+    HvPartitionPropertyDebugChannelId1                             = 0x00040002, // qs: HV_DEBUG_CHANNEL_IDENTIFIER for VTL 1 (inferred)
+    HvPartitionPropertyDebugChannelId2                             = 0x00040003, // qs: HV_DEBUG_CHANNEL_IDENTIFIER for VTL 2 (inferred)
+    HvPartitionDebuggingPropertiesMax                              = 0x00040004,
+    HvPartitionFaultInjectionPropertiesMin                         = 0x00040100,
+    HvPartitionPropertyFaultConfigTimeBudget                       = 0x00040100, // unknown
+    HvPartitionPropertyFaultConfigLockAcquisition                  = 0x00040101, // unknown
+    HvPartitionPropertyFaultConfigMemoryAllocation                 = 0x00040102, // unknown
+    HvPartitionFaultInjectionPropertiesMax                         = 0x00040103,
 
     //
     // Resource properties
     //
-    HvPartitionPropertyVirtualTlbPageCount         = 0x00050000,
+    HvPartitionPropertyVirtualTlbPageCount                         = 0x00050000, // qs: ULONG, pages
+    HvPartitionPropertyVsmConfig                                   = 0x00050001, // qs: HV_PARTITION_PROPERTY_VSM_CONFIG
+    HvPartitionPropertyZeroMemoryOnReset                           = 0x00050002, // q: ULONG mask, one bit for each VTL
+    HvPartitionPropertyProcessorsPerSocket                         = 0x00050003, // qs: ULONG, power of two
+    HvPartitionPropertyNestedTlbSize                               = 0x00050004, // qs: ULONG, pages
+    HvPartitionPropertyGpaPageAccessTracking                       = 0x00050005, // qs: HV_PARTITION_PROPERTY_GPA_PAGE_ACCESS_TRACKING
+    HvPartitionPropertyVsmPermissionsDirtySinceLastQuery           = 0x00050006, // q: BOOLEAN, cleared when read
+    HvPartitionPropertySgxLaunchControlConfig                      = 0x00050007, // qs: HV_PARTITION_PROPERTY_SGX_LAUNCH_CONTROL_CONFIG (x64)
+    HvPartitionPropertyDefaultSgxLaunchControl0                    = 0x00050008, // qs: ULONG64, IA32_SGXLEPUBKEYHASH0 (x64)
+    HvPartitionPropertyDefaultSgxLaunchControl1                    = 0x00050009, // qs: ULONG64, IA32_SGXLEPUBKEYHASH1 (x64)
+    HvPartitionPropertyDefaultSgxLaunchControl2                    = 0x0005000A, // qs: ULONG64, IA32_SGXLEPUBKEYHASH2 (x64)
+    HvPartitionPropertyDefaultSgxLaunchControl3                    = 0x0005000B, // qs: ULONG64, IA32_SGXLEPUBKEYHASH3 (x64)
+    HvPartitionPropertyIsolationState                              = 0x0005000C, // s: HV_PARTITION_ISOLATION_STATE
+    HvPartitionPropertyIsolationControl                            = 0x0005000D, // s: HV_PARTITION_ISOLATION_CONTROL
+    HvPartitionPropertyAllocationId                                = 0x0005000E, // qs: ULONG, class of service in IA32_PQR_ASSOC (x64)
+    HvPartitionPropertyMonitoringId                                = 0x0005000F, // qs: ULONG, resource monitoring ID in IA32_PQR_ASSOC (x64)
+    HvPartitionPropertyImplementedPhysicalAddressBits              = 0x00050010, // qs: ULONG, bits
+    HvPartitionPropertyNonArchitecturalCoreSharing                 = 0x00050011, // qs: ULONG, 1 = off, 2 = on, 0 = not reported (inferred)
+    HvPartitionPropertyHypercallDoorbellPage                       = 0x00050012, // qs: ULONG64, page address
+    HvPartitionPropertyCppcRequestValue                            = 0x00050013, // qs: ULONG64, IA32_HWP_REQUEST (Intel) or CPPC_REQ (AMD)
+    HvPartitionPropertyIsolationPolicy                             = 0x00050014, // s: HV_SNP_GUEST_POLICY or HV_TDX_GUEST_POLICY
+    HvPartitionPropertyDmaCapableDevices                           = 0x00050015, // q: ULONG, count
+    HvPartitionPropertyProcessorsPerL3                             = 0x00050016, // qs: USHORT, up to 4096
+    HvPartitionPropertyUnimplementedMsrAction                      = 0x00050017, // qs: HV_UNIMPLEMENTED_MSR_ACTION
+    HvPartitionPropertyAmdNodesPerSocket                           = 0x00050018, // qs: UCHAR, 1, 2, 4 or 8
+    HvPartitionPropertyReferenceTscPageActive                      = 0x00050019, // q: BOOLEAN
+    HvPartitionPropertyAutoEoiEnabled                              = 0x0005001A, // q: BOOLEAN
+    HvPartitionPropertyL3CacheWays                                 = 0x0005001B, // qs: USHORT, 1 to 1025
+    HvPartitionPropertyIsolationType                               = 0x0005001C, // q: HV_PARTITION_ISOLATION_TYPE
+    HvPartitionPropertyReservedWasPerfmonMode                      = 0x0005001D, // qs: ULONG, 0x003 or 0x103, meaning unknown
+    HvPartitionPropertyDepositStatus                               = 0x0005001E, // s: ULONG64, 3 flag bits, bit 0 = deposit succeeded (inferred)
+    HvPartitionPropertyMirroring                                   = 0x0005001F, // s: ULONG, 1 = mirror, 2 = leave out (inferred)
+    HvPartitionPropertyMirrorState                                 = 0x00050020, // q: ULONG, 0 = not started, 1 = started, 2 = finished (inferred)
+    HvPartitionPropertyMgmtVtlMaxMemorySections                    = 0x00050021, // qs: ULONG, count
+    HvPartitionPropertySevVmgexitOffloads                          = 0x00050022, // s: HV_SEV_VMGEXIT_OFFLOAD (x64)
+    HvPartitionPropertyPenalizeBusLock                             = 0x00050023, // qs: BOOLEAN
+    HvPartitionPropertyTopologyApicIdOptIn                         = 0x00050024, // qs: BOOLEAN
+    HvPartitionPropertyCppcResourcePrioritiesValue                 = 0x00050025, // s: ULONG64, layout unknown
+    HvPartitionPropertyPartitionDiagBufferConfig                   = 0x00050026, // qs: HV_PARTITION_PROPERTY_DIAG_BUFFER_CONFIG
+    HvPartitionPropertyManagedVirtualIommuSave                     = 0x00050027, // unknown
+    HvPartitionPropertyGicdBaseAddress                             = 0x00050028, // s: HV_GPA (ARM64)
+    HvPartitionPropertyGitsTranslaterBaseAddress                   = 0x00050029, // s: HV_GPA (ARM64)
+    HvPartitionPropertyGicLpiIntIdBits                             = 0x0005002A, // s: ULONG, 0 = no LPIs (ARM64)
+    HvPartitionPropertyGicPpiOverflowInterruptFromCntv             = 0x0005002B, // s: ULONG, interrupt ID (ARM64)
+    HvPartitionPropertyGicPpiOverflowInterruptFromCntp             = 0x0005002C, // s: ULONG, interrupt ID (ARM64) (inferred)
+    HvPartitionPropertyGicPpiPerformanceMonitorsInterrupt          = 0x0005002D, // s: ULONG, interrupt ID (ARM64)
+    HvPartitionPropertyGicPpiPmbirq                                = 0x0005002E, // s: ULONG, interrupt ID (ARM64) (inferred)
+    HvPartitionPropertyTdMigrationStreamCount                      = 0x0005002F, // ULONG, count (x64) (inferred)
+    HvPartitionPropertyAutoSuspend                                 = 0x00050030, // BOOLEAN (inferred)
+    HvPartitionPropertySintReservedInterruptId                     = 0x00050031, // ULONG, interrupt ID (inferred)
+    HvPartitionPropertyGpaPinningEnabled                           = 0x00050032, // BOOLEAN (inferred)
+    HvPartitionPropertyTdMigrationMaxStreamCount                   = 0x00050033, // ULONG, count (x64) (inferred)
+    HvPartitionPropertyTdMigrationNumMemScanContext                = 0x00050034, // ULONG, count (x64) (inferred)
+    HvPartitionPropertyTdMigrationMaxMemScanRanges                 = 0x00050035, // ULONG, count (x64) (inferred)
+    HvPartitionPropertyReserved50036                               = 0x00050036, // unknown
+    HvPartitionPropertyHwIsolationTdxSupported                     = 0x00050037, // q: BOOLEAN (x64) (inferred)
+    HvPartitionPropertyHwIsolationSevSupported                     = 0x00050038, // q: BOOLEAN (x64) (inferred)
+    HvPartitionPropertyMsrEnforcementMode                          = 0x00050039, // unknown
+    HvPartitionPropertyArgControl                                  = 0x0005003A, // unknown
+    HvPartitionPropertyMaxVpCount                                  = 0x0005003B, // ULONG, count (inferred)
+    HvPartitionPropertyGicPpiMaintenanceInterrupt                  = 0x0005003C, // s: ULONG, interrupt ID (ARM64) (inferred)
+    HvPartitionPropertyGicPpiOverflowInterruptFromCnthv            = 0x0005003D, // s: ULONG, interrupt ID (ARM64) (inferred)
+    HvPartitionPropertyGicPpiOverflowInterruptFromCnthp            = 0x0005003E, // s: ULONG, interrupt ID (ARM64) (inferred)
+    HvPartitionResourcePropertiesMax                               = 0x0005003F,
 
     // Compatibility properties
-    HvPartitionPropertyProcessorVendor             = 0x00060000,
-    HvPartitionPropertyProcessorFeatures           = 0x00060001,
-    HvPartitionPropertyProcessorXsaveFeatures      = 0x00060002,
-    HvPartitionPropertyProcessorCLFlushSize        = 0x00060003,
+    HvPartitionPropertyProcessorVendor                             = 0x00060000, // q: HV_PROCESSOR_VENDOR
+    HvPartitionPropertyProcessorFeatures                           = 0x00060001, // q: same as HvPartitionPropertyProcessorFeatures0
+    HvPartitionPropertyProcessorXsaveFeatures                      = 0x00060002, // q: HV_PARTITION_PROCESSOR_XSAVE_FEATURES (x64)
+    HvPartitionPropertyProcessorCLFlushSize                        = 0x00060003, // qs: ULONG, 8-byte units
+    HvPartitionPropertyEnlightenmentModifications                  = 0x00060004, // qs: ULONG64, 2 flag bits, meaning unknown
+    HvPartitionPropertyCompatibilityVersion                        = 0x00060005, // q: ULONG, (Major << 8) | Minor
+    HvPartitionPropertyPhysicalAddressWidth                        = 0x00060006, // qs: ULONG, bits
+    HvPartitionPropertyXsaveStates                                 = 0x00060007, // q: ULONG64 mask, XCR0 and IA32_XSS bits (x64)
+    HvPartitionPropertyMaxXsaveDataSize                            = 0x00060008, // q: ULONG, bytes (x64)
+    HvPartitionPropertyProcessorClockFrequency                     = 0x00060009, // qs: ULONG64, Hz
+    HvPartitionPropertyProcessorFeatures0                          = 0x0006000A, // q: HV_PARTITION_PROCESSOR_FEATURES or HV_ARM64_PARTITION_PROCESSOR_FEATURES0
+    HvPartitionPropertyProcessorFeatures1                          = 0x0006000B, // q: HV_X64_PARTITION_PROCESSOR_FEATURES1 or HV_ARM64_PARTITION_PROCESSOR_FEATURES1
+    HvPartitionPropertyProcessorCtrEl0                             = 0x0006000C, // q: ULONG64, CTR_EL0 (ARM64) (inferred)
+    HvPartitionPropertyProcessorDczidEl0                           = 0x0006000D, // q: ULONG64, DCZID_EL0 (ARM64) (inferred)
+    HvPartitionPropertyProcessorIchVtrEl2                          = 0x0006000E, // q: ULONG64, ICH_VTR_EL2 (ARM64) (inferred)
+    HvPartitionPropertyProcessorIdAa64Dfr0El1                      = 0x0006000F, // q: ULONG64, ID_AA64DFR0_EL1 (ARM64) (inferred)
+    HvPartitionPropertyRootProcessorFeatures0                      = 0x00060010, // q: same as HvPartitionPropertyProcessorFeatures0
+    HvPartitionPropertyRootProcessorFeatures1                      = 0x00060011, // q: same as HvPartitionPropertyProcessorFeatures1
+    HvPartitionPropertyRootProcessorXsaveFeatures                  = 0x00060012, // q: HV_PARTITION_PROCESSOR_XSAVE_FEATURES (x64)
+    HvPartitionPropertyRootSyntheticProcFeatures                   = 0x00060013, // q: HV_PARTITION_SYNTHETIC_PROCESSOR_FEATURES
+    HvPartitionPropertyPhysicalAddressSize                         = 0x00060014, // q: ULONG, bits
+    HvPartitionPropertyFeatureBankCount                            = 0x00060015, // q: ULONG, count (inferred)
+    HvPartitionPropertyProcessorIdAa64Dfr1El1                      = 0x00060016, // q: ULONG64, ID_AA64DFR1_EL1 (ARM64) (inferred)
+    HvPartitionPropertyProcessorCntfrqEl0                          = 0x00060017, // q: ULONG64, CNTFRQ_EL0 (ARM64) (inferred)
+    HvPartitionPropertyMaxSveVectorLength                          = 0x00060018, // ULONG, unit unknown (ARM64) (inferred)
+    HvPartitionPropertyMaxSmeStreamingVectorLength                 = 0x00060019, // ULONG, unit unknown (ARM64) (inferred)
+    HvPartitionPropertyArchLbrDepth                                = 0x0006001A, // ULONG, count (x64) (inferred)
+    HvPartitionPropertyPvIommuCapabilities                         = 0x0006001B, // unknown
+    HvPartitionPropertyMemoryAlias                                 = 0x0006001C, // unknown
+    HvPartitionCompatibilityPropertiesMax                          = 0x0006001D,
+
+    HvPartitionGuestSoftwarePropertiesMin                          = 0x00070000,
+    HvPartitionPropertyGuestOsId                                   = 0x00070000, // qs: HV_X64_MSR_GUEST_OS_ID_CONTENTS
+    HvPartitionGuestSoftwarePropertiesMax                          = 0x00070001,
+
+    HvPartitionNestedVirtualizationPropertiesMin                   = 0x00080000,
+    HvPartitionPropertyProcessorVirtualizationFeatures             = 0x00080000, // qs: ULONG64, only bit 0 is accepted, meaning unknown
+    HvPartitionPropertyMaxHardwareIsolatedGuests                   = 0x00080001, // qs: USHORT, count
+    HvPartitionPropertySnpEnabled                                  = 0x00080002, // q: BOOLEAN (x64)
+    HvPartitionPropertyNestedVmxBasic                              = 0x00080003, // q: ULONG64, IA32_VMX_BASIC (x64)
+    HvPartitionPropertyNestedVmxPinbasedCtls                       = 0x00080004, // q: ULONG64, IA32_VMX_PINBASED_CTLS (x64)
+    HvPartitionPropertyNestedVmxProcbasedCtls                      = 0x00080005, // q: ULONG64, IA32_VMX_PROCBASED_CTLS (x64)
+    HvPartitionPropertyNestedVmxExitCtls                           = 0x00080006, // q: ULONG64, IA32_VMX_EXIT_CTLS (x64)
+    HvPartitionPropertyNestedVmxEntryCtls                          = 0x00080007, // q: ULONG64, IA32_VMX_ENTRY_CTLS (x64)
+    HvPartitionPropertyNestedVmxMisc                               = 0x00080008, // q: ULONG64, IA32_VMX_MISC (x64)
+    HvPartitionPropertyNestedVmxCr0Fixed0                          = 0x00080009, // q: ULONG64, IA32_VMX_CR0_FIXED0 (x64)
+    HvPartitionPropertyNestedVmxCr0Fixed1                          = 0x0008000A, // q: ULONG64, IA32_VMX_CR0_FIXED1 (x64)
+    HvPartitionPropertyNestedVmxCr4Fixed0                          = 0x0008000B, // q: ULONG64, IA32_VMX_CR4_FIXED0 (x64)
+    HvPartitionPropertyNestedVmxCr4Fixed1                          = 0x0008000C, // q: ULONG64, IA32_VMX_CR4_FIXED1 (x64)
+    HvPartitionPropertyNestedVmxVmcsEnum                           = 0x0008000D, // q: ULONG64, IA32_VMX_VMCS_ENUM (x64)
+    HvPartitionPropertyNestedVmxProcbasedCtls2                     = 0x0008000E, // q: ULONG64, IA32_VMX_PROCBASED_CTLS2 (x64)
+    HvPartitionPropertyNestedVmxEptVpidCap                         = 0x0008000F, // q: ULONG64, IA32_VMX_EPT_VPID_CAP (x64)
+    HvPartitionPropertyNestedVmxTruePinbasedCtls                   = 0x00080010, // q: ULONG64, IA32_VMX_TRUE_PINBASED_CTLS (x64)
+    HvPartitionPropertyNestedVmxTrueProcbasedCtls                  = 0x00080011, // q: ULONG64, IA32_VMX_TRUE_PROCBASED_CTLS (x64)
+    HvPartitionPropertyNestedVmxTrueExitCtls                       = 0x00080012, // q: ULONG64, IA32_VMX_TRUE_EXIT_CTLS (x64)
+    HvPartitionPropertyNestedVmxTrueEntryCtls                      = 0x00080013, // q: ULONG64, IA32_VMX_TRUE_ENTRY_CTLS (x64)
+    HvPartitionPropertyNestedVmxProcbasedCtls3                     = 0x00080014, // q: ULONG64, IA32_VMX_PROCBASED_CTLS3 (x64) (inferred)
+    HvPartitionPropertyNestedVmxExitCtls2                          = 0x00080015, // q: ULONG64, IA32_VMX_EXIT_CTLS2 (x64) (inferred)
+    HvPartitionNestedVirtualizationPropertiesMax                   = 0x00080016,
+    HvPartitionVirtualizationHostPropertiesMin                     = 0x00080100,
+    HvPartitionPropertyVhState                                     = 0x00080100, // s: ULONG, only 0 can be set, meaning unknown
+    HvPartitionPropertyMaxHierarchicalPartitionCount               = 0x00080101, // qs: ULONG, up to 1024
+    HvPartitionPropertyMaxHierarchicalVpCount                      = 0x00080102, // qs: ULONG, up to 0x200000
+    HvPartitionPropertyStateTransferMode                           = 0x00080103, // HV_STATE_TRANSFER_MODE (inferred)
+    HvPartitionPropertyMigrationAbortCleanupCount                  = 0x00080104, // q: ULONG64, count (inferred)
+    HvPartitionPropertyTdComprehensiveReset                        = 0x00080105, // unknown
+    HvPartitionPropertySubPageFragmentationMitigations             = 0x00080106, // unknown
+    HvPartitionPropertyMigrationDirtyPageCount                     = 0x00080107, // q: ULONG64, count (inferred)
+    HvPartitionPropertyMigrationEpoch                              = 0x00080108, // q: ULONG64 (inferred)
+    HvPartitionPropertyMigrationBundleCount                        = 0x00080109, // q: ULONG64, count (inferred)
+    HvPartitionVirtualizationHostPropertiesMax                     = 0x0008010A,
+
+    HvPartitionExtendedPropertiesMin                               = 0x00090000,
+    HvPartitionPropertyInheritedDeviceDomainReservedRegions        = 0x00090000, // q: HV_PARTITION_PROPERTY_DEVICE_DOMAIN_RESERVED_REGIONS
+    HvPartitionPropertyTdMrConfigId                                = 0x00090001, // s: UCHAR[48], TDX MRCONFIGID (x64)
+    HvPartitionPropertyTdMrOwner                                   = 0x00090002, // s: UCHAR[48], TDX MROWNER (x64)
+    HvPartitionPropertyTdMrOwnerConfig                             = 0x00090003, // s: UCHAR[48], TDX MROWNERCONFIG (x64)
+    HvPartitionPropertyVNUMATopologyConfig                         = 0x00090004, // unknown
+    HvPartitionPropertyRootVpSharedPages                           = 0x00090005, // q: HV_PARTITION_PROPERTY_ROOT_VP_SHARED_PAGES, the argument is the HV_VP_INDEX
+    HvPartitionPropertyExRootProcessorFeaturesExperimental         = 0x00090006, // unknown
+    HvPartitionPropertyVmmCapabilities                             = 0x00090007, // q: HV_PARTITION_PROPERTY_VMM_CAPABILITIES
+    HvPartitionPropertyCompletePartitionIntercept                  = 0x00090008, // unknown
+    HvPartitionPropertyAssignableSyntheticProcFeatures             = 0x00090009, // q: HV_PARTITION_PROPERTY_ASSIGNABLE_SYNTHETIC_PROCESSOR_FEATURES
+    HvPartitionPropertyReserved9000A                               = 0x0009000A, // unknown
+    HvPartitionPropertyReserved9000B                               = 0x0009000B, // unknown
+    HvPartitionPropertyMigrationTdInfoHash                         = 0x0009000C, // unknown
+    HvPartitionPropertyMigrationTdBindingSlot                      = 0x0009000D, // unknown
+    HvPartitionPropertyDisabledProcessorFeaturesEx                 = 0x0009000E, // unknown
+    HvPartitionPropertyRootProcessorFeaturesEx                     = 0x0009000F, // unknown
+    HvPartitionPropertyEnabledProcessorFeaturesEx                  = 0x00090010, // unknown
+    HvPartitionPropertyPmuEventTypes                               = 0x00090011, // unknown
+    HvPartitionPropertyTdComprehensiveConfigure                    = 0x00090012, // unknown
+    HvPartitionPropertyServTdExt                                   = 0x00090013, // unknown
+    HvPartitionPropertyArchPmuParameters                           = 0x00090014, // unknown
+    HvPartitionPropertyArchPmuEventMasks                           = 0x00090015, // unknown
+    HvPartitionExtendedPropertiesMax                               = 0x00090016,
+
+    HvPartitionPropertyExtendedPropertyMax                         = 0x000A0000,
+    HvPartitionPropertyMax                                         = 0x000A0000,
+
+    HvPartitionVpPropertyMin                                       = 0x10000000,
+    HvPartitionVpPropertySchedulingMin                             = 0x10001000,
+    HvPartitionVpPropertySchedulingAffinitySet                     = 0x10001000, // unknown
+    HvPartitionVpPropertySchedulingMax                             = 0x10001001,
+    HvPartitionVpPropertyMax                                       = 0x10001001,
 } HV_PARTITION_PROPERTY_CODE, *PHV_PARTITION_PROPERTY_CODE;
+
+//
+// Value of HvPartitionPropertyGpaPageAccessTracking.
+//
+
+typedef _Enum_is_bitflag_ enum _HV_GPA_PAGE_ACCESS_TRACKING_FLAGS
+{
+    HV_GPA_PAGE_ACCESS_TRACKING_ENABLED = 0x00000001,
+    HV_GPA_PAGE_ACCESS_TRACKING_GRANULARITY_MASK = 0x00000006, // inferred
+} HV_GPA_PAGE_ACCESS_TRACKING_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(HV_GPA_PAGE_ACCESS_TRACKING_FLAGS);
+
+typedef union _HV_PARTITION_PROPERTY_GPA_PAGE_ACCESS_TRACKING
+{
+    ULONG64 AsUINT64; // HV_GPA_PAGE_ACCESS_TRACKING_FLAGS
+    struct
+    {
+        ULONG64 Enabled : 1;
+        ULONG64 Granularity : 2; // inferred, vid.sys uses 0 and 1
+        ULONG64 Unknown3 : 1; // set by vid.sys when requested by the enable IOCTL
+        ULONG64 Reserved : 60;
+    } DUMMYSTRUCTNAME;
+} HV_PARTITION_PROPERTY_GPA_PAGE_ACCESS_TRACKING, *PHV_PARTITION_PROPERTY_GPA_PAGE_ACCESS_TRACKING;
+
+//
+// Values of the other partition properties.
+//
+
+typedef union _HV_PARTITION_SYNTHETIC_PROCESSOR_FEATURES
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 HypervisorPresent : 1;
+        ULONG64 Hv1 : 1;
+        ULONG64 AccessVpRunTimeReg : 1;
+        ULONG64 AccessPartitionReferenceCounter : 1;
+        ULONG64 AccessSynicRegs : 1;
+        ULONG64 AccessSyntheticTimerRegs : 1;
+        ULONG64 AccessIntrCtrlRegs : 1;
+        ULONG64 AccessHypercallRegs : 1;
+        ULONG64 AccessVpIndex : 1;
+        ULONG64 AccessPartitionReferenceTsc : 1;
+        ULONG64 AccessGuestIdleReg : 1; // x64
+        ULONG64 AccessFrequencyRegs : 1;
+        ULONG64 Reserved12 : 1;
+        ULONG64 Reserved13 : 1;
+        ULONG64 Reserved14 : 1;
+        ULONG64 EnableExtendedGvaRangesForFlushVirtualAddressList : 1; // x64
+        ULONG64 AccessVsm : 1;
+        ULONG64 Reserved17 : 1;
+        ULONG64 FastHypercallOutput : 1;
+        ULONG64 Reserved19 : 1;
+        ULONG64 StartVirtualProcessor : 1;
+        ULONG64 Reserved21 : 1;
+        ULONG64 DirectSyntheticTimers : 1;
+        ULONG64 Reserved23 : 1;
+        ULONG64 ExtendedProcessorMasks : 1;
+        ULONG64 TbFlushHypercalls : 1;
+        ULONG64 SyntheticClusterIpi : 1;
+        ULONG64 NotifyLongSpinWait : 1;
+        ULONG64 QueryNumaDistance : 1;
+        ULONG64 SignalEvents : 1;
+        ULONG64 RetargetDeviceInterrupt : 1;
+        ULONG64 RestoreTime : 1; // x64
+        ULONG64 EnlightenedVmcs : 1; // x64
+        ULONG64 NestedDebugCtl : 1; // x64
+        ULONG64 SyntheticTimeUnhaltedTimer : 1; // x64
+        ULONG64 IdleSpecCtrl : 1; // x64
+        ULONG64 RegisterInterceptsV1 : 1; // ARM64
+        ULONG64 WakeVps : 1;
+        ULONG64 AccessVpRegs : 1;
+        ULONG64 SyncContext : 1;
+        ULONG64 ManagementVtlSynicSupport : 1;
+        ULONG64 ProxyInterruptDoorbellSupport : 1; // x64
+        ULONG64 InterceptSystemReset : 1; // ARM64
+        ULONG64 MmioHypercalls : 1;
+        ULONG64 ManagementVtlSpiSupport : 1; // ARM64
+        ULONG64 MapPartitionEventLogBuffer : 1;
+        ULONG64 LowerVtlGuestRequestSupport : 1; // x64
+        ULONG64 ProxyInterruptRedirectSupport : 1; // x64
+        ULONG64 InstallIntercept : 1;
+        ULONG64 AccessReservedSintInterruptId : 1; // ARM64
+        ULONG64 PinGpaPageRangeSupport : 1;
+        ULONG64 HeatHintBeneficialSupport : 1;
+        ULONG64 RingBufferMessagePortSupport : 1;
+        ULONG64 FlushGuestPhysicalAddressSpace : 1; // x64
+        ULONG64 Reserved : 10;
+    } DUMMYSTRUCTNAME;
+} HV_PARTITION_SYNTHETIC_PROCESSOR_FEATURES, *PHV_PARTITION_SYNTHETIC_PROCESSOR_FEATURES;
+
+// Second bank of HV_PARTITION_PROCESSOR_FEATURES (x64).
+typedef union _HV_X64_PARTITION_PROCESSOR_FEATURES1
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 ACountMCountSupport : 1;
+        ULONG64 TscInvariantSupport : 1;
+        ULONG64 ClZeroSupport : 1;
+        ULONG64 RdpruSupport : 1;
+        ULONG64 La57Support : 1;
+        ULONG64 MbecSupport : 1;
+        ULONG64 NestedVirtSupport : 1;
+        ULONG64 PsfdSupport : 1;
+        ULONG64 CetSsSupport : 1;
+        ULONG64 CetIbtSupport : 1;
+        ULONG64 VmxExceptionInjectSupport : 1;
+        ULONG64 EnqcmdSupport : 1;
+        ULONG64 UmwaitTpauseSupport : 1;
+        ULONG64 MovdiriSupport : 1;
+        ULONG64 Movdir64bSupport : 1;
+        ULONG64 CldemoteSupport : 1;
+        ULONG64 SerializeSupport : 1;
+        ULONG64 TscDeadlineTmrSupport : 1;
+        ULONG64 TscAdjustSupport : 1;
+        ULONG64 FzlRepMovsb : 1;
+        ULONG64 FsRepStosb : 1;
+        ULONG64 FsRepCmpsb : 1;
+        ULONG64 TsxLdTrkSupport : 1;
+        ULONG64 VmxInsOutsExitInfoSupport : 1;
+        ULONG64 HlatSupport : 1;
+        ULONG64 SbdrSsdpNoSupport : 1;
+        ULONG64 FbsdpNoSupport : 1;
+        ULONG64 PsdpNoSupport : 1;
+        ULONG64 FbClearSupport : 1;
+        ULONG64 BtcNoSupport : 1;
+        ULONG64 IbpbRsbFlushSupport : 1;
+        ULONG64 StibpAlwaysOnSupport : 1;
+        ULONG64 PerfGlobalCtrlSupport : 1;
+        ULONG64 NptExecuteOnlySupport : 1;
+        ULONG64 NptAdFlagsSupport : 1;
+        ULONG64 Npt1GbPageSupport : 1;
+        ULONG64 AmdProcessorTopologyNodeIdSupport : 1;
+        ULONG64 LocalMachineCheckSupport : 1;
+        ULONG64 ExtendedTopologyLeafFp256AmdSupport : 1;
+        ULONG64 GdsNoSupport : 1;
+        ULONG64 CmpccxaddSupport : 1;
+        ULONG64 TscAuxVirtualizationSupport : 1;
+        ULONG64 RmpQuerySupport : 1;
+        ULONG64 BhiNoSupport : 1;
+        ULONG64 BhiDisSupport : 1;
+        ULONG64 PrefetchISupport : 1;
+        ULONG64 Sha512Support : 1;
+        ULONG64 MitigationCtrlSupport : 1;
+        ULONG64 RfdsNoSupport : 1;
+        ULONG64 RfdsClearSupport : 1;
+        ULONG64 Sm3Support : 1;
+        ULONG64 Sm4Support : 1;
+        ULONG64 SecureAvicSupport : 1;
+        ULONG64 GuestInterceptCtrlSupport : 1;
+        ULONG64 SbpbSupport : 1;
+        ULONG64 IbpbBrTypeSupport : 1;
+        ULONG64 SrsoNoSupport : 1;
+        ULONG64 SrsoUserKernelNoSupport : 1;
+        ULONG64 VrewClearSupport : 1;
+        ULONG64 TsaL1NoSupport : 1;
+        ULONG64 TsaSqNoSupport : 1;
+        ULONG64 LassSupport : 1;
+        ULONG64 Reserved : 1;
+        ULONG64 TsaFillNoSupport : 1;
+    } DUMMYSTRUCTNAME;
+} HV_X64_PARTITION_PROCESSOR_FEATURES1, *PHV_X64_PARTITION_PROCESSOR_FEATURES1;
+
+// First bank of the processor features (ARM64).
+typedef union _HV_ARM64_PARTITION_PROCESSOR_FEATURES0
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 Asid16 : 1;
+        ULONG64 TGran16 : 1;
+        ULONG64 TGran64 : 1;
+        ULONG64 Haf : 1;
+        ULONG64 Hdbs : 1;
+        ULONG64 Pan : 1;
+        ULONG64 AtS1e1 : 1;
+        ULONG64 Uao : 1;
+        ULONG64 El0Aarch32 : 1;
+        ULONG64 Fp : 1;
+        ULONG64 FpHp : 1;
+        ULONG64 AdvSimd : 1;
+        ULONG64 AdvSimdHp : 1;
+        ULONG64 GicV3v4 : 1;
+        ULONG64 GicV4p1 : 1;
+        ULONG64 Ras : 1;
+        ULONG64 PmuV3 : 1;
+        ULONG64 PmuV3ArmV81 : 1;
+        ULONG64 PmuV3ArmV84 : 1;
+        ULONG64 PmuV3ArmV85 : 1;
+        ULONG64 Aes : 1;
+        ULONG64 PolyMul : 1;
+        ULONG64 Sha1 : 1;
+        ULONG64 Sha256 : 1;
+        ULONG64 Sha512 : 1;
+        ULONG64 Crc32 : 1;
+        ULONG64 Atomic : 1;
+        ULONG64 Rdm : 1;
+        ULONG64 Sha3 : 1;
+        ULONG64 Sm3 : 1;
+        ULONG64 Sm4 : 1;
+        ULONG64 Dp : 1;
+        ULONG64 Fhm : 1;
+        ULONG64 DcCvap : 1;
+        ULONG64 DcCvadp : 1;
+        ULONG64 ApaBase : 1;
+        ULONG64 ApaEp : 1;
+        ULONG64 ApaEp2 : 1;
+        ULONG64 ApaEp2Fp : 1;
+        ULONG64 ApaEp2Fpc : 1;
+        ULONG64 Jscvt : 1;
+        ULONG64 Fcma : 1;
+        ULONG64 RcpcV83 : 1;
+        ULONG64 RcpcV84 : 1;
+        ULONG64 Gpa : 1;
+        ULONG64 L1ipPipt : 1;
+        ULONG64 DzPermitted : 1;
+        ULONG64 Ssbs : 1;
+        ULONG64 SsbsRw : 1;
+        ULONG64 SmcccW1Supported : 1;
+        ULONG64 SmcccW1Mitigated : 1;
+        ULONG64 SmcccW2Supported : 1;
+        ULONG64 SmcccW2Mitigated : 1;
+        ULONG64 Csv2 : 1;
+        ULONG64 Csv3 : 1;
+        ULONG64 Sb : 1;
+        ULONG64 Idc : 1;
+        ULONG64 Dic : 1;
+        ULONG64 TlbiOs : 1;
+        ULONG64 TlbiOsRange : 1;
+        ULONG64 FlagsM : 1;
+        ULONG64 FlagsM2 : 1;
+        ULONG64 Bf16 : 1;
+        ULONG64 Ebf16 : 1;
+    } DUMMYSTRUCTNAME;
+} HV_ARM64_PARTITION_PROCESSOR_FEATURES0, *PHV_ARM64_PARTITION_PROCESSOR_FEATURES0;
+
+// Second bank of the processor features (ARM64).
+typedef union _HV_ARM64_PARTITION_PROCESSOR_FEATURES1
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 SveBf16 : 1;
+        ULONG64 SveEbf16 : 1;
+        ULONG64 I8mm : 1;
+        ULONG64 SveI8mm : 1;
+        ULONG64 Frintts : 1;
+        ULONG64 Specres : 1;
+        ULONG64 Mtpmu : 1;
+        ULONG64 Rpres : 1;
+        ULONG64 Exs : 1;
+        ULONG64 SpecSei : 1;
+        ULONG64 Ets : 1;
+        ULONG64 Afp : 1;
+        ULONG64 Iesb : 1;
+        ULONG64 Rng : 1;
+        ULONG64 Lse2 : 1;
+        ULONG64 Idst : 1;
+        ULONG64 RasV1p1 : 1;
+        ULONG64 RasFracV1p1 : 1;
+        ULONG64 Sel2 : 1;
+        ULONG64 AmuV1 : 1;
+        ULONG64 AmuV1p1 : 1;
+        ULONG64 Dit : 1;
+        ULONG64 Ccidx : 1;
+        ULONG64 FgtForIntercepts : 1;
+        ULONG64 L1ipVpipt : 1;
+        ULONG64 Ecv : 1;
+        ULONG64 EcvPoff : 1;
+        ULONG64 NestedVirtSupport : 1;
+        ULONG64 DebugV8p4 : 1;
+        ULONG64 PmuV3ArmV87 : 1;
+        ULONG64 DoubleLock : 1;
+        ULONG64 Clrbhb : 1;
+        ULONG64 Spe : 1;
+        ULONG64 SpeV1p1 : 1;
+        ULONG64 SpeV1p2 : 1;
+        ULONG64 TtCnp : 1;
+        ULONG64 Hpds : 1;
+        ULONG64 Sve : 1;
+        ULONG64 SveV2 : 1;
+        ULONG64 SveV2p1 : 1;
+        ULONG64 SpecFpacc : 1;
+        ULONG64 SveAes : 1;
+        ULONG64 SveBitPerm : 1;
+        ULONG64 SveSha3 : 1;
+        ULONG64 SveSm4 : 1;
+        ULONG64 E0Pd : 1;
+        ULONG64 Gpa3 : 1;
+        ULONG64 Apa3Base : 1;
+        ULONG64 Apa3Ep : 1;
+        ULONG64 Apa3Ep2 : 1;
+        ULONG64 Apa3Ep2Fp : 1;
+        ULONG64 Apa3Ep2Fpc : 1;
+        ULONG64 Lrcpc3 : 1;
+        ULONG64 Sme : 1;
+        ULONG64 SmeF32F32 : 1;
+        ULONG64 SmeB16F32 : 1;
+        ULONG64 SmeF16F32 : 1;
+        ULONG64 SmeI8I32 : 1;
+        ULONG64 SmeF64F64 : 1;
+        ULONG64 SmeI16I64 : 1;
+        ULONG64 Reserved : 4;
+    } DUMMYSTRUCTNAME;
+} HV_ARM64_PARTITION_PROCESSOR_FEATURES1, *PHV_ARM64_PARTITION_PROCESSOR_FEATURES1;
+
+typedef enum _HV_PARTITION_ISOLATION_TYPE
+{
+    HvPartitionIsolationTypeNone = 0,
+    HvPartitionIsolationTypeVbs = 1,
+    HvPartitionIsolationTypeSnp = 2,
+    HvPartitionIsolationTypeTdx = 3,
+    HvPartitionIsolationTypeCca = 4 // ARM64
+} HV_PARTITION_ISOLATION_TYPE, *PHV_PARTITION_ISOLATION_TYPE;
+
+typedef enum _HV_PARTITION_ISOLATION_STATE
+{
+    HvPartitionIsolationInvalid = 0,
+    HvPartitionIsolationInsecureClean = 1,
+    HvPartitionIsolationInsecureDirty = 2,
+    HvPartitionIsolationSecure = 3,
+    HvPartitionIsolationSecureDirty = 4,
+    HvPartitionIsolationSecureTerminating = 5
+} HV_PARTITION_ISOLATION_STATE, *PHV_PARTITION_ISOLATION_STATE;
+
+typedef union _HV_PARTITION_ISOLATION_CONTROL
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 Runnable : 1; // inferred, clearing it stops the virtual processors
+        ULONG64 Reserved : 63;
+    } DUMMYSTRUCTNAME;
+} HV_PARTITION_ISOLATION_CONTROL, *PHV_PARTITION_ISOLATION_CONTROL;
+
+typedef union _HV_SNP_GUEST_POLICY
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 MinorVersion : 8;
+        ULONG64 MajorVersion : 8;
+        ULONG64 SmtAllowed : 1;
+        ULONG64 VmplsRequired : 1;
+        ULONG64 MigrationAgentAllowed : 1;
+        ULONG64 DebugAllowed : 1;
+        ULONG64 Reserved : 44;
+    } DUMMYSTRUCTNAME;
+} HV_SNP_GUEST_POLICY, *PHV_SNP_GUEST_POLICY;
+
+typedef union _HV_TDX_GUEST_POLICY // name inferred
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 Debug : 1; // TD ATTRIBUTES.DEBUG
+        ULONG64 SeptVeDisable : 1; // TD ATTRIBUTES.SEPT_VE_DISABLE
+        ULONG64 Reserved : 62;
+    } DUMMYSTRUCTNAME;
+} HV_TDX_GUEST_POLICY, *PHV_TDX_GUEST_POLICY;
+
+typedef union _HV_SEV_VMGEXIT_OFFLOAD
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 NaeRdtsc : 1;
+        ULONG64 NaeCpuid : 1;
+        ULONG64 NaeReservedIoPort : 1;
+        ULONG64 NaeRdmsr : 1;
+        ULONG64 NaeWrmsr : 1;
+        ULONG64 NaeVmmcall : 1;
+        ULONG64 NaeWbinvd : 1;
+        ULONG64 NaeSnpPageStateChange : 1;
+        ULONG64 Reserved0 : 24;
+        ULONG64 MsrCpuid : 1;
+        ULONG64 MsrSnpPageStateChange : 1;
+        ULONG64 Reserved1 : 30;
+    } DUMMYSTRUCTNAME;
+} HV_SEV_VMGEXIT_OFFLOAD, *PHV_SEV_VMGEXIT_OFFLOAD;
+
+typedef enum _HV_UNIMPLEMENTED_MSR_ACTION
+{
+    HvUnimplementedMsrActionFault = 0,
+    HvUnimplementedMsrActionIgnoreWriteReadZero = 1,
+    HvUnimplementedMsrActionCount = 2
+} HV_UNIMPLEMENTED_MSR_ACTION, *PHV_UNIMPLEMENTED_MSR_ACTION;
+
+typedef union _HV_PARTITION_PROPERTY_VSM_CONFIG // name inferred
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 MaximumVtl : 4; // inferred
+        ULONG64 Vtl0Unknown : 2; // SNP partitions only, must be zero
+        ULONG64 Vtl1Unknown : 2; // SNP partitions only, must be zero
+        ULONG64 Reserved : 56;
+    } DUMMYSTRUCTNAME;
+} HV_PARTITION_PROPERTY_VSM_CONFIG, *PHV_PARTITION_PROPERTY_VSM_CONFIG;
+
+typedef union _HV_PARTITION_PROPERTY_SGX_LAUNCH_CONTROL_CONFIG // name inferred
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 LaunchControlEnabled : 1; // inferred, sets CPUID.7.0:ECX.SGX_LC
+        ULONG64 LaunchControlWritable : 1; // inferred, sets IA32_FEATURE_CONTROL bit 17
+        ULONG64 Reserved : 62;
+    } DUMMYSTRUCTNAME;
+} HV_PARTITION_PROPERTY_SGX_LAUNCH_CONTROL_CONFIG, *PHV_PARTITION_PROPERTY_SGX_LAUNCH_CONTROL_CONFIG;
+
+typedef union _HV_PARTITION_PROPERTY_DIAG_BUFFER_CONFIG // name inferred
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG BufferCount; // up to 640
+        ULONG BufferSizeInPages; // up to 510
+    } DUMMYSTRUCTNAME;
+} HV_PARTITION_PROPERTY_DIAG_BUFFER_CONFIG, *PHV_PARTITION_PROPERTY_DIAG_BUFFER_CONFIG;
+
+typedef struct _HV_PARTITION_PROPERTY_DEVICE_DOMAIN_RESERVED_REGIONS // name inferred
+{
+    ULONG64 RegionSizeInPages; // inferred
+    ULONG RegionBitmap[16]; // inferred, one bit for each of 512 regions
+} HV_PARTITION_PROPERTY_DEVICE_DOMAIN_RESERVED_REGIONS, *PHV_PARTITION_PROPERTY_DEVICE_DOMAIN_RESERVED_REGIONS;
+
+typedef struct _HV_PARTITION_PROPERTY_ROOT_VP_SHARED_PAGES // name inferred
+{
+    ULONG Unknown0; // always zero
+    ULONG Reserved;
+    ULONG64 PageAddress0; // inferred
+    ULONG64 PageAddress1; // inferred
+} HV_PARTITION_PROPERTY_ROOT_VP_SHARED_PAGES, *PHV_PARTITION_PROPERTY_ROOT_VP_SHARED_PAGES;
+
+typedef struct _HV_PARTITION_PROPERTY_VMM_CAPABILITIES
+{
+    USHORT BankCount;
+    USHORT Reserved[3];
+    union
+    {
+        ULONG64 AsUINT64[1];
+        struct
+        {
+            ULONG64 MapGpaPreserveAdjustable : 1;
+            ULONG64 VmmCanProvideOverlayGpfn : 1;
+            ULONG64 VpAffinityProperty : 1;
+            ULONG64 VmmCanProvideGicOverlayLocations : 1; // ARM64
+            ULONG64 AssignableSyntheticProcFeatures : 1;
+            ULONG64 Reserved5 : 1;
+            ULONG64 VmmEnableIntegratedScheduler : 1;
+            ULONG64 Reserved0 : 57;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+} HV_PARTITION_PROPERTY_VMM_CAPABILITIES, *PHV_PARTITION_PROPERTY_VMM_CAPABILITIES;
+
+typedef struct _HV_PARTITION_PROPERTY_ASSIGNABLE_SYNTHETIC_PROCESSOR_FEATURES // name inferred
+{
+    USHORT BankCount;
+    USHORT Reserved[3];
+    HV_PARTITION_SYNTHETIC_PROCESSOR_FEATURES Banks[1];
+} HV_PARTITION_PROPERTY_ASSIGNABLE_SYNTHETIC_PROCESSOR_FEATURES, *PHV_PARTITION_PROPERTY_ASSIGNABLE_SYNTHETIC_PROCESSOR_FEATURES;
 
 //
 // Partition scheduling property ranges
@@ -6867,6 +7546,81 @@ typedef struct HV_CALL_ATTRIBUTES _HV_INPUT_UNMAP_GPA_PAGES
 } HV_INPUT_UNMAP_GPA_PAGES, *PHV_INPUT_UNMAP_GPA_PAGES;
 
 //
+// Definition of the HvCallGetGpaPagesAccessState hypercall input structure
+// and output element. This call returns the access state of a range of GPA
+// pages, and optionally clears or sets it. Access tracking must be enabled
+// with HvPartitionPropertyGpaPageAccessTracking.
+//
+
+typedef _Enum_is_bitflag_ enum _HV_GPA_PAGE_ACCESS_STATE_CONTROL_FLAGS
+{
+    HV_GPA_PAGE_ACCESS_STATE_CLEAR_ACCESSED = 0x00000001,
+    HV_GPA_PAGE_ACCESS_STATE_SET_ACCESSED = 0x00000002,
+    HV_GPA_PAGE_ACCESS_STATE_CLEAR_DIRTY = 0x00000004,
+    HV_GPA_PAGE_ACCESS_STATE_SET_DIRTY = 0x00000008,
+} HV_GPA_PAGE_ACCESS_STATE_CONTROL_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(HV_GPA_PAGE_ACCESS_STATE_CONTROL_FLAGS);
+
+typedef union _HV_GPA_PAGE_ACCESS_STATE_FLAGS
+{
+    ULONG64 AsUINT64; // HV_GPA_PAGE_ACCESS_STATE_CONTROL_FLAGS
+    struct
+    {
+        ULONG64 ClearAccessed : 1;
+        ULONG64 SetAccessed : 1;
+        ULONG64 ClearDirty : 1;
+        ULONG64 SetDirty : 1;
+        ULONG64 Reserved : 60;
+    } DUMMYSTRUCTNAME;
+} HV_GPA_PAGE_ACCESS_STATE_FLAGS, *PHV_GPA_PAGE_ACCESS_STATE_FLAGS;
+
+typedef struct HV_CALL_ATTRIBUTES _HV_INPUT_GET_GPA_PAGES_ACCESS_STATE
+{
+
+    //
+    // Supplies the partition ID of the partition that this request is for.
+    //
+
+    HV_PARTITION_ID PartitionId;
+
+    //
+    // Supplies the flags that clear or set the access state of the pages.
+    //
+
+    HV_GPA_PAGE_ACCESS_STATE_FLAGS Flags;
+
+    //
+    // Supplies the first guest physical page number of the range. The number
+    // of pages is the hypercall rep count.
+    //
+
+    HV_GPA_PAGE_NUMBER GpaPageNumber;
+
+} HV_INPUT_GET_GPA_PAGES_ACCESS_STATE, *PHV_INPUT_GET_GPA_PAGES_ACCESS_STATE;
+
+typedef _Enum_is_bitflag_ enum _HV_GPA_PAGE_ACCESS_STATE_VALUE_FLAGS
+{
+    HV_GPA_PAGE_ACCESS_STATE_ACCESSED = 0x00000001,
+    HV_GPA_PAGE_ACCESS_STATE_DIRTY = 0x00000002,
+} HV_GPA_PAGE_ACCESS_STATE_VALUE_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(HV_GPA_PAGE_ACCESS_STATE_VALUE_FLAGS);
+
+//
+// One element is returned for each page.
+//
+
+typedef union _HV_GPA_PAGE_ACCESS_STATE
+{
+    UCHAR AsUINT8; // HV_GPA_PAGE_ACCESS_STATE_VALUE_FLAGS
+    struct
+    {
+        UCHAR Accessed : 1;
+        UCHAR Dirty : 1;
+        UCHAR Reserved : 6;
+    } DUMMYSTRUCTNAME;
+} HV_GPA_PAGE_ACCESS_STATE, *PHV_GPA_PAGE_ACCESS_STATE;
+
+//
 // Definition of the HvCallTranslateVirtualAddress hypercall input and
 // output structures.  This call translates a GVA to a GPA.
 //
@@ -7083,6 +7837,7 @@ typedef enum _HV_REGISTER_NAME
     HvRegisterInstructionEmulationHints = 0x00000002,
     HvRegisterDispatchSuspend           = 0x00000003,
     HvRegisterInternalActivityState     = 0x00000004,
+    HvRegisterTfVpActivity              = 0x00000005,
 
     // Version
     HvRegisterHypervisorVersion = 0x00000100,
@@ -7114,6 +7869,7 @@ typedef enum _HV_REGISTER_NAME
 
     // 128-bit result same as CPUID 0x4000000b
     HvRegisterIptFeaturesInfo           = 0x00000208,
+    HvRegisterIsolationConfiguration    = 0x00000209,
 
     // Guest Crash Registers
     HvRegisterGuestCrashP0  = 0x00000210,
@@ -7146,6 +7902,7 @@ typedef enum _HV_REGISTER_NAME
 
     // Memory Zeroing
     HvRegisterMemoryZeroingControl = 0x00000270,
+    HvRegisterMemoryLockingControl = 0x00000280,
 
     // Pending Interruption Register
     HvRegisterPendingInterruption = 0x00010002,
@@ -7159,6 +7916,9 @@ typedef enum _HV_REGISTER_NAME
 
     // Notification Register
     HvX64RegisterDeliverabilityNotifications = 0x00010006,
+    HvX64RegisterPendingDebugException       = 0x00010007,
+    HvRegisterPendingEvent2                  = 0x00010008,
+    HvRegisterPendingEvent3                  = 0x00010009,
 
     // User-Mode Registers
     HvX64RegisterRax                = 0x00020000,
@@ -7179,6 +7939,22 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterR15                = 0x0002000F,
     HvX64RegisterRip                = 0x00020010,
     HvX64RegisterRflags             = 0x00020011,
+    HvX64RegisterR16                = 0x00020012,
+    HvX64RegisterR17                = 0x00020013,
+    HvX64RegisterR18                = 0x00020014,
+    HvX64RegisterR19                = 0x00020015,
+    HvX64RegisterR20                = 0x00020016,
+    HvX64RegisterR21                = 0x00020017,
+    HvX64RegisterR22                = 0x00020018,
+    HvX64RegisterR23                = 0x00020019,
+    HvX64RegisterR24                = 0x0002001A,
+    HvX64RegisterR25                = 0x0002001B,
+    HvX64RegisterR26                = 0x0002001C,
+    HvX64RegisterR27                = 0x0002001D,
+    HvX64RegisterR28                = 0x0002001E,
+    HvX64RegisterR29                = 0x0002001F,
+    HvX64RegisterR30                = 0x00020020,
+    HvX64RegisterR31                = 0x00020021,
 
     // Floating Point and Vector Registers
     HvX64RegisterXmm0               = 0x00030000,
@@ -7218,6 +7994,7 @@ typedef enum _HV_REGISTER_NAME
 
     // X64 Intermediate Control Registers
     HvX64RegisterIntermediateCr0    = 0x00041000,
+    HvX64RegisterIntermediateCr3    = 0x00041002,
     HvX64RegisterIntermediateCr4    = 0x00041003,
     HvX64RegisterIntermediateCr8    = 0x00041004,
 
@@ -7313,8 +8090,8 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterTscAux             = 0x0008007B,
     HvX64RegisterBndcfgs            = 0x0008007C,
     HvX64RegisterDebugCtl           = 0x0008007D,
-    HvX64RegisterAvailable0008007E  = 0x0008007E,
-    HvX64RegisterAvailable0008007F  = 0x0008007F,
+    HvX64RegisterMCount             = 0x0008007E,
+    HvX64RegisterACount             = 0x0008007F,
 
     // SGX-LC MSRs
     HvX64RegisterSgxLaunchControl0 = 0x00080080,
@@ -7326,6 +8103,27 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterSpecCtrl       = 0x00080084,
     HvX64RegisterPredCmd        = 0x00080085,
     HvX64RegisterVirtSpecCtrl   = 0x00080086,
+    HvX64RegisterTscVirtualOffset = 0x00080087,
+    HvX64RegisterTsxCtrl        = 0x00080088,
+    HvX64RegisterMsrMcUpdatePatchLevel = 0x00080089,
+    HvX64RegisterAvailable1     = 0x0008008A,
+    HvX64RegisterXss            = 0x0008008B,
+    HvX64RegisterUCet           = 0x0008008C,
+    HvX64RegisterSCet           = 0x0008008D,
+    HvX64RegisterSsp            = 0x0008008E,
+    HvX64RegisterPl0Ssp         = 0x0008008F,
+    HvX64RegisterFredSsp0       = 0x0008008F,
+    HvX64RegisterPl1Ssp         = 0x00080090,
+    HvX64RegisterPl2Ssp         = 0x00080091,
+    HvX64RegisterPl3Ssp         = 0x00080092,
+    HvX64RegisterInterruptSspTableAddr = 0x00080093,
+    HvX64RegisterTscVirtualMultiplier = 0x00080094,
+    HvX64RegisterTscDeadline    = 0x00080095,
+    HvX64RegisterTscAdjust      = 0x00080096,
+    HvX64RegisterPasid          = 0x00080097,
+    HvX64RegisterUmwaitControl  = 0x00080098,
+    HvX64RegisterXfd            = 0x00080099,
+    HvX64RegisterXfdErr         = 0x0008009A,
 
     // VMX MSRs
     HvX64RegisterMsrIa32MiscEnable          = 0x000800a0,
@@ -7347,6 +8145,11 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterIa32VmxTrueProcbasedCtls   = 0x000800b0,
     HvX64RegisterIa32VmxTrueExitCtls        = 0x000800b1,
     HvX64RegisterIa32VmxTrueEntryCtls       = 0x000800b2,
+    HvX64RegisterAmdVmHsavePa               = 0x000800B3,
+    HvX64RegisterAmdVmCr                    = 0x000800B4,
+    HvX64RegisterIa32VmxProcbasedCtls3      = 0x000800B8,
+    HvX64RegisterIa32VirtualMitigationCtrl  = 0x000800B9,
+    HvX64RegisterIa32VmxExitCtls2           = 0x000800BA,
 
     // Tracing and PMU MSRs
     HvX64RegisterPerfGlobalCtrl     = 0x00081000,
@@ -7362,6 +8165,13 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterRtitOutputBase     = 0x0008100a,
     HvX64RegisterRtitOutputMaskPtrs = 0x0008100b,
     HvX64RegisterRtitCr3Match       = 0x0008100c,
+    HvX64RegisterPebsDataCfg        = 0x0008100D,
+    HvX64RegisterPerfMetrics        = 0x0008100E,
+    HvX64RegisterHostPerfGlobalCtrl = 0x0008100F,
+    HvX64RegisterHostFixedCtrCtrl   = 0x00081010,
+    HvX64RegisterHostModeCountingTime = 0x00081011,
+    HvX64RegisterHostModeCountingStatus = 0x00081012,
+    HvX64RegisterHostModeInterruptedCounterMask = 0x00081017,
 
     // Perf MSRs
     HvX64RegisterPerfEvtSel0    = 0x00081100,
@@ -7373,11 +8183,20 @@ typedef enum _HV_REGISTER_NAME
 
     HvX64RegisterRtitAddr0A     = 0x00081400,
 
+    HvX64RegisterHostPerfEvtSel0 = 0x00081500,
+
+    HvX64RegisterHostPmc0       = 0x00081600,
+
+    HvX64RegisterHostFixedCtr0  = 0x00081700,
+
     // LBR MSRs
     HvX64RegisterLbrTos         = 0x00082000,
     HvX64RegisterLbrSelect      = 0x00082001,
     HvX64RegisterLerFromLip     = 0x00082002,
     HvX64RegisterLerToLip       = 0x00082003,
+    HvX64RegisterLerInfo        = 0x00082004,
+    HvX64RegisterLbrCtl         = 0x00082005,
+    HvX64RegisterLbrDepth       = 0x00082006,
 
     HvX64RegisterLbrFrom0       = 0x00082100,
 
@@ -7388,6 +8207,47 @@ typedef enum _HV_REGISTER_NAME
     // X2APIC MSRs
     HvX64RegisterApicId         = 0x00084802,
     HvX64RegisterApicVersion    = 0x00084803,
+    HvX64RegisterApicTpr        = 0x00084808,
+    HvX64RegisterApicPpr        = 0x0008480A,
+    HvX64RegisterApicEoi        = 0x0008480B,
+    HvX64RegisterApicLdr        = 0x0008480D,
+    HvX64RegisterApicSpurious   = 0x0008480F,
+    HvX64RegisterApicIsr0       = 0x00084810,
+    HvX64RegisterApicIsr1       = 0x00084811,
+    HvX64RegisterApicIsr2       = 0x00084812,
+    HvX64RegisterApicIsr3       = 0x00084813,
+    HvX64RegisterApicIsr4       = 0x00084814,
+    HvX64RegisterApicIsr5       = 0x00084815,
+    HvX64RegisterApicIsr6       = 0x00084816,
+    HvX64RegisterApicIsr7       = 0x00084817,
+    HvX64RegisterApicTmr0       = 0x00084818,
+    HvX64RegisterApicTmr1       = 0x00084819,
+    HvX64RegisterApicTmr2       = 0x0008481A,
+    HvX64RegisterApicTmr3       = 0x0008481B,
+    HvX64RegisterApicTmr4       = 0x0008481C,
+    HvX64RegisterApicTmr5       = 0x0008481D,
+    HvX64RegisterApicTmr6       = 0x0008481E,
+    HvX64RegisterApicTmr7       = 0x0008481F,
+    HvX64RegisterApicIrr0       = 0x00084820,
+    HvX64RegisterApicIrr1       = 0x00084821,
+    HvX64RegisterApicIrr2       = 0x00084822,
+    HvX64RegisterApicIrr3       = 0x00084823,
+    HvX64RegisterApicIrr4       = 0x00084824,
+    HvX64RegisterApicIrr5       = 0x00084825,
+    HvX64RegisterApicIrr6       = 0x00084826,
+    HvX64RegisterApicIrr7       = 0x00084827,
+    HvX64RegisterApicEse        = 0x00084828,
+    HvX64RegisterApicIcr        = 0x00084830,
+    HvX64RegisterApicLvtTimer   = 0x00084832,
+    HvX64RegisterApicLvtThermal = 0x00084833,
+    HvX64RegisterApicLvtPerfmon = 0x00084834,
+    HvX64RegisterApicLvtLint0   = 0x00084835,
+    HvX64RegisterApicLvtLint1   = 0x00084836,
+    HvX64RegisterApicLvtError   = 0x00084837,
+    HvX64RegisterApicInitCount  = 0x00084838,
+    HvX64RegisterApicCurrentCount = 0x00084839,
+    HvX64RegisterApicDivide     = 0x0008483E,
+    HvX64RegisterApicSelfIpi    = 0x0008483F,
 
     // Hypervisor-defined MSRs (Misc)
     HvRegisterVpRuntime                 = 0x00090000,
@@ -7395,7 +8255,9 @@ typedef enum _HV_REGISTER_NAME
     HvRegisterGuestOsId                 = 0x00090002,
     HvRegisterVpIndex                   = 0x00090003,
     HvRegisterTimeRefCount              = 0x00090004,
+    HvX64RegisterNpiepConfigLegacy_DontUse = 0x00090005,
     HvRegisterCpuManagementVersion      = 0x00090007,
+    HvRegisterVpHostSchedulingPriority  = 0x00090008,
 
     // Virtual APIC registers MSRs
     HvX64RegisterSyntheticEoi   = 0x00090010,
@@ -7407,6 +8269,14 @@ typedef enum _HV_REGISTER_NAME
     HvRegisterVpRootSignalCount = 0x00090014,
 
     HvRegisterReferenceTsc      = 0x00090017,
+    HvRegisterVpConfig          = 0x00090018,
+    HvX64RegisterGhcb           = 0x00090019,
+    HvRegisterReferenceTscSequence = 0x0009001A,
+    HvRegisterGuestSchedulerEvent = 0x0009001B,
+    HvRegisterRegisterPage      = 0x0009001C,
+    HvRegisterRunnableVtlSet    = 0x0009001D,
+    HvRegisterInterceptStatus   = 0x0009001E,
+    HvRegisterExceptionStatus   = 0x0009001F,
 
     // Performance statistics MSRs
     HvRegisterStatsPartitionRetail      = 0x00090020,
@@ -7417,6 +8287,25 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterEmulatedTimerPeriod    = 0x00090030,
     HvX64RegisterEmulatedTimerControl   = 0x00090031,
     HvX64RegisterPmTimerAssist          = 0x00090032,
+    HvX64RegisterSevControl             = 0x00090040,
+    HvX64RegisterSevGhcbGpa             = 0x00090041,
+    HvX64RegisterSevHvDoorbellGpa       = 0x00090042,
+    HvX64RegisterSevAvicGpa             = 0x00090043,
+    HvX64RegisterNestedGuestState       = 0x00090050,
+    HvX64RegisterNestedCurrentVmGpa     = 0x00090051,
+    HvX64RegisterNestedVmxInvEpt        = 0x00090052,
+    HvX64RegisterNestedVmxInvVpid       = 0x00090053,
+    HvX64RegisterFredRsp0               = 0x00090060,
+    HvX64RegisterFredRsp1               = 0x00090061,
+    HvX64RegisterFredRsp2               = 0x00090062,
+    HvX64RegisterFredRsp3               = 0x00090063,
+    HvX64RegisterFredStklvls            = 0x00090064,
+    HvX64RegisterFredSsp1               = 0x00090065,
+    HvX64RegisterFredSsp2               = 0x00090066,
+    HvX64RegisterFredSsp3               = 0x00090067,
+    HvX64RegisterFredConfig             = 0x00090068,
+    HvX64RegisterFredOriginalEventData  = 0x00090069,
+    HvX64RegisterFredInjectedEventData  = 0x0009006A,
 
     // Hypervisor-defined MSRs (Nested Misc)
     HvRegisterNestedVpIndex             = 0x00091003,
@@ -7532,6 +8421,7 @@ typedef enum _HV_REGISTER_NAME
     HvRegisterVsmVina                   = 0x000D0005,
     HvRegisterVsmCapabilities           = 0x000D0006,
     HvRegisterVsmPartitionConfig        = 0x000D0007,
+    HvRegisterGuestVsmPartitionConfig   = 0x000D0008,
     HvRegisterVsmVpSecureConfigVtl0     = 0x000D0010,
     HvRegisterVsmVpSecureConfigVtl1     = 0x000D0011,
     HvRegisterVsmVpSecureConfigVtl2     = 0x000D0012,
@@ -7548,6 +8438,8 @@ typedef enum _HV_REGISTER_NAME
     HvRegisterVsmVpSecureConfigVtl13    = 0x000D001D,
     HvRegisterVsmVpSecureConfigVtl14    = 0x000D001E,
     HvRegisterVsmVpWaitForTlbLock       = 0x000D0020,
+    HvRegisterVsmHvWorkConfig           = 0x000D0021,
+    HvRegisterVsmVpTlbLockState         = 0x000D0022,
 
     // VM Isolation
     HvRegisterIsolationCapabilities = 0x000D0100,
@@ -7557,6 +8449,9 @@ typedef enum _HV_REGISTER_NAME
     HvX64RegisterCrInterceptCr0Mask             = 0x000E0001,
     HvX64RegisterCrInterceptCr4Mask             = 0x000E0002,
     HvX64RegisterCrInterceptIa32MiscEnableMask  = 0x000E0003,
+    HvX64RegisterTscInterceptControl            = 0x000E0004,
+
+    HvRegisterHvptControl                       = 0xD0000009,
 
 } HV_REGISTER_NAME, *PHV_REGISTER_NAME;
 typedef const HV_REGISTER_NAME *PCHV_REGISTER_NAME;
@@ -8146,6 +9041,167 @@ typedef union _HV_REGISTER_VSM_VINA
         ULONG64 ReservedP : 53;
     } DUMMYSTRUCTNAME;
 } HV_REGISTER_VSM_VINA;
+
+// HV_PARTITION_PROPERTY_CODE HvPartitionPropertyStateTransferMode // since 27H2
+typedef enum _HV_STATE_TRANSFER_MODE
+{
+    HvStateTransferModeNone = 0,
+    HvStateTransferModeSource = 1,
+    HvStateTransferModeTarget = 2,
+    HvStateTransferModeCount = 2
+} HV_STATE_TRANSFER_MODE, *PHV_STATE_TRANSFER_MODE;
+
+// since 27H2
+typedef enum _HV_TRUSTED_IO_DEVICE_REQUEST_TYPE
+{
+    TrustedIoDeviceRequestSpdm = 0,
+    TrustedIoDeviceRequestTsmDelegatedIdeInfo = 1,
+    TrustedIoDeviceRequestCacheProtocol = 2,
+    TrustedIoDeviceRequestCacheCertChain = 3,
+    TrustedIoDeviceRequestGetSpdmPubkey = 4,
+    TrustedIoDeviceRequestCacheMeasurements = 5,
+    TrustedIoDeviceRequestCacheInterfaceReport = 6,
+    TrustedIoDeviceRequestMax
+} HV_TRUSTED_IO_DEVICE_REQUEST_TYPE, *PHV_TRUSTED_IO_DEVICE_REQUEST_TYPE;
+
+// since 27H2
+typedef enum _HV_QUERY_GPA_RANGE_INFO_CLASS
+{
+    HvQueryGpaRangeAlwaysPinnedSubranges = 0,
+    HvQueryGpaRangeHeatHintBeneficialSubranges = 1,
+    HvQueryGpaRangeInfoClassMax
+} HV_QUERY_GPA_RANGE_INFO_CLASS, *PHV_QUERY_GPA_RANGE_INFO_CLASS;
+
+// since 27H2
+typedef union _HV_GPA_PAGE_RANGE
+{
+    ULONG64 AsUINT64;
+    struct
+    {
+        ULONG64 AdditionalPages : 11;
+        ULONG64 LargePage : 1;
+        ULONG64 BasePfn : 52;
+    } DUMMYSTRUCTNAME;
+    struct
+    {
+        ULONG64 : 12;
+        ULONG64 PageSize : 1; // valid when LargePage is set
+        ULONG64 Reserved : 8;
+        ULONG64 BaseLargePfn : 43;
+    } DUMMYSTRUCTNAME2;
+} HV_GPA_PAGE_RANGE, *PHV_GPA_PAGE_RANGE;
+
+// since 27H2
+typedef struct _HV_INPUT_QUERY_GPA_RANGE
+{
+    HV_QUERY_GPA_RANGE_INFO_CLASS InfoClass;
+    ULONG ReservedZ0;
+    ULONG64 StartGpn;
+    ULONG64 PageCount;
+} HV_INPUT_QUERY_GPA_RANGE, *PHV_INPUT_QUERY_GPA_RANGE;
+
+// since 27H2
+typedef struct _HV_OUTPUT_QUERY_GPA_RANGE_SUBRANGES
+{
+    USHORT SubrangeCount;
+    USHORT ReservedZ0;
+    ULONG ReservedZ1;
+    ULONG64 ReservedZ2;
+    HV_GPA_PAGE_RANGE SubrangeList[];
+} HV_OUTPUT_QUERY_GPA_RANGE_SUBRANGES, *PHV_OUTPUT_QUERY_GPA_RANGE_SUBRANGES;
+
+// The HV_QUERY_GPA_RANGE_INFO_CLASS selects the HV_OUTPUT_QUERY_GPA_RANGE_SUBRANGES list
+// (always pinned or heat hint beneficial) that is returned.
+
+#if defined(PHNT_MODE) && (PHNT_MODE == PHNT_MODE_KERNEL)
+//
+// Hypervisor interface exports (ntoskrnl)
+//
+
+EXTERN_C_START
+
+// rev
+/**
+ * The HviIsAnyHypervisorPresent routine determines whether a hypervisor is present.
+ *
+ * \return TRUE if a hypervisor other than the Xbox nanovisor is present, otherwise FALSE.
+ */
+NTSYSAPI
+BOOLEAN
+NTAPI
+HviIsAnyHypervisorPresent(
+    VOID
+    );
+
+// rev
+/**
+ * The HviIsHypervisorVendorMicrosoft routine determines whether the hypervisor vendor is Microsoft.
+ *
+ * \return TRUE if the hypervisor vendor identifier is "Microsoft Hv", otherwise FALSE.
+ */
+NTSYSAPI
+BOOLEAN
+NTAPI
+HviIsHypervisorVendorMicrosoft(
+    VOID
+    );
+
+// rev
+/**
+ * The HviGetHypervisorFeatures routine retrieves the hypervisor features and partition privileges (CPUID leaf 0x40000003).
+ *
+ * \param HypervisorFeatures Receives the features, or zeroes when the hypervisor is not Microsoft compatible.
+ */
+NTSYSAPI
+VOID
+NTAPI
+HviGetHypervisorFeatures(
+    _Out_ PHV_X64_HYPERVISOR_FEATURES HypervisorFeatures
+    );
+
+// rev
+/**
+ * The HviGetHardwareFeatures routine retrieves the hardware features used by the hypervisor (CPUID leaf 0x40000006).
+ *
+ * \param HardwareFeatures Receives the features, or zeroes when the leaf is not available.
+ */
+NTSYSAPI
+VOID
+NTAPI
+HviGetHardwareFeatures(
+    _Out_ PHV_X64_HYPERVISOR_HARDWARE_FEATURES HardwareFeatures
+    );
+
+// rev
+/**
+ * The HvlQueryActiveHypervisorProcessorCount routine retrieves the number of logical processors used by the hypervisor.
+ *
+ * \param ProcessorCount Receives the number of active logical processors.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+HvlQueryActiveHypervisorProcessorCount(
+    _Out_ PULONG ProcessorCount
+    );
+
+// rev
+/**
+ * The HvlQueryConnection routine retrieves the address of the hypercall code page.
+ *
+ * \param HypercallCodeVa Optionally receives the address of the hypercall code page.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+HvlQueryConnection(
+    _Out_opt_ PVOID *HypercallCodeVa
+    );
+
+EXTERN_C_END
+#endif // defined(PHNT_MODE) && (PHNT_MODE == PHNT_MODE_KERNEL)
 
 #pragma warning(pop)
 #pragma warning(default:4200)

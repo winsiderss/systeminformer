@@ -93,6 +93,9 @@ NTSTATUS PhFormatSingleToUtf8(
     std::to_chars_result result;
     SIZE_T returnLength;
 
+    if (!Buffer || BufferLength < sizeof(ANSI_NULL))
+        return STATUS_BUFFER_TOO_SMALL;
+
     if (std::cmp_less(Precision, 0))
     {
         // This overload finds the shortest string that converts back to the exact same double.
@@ -213,6 +216,9 @@ NTSTATUS PhFormatDoubleToUtf8(
     std::chars_format format;
     std::to_chars_result result;
     SIZE_T returnLength;
+
+    if (!Buffer || BufferLength < sizeof(ANSI_NULL))
+        return STATUS_BUFFER_TOO_SMALL;
 
     if (std::cmp_less(Precision, 0))
     {

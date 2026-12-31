@@ -49,7 +49,6 @@ static BOOLEAN PhMipPinned;
 static HWND PhMipWindow = NULL;
 static HWND PhMipLayoutWindow = NULL;
 static PH_LAYOUT_MANAGER PhMipLayoutManager;
-static RECT MinimumSize;
 static PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
 static CONST PH_STRINGREF DownArrowPrefix = PH_STRINGREF_INIT(L"\u25be ");
 static LONG PhMipUpdatePosted;
@@ -206,12 +205,6 @@ VOID PhPinMiniInformation(
 
             if (opacity != 0)
                 PhSetWindowOpacity(PhMipContainerWindow, opacity);
-
-            MinimumSize.left = 0;
-            MinimumSize.top = 0;
-            MinimumSize.right = 210;
-            MinimumSize.bottom = 60;
-            MapDialogRect(PhMipWindow, &MinimumSize);
         }
 
         if ((Flags & PH_MINIINFO_LOAD_POSITION) && PhValidWindowPlacementFromSetting(SETTING_MINI_INFO_WINDOW_POSITION))
@@ -536,7 +529,7 @@ VOID PhMipContainerOnSizing(
     _In_ PRECT DragRectangle
     )
 {
-    PhResizingMinimumSize(DragRectangle, Edge, MinimumSize.right, MinimumSize.bottom);
+    PhResizingMinimumDialogSize(PhMipWindow, DragRectangle, Edge, 210, 60);
 }
 
 VOID PhMipContainerOnExitSizeMove(
@@ -1073,7 +1066,7 @@ VOID PhMipCreateSectionDialog(
         {
             Section->DialogHandle = PhCreateDialogFromTemplate(
                 PhMipWindow,
-                DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD,
+                DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD | WS_CLIPCHILDREN,
                 createDialog.Instance,
                 createDialog.Template,
                 createDialog.DialogProc,
@@ -1108,7 +1101,10 @@ VOID PhMipChangeSection(
     if (!NewSection->DialogHandle)
         PhMipCreateSectionDialog(NewSection);
     if (NewSection->DialogHandle)
+    {
         ShowWindow(NewSection->DialogHandle, SW_SHOW);
+        PhUpdateWindow(NewSection->DialogHandle);
+    }
 
     PhMipUpdateSectionText(NewSection);
     PhMipLayout();
@@ -1390,6 +1386,18 @@ VOID PhMipShowOptionsMenu(
     PhMipEndChildControlPin();
 }
 
+static VOID PhpMipUpdateListMetrics(
+    _Inout_ PPH_MINIINFO_LIST_SECTION ListSection
+    )
+{
+    LONG dpi = ListSection->LayoutManager.WindowDpi;
+
+    ListSection->IconPadding = PhScaleToDisplay(MIP_ICON_PADDING, dpi);
+    ListSection->CellPadding = PhScaleToDisplay(MIP_CELL_PADDING, dpi);
+    ListSection->InnerPadding = PhScaleToDisplay(MIP_INNER_PADDING, dpi);
+    ListSection->IconRowHeight = PhScaleToDisplay(MIP_ICON_PADDING + MIP_CELL_PADDING, dpi) + PhGetSystemMetrics(SM_CXICON, dpi);
+}
+
 LRESULT CALLBACK PhMipSectionControlHookWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -1648,6 +1656,7 @@ INT_PTR CALLBACK PhMipListSectionDialogProc(
             listSection->TreeNewHandle = GetDlgItem(hwndDlg, IDC_LIST);
 
             PhInitializeLayoutManager(&listSection->LayoutManager, hwndDlg);
+            PhpMipUpdateListMetrics(listSection);
             layoutItem = PhAddLayoutItem(&listSection->LayoutManager, listSection->TreeNewHandle, NULL, PH_ANCHOR_ALL);
 
             // Use negative margins to maximize our use of the window area.
@@ -1658,7 +1667,7 @@ INT_PTR CALLBACK PhMipListSectionDialogProc(
             PhSetControlTheme(listSection->TreeNewHandle, L"explorer");
             TreeNew_SetRedraw(listSection->TreeNewHandle, FALSE);
             TreeNew_SetCallback(listSection->TreeNewHandle, PhMipListSectionTreeNewCallback, listSection);
-            TreeNew_SetRowHeight(listSection->TreeNewHandle, PhMipCalculateRowHeight(hwndDlg));
+            TreeNew_SetRowHeight(listSection->TreeNewHandle, PhMipCalculateRowHeight(listSection));
             PhAddTreeNewColumnEx2(listSection->TreeNewHandle, MIP_SINGLE_COLUMN_ID, TRUE, L"Process", 1, PH_ALIGN_LEFT, 0, 0, TN_COLUMN_FLAG_CUSTOMDRAW);
             TreeNew_SetRedraw(listSection->TreeNewHandle, TRUE);
 
@@ -1677,8 +1686,10 @@ INT_PTR CALLBACK PhMipListSectionDialogProc(
         }
         break;
     case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
         {
             PhLayoutManagerUpdate(&listSection->LayoutManager, LOWORD(wParam));
+            PhpMipUpdateListMetrics(listSection);
             PhLayoutManagerLayout(&listSection->LayoutManager);
         }
         break;
@@ -1795,20 +1806,12 @@ VOID PhMipClearListSection(
 }
 
 LONG PhMipCalculateRowHeight(
-    _In_ HWND WindowHandle
+    _In_ PPH_MINIINFO_LIST_SECTION ListSection
     )
 {
-    LONG iconHeight;
-    LONG titleAndSubtitleHeight;
-    LONG dpiValue;
+    LONG titleAndSubtitleHeight = (ListSection->CellPadding + CurrentParameters.FontHeight) * 2 + ListSection->InnerPadding;
 
-    dpiValue = PhGetWindowDpi(WindowHandle);
-
-    iconHeight = PhScaleToDisplay(MIP_ICON_PADDING + MIP_CELL_PADDING, dpiValue) + PhGetSystemMetrics(SM_CXICON, dpiValue);
-    titleAndSubtitleHeight =
-        PhScaleToDisplay(MIP_CELL_PADDING, dpiValue) * 2 + CurrentParameters.FontHeight + PhScaleToDisplay(MIP_INNER_PADDING, dpiValue) + CurrentParameters.FontHeight;
-
-    return max(iconHeight, titleAndSubtitleHeight);
+    return max(ListSection->IconRowHeight, titleAndSubtitleHeight);
 }
 
 PPH_MIP_GROUP_NODE PhMipAddGroupNode(
@@ -1939,8 +1942,8 @@ BOOLEAN PhMipListSectionTreeNewCallback(
             width = PhGetSystemMetrics(SM_CXICON, dpiValue);
             height = PhGetSystemMetrics(SM_CYICON, dpiValue);
 
-            iconPadding = PhScaleToDisplay(MIP_ICON_PADDING, dpiValue);
-            cellPadding = PhScaleToDisplay(MIP_CELL_PADDING, dpiValue);
+            iconPadding = listSection->IconPadding;
+            cellPadding = listSection->CellPadding;
 
             rect.left += iconPadding;
             rect.top += iconPadding;
@@ -3080,7 +3083,7 @@ static VOID PhMipGraphsUpdateRowHeight(
         return;
 
     rowHeight = (clientRect.bottom - clientRect.top) / (LONG)GraphsSection->NodeList->Count;
-    minimumRowHeight = PhMipCalculateRowHeight(GraphsSection->DialogHandle);
+    minimumRowHeight = PhMipCalculateRowHeight(GraphsSection->ListSection);
 
     TreeNew_SetRowHeight(GraphsSection->TreeNewHandle, max(rowHeight, minimumRowHeight));
     TreeNew_NodesStructured(GraphsSection->TreeNewHandle);

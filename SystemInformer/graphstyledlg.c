@@ -359,7 +359,7 @@ static VOID PhpGsApplyPreviewOptions(
     {
         Graph_SetRenderOptions(GraphHandles[i], &options);
         Graph_Draw(GraphHandles[i]);
-        InvalidateRect(GraphHandles[i], NULL, FALSE);
+        PhInvalidateRect(GraphHandles[i], NULL, FALSE);
     }
 }
 
@@ -518,6 +518,7 @@ static CONST PCWSTR PhpGseFillNames[] = { L"None", L"Solid", L"Translucent", L"G
 typedef struct _PH_GSE_CONTEXT
 {
     HWND WindowHandle;
+    LONG WindowDpi;
     HWND SeriesListHandle;
     PH_GRAPH_STYLE Style; // the copy being edited
     PPH_LIST CustomStyles;
@@ -600,12 +601,12 @@ static VOID PhpGseLoad(
         Button_SetCheck(GetDlgItem(hwnd, row->AutoId), *PhpGseField(Context, row) == PH_GRAPH_COLOR_AUTOMATIC ? BST_CHECKED : BST_UNCHECKED);
         EnableWindow(GetDlgItem(hwnd, row->AutoId), enabled);
         EnableWindow(GetDlgItem(hwnd, row->ButtonId), enabled);
-        InvalidateRect(GetDlgItem(hwnd, row->ButtonId), NULL, TRUE);
+        PhInvalidateRect(GetDlgItem(hwnd, row->ButtonId), NULL, TRUE);
     }
 
     Button_SetCheck(GetDlgItem(hwnd, IDC_GSE_ICONTRANSPARENT), style->IconBackColor == PH_GRAPH_COLOR_TRANSPARENT ? BST_CHECKED : BST_UNCHECKED);
     Button_SetCheck(GetDlgItem(hwnd, IDC_GSE_CELLTRANSPARENT), style->CellBackColor == PH_GRAPH_COLOR_TRANSPARENT ? BST_CHECKED : BST_UNCHECKED);
-    InvalidateRect(Context->SeriesListHandle, NULL, TRUE);
+    PhInvalidateRect(Context->SeriesListHandle, NULL, TRUE);
 
     PhpGsApplyPreviewOptions(style, Context->PreviewHandles, PH_GSE_PREVIEW_COUNT);
 }
@@ -708,7 +709,7 @@ static BOOLEAN PhpGseDrawColorButton(
         color = PhGsMixColor(color, backColor, 160);
 
     swatch = rect;
-    InflateRect(&swatch, -2, -2);
+    PhInflateRect(&swatch, -2, -2);
     SetBkMode(hdc, TRANSPARENT);
 
     if (field == PH_GRAPH_COLOR_TRANSPARENT)
@@ -763,7 +764,7 @@ static VOID PhpGseDrawSeriesRow(
     FillRect(hdc, &rect, PhGetStockBrush(DC_BRUSH));
 
     swatch = rect;
-    InflateRect(&swatch, 0, -2);
+    PhInflateRect(&swatch, 0, -2);
     swatch.left += 4;
     swatch.right = swatch.left + (swatch.bottom - swatch.top) * 2;
     SetDCBrushColor(hdc, Context->Style.SeriesColor[series]);
@@ -852,6 +853,7 @@ static INT_PTR CALLBACK PhpGseDlgProc(
             HWND fillHandle = GetDlgItem(hwndDlg, IDC_GSE_FILL);
 
             context->WindowHandle = hwndDlg;
+            context->WindowDpi = PhGetWindowDpi(hwndDlg);
             context->SeriesListHandle = GetDlgItem(hwndDlg, IDC_GSE_SERIESLIST);
             context->PreviewHandles[0] = GetDlgItem(hwndDlg, IDC_GSE_PREVIEWCPU);
             context->PreviewHandles[1] = GetDlgItem(hwndDlg, IDC_GSE_PREVIEWIO);
@@ -882,6 +884,7 @@ static INT_PTR CALLBACK PhpGseDlgProc(
 
             PhCenterWindow(hwndDlg, GetParent(hwndDlg));
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+            PhInitializeThemeWindowGroupBoxes(hwndDlg);
             SetTimer(hwndDlg, PH_GS_PREVIEW_TIMER_ID, PH_GS_PREVIEW_INTERVAL, NULL);
         }
         break;
@@ -1014,6 +1017,9 @@ static INT_PTR CALLBACK PhpGseDlgProc(
             }
         }
         break;
+    case WM_DPICHANGED:
+        context->WindowDpi = LOWORD(wParam);
+        break;
     case WM_NOTIFY:
         {
             LPNMHDR header = (LPNMHDR)lParam;
@@ -1050,7 +1056,7 @@ static INT_PTR CALLBACK PhpGseDlgProc(
                             i < 3 ? i : 0,
                             context->SampleTime,
                             header->hwndFrom,
-                            PhGetWindowDpi(hwndDlg),
+                            context->WindowDpi,
                             context->Data1[i],
                             context->Data2[i],
                             getDrawInfo->DrawInfo
@@ -1305,7 +1311,7 @@ INT_PTR CALLBACK PhGsOptionsPageDlgProc(
                                 i,
                                 context->SampleTime,
                                 header->hwndFrom,
-                                PhGetWindowDpi(hwndDlg),
+                                context->LayoutManager.WindowDpi,
                                 context->Data1[i],
                                 context->Data2[i],
                                 getDrawInfo->DrawInfo

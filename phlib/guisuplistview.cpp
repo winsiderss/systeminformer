@@ -963,7 +963,7 @@ BOOLEAN PhGetIListViewClientRect(
     _Inout_ PRECT ClientRect
     )
 {
-    return SUCCEEDED(ListView->GetClientRectangle(FALSE, ClientRect));
+    return SUCCEEDED(ListView->GetClientRect(FALSE, ClientRect));
 }
 
 /**
@@ -1601,6 +1601,27 @@ BOOLEAN PhListView_SetColumnWidth(
 }
 
 /**
+ * Retrieves the background color of the list-view.
+ *
+ * \param Context A pointer to the list-view context.
+ * \return The list-view background color.
+ */
+COLORREF PhListView_GetBackgroundColor(
+    _In_ PPH_LISTVIEW_CONTEXT Context
+    )
+{
+    if (Context->ListViewInterface && NtCurrentThreadId() == Context->ThreadId)
+    {
+        COLORREF color;
+
+        if (HR_SUCCESS(Context->ListViewInterface->GetBackgroundColor(&color)))
+            return color;
+    }
+
+    return ListView_GetBkColor(Context->ListViewHandle);
+}
+
+/**
  * Retrieves the handle to the header control of the list-view.
  *
  * \param Context A pointer to the list-view context.
@@ -1613,28 +1634,33 @@ BOOLEAN PhListView_GetHeader(
     _Out_ HWND* WindowHandle
     )
 {
-    if (Context->ListViewInterface && NtCurrentThreadId() == Context->ThreadId)
-    {
-        HWND headerWindowHandle = nullptr;
+    BOOLEAN ownerThread = NtCurrentThreadId() == Context->ThreadId;
+    HWND headerWindowHandle = nullptr;
 
-        if (HR_SUCCESS(Context->ListViewInterface->GetHeaderControl(&headerWindowHandle)))
-        {
-            *WindowHandle = headerWindowHandle;
-            return TRUE;
-        }
+    if (ownerThread && Context->HeaderHandle)
+    {
+        *WindowHandle = Context->HeaderHandle;
+        return TRUE;
+    }
+
+    if (ownerThread && Context->ListViewInterface)
+    {
+        if (FAILED(Context->ListViewInterface->GetHeaderControl(&headerWindowHandle)))
+            return FALSE;
     }
     else
     {
-        HWND headerWindowHandle;
-
-        if (headerWindowHandle = ListView_GetHeader(Context->ListViewHandle))
-        {
-            *WindowHandle = headerWindowHandle;
-            return TRUE;
-        }
+        headerWindowHandle = ListView_GetHeader(Context->ListViewHandle);
     }
 
-    return FALSE;
+    if (!headerWindowHandle)
+        return FALSE;
+
+    if (ownerThread)
+        Context->HeaderHandle = headerWindowHandle;
+
+    *WindowHandle = headerWindowHandle;
+    return TRUE;
 }
 
 /**

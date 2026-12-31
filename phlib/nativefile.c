@@ -2315,16 +2315,17 @@ NTSTATUS PhCopyFileChunkDirectIoWin32(
     if (status == STATUS_END_OF_FILE)
         status = STATUS_SUCCESS;
 
-    if (NT_SUCCESS(status))
-    {
-        status = PhSetFileSize(destinationHandle, &fileSize); // Required (dmex)
-    }
+    if (!NT_SUCCESS(status))
+        goto DeleteDestination;
 
-    if (NT_SUCCESS(status))
-    {
-        status = PhSetFileBasicInformation(destinationHandle, &basicInfo);
-    }
+    status = PhSetFileSize(destinationHandle, &fileSize); // Required (dmex)
 
+    if (!NT_SUCCESS(status))
+        goto DeleteDestination;
+
+    status = PhSetFileBasicInformation(destinationHandle, &basicInfo);
+
+DeleteDestination:
     if (!NT_SUCCESS(status))
     {
         PhSetFileDelete(destinationHandle);
@@ -3745,18 +3746,38 @@ NTSTATUS PhSetFileRename(
     _In_ PCPH_STRINGREF NewFileName
     )
 {
-    NTSTATUS status = STATUS_UNSUCCESSFUL;
+    NTSTATUS status;
+    ULONG i;
+    ULONG fileNameLength;
+    ULONG nameBytes;
+    ULONG exLength;
+    ULONG legacyLength;
+
+    status = RtlSizeTToULong(NewFileName->Length, &fileNameLength);
+    if (!NT_SUCCESS(status))
+        return status;
+    status = RtlULongAdd(fileNameLength, sizeof(UNICODE_NULL), &nameBytes);
+    if (!NT_SUCCESS(status))
+        return status;
+    status = RtlULongAdd(nameBytes, sizeof(FILE_RENAME_INFORMATION_EX), &exLength);
+    if (!NT_SUCCESS(status))
+        return status;
+    status = RtlULongAdd(nameBytes, sizeof(FILE_RENAME_INFORMATION), &legacyLength);
+    if (!NT_SUCCESS(status))
+        return STATUS_INTEGER_OVERFLOW;
+
+    status = STATUS_UNSUCCESSFUL;
 
     if (WindowsVersion >= WINDOWS_10_RS2)
     {
-        for (ULONG i = 0; i < 2; i++)
+        for (i = 0; i < 2; i++)
         {
             PFILE_RENAME_INFORMATION_EX renameInfo;
             IO_STATUS_BLOCK ioStatusBlock;
             ULONG renameInfoLength;
             ULONG renameFlags;
 
-            renameInfoLength = sizeof(FILE_RENAME_INFORMATION_EX) + (ULONG)NewFileName->Length + sizeof(UNICODE_NULL);
+            renameInfoLength = exLength;
             renameInfo = PhAllocateStack(renameInfoLength);
 
             if (!renameInfo)
@@ -3789,7 +3810,7 @@ NTSTATUS PhSetFileRename(
             RtlZeroMemory(renameInfo, renameInfoLength);
             renameInfo->Flags = renameFlags;
             renameInfo->RootDirectory = RootDirectory;
-            renameInfo->FileNameLength = (ULONG)NewFileName->Length;
+            renameInfo->FileNameLength = fileNameLength;
             RtlCopyMemory(renameInfo->FileName, NewFileName->Buffer, NewFileName->Length);
 
             status = NtSetInformationFile(
@@ -3813,7 +3834,7 @@ NTSTATUS PhSetFileRename(
         IO_STATUS_BLOCK ioStatusBlock;
         ULONG renameInfoLength;
 
-        renameInfoLength = sizeof(FILE_RENAME_INFORMATION) + (ULONG)NewFileName->Length + sizeof(UNICODE_NULL);
+        renameInfoLength = legacyLength;
         renameInfo = PhAllocateStack(renameInfoLength);
 
         if (renameInfo)
@@ -3821,7 +3842,7 @@ NTSTATUS PhSetFileRename(
             RtlZeroMemory(renameInfo, renameInfoLength);
             renameInfo->ReplaceIfExists = ReplaceIfExists;
             renameInfo->RootDirectory = RootDirectory;
-            renameInfo->FileNameLength = (ULONG)NewFileName->Length;
+            renameInfo->FileNameLength = fileNameLength;
             RtlCopyMemory(renameInfo->FileName, NewFileName->Buffer, NewFileName->Length);
 
             {
@@ -3973,8 +3994,12 @@ NTSTATUS PhGetFileHandleName(
 
     if (status == STATUS_BUFFER_OVERFLOW)
     {
-        bufferSize = sizeof(FILE_NAME_INFORMATION) + buffer->FileNameLength + sizeof(UNICODE_NULL);
+        status = RtlULongAdd(buffer->FileNameLength, sizeof(FILE_NAME_INFORMATION) + sizeof(UNICODE_NULL), &bufferSize);
         PhFreeStack(buffer);
+
+        if (!NT_SUCCESS(status))
+            return status;
+
         buffer = PhAllocateStack(bufferSize);
         if (!buffer) return STATUS_NO_MEMORY;
 

@@ -115,7 +115,7 @@ BOOLEAN PvDumpFileVersionInfo(
 
     if (!NT_SUCCESS(PhGetFileVersionInfoKey(
         blockStringInfo,
-        returnLength / sizeof(WCHAR) - sizeof(ANSI_NULL),
+        (returnLength - sizeof(UNICODE_NULL)) / sizeof(WCHAR),
         langNameString,
         &blockLangInfo
         )))
@@ -226,7 +226,7 @@ VOID PvLoadVersionBuildMetadata(
     if (!NT_SUCCESS(status))
         return;
 
-    if (NT_SUCCESS(PhGetFileSize(fileHandle, &fileSize)) && fileSize.QuadPart == 0)
+    if (NT_SUCCESS(PhGetFileSize(fileHandle, &fileSize)) && PhLargeIntegerEqualToZero(fileSize))
     {
         NtClose(fileHandle);
         return;

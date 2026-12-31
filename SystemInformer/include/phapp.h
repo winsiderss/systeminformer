@@ -403,6 +403,15 @@ PPH_STRING PhGetApplicationVersionString(
     _In_ BOOLEAN LinkToCommit
     );
 
+// begin_phapppub
+PHAPPAPI
+PPH_STRING
+NTAPI
+PhGetCorrelationVectorString(
+    VOID
+    );
+// end_phapppub
+
 // affinity
 
 VOID PhShowProcessAffinityDialog(

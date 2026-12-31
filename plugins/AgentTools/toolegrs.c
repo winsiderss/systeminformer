@@ -79,7 +79,7 @@ BOOLEAN AtpParseAddress(
     USHORT port = 0;
     ULONG scopeId = 0;
 
-    memset(Address, 0, sizeof(PH_IP_ADDRESS));
+    RtlZeroMemory(Address, sizeof(PH_IP_ADDRESS));
 
     if (NT_SUCCESS(PhIpv4StringToAddress(String->Buffer, TRUE, &Address->InAddr, &port)))
     {
@@ -147,7 +147,7 @@ VOID AtpPingHost(
 
     memset(payload, 'a', sizeof(payload));
 
-    memset(&options, 0, sizeof(IP_OPTION_INFORMATION));
+    RtlZeroMemory(&options, sizeof(IP_OPTION_INFORMATION));
     options.Ttl = UCHAR_MAX;
     options.Flags = IP_FLAG_DF;
 
@@ -180,7 +180,7 @@ VOID AtpPingHost(
         ULONG status;
         ULONG roundTripTime = 0;
 
-        memset(replyBuffer, 0, replyLength);
+        RtlZeroMemory(replyBuffer, replyLength);
 
         if (address.Type == PH_NETWORK_TYPE_IPV6)
         {
@@ -188,12 +188,12 @@ VOID AtpPingHost(
             SOCKADDR_IN6 remoteAddress;
             PICMPV6_ECHO_REPLY reply = replyBuffer;
 
-            memset(&localAddress, 0, sizeof(SOCKADDR_IN6));
+            RtlZeroMemory(&localAddress, sizeof(SOCKADDR_IN6));
             localAddress.sin6_family = AF_INET6;
             // Unspecified source, the IPv6 equivalent of letting the stack choose.
-            memset(&localAddress.sin6_addr, 0, sizeof(localAddress.sin6_addr));
+            RtlZeroMemory(&localAddress.sin6_addr, sizeof(localAddress.sin6_addr));
 
-            memset(&remoteAddress, 0, sizeof(SOCKADDR_IN6));
+            RtlZeroMemory(&remoteAddress, sizeof(SOCKADDR_IN6));
             remoteAddress.sin6_family = AF_INET6;
             remoteAddress.sin6_addr = address.In6Addr;
 

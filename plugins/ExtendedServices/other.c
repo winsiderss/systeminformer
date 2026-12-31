@@ -308,7 +308,7 @@ INT_PTR CALLBACK EspServiceOtherDlgProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(SERVICE_OTHER_CONTEXT));
-        memset(context, 0, sizeof(SERVICE_OTHER_CONTEXT));
+        RtlZeroMemory(context, sizeof(SERVICE_OTHER_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }

@@ -103,7 +103,7 @@ VOID ShowUpdateInstallDialog(
     };
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -219,7 +219,7 @@ VOID ShowLatestVersionDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -245,7 +245,7 @@ VOID ShowNewerVersionDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -275,7 +275,7 @@ VOID ShowUpdateFailedDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     //config.pszMainIcon = MAKEINTRESOURCE(65529);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;

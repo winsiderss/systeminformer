@@ -23,6 +23,10 @@ typedef struct _ET_NPU_CONTEXT
     PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
     BOOLEAN Enabled;
     LONG WindowDpi;
+    LONG GraphMargin;
+    LONG GraphHeaderInset;
+    LONG GraphContentInset;
+    LONG GraphGap;
     //PH_LAYOUT_MANAGER LayoutManager;
 
     HWND NpuGroupBox;
@@ -49,6 +53,10 @@ VOID NpuPropUpdateWindowDpi(
     )
 {
     Context->WindowDpi = PhGetWindowDpi(Context->WindowHandle);
+    Context->GraphMargin = PhScaleToDisplay(13, Context->WindowDpi);
+    Context->GraphHeaderInset = PhScaleToDisplay(20, Context->WindowDpi);
+    Context->GraphContentInset = PhScaleToDisplay(10, Context->WindowDpi);
+    Context->GraphGap = PhScaleToDisplay(3, Context->WindowDpi);
 }
 
 _Function_class_(PH_GRAPH_MESSAGE_CALLBACK)
@@ -488,10 +496,10 @@ VOID NpuPropGetGraphRects(
     ULONG graphWidth;
     ULONG graphHeight;
 
-    margin.left = margin.top = margin.right = margin.bottom = PhScaleToDisplay(13, Context->WindowDpi);
-    innerMargin.left = innerMargin.right = innerMargin.bottom = PhScaleToDisplay(10, Context->WindowDpi);
-    innerMargin.top = PhScaleToDisplay(20, Context->WindowDpi);
-    between = PhScaleToDisplay(3, Context->WindowDpi);
+    margin.left = margin.top = margin.right = margin.bottom = Context->GraphMargin;
+    innerMargin.left = innerMargin.right = innerMargin.bottom = Context->GraphContentInset;
+    innerMargin.top = Context->GraphHeaderInset;
+    between = Context->GraphGap;
 
     PhGetClientRect(Context->WindowHandle, &clientRect);
 
@@ -585,7 +593,7 @@ VOID NpuPropCreateGraphs(
         );
     SetWindowFont(Context->CommittedGroupBox, fontHandle, FALSE);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = NpuPropGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -827,7 +835,7 @@ VOID NpuPropUpdateGraphs(
 //    PET_PROCESS_BLOCK block = Context->Block;
 //    WCHAR runningTimeString[PH_TIMESPAN_STR_LEN_1] = L"N/A";
 //
-//    PhPrintTimeSpan(runningTimeString, block->NpuRunningTimeDelta.Value * 10, PH_TIMESPAN_HMSM);
+//    PhPrintTimeSpan(runningTimeString, block->NpuRunningTime * 10, PH_TIMESPAN_HMSM);
 //    PhSetDialogItemText(Context->PanelHandle, IDC_ZRUNNINGTIME_V, runningTimeString);
 //    PhSetDialogItemText(Context->PanelHandle, IDC_ZCONTEXTSWITCHES_V, PhaFormatUInt64(block->NpuContextSwitches, TRUE)->Buffer);
 //
@@ -838,7 +846,7 @@ VOID NpuPropUpdateGraphs(
 //        if (Context->Block->ProcessItem->QueryHandle)
 //            EtQueryProcessNpuStatistics(Context->Block->ProcessItem->QueryHandle, &processNpuStatistics);
 //        else
-//            memset(&processNpuStatistics, 0, sizeof(ET_PROCESS_NPU_STATISTICS));
+//            RtlZeroMemory(&processNpuStatistics, sizeof(ET_PROCESS_NPU_STATISTICS));
 //
 //        PhSetDialogItemText(Context->DetailsHandle, IDC_ZDEDICATEDCOMMITTED_V, PhaFormatSize(processNpuStatistics.DedicatedCommitted, ULONG_MAX)->Buffer);
 //        PhSetDialogItemText(Context->DetailsHandle, IDC_ZSHAREDCOMMITTED_V, PhaFormatSize(processNpuStatistics.SharedCommitted, ULONG_MAX)->Buffer);

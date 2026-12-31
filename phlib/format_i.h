@@ -6,10 +6,10 @@
  * * ENSURE_BUFFER - This macro is passed the number of bytes required whenever characters need to
  *   be written to the buffer. The macro can resize the buffer if needed.
  * * OK_BUFFER - This macro returns TRUE if it is OK to write to the buffer, otherwise FALSE when
- *   the buffer is too large, is not specified, or some other error has occurred.
+ *   the buffer is too small, is not specified, or some other error has occurred.
  * * ADVANCE_BUFFER - This macro is passed the number of bytes written to the buffer and should
- *   increment the "buffer" pointer and "usedLength" counter.
- * In addition to these macros, the "buffer" and "usedLength" variables are assumed to be present.
+ *   increment the "buffer" pointer and "usedLength" counter, even during a sizing pass.
+ * The caller provides buffer, usedLength, requiredLength and the IntegerOverflow label.
  *
  * The below code defines many macros; this is so that composite formatting types can be constructed
  * (e.g. the "size" type).
@@ -71,18 +71,21 @@
             break;
         case StringZFormatType:
             {
-                SIZE_T count;
+                SIZE_T stringBytes;
 
-                count = PhCountStringZ(format->u.StringZ);
-                ENSURE_BUFFER(count * sizeof(WCHAR));
+                if (!NT_SUCCESS(RtlSizeTMult(PhCountStringZ(format->u.StringZ), sizeof(WCHAR), &stringBytes)))
+                    goto IntegerOverflow;
+                ENSURE_BUFFER(stringBytes);
                 if (OK_BUFFER)
-                    memcpy(buffer, format->u.StringZ, count * sizeof(WCHAR));
-                ADVANCE_BUFFER(count * sizeof(WCHAR));
+                    memcpy(buffer, format->u.StringZ, stringBytes);
+                ADVANCE_BUFFER(stringBytes);
             }
             break;
         case MultiByteStringFormatType:
         case MultiByteStringZFormatType:
             {
+                NTSTATUS status;
+                ULONG inputBytes;
                 ULONG bytesInUnicodeString;
                 PSTR multiByteBuffer;
                 SIZE_T multiByteLength;
@@ -98,25 +101,28 @@
                     multiByteLength = strlen(multiByteBuffer);
                 }
 
-                if (NT_SUCCESS(RtlMultiByteToUnicodeSize(
-                    &bytesInUnicodeString,
-                    multiByteBuffer,
-                    (ULONG)multiByteLength
-                    )))
-                {
-                    ENSURE_BUFFER(bytesInUnicodeString);
+                if (!NT_SUCCESS(RtlSizeTToULong(multiByteLength, &inputBytes)))
+                    goto IntegerOverflow;
 
-                    if (OK_BUFFER && NT_SUCCESS(RtlMultiByteToUnicodeN(
+                status = RtlMultiByteToUnicodeSize(&bytesInUnicodeString, multiByteBuffer, inputBytes);
+                if (!NT_SUCCESS(status))
+                    break;
+
+                ENSURE_BUFFER(bytesInUnicodeString);
+                if (OK_BUFFER)
+                {
+                    status = RtlMultiByteToUnicodeN(
                         buffer,
                         bytesInUnicodeString,
                         NULL,
                         multiByteBuffer,
-                        (ULONG)multiByteLength
-                        )))
-                    {
-                        ADVANCE_BUFFER(bytesInUnicodeString);
-                    }
+                        inputBytes
+                        );
+                    if (!NT_SUCCESS(status))
+                        break;
                 }
+
+                ADVANCE_BUFFER(bytesInUnicodeString);
             }
             break;
 
@@ -149,7 +155,75 @@
         temp = tempBuffer + BUFFER_SIZE - 1; \
         tempCount = 0; \
         \
-        if (Input != 0) \
+        if (radix == 10) \
+        { \
+            if ((Format)->Type & FormatGroupDigits) \
+            { \
+                /* Emit complete three-digit groups, including leading zeroes. */ \
+                while (Input >= 1000) \
+                { \
+                    r = (ULONG)(Input % 1000); \
+                    Input /= 1000; \
+                    *temp-- = PhpFormatDecimalPairs[(r % 100) * 2 + 1]; \
+                    *temp-- = PhpFormatDecimalPairs[(r % 100) * 2]; \
+                    *temp-- = L'0' + (WCHAR)(r / 100); \
+                    *temp-- = PhpFormatThousandSeparator; \
+                    tempCount += 4; \
+                } \
+            } \
+            /* Constant division emits two decimal digits per iteration. */ \
+            while (Input >= 100) \
+            { \
+                r = (ULONG)(Input % 100) * 2; \
+                Input /= 100; \
+                *temp-- = PhpFormatDecimalPairs[r + 1]; \
+                *temp-- = PhpFormatDecimalPairs[r]; \
+                tempCount += 2; \
+            } \
+            if (Input >= 10) \
+            { \
+                r = (ULONG)Input * 2; \
+                *temp-- = PhpFormatDecimalPairs[r + 1]; \
+                *temp-- = PhpFormatDecimalPairs[r]; \
+                tempCount += 2; \
+            } \
+            else \
+            { \
+                *temp-- = L'0' + (WCHAR)Input; \
+                tempCount++; \
+            } \
+        } \
+        else if (radix == 16 && Input != 0) \
+        { \
+            if ((Format)->Type & FormatGroupDigits) \
+            { \
+                ULONG needsSep = 0; \
+                \
+                do \
+                { \
+                    *temp-- = integerToChar[(ULONG)(Input & 0xf)]; \
+                    Input >>= 4; \
+                    tempCount++; \
+                    \
+                    if (++needsSep == 3 && Input != 0) /* get rid of trailing separator */ \
+                    { \
+                        *temp-- = PhpFormatThousandSeparator; \
+                        tempCount++; \
+                        needsSep = 0; \
+                    } \
+                } while (Input != 0); \
+            } \
+            else \
+            { \
+                do \
+                { \
+                    *temp-- = integerToChar[(ULONG)(Input & 0xf)]; \
+                    Input >>= 4; \
+                    tempCount++; \
+                } while (Input != 0); \
+            } \
+        } \
+        else if (Input != 0) \
         { \
             if ((Format)->Type & FormatGroupDigits) \
             { \
@@ -390,10 +464,6 @@ CommonInt64Format:
                 } \
             } \
             \
-            if (flags & (PHP_FORMAT_NEGATIVE | PHP_FORMAT_POSITIVE)) \
-                usedLength += sizeof(WCHAR); \
-            usedLength += (wholeCount + sepsCount) * sizeof(WCHAR); \
-            \
             /* Copy the rest. */ \
             \
             copyCount = length - wholeCount; \
@@ -401,8 +471,11 @@ CommonInt64Format:
             if (OK_BUFFER) \
             { \
                 PhZeroExtendToUtf16Buffer(decimalPoint, copyCount, buffer); \
-                ADVANCE_BUFFER(copyCount * sizeof(WCHAR)); \
             } \
+            if (flags & (PHP_FORMAT_NEGATIVE | PHP_FORMAT_POSITIVE)) \
+                usedLength += sizeof(WCHAR); \
+            usedLength += (wholeCount + sepsCount) * sizeof(WCHAR); \
+            ADVANCE_BUFFER(copyCount * sizeof(WCHAR)); \
         } \
         else \
         { \
@@ -443,13 +516,12 @@ CommonInt64Format:
                 } \
             } \
             \
-            usedLength += preLength * sizeof(WCHAR); \
-            \
             if (OK_BUFFER) \
             { \
                 PhZeroExtendToUtf16Buffer(temp, length, buffer); \
-                ADVANCE_BUFFER(length * sizeof(WCHAR)); \
             } \
+            usedLength += preLength * sizeof(WCHAR); \
+            ADVANCE_BUFFER(length * sizeof(WCHAR)); \
         } \
     } while (0)
 
@@ -488,14 +560,31 @@ CommonInt64Format:
                 else
                     maxSizeUnit = PhMaxSizeUnit;
 
-                while (
-                    s >= 1000 &&
-                    i + 1 < sizeof(PhSizeUnitNamesCounted) / sizeof(PH_STRINGREF) &&
-                    i < maxSizeUnit
-                    )
                 {
-                    s /= 1024;
-                    i++;
+                    static const DOUBLE invPow1024[7] =
+                    {
+                        1.0,
+                        1.0 / 1024.0,
+                        1.0 / 1048576.0,
+                        1.0 / 1073741824.0,
+                        1.0 / 1099511627776.0,
+                        1.0 / 1125899906842624.0,
+                        1.0 / 1152921504606846976.0
+                    };
+                    ULONG maxUnit = min(maxSizeUnit, (ULONG)(sizeof(PhSizeUnitNamesCounted) / sizeof(PH_STRINGREF)) - 1);
+                    ULONG bitIndex;
+
+                    if (PhBitScanReverse64(&bitIndex, format->u.Size))
+                    {
+                        i = min(bitIndex / 10, maxUnit);
+                        s *= invPow1024[i];
+
+                        if (s >= 1000.0 && i < maxUnit)
+                        {
+                            s *= (1.0 / 1024.0);
+                            i++;
+                        }
+                    }
                 }
 
                 // Format the number, then append the unit name.

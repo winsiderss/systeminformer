@@ -1700,6 +1700,22 @@ VOID PhDoPropPageLayout(
 // border-color, wait-flush timer, refresh hotkeys, and IDOK eating
 // behaviour that today live in PhpPropSheetProc / PhpPropSheetWndProc.
 
+static VOID PhpUpdateProcessPropTabFont(
+    _Inout_ PPH_PROCESS_PROPSHEETCONTEXT Context,
+    _In_ HWND WindowHandle,
+    _In_ LONG WindowDpi
+    )
+{
+    HWND tabControl = PhPropSheetNewGetTabControl(WindowHandle);
+    PPH_FONT font;
+
+    if (!tabControl)
+        return;
+
+    if (font = PhCreateTreeWindowFontObject(WindowDpi))
+        PhSwapOwnedFont(&Context->TabFont, tabControl, font, TRUE);
+}
+
 static LRESULT CALLBACK PhpProcessPropertiesNewHostWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT uMsg,
@@ -1766,6 +1782,7 @@ static LRESULT CALLBACK PhpProcessPropertiesNewHostWndProc(
             LRESULT result;
 
             result = CallWindowProc(oldWndProc, WindowHandle, uMsg, wParam, lParam);
+            PhpUpdateProcessPropTabFont(propSheetContext, WindowHandle, LOWORD(wParam));
             PhpUpdateProcessPropButtonsDpi(propSheetContext, WindowHandle, LOWORD(wParam));
 
             return result;
@@ -1807,6 +1824,7 @@ static VOID NTAPI PhpProcessPropertiesNewInitialized(
     PhSetWindowContext(HostHandle, 0xF, propSheetContext);
     PhSetWindowProcedure(HostHandle, PhpProcessPropertiesNewHostWndProc);
 
+    PhpUpdateProcessPropTabFont(propSheetContext, HostHandle, PhGetWindowDpi(HostHandle));
     PhpCreateProcessPropButtons(propSheetContext, HostHandle);
 
     if (PhEnableThemeSupport)

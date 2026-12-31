@@ -21,8 +21,8 @@ typedef enum _PREFETCHER_INFORMATION_CLASS
 {
     PrefetcherRetrieveTrace = 1,                // q: PF_RETRIEVE_TRACE
     PrefetcherSystemParameters,                 // q: PF_SYSTEM_PREFETCH_PARAMETERS
-    PrefetcherBootPhase,                        // s: ULONG (0..4; user mode accepts only 2 on build 26100)
-    PrefetcherSpare1,                           // Formerly PrefetcherRetrieveBootLoaderTrace; not implemented on build 26100
+    PrefetcherBootPhase,                        // s: ULONG (0..4; user mode accepts only 2 on Windows 11 24H2)
+    PrefetcherSpare1,                           // Formerly PrefetcherRetrieveBootLoaderTrace; not implemented on Windows 11 24H2
     PrefetcherOperationProcess,                 // s: PF_OPERATION_PROCESS
     PrefetcherCacheEntryUpdate,                 // s: PF_CACHE_ENTRY_UPDATE
     PrefetcherSpare2,                           // Reserved information class; not implemented.
@@ -648,7 +648,7 @@ typedef struct _PF_PRIVSOURCE_INFO
     PFS_PRIVATE_PAGE_SOURCE DbInfo;             // Private-page source identity.
     union
     {
-        PVOID EProcess;                         // Legacy name; NOT an EPROCESS address on build 26100.
+        PVOID EProcess;                         // Legacy name; NOT an EPROCESS address on Windows 11 24H2.
         ULONG_PTR ProcessId;                    // Process ID, or 0xffffffff for the kernel entry.
     };
     SIZE_T WsPrivatePages;                      // Private pages resident in the source working set.

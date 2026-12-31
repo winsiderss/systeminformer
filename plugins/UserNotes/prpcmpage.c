@@ -235,7 +235,7 @@ INT_PTR CALLBACK ServiceCommentPageDlgProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(SERVICE_COMMENT_PAGE_CONTEXT));
-        memset(context, 0, sizeof(SERVICE_COMMENT_PAGE_CONTEXT));
+        RtlZeroMemory(context, sizeof(SERVICE_COMMENT_PAGE_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }
@@ -288,7 +288,7 @@ INT_PTR CALLBACK ServiceCommentPageDlgProc(
             {
                 PSHNOTIFY pshNotify;
 
-                memset(&pshNotify, 0, sizeof(PSHNOTIFY));
+                RtlZeroMemory(&pshNotify, sizeof(PSHNOTIFY));
                 pshNotify.hdr.hwndFrom = GetParent(WindowHandle);
                 pshNotify.hdr.code = PSN_APPLY;
                 SendMessage(WindowHandle, WM_NOTIFY, 0, (LPARAM)&pshNotify);

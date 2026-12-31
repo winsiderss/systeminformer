@@ -12,7 +12,6 @@
 
 #include <phapp.h>
 
-static VOID PhpRegisterMultiSortFunctions(_In_ HWND TreeNewHandle);
 #include <apiimport.h>
 #include <appresolver.h>
 #include <appmodel.h>
@@ -29,6 +28,7 @@ static VOID PhpRegisterMultiSortFunctions(_In_ HWND TreeNewHandle);
 #include <workqueue.h>
 #include <procprp.h>
 #include <phsettings.h>
+#include <ntstrsafe.h>
 
 typedef enum _PH_PROCESS_TOKEN_CATEGORY
 {
@@ -3096,7 +3096,7 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
             PWSTR tokenVirtualization = L"N/A";
             PWSTR tokenUIAccess = L"Unknown";
             WCHAR tokenSourceName[TOKEN_SOURCE_LENGTH + 1] = { L"Unknown" };
-            WCHAR tokenSourceLuid[PH_INT64_STR_LEN_1] = { L"Unknown" };
+            WCHAR tokenSourceLuid[PH_PTR_STR_LEN_1] = { L"Unknown" };
 
             if (NT_SUCCESS(tokenPageContext->OpenObject(
                 &tokenHandle,
@@ -3166,7 +3166,6 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
                 )))
             {
                 TOKEN_SOURCE tokenSource;
-                PCPH_STRINGREF tokenSourceTypeString;
 
                 if (NT_SUCCESS(PhGetTokenSource(tokenHandle, &tokenSource)))
                 {
@@ -3179,13 +3178,6 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
                         );
 
                     PhPrintPointer(tokenSourceLuid, UlongToPtr(tokenSource.SourceIdentifier.LowPart));
-
-                    if (tokenSourceTypeString = PhGetLuidKnownTypeToString(&tokenSource.SourceIdentifier))
-                    {
-                        wcscat_s(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), L" (");
-                        wcscat_s(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), PhGetStringRefZ(tokenSourceTypeString));
-                        wcscat_s(tokenSourceLuid, RTL_NUMBER_OF(tokenSourceLuid), L")");
-                    }
                 }
 
                 tokenPageContext->CloseObject(tokenHandle, FALSE, tokenPageContext->Context);
@@ -3228,6 +3220,8 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
 
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
 
+            PhInitializeThemeWindowGroupBoxes(hwndDlg);
+
             PhSetDialogFocus(hwndDlg, GetDlgItem(hwndDlg, IDC_LINKEDTOKEN));
         }
         break;
@@ -3266,6 +3260,12 @@ INT_PTR CALLBACK PhpTokenGeneralPageProc(
             }
         }
         break;
+    case WM_CTLCOLORBTN:
+        return HANDLE_WM_CTLCOLORBTN(hwndDlg, wParam, lParam, PhWindowThemeControlColor);
+    case WM_CTLCOLORDLG:
+        return HANDLE_WM_CTLCOLORDLG(hwndDlg, wParam, lParam, PhWindowThemeControlColor);
+    case WM_CTLCOLORSTATIC:
+        return HANDLE_WM_CTLCOLORSTATIC(hwndDlg, wParam, lParam, PhWindowThemeControlColor);
     }
 
     return FALSE;
@@ -3324,9 +3324,9 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
             PWSTR tokenType = L"Unknown";
             PWSTR tokenImpersonationLevel = L"Unknown";
             WCHAR tokenLuid[PH_PTR_STR_LEN_1] = { L"Unknown" };
-            WCHAR authenticationLuid[PH_PTR_STR_LEN_1] = { L"Unknown" };
+            WCHAR authenticationLuid[PH_INT64_STR_LEN_1] = { L"Unknown" };
             WCHAR tokenModifiedLuid[PH_PTR_STR_LEN_1] = { L"Unknown" };
-            WCHAR tokenOriginLogonSession[PH_PTR_STR_LEN_1] = { L"Unknown" };
+            WCHAR tokenOriginLogonSession[PH_INT64_STR_LEN_1] = { L"Unknown" };
             PPH_STRING memoryUsed = NULL;
             PPH_STRING memoryAvailable = NULL;
             PPH_STRING tokenNamedObjectPathString = NULL;
@@ -3381,11 +3381,21 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
 
                 if (NT_SUCCESS(PhGetTokenStatistics(tokenHandle, &statistics)))
                 {
+                    PCPH_STRINGREF authenticationLuidTypeString;
+
                     PhGetTokenTypeString(statistics.TokenType, &tokenType);
                     PhGetImpersonationLevelString(statistics.ImpersonationLevel, &tokenImpersonationLevel);
 
                     PhPrintPointer(tokenLuid, UlongToPtr(statistics.TokenId.LowPart));
                     PhPrintPointer(authenticationLuid, UlongToPtr(statistics.AuthenticationId.LowPart));
+
+                    if (authenticationLuidTypeString = PhGetLuidKnownTypeToString(&statistics.AuthenticationId))
+                    {
+                        RtlStringCchCatEx(authenticationLuid, RTL_NUMBER_OF(authenticationLuid), L" (", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                        RtlStringCchCatEx(authenticationLuid, RTL_NUMBER_OF(authenticationLuid), PhGetStringRefZ(authenticationLuidTypeString), NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                        RtlStringCchCatEx(authenticationLuid, RTL_NUMBER_OF(authenticationLuid), L")", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                    }
+
                     PhPrintPointer(tokenModifiedLuid, UlongToPtr(statistics.ModifiedId.LowPart));
 
                     memoryUsed = PhFormatSize(statistics.DynamicCharged - statistics.DynamicAvailable, ULONG_MAX); // DynamicAvailable contains the number of bytes free.
@@ -3394,11 +3404,51 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
 
                 if (NT_SUCCESS(PhGetTokenOrigin(tokenHandle, &origin)))
                 {
+                    PCPH_STRINGREF originLuidTypeString;
+
                     PhPrintPointer(tokenOriginLogonSession, UlongToPtr(origin.OriginatingLogonSession.LowPart));
+
+                    if (originLuidTypeString = PhGetLuidKnownTypeToString(&origin.OriginatingLogonSession))
+                    {
+                        RtlStringCchCatEx(tokenOriginLogonSession, RTL_NUMBER_OF(tokenOriginLogonSession), L" (", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                        RtlStringCchCatEx(tokenOriginLogonSession, RTL_NUMBER_OF(tokenOriginLogonSession), PhGetStringRefZ(originLuidTypeString), NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                        RtlStringCchCatEx(tokenOriginLogonSession, RTL_NUMBER_OF(tokenOriginLogonSession), L")", NULL, NULL, STRSAFE_NULL_ON_FAILURE);
+                    }
                 }
 
                 PhGetTokenNamedObjectPath(tokenHandle, NULL, &tokenNamedObjectPathString);
                 PhGetObjectSecurityDescriptorAsString(tokenHandle, &tokenSecurityDescriptorString);
+
+                {
+                    BOOLEAN isAppSilo;
+                    BOOLEAN learningMode;
+                    BOOLEAN isSystemManagedAdmin;
+                    BOOLEAN hasTamperProtection;
+
+                    if (NT_SUCCESS(PhGetTokenIsAppSilo(tokenHandle, &isAppSilo)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"App silo", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, isAppSilo ? L"True" : L"False");
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenLearningMode(tokenHandle, &learningMode)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"Learning mode", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, learningMode ? L"True" : L"False");
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenIsSystemManagedAdmin(tokenHandle, &isSystemManagedAdmin)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"System managed admin", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, isSystemManagedAdmin ? L"True" : L"False");
+                    }
+
+                    if (NT_SUCCESS(PhGetTokenTamperProtection(tokenHandle, &hasTamperProtection)))
+                    {
+                        INT itemIndex = PhAddListViewGroupItem(context->ListViewHandle, 3, MAXINT, L"Tamper protection", NULL);
+                        PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, hasTamperProtection ? L"True" : L"False");
+                    }
+                }
 
                 if (NT_SUCCESS(PhGetTokenProcessTrustLevelRID(
                     tokenHandle,
@@ -3427,19 +3477,34 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
                     PH_TOKEN_APPCONTAINER tokenAppSid;
                     LONG tamperGroupIndex;
                     LONG tamperIdentityIndex;
+                    LONG tamperIdentityOriginIndex;
                     LONG tamperInstanceIndex;
                     LONG tamperSuiteIndex;
+                    PCWSTR tamperIdentityOrigin = L"N/A";
                     PPH_STRING tamperIdentitySidString = NULL;
                     PPH_STRING tamperInstanceSidString = NULL;
                     PPH_STRING tamperSuiteSidString = NULL;
 
                     tamperGroupIndex = PhAddListViewGroup(context->ListViewHandle, listViewGroupIndex++, L"Anti-tamper");
                     tamperIdentityIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App identity SID", NULL);
+                    tamperIdentityOriginIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App identity origin", NULL);
                     tamperInstanceIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App instance SID", NULL);
                     tamperSuiteIndex = PhAddListViewGroupItem(context->ListViewHandle, tamperGroupIndex, MAXINT, L"App suite SID", NULL);
 
                     if (NT_SUCCESS(PhGetTokenAppIdentitySid(tokenHandle, &tokenAppSid)))
+                    {
                         tamperIdentitySidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
+
+                        switch (PhGetAppSidType(tokenAppSid.AppContainer.Sid))
+                        {
+                        case PhAppSidTypeIdentityPackage:
+                            tamperIdentityOrigin = L"Package";
+                            break;
+                        case PhAppSidTypeIdentityImage:
+                            tamperIdentityOrigin = L"Image hash";
+                            break;
+                        }
+                    }
 
                     if (NT_SUCCESS(PhGetTokenAppInstanceSid(tokenHandle, &tokenAppSid)))
                         tamperInstanceSidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
@@ -3448,12 +3513,44 @@ INT_PTR CALLBACK PhpTokenAdvancedPageProc(
                         tamperSuiteSidString = PhSidToStringSid(tokenAppSid.AppContainer.Sid);
 
                     PhSetListViewSubItem(context->ListViewHandle, tamperIdentityIndex, 1, PhGetStringOrDefault(tamperIdentitySidString, L"N/A"));
+                    PhSetListViewSubItem(context->ListViewHandle, tamperIdentityOriginIndex, 1, tamperIdentityOrigin);
                     PhSetListViewSubItem(context->ListViewHandle, tamperInstanceIndex, 1, PhGetStringOrDefault(tamperInstanceSidString, L"N/A"));
                     PhSetListViewSubItem(context->ListViewHandle, tamperSuiteIndex, 1, PhGetStringOrDefault(tamperSuiteSidString, L"N/A"));
 
                     PhClearReference(&tamperIdentitySidString);
                     PhClearReference(&tamperInstanceSidString);
                     PhClearReference(&tamperSuiteSidString);
+                }
+
+                {
+                    PTOKEN_GROUPS entitlements;
+
+                    if (NT_SUCCESS(PhGetTokenEntitlements(tokenHandle, &entitlements)))
+                    {
+                        if (entitlements->GroupCount > 0)
+                        {
+                            LONG entitlementsGroupIndex = PhAddListViewGroup(context->ListViewHandle, listViewGroupIndex++, L"Entitlements");
+
+                            for (ULONG i = 0; i < entitlements->GroupCount; i++)
+                            {
+                                PPH_STRING sidName = PhGetSidFullName(entitlements->Groups[i].Sid, TRUE, NULL);
+                                PPH_STRING sidString = PhSidToStringSid(entitlements->Groups[i].Sid);
+                                INT itemIndex = PhAddListViewGroupItem(
+                                    context->ListViewHandle,
+                                    entitlementsGroupIndex,
+                                    MAXINT,
+                                    PhGetStringOrDefault(sidName, L"Entitlement"),
+                                    NULL
+                                    );
+
+                                PhSetListViewSubItem(context->ListViewHandle, itemIndex, 1, PhGetStringOrDefault(sidString, L"N/A"));
+                                PhClearReference(&sidName);
+                                PhClearReference(&sidString);
+                            }
+                        }
+
+                        PhFree(entitlements);
+                    }
                 }
 
                 //PTOKEN_GROUPS tokenLogonGroups;
@@ -3693,7 +3790,7 @@ BOOLEAN NTAPI PhpAttributeTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     PPH_STRING text;
 
@@ -6930,7 +7027,7 @@ BOOLEAN NTAPI PhpAppPolicyTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                 {
                     PPH_STRING text;
 

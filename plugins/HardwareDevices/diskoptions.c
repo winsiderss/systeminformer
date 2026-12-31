@@ -613,7 +613,7 @@ PPH_STRING FindDiskDeviceInstance(
             PH_STRINGREF string;
 
             string.Buffer = device->pProperties[0].Buffer;
-            string.Length = device->pProperties[0].BufferSize ? device->pProperties[0].BufferSize - sizeof(UNICODE_NULL) : 0;
+            string.Length = device->pProperties[0].BufferSize >= sizeof(UNICODE_NULL) ? device->pProperties[0].BufferSize - sizeof(UNICODE_NULL) : 0;
             deviceInstanceString = PhCreateString2(&string);
             break;
         }

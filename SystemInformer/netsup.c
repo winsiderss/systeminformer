@@ -405,32 +405,17 @@ NTSTATUS PhNsiGetParameter(
 #if !defined(PH_INLINE_NSI)
     NTSTATUS status;
     HANDLE deviceHandle;
-    UNICODE_STRING objectName;
-    OBJECT_ATTRIBUTES objectAttributes;
-    IO_STATUS_BLOCK ioStatusBlock;
+    static PH_STRINGREF deviceName = PH_STRINGREF_INIT(NSI_DEVICE_NAME);
     NSI_GET_PARAMETER_EX_REQUEST nsiGetParameter;
 
-    RtlInitUnicodeString(&objectName, NSI_DEVICE_NAME);
-    InitializeObjectAttributes(
-        &objectAttributes,
-        &objectName,
-        OBJ_CASE_INSENSITIVE,
-        NULL,
-        NULL
-        );
-
-    status = NtCreateFile(
+    status = PhOpenFile(
         &deviceHandle,
+        &deviceName,
         FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-        &objectAttributes,
-        &ioStatusBlock,
         NULL,
-        FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
-        FILE_OPEN,
         FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
-        NULL,
-        0
+        NULL
         );
 
     if (!NT_SUCCESS(status))
@@ -506,32 +491,17 @@ NTSTATUS PhNsiSetAllParameters(
 #if !defined(PH_INLINE_NSI)
     NTSTATUS status;
     HANDLE deviceHandle;
-    UNICODE_STRING objectName;
-    OBJECT_ATTRIBUTES objectAttributes;
-    IO_STATUS_BLOCK ioStatusBlock;
+    static PH_STRINGREF deviceName = PH_STRINGREF_INIT(NSI_DEVICE_NAME);
     NSI_SET_ALL_PARAMETERS_EX_REQUEST nsiSetAllParameters;
 
-    RtlInitUnicodeString(&objectName, NSI_DEVICE_NAME);
-    InitializeObjectAttributes(
-        &objectAttributes,
-        &objectName,
-        OBJ_CASE_INSENSITIVE,
-        NULL,
-        NULL
-        );
-
-    status = NtCreateFile(
+    status = PhOpenFile(
         &deviceHandle,
+        &deviceName,
         FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-        &objectAttributes,
-        &ioStatusBlock,
         NULL,
-        FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
-        FILE_OPEN,
         FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
-        NULL,
-        0
+        NULL
         );
 
     if (!NT_SUCCESS(status))
@@ -602,31 +572,17 @@ NTSTATUS PhNsiDeviceIoControl(
 {
     NTSTATUS status;
     HANDLE deviceHandle;
-    UNICODE_STRING objectName;
-    OBJECT_ATTRIBUTES objectAttributes;
+    static PH_STRINGREF deviceName = PH_STRINGREF_INIT(NSI_DEVICE_NAME);
     IO_STATUS_BLOCK ioStatusBlock;
 
-    RtlInitUnicodeString(&objectName, NSI_DEVICE_NAME);
-    InitializeObjectAttributes(
-        &objectAttributes,
-        &objectName, 
-        OBJ_CASE_INSENSITIVE,
-        NULL,
-        NULL
-        );
-
-    status = NtCreateFile(
+    status = PhOpenFile(
         &deviceHandle,
+        &deviceName,
         FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-        &objectAttributes,
-        &ioStatusBlock,
         NULL,
-        FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
-        FILE_OPEN,
         FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
-        NULL,
-        0
+        NULL
         );
 
     if (!NT_SUCCESS(status))
@@ -710,9 +666,7 @@ NTSTATUS PhNsiGetAsyncDeviceHandle(
 {
     HANDLE deviceHandle;
     HANDLE previousHandle;
-    IO_STATUS_BLOCK ioStatusBlock;
-    UNICODE_STRING deviceName;
-    OBJECT_ATTRIBUTES objectAttributes;
+    static PH_STRINGREF deviceName = PH_STRINGREF_INIT(NSI_DEVICE_NAME);
     NTSTATUS status;
 
     deviceHandle = InterlockedCompareExchangePointer(
@@ -727,27 +681,17 @@ NTSTATUS PhNsiGetAsyncDeviceHandle(
         return STATUS_SUCCESS;
     }
 
-    RtlInitUnicodeString(&deviceName, NSI_DEVICE_NAME);
-    InitializeObjectAttributes(
-        &objectAttributes, 
-        &deviceName,
-        OBJ_CASE_INSENSITIVE,
-        NULL, 
-        NULL
-        );
-
-    status = NtCreateFile(
+    // N.B. CreateFileW (nsi!NsiIoctl) always adds FILE_READ_ATTRIBUTES | SYNCHRONIZE to the
+    // requested access, and the NSI driver rejects set requests (ICMP echo submissions) on a
+    // handle without FILE_READ_ATTRIBUTES with STATUS_ACCESS_DENIED. (dmex)
+    status = PhOpenFile(
         &deviceHandle,
-        0,
-        &objectAttributes,
-        &ioStatusBlock,
+        &deviceName,
+        FILE_READ_ATTRIBUTES | SYNCHRONIZE,
         NULL,
-        FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
-        FILE_OPEN,
         0,
-        NULL,
-        0
+        NULL
         );
 
     if (!NT_SUCCESS(status))
@@ -1659,14 +1603,55 @@ NTSTATUS PhNsiSetAllParametersEx(
     )
 {
 #if !defined(PH_INLINE_NSI)
-    return PhNsiDeviceIoControl(
+    NTSTATUS status;
+    HANDLE deviceHandle;
+    HANDLE eventHandle;
+    IO_STATUS_BLOCK ioStatusBlock;
+
+    // N.B. Use the process-lifetime NSI device handle like nsi!NsiIoctl. Objects created through a set,
+    // such as ICMP echo requests (NsiIcmpSetActionSubmitEchoRequest), belong to the file object that
+    // submitted them, and closing a per-call handle cancels them before the completion notification
+    // is delivered, so synchronous PhIcmpSendEcho2Ex callers never wake. (dmex)
+
+    status = PhNsiGetAsyncDeviceHandle(&deviceHandle);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = PhCreateEvent(
+        &eventHandle,
+        EVENT_ALL_ACCESS,
+        SynchronizationEvent,
+        FALSE
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = NtDeviceIoControlFile(
+        deviceHandle,
+        eventHandle,
+        NULL,
+        NULL,
+        &ioStatusBlock,
         IOCTL_NSI_SET_ALL_PARAMETERS,
         Request,
         sizeof(NSI_SET_ALL_PARAMETERS_EX_REQUEST),
         Request,
-        sizeof(NSI_SET_ALL_PARAMETERS_EX_REQUEST),
-        NULL
+        sizeof(NSI_SET_ALL_PARAMETERS_EX_REQUEST)
         );
+
+    if (status == STATUS_PENDING)
+    {
+        status = PhWaitForSingleObject(eventHandle, 0);
+
+        if (NT_SUCCESS(status))
+            status = ioStatusBlock.Status;
+    }
+
+    NtClose(eventHandle);
+
+    return status == STATUS_MORE_ENTRIES ? STATUS_BUFFER_OVERFLOW : NT_SUCCESS(status) ? STATUS_SUCCESS : status;
 #else
     if (!PhNsiApiInitialized() || !NsiSetAllParametersEx_I)
         return STATUS_PROCEDURE_NOT_FOUND;
@@ -2852,7 +2837,7 @@ static NTSTATUS PhpNsiSetAllParameters(
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-settcpentry
  */
-NTSTATUS PhSetTcpEntry(
+NTSTATUS NTAPI PhSetTcpEntry(
     _In_ PPH_NETWORK_ITEM NetworkItem
     )
 {
@@ -3472,16 +3457,13 @@ NTSTATUS PhConvertInterfaceLuidToGuid(
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntdeviceiocontrolfile
  */
-NTSTATUS PhGetInterfaceHandle(
+NTSTATUS NTAPI PhGetInterfaceHandle(
     _In_ const NET_LUID* InterfaceLuid,
     _Out_ PHANDLE InterfaceHandle
     )
 {
     GUID interfaceGuid;
     WCHAR guidString[RTL_GUID_STRING_SIZE + 1];
-    UNICODE_STRING objectName;
-    OBJECT_ATTRIBUTES objectAttributes;
-    IO_STATUS_BLOCK ioStatusBlock;
     HANDLE fileHandle;
     PH_STRINGREF stringRef;
     SIZE_T returnLength;
@@ -3513,24 +3495,14 @@ NTSTATUS PhGetInterfaceHandle(
     stringRef.Length = returnLength - sizeof(UNICODE_NULL);
     stringRef.Buffer = formatBuffer;
 
-    if (!PhStringRefToUnicodeString(&stringRef, &objectName))
-        return STATUS_NAME_TOO_LONG;
-
-    InitializeObjectAttributes(
-        &objectAttributes,
-        &objectName,
-        OBJ_CASE_INSENSITIVE,
-        NULL,
-        NULL
-        );
-
-    status = NtOpenFile(
+    status = PhOpenFile(
         &fileHandle,
+        &stringRef,
         FILE_GENERIC_READ | FILE_GENERIC_WRITE,
-        &objectAttributes,
-        &ioStatusBlock,
+        NULL,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        FILE_SYNCHRONOUS_IO_NONALERT
+        FILE_SYNCHRONOUS_IO_NONALERT,
+        NULL
         );
 
     if (!NT_SUCCESS(status))
@@ -3548,7 +3520,7 @@ NTSTATUS PhGetInterfaceHandle(
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-rtlntstatustodoserror
  */
-NTSTATUS PhConvertNdisStatusToError(
+NTSTATUS NTAPI PhConvertNdisStatusToError(
     _In_ NTSTATUS Status
     )
 {
@@ -3819,10 +3791,14 @@ NTSTATUS PhConvertInterfaceNameToLuidW(
         PhInitializeStringRef(&typeSr, LocalName + PhCountStringZ(Prefix));
         typeSr.Length = RTL_PTR_OFFSET(typeSr.Buffer, Separator);
 
-        if (PhStringToInteger64(&typeSr, 10, &value) && value <= MAXUSHORT)
-            InterfaceLuid->Info.IfType = (USHORT)value;
-        else
+        USHORT interfaceType;
+
+        if (!PhStringToInteger64(&typeSr, 10, &value))
             return STATUS_OBJECT_NAME_INVALID;
+        if (!NT_SUCCESS(RtlLongLongToUShort(value, &interfaceType)))
+            return STATUS_OBJECT_NAME_INVALID;
+
+        InterfaceLuid->Info.IfType = interfaceType;
 
         return STATUS_SUCCESS;
     }
@@ -5666,7 +5642,6 @@ NTSTATUS PhQueryNeighborInterfaceIndex(
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getpertcpconnectionestats
  */
-_Success_(NT_SUCCESS(return))
 NTSTATUS PhGetPerTcpConnectionEStats(
     _In_ PMIB_TCPROW Row,
     _In_ TCP_ESTATS_TYPE EstatsType,
@@ -6350,7 +6325,7 @@ VOID PhFormatTimestamp(
     LARGE_INTEGER convertedTime;
     SYSTEMTIME systemTime;
 
-    if (timestamp.QuadPart == 0)
+    if (PhLargeIntegerEqualToZero(timestamp))
     {
         PhCopyStringZ(L"<invalid time>", RTL_NUMBER_OF(L"<invalid time>") - 1, buffer, bufferSize, NULL);
         return;
@@ -6480,7 +6455,7 @@ NTSTATUS PhGetTcpTable(
     status = PhNsiAllocateAndGetTable(
         NsiActive,
         &NPI_MS_TCP_MODULEID,
-        NsiTcpObjectBoundEndpoint,
+        NsiTcpObjectBoundConnections,
         &secondKeyTable,
         sizeof(NSI_TCP_KEY_ROW),
         NULL,
@@ -6669,7 +6644,7 @@ CleanupExit:
 NTSTATUS PhSetPerTcp6ConnectionEStats(
     _In_ PMIB_TCP6ROW Row,
     _In_ TCP_ESTATS_TYPE EstatsType,
-    _In_reads_bytes_opt_(RwSize) PUCHAR Rw,
+    _In_reads_bytes_opt_(RwSize) PVOID Rw,
     _In_ ULONG RwVersion,
     _In_ ULONG RwSize,
     _In_ ULONG Offset)
@@ -6753,11 +6728,10 @@ NTSTATUS PhSetPerTcp6ConnectionEStats(
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-setpertcpconnectionestats
  */
-_Success_(NT_SUCCESS(return))
 NTSTATUS PhSetPerTcpConnectionEStats(
     _In_ PMIB_TCPROW Row,
     _In_ TCP_ESTATS_TYPE EstatsType,
-    _In_reads_bytes_opt_(RwSize) PUCHAR Rw,
+    _In_reads_bytes_opt_(RwSize) PVOID Rw,
     _In_ ULONG RwVersion,
     _In_ ULONG RwSize,
     _In_ ULONG Offset)
@@ -7164,21 +7138,20 @@ static NTSTATUS PhpNetioMibSizeofTable(
     _Out_ PULONG Size
     )
 {
-    ULONG64 rows;
-    ULONG64 tableSize;
+    ULONG rows;
+    ULONG tableSize;
 
     if (!Size)
         return STATUS_INVALID_PARAMETER;
 
-    rows = (ULONG64)RowCount + (IncludeOneEntry ? 1 : 0);
-    if (rows > MAXULONG)
+    if (!NT_SUCCESS(RtlULongAdd(RowCount, IncludeOneEntry ? 1 : 0, &rows)))
+        return STATUS_INTEGER_OVERFLOW;
+    if (!NT_SUCCESS(RtlULongMult(rows, RowSize, &tableSize)))
+        return STATUS_INTEGER_OVERFLOW;
+    if (!NT_SUCCESS(RtlULongAdd(HeaderSize, tableSize, &tableSize)))
         return STATUS_INTEGER_OVERFLOW;
 
-    tableSize = (ULONG64)HeaderSize + rows * RowSize;
-    if (tableSize > MAXULONG)
-        return STATUS_INTEGER_OVERFLOW;
-
-    *Size = (ULONG)tableSize;
+    *Size = tableSize;
     return STATUS_SUCCESS;
 }
 
@@ -8075,7 +8048,7 @@ static NTSTATUS PhpGetTcp6TableInternal(
     status = PhNsiAllocateAndGetTable(
         NsiActive,
         &NPI_MS_TCP_MODULEID,
-        NsiTcpObjectBoundEndpoint,
+        NsiTcpObjectBoundConnections,
         &keyTable,
         sizeof(NSI_TCP_KEY_ROW),
         NULL,
@@ -8301,7 +8274,7 @@ static NTSTATUS PhGetUdp6TableInternal(
     status = PhNsiAllocateAndGetTable(
         NsiActive,
         &NPI_MS_UDP_MODULEID,
-        NsiUdpObjectEndpoint,
+        NsiUdpObjectAllConnections,
         &keyTable,
         sizeof(NSI_UDP_KEY_ROW),
         NULL,
@@ -8482,7 +8455,7 @@ static NTSTATUS PhGetUdpTableInternal(
     status = PhNsiAllocateAndGetTable(
         NsiActive,
         &NPI_MS_UDP_MODULEID,
-        NsiUdpObjectEndpoint,
+        NsiUdpObjectAllConnections,
         &keyTable,
         sizeof(NSI_UDP_KEY_ROW),
         NULL,
@@ -8642,10 +8615,15 @@ static NTSTATUS PhConvertGuidToStringW(
     _In_ ULONG Count
     )
 {
-    if (Count > USHRT_MAX / sizeof(WCHAR))
+    ULONG bytes;
+    USHORT length;
+
+    if (!NT_SUCCESS(RtlULongMult(Count, sizeof(WCHAR), &bytes)))
+        return STATUS_INVALID_PARAMETER;
+    if (!NT_SUCCESS(RtlULongToUShort(bytes, &length)))
         return STATUS_INVALID_PARAMETER;
 
-    return PhFormatGuidToBuffer(Guid, Buffer, (USHORT)(Count * sizeof(WCHAR)), NULL);
+    return PhFormatGuidToBuffer(Guid, Buffer, length, NULL);
 }
 
 /**
@@ -9093,7 +9071,9 @@ static NTSTATUS PhpNsiAllocateAndGetAdaptersAddresses(
     NSI_UNICAST_TABLE ipv6;
     ULONG interfaceCount = 0;
     NTSTATUS status;
-    SIZE_T requiredSize;
+    ULONG requiredSize;
+    ULONG addressBytes;
+    ULONG addressCount;
     PUCHAR cursor;
     PIP_ADAPTER_ADDRESSES previous = NULL;
     NET_IF_COMPARTMENT_ID compartmentId;
@@ -9143,19 +9123,32 @@ static NTSTATUS PhpNsiAllocateAndGetAdaptersAddresses(
 
     // Each row and its strings are eight-byte aligned so all embedded pointers
     // can be relocated by PhGetAdaptersAddresses without a second allocation.
-    requiredSize = (SIZE_T)interfaceCount *
-        (ALIGN_UP_BY(sizeof(IP_ADAPTER_ADDRESSES), sizeof(ULONG64)) +
+    status = RtlULongMult(
+        interfaceCount,
+        ALIGN_UP_BY(sizeof(IP_ADAPTER_ADDRESSES), sizeof(ULONG64)) +
         ALIGN_UP_BY(RTL_GUID_STRING_SIZE + 1, sizeof(ULONG64)) +
-        2 * ALIGN_UP_BY((IF_MAX_STRING_SIZE + 1) * sizeof(WCHAR), sizeof(ULONG64)));
-    requiredSize += (SIZE_T)(ipv4.Count + ipv6.Count) *
-        (ALIGN_UP_BY(sizeof(IP_ADAPTER_UNICAST_ADDRESS), sizeof(ULONG64)) +
-        ALIGN_UP_BY(sizeof(SOCKADDR_INET), sizeof(ULONG64)));
-
-    if (requiredSize > ULONG_MAX)
-    {
-        status = STATUS_INTEGER_OVERFLOW;
+        2 * ALIGN_UP_BY((IF_MAX_STRING_SIZE + 1) * sizeof(WCHAR), sizeof(ULONG64)),
+        &requiredSize
+        );
+    if (!NT_SUCCESS(status))
         goto Cleanup;
-    }
+
+    status = RtlULongAdd(ipv4.Count, ipv6.Count, &addressCount);
+    if (!NT_SUCCESS(status))
+        goto Cleanup;
+
+    status = RtlULongMult(
+        addressCount,
+        ALIGN_UP_BY(sizeof(IP_ADAPTER_UNICAST_ADDRESS), sizeof(ULONG64)) +
+        ALIGN_UP_BY(sizeof(SOCKADDR_INET), sizeof(ULONG64)),
+        &addressBytes
+        );
+    if (!NT_SUCCESS(status))
+        goto Cleanup;
+
+    status = RtlULongAdd(requiredSize, addressBytes, &requiredSize);
+    if (!NT_SUCCESS(status))
+        goto Cleanup;
 
     if (!(*Addresses = PhAllocateZeroSafe(requiredSize ? requiredSize : 1)))
     {
@@ -9674,7 +9667,7 @@ NTSTATUS PhGetAdapterIndex(
     )
 {
     GUID guid;
-    UNICODE_STRING guidString;
+    PH_STRINGREF guidString;
     NET_LUID* keyTable = NULL;
     PNDIS_NSI_INTERFACE_ENUM_ROS publicTable = NULL;
     ULONG count = 0;
@@ -9687,9 +9680,9 @@ NTSTATUS PhGetAdapterIndex(
     if (PhCountStringZ(AdapterName) <= TCPIP_ADAPTER_PREFIX_LENGTH)
         return STATUS_INVALID_PARAMETER;
 
-    RtlInitUnicodeString(&guidString, AdapterName + TCPIP_ADAPTER_PREFIX_LENGTH);
+    PhInitializeStringRef(&guidString, AdapterName + TCPIP_ADAPTER_PREFIX_LENGTH);
 
-    if (!NT_SUCCESS(RtlGUIDFromString(&guidString, &guid)))
+    if (!NT_SUCCESS(PhStringToGuid(&guidString, &guid)))
     {
         return STATUS_INVALID_PARAMETER;
     }
@@ -10057,7 +10050,7 @@ NTSTATUS PhGetUdp6Table(
     status = PhNsiAllocateAndGetTable(
         NsiActive,
         &NPI_MS_UDP_MODULEID,
-        NsiUdpObjectEndpoint,
+        NsiUdpObjectAllConnections,
         &keyTable,
         sizeof(NSI_UDP_KEY_ROW),
         NULL,
@@ -12943,7 +12936,7 @@ static NTSTATUS PhpGetOwnerModuleFromPidAndInfo(
     {
         PQUERY_TAG_INFORMATION queryTagInformation;
         TAG_INFO_NAME_FROM_TAG tagInformation;
-        SIZE_T serviceNameLength;
+        ULONG serviceNameLength;
 
         queryTagInformation = PhGetDllProcedureAddressZ(L"sechost.dll", "I_QueryTagInformation", 0);
         if (!queryTagInformation)
@@ -12960,9 +12953,17 @@ static NTSTATUS PhpGetOwnerModuleFromPidAndInfo(
         if (!tagInformation.OutParams.Name)
             return STATUS_NOT_FOUND;
 
-        serviceNameLength = PhCountStringZ(tagInformation.OutParams.Name) * sizeof(WCHAR);
+        status = RtlSizeTToULong(PhCountStringZ(tagInformation.OutParams.Name), &serviceNameLength);
 
-        if (serviceNameLength > MAXULONG)
+        if (!NT_SUCCESS(status))
+        {
+            LocalFree((HLOCAL)tagInformation.OutParams.Name);
+            return STATUS_INTEGER_OVERFLOW;
+        }
+
+        status = RtlULongMult(serviceNameLength, sizeof(WCHAR), &serviceNameLength);
+
+        if (!NT_SUCCESS(status))
         {
             LocalFree((HLOCAL)tagInformation.OutParams.Name);
             return STATUS_INTEGER_OVERFLOW;
@@ -12970,9 +12971,9 @@ static NTSTATUS PhpGetOwnerModuleFromPidAndInfo(
         
         status = PhpCopyOwnerModuleInfo(
             tagInformation.OutParams.Name, 
-            (ULONG)serviceNameLength,
+            serviceNameLength,
             tagInformation.OutParams.Name, 
-            (ULONG)serviceNameLength, 
+            serviceNameLength,
             Buffer, 
             SizePointer
             );
@@ -13503,66 +13504,73 @@ NTSTATUS PhGetNetworkConnectivityHintForInterface(
         (PVOID*)&manager
         );
 
-    if (HR_SUCCESS(hr))
-    {
-        hr = INetworkListManager_GetNetworkConnections(manager, &enumerator);
-    }
+    if (!HR_SUCCESS(hr))
+        goto CleanupExit;
 
-    if (HR_SUCCESS(hr))
+    hr = INetworkListManager_GetNetworkConnections(manager, &enumerator);
+
+    if (!HR_SUCCESS(hr))
+        goto CleanupExit;
+
+    for (;;)
     {
-        for (;;)
+        fetched = 0;
+        hr = IEnumNetworkConnections_Next(enumerator, 1, &connection, &fetched);
+        if (FAILED(hr))
+            break;
+        if (hr == S_FALSE || !fetched)
         {
-            fetched = 0;
-            hr = IEnumNetworkConnections_Next(enumerator, 1, &connection, &fetched);
-            if (FAILED(hr))
-                break;
-            if (hr == S_FALSE || !fetched)
-            {
-                hr = HRESULT_FROM_NT(STATUS_NOT_FOUND);
-                break;
-            }
-
-            hr = INetworkConnection_GetAdapterId(connection, &adapterGuid);
-            if (HR_SUCCESS(hr) && IsEqualGUID(&interfaceGuid, &adapterGuid))
-                break;
-
-            INetworkConnection_Release(connection);
-            connection = NULL;
+            hr = HRESULT_FROM_NT(STATUS_NOT_FOUND);
+            break;
         }
+
+        hr = INetworkConnection_GetAdapterId(connection, &adapterGuid);
+        if (HR_SUCCESS(hr) && IsEqualGUID(&interfaceGuid, &adapterGuid))
+            break;
+
+        INetworkConnection_Release(connection);
+        connection = NULL;
     }
 
     if (HR_SUCCESS(hr) && connection)
     {
         hr = INetworkConnection_GetConnectivity(connection, &connectivity);
-        if (HR_SUCCESS(hr))
-            hr = INetworkConnection_QueryInterface(connection, &networkConnectionCostInterface, (PVOID*)&connectionCost);
-        if (HR_SUCCESS(hr))
-            hr = INetworkConnectionCost_GetCost(connectionCost, &cost);
 
-        if (HR_SUCCESS(hr))
-        {
-            if (connectivity & (NLM_CONNECTIVITY_IPV4_INTERNET | NLM_CONNECTIVITY_IPV6_INTERNET))
-                ConnectivityHint->ConnectivityLevel = NetworkConnectivityLevelHintInternetAccess;
-            else if (connectivity & (NLM_CONNECTIVITY_IPV4_SUBNET | NLM_CONNECTIVITY_IPV4_LOCALNETWORK | NLM_CONNECTIVITY_IPV6_SUBNET | NLM_CONNECTIVITY_IPV6_LOCALNETWORK))
-                ConnectivityHint->ConnectivityLevel = NetworkConnectivityLevelHintLocalAccess;
-            else
-                ConnectivityHint->ConnectivityLevel = connectivity ? NetworkConnectivityLevelHintNone : NetworkConnectivityLevelHintUnknown;
+        if (!HR_SUCCESS(hr))
+            goto CleanupExit;
 
-            if (cost & NLM_CONNECTION_COST_VARIABLE)
-                ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintVariable;
-            else if (cost & NLM_CONNECTION_COST_FIXED)
-                ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintFixed;
-            else if (cost & NLM_CONNECTION_COST_UNRESTRICTED)
-                ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintUnrestricted;
-            else
-                ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintUnknown;
+        hr = INetworkConnection_QueryInterface(connection, &networkConnectionCostInterface, (PVOID*)&connectionCost);
 
-            ConnectivityHint->ApproachingDataLimit = !!(cost & NLM_CONNECTION_COST_APPROACHINGDATALIMIT);
-            ConnectivityHint->OverDataLimit = !!(cost & NLM_CONNECTION_COST_OVERDATALIMIT);
-            ConnectivityHint->Roaming = !!(cost & NLM_CONNECTION_COST_ROAMING);
-        }
+        if (!HR_SUCCESS(hr))
+            goto CleanupExit;
+
+        hr = INetworkConnectionCost_GetCost(connectionCost, &cost);
+
+        if (!HR_SUCCESS(hr))
+            goto CleanupExit;
+
+        if (connectivity & (NLM_CONNECTIVITY_IPV4_INTERNET | NLM_CONNECTIVITY_IPV6_INTERNET))
+            ConnectivityHint->ConnectivityLevel = NetworkConnectivityLevelHintInternetAccess;
+        else if (connectivity & (NLM_CONNECTIVITY_IPV4_SUBNET | NLM_CONNECTIVITY_IPV4_LOCALNETWORK | NLM_CONNECTIVITY_IPV6_SUBNET | NLM_CONNECTIVITY_IPV6_LOCALNETWORK))
+            ConnectivityHint->ConnectivityLevel = NetworkConnectivityLevelHintLocalAccess;
+        else
+            ConnectivityHint->ConnectivityLevel = connectivity ? NetworkConnectivityLevelHintNone : NetworkConnectivityLevelHintUnknown;
+
+        if (cost & NLM_CONNECTION_COST_VARIABLE)
+            ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintVariable;
+        else if (cost & NLM_CONNECTION_COST_FIXED)
+            ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintFixed;
+        else if (cost & NLM_CONNECTION_COST_UNRESTRICTED)
+            ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintUnrestricted;
+        else
+            ConnectivityHint->ConnectivityCost = NetworkConnectivityCostHintUnknown;
+
+        ConnectivityHint->ApproachingDataLimit = !!(cost & NLM_CONNECTION_COST_APPROACHINGDATALIMIT);
+        ConnectivityHint->OverDataLimit = !!(cost & NLM_CONNECTION_COST_OVERDATALIMIT);
+        ConnectivityHint->Roaming = !!(cost & NLM_CONNECTION_COST_ROAMING);
     }
 
+CleanupExit:
     if (connectionCost)
         INetworkConnectionCost_Release(connectionCost);
     if (connection)
@@ -14664,18 +14672,21 @@ NTSTATUS NTAPI PhRegisterInterfaceTimestampConfigChange(
 
     status = PhNsiNotificationConnectToServer(&rpcHandle);
 
-    if (NT_SUCCESS(status))
+    if (!NT_SUCCESS(status))
     {
-        status = PhNsiRpcRegisterChangeNotification(
-            rpcHandle,
-            &NPI_MS_NDIS_MODULEID,
-            NsiNdisObjectTimestampConfigChange,
-            PhpInterfaceTimestampConfigChangeCallback,
-            FALSE,
-            registration,
-            &registration->NsiNotificationHandle
-            );
+        PhFree(registration);
+        return status;
     }
+
+    status = PhNsiRpcRegisterChangeNotification(
+        rpcHandle,
+        &NPI_MS_NDIS_MODULEID,
+        NsiNdisObjectTimestampConfigChange,
+        PhpInterfaceTimestampConfigChangeCallback,
+        FALSE,
+        registration,
+        &registration->NsiNotificationHandle
+        );
 
     if (!NT_SUCCESS(status))
     {
@@ -16056,7 +16067,7 @@ static NTSTATUS PhpAllocateAndGetBoundTcpTable(
     status = PhNsiAllocateAndGetTable(
         NsiActive,
         &NPI_MS_TCP_MODULEID,
-        NsiTcpObjectBoundEndpoint,
+        NsiTcpObjectBoundConnections,
         &keyTable,
         sizeof(NSI_TCP_KEY_ROW),
         NULL,
@@ -16077,7 +16088,9 @@ static NTSTATUS PhpAllocateAndGetBoundTcpTable(
     else
         tableSize = FIELD_OFFSET(MIB_TCP6TABLE2, table) + sizeof(MIB_TCP6ROW2) * (SIZE_T)max(count, 1);
 
-    if (!(table = PhAllocateZeroSafe(tableSize)))
+    // N.B. Callers free this with RtlFreeHeap(PhHeapHandle) to match the iphlpapi path,
+    // so allocate from PhHeapHandle directly (PhAllocate* uses the CRT heap in debug builds).
+    if (!(table = RtlAllocateHeap(PhHeapHandle, HEAP_ZERO_MEMORY, tableSize)))
     {
         PhNsiFreeTable(keyTable, NULL, statusTable, ownerTable);
         return STATUS_NO_MEMORY;
@@ -16174,7 +16187,7 @@ static NTSTATUS PhpAllocateAndGetBoundTcpTable(
 /**
  * Retrieves the IPv4 TCP endpoints that are bound but not connected or listening.
  *
- * \param BoundTcpTable Receives a MIB_TCPTABLE2
+ * \param BoundTcpTable Receives a MIB_TCPTABLE2. Free it with RtlFreeHeap(PhHeapHandle, 0, ...).
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \remarks Reimplements iphlpapi!InternalGetBoundTcpEndpointTable.
  */
@@ -16209,7 +16222,7 @@ NTSTATUS WINAPI PhInternalGetBoundTcpEndpointTable(
 /**
  * Retrieves the IPv6 TCP endpoints that are bound but not connected or listening.
  *
- * \param BoundTcpTable Receives a MIB_TCP6TABLE2
+ * \param BoundTcpTable Receives a MIB_TCP6TABLE2. Free it with RtlFreeHeap(PhHeapHandle, 0, ...).
  * \return An NTSTATUS value; use NT_SUCCESS() to check for success.
  * \remarks Reimplements iphlpapi!InternalGetBoundTcp6EndpointTable.
  */
@@ -16417,6 +16430,7 @@ static UCHAR PhpParsePrefixLength(
     )
 {
     ULONG value = 0;
+    USHORT port = 0;
     ULONG i;
 
     for (i = 0; String[i]; i++)
@@ -16445,6 +16459,7 @@ static USHORT PhpParsePortNumber(
     )
 {
     ULONG value = 0;
+    USHORT port = 0;
     ULONG i;
 
     for (i = 0; String[i]; i++)
@@ -16454,11 +16469,11 @@ static USHORT PhpParsePortNumber(
 
         value = value * 10 + (String[i] - L'0');
 
-        if (value > USHRT_MAX)
+        if (!NT_SUCCESS(RtlULongToUShort(value, &port)))
             break;
     }
 
-    return String[i] ? 0 : (USHORT)value;
+    return String[i] ? 0 : port;
 }
 
 /**

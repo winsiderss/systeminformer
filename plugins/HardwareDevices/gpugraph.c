@@ -96,9 +96,10 @@ VOID GraphicsDeviceSysInfoInitializing(
 
     context = PhCreateObjectZero(sizeof(DV_GPU_SYSINFO_CONTEXT), GraphicsSysinfoEntryType);
     PhInitializeEvent(&context->NodeWindowInitializedEvent);
+    PhInitializeRundownProtection(&context->NodeWindowRundown);
     context->DeviceEntry = PhReferenceObject(DeviceEntry);
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     section.Context = context;
     section.Callback = GraphicsDeviceSectionCallback;
     section.Name = PhGetStringRef(context->DeviceEntry->Id.DevicePath);
@@ -196,7 +197,7 @@ VOID GraphicsDeviceCreateGraphs(
 
     GraphicsDeviceGetGraphRects(Context, labelRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = GraphicsDeviceGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -1433,6 +1434,7 @@ INT_PTR CALLBACK GraphicsDeviceDialogProc(
 
             context->GpuPanel = PhCreateDialog(PluginInstance->DllBase, MAKEINTRESOURCE(IDD_GPUDEVICE_PANEL), WindowHandle, GraphicsDevicePanelDialogProc, context);
             ShowWindow(context->GpuPanel, SW_SHOW);
+            PhUpdateWindow(context->GpuPanel);
             PhAddLayoutItemExLogical(&context->GpuLayoutManager, context->GpuPanel, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM, &panelItem->Margin);
 
             GraphicsDeviceCreateGraphs(context);

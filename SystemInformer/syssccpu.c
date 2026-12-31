@@ -916,8 +916,9 @@ BOOLEAN NTAPI PhSipCpuGraphCallback(
                         PhInitFormatF(&format[6], CpuFrequencyInformation[index] / 1000, PhMaxPrecisionUnit);
                         PhInitFormatS(&format[7], L" GHz");
                         PhInitFormatS(&format[8], L" (");
-                        PhInitFormatFD(&format[9], 1000 / CpuFrequencyInformation[index], 3); // ns per cycle
-                        PhInitFormatS(&format[10], L" \u00B5s)");
+                        // 1000 / MHz is nanoseconds per cycle; the frequency is zero until the first sample. (dmex)
+                        PhInitFormatFD(&format[9], CpuFrequencyInformation[index] > 0.0f ? 1000.0 / (DOUBLE)CpuFrequencyInformation[index] : 0.0, 3);
+                        PhInitFormatS(&format[10], L" ns)");
                         PhMoveReference(&CpusGraphState[index].Text, PhFormat(format, RTL_NUMBER_OF(format), 0));
 
                         hdc = Graph_GetBufferedContext(CpusGraphHandle[index]);

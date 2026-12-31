@@ -480,6 +480,9 @@ NtSetInformationDebugObject(
  * \remarks Waits for debugger events, not ordinary process completion. A zero timeout on an
  * unattached empty debug object returns STATUS_TIMEOUT; the state-change output must not be interpreted as
  * a delivered event in that case. A real event requires the debugger's corresponding continue protocol.
+ * \remarks Each relative dispatcher wait uses unbiased interrupt time.
+ * The syscall uses NT system-time deltas to adjust the
+ * remaining relative interval when it retries internally.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -500,8 +503,7 @@ NtWaitForDebugEvent(
  * Connects the current thread to the debugger.
  *
  * \return NTSTATUS Successful or errant status.
- * \remarks Uses the calling TEB debug-object slot, creating a debug object if required. 
- * Creation is not attachment to a target process; keep slot ownership and handle closure consistent with later debug operations.
+ * \remarks Uses the calling TEB debug-object slot, creating a debug object if required.
  */
 NTSYSAPI
 NTSTATUS
@@ -515,8 +517,6 @@ DbgUiConnectToDbg(
  *
  * \return HANDLE The debug object handle.
  * \remarks Reads/writes the calling TEB debug-object slot without duplicating, attaching, detaching or closing the handle.
- * The setter is not process debugging initialization; callers own the handle lifetime and must not overwrite unrelated
- * debugger state.
  */
 NTSYSAPI
 HANDLE
@@ -530,8 +530,6 @@ DbgUiGetThreadDebugObject(
  *
  * \param DebugObject The debug object handle.
  * \remarks Reads/writes the calling TEB debug-object slot without duplicating, attaching, detaching or closing the handle.
- * The setter is not process debugging initialization; callers own the handle lifetime and must not overwrite unrelated
- * debugger state.
  */
 NTSYSAPI
 VOID
@@ -546,8 +544,7 @@ DbgUiSetThreadDebugObject(
  * \param StateChange A pointer to a DBGUI_WAIT_STATE_CHANGE structure that receives the state change information.
  * \param Timeout Optional. A pointer to a LARGE_INTEGER structure that specifies the timeout.
  * \return NTSTATUS Successful or errant status.
- * \remarks Uses the calling TEB debug-object slot for wait, continuation or removal. A timeout is not a valid new debug event.
- * Continuing or detaching affects debuggee execution and must follow an established debugger ownership protocol.
+ * \remarks Uses the calling TEB debug-object slot for wait, continuation or removal.
  */
 NTSYSAPI
 NTSTATUS
@@ -563,8 +560,7 @@ DbgUiWaitStateChange(
  * \param AppClientId A pointer to a CLIENT_ID structure that identifies the thread to be continued.
  * \param ContinueStatus The status code to use when continuing the thread.
  * \return NTSTATUS Successful or errant status.
- * \remarks Uses the calling TEB debug-object slot for wait, continuation or removal. A timeout is not a valid new debug event.
- * Continuing or detaching affects debuggee execution and must follow an established debugger ownership protocol.
+ * \remarks Uses the calling TEB debug-object slot for wait, continuation or removal.
  */
 NTSYSAPI
 NTSTATUS
@@ -579,8 +575,7 @@ DbgUiContinue(
  *
  * \param Process A handle to the process.
  * \return NTSTATUS Successful or errant status.
- * \remarks Uses the calling TEB debug-object slot for wait, continuation or removal. A timeout is not a valid new debug event.
- * Continuing or detaching affects debuggee execution and must follow an established debugger ownership protocol.
+ * \remarks Uses the calling TEB debug-object slot for wait, continuation or removal.
  */
 NTSYSAPI
 NTSTATUS
@@ -595,8 +590,6 @@ DbgUiStopDebugging(
  * \param Process A handle to the process.
  * \return NTSTATUS Successful or errant status.
  * \remarks Participates in attaching to a target and/or dispatching a break-in thread.
- * This is execution-affecting debugger machinery,
- * not a passive inspection helper. Remote process lifecycle and exception behavior are distinct from local state conversion.
  */
 NTSYSAPI
 NTSTATUS
@@ -610,8 +603,6 @@ DbgUiDebugActiveProcess(
  *
  * \param Context A pointer to the context for the breakpoint.
  * \remarks Participates in attaching to a target and/or dispatching a break-in thread.
- * This is execution-affecting debugger machinery,
- * not a passive inspection helper. Remote process lifecycle and exception behavior are distinct from local state conversion.
  */
 NTSYSAPI
 VOID
@@ -626,8 +617,6 @@ DbgUiRemoteBreakin(
  * \param Process A handle to the process.
  * \return NTSTATUS Successful or errant status.
  * \remarks Participates in attaching to a target and/or dispatching a break-in thread.
- * This is execution-affecting debugger machinery,
- * not a passive inspection helper. Remote process lifecycle and exception behavior are distinct from local state conversion.
  */
 NTSYSAPI
 NTSTATUS
@@ -645,7 +634,6 @@ DbgUiIssueRemoteBreakin(
  * \remarks Converts a native debug state to DEBUG_EVENT. The converter writes process/thread IDs before validating the state, 
  * so failure can leave partial output.
  * Exit/exception records can be converted locally; create-thread/process paths additionally query a supplied thread handle.
- * Do not interpret conversion as attaching to or continuing a debuggee.
  */
 NTSYSAPI
 NTSTATUS
@@ -664,7 +652,6 @@ DbgUiConvertStateChangeStructure(
  * \remarks Converts a native debug state to DEBUG_EVENT. The converter writes process/thread IDs before validating the state, 
  * so failure can leave partial output.
  * Exit/exception records can be converted locally; create-thread/process paths additionally query a supplied thread handle.
- * Do not interpret conversion as attaching to or continuing a debuggee.
  */
 NTSYSAPI
 NTSTATUS

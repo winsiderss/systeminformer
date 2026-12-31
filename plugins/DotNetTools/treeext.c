@@ -82,7 +82,7 @@ VOID AddTreeNewColumn(
 {
     PH_TREENEW_COLUMN column;
 
-    memset(&column, 0, sizeof(PH_TREENEW_COLUMN));
+    RtlZeroMemory(&column, sizeof(PH_TREENEW_COLUMN));
     column.Visible = Visible;
     column.SortDescending = SortDescending;
     column.Text = Text;
@@ -128,7 +128,7 @@ static VOID ThreadAddedHandler(
         return;
 
     dnThread = PhPluginGetObjectExtension(PluginInstance, threadItem, EmThreadItemType);
-    memset(dnThread, 0, sizeof(DN_THREAD_ITEM));
+    RtlZeroMemory(dnThread, sizeof(DN_THREAD_ITEM));
     dnThread->ThreadItem = threadItem;
 }
 
@@ -162,7 +162,7 @@ VOID NTAPI ThreadsContextCreateCallback(
     PPH_THREADS_CONTEXT threadsContext = Object;
     PTHREAD_TREE_CONTEXT context = Extension;
 
-    memset(context, 0, sizeof(THREAD_TREE_CONTEXT));
+    RtlZeroMemory(context, sizeof(THREAD_TREE_CONTEXT));
     context->Type = THREAD_TREE_CONTEXT_TYPE;
     context->ProcessId = threadsContext->Provider->ProcessId;
 

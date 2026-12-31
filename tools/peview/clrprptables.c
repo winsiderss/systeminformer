@@ -38,7 +38,6 @@ typedef struct _PVP_PE_CLR_TABLE_PREVIEW_CONTEXT
     HWND WindowHandle;
     HWND ListViewHandle;
     PH_LAYOUT_MANAGER LayoutManager;
-    RECT MinimumSize;
     PPH_MAPPED_CLR_METADATA ClrMetadata;
     ULONG TableIndex;
     ULONG RowCount;
@@ -831,12 +830,6 @@ INT_PTR CALLBACK PvPeClrTablePreviewDlgProc(
             PhAddLayoutItem(&context->LayoutManager, context->ListViewHandle, NULL, PH_ANCHOR_ALL);
             PhLayoutManagerLayout(&context->LayoutManager);
 
-            context->MinimumSize.left = 0;
-            context->MinimumSize.top = 0;
-            context->MinimumSize.right = 280;
-            context->MinimumSize.bottom = 180;
-            MapDialogRect(hwndDlg, &context->MinimumSize);
-
             PvPeClrTablePreviewAddColumns(context);
             PvPeClrTablePreviewAddRows(context);
             PhLoadListViewColumnsFromSetting(L"ImageClrTablePreviewListViewColumns", context->ListViewHandle);
@@ -867,7 +860,7 @@ INT_PTR CALLBACK PvPeClrTablePreviewDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, context->MinimumSize.right, context->MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 280, 180);
         }
         break;
     case WM_COMMAND:
@@ -1197,7 +1190,8 @@ INT_PTR CALLBACK PvPeClrTablesDlgProc(
                 }
                 break;
             case PSN_QUERYINITIALFOCUS:
-                return (INT_PTR)context->ListViewHandle;
+                SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, (LONG_PTR)context->ListViewHandle);
+                return TRUE;
             }
 
             PvHandleListViewNotifyForCopy(lParam, context->ListViewHandle);

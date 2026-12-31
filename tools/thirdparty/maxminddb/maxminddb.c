@@ -406,18 +406,45 @@ cleanup:
 #ifdef _WIN32
 
 static LPWSTR utf8_to_utf16(const char *utf8_str) {
-    int wide_chars = MultiByteToWideChar(CP_UTF8, 0, utf8_str, -1, NULL, 0);
-    wchar_t *utf16_str = (wchar_t *)calloc(wide_chars, sizeof(wchar_t));
-    if (!utf16_str) {
-        return NULL;
-    }
+    NTSTATUS status;
+    ULONG utf8_size;
+    ULONG utf16_size;
+    LPWSTR utf16_str;
 
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_str, -1, utf16_str, wide_chars) <
-        1) {
+    status = RtlSizeTToULong(strlen(utf8_str), &utf8_size);
+    if (!NT_SUCCESS(status))
+        return NULL;
+
+    status = RtlUTF8ToUnicodeN(
+        NULL,
+        0,
+        &utf16_size,
+        utf8_str,
+        utf8_size
+        );
+    if (!NT_SUCCESS(status))
+        return NULL;
+
+    if (utf16_size > ULONG_MAX - sizeof(WCHAR))
+        return NULL;
+
+    utf16_str = (LPWSTR)calloc((utf16_size + sizeof(WCHAR)) / sizeof(WCHAR), sizeof(WCHAR));
+    if (!utf16_str)
+        return NULL;
+
+    status = RtlUTF8ToUnicodeN(
+        utf16_str,
+        utf16_size,
+        NULL,
+        utf8_str,
+        utf8_size
+        );
+    if (!NT_SUCCESS(status)) {
         free(utf16_str);
         return NULL;
     }
 
+    utf16_str[utf16_size / sizeof(WCHAR)] = UNICODE_NULL;
     return utf16_str;
 }
 
@@ -431,6 +458,7 @@ static int map_file(MMDB_s* const mmdb, PCPH_STRINGREF filename) // dmex: modifi
     OBJECT_ATTRIBUTES objectAttributes;
     IO_STATUS_BLOCK ioStatusBlock;
     SIZE_T viewSize;
+    SSIZE_T fileSize;
     PVOID viewBase;
 
     if (!PhStringRefToUnicodeString(filename, &fileName))
@@ -475,6 +503,20 @@ static int map_file(MMDB_s* const mmdb, PCPH_STRINGREF filename) // dmex: modifi
         return MMDB_FILE_OPEN_ERROR;
     }
 
+    status = RtlLongLongToSizeT(basicInfo.EndOfFile.QuadPart, &viewSize);
+    if (!NT_SUCCESS(status))
+    {
+        NtClose(fileHandle);
+        return MMDB_FILE_OPEN_ERROR;
+    }
+
+    status = RtlSizeTToSSIZET(viewSize, &fileSize);
+    if (!NT_SUCCESS(status))
+    {
+        NtClose(fileHandle);
+        return MMDB_FILE_OPEN_ERROR;
+    }
+
     status = NtCreateSection(
         &sectionHandle,
         SECTION_QUERY | SECTION_MAP_READ,
@@ -490,7 +532,6 @@ static int map_file(MMDB_s* const mmdb, PCPH_STRINGREF filename) // dmex: modifi
     if (!NT_SUCCESS(status))
         return MMDB_FILE_OPEN_ERROR;
 
-    viewSize = (SIZE_T)basicInfo.EndOfFile.QuadPart;
     viewBase = NULL;
 
     status = NtMapViewOfSection(
@@ -511,7 +552,7 @@ static int map_file(MMDB_s* const mmdb, PCPH_STRINGREF filename) // dmex: modifi
     if (!NT_SUCCESS(status))
         return MMDB_FILE_OPEN_ERROR;
 
-    mmdb->file_size = viewSize;
+    mmdb->file_size = fileSize;
     mmdb->file_content = viewBase;
     return MMDB_SUCCESS;
 }
@@ -964,7 +1005,6 @@ cleanup:
 }
 
 #ifdef _WIN32
-#pragma comment(lib, "ntdll.lib")
 DECLSPEC_IMPORT NTSTATUS WINAPI RtlIpv6StringToAddressExA(PCSTR AddressString, IN6_ADDR* Address, PULONG ScopeId, PUSHORT Port);
 DECLSPEC_IMPORT NTSTATUS WINAPI RtlIpv4StringToAddressExA(PCSTR AddressString, BOOLEAN Strict, IN_ADDR* Address, PUSHORT Port);
 #endif

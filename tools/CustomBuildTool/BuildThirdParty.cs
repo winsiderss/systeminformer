@@ -20,24 +20,24 @@ namespace CustomBuildTool
         // Libraries with a null GithubOwner/GithubRepo have no upstream GitHub releases or tags to compare against.
         private static readonly ThirdPartyLibrary[] Libraries =
         [
-            new("7zip",       "ip7z",            "7zip",          "7zip\\C\\7zVersion.h",                          @"#define\s+MY_VERSION_NUMBERS\s+""([^""]+)"""),
+            new("7zip",       "ip7z",            "7zip",          "7zip\\C\\7zVersion.h",                          SevenZipVersionRegex()),
             new("ahash",      null,              null,            "ahash\\ahash.c",                                null),
-            new("detours",    "microsoft",       "Detours",       "detours\\detours.h",                            @"#define\s+DETOURS_VERSION\s+(0x[0-9a-fA-F]+)"),
-            new("fuzzy",      null,              null,            "fuzzy\\fts_fuzzy_match.h",                      @"^//\s+(\d+(?:\.\d+)+)\s+\("),
-            new("jsonc",      "json-c",          "json-c",        "jsonc\\json_c_version.h",                       @"#define\s+JSON_C_VERSION\s+""([^""]+)"""),
-            new("maxminddb",  "maxmind",         "libmaxminddb",  "maxminddb\\maxminddb.h",                        @"#define\s+PACKAGE_VERSION\s+""([^""]+)"""),
+            new("detours",    "microsoft",       "Detours",       "detours\\detours.h",                            DetoursVersionRegex()),
+            new("fuzzy",      null,              null,            "fuzzy\\fts_fuzzy_match.h",                      FuzzyVersionRegex()),
+            new("jsonc",      "json-c",          "json-c",        "jsonc\\json_c_version.h",                       JsonCVersionRegex()),
+            new("maxminddb",  "maxmind",         "libmaxminddb",  "maxminddb\\maxminddb.h",                        MaxMindDbVersionRegex()),
             new("md5",        null,              null,            "md5\\md5.h",                                    null),
-            new("miniz",      "richgel999",      "miniz",         "miniz\\miniz.h",                                @"miniz\.c\s+(\d+(?:\.\d+)+)"),
-            new("mxml",       "michaelrsweet",   "mxml",          "mxml\\config.h",                                @"#\s*define\s+MXML_VERSION\s+""Mini-XML\s+v([^""]+)"""),
-            new("pcre2",      "PCRE2Project",    "pcre2",         "pcre\\pcre2.h",                                 @"#define\s+PCRE2_MAJOR\s+(\d+)"),
+            new("miniz",      "richgel999",      "miniz",         "miniz\\miniz.h",                                MinizVersionRegex()),
+            new("mxml",       "michaelrsweet",   "mxml",          "mxml\\config.h",                                MxmlVersionRegex()),
+            new("pcre2",      "PCRE2Project",    "pcre2",         "pcre\\pcre2.h",                                 PcreVersionMajorRegex()),
             new("sha",        null,              null,            "sha\\sha.h",                                    null),
             new("sha256",     null,              null,            "sha256\\sha256.h",                              null),
             new("ssdeep",     "ssdeep-project",  "ssdeep",        "ssdeep\\fuzzy.h",                               null),
-            new("symcrypt",   "microsoft",       "SymCrypt",      "SymCrypt\\inc\\symcrypt_internal_shared.inc",   @"#define\s+SYMCRYPT_CODE_VERSION_API\s+(\d+)"),
-            new("tlsh",       "trendmicro",      "tlsh",          "tlsh\\tlsh_win_version.h",                      @"#define\s+VERSION_MAJOR\s+(\d+)"),
+            new("symcrypt",   "microsoft",       "SymCrypt",      "SymCrypt\\inc\\symcrypt_internal_shared.inc",   SymCryptVersionApiRegex()),
+            new("tlsh",       "trendmicro",      "tlsh",          "tlsh\\tlsh_win_version.h",                      TlshVersionMajorRegex()),
             new("winsdk",     null,              null,            "winsdk\\dia2.h",                                null),
-            new("xxhash",     "Cyan4973",        "xxHash",        "xxhash\\xxhash.h",                              @"#define\s+XXH_VERSION_MAJOR\s+(\d+)"),
-            new("zydis",      "zyantific",       "zydis",         "zydis\\Zydis.h",                                @"#define\s+ZYDIS_VERSION\s+\(ZyanU64\)(0x[0-9a-fA-F]+)"),
+            new("xxhash",     "Cyan4973",        "xxHash",        "xxhash\\xxhash.h",                              XxHashVersionMajorRegex()),
+            new("zydis",      "zyantific",       "zydis",         "zydis\\Zydis.h",                                ZydisVersionRegex()),
         ];
 
         /// <summary>
@@ -333,7 +333,7 @@ namespace CustomBuildTool
         /// <returns>The local version as a string, or null if the version cannot be determined.</returns>
         private static string GetLocalVersion(ThirdPartyLibrary Lib)
         {
-            if (string.IsNullOrWhiteSpace(Lib.VersionPattern))
+            if (Lib.VersionRegex is null)
                 return null;
 
             string headerPath = Path.Join([ThirdPartyDirectory, Lib.HeaderFile]);
@@ -346,7 +346,7 @@ namespace CustomBuildTool
             foreach (string line in File.ReadLines(headerPath))
             {
                 if (!match.Success)
-                    match = Regex.Match(line, Lib.VersionPattern);
+                    match = Lib.VersionRegex.Match(line);
                 if (Lib.Name is "pcre2" or "symcrypt" or "tlsh" or "xxhash")
                 {
                     if (!minorMatch.Success)
@@ -505,6 +505,30 @@ namespace CustomBuildTool
             return match.Success ? match.Groups[1].Value : Tag;
         }
 
+        [GeneratedRegex(@"#define\s+MY_VERSION_NUMBERS\s+""([^""]+)""")]
+        private static partial Regex SevenZipVersionRegex();
+        [GeneratedRegex(@"#define\s+DETOURS_VERSION\s+(0x[0-9a-fA-F]+)")]
+        private static partial Regex DetoursVersionRegex();
+        [GeneratedRegex(@"^//\s+(\d+(?:\.\d+)+)\s+\(")]
+        private static partial Regex FuzzyVersionRegex();
+        [GeneratedRegex(@"#define\s+JSON_C_VERSION\s+""([^""]+)""")]
+        private static partial Regex JsonCVersionRegex();
+        [GeneratedRegex(@"#define\s+PACKAGE_VERSION\s+""([^""]+)""")]
+        private static partial Regex MaxMindDbVersionRegex();
+        [GeneratedRegex(@"miniz\.c\s+(\d+(?:\.\d+)+)")]
+        private static partial Regex MinizVersionRegex();
+        [GeneratedRegex(@"#\s*define\s+MXML_VERSION\s+""Mini-XML\s+v([^""]+)""")]
+        private static partial Regex MxmlVersionRegex();
+        [GeneratedRegex(@"#define\s+PCRE2_MAJOR\s+(\d+)")]
+        private static partial Regex PcreVersionMajorRegex();
+        [GeneratedRegex(@"#define\s+SYMCRYPT_CODE_VERSION_API\s+(\d+)")]
+        private static partial Regex SymCryptVersionApiRegex();
+        [GeneratedRegex(@"#define\s+VERSION_MAJOR\s+(\d+)")]
+        private static partial Regex TlshVersionMajorRegex();
+        [GeneratedRegex(@"#define\s+XXH_VERSION_MAJOR\s+(\d+)")]
+        private static partial Regex XxHashVersionMajorRegex();
+        [GeneratedRegex(@"#define\s+ZYDIS_VERSION\s+\(ZyanU64\)(0x[0-9a-fA-F]+)")]
+        private static partial Regex ZydisVersionRegex();
         [GeneratedRegex(@"#define\s+PCRE2_MINOR\s+(\d+)", RegexOptions.Multiline)]
         private static partial Regex PcreVersionRegex();
         [GeneratedRegex(@"#define\s+SYMCRYPT_CODE_VERSION_MINOR\s+(\d+)", RegexOptions.Multiline)]
@@ -528,7 +552,7 @@ namespace CustomBuildTool
         string GithubOwner,
         string GithubRepo,
         string HeaderFile,
-        string VersionPattern
+        Regex VersionRegex
         );
 
     public sealed record ThirdPartyRelease(

@@ -427,7 +427,7 @@ VOID AtpGetFileScanResultCached(
     AtJsonAddString(structured, "sha256", sha256);
     AtJsonAddString(structured, "path", path);
 
-    memset(&virusTotal, 0, sizeof(ONLINECHECKS_VIRUSTOTAL_RESULT));
+    RtlZeroMemory(&virusTotal, sizeof(ONLINECHECKS_VIRUSTOTAL_RESULT));
     lookup = pluginInterface->QueryCachedVirusTotal(sha256, &virusTotal);
     entry = PhCreateJsonObject();
     AtJsonAddStringZ(entry, "lookup", AtpScanLookupString(lookup));
@@ -454,7 +454,7 @@ VOID AtpGetFileScanResultCached(
 
     PhAddJsonObjectValue(structured, "virustotal", entry);
 
-    memset(&hybridAnalysis, 0, sizeof(ONLINECHECKS_HYBRIDANALYSIS_RESULT));
+    RtlZeroMemory(&hybridAnalysis, sizeof(ONLINECHECKS_HYBRIDANALYSIS_RESULT));
     lookup = pluginInterface->QueryCachedHybridAnalysis(sha256, &hybridAnalysis);
     entry = PhCreateJsonObject();
     AtJsonAddStringZ(entry, "lookup", AtpScanLookupString(lookup));
@@ -585,7 +585,7 @@ VOID AtpLookupFileHashVirusTotal(
         LARGE_INTEGER now;
 
         PhQuerySystemTime(&now);
-        memset(&cached, 0, sizeof(ONLINECHECKS_VIRUSTOTAL_RESULT));
+        RtlZeroMemory(&cached, sizeof(ONLINECHECKS_VIRUSTOTAL_RESULT));
 
         if (pluginInterface->QueryCachedVirusTotal(sha256, &cached) == OnlineChecksLookupFound &&
             cached.Expiry.QuadPart > now.QuadPart)
@@ -611,7 +611,7 @@ VOID AtpLookupFileHashVirusTotal(
         }
     }
 
-    memset(&report, 0, sizeof(ONLINECHECKS_VIRUSTOTAL_REPORT));
+    RtlZeroMemory(&report, sizeof(ONLINECHECKS_VIRUSTOTAL_REPORT));
     status = pluginInterface->LookupVirusTotal(sha256, &report);
 
     if (!NT_SUCCESS(status))
@@ -680,7 +680,7 @@ VOID AtpLookupFileHashHybridAnalysis(
         LARGE_INTEGER now;
 
         PhQuerySystemTime(&now);
-        memset(&cached, 0, sizeof(ONLINECHECKS_HYBRIDANALYSIS_RESULT));
+        RtlZeroMemory(&cached, sizeof(ONLINECHECKS_HYBRIDANALYSIS_RESULT));
 
         if (pluginInterface->QueryCachedHybridAnalysis(sha256, &cached) == OnlineChecksLookupFound &&
             cached.Expiry.QuadPart > now.QuadPart)
@@ -710,7 +710,7 @@ VOID AtpLookupFileHashHybridAnalysis(
         PhClearReference(&cached.VxFamily);
     }
 
-    memset(&report, 0, sizeof(ONLINECHECKS_HYBRIDANALYSIS_REPORT));
+    RtlZeroMemory(&report, sizeof(ONLINECHECKS_HYBRIDANALYSIS_REPORT));
     status = pluginInterface->LookupHybridAnalysis(sha256, &report);
 
     if (!NT_SUCCESS(status))
@@ -998,7 +998,7 @@ VOID AtpReadRegistryKey(
         return;
     }
 
-    memset(&context, 0, sizeof(AT_REGISTRY_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_REGISTRY_CONTEXT));
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.MaxData = AT_REGISTRY_MAX_DATA;
 
@@ -1166,7 +1166,7 @@ VOID AtpListDirectory(
         return;
     }
 
-    memset(&context, 0, sizeof(AT_DIRECTORY_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_DIRECTORY_CONTEXT));
     context.Rows = &rows;
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.DirectoriesOnly = AtJsonGetObjectBoolean(Call->Arguments, "directories_only");

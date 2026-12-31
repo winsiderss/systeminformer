@@ -976,7 +976,7 @@ BOOLEAN PvpPeFillNodeCertificateInfo(
     PhQuerySystemTime(&currentTime);
     time.QuadPart = CertificateNode->TimeTo.QuadPart - currentTime.QuadPart;
 
-    if (time.QuadPart > 0)
+    if (PhLargeIntegerGreaterThanZero(time))
     {
         SYSTEMTIME timeFields;
         PPH_STRING timeRelativeString;

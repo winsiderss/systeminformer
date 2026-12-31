@@ -22,6 +22,10 @@ typedef struct _ET_GPU_CONTEXT
     PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
     BOOLEAN Enabled;
     LONG WindowDpi;
+    LONG GraphMargin;
+    LONG GraphHeaderInset;
+    LONG GraphContentInset;
+    LONG GraphGap;
     //PH_LAYOUT_MANAGER LayoutManager;
 
     HWND GpuGroupBox;
@@ -57,6 +61,10 @@ VOID GpuPropUpdateWindowDpi(
     )
 {
     Context->WindowDpi = PhGetWindowDpi(Context->WindowHandle);
+    Context->GraphMargin = PhScaleToDisplay(13, Context->WindowDpi);
+    Context->GraphHeaderInset = PhScaleToDisplay(20, Context->WindowDpi);
+    Context->GraphContentInset = PhScaleToDisplay(10, Context->WindowDpi);
+    Context->GraphGap = PhScaleToDisplay(3, Context->WindowDpi);
 }
 
 VOID GpuPropGetGraphRects(
@@ -72,10 +80,10 @@ VOID GpuPropGetGraphRects(
     ULONG graphWidth;
     ULONG graphHeight;
 
-    margin.left = margin.top = margin.right = margin.bottom = PhScaleToDisplay(13, Context->WindowDpi);
-    innerMargin.left = innerMargin.right = innerMargin.bottom = PhScaleToDisplay(10, Context->WindowDpi);
-    innerMargin.top = PhScaleToDisplay(20, Context->WindowDpi);
-    between = PhScaleToDisplay(3, Context->WindowDpi);
+    margin.left = margin.top = margin.right = margin.bottom = Context->GraphMargin;
+    innerMargin.left = innerMargin.right = innerMargin.bottom = Context->GraphContentInset;
+    innerMargin.top = Context->GraphHeaderInset;
+    between = Context->GraphGap;
 
     PhGetClientRect(Context->WindowHandle, &clientRect);
 
@@ -169,7 +177,7 @@ VOID GpuPropCreateGraphs(
         );
     SetWindowFont(Context->CommittedGroupBox, fontHandle, FALSE);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtProcessGpuGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -411,7 +419,7 @@ VOID GpuPropUpdateGraphs(
 //    PET_PROCESS_BLOCK block = Context->Block;
 //    WCHAR runningTimeString[PH_TIMESPAN_STR_LEN_1] = L"N/A";
 //
-//    PhPrintTimeSpan(runningTimeString, block->GpuRunningTimeDelta.Value * 10, PH_TIMESPAN_HMSM);
+//    PhPrintTimeSpan(runningTimeString, block->GpuRunningTime * 10, PH_TIMESPAN_HMSM);
 //    PhSetDialogItemText(Context->PanelHandle, IDC_ZRUNNINGTIME_V, runningTimeString);
 //    PhSetDialogItemText(Context->PanelHandle, IDC_ZCONTEXTSWITCHES_V, PhaFormatUInt64(block->GpuContextSwitches, TRUE)->Buffer);
 //
@@ -422,7 +430,7 @@ VOID GpuPropUpdateGraphs(
 //        if (Context->Block->ProcessItem->QueryHandle)
 //            EtQueryProcessGpuStatistics(Context->Block->ProcessItem->QueryHandle, &processGpuStatistics);
 //        else
-//            memset(&processGpuStatistics, 0, sizeof(ET_PROCESS_GPU_STATISTICS));
+//            RtlZeroMemory(&processGpuStatistics, sizeof(ET_PROCESS_GPU_STATISTICS));
 //
 //        PhSetDialogItemText(Context->DetailsHandle, IDC_ZDEDICATEDCOMMITTED_V, PhaFormatSize(processGpuStatistics.DedicatedCommitted, ULONG_MAX)->Buffer);
 //        PhSetDialogItemText(Context->DetailsHandle, IDC_ZSHAREDCOMMITTED_V, PhaFormatSize(processGpuStatistics.SharedCommitted, ULONG_MAX)->Buffer);

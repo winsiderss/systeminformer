@@ -29,6 +29,7 @@
 #include <svcsup.h>
 
 #include <apiimport.h>
+#include <appresolver.h>
 #include <bcd.h>
 #include <emenu.h>
 #include <hndlprv.h>
@@ -105,7 +106,7 @@ BOOLEAN PhpShowElevatePrompt(
     // when you try to label a drive in Windows Explorer. It's much better
     // than the clunky dialog in PH 1.x.
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.hwndParent = WindowHandle;
     config.hInstance = NtCurrentImageBase();
@@ -1581,7 +1582,7 @@ BOOLEAN PhIsTerminalServerSystemProcess(
     {
         PH_IS_SYSTEM_PROCESS_CONTEXT context;
 
-        memset(&context, 0, sizeof(PH_IS_SYSTEM_PROCESS_CONTEXT));
+        RtlZeroMemory(&context, sizeof(PH_IS_SYSTEM_PROCESS_CONTEXT));
         context.BaseName = fileName;
         context.Found = FALSE;
 
@@ -2999,7 +3000,7 @@ BOOLEAN PhUiRestartProcess(
         tokenRevertImpersonation = NT_SUCCESS(PhImpersonateToken(NtCurrentThread(), tokenHandle));
     }
 
-    memset(&startupInfo, 0, sizeof(STARTUPINFOEX));
+    RtlZeroMemory(&startupInfo, sizeof(STARTUPINFOEX));
     startupInfo.StartupInfo.cb = sizeof(STARTUPINFOEX);
     startupInfo.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
     startupInfo.StartupInfo.wShowWindow = SW_SHOWNORMAL;
@@ -3336,6 +3337,34 @@ static PPH_STRING PhFindDebuggerPath(
 //}
 
 /**
+ * Opens Advanced options for the packaged process.
+ *
+ * \param WindowHandle The parent window for launch errors.
+ * \param Process The packaged process whose app settings should be opened.
+ * \return TRUE if Windows accepted the activation request; otherwise FALSE.
+ */
+BOOLEAN PhUiOpenPackageAppSettings(
+    _In_ HWND WindowHandle,
+    _In_ PPH_PROCESS_ITEM Process
+    )
+{
+    HRESULT result;
+
+    if (WindowsVersion < WINDOWS_10_RS4 || !Process->IsPackagedProcess)
+        return FALSE;
+
+    result = PhShellOpenPackageAppSettings(Process->ProcessId);
+
+    if (HR_FAILED(result))
+    {
+        PhShowStatusHR(WindowHandle, L"Unable to open the app settings", result, 0);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+/**
  * Launch a system debugger attached to the specified process.
  *
  * \param WindowHandle: The parent HWND for dialogs (Task Dialogs, errors, etc.).
@@ -3459,7 +3488,7 @@ BOOLEAN PhUiDebugProcess(
             buttons[buttonCount++] = (TASKDIALOG_BUTTON){ 106, registryButtonText->Buffer };
         }
 
-        memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+        RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
         config.cbSize = sizeof(TASKDIALOGCONFIG);
         config.hwndParent = WindowHandle;
         config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_CAN_BE_MINIMIZED;
@@ -3707,7 +3736,7 @@ BOOLEAN PhUiSetActivityModeration(
     PPH_STRING startTimeRelativeString = NULL;
     PPH_STRING startTimeString = NULL;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_POSITION_RELATIVE_TO_WINDOW;
     config.hMainIcon = PhGetApplicationIcon(FALSE, PhGetWindowDpi(WindowHandle));
@@ -4505,10 +4534,12 @@ BOOLEAN PhUiSetBoostPriorityProcess(
  * \param StringBuilder The string builder receiving the name.
  * \param Item The action item.
  */
-typedef VOID (NTAPI *PPH_UI_ACTION_FORMAT_NAME)(
+typedef _Function_class_(PH_UI_ACTION_FORMAT_NAME)
+VOID NTAPI PH_UI_ACTION_FORMAT_NAME(
     _Inout_ PPH_STRING_BUILDER StringBuilder,
     _In_ PVOID Item
     );
+typedef PH_UI_ACTION_FORMAT_NAME* PPH_UI_ACTION_FORMAT_NAME;
 
 /**
  * Performs an action on a single item through phsvc (elevated).
@@ -4517,10 +4548,12 @@ typedef VOID (NTAPI *PPH_UI_ACTION_FORMAT_NAME)(
  * \param Command The action command code.
  * \return NTSTATUS.
  */
-typedef NTSTATUS (NTAPI *PPH_UI_ACTION_ELEVATED_CALLBACK)(
+typedef _Function_class_(PH_UI_ACTION_ELEVATED_CALLBACK)
+NTSTATUS NTAPI PH_UI_ACTION_ELEVATED_CALLBACK(
     _In_ PVOID Item,
     _In_ ULONG Command
     );
+typedef PH_UI_ACTION_ELEVATED_CALLBACK* PPH_UI_ACTION_ELEVATED_CALLBACK;
 
 /**
  * Describes the item-type specific behavior of the action progress dialog.
@@ -4685,7 +4718,7 @@ VOID PhUiNavigateActionErrorDialogPage(
     };
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.pszWindowTitle = PhApplicationName;
@@ -5031,7 +5064,7 @@ VOID PhShowActionProgressDialogStatusPage(
 
     PhpShowActionProgressInitializeText(Context, &verb, &verbCaps, &action, &object);
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_CAN_BE_MINIMIZED;
     config.pszWindowTitle = PhApplicationName;
@@ -5101,7 +5134,7 @@ VOID PhShowActionProgressDialogConfirmMessage(
 
     PhpShowActionProgressInitializeText(Context, &verb, &verbCaps, &action, &object);
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.pszWindowTitle = PhApplicationName;
@@ -5266,7 +5299,7 @@ NTSTATUS PhShowActionProgressDialogThread(
 
     PhInitializeAutoPool(&autoPool);
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.pfCallback = PhpUiActionInitializeDialogCallbackProc;
@@ -5333,7 +5366,7 @@ PPH_UI_ACTION_PROGRESS_DIALOG PhCreateActionProgressContext(
     }
 
     context = PhCreateObject(sizeof(PH_UI_ACTION_PROGRESS_DIALOG), PhActionProgressObjectType);
-    memset(context, 0, sizeof(PH_UI_ACTION_PROGRESS_DIALOG));
+    RtlZeroMemory(context, sizeof(PH_UI_ACTION_PROGRESS_DIALOG));
 
     return context;
 }

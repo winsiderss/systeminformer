@@ -185,8 +185,7 @@ LsaLookupOpenLocalPolicy(
 
 /**
  * The LsaLookupClose routine closes a lookup RPC context. On remote-close failure the client can destroy its
- * local RPC context; do not assume failure makes the old handle reusable. The by-value caller variable is
- * not cleared.
+ * local RPC context; do not assume failure makes the old handle reusable. The by-value caller variable is not cleared.
  *
  * \param ObjectHandle Lookup context to close.
  * \return NTSTATUS Successful or errant status.
@@ -1265,8 +1264,7 @@ LsaCallAuthenticationPackage(
 
 /**
  * The LsaDeregisterLogonProcess routine disconnects the security-client connection, including a connection
- * obtained from LsaConnectUntrusted. This is a client/RPC lifecycle operation, not a generic CloseHandle
- * replacement.
+ * obtained from LsaConnectUntrusted. This is a client/RPC lifecycle operation, not a generic CloseHandle replacement.
  *
  * \param LsaHandle Security-client connection handle to close.
  * \return NTSTATUS Successful or errant status.
@@ -3309,8 +3307,7 @@ LsaEnumeratePrivileges(
 /**
  * The LsaLookupNames routine translates Count counted Unicode names to allocated SID/RID translation records
  * and referenced- domain data. Names is an array of Count descriptors, not a single string. Partial-mapping
- * status requires per-entry interpretation. Full lookup-policy/remote behavior is not established by client
- * ABI verification.
+ * status requires per-entry interpretation. Full lookup-policy/remote behavior is not established by client ABI verification.
  *
  * \param PolicyHandle Handle to the LSA policy.
  * \param Count Number of entries in the input array.

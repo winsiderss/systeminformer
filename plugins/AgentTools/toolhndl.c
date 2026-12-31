@@ -185,7 +185,7 @@ VOID AtpGetAlpcPortInfo(
         return;
     }
 
-    memset(&communicationInfo, 0, sizeof(communicationInfo));
+    RtlZeroMemory(&communicationInfo, sizeof(communicationInfo));
 
     if (!NT_SUCCESS(KphAlpcQueryInformation(
         Target->ProcessHandle,
@@ -197,7 +197,7 @@ VOID AtpGetAlpcPortInfo(
         )))
     {
         // An unconnected port has no triple; the basic information is still worth returning.
-        memset(&communicationInfo, 0, sizeof(communicationInfo));
+        RtlZeroMemory(&communicationInfo, sizeof(communicationInfo));
     }
 
     if (!NT_SUCCESS(KphAlpcQueryCommunicationsNamesInfo(
@@ -779,7 +779,7 @@ VOID AtpGetHandleDetails(
     PPH_STRING objectName = NULL;
     PVOID structured;
 
-    memset(&query, 0, sizeof(AT_HANDLE_QUERY));
+    RtlZeroMemory(&query, sizeof(AT_HANDLE_QUERY));
     query.ProcessHandle = Target->ProcessHandle;
     query.Handle = Target->HandleValue;
     query.UseDriver = KsiLevel() >= KphLevelMed;
@@ -1044,7 +1044,7 @@ VOID AtpListNamedPipes(
     PVOID structured;
     ULONG i;
 
-    memset(&context, 0, sizeof(AT_PIPE_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_PIPE_CONTEXT));
     context.Pipes = PhCreateList(64);
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     connect = AtJsonGetObjectBoolean(Call->Arguments, "connect");
@@ -1257,7 +1257,7 @@ VOID AtpGetSectionMappings(
     BOOLEAN haveAddress;
     PVOID structured;
 
-    memset(&target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(&target, sizeof(AT_TARGET));
     path = AtGetArgumentString(Call->Arguments, "path");
     haveAddress = AtGetArgumentPointer(Call->Arguments, "address", &address);
 

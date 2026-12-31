@@ -249,7 +249,7 @@ BOOLEAN GraphicsDeviceIsSoftwareDevice(
 {
     D3DKMT_ADAPTERTYPE adapterType;
 
-    memset(&adapterType, 0, sizeof(D3DKMT_ADAPTERTYPE));
+    RtlZeroMemory(&adapterType, sizeof(D3DKMT_ADAPTERTYPE));
 
     if (NT_SUCCESS(GraphicsQueryAdapterInformation(
         AdapterHandle,
@@ -409,7 +409,7 @@ VOID FindGraphicsDevices(
                     PH_STRINGREF string;
 
                     string.Buffer = propertyList[0].Buffer;
-                    string.Length = propertyList[0].BufferSize ? propertyList[0].BufferSize - sizeof(UNICODE_NULL) : 0;
+                    string.Length = propertyList[0].BufferSize >= sizeof(UNICODE_NULL) ? propertyList[0].BufferSize - sizeof(UNICODE_NULL) : 0;
                     entry->DeviceName = PhLoadIndirectString(&string);
 
                     if (PhIsNullOrEmptyString(locationString) && propertyCount >= 3 && propertyList[2].BufferSize >= sizeof(ULONG))
@@ -615,7 +615,7 @@ PPH_STRING FindGraphicsDeviceInstance(
                 PH_STRINGREF string;
 
                 string.Buffer = device->pProperties[0].Buffer;
-                string.Length = device->pProperties[0].BufferSize ? device->pProperties[0].BufferSize - sizeof(UNICODE_NULL) : 0;
+                string.Length = device->pProperties[0].BufferSize >= sizeof(UNICODE_NULL) ? device->pProperties[0].BufferSize - sizeof(UNICODE_NULL) : 0;
                 deviceInstanceString = PhCreateString2(&string);
                 break;
             }
@@ -661,7 +661,7 @@ PPH_STRING FindGraphicsDeviceInstance(
                 PH_STRINGREF string;
 
                 string.Buffer = device->pProperties[0].Buffer;
-                string.Length = device->pProperties[0].BufferSize ? device->pProperties[0].BufferSize - sizeof(UNICODE_NULL) : 0;
+                string.Length = device->pProperties[0].BufferSize >= sizeof(UNICODE_NULL) ? device->pProperties[0].BufferSize - sizeof(UNICODE_NULL) : 0;
                 deviceInstanceString = PhCreateString2(&string);
                 break;
             }

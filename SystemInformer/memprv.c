@@ -1412,6 +1412,8 @@ NTSTATUS PhpUpdateMemoryWsCountersEx(
             memoryItem->PrivateWorkingSetPages++;
         if (block->Shared)
             memoryItem->ShareableWorkingSetPages++;
+        if (block->Shared && memoryItem->Type == MEM_PRIVATE)
+            memoryItem->CombinedWorkingSetPages++;
         exInfo[exCount].VirtualAddress = (PVOID)virtualAddress;
         exMemoryItems[exCount] = memoryItem;
         exCount++;
@@ -1490,6 +1492,8 @@ NTSTATUS PhpUpdateMemoryWsCountersOld(
                 memoryItem->PrivateWorkingSetPages++;
             if (block->Shared)
                 memoryItem->ShareableWorkingSetPages++;
+            if (block->Shared && memoryItem->Type == MEM_PRIVATE)
+                memoryItem->CombinedWorkingSetPages++;
         }
     }
 

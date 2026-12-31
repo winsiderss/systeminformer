@@ -27,7 +27,7 @@ NTSTATUS AtResolveProcessTarget(
 
     // Zero the whole target so AtDeleteTarget never frees an uninitialized field when a direct
     // caller (a read tool) did not memset its stack target first.
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 
     if (!AtGetArgumentUInt64(Arguments, "pid", &processId) || processId > MAXULONG)
     {
@@ -155,7 +155,7 @@ NTSTATUS AtpResolveThreadTarget(
     THREAD_BASIC_INFORMATION basicInfo;
     PPH_STRING createTime;
 
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 
     if (!AtGetArgumentUInt64(Arguments, "tid", &threadId) || threadId > MAXULONG || threadId == 0)
     {
@@ -280,7 +280,7 @@ NTSTATUS AtpResolveServiceTarget(
     PPH_SERVICE_ITEM serviceItem;
     SC_HANDLE serviceHandle = NULL;
 
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 
     if (!(name = AtGetArgumentString(Arguments, "name")) || name->Length == 0)
     {
@@ -338,7 +338,7 @@ NTSTATUS AtResolveHandleTarget(
     PPH_STRING typeName = NULL;
     PPH_STRING bestName = NULL;
 
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 
     if (!AtGetArgumentPointer(Arguments, "handle", &handleValue) || handleValue == 0)
     {
@@ -442,7 +442,7 @@ NTSTATUS AtpResolveDeviceTarget(
     PPH_DEVICE_ITEM item;
     PPH_DEVICE_PROPERTY property;
 
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 
     if (!(instanceId = AtGetArgumentString(Arguments, "instance_id")))
     {
@@ -599,7 +599,7 @@ NTSTATUS AtpResolveTargetParameter(
 
             // Only the processors of one group can be in a mask, so the system's own set is the
             // right fence only for a call that did not name a group.
-            memset(&basicInfo, 0, sizeof(basicInfo));
+            RtlZeroMemory(&basicInfo, sizeof(basicInfo));
 
             if (!hasGroup &&
                 NT_SUCCESS(NtQuerySystemInformation(SystemBasicInformation, &basicInfo, sizeof(basicInfo), NULL)) &&
@@ -748,7 +748,7 @@ NTSTATUS AtResolveTarget(
     BOOLEAN requireSequenceNumber = Tool->Tier == AtTierWrite;
     PPH_STRING parameter = NULL;
 
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 
     // The arguments are judged before the object is opened: a write naming a change that makes no
     // sense is wrong whether or not the caller could have made it, and access_denied would send
@@ -840,7 +840,7 @@ VOID AtDeleteTarget(
     if (Target->NetworkItem)
         PhFree(Target->NetworkItem);
 
-    memset(Target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(Target, sizeof(AT_TARGET));
 }
 
 VOID AtSetTargetParameter(

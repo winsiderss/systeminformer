@@ -57,7 +57,7 @@ VOID CustomizeInsertToolbarButton(
 {
     TBBUTTON button;
 
-    memset(&button, 0, sizeof(TBBUTTON));
+    RtlZeroMemory(&button, sizeof(TBBUTTON));
     button.idCommand = ItemContext->IdCommand;
     button.iBitmap = I_IMAGECALLBACK;
     button.fsState = TBSTATE_ENABLED;
@@ -275,7 +275,7 @@ VOID CustomizeLoadToolbarItems(
     {
         TBBUTTON button;
 
-        memset(&button, 0, sizeof(TBBUTTON));
+        RtlZeroMemory(&button, sizeof(TBBUTTON));
 
         if (SendMessage(ToolBarHandle, TB_GETBUTTON, index, (LPARAM)&button))
         {
@@ -888,7 +888,7 @@ INT_PTR CALLBACK CustomizeToolbarDialogProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(CUSTOMIZE_CONTEXT));
-        memset(context, 0, sizeof(CUSTOMIZE_CONTEXT));
+        RtlZeroMemory(context, sizeof(CUSTOMIZE_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }

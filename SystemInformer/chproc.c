@@ -20,7 +20,6 @@ typedef struct _PH_CHOOSE_PROCESS_DIALOG_CONTEXT
     HANDLE ProcessId;
 
     PH_LAYOUT_MANAGER LayoutManager;
-    RECT MinimumSize;
     HIMAGELIST ImageList;
     HWND ListViewHandle;
     HFONT WindowFont;
@@ -177,7 +176,8 @@ static VOID PhpChooseProcessSetImagelist(
 {
     LONG dpiValue;
 
-    dpiValue = PhGetWindowDpi(context->ListViewHandle);
+    // The control is notified of a DPI change after its parent, so use the DPI of the parent.
+    dpiValue = PhGetWindowDpi(GetParent(context->ListViewHandle));
 
     if (context->ImageList)
     {
@@ -241,12 +241,6 @@ INT_PTR CALLBACK PhpChooseProcessDlgProc(
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDCANCEL), NULL, PH_ANCHOR_RIGHT | PH_ANCHOR_BOTTOM);
             PhAddLayoutItem(&context->LayoutManager, GetDlgItem(hwndDlg, IDC_REFRESH), NULL, PH_ANCHOR_BOTTOM | PH_ANCHOR_LEFT);
             PhLayoutManagerLayout(&context->LayoutManager);
-
-            context->MinimumSize.left = 0;
-            context->MinimumSize.top = 0;
-            context->MinimumSize.right = 280;
-            context->MinimumSize.bottom = 170;
-            MapDialogRect(hwndDlg, &context->MinimumSize);
 
             context->ListViewHandle = lvHandle = GetDlgItem(hwndDlg, IDC_LIST);
 
@@ -352,7 +346,7 @@ INT_PTR CALLBACK PhpChooseProcessDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, context->MinimumSize.right, context->MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 280, 170);
         }
         break;
     case WM_CTLCOLORBTN:

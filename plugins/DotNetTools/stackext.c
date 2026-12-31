@@ -348,7 +348,7 @@ VOID PredictAddressesFromClrData(
             CONTEXT context;
             ULONG contextSize;
 
-            memset(&context, 0, sizeof(CONTEXT));
+            RtlZeroMemory(&context, sizeof(CONTEXT));
             context.ContextFlags = CONTEXT_CONTROL;
             context.Eip = PtrToUlong(PcAddress);
             context.Ebp = PtrToUlong(FrameAddress);

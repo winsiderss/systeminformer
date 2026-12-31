@@ -4,7 +4,6 @@
 #include "..\exttools.h"
 #include <utility>
 
-#pragma comment(lib, "tdh.lib")
 #include <tdh.h>
 
 #include <string>
@@ -52,6 +51,10 @@ ULONG GetEventPointerSize(EVENT_RECORD const& eventRecord)
 template<typename T>
 uint32_t GetStringPropertySize(TRACE_EVENT_INFO const& tei, EVENT_RECORD const& eventRecord, ULONG index, ULONG offset, ULONG* propStatus)
 {
+    uint32_t remaining;
+    uint32_t size;
+    T character;
+
     auto const& epi = tei.EventPropertyInfoArray[index];
 
     if (std::cmp_not_equal((epi.Flags & PropertyParamLength), 0)) {
@@ -68,16 +71,19 @@ uint32_t GetStringPropertySize(TRACE_EVENT_INFO const& tei, EVENT_RECORD const& 
         assert(std::cmp_less_equal(offset, eventRecord.UserDataLength));
     }
 
-    for (uint32_t size = 0;; size += sizeof(T)) {
-        if (std::cmp_greater(offset + size, eventRecord.UserDataLength)) {
-            // string ends at end of block, possibly ok (see note above)
-            return size - sizeof(T);
-        }
-        if (*(T const*) ((uintptr_t) eventRecord.UserData + offset + size) == (T) 0) {
+    if (offset > eventRecord.UserDataLength)
+        return 0;
+
+    remaining = eventRecord.UserDataLength - offset;
+    for (size = 0; size + sizeof(T) <= remaining; size += sizeof(T)) {
+        RtlCopyMemory(&character, (const uint8_t*)eventRecord.UserData + offset + size, sizeof(character));
+        if (character == 0) {
             *propStatus |= PROP_STATUS_NULL_TERMINATED;
             return size + sizeof(T);
         }
     }
+
+    return size;
 }
 
 void GetPropertySize(
@@ -133,18 +139,15 @@ void GetPropertySize(
         case TDH_INTYPE_SID:
         case TDH_INTYPE_WBEMSID:
             {
-                ULONG sidoffset = (eventRecord.EventHeader.Flags & EVENT_HEADER_FLAG_64_BIT_HEADER) ? 8 : 4;
-                PCSID sid = (PCSID)RTL_PTR_ADD(eventRecord.UserData, offset + sidoffset);
+                PROPERTY_DATA_DESCRIPTOR descriptor;
+                TDHSTATUS status;
 
-                size = sidoffset + PhLengthSid(sid); // dmex
-
-                //// Follow upstream here; SID payload layout is provider-defined enough
-                //// that deferring to TDH is safer than guessing from the pointer width.
-                //PROPERTY_DATA_DESCRIPTOR descriptor{};
-                //descriptor.PropertyName = (ULONGLONG)&tei + epi.NameOffset;
-                //descriptor.ArrayIndex = UINT32_MAX;
-                //auto tdhStatus = TdhGetPropertySize((EVENT_RECORD*)&eventRecord, 0, nullptr, 1, &descriptor, &size);
-                //(void)tdhStatus;
+                RtlZeroMemory(&descriptor, sizeof(descriptor));
+                descriptor.PropertyName = (ULONGLONG)&tei + epi.NameOffset;
+                descriptor.ArrayIndex = UINT32_MAX;
+                status = TdhGetPropertySize(const_cast<EVENT_RECORD*>(&eventRecord), 0, nullptr, 1, &descriptor, &size);
+                if (status != ERROR_SUCCESS)
+                    size = 0;
             }
             break;
         }
@@ -234,6 +237,12 @@ void EventMetadata::AddMetadata(EVENT_RECORD* eventRecord)
 // property in the metadata to obtain it's data pointer and size.
 void EventMetadata::GetEventData(EVENT_RECORD* eventRecord, EventDataDesc* desc, uint32_t descCount, uint32_t optionalCount /*=0*/)
 {
+    (void)optionalCount;
+    GetEventDataWithCount(eventRecord, desc, descCount);
+}
+
+uint32_t EventMetadata::GetEventDataWithCount(EVENT_RECORD* eventRecord, EventDataDesc* desc, uint32_t descCount)
+{
     // Look up stored metadata.  If not found, look up metadata using TDH and cache it for future events.
     EventMetadataKey key;
     key.guid_ = eventRecord->EventHeader.ProviderId;
@@ -249,16 +258,19 @@ void EventMetadata::GetEventData(EVENT_RECORD* eventRecord, EventDataDesc* desc,
 
         if (std::cmp_equal(status, ERROR_INSUFFICIENT_BUFFER))
         {
-            ii = metadata_.emplace(key, std::vector<uint8_t>(bufferSize, 0)).first;
+            std::vector<uint8_t> buffer;
 
-            status = TdhGetEventInformation(eventRecord, 0, nullptr, (TRACE_EVENT_INFO*) ii->second.data(), &bufferSize);
-            assert(std::cmp_equal(status, ERROR_SUCCESS));
+            buffer.resize(bufferSize);
+            status = TdhGetEventInformation(eventRecord, 0, nullptr, (TRACE_EVENT_INFO*)buffer.data(), &bufferSize);
+            if (status != ERROR_SUCCESS)
+                return 0;
+
+            ii = metadata_.emplace(key, std::move(buffer)).first;
         }
         else
         {
             // No schema registered with system, nor ETL-embedded metadata.
-            ii = metadata_.emplace(key, std::vector<uint8_t>(sizeof(TRACE_EVENT_INFO), 0)).first;
-            assert(false);
+            return 0;
         }
     }
 
@@ -280,9 +292,20 @@ void EventMetadata::GetEventData(EVENT_RECORD* eventRecord, EventDataDesc* desc,
         ULONG count = 0;
         ULONG status = PROP_STATUS_FOUND;
 
+        if (offset > eventRecord->UserDataLength)
+            break;
+
         GetPropertySize(*tei, *eventRecord, i, offset, &size, &count, &status);
 
+        if (size != 0 && count > (eventRecord->UserDataLength - offset) / size)
+            break;
+
         PWSTR propName = TEI_PROPERTY_NAME(tei, &tei->EventPropertyInfoArray[i]);
+        if (!propName)
+        {
+            offset += size * count;
+            continue;
+        }
 
         PH_STRINGREF propertyName;
         PhInitializeStringRef(&propertyName, propName);
@@ -300,11 +323,13 @@ void EventMetadata::GetEventData(EVENT_RECORD* eventRecord, EventDataDesc* desc,
 
                 if (std::cmp_equal(foundCount, descCount))
                 {
-                    return;
+                    return foundCount;
                 }
             }
         }
 
         offset += size * count;
     }
+
+    return foundCount;
 }

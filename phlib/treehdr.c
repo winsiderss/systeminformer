@@ -239,6 +239,11 @@ VOID PhHeaderNewUpdateDpiMetrics(
     Context->PaddingY = PhScaleToDisplay(PH_HEADERNEW_PADDING_Y, Context->WindowDpi);
     Context->DividerGrip = PhScaleToDisplay(PH_HEADERNEW_DIVIDER_GRIP, Context->WindowDpi);
     Context->BitmapMargin = PhScaleToDisplay(PH_HEADERNEW_BITMAP_MARGIN, Context->WindowDpi);
+    Context->MinimumHeaderHeight = PhScaleToDisplay(PH_HEADERNEW_MINIMUM_HEIGHT, Context->WindowDpi);
+    Context->SortArrowSize = PhScaleToDisplay(5, Context->WindowDpi);
+    Context->InsertMarkerWidth = PhScaleToDisplay(2, Context->WindowDpi);
+    Context->TrailingButtonWidth = PhScaleToDisplay(13, Context->WindowDpi);
+    Context->DragThreshold = PhScaleToDisplay(PH_HEADERNEW_DRAG_THRESHOLD, Context->WindowDpi);
 }
 
 VOID PhHeaderNewUpdateHeight(
@@ -273,7 +278,7 @@ VOID PhHeaderNewUpdateHeight(
 
     height += Context->PaddingY * 2;
 
-    Context->HeaderHeight = max(height, PhScaleToDisplay(PH_HEADERNEW_MINIMUM_HEIGHT, Context->WindowDpi));
+    Context->HeaderHeight = max(height, Context->MinimumHeaderHeight);
 }
 
 VOID PhHeaderNewUpdateFont(
@@ -632,7 +637,7 @@ VOID PhHeaderNewDrawSortArrow(
     // No theme, or the theme has no sort arrow part. Draw a small triangle
     // against the right edge, the way the classic header does.
     {
-        LONG size = PhScaleToDisplay(5, Context->WindowDpi);
+        LONG size = Context->SortArrowSize;
         LONG centerX = arrowRect.right - Context->PaddingX - size;
         LONG centerY = (arrowRect.top + arrowRect.bottom) / 2;
         POINT points[3];
@@ -806,7 +811,7 @@ VOID PhHeaderNewDrawInsertionMarker(
     )
 {
     RECT clientRect;
-    LONG width = PhScaleToDisplay(2, Context->WindowDpi);
+    LONG width = Context->InsertMarkerWidth;
     LONG x;
     LONG index;
     HBRUSH oldBrush;
@@ -1647,7 +1652,7 @@ LRESULT PhHeaderNewOnUserMessage(
                 return FALSE;
 
             rect = item->Rect;
-            rect.left = max(rect.left, rect.right - PhScaleToDisplay(13, Context->WindowDpi));
+            rect.left = max(rect.left, rect.right - Context->TrailingButtonWidth);
             *(RECT *)lParam = rect;
         }
         return TRUE;
@@ -1663,7 +1668,7 @@ LRESULT PhHeaderNewOnUserMessage(
                 return FALSE;
 
             rect = clientRect;
-            rect.left = max(rect.left, rect.right - PhScaleToDisplay(13, Context->WindowDpi));
+            rect.left = max(rect.left, rect.right - Context->TrailingButtonWidth);
             *(RECT *)lParam = rect;
         }
         return TRUE;
@@ -2071,7 +2076,7 @@ LRESULT CALLBACK PhHeaderNewWndProc(
 
             if (context->DragPending)
             {
-                LONG threshold = PhScaleToDisplay(PH_HEADERNEW_DRAG_THRESHOLD, context->WindowDpi);
+                LONG threshold = context->DragThreshold;
                 LONG delta = point.x - context->DragStartPoint.x;
 
                 if (delta < 0)

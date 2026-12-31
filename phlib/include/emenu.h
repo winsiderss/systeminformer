@@ -253,6 +253,9 @@ PhCancelEMenu(
     VOID
     );
 
+// Internal: DirectComposition menu (emenudx.cpp). FALSE always uses the native menus.
+extern BOOLEAN PhEnableEMenuDx;
+
 // Internal: DirectComposition menu (emenudx.cpp). TRUE uses the dimensions of the
 // built-in Windows 11 menu instead of the default, more spacious emenudx layout.
 extern BOOLEAN PhEnableEMenuDxCompact;
@@ -289,6 +292,14 @@ PhCancelEMenuDX(
     VOID
     );
 
+// Internal: DirectComposition menu (emenudx.cpp). Creates the shared devices ahead of
+// the first menu. Call from a worker thread; creating the D3D device can be slow.
+VOID
+NTAPI
+PhEMenuDxPreloadResources(
+    VOID
+    );
+
 VOID
 NTAPI
 PhEMenuDxUnregisterClass(
@@ -306,6 +317,17 @@ PhCreateEMenuGlyphBitmap(
     _In_ BOOLEAN ColorFont,
     _In_ COLORREF Color,
     _In_ LONG Size
+    );
+
+PHLIBAPI
+PPH_EMENU_ITEM
+NTAPI
+PhSetEMenuItemGlyph(
+    _Inout_ PPH_EMENU_ITEM Item,
+    _In_ LONG IconSize,
+    _In_ PCWSTR Glyph,
+    _In_opt_ PCWSTR FallbackGlyph,
+    _In_ COLORREF Color
     );
 
 PHLIBAPI

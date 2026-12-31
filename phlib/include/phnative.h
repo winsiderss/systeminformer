@@ -424,10 +424,11 @@ PhGetThreadIsTerminated(
     );
 
 PHLIBAPI
-BOOLEAN
+NTSTATUS
 NTAPI
 PhGetThreadIsTerminated2(
-    _In_ HANDLE ThreadHandle
+    _In_ HANDLE ThreadHandle,
+    _Out_ PBOOLEAN IsTerminated
     );
 
 PHLIBAPI
@@ -507,6 +508,9 @@ PhSetObjectSecurity(
 #define SCOPED_POLICY_ACE_TYPE_MASK (1 << SYSTEM_SCOPED_POLICY_ID_ACE_TYPE)
 #define PROCESS_TRUST_ACE_TYPE_MASK (1 << SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE)
 #define ACCESS_FILTER_ACE_TYPE_MASK (1 << SYSTEM_ACCESS_FILTER_ACE_TYPE)
+#define MANDATORY_ACCESS_ACE_TYPE_MASK ( \
+    (1 << SYSTEM_MANDATORY_APP_ACCESS_ALLOWED_ACE_TYPE) | \
+    (1 << SYSTEM_MANDATORY_ACCESS_ALLOWED_ACE_TYPE))
 
 PHLIBAPI
 NTSTATUS
@@ -619,6 +623,14 @@ NTAPI
 PhGetProcessIsWow64(
     _In_ HANDLE ProcessHandle,
     _Out_ PBOOLEAN IsWow64Process
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetProcessSubsystemType(
+    _In_ HANDLE ProcessHandle,
+    _Out_ SUBSYSTEM_INFORMATION_TYPE* SubsystemType
     );
 
 PHLIBAPI
@@ -1411,6 +1423,30 @@ PhGetJobBasicUiRestrictions(
 PHLIBAPI
 NTSTATUS
 NTAPI
+PhSetJobFreeze(
+    _In_ HANDLE JobHandle,
+    _In_ BOOLEAN Freeze
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhSetJobKillOnClose(
+    _In_ HANDLE JobHandle,
+    _In_ BOOLEAN KillOnClose
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhCreateFrozenJobForProcess(
+    _Out_ PHANDLE JobHandle,
+    _In_ HANDLE ProcessHandle
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
 PhQueryTokenVariableSize(
     _In_ HANDLE TokenHandle,
     _In_ TOKEN_INFORMATION_CLASS TokenInformationClass,
@@ -1656,6 +1692,46 @@ NTAPI
 PhGetTokenTrustLevel(
     _In_ HANDLE TokenHandle,
     _Out_ PTOKEN_PROCESS_TRUST_LEVEL *TrustLevel
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenIsAppSilo(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsAppSilo
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenLearningMode(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN LearningMode
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenIsSystemManagedAdmin(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN IsSystemManagedAdmin
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenTamperProtection(
+    _In_ HANDLE TokenHandle,
+    _Out_ PBOOLEAN HasTamperProtection
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhGetTokenEntitlements(
+    _In_ HANDLE TokenHandle,
+    _Out_ PTOKEN_GROUPS* Entitlements
     );
 
 typedef struct _PH_TOKEN_APPCONTAINER
@@ -2092,6 +2168,47 @@ PhIsValidAntiTamperSid(
         return FALSE;
 
     return TRUE;
+}
+
+typedef enum _PH_APP_SID_TYPE
+{
+    PhAppSidTypeNone, // not an app SID
+    PhAppSidTypeIdentityPackage, // S-1-20-1-..., hash of the package claims (including WIN://SYSAPPID)
+    PhAppSidTypeIdentityImage, // S-1-20-2-..., hash of the image and its file ID
+    PhAppSidTypeInstance, // S-1-20-3-x-y, boot-wide counter
+    PhAppSidTypeSuite, // S-1-20-5-..., hash of the package claims shared by the suite
+} PH_APP_SID_TYPE;
+
+// rev from RtlIsValidAntiTamperAppSid, SepAppIdentityFromHash, SepAllocateInstanceSid and SepAppSuiteFromHash
+/**
+ * Determines what an anti-tamper app SID identifies, and what an identity was derived from.
+ *
+ * \param Sid The SID.
+ * \return The type of the app SID, or PhAppSidTypeNone if the SID is not an app SID.
+ */
+FORCEINLINE
+PH_APP_SID_TYPE
+NTAPI
+PhGetAppSidType(
+    _In_ PCSID Sid
+    )
+{
+    if (!PhIsValidAntiTamperSid(Sid))
+        return PhAppSidTypeNone;
+
+    switch (((PISID)Sid)->SubAuthority[0])
+    {
+    case 1:
+        return PhAppSidTypeIdentityPackage;
+    case 2:
+        return PhAppSidTypeIdentityImage;
+    case 3:
+        return PhAppSidTypeInstance;
+    case 5:
+        return PhAppSidTypeSuite;
+    }
+
+    return PhAppSidTypeNone;
 }
 
 // rev from RtlSubAuthoritySid (dmex)
@@ -5320,6 +5437,7 @@ PhCreatePrivateNamespace(
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ HANDLE RootDirectory,
     _In_opt_ PCPH_STRINGREF ObjectName,
+    _In_opt_ PSECURITY_DESCRIPTOR SecurityDescriptor,
     _In_ POBJECT_BOUNDARY_DESCRIPTOR BoundaryDescriptor
     );
 
@@ -7698,6 +7816,17 @@ PhOpenMutant(
     _In_ ACCESS_MASK DesiredAccess,
     _In_opt_ HANDLE RootDirectory,
     _In_opt_ PCPH_STRINGREF ObjectName
+    );
+
+PHLIBAPI
+NTSTATUS
+NTAPI
+PhOpenMutantEx(
+    _Out_ PHANDLE MutantHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_opt_ HANDLE RootDirectory,
+    _In_opt_ PCPH_STRINGREF ObjectName,
+    _In_ ULONG Attributes
     );
 
 PHLIBAPI

@@ -144,7 +144,6 @@ typedef struct _PH_THREAD_STACKS_CONTEXT
     ULONG_PTR SearchMatchHandle;
 
     PH_LAYOUT_MANAGER LayoutManager;
-    RECT MinimumSize;
 
     ULONG MessageCount;
     ULONG LastMessageCount;
@@ -805,10 +804,10 @@ VOID PhpThreadStacksProcessPhase2(
         PhpThreadStacksMessage(
             Context,
             L"Walking stacks... %lu%% - %ls (%lu) %lu%%",
-            (ULONG)(((FLOAT)Context->WalkedThreads / (FLOAT)Context->TotalThreads) * 100),
+            Context->TotalThreads ? (ULONG)((ULONG64)Context->WalkedThreads * 100 / Context->TotalThreads) : 0, // exact integer percent
             ProcessNode->ProcessName->Buffer,
             HandleToUlong(ProcessNode->ProcessId),
-            (ULONG)(((FLOAT)(i + 1) / ProcessNode->Threads->Count) * 100)
+            (ULONG)((ULONG64)(i + 1) * 100 / ProcessNode->Threads->Count)
             );
 
         // Resolve the start address symbol.
@@ -860,7 +859,7 @@ VOID PhpThreadStacksWorkerPhase2(
         PhpThreadStacksMessage(
             Context,
             L"Walking stacks... %lu%% - %ls (%lu)",
-            (ULONG)(((FLOAT)Context->WalkedThreads / (FLOAT)Context->TotalThreads) * 100),
+            Context->TotalThreads ? (ULONG)((ULONG64)Context->WalkedThreads * 100 / Context->TotalThreads) : 0, // exact integer percent
             node->Process.ProcessName->Buffer,
             HandleToUlong(node->Process.ProcessId)
             );
@@ -1698,12 +1697,6 @@ INT_PTR CALLBACK PhpThreadStacksDlgProc(
             PhAddLayoutItem(&context->LayoutManager, context->TreeNewHandle, NULL, PH_ANCHOR_ALL);
             PhAddLayoutItem(&context->LayoutManager, context->MessageHandle, NULL, PH_ANCHOR_LEFT | PH_ANCHOR_BOTTOM | PH_ANCHOR_RIGHT);
 
-            context->MinimumSize.left = 0;
-            context->MinimumSize.top = 0;
-            context->MinimumSize.right = 300;
-            context->MinimumSize.bottom = 100;
-            MapDialogRect(hwndDlg, &context->MinimumSize);
-
             if (PhValidWindowPlacementFromSetting(SETTING_THREAD_STACKS_WINDOW_POSITION))
                 PhLoadWindowPlacementFromSetting(SETTING_THREAD_STACKS_WINDOW_POSITION, SETTING_THREAD_STACKS_WINDOW_SIZE, hwndDlg);
             else
@@ -1769,7 +1762,7 @@ INT_PTR CALLBACK PhpThreadStacksDlgProc(
         break;
     case WM_SIZING:
         {
-            PhResizingMinimumSize((PRECT)lParam, wParam, context->MinimumSize.right, context->MinimumSize.bottom);
+            PhResizingMinimumDialogSize(hwndDlg, (PRECT)lParam, wParam, 300, 100);
         }
         break;
     case WM_CTLCOLORBTN:

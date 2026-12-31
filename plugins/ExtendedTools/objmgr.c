@@ -21,6 +21,8 @@
 
 static CONST PH_STRINGREF EtObjectManagerRootDirectoryObject = PH_STRINGREF_INIT(L"\\"); // RtlNtPathSeparatorString
 static CONST PH_STRINGREF EtObjectManagerUserDirectoryObject = PH_STRINGREF_INIT(L"??"); // RtlDosDevicesPrefix
+static CONST PH_STRINGREF EtObjectManagerNamedPipesDirectoryObject = PH_STRINGREF_INIT(L"NamedPipes");
+static CONST PH_STRINGREF EtObjectManagerNamedPipesType = PH_STRINGREF_INIT(L"NamedPipe");
 static CONST PH_STRINGREF DirectoryObjectType = PH_STRINGREF_INIT(L"Directory");
 static HANDLE EtObjectManagerDialogThreadHandle = NULL;
 static PH_EVENT EtObjectManagerDialogInitializedEvent = PH_EVENT_INIT;
@@ -92,6 +94,7 @@ typedef struct _ET_OBJECT_CONTEXT
     HWND PathControlHandle;
     HWND PathControlEdit;
     HWND StatusBarHandle;
+    HFONT StatusBarFont;
     PH_LAYOUT_MANAGER LayoutManager;
 
     HTREEITEM RootTreeObject;
@@ -169,6 +172,7 @@ typedef struct _ET_RESOLVED_ENTRY
 // ET_OBJECT_CONTEXT.ResolvedListHead, never inside the message itself.
 #define ET_OBJMGR_RESOLVE_DONE (WM_APP + 801)
 #define ET_OBJMGR_RESOLVER_FINISHED (WM_APP + 802)
+#define ET_OBJMGR_DPI_LAYOUT (WM_APP + 803)
 
 NTSTATUS EtTreeViewEnumDirectoryObjects(
     _In_ HWND TreeViewHandle,
@@ -245,7 +249,7 @@ BOOLEAN PhGetTreeViewItemParam(
 {
     TVITEM item;
 
-    memset(&item, 0, sizeof(TVITEM));
+    RtlZeroMemory(&item, sizeof(TVITEM));
     item.mask = TVIF_HANDLE | TVIF_PARAM | (Children ? TVIF_CHILDREN : 0);
     item.hItem = TreeItemHandle;
 
@@ -370,7 +374,7 @@ HTREEITEM EtTreeViewAddItem(
 {
     TV_INSERTSTRUCT insert;
 
-    memset(&insert, 0, sizeof(TV_INSERTSTRUCT));
+    RtlZeroMemory(&insert, sizeof(TV_INSERTSTRUCT));
     insert.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_STATE;
     insert.hInsertAfter = TVI_LAST;
     insert.hParent = Parent;
@@ -465,7 +469,7 @@ VOID EtInitializeTreeImages(
     HICON icon;
     LONG dpiValue;
 
-    dpiValue = PhGetWindowDpi(Context->TreeViewHandle);
+    dpiValue = PhGetWindowDpi(Context->WindowHandle);
 
     Context->TreeImageList = PhImageListCreate(
         PhScaleToDisplay(24, dpiValue),
@@ -497,7 +501,7 @@ VOID EtInitializeListImages(
     LONG size;
     INT32 index;
 
-    dpiValue = PhGetWindowDpi(Context->TreeViewHandle);
+    dpiValue = PhGetWindowDpi(Context->WindowHandle);
     size = PhScaleToDisplay(20, dpiValue); // 24
 
     Context->ListImageList = PhImageListCreate(
@@ -621,6 +625,43 @@ static NTSTATUS NTAPI EtEnumDirectoryObjectsCallback(
 
         PhDereferenceObject(currentPath);
     }
+
+    if (PhEqualStringRef(&Context->DirectoryPath, &EtObjectManagerRootDirectoryObject, FALSE) &&
+        PhEqualStringRef2(Name, L"Device", TRUE))
+    {
+        EtTreeViewAddItem(
+            Context->TreeViewHandle,
+            Context->RootTreeItem,
+            TRUE,
+            &EtObjectManagerNamedPipesDirectoryObject
+            );
+    }
+
+    return TRUE;
+}
+
+static BOOLEAN NTAPI EtEnumNamedPipeDirectoryCallback(
+    _In_ HANDLE RootDirectory,
+    _In_ PVOID Information,
+    _In_opt_ PVOID Parameter
+    )
+{
+    PET_OBJECT_CONTEXT context = Parameter;
+    PFILE_DIRECTORY_INFORMATION directoryInformation = Information;
+    PH_STRINGREF name;
+    PET_OBJECT_ENTRY entry;
+
+    name.Buffer = directoryInformation->FileName;
+    name.Length = directoryInformation->FileNameLength;
+
+    entry = PhCreateObjectZero(sizeof(ET_OBJECT_ENTRY), EtObjectEntryType);
+    entry->Context = context;
+    entry->Name = PhCreateString2(&name);
+    entry->TypeName = PhCreateString2(&EtObjectManagerNamedPipesType);
+    entry->BaseDirectory = PhCreateString(L"\\Device\\NamedPipe");
+    entry->EtObjectType = EtObjectDevice;
+    entry->ItemIndex = PhAddListViewItem(context->ListViewHandle, MAXINT, LPSTR_TEXTCALLBACK, entry);
+    PhSetListViewItemImageIndex(context->ListViewHandle, entry->ItemIndex, entry->EtObjectType);
 
     return TRUE;
 }
@@ -787,6 +828,13 @@ NTSTATUS EtTreeViewEnumDirectoryObjects(
 {
     NTSTATUS status;
     HANDLE directoryHandle;
+    PPH_STRING actualDirectoryPath = NULL;
+
+    if (PhEqualStringRef(&DirectoryPath->sr, &EtObjectManagerNamedPipesDirectoryObject, TRUE))
+    {
+        actualDirectoryPath = PhCreateString(L"\\Device\\NamedPipe");
+        DirectoryPath = actualDirectoryPath;
+    }
 
     ET_CREATE_DIRECTORY_OBJECT_CONTEXT(DirectoryPath, objectContext);
 
@@ -820,6 +868,9 @@ NTSTATUS EtTreeViewEnumDirectoryObjects(
                 );
         }
     }
+
+    if (actualDirectoryPath)
+        PhDereferenceObject(actualDirectoryPath);
 
     return status;
 }
@@ -1177,18 +1228,8 @@ NTSTATUS EtpTargetResolverWorkThreadStart(
                         if (NT_SUCCESS(status))
                         {
                             PH_FORMAT format[4];
-                            PWSTR sectionType = L"Unknown";
 
-                            if (basicInfo.AllocationAttributes & SEC_COMMIT)
-                                sectionType = L"Commit";
-                            else if (basicInfo.AllocationAttributes & SEC_FILE)
-                                sectionType = L"File";
-                            else if (basicInfo.AllocationAttributes & SEC_IMAGE)
-                                sectionType = L"Image";
-                            else if (basicInfo.AllocationAttributes & SEC_RESERVE)
-                                sectionType = L"Reserve";
-
-                            PhInitFormatS(&format[0], sectionType);
+                            PhInitFormatS(&format[0], PhGetSectionTypeString(basicInfo.AllocationAttributes));
                             PhInitFormatS(&format[1], L" (");
                             PhInitFormatSize(&format[2], basicInfo.MaximumSize.QuadPart);
                             PhInitFormatC(&format[3], ')');
@@ -1503,7 +1544,11 @@ NTSTATUS EtEnumCurrentDirectoryObjects(
 
     ET_CREATE_DIRECTORY_OBJECT_CONTEXT(Context->CurrentPath, objectContext);
 
-    if (NT_SUCCESS(status = EtObjectManagerOpenHandle(&directoryHandle, &objectContext, DIRECTORY_QUERY, 0)))
+    if (PhEqualStringRef(&Context->CurrentPath->sr, &EtObjectManagerNamedPipesDirectoryObject, TRUE))
+    {
+        status = PhEnumDirectoryNamedPipe(NULL, EtEnumNamedPipeDirectoryCallback, Context);
+    }
+    else if (NT_SUCCESS(status = EtObjectManagerOpenHandle(&directoryHandle, &objectContext, DIRECTORY_QUERY, 0)))
     {
         status = PhEnumDirectoryObjects(
             directoryHandle,
@@ -3231,6 +3276,10 @@ INT_PTR CALLBACK WinObjDlgProc(
     case WM_NCDESTROY:
         {
             PhRemoveWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
+
+            if (context->StatusBarFont)
+                DeleteFont(context->StatusBarFont);
+
             PhFree(context);
         }
         break;
@@ -3280,6 +3329,47 @@ INT_PTR CALLBACK WinObjDlgProc(
             PhUpdateWindow(hwndDlg);
 
             SetForegroundWindow(hwndDlg);
+        }
+        break;
+    case WM_DPICHANGED:
+        {
+            PhLayoutManagerUpdate(&context->LayoutManager, LOWORD(wParam));
+            PhLayoutManagerLayout(&context->LayoutManager);
+
+            // The dialog font used to measure the status bar changes after WM_DPICHANGED.
+            PostMessage(hwndDlg, ET_OBJMGR_DPI_LAYOUT, 0, 0);
+        }
+        break;
+    case ET_OBJMGR_DPI_LAYOUT:
+        {
+            HIMAGELIST treeImageList = context->TreeImageList;
+            HIMAGELIST listImageList = context->ListImageList;
+            HFONT statusBarFont;
+            RECT statusBarRect;
+
+            // The dialog manager replaces the status bar font with the smaller dialog font.
+            if (statusBarFont = PhCreateIconTitleFont(PhGetWindowDpi(hwndDlg)))
+                PhSwapReferenceFont(&context->StatusBarFont, context->StatusBarHandle, statusBarFont, TRUE);
+
+            EtInitializeTreeImages(context);
+            TreeView_SetImageList(context->TreeViewHandle, context->TreeImageList, TVSIL_NORMAL);
+            TreeView_SetItemHeight(context->TreeViewHandle, -1);
+            PhImageListDestroy(treeImageList);
+
+            EtInitializeListImages(context);
+            ListView_SetImageList(context->ListViewHandle, context->ListImageList, LVSIL_SMALL);
+            PhImageListDestroy(listImageList);
+
+            EtpObjectManagerGetStatusBarRect(hwndDlg, &statusBarRect);
+            SetWindowPos(
+                context->StatusBarHandle,
+                NULL,
+                statusBarRect.left,
+                statusBarRect.top,
+                statusBarRect.right - statusBarRect.left,
+                statusBarRect.bottom - statusBarRect.top,
+                SWP_NOZORDER | SWP_NOACTIVATE
+                );
         }
         break;
     case WM_SIZE:

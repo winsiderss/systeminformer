@@ -391,7 +391,7 @@ VOID AtpListFirewallEvents(
         AtpFwpmFreeMemory((VOID**)&collecting);
     }
 
-    memset(&enumTemplate, 0, sizeof(FWPM_NET_EVENT_ENUM_TEMPLATE));
+    RtlZeroMemory(&enumTemplate, sizeof(FWPM_NET_EVENT_ENUM_TEMPLATE));
     status = AtpFwpmNetEventCreateEnumHandle(engineHandle, &enumTemplate, &enumHandle);
 
     if (status != ERROR_SUCCESS)

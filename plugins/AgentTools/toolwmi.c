@@ -834,7 +834,7 @@ VOID AtpListWmiSubscriptions(
     PPH_STRING requested;
     ULONG i;
 
-    memset(&context, 0, sizeof(AT_WMI_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_WMI_CONTEXT));
     context.Rows = &rows;
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
 

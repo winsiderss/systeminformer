@@ -30,6 +30,7 @@ typedef struct _PH_PROCESS_PROPSHEETCONTEXT
     PPH_LAYOUT_ITEM TabPageItem;
     BOOLEAN LayoutInitialized;
     HFONT PropSheetWindowFont;
+    PPH_FONT TabFont;
     PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
     HWND OptionsButtonWindowHandle;
     WNDPROC OldOptionsButtonWndProc;
@@ -406,6 +407,7 @@ typedef struct _PH_STATISTICS_CONTEXT
     ULONG PeakGdiHandleCount; ULONG PeakGdiHandleCountMin; ULONG PeakGdiHandleCountMax; ULONG PeakGdiHandleCountDiff;
     ULONG UserHandleCount; ULONG UserHandleCountMin; ULONG UserHandleCountMax; ULONG UserHandleCountDiff;
     ULONG PeakUserHandleCount; ULONG PeakUserHandleCountMin; ULONG PeakUserHandleCountMax; ULONG PeakUserHandleCountDiff;
+    ULONG GdiHandleTotal; ULONG PeakGdiHandleTotal; ULONG UserHandleTotal; ULONG PeakUserHandleTotal; // session totals
     ULONG HangCount; ULONG HangCountMin; ULONG HangCountMax; ULONG HangCountDiff;
     ULONG GhostCount; ULONG GhostCountMin; ULONG GhostCountMax; ULONG GhostCountDiff;
     ULONGLONG RunningTime; ULONGLONG RunningTimeMin; ULONGLONG RunningTimeMax; ULONGLONG RunningTimeDiff;
@@ -420,6 +422,8 @@ typedef struct _PH_STATISTICS_CONTEXT
     PH_UINT64_DELTA EnergyNetworkTailDelta;
     ULONG64 EnergyMbbTail; ULONG64 EnergyMbbTailMin; ULONG64 EnergyMbbTailMax; ULONG64 EnergyMbbTailDiff;
     PH_UINT64_DELTA EnergyMbbTailDelta;
+    ULONG64 EnergySampleTime; // performance counter at the last energy sample
+    ULONG64 EnergySampleElapsed; // performance counter ticks between the last two energy samples (zero until two)
     ULONG64 EnergyNetworkTxRxBytes; ULONG64 EnergyNetworkTxRxBytesMin; ULONG64 EnergyNetworkTxRxBytesMax; ULONG64 EnergyNetworkTxRxBytesDiff;
     ULONG64 EnergyMbbTxRxBytes; ULONG64 EnergyMbbTxRxBytesMin; ULONG64 EnergyMbbTxRxBytesMax; ULONG64 EnergyMbbTxRxBytesDiff;
     ULONG64 EnergyForegroundDuration; ULONG64 EnergyForegroundDurationMin; ULONG64 EnergyForegroundDurationMax; ULONG64 EnergyForegroundDurationDiff;
@@ -536,6 +540,10 @@ typedef struct _PH_PERFORMANCE_CONTEXT
     HWND WindowHandle;
     BOOLEAN Enabled;
     LONG WindowDpi;
+    LONG GraphMargin;
+    LONG GraphHeaderInset;
+    LONG GraphContentInset;
+    LONG GraphGap;
 
     PH_GRAPH_STATE CpuGraphState;
     PH_GRAPH_STATE PrivateGraphState;

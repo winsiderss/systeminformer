@@ -11,6 +11,7 @@
  */
 
 #include <phapp.h>
+#include <phintrin.h>
 #include <emenu.h>
 #include <phsettings.h>
 #include <secedit.h>
@@ -530,7 +531,7 @@ VOID PhpSessionPropertiesQueryWinStationInfo(
         }
     }
 
-    if (haveWinStationInfo && winStationInfo.LogonTime.QuadPart != 0)
+    if (haveWinStationInfo && PhLargeIntegerNotEqualToZero(winStationInfo.LogonTime))
     {
         SYSTEMTIME systemTime;
         PPH_STRING time;
@@ -541,7 +542,7 @@ VOID PhpSessionPropertiesQueryWinStationInfo(
         PhDereferenceObject(time);
     }
 
-    if (haveWinStationInfo && winStationInfo.ConnectTime.QuadPart != 0)
+    if (haveWinStationInfo && PhLargeIntegerNotEqualToZero(winStationInfo.ConnectTime))
     {
         SYSTEMTIME systemTime;
         PPH_STRING time;
@@ -552,7 +553,7 @@ VOID PhpSessionPropertiesQueryWinStationInfo(
         PhDereferenceObject(time);
     }
 
-    if (haveWinStationInfo && winStationInfo.DisconnectTime.QuadPart != 0)
+    if (haveWinStationInfo && PhLargeIntegerNotEqualToZero(winStationInfo.DisconnectTime))
     {
         SYSTEMTIME systemTime;
         PPH_STRING time;
@@ -563,7 +564,7 @@ VOID PhpSessionPropertiesQueryWinStationInfo(
         PhDereferenceObject(time);
     }
 
-    if (haveWinStationInfo && winStationInfo.LastInputTime.QuadPart != 0)
+    if (haveWinStationInfo && PhLargeIntegerNotEqualToZero(winStationInfo.LastInputTime))
     {
         SYSTEMTIME systemTime;
         PPH_STRING time;
@@ -591,14 +592,29 @@ VOID PhpSessionPropertiesQueryWinStationInfo(
             // IPv6 is special - the client address data is a reversed version of
             // the real address.
 
-            in = (PUSHORT)clientInfo.ClientAddress;
-            out = (PUSHORT)address.u.Word;
-
-            for (i = 8; i != 0; i--)
+            if (PhHasShuffleBytes)
             {
-                *out = _byteswap_ushort(*in);
-                in++;
-                out++;
+                static const UCHAR swapMask[16] =
+                {
+                    1, 0, 3, 2, 5, 4, 7, 6,
+                    9, 8, 11, 10, 13, 12, 15, 14
+                };
+                PH_INT128 vIn = PhLoadINT128U((PLONG)clientInfo.ClientAddress);
+                PH_INT128 vSwap = PhLoadINT128U((PLONG)swapMask);
+
+                PhStoreINT128U((PLONG)address.u.Word, PhShuffleINT128by8(vIn, vSwap));
+            }
+            else
+            {
+                in = (PUSHORT)clientInfo.ClientAddress;
+                out = (PUSHORT)address.u.Word;
+
+                for (i = 8; i != 0; i--)
+                {
+                    *out = _byteswap_ushort(*in);
+                    in++;
+                    out++;
+                }
             }
 
             RtlIpv6AddressToStringEx(&address, 0, 0, addressString, &addressLength);

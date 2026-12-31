@@ -270,7 +270,7 @@ INT_PTR CALLBACK EspServiceRecoveryDlgProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(SERVICE_RECOVERY_CONTEXT));
-        memset(context, 0, sizeof(SERVICE_RECOVERY_CONTEXT));
+        RtlZeroMemory(context, sizeof(SERVICE_RECOVERY_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }
@@ -336,6 +336,7 @@ INT_PTR CALLBACK EspServiceRecoveryDlgProc(
             context->Ready = TRUE;
 
             PhInitializeWindowTheme(WindowHandle, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
         }
         break;
     case WM_DESTROY:

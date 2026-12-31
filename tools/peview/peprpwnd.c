@@ -1593,7 +1593,13 @@ INT_PTR CALLBACK PvTabWindowDialogProc(
                     // custom draw reaches the dialog procedure normally. (dmex)
                     if (header->hwndFrom == PvTabTreeControl && PvThemeEnabled())
                     {
-                        LRESULT result = PvThemeDrawSidebarItem((LPNMTVCUSTOMDRAW)lParam);
+                        LRESULT result;
+
+                        result = PvThemeDrawSidebarItem(
+                            (LPNMTVCUSTOMDRAW)lParam,
+                            PhScaleToDisplay(3, PvTabWindowDpi),
+                            PhScaleToDisplay(4, PvTabWindowDpi)
+                            );
 
                         SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, result);
                         return TRUE;
@@ -1647,15 +1653,24 @@ VOID PvLayoutTabSectionView(
     {
         RECT clientRect;
 
-        GetClientRect(PvTabContainerControl, &clientRect);
+        if (!PhGetClientRect(PvTabContainerControl, &clientRect) || PhRectEmpty(&clientRect))
+            return;
+
+        RECT pageRect;
+
+        if (PhGetClientRect(PvTabCurrentSection->DialogHandle, &pageRect) &&
+            pageRect.right == clientRect.right && pageRect.bottom == clientRect.bottom)
+        {
+            return;
+        }
 
         SetWindowPos(
             PvTabCurrentSection->DialogHandle,
             NULL,
             0,
             0,
-            clientRect.right - clientRect.left,
-            clientRect.bottom - clientRect.top,
+            clientRect.right,
+            clientRect.bottom,
             SWP_NOACTIVATE | SWP_NOZORDER
             );
     }

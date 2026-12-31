@@ -63,7 +63,8 @@ typedef struct _PH_PROPSHEETNEW_CONTEXT
             ULONG Initialized : 1;
             ULONG QuitRequested : 1;
             ULONG LayoutInProgress : 1;
-            ULONG Spare : 28;
+            ULONG DpiChanging : 1;
+            ULONG Spare : 27;
         };
     };
 
@@ -130,7 +131,7 @@ VOID PhPropSheetNewGetPageRect(
     _Out_ PRECT PageRect
     );
 
-VOID PhPropSheetNewGetChromeRects(
+BOOLEAN PhPropSheetNewGetChromeRects(
     _In_ PPH_PROPSHEETNEW_CONTEXT Context,
     _Out_opt_ PRECT TabArea,
     _Out_opt_ PRECT ButtonRect
@@ -400,7 +401,11 @@ VOID PhPropSheetNewGetPageRect(
         return;
     }
 
-    PhPropSheetNewGetChromeRects(Context, &pageRect, NULL);
+    if (!PhPropSheetNewGetChromeRects(Context, &pageRect, NULL))
+    {
+        PhSetRectEmpty(PageRect);
+        return;
+    }
 
     if (Context->TabControl)
     {
@@ -469,7 +474,7 @@ LONG PhPropSheetNewScale(
  * itself occupies only part of this once the tab reports its thickness.
  * \param ButtonRect Receives the Close button rectangle.
  */
-VOID PhPropSheetNewGetChromeRects(
+BOOLEAN PhPropSheetNewGetChromeRects(
     _In_ PPH_PROPSHEETNEW_CONTEXT Context,
     _Out_opt_ PRECT TabArea,
     _Out_opt_ PRECT ButtonRect
@@ -484,7 +489,8 @@ VOID PhPropSheetNewGetChromeRects(
     buttonHeight = PhPropSheetNewScale(Context, PH_PROPSHEETNEW_BTN_HEIGHT);
     buttonWidth = PhPropSheetNewScale(Context, PH_PROPSHEETNEW_BTN_WIDTH);
 
-    PhGetClientRect(Context->WindowHandle, &clientRect);
+    if (!PhGetClientRect(Context->WindowHandle, &clientRect))
+        return FALSE;
 
     if (TabArea)
     {
@@ -504,6 +510,8 @@ VOID PhPropSheetNewGetChromeRects(
         ButtonRect->right = ButtonRect->left + buttonWidth;
         ButtonRect->bottom = ButtonRect->top + buttonHeight;
     }
+
+    return TRUE;
 }
 
 VOID PhPropSheetNewLayout(
@@ -515,19 +523,17 @@ VOID PhPropSheetNewLayout(
     RECT pageRect;
     RECT buttonRect;
     PPH_PROPSHEETNEW_PAGE current;
-    HDWP defer;
     BOOLEAN hasCloseButton = (Context->Sheet.Flags & PH_PROPSHEETNEW_CLOSE_BUTTON) != 0;
 #ifndef PH_PROPSHEETNEW_REDRAW_FIX
     BOOLEAN tabResized = FALSE;
 #endif
-    BOOLEAN deferFailed = FALSE;
-
     if (!Context->Initialized)
         return;
-    if (Context->LayoutInProgress)
+    if (Context->LayoutInProgress || Context->DpiChanging)
         return;
 
-    PhPropSheetNewGetChromeRects(Context, &tabRect, &buttonRect);
+    if (!PhPropSheetNewGetChromeRects(Context, &tabRect, &buttonRect))
+        return;
     current = PhPropSheetNewPageAt(Context, Context->CurrentIndex);
 
     pageRect = tabRect;
@@ -583,57 +589,20 @@ VOID PhPropSheetNewLayout(
     if (pageRect.right > pageRect.left && pageRect.bottom > pageRect.top)
         Context->PageRect = pageRect;
 
-    defer = BeginDeferWindowPos(1);
-    deferFailed = !defer;
-
     if (hasCloseButton && Context->CloseButton)
     {
-        if (defer)
-        {
-            HDWP nextDefer = DeferWindowPos(
-                defer,
-                Context->CloseButton,
-                NULL,
-                buttonRect.left,
-                buttonRect.top,
-                buttonRect.right - buttonRect.left,
-                buttonRect.bottom - buttonRect.top,
-                SWP_NOZORDER | SWP_NOACTIVATE
-                );
-
-            if (nextDefer)
-                defer = nextDefer;
-            else
-            {
-                defer = NULL;
-                deferFailed = TRUE;
-            }
-        }
+        SetWindowPos(
+            Context->CloseButton,
+            NULL,
+            buttonRect.left,
+            buttonRect.top,
+            buttonRect.right - buttonRect.left,
+            buttonRect.bottom - buttonRect.top,
+            SWP_NOZORDER | SWP_NOACTIVATE
+            );
     }
 
-    if (defer && !EndDeferWindowPos(defer))
-        deferFailed = TRUE;
-
-    if (deferFailed)
-    {
-        if (hasCloseButton && Context->CloseButton)
-        {
-            SetWindowPos(
-                Context->CloseButton,
-                NULL,
-                buttonRect.left,
-                buttonRect.top,
-                buttonRect.right - buttonRect.left,
-                buttonRect.bottom - buttonRect.top,
-                SWP_NOZORDER | SWP_NOACTIVATE
-                );
-        }
-    }
-
-    // Position the active page outside the deferred batch via a direct
-    // SetWindowPos. Queuing the page move alongside the Close button in a single
-    // DeferWindowPos pass can drop the reposition silently, so the page would
-    // not follow the tab on resize (see PhPropSheetNewSelectPage).
+    // Position the active page before laying out its children.
     if (current && current->DialogHandle)
     {
         SetWindowPos(
@@ -675,15 +644,16 @@ VOID PhPropSheetNewLayout(
         RECT rightStrip;
         RECT bottomStrip;
 
-        PhGetClientRect(Context->WindowHandle, &clientRect);
+        if (PhGetClientRect(Context->WindowHandle, &clientRect))
+        {
+            PhSetRect(&rightStrip, tabRect.right, clientRect.top, clientRect.right, clientRect.bottom);
+            PhSetRect(&bottomStrip, clientRect.left, tabRect.bottom, clientRect.right, clientRect.bottom);
 
-        PhSetRect(&rightStrip, tabRect.right, clientRect.top, clientRect.right, clientRect.bottom);
-        PhSetRect(&bottomStrip, clientRect.left, tabRect.bottom, clientRect.right, clientRect.bottom);
-
-        if (rightStrip.right > rightStrip.left)
-            PhInvalidateRect(Context->WindowHandle, &rightStrip, TRUE);
-        if (bottomStrip.bottom > bottomStrip.top)
-            PhInvalidateRect(Context->WindowHandle, &bottomStrip, TRUE);
+            if (rightStrip.right > rightStrip.left)
+                PhInvalidateRect(Context->WindowHandle, &rightStrip, TRUE);
+            if (bottomStrip.bottom > bottomStrip.top)
+                PhInvalidateRect(Context->WindowHandle, &bottomStrip, TRUE);
+        }
     }
 #else
     if (tabResized)
@@ -1059,8 +1029,11 @@ LRESULT CALLBACK PhPropSheetNewWndProc(
             // RestoreState recenters after this when no placement was saved.
             if (PhGetWindowRect(WindowHandle, &windowRect))
             {
-                LONG width = windowRect.right - windowRect.left;
-                LONG height = windowRect.bottom - windowRect.top;
+                LONG width;
+                LONG height;
+
+                width = windowRect.right - windowRect.left;
+                height = windowRect.bottom - windowRect.top;
 
                 if (width < context->MinimumSize.cx || height < context->MinimumSize.cy)
                 {
@@ -1076,11 +1049,12 @@ LRESULT CALLBACK PhPropSheetNewWndProc(
                 }
             }
 
-            // Create the chrome at its real geometry rather than 0x0. A control
-            // sized 0x0 has an empty client rect, and helpers such as
-            // PhGetClientRect treat that as failure - which previously left the
-            // tab unable to compute its own strip thickness. (dmex)
-            PhPropSheetNewGetChromeRects(context, &tabArea, &buttonRect);
+            // Use the host geometry when available. Layout retries on resize.
+            if (!PhPropSheetNewGetChromeRects(context, &tabArea, &buttonRect))
+            {
+                PhSetRectEmpty(&tabArea);
+                PhSetRectEmpty(&buttonRect);
+            }
 
             tabStyle = WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_TABSTOP;
             tabStyle |= (context->Sheet.Layout == PhPropSheetNewLayoutLeft) ? TNS_LEFT : TNS_TOP;
@@ -1297,6 +1271,7 @@ LRESULT CALLBACK PhPropSheetNewWndProc(
             LONG width;
             LONG height;
 
+            context->DpiChanging = TRUE;
             context->WindowDpi = LOWORD(wParam);
             PhPropSheetNewUpdateMinimumSize(context);
             PhPropSheetNewUpdateFont(context);
@@ -1320,6 +1295,7 @@ LRESULT CALLBACK PhPropSheetNewWndProc(
                 );
 
             PhPropSheetNewSendDpiChangedAfterParent(WindowHandle, wParam, lParam);
+            context->DpiChanging = FALSE;
             PhPropSheetNewLayout(context);
         }
         return 0;

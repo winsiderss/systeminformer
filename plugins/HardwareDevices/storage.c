@@ -292,7 +292,7 @@ NTSTATUS DiskDriveQueryDeviceInformation(
 
     bufferLength = sizeof(STORAGE_DESCRIPTOR_HEADER);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     returnLength = 0;
 
@@ -327,7 +327,7 @@ NTSTATUS DiskDriveQueryDeviceInformation(
         return STATUS_INFO_LENGTH_MISMATCH;
 
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     returnLength = 0;
 
@@ -391,7 +391,7 @@ NTSTATUS DiskDriveQueryDeviceTypeAndNumber(
     NTSTATUS status;
     STORAGE_DEVICE_NUMBER result;
 
-    memset(&result, 0, sizeof(STORAGE_DEVICE_NUMBER));
+    RtlZeroMemory(&result, sizeof(STORAGE_DEVICE_NUMBER));
 
     status = PhDeviceIoControlFile(
         DeviceHandle,
@@ -434,7 +434,7 @@ NTSTATUS DiskDriveQueryStatistics(
     NTSTATUS status;
     DISK_PERFORMANCE result;
 
-    memset(&result, 0, sizeof(DISK_PERFORMANCE));
+    RtlZeroMemory(&result, sizeof(DISK_PERFORMANCE));
 
     status = PhDeviceIoControlFile(
         DeviceHandle,
@@ -521,7 +521,7 @@ NTSTATUS DiskDriveQueryStatisticsWmi(
     allData = NULL;
     result = NULL;
 
-    memset(Info, 0, sizeof(DISK_PERFORMANCE));
+    RtlZeroMemory(Info, sizeof(DISK_PERFORMANCE));
 
     if (!DiskDriveInitializeAdvapi32FunctionImports())
         return STATUS_PROCEDURE_NOT_FOUND;
@@ -673,7 +673,7 @@ PPH_STRING DiskDriveQueryGeometry(
     {
         DISK_GEOMETRY_EX result;
 
-        memset(&result, 0, sizeof(DISK_GEOMETRY_EX));
+        RtlZeroMemory(&result, sizeof(DISK_GEOMETRY_EX));
 
         if (NT_SUCCESS(PhDeviceIoControlFile(
             DeviceHandle,
@@ -695,7 +695,7 @@ PPH_STRING DiskDriveQueryGeometry(
     {
         DISK_GEOMETRY result;
 
-        memset(&result, 0, sizeof(DISK_GEOMETRY));
+        RtlZeroMemory(&result, sizeof(DISK_GEOMETRY));
 
         if (NT_SUCCESS(PhDeviceIoControlFile(
             DeviceHandle,
@@ -714,7 +714,7 @@ PPH_STRING DiskDriveQueryGeometry(
     {
         GET_LENGTH_INFORMATION result;
 
-        memset(&result, 0, sizeof(GET_LENGTH_INFORMATION));
+        RtlZeroMemory(&result, sizeof(GET_LENGTH_INFORMATION));
 
         if (NT_SUCCESS(PhDeviceIoControlFile(
             DeviceHandle,
@@ -733,7 +733,7 @@ PPH_STRING DiskDriveQueryGeometry(
     {
         STORAGE_READ_CAPACITY result;
 
-        memset(&result, 0, sizeof(STORAGE_READ_CAPACITY));
+        RtlZeroMemory(&result, sizeof(STORAGE_READ_CAPACITY));
         result.Version = sizeof(STORAGE_READ_CAPACITY);
 
         if (NT_SUCCESS(PhDeviceIoControlFile(
@@ -771,7 +771,7 @@ NTSTATUS DiskDriveQueryImminentFailure(
     NTSTATUS status;
     STORAGE_PREDICT_FAILURE storagePredictFailure;
 
-    memset(&storagePredictFailure, 0, sizeof(STORAGE_PREDICT_FAILURE));
+    RtlZeroMemory(&storagePredictFailure, sizeof(STORAGE_PREDICT_FAILURE));
 
     // * IOCTL_STORAGE_PREDICT_FAILURE returns an opaque 512-byte vendor-specific information block, which
     //      in all cases contains SMART attribute information (2 bytes header + 12 bytes each attribute).
@@ -880,7 +880,7 @@ NTSTATUS DiskDriveQueryNvmeHealthInfo(
     PSTORAGE_PROTOCOL_SPECIFIC_DATA protocolData = NULL;
     BYTE buffer[FIELD_OFFSET(STORAGE_PROPERTY_QUERY, AdditionalParameters) + sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) + sizeof(NVME_HEALTH_INFO_LOG)];
 
-    memset(buffer, 0, sizeof(buffer));
+    RtlZeroMemory(buffer, sizeof(buffer));
 
     query = (PSTORAGE_PROPERTY_QUERY)buffer;
     query->PropertyId = StorageDeviceProtocolSpecificProperty;
@@ -1126,7 +1126,7 @@ BOOLEAN DiskDriveQueryFileSystemInfo(
 
     bufferLength = sizeof(FILESYSTEM_STATISTICS);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     if (NT_SUCCESS(PhDeviceIoControlFile(
         DosDeviceHandle,
@@ -1149,21 +1149,21 @@ BOOLEAN DiskDriveQueryFileSystemInfo(
         {
             bufferLength = sizeof(NTFS_FILESYSTEM_STATISTICS) * PhGetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             buffer = PhReAllocate(buffer, bufferLength);
-            memset(buffer, 0, bufferLength);
+            RtlZeroMemory(buffer, bufferLength);
         }
         break;
     case FILESYSTEM_STATISTICS_TYPE_FAT:
         {
             bufferLength = sizeof(FAT_FILESYSTEM_STATISTICS) * PhGetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             buffer = PhReAllocate(buffer, bufferLength);
-            memset(buffer, 0, bufferLength);
+            RtlZeroMemory(buffer, bufferLength);
         }
         break;
     case FILESYSTEM_STATISTICS_TYPE_EXFAT:
         {
             bufferLength = sizeof(EXFAT_FILESYSTEM_STATISTICS) * PhGetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             buffer = PhReAllocate(buffer, bufferLength);
-            memset(buffer, 0, bufferLength);
+            RtlZeroMemory(buffer, bufferLength);
         }
         break;
     }
@@ -1208,7 +1208,7 @@ BOOLEAN DiskDriveQueryFileSystemInfoEx(
 
     bufferLength = sizeof(NTFS_FILESYSTEM_STATISTICS_EX);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     status = PhDeviceIoControlFile(
         DosDeviceHandle,
@@ -1233,21 +1233,21 @@ BOOLEAN DiskDriveQueryFileSystemInfoEx(
         {
             bufferLength = sizeof(NTFS_FILESYSTEM_STATISTICS_EX) * PhGetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             buffer = PhReAllocate(buffer, bufferLength);
-            memset(buffer, 0, bufferLength);
+            RtlZeroMemory(buffer, bufferLength);
         }
         break;
     case FILESYSTEM_STATISTICS_TYPE_FAT:
         {
             bufferLength = sizeof(FAT_FILESYSTEM_STATISTICS_EX) * PhGetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             buffer = PhReAllocate(buffer, bufferLength);
-            memset(buffer, 0, bufferLength);
+            RtlZeroMemory(buffer, bufferLength);
         }
         break;
     case FILESYSTEM_STATISTICS_TYPE_EXFAT:
         {
             bufferLength = sizeof(EXFAT_FILESYSTEM_STATISTICS_EX) * PhGetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             buffer = PhReAllocate(buffer, bufferLength);
-            memset(buffer, 0, bufferLength);
+            RtlZeroMemory(buffer, bufferLength);
         }
         break;
     }
@@ -1288,7 +1288,7 @@ BOOLEAN DiskDriveQueryNtfsVolumeInfo(
 {
     NTFS_VOLUME_INFO result;
 
-    memset(&result, 0, sizeof(NTFS_VOLUME_INFO));
+    RtlZeroMemory(&result, sizeof(NTFS_VOLUME_INFO));
 
     if (NT_SUCCESS(PhDeviceIoControlFile(
         DosDeviceHandle,
@@ -1322,7 +1322,7 @@ BOOLEAN DiskDriveQueryRefsVolumeInfo(
 {
     REFS_VOLUME_DATA_BUFFER result;
 
-    memset(&result, 0, sizeof(REFS_VOLUME_DATA_BUFFER));
+    RtlZeroMemory(&result, sizeof(REFS_VOLUME_DATA_BUFFER));
 
     if (NT_SUCCESS(PhDeviceIoControlFile(
         DosDeviceHandle,
@@ -1360,7 +1360,7 @@ NTSTATUS DiskDriveQueryVolumeInformation(
 
     bufferLength = sizeof(FILE_FS_VOLUME_INFORMATION);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     status = NtQueryVolumeInformationFile(
         DosDeviceHandle,
@@ -1374,7 +1374,7 @@ NTSTATUS DiskDriveQueryVolumeInformation(
     {
         bufferLength = sizeof(FILE_FS_VOLUME_INFORMATION) + buffer->VolumeLabelLength;
         buffer = PhReAllocate(buffer, bufferLength);
-        memset(buffer, 0, bufferLength);
+        RtlZeroMemory(buffer, bufferLength);
 
         status = NtQueryVolumeInformationFile(
             DosDeviceHandle,
@@ -1414,7 +1414,7 @@ NTSTATUS DiskDriveQueryVolumeAttributes(
 
     bufferLength = sizeof(FILE_FS_ATTRIBUTE_INFORMATION);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     status = NtQueryVolumeInformationFile(
         DosDeviceHandle,
@@ -1428,7 +1428,7 @@ NTSTATUS DiskDriveQueryVolumeAttributes(
     {
         bufferLength = sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + buffer->FileSystemNameLength;
         buffer = PhReAllocate(buffer, bufferLength);
-        memset(buffer, 0, bufferLength);
+        RtlZeroMemory(buffer, bufferLength);
 
         status = NtQueryVolumeInformationFile(
             DosDeviceHandle,
@@ -1660,7 +1660,7 @@ NTSTATUS DiskDriveQueryUniqueId(
 
     bufferLength = sizeof(DRIVE_LAYOUT_INFORMATION_EX[10]);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     status = PhDeviceIoControlFile(
         DeviceHandle,
@@ -1727,7 +1727,7 @@ NTSTATUS DiskDriveQueryPartitionList(
 
     bufferLength = sizeof(DRIVE_LAYOUT_INFORMATION_EX[10]);
     buffer = PhAllocate(bufferLength);
-    memset(buffer, 0, bufferLength);
+    RtlZeroMemory(buffer, bufferLength);
 
     status = PhDeviceIoControlFile(
         DeviceHandle,
@@ -1803,7 +1803,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = sizeof(STORAGE_ADAPTER_DESCRIPTOR);
 //    buffer = PhAllocate(bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1821,7 +1821,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = buffer->Size;
 //    buffer = PhReAllocate(buffer, bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1860,7 +1860,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = sizeof(STORAGE_WRITE_CACHE_PROPERTY);
 //    buffer = PhAllocate(bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1878,7 +1878,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = buffer->Size;
 //    buffer = PhReAllocate(buffer, bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1917,7 +1917,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = sizeof(DEVICE_POWER_DESCRIPTOR);
 //    buffer = PhAllocate(bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1935,7 +1935,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = buffer->Size;
 //    buffer = PhReAllocate(buffer, bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1974,7 +1974,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = sizeof(STORAGE_TEMPERATURE_DATA_DESCRIPTOR);
 //    buffer = PhAllocate(bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -1992,7 +1992,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = buffer->Size;
 //    buffer = PhReAllocate(buffer, bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -2027,7 +2027,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = sizeof(TXFS_LIST_TRANSACTIONS);
 //    buffer = PhAllocate(bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    //HANDLE deviceHandle = CreateFile(
 //    //    L"C:\\",
@@ -2051,7 +2051,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = (ULONG)buffer->BufferSizeRequired;
 //    buffer = PhReAllocate(buffer, bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    PhDeviceIoControlFile(
 //        DosDeviceHandle,
@@ -2080,7 +2080,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //{
 //    BOOT_AREA_INFO result;
 //
-//    memset(&result, 0, sizeof(BOOT_AREA_INFO));
+//    RtlZeroMemory(&result, sizeof(BOOT_AREA_INFO));
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DosDeviceHandle,
@@ -2139,7 +2139,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //        BOOT_SECTOR sector;
 //        IO_STATUS_BLOCK isb;
 //
-//        memset(&sector, 0, sizeof(BOOT_SECTOR));
+//        RtlZeroMemory(&sector, sizeof(BOOT_SECTOR));
 //
 //        // There are 2 boot sectors on NTFS partitions, we can't access the second one.
 //        // To read or write to the last few sectors of a volume (where the second boot sector is located),
@@ -2172,7 +2172,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //{
 //    ULONG result;
 //
-//    memset(&result, 0, sizeof(ULONG));
+//    RtlZeroMemory(&result, sizeof(ULONG));
 //
 //    if (NT_SUCCESS(PhDeviceIoControlFile(
 //        DosDeviceHandle,
@@ -2209,7 +2209,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //    IO_STATUS_BLOCK isb;
 //    FILE_FS_FULL_SIZE_INFORMATION result;
 //
-//    memset(&result, 0, sizeof(FILE_FS_FULL_SIZE_INFORMATION));
+//    RtlZeroMemory(&result, sizeof(FILE_FS_FULL_SIZE_INFORMATION));
 //
 //    if (NT_SUCCESS(NtQueryVolumeInformationFile(
 //        DosDeviceHandle,
@@ -2257,7 +2257,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //    NTSTATUS status;
 //    DISK_CACHE_INFORMATION result;
 //
-//    memset(&result, 0, sizeof(DISK_CACHE_INFORMATION));
+//    RtlZeroMemory(&result, sizeof(DISK_CACHE_INFORMATION));
 //
 //    status = PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -2279,7 +2279,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //    NTSTATUS status;
 //    GET_DISK_ATTRIBUTES result;
 //
-//    memset(&result, 0, sizeof(GET_DISK_ATTRIBUTES));
+//    RtlZeroMemory(&result, sizeof(GET_DISK_ATTRIBUTES));
 //
 //    status = PhDeviceIoControlFile(
 //        DeviceHandle,
@@ -2303,7 +2303,7 @@ NTSTATUS DiskDriveQueryPartitionInfo(
 //
 //    bufferLength = sizeof(STORAGE_GET_BC_PROPERTIES_OUTPUT);
 //    buffer = PhAllocate(bufferLength);
-//    memset(buffer, 0, bufferLength);
+//    RtlZeroMemory(buffer, bufferLength);
 //
 //    if (!NT_SUCCESS(PhDeviceIoControlFile(
 //        DeviceHandle,

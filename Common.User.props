@@ -325,6 +325,15 @@
     <ItemDefinitionGroup Condition="'$(PlatformToolset)' == 'ClangCL'">
         <ClCompile>
             <AdditionalOptions>-Wno-parentheses -Wno-incompatible-pointer-types -Wno-pointer-sign -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-value -Wno-switch -Wno-incompatible-function-pointer-types %(AdditionalOptions)</AdditionalOptions>
+            <!--
+                Enable the instruction sets phlib's SIMD code uses, project-wide, instead of per-function
+                target attributes. Clang may then use these instructions anywhere (including the code paths
+                that runtime ISA checks fall back to), so ClangCL x86/x64 builds require an AVX-512 CPU
+                (F/CD/BW/DQ/VL) with PCLMUL, RDRAND, RDSEED and RDPID. MSVC builds are unaffected.
+            -->
+            <AdditionalOptions Condition="'$(Platform)' == 'x64' or '$(Platform)' == 'Win32'">/clang:-mssse3 /clang:-msse4.2 /clang:-mpopcnt /clang:-mavx2 /clang:-mfma /clang:-mbmi /clang:-mbmi2 /clang:-mlzcnt /clang:-mpclmul /clang:-mvpclmulqdq /clang:-mavx512f /clang:-mavx512cd /clang:-mavx512bw /clang:-mavx512dq /clang:-mavx512vl /clang:-mavx512vbmi /clang:-mavx512vpopcntdq /clang:-mrdrnd /clang:-mrdseed /clang:-mrdpid %(AdditionalOptions)</AdditionalOptions>
+            <!-- Enable the CRC32 instructions on ARM64 (mandatory from ARMv8.1, required by Windows 11 on ARM). -->
+            <AdditionalOptions Condition="'$(Platform)' == 'ARM64'">/clang:-mcrc %(AdditionalOptions)</AdditionalOptions>
         </ClCompile>
     </ItemDefinitionGroup>
 

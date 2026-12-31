@@ -151,7 +151,7 @@ ULONG AtpQueryDiskNumber(
 {
     STORAGE_DEVICE_NUMBER deviceNumber;
 
-    memset(&deviceNumber, 0, sizeof(STORAGE_DEVICE_NUMBER));
+    RtlZeroMemory(&deviceNumber, sizeof(STORAGE_DEVICE_NUMBER));
 
     if (NT_SUCCESS(PhDeviceIoControlFile(
         DeviceHandle,
@@ -178,11 +178,11 @@ PSTORAGE_DEVICE_DESCRIPTOR AtpQueryDiskDescriptor(
     PSTORAGE_DEVICE_DESCRIPTOR descriptor;
     ULONG returnedLength;
 
-    memset(&query, 0, sizeof(STORAGE_PROPERTY_QUERY));
+    RtlZeroMemory(&query, sizeof(STORAGE_PROPERTY_QUERY));
     query.QueryType = PropertyStandardQuery;
     query.PropertyId = StorageDeviceProperty;
 
-    memset(&header, 0, sizeof(STORAGE_DESCRIPTOR_HEADER));
+    RtlZeroMemory(&header, sizeof(STORAGE_DESCRIPTOR_HEADER));
 
     if (!NT_SUCCESS(PhDeviceIoControlFile(
         DeviceHandle,
@@ -322,7 +322,7 @@ VOID AtpAddDiskIdentity(
         AtJsonAddNull(Row, "command_queueing");
     }
 
-    memset(&geometry, 0, sizeof(DISK_GEOMETRY_EX));
+    RtlZeroMemory(&geometry, sizeof(DISK_GEOMETRY_EX));
 
     if (NT_SUCCESS(PhDeviceIoControlFile(
         DeviceHandle,
@@ -357,7 +357,7 @@ BOOLEAN AtpAddDiskPerformance(
 {
     DISK_PERFORMANCE performance;
 
-    memset(&performance, 0, sizeof(DISK_PERFORMANCE));
+    RtlZeroMemory(&performance, sizeof(DISK_PERFORMANCE));
 
     if (!NT_SUCCESS(PhDeviceIoControlFile(
         DeviceHandle,
@@ -395,7 +395,7 @@ VOID AtpAddSmartAttributes(
     PVOID attributes;
     UCHAR i;
 
-    memset(&predictFailure, 0, sizeof(STORAGE_PREDICT_FAILURE));
+    RtlZeroMemory(&predictFailure, sizeof(STORAGE_PREDICT_FAILURE));
 
     if (!NT_SUCCESS(PhDeviceIoControlFile(
         DeviceHandle,
@@ -488,7 +488,7 @@ VOID AtpAddNvmeHealth(
     PVOID entry;
     ULONG temperature;
 
-    memset(buffer, 0, sizeof(buffer));
+    RtlZeroMemory(buffer, sizeof(buffer));
 
     query = (PSTORAGE_PROPERTY_QUERY)buffer;
     query->PropertyId = StorageDeviceProtocolSpecificProperty;

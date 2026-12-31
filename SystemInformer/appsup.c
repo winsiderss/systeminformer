@@ -26,6 +26,23 @@
 #include <thirdparty.h>
 #include <phconsole.h>
 
+PH_CORRELATION_VECTOR_CONTEXT PhCorrelationVectorContext;
+
+PPH_STRING PhGetCorrelationVectorString(
+    VOID
+    )
+{
+    static PH_INITONCE initOnce = PH_INITONCE_INIT;
+
+    if (PhBeginInitOnce(&initOnce))
+    {
+        PhInitializeCorrelationVector(&PhCorrelationVectorContext);
+        PhEndInitOnce(&initOnce);
+    }
+
+    return PhIncrementCorrelationVector(&PhCorrelationVectorContext);
+}
+
 VOID PhApplyThemeModeWithColors(
     _In_ ULONG Mode,
     _In_opt_ HWND RootWindow
@@ -1017,6 +1034,36 @@ PPH_STRING PhUnescapeStringForDelimiter(
     return PhFinalStringBuilderString(&stringBuilder);
 }
 
+PPH_STRING PhUrlEncodeString(
+    _In_ PCWSTR String
+    )
+{
+    PPH_BYTES utf8 = PhConvertUtf16ToUtf8(String);
+    PH_STRING_BUILDER builder;
+
+    PhInitializeStringBuilder(&builder, utf8->Length * 3 * sizeof(WCHAR));
+
+    for (SIZE_T i = 0; i < utf8->Length; i++)
+    {
+        UCHAR character = ((PUCHAR)utf8->Buffer)[i];
+
+        if ((character >= 'A' && character <= 'Z') ||
+            (character >= 'a' && character <= 'z') ||
+            (character >= '0' && character <= '9') ||
+            character == '-' || character == '_' || character == '.' || character == '~')
+        {
+            PhAppendCharStringBuilder(&builder, character);
+        }
+        else
+        {
+            PhAppendFormatStringBuilder(&builder, L"%%%02X", character);
+        }
+    }
+
+    PhDereferenceObject(utf8);
+    return PhFinalStringBuilderString(&builder);
+}
+
 VOID PhSearchOnlineString(
     _In_ HWND WindowHandle,
     _In_ PCWSTR String
@@ -1040,6 +1087,7 @@ VOID PhShellExecuteUserString(
     PH_STRINGREF stringBefore;
     PH_STRINGREF stringAfter;
     PPH_STRING ntMessage;
+    PPH_STRING safeString = NULL;
 
     // Get the execute command. (dmex)
     executeString = PhGetStringSetting(Setting);
@@ -1087,59 +1135,33 @@ VOID PhShellExecuteUserString(
     // here because the string may be a URL. (dmex)
     if (PhFindCharInString(executeString, 0, L':') == SIZE_MAX)
     {
-        static CONST PH_STRINGREF separator = PH_STRINGREF_INIT(L"\"");
         static CONST PH_STRINGREF space = PH_STRINGREF_INIT(L" ");
-        PPH_LIST stringArgList;
+        PH_STRINGREF fileNameRef;
+        PH_STRINGREF fileArgsRef;
         PPH_STRING fileName = NULL;
         PPH_STRING fileArgs = NULL;
+        PPH_STRING quotedFileName = NULL;
 
-        // HACK: Escape the individual executeString components. (dmex)
-
-        if (stringArgList = PhCommandLineToList(executeString->Buffer))
+        if (PhParseCommandLineFuzzy(&executeString->sr, &fileNameRef, &fileArgsRef, NULL))
         {
-            fileName = PhReferenceObject(stringArgList->Items[0]);
-
-            if (stringArgList->Count == 2)
-            {
-                fileArgs = PhReferenceObject(stringArgList->Items[1]);
-            }
-
-            PhDereferenceObjects(stringArgList->Items, stringArgList->Count);
-            PhDereferenceObject(stringArgList);
+            fileName = PhCreateString2(&fileNameRef);
+            if (fileArgsRef.Length)
+                fileArgs = PhCreateString2(&fileArgsRef);
         }
 
-        if (fileName && fileArgs)
+        if (fileName)
         {
-            // Make sure the string is absolute and escape the filename.
             if (PhDetermineDosPathNameType(&fileName->sr) == RtlPathTypeRelative)
-            {
-                PhMoveReference(&fileName, PhConcatStringRef3(&separator, &applicationDirectory->sr, &fileName->sr));
-                PhMoveReference(&fileName, PhConcatStringRef2(&fileName->sr, &separator));
-            }
-            else
-            {
-                PhMoveReference(&fileName, PhConcatStringRef3(&separator, &fileName->sr, &separator));
-            }
+                PhMoveReference(&fileName, PhConcatStringRef2(&applicationDirectory->sr, &fileName->sr));
 
-            // Escape the parameters.
-            PhMoveReference(&fileArgs, PhConcatStringRef3(&separator, &fileArgs->sr, &separator));
-
-            // Create the escaped execute string.
-            PhMoveReference(&executeString, PhConcatStringRef3(&fileName->sr, &space, &fileArgs->sr));
-        }
-        else
-        {
-            if (PhDetermineDosPathNameType(&executeString->sr) == RtlPathTypeRelative)
-            {
-                PhMoveReference(&executeString, PhConcatStringRef3(&separator, &applicationDirectory->sr, &executeString->sr));
-                PhMoveReference(&executeString, PhConcatStringRef2(&executeString->sr, &separator));
-            }
+            quotedFileName = PhQuoteCommandLine(&fileName->sr, TRUE);
+            if (fileArgs)
+                PhMoveReference(&executeString, PhConcatStringRef3(&quotedFileName->sr, &space, &fileArgs->sr));
             else
-            {
-                PhMoveReference(&executeString, PhConcatStringRef3(&separator, &executeString->sr, &separator));
-            }
+                PhMoveReference(&executeString, PhReferenceObject(quotedFileName));
         }
 
+        PhClearReference(&quotedFileName);
         PhClearReference(&fileArgs);
         PhClearReference(&fileName);
     }
@@ -1147,6 +1169,32 @@ VOID PhShellExecuteUserString(
     // Replace the token with the string, or use the original string if the token is not present.
     if (PhSplitStringRefAtString(&executeString->sr, &replacementToken, FALSE, &stringBefore, &stringAfter))
     {
+        if (PhEqualStringZ(Setting, SETTING_SEARCH_ENGINE, FALSE))
+        {
+            safeString = PhUrlEncodeString(String);
+            String = safeString->Buffer;
+        }
+        else
+        {
+            if (wcschr(String, L'"'))
+            {
+                PhShowError(WindowHandle, L"%s", L"The selected name contains a quotation mark and cannot be used in this command.");
+                PhDereferenceObject(executeString);
+                PhDereferenceObject(applicationDirectory);
+                return;
+            }
+
+            safeString = PhCreateString(String);
+            if (safeString->Length &&
+                safeString->Buffer[safeString->Length / sizeof(WCHAR) - 1] == L'\\' &&
+                stringAfter.Length && stringAfter.Buffer[0] == L'"')
+            {
+                PhMoveReference(&safeString, PhConcatStringRefZ(&safeString->sr, L"\\"));
+            }
+
+            String = safeString->Buffer;
+        }
+
         // Note: See PhGetProcessImageFileNameWin32 for a description of
         // the issue with some filenames and faulty RamDisk software (dmex)
 
@@ -1221,6 +1269,7 @@ VOID PhShellExecuteUserString(
 
     PhDereferenceObject(executeString);
     PhDereferenceObject(applicationDirectory);
+    PhClearReference(&safeString);
 }
 
 VOID PhLoadSymbolProviderOptions(
@@ -1324,14 +1373,14 @@ VOID PhHandleListViewNotifyBehaviors(
         case 'C':
             if (Behaviors & PH_LIST_VIEW_CTRL_C_BEHAVIOR)
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     PhCopyListView(ListViewHandle);
             }
             break;
         case 'A':
             if (Behaviors & PH_LIST_VIEW_CTRL_A_BEHAVIOR)
             {
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     PhSetStateAllListViewItems(ListViewHandle, LVIS_SELECTED, LVIS_SELECTED);
             }
             break;
@@ -1371,7 +1420,7 @@ BOOLEAN PhGetListViewContextMenuPoint(
                 Point->y = 0;
             }
 
-            ClientToScreen(ListViewHandle, Point);
+            PhClientToScreen(ListViewHandle, Point);
 
             return TRUE;
         }
@@ -1379,7 +1428,7 @@ BOOLEAN PhGetListViewContextMenuPoint(
 
     Point->x = 0;
     Point->y = 0;
-    ClientToScreen(ListViewHandle, Point);
+    PhClientToScreen(ListViewHandle, Point);
 
     return FALSE;
 }
@@ -1671,7 +1720,7 @@ NTSTATUS PhShellProcessHackerEx(
     PCWSTR parameters;
 
     if (!(applicationFileName = PhGetApplicationFileNameWin32()))
-        return FALSE;
+        return STATUS_UNSUCCESSFUL;
 
     if (AppFlags & PH_SHELL_APP_PROPAGATE_PARAMETERS)
     {
@@ -2048,7 +2097,7 @@ BOOLEAN PhHandleTreeNewColumnMenu(
                 column.Visible = FALSE;
                 TreeNew_SetColumn(Data->TreeNewHandle, TN_COLUMN_FLAG_VISIBLE, &column);
                 PhpEnsureValidSortColumnTreeNew(Data->TreeNewHandle, Data->DefaultSortColumn, Data->DefaultSortOrder);
-                InvalidateRect(Data->TreeNewHandle, NULL, FALSE);
+                PhInvalidateRect(Data->TreeNewHandle, NULL, FALSE);
             }
         }
         break;
@@ -2179,6 +2228,10 @@ VOID PhApplyTreeNewFilters(
         PPH_TREENEW_NODE node;
 
         node = Support->NodeList->Items[i];
+
+        if (Support->NodeList->Count - i > 4)
+            PreFetchCacheLine(PF_TEMPORAL_LEVEL_1, Support->NodeList->Items[i + 4]);
+
         node->Visible = PhApplyTreeNewFiltersToNode(Support, node);
 
         if (!node->Visible && node->Selected)
@@ -2212,6 +2265,17 @@ BOOLEAN PhInsertCopyCellEMenuItem(
     _In_ PPH_TREENEW_COLUMN Column
     )
 {
+    return PhInsertCopyCellEMenuItemEx(Menu, InsertAfterId, TreeNewHandle, Column, NULL);
+}
+
+BOOLEAN NTAPI PhInsertCopyCellEMenuItemEx(
+    _In_ PPH_EMENU_ITEM Menu,
+    _In_ ULONG InsertAfterId,
+    _In_ HWND TreeNewHandle,
+    _In_ PPH_TREENEW_COLUMN Column,
+    _In_opt_ PCWSTR Glyph
+    )
+{
     PPH_EMENU_ITEM parentItem = NULL;
     ULONG indexInParent = 0;
     PPH_COPY_CELL_CONTEXT context;
@@ -2243,6 +2307,7 @@ BOOLEAN PhInsertCopyCellEMenuItem(
     context->MenuItemText = menuItemText;
 
     copyCellItem = PhCreateEMenuItem(0, ID_COPY_CELL, menuItemText->Buffer, NULL, context);
+    if (Glyph) PhSetEMenuItemGlyph(copyCellItem, PhGetSystemMetrics(SM_CXSMICON, PhGetWindowDpi(TreeNewHandle)), Glyph, NULL, CLR_DEFAULT);
     copyCellItem->DeleteFunction = PhpCopyCellEMenuItemDeleteFunction;
 
     if (Column->CustomDraw)
@@ -2512,6 +2577,7 @@ BOOLEAN PhpSelectFavoriteInRegedit(
     if (IsMinimized(RegeditWindow))
     {
         ShowWindow(RegeditWindow, SW_RESTORE);
+        PhUpdateWindow(RegeditWindow);
     }
 
     SetForegroundWindow(RegeditWindow);

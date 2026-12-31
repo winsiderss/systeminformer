@@ -202,8 +202,7 @@ typedef struct _IMAGE_DVRT_ARM64X_DELTA_FIXUP_RECORD
 /**
  * The IMAGE_PROLOGUE_DYNAMIC_RELOCATION_HEADER structure represents a prologue dynamic relocation header.
  *
- * \remarks This structure is followed by PrologueByteCount bytes containing the prologue code.
- * Used with IMAGE_DYNAMIC_RELOCATION_GUARD_RF_PROLOGUE.
+ * \remarks This structure is followed by PrologueByteCount bytes containing the prologue code. Used with IMAGE_DYNAMIC_RELOCATION_GUARD_RF_PROLOGUE.
  */
 //#include <pshpack1.h>
 //typedef struct _IMAGE_PROLOGUE_DYNAMIC_RELOCATION_HEADER

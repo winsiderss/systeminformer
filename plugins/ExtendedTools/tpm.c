@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2022 Winsider Seminars & Solutions, Inc.  All rights reserved.
  *
  * This file is part of System Informer.
@@ -308,7 +308,7 @@ NTSTATUS EtTpmPcrRead(
     if (DigestSize == 0 || DigestSize > TPM_PCR_MAX_DIGEST_SIZE)
         return STATUS_INVALID_PARAMETER;
 
-    memset(values, 0, TPM_PCR_COUNT * DigestSize);
+    RtlZeroMemory(values, TPM_PCR_COUNT * DigestSize);
 
     remainingMask = (1UL << TPM_PCR_COUNT) - 1;
 
@@ -333,18 +333,21 @@ NTSTATUS EtTpmPcrRead(
         requestMask = 0;
         requested = 0;
 
-        for (ULONG i = 0; i < TPM_PCR_COUNT; i++)
         {
-            if (!BooleanFlagOn(remainingMask, 1UL << i))
-                continue;
+            ULONG scanMask = remainingMask & ((1UL << TPM_PCR_COUNT) - 1);
+            ULONG i;
 
-            SetFlag(requestMask, 1UL << i);
+            while (_BitScanForward(&i, scanMask))
+            {
+                scanMask &= scanMask - 1;
+                SetFlag(requestMask, 1UL << i);
 
-            if (++requested == TPM_PCR_READ_MAX_DIGESTS)
-                break;
+                if (++requested == TPM_PCR_READ_MAX_DIGESTS)
+                    break;
+            }
         }
 
-        memset(&command, 0, sizeof(TPM_PCR_READ_CMD));
+        RtlZeroMemory(&command, sizeof(TPM_PCR_READ_CMD));
         command.Header.SessionTag = _byteswap_ushort(TPM_ST_NO_SESSIONS);
         command.Header.CommandCode = _byteswap_ulong(TPM_CC_PCR_Read);
         command.Header.Size = _byteswap_ulong(sizeof(TPM_PCR_READ_CMD));
@@ -738,7 +741,7 @@ NTSTATUS TpmGetDeviceInfo(
     TPM_DEVICE_INFO deviceInfo;
 
     deviceInfoLength = sizeof(TPM_DEVICE_INFO);
-    memset(&deviceInfo, 0, sizeof(TPM_DEVICE_INFO));
+    RtlZeroMemory(&deviceInfo, sizeof(TPM_DEVICE_INFO));
 
     status = TpmOpen(&deviceHandle);
 

@@ -116,7 +116,7 @@ VOID WeInitializeWindowTree(
 {
     PPH_STRING settings;
 
-    memset(Context, 0, sizeof(WE_WINDOW_TREE_CONTEXT));
+    RtlZeroMemory(Context, sizeof(WE_WINDOW_TREE_CONTEXT));
 
     Context->NodeHashtable = PhCreateHashtable(
         sizeof(PWE_WINDOW_NODE),
@@ -479,7 +479,7 @@ PWE_WINDOW_NODE WeAddWindowNode(
             );
     }
 
-    memset(windowNode->TextCache, 0, sizeof(PH_STRINGREF) * WEWNTLC_MAXIMUM);
+    RtlZeroMemory(windowNode->TextCache, sizeof(PH_STRINGREF) * WEWNTLC_MAXIMUM);
     windowNode->Node.TextCache = windowNode->TextCache;
     windowNode->Node.TextCacheSize = WEWNTLC_MAXIMUM;
 
@@ -629,7 +629,7 @@ VOID WeUpdateWindowNode(
 {
     PhSwapReference(&WindowNode->WindowItem, WindowItem);
 
-    memset(WindowNode->TextCache, 0, sizeof(PH_STRINGREF) * WEWNTLC_MAXIMUM);
+    RtlZeroMemory(WindowNode->TextCache, sizeof(PH_STRINGREF) * WEWNTLC_MAXIMUM);
 
     PhInvalidateTreeNewNode(&WindowNode->Node, TN_CACHE_COLOR);
     TreeNew_InvalidateNode(Context->TreeNewHandle, &WindowNode->Node);

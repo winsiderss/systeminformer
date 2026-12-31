@@ -23,6 +23,11 @@
 #include <hvsocketcontrol.h>
 #include <trace.h>
 
+// Include the IPv4 wildcard aliases that IP Helper exposes for dual-mode sockets.
+#ifndef PH_NETWORK_NSI_DUAL_MODE
+#define PH_NETWORK_NSI_DUAL_MODE 0
+#endif
+
 typedef struct _PH_NETWORK_ITEM_QUERY_DATA
 {
     SLIST_ENTRY ListEntry;
@@ -56,6 +61,17 @@ ULONG NTAPI PhpResolveCacheHashtableHashFunction(
     _In_ PVOID Entry
     );
 
+// NSI enumeration helper functions
+NTSTATUS PhNsiEnumerateTcpConnections(
+    _Out_ PPH_NETWORK_CONNECTION* Connections,
+    _Out_ PULONG Count
+    );
+
+NTSTATUS PhNsiEnumerateUdpConnections(
+    _Out_ PPH_NETWORK_CONNECTION* Connections,
+    _Out_ PULONG Count
+    );
+
 PPH_OBJECT_TYPE PhNetworkItemType = NULL;
 PH_QUEUED_LOCK PhNetworkHashSetLock = PH_QUEUED_LOCK_INIT;
 PPH_HASH_ENTRY PhNetworkHashSet[256] = PH_HASH_SET_INIT;
@@ -84,8 +100,8 @@ static PPH_PROCESS_ITEM PhReferenceNetworkItemProcessItem(
     if (!(processItem = PhReferenceProcessItem(NetworkItem->ProcessId)))
         return NULL;
 
-    if (NetworkItem->CreateTime.QuadPart != 0 &&
-        processItem->CreateTime.QuadPart > NetworkItem->CreateTime.QuadPart)
+    if (PhLargeIntegerNotEqualToZero(NetworkItem->CreateTime) &&
+        PhLargeIntegerGreaterThan(processItem->CreateTime, NetworkItem->CreateTime))
     {
         PhDereferenceObject(processItem);
 
@@ -620,43 +636,20 @@ PPH_STRING PhpGetDnsReverseNameFromAddress(
             // DNS_MAX_IP6_REVERSE_NAME_LENGTH
             PhInitializeStringBuilder(&stringBuilder, IP6_REVERSE_DOMAIN_STRING_LENGTH);
 
+            WCHAR reverseNibbles[sizeof(IN6_ADDR) * 4];
+            PWCHAR p = reverseNibbles;
+
             for (LONG i = sizeof(IN6_ADDR) - 1; i >= 0; i--)
             {
-                PH_FORMAT format[4];
-                SIZE_T returnLength;
-                WCHAR reverseNameBuffer[PH_INT64_STR_LEN_1];
+                UCHAR byte = Address->In6Addr.s6_addr[i];
 
-                PhInitFormatX(&format[0], Address->In6Addr.s6_addr[i] & 0xF);
-                PhInitFormatC(&format[1], L'.');
-                PhInitFormatX(&format[2], (Address->In6Addr.s6_addr[i] >> 4) & 0xF);
-                PhInitFormatC(&format[3], L'.');
-
-                if (PhFormatToBuffer(
-                    format,
-                    RTL_NUMBER_OF(format),
-                    reverseNameBuffer,
-                    sizeof(reverseNameBuffer),
-                    &returnLength
-                    ))
-                {
-                    PH_STRINGREF reverseNameString;
-
-                    reverseNameString.Buffer = reverseNameBuffer;
-                    reverseNameString.Length = returnLength - sizeof(UNICODE_NULL);
-
-                    PhAppendStringBuilder(&stringBuilder, &reverseNameString);
-                }
-                else
-                {
-                    PhAppendFormatStringBuilder(
-                        &stringBuilder,
-                        L"%hhx.%hhx.",
-                        Address->In6Addr.s6_addr[i] & 0xF,
-                        (Address->In6Addr.s6_addr[i] >> 4) & 0xF
-                        );
-                }
+                *p++ = PhIntegerToChar[byte & 0xF];
+                *p++ = L'.';
+                *p++ = PhIntegerToChar[(byte >> 4) & 0xF];
+                *p++ = L'.';
             }
 
+            PhAppendStringBuilderEx(&stringBuilder, reverseNibbles, sizeof(reverseNibbles));
             PhAppendStringBuilder(&stringBuilder, &reverseLookupDomainNameSr);
 
             return PhFinalStringBuilderString(&stringBuilder);
@@ -1045,7 +1038,7 @@ VOID PhFlushNetworkQueryData(
                 data->NetworkItem->LocalHostnameResolved = TRUE;
             }
 
-            InterlockedExchange(&data->NetworkItem->JustResolved, TRUE);
+            InterlockedExchange(&data->NetworkItem->JustProcessed, TRUE);
         }
         else
         {
@@ -1072,6 +1065,7 @@ VOID PhNetworkProviderUpdate(
     ULONG elapsedMilliseconds;
     PPH_NETWORK_CONNECTION connections;
     ULONG numberOfConnections;
+    PPH_HASHTABLE updatedItems;
     ULONG i;
 
     PhTraceFuncEnter("Network provider run count: %lu", runCount);
@@ -1106,7 +1100,7 @@ VOID PhNetworkProviderUpdate(
                         PhEqualIpEndpoint(&networkItem->LocalEndpoint, &connections[j].LocalEndpoint) &&
                         PhEqualIpEndpoint(&networkItem->RemoteEndpoint, &connections[j].RemoteEndpoint) &&
                         networkItem->ProcessId == connections[j].ProcessId &&
-                        networkItem->CreateTime.QuadPart == connections[j].CreateTime.QuadPart
+                        PhLargeIntegerEqualTo(networkItem->CreateTime, connections[j].CreateTime)
                         )
                     {
                         found = TRUE;
@@ -1148,6 +1142,11 @@ VOID PhNetworkProviderUpdate(
     // Go through the queued network item query data.
     PhFlushNetworkQueryData();
 
+    // Some connections are enumerated more than once with the same key but a different state
+    // (e.g. TCP listen and bound tables). Only the first entry updates the item, otherwise the
+    // state alternates on every run. (dmex)
+    updatedItems = PhCreateSimpleHashtable(numberOfConnections);
+
     // Look for new network connections and update existing ones.
     for (i = 0; i < numberOfConnections; i++)
     {
@@ -1176,8 +1175,15 @@ VOID PhNetworkProviderUpdate(
             networkItem->LocalEndpoint = connection->LocalEndpoint;
             networkItem->RemoteEndpoint = connection->RemoteEndpoint;
             networkItem->State = connection->State;
+            networkItem->DualMode = connection->DualMode;
             networkItem->ProcessId = connection->ProcessId;
             networkItem->CreateTime = connection->CreateTime;
+            networkItem->AppliedSetting = connection->AppliedSetting;
+            networkItem->ConnectionDuration = connection->ConnectionDuration;
+            networkItem->SendWindowScale = connection->SendWindowScale;
+            networkItem->ReceiveWindowScale = connection->ReceiveWindowScale;
+            networkItem->NagleEnabled = connection->NagleEnabled;
+            networkItem->SackEnabled = connection->SackEnabled;
             networkItem->LocalScopeId = connection->LocalScopeId;
             networkItem->RemoteScopeId = connection->RemoteScopeId;
             PhpUpdateNetworkItemOwner(networkItem, connection->OwnerInfo[0]);
@@ -1363,6 +1369,8 @@ VOID PhNetworkProviderUpdate(
             PhNetworkHashSetCount++;
             PhReleaseQueuedLockExclusive(&PhNetworkHashSetLock);
 
+            PhAddItemSimpleHashtable(updatedItems, networkItem, NULL);
+
             // Raise the network item added event.
             PhInvokeCallback(PhGetGeneralCallback(GeneralCallbackNetworkProviderAddedEvent), networkItem);
         }
@@ -1370,12 +1378,32 @@ VOID PhNetworkProviderUpdate(
         {
             BOOLEAN modified = FALSE;
 
-            if (InterlockedExchange(&networkItem->JustResolved, 0) != 0)
+            networkItem->AppliedSetting = connection->AppliedSetting;
+            networkItem->ConnectionDuration = connection->ConnectionDuration;
+            networkItem->SendWindowScale = connection->SendWindowScale;
+            networkItem->ReceiveWindowScale = connection->ReceiveWindowScale;
+            networkItem->NagleEnabled = connection->NagleEnabled;
+            networkItem->SackEnabled = connection->SackEnabled;
+
+            if (!PhAddItemSimpleHashtable(updatedItems, networkItem, NULL))
+            {
+                // Duplicate entry, the item was already updated by this run.
+                PhDereferenceObject(networkItem);
+                continue;
+            }
+
+            if (InterlockedExchange(&networkItem->JustProcessed, 0) != 0)
                 modified = TRUE;
 
             if (networkItem->State != connection->State)
             {
                 networkItem->State = connection->State;
+                modified = TRUE;
+            }
+
+            if (networkItem->DualMode != connection->DualMode)
+            {
+                networkItem->DualMode = connection->DualMode;
                 modified = TRUE;
             }
 
@@ -1426,6 +1454,7 @@ VOID PhNetworkProviderUpdate(
         }
     }
 
+    PhDereferenceObject(updatedItems);
     PhFree(connections);
 
     elapsedMilliseconds = PhGetProviderElapsedMilliseconds(&PhMwpNetworkProviderRegistration);
@@ -1748,6 +1777,138 @@ VOID PhpGetHvSocket(
 #endif // _WIN64
 
 /**
+ * Gets the current network connections using NSI (Windows 10+).
+ *
+ * \param[out] Connections A variable which receives an array of network connections.
+ * \param[out] NumberOfConnections A variable which receives the number of network connections.
+ * \return TRUE if successful, FALSE otherwise.
+ */
+_Success_(return)
+BOOLEAN PhGetNetworkConnections_NSI(
+    _Out_ PPH_NETWORK_CONNECTION *Connections,
+    _Out_ PULONG NumberOfConnections
+    )
+{
+    ULONG tcpCount = 0;
+    ULONG udpCount = 0;
+    PPH_NETWORK_CONNECTION tcpTable = NULL;
+    PPH_NETWORK_CONNECTION udpTable = NULL;
+#ifdef _WIN64
+    PHVSOCKET_LISTENERS hvListeners;
+    PHVSOCKET_CONNECTIONS hvConnections;
+    ULONG i;
+#endif
+    ULONG count = 0;
+    ULONG index = 0;
+    PPH_NETWORK_CONNECTION connections;
+
+    if (!NT_SUCCESS(PhNsiEnumerateTcpConnections(&tcpTable, &tcpCount)) ||
+        !NT_SUCCESS(PhNsiEnumerateUdpConnections(&udpTable, &udpCount)))
+    {
+        if (tcpTable)
+            PhFree(tcpTable);
+        if (udpTable)
+            PhFree(udpTable);
+        return FALSE;
+    }
+
+    count = tcpCount + udpCount;
+
+#ifdef _WIN64
+    // Hyper-V
+    PhpGetHvSocket(&hvListeners, &hvConnections);
+    if (hvListeners)
+    {
+        count += hvListeners->Count;
+    }
+    if (hvConnections)
+    {
+        count += hvConnections->Count;
+    }
+#endif
+
+    connections = PhAllocate(sizeof(PH_NETWORK_CONNECTION) * count);
+    memset(connections, 0, sizeof(PH_NETWORK_CONNECTION) * count);
+
+    if (tcpTable)
+    {
+        memcpy(&connections[index], tcpTable, sizeof(PH_NETWORK_CONNECTION) * tcpCount);
+        index += tcpCount;
+        PhFree(tcpTable);
+    }
+
+    if (udpTable)
+    {
+        memcpy(&connections[index], udpTable, sizeof(PH_NETWORK_CONNECTION) * udpCount);
+        index += udpCount;
+        PhFree(udpTable);
+    }
+
+#ifdef _WIN64
+    if (hvListeners)
+    {
+        for (i = 0; i < hvListeners->Count; i++)
+        {
+            connections[index].ProtocolType = PH_NETWORK_PROTOCOL_HYPERV;
+
+            connections[index].LocalEndpoint.Address.Type = PH_NETWORK_TYPE_HYPERV;
+            connections[index].LocalEndpoint.Address.HvAddr = hvListeners->Listener[i].ServiceId;
+
+            if (PhHvSocketIsVSockTemplate(&connections[index].LocalEndpoint.Address.HvAddr))
+                connections[index].LocalEndpoint.Port = hvListeners->Listener[i].Port;
+            else
+                connections[index].LocalEndpoint.Port = 0;
+
+            connections[index].RemoteEndpoint.Address.Type = PH_NETWORK_TYPE_HYPERV;
+            connections[index].RemoteEndpoint.Address.HvAddr = hvListeners->Listener[i].VmId;
+
+            connections[index].ProcessId = UlongToHandle(hvListeners->Listener[i].ProcessId);
+            connections[index].CreateTime = hvListeners->Listener[i].TimeStamp;
+
+            connections[index].State = 0; // HACK
+
+            index++;
+        }
+
+        PhFree(hvListeners);
+    }
+
+    if (hvConnections)
+    {
+        for (i = 0; i < hvConnections->Count; i++)
+        {
+            connections[index].ProtocolType = PH_NETWORK_PROTOCOL_HYPERV;
+
+            connections[index].LocalEndpoint.Address.Type = PH_NETWORK_TYPE_HYPERV;
+            connections[index].LocalEndpoint.Address.HvAddr = hvConnections->Connection[i].ServiceId;
+
+            if (PhHvSocketIsVSockTemplate(&connections[index].LocalEndpoint.Address.HvAddr))
+                connections[index].LocalEndpoint.Port = hvConnections->Connection[i].Port;
+            else
+                connections[index].LocalEndpoint.Port = 0;
+
+            connections[index].RemoteEndpoint.Address.Type = PH_NETWORK_TYPE_HYPERV;
+            connections[index].RemoteEndpoint.Address.HvAddr = hvConnections->Connection[i].VmId;
+
+            connections[index].ProcessId = UlongToHandle(hvConnections->Connection[i].ProcessId);
+            connections[index].CreateTime = hvConnections->Connection[i].TimeStamp;
+
+            connections[index].State = 1; // HACK
+
+            index++;
+        }
+
+        PhFree(hvConnections);
+    }
+#endif
+
+    *NumberOfConnections = count;
+    *Connections = connections;
+
+    return TRUE;
+}
+
+/**
  * Gets the current network connections.
  *
  * \param[out] Connections A variable which receives an array of network connections. You must
@@ -1756,7 +1917,7 @@ VOID PhpGetHvSocket(
  * \return TRUE if successful, FALSE otherwise.
  */
 _Success_(return)
-BOOLEAN PhGetNetworkConnections(
+BOOLEAN PhGetNetworkConnections_Legacy(
     _Out_ PPH_NETWORK_CONNECTION *Connections,
     _Out_ PULONG NumberOfConnections
     )
@@ -2032,7 +2193,7 @@ BOOLEAN PhGetNetworkConnections(
                 index++;
             }
 
-            PhFree(boundTcpTable);
+            RtlFreeHeap(PhHeapHandle, 0, boundTcpTable);
         }
 
         if (boundTcp6Table)
@@ -2058,7 +2219,7 @@ BOOLEAN PhGetNetworkConnections(
                 index++;
             }
 
-            PhFree(boundTcp6Table);
+            RtlFreeHeap(PhHeapHandle, 0, boundTcp6Table);
         }
     }
 
@@ -2124,6 +2285,37 @@ BOOLEAN PhGetNetworkConnections(
     *Connections = connections;
 
     return TRUE;
+}
+
+/**
+ * Gets the current network connections.
+ *
+ * Uses NSI (Network Stack Interface) on Windows 10+ if enabled via setting,
+ * otherwise falls back to GetExtendedTcpTable/GetExtendedUdpTable.
+ *
+ * \param[out] Connections A variable which receives an array of network connections. You must
+ * free the buffer with PhFree() when you no longer need it.
+ * \param[out] NumberOfConnections A variable which receives the number of network connections.
+ * \return TRUE if successful, FALSE otherwise.
+ */
+_Success_(return)
+BOOLEAN PhGetNetworkConnections(
+    _Out_ PPH_NETWORK_CONNECTION *Connections,
+    _Out_ PULONG NumberOfConnections
+    )
+{
+    // Try NSI if enabled and available
+    if (PhCsEnableNetworkStackInterface)
+    {
+        if (PhGetNetworkConnections_NSI(Connections, NumberOfConnections))
+            return TRUE;
+
+        // Log NSI failure and fall through
+        PhTraceFuncExit("NSI enumeration failed, falling back to legacy");
+    }
+
+    // Fall back to legacy GetExtendedTcpTable approach
+    return PhGetNetworkConnections_Legacy(Connections, NumberOfConnections);
 }
 
 static CONST PH_KEY_VALUE_PAIR PhProtocolTypeStrings[] =
@@ -2222,6 +2414,320 @@ PCPH_STRINGREF PhGetTcpStateName(
     return PhTcpStateStrings[0].Key;
 }
 
+ULONG PhpAppendTcpEndpoints(
+    _In_reads_(RowCount) PNSI_TCP_KEY_ROW Keys,
+    _In_reads_(RowCount) PNSI_TCP_STATUS_ROW Status,
+    _In_reads_(RowCount) PNSI_TCP_OWNER_ROW Owners,
+    _In_ ULONG RowCount,
+    _In_ BOOLEAN Bound,
+    _Out_writes_to_(RowCount, return) PPH_NETWORK_CONNECTION Connections
+    )
+{
+    ULONG count;
+    ULONG i;
+
+    count = 0;
+
+    for (i = 0; i < RowCount; i++)
+    {
+        PNSI_TCP_KEY_ROW keyRow;
+        PNSI_TCP_OWNER_ROW ownerRow;
+        PNSI_TCP_STATUS_ROW statusRow;
+        ADDRESS_FAMILY addressFamily;
+        PPH_NETWORK_CONNECTION connection;
+
+        keyRow = &Keys[i];
+        ownerRow = &Owners[i];
+        statusRow = &Status[i];
+        addressFamily = keyRow->LocalAddress.si_family;
+
+        if (addressFamily != AF_INET && addressFamily != AF_INET6)
+            continue;
+
+        connection = &Connections[count++];
+        connection->ProtocolType = addressFamily == AF_INET ? PH_NETWORK_PROTOCOL_TCP4 : PH_NETWORK_PROTOCOL_TCP6;
+        connection->LocalEndpoint.Address.Type = addressFamily == AF_INET ? PH_NETWORK_TYPE_IPV4 : PH_NETWORK_TYPE_IPV6;
+        connection->LocalEndpoint.Port = _byteswap_ushort(keyRow->LocalAddress.Ipv4.sin_port);
+
+        if (addressFamily == AF_INET)
+            RtlCopyMemory(connection->LocalEndpoint.Address.Ipv4, &keyRow->LocalAddress.Ipv4.sin_addr, sizeof(IN_ADDR));
+        else
+        {
+            RtlCopyMemory(connection->LocalEndpoint.Address.Ipv6, &keyRow->LocalAddress.Ipv6.sin6_addr, sizeof(IN6_ADDR));
+            connection->LocalScopeId = keyRow->LocalAddress.Ipv6.sin6_scope_id;
+        }
+
+        connection->RemoteEndpoint.Address.Type = connection->LocalEndpoint.Address.Type;
+        if (!Bound)
+        {
+            connection->RemoteEndpoint.Port = _byteswap_ushort(keyRow->RemoteAddress.Ipv4.sin_port);
+
+            if (addressFamily == AF_INET)
+                RtlCopyMemory(connection->RemoteEndpoint.Address.Ipv4, &keyRow->RemoteAddress.Ipv4.sin_addr, sizeof(IN_ADDR));
+            else
+            {
+                RtlCopyMemory(connection->RemoteEndpoint.Address.Ipv6, &keyRow->RemoteAddress.Ipv6.sin6_addr, sizeof(IN6_ADDR));
+                connection->RemoteScopeId = keyRow->RemoteAddress.Ipv6.sin6_scope_id;
+            }
+        }
+
+        connection->State = Bound ? MIB_TCP_STATE_RESERVED : statusRow->State;
+        connection->NagleEnabled = statusRow->NagleEnabled;
+        connection->OffloadState = statusRow->OffloadState;
+        connection->AppliedSetting = statusRow->AppliedSetting;
+        connection->ConnectionDuration = statusRow->ConnectionDuration;
+        connection->QosFlowTag = statusRow->QosFlowTag;
+
+        connection->SackEnabled = ownerRow->SackEnabled;
+        connection->TimestampsEnabled = ownerRow->TimestampsEnabled;
+        connection->EcnEnabled = ownerRow->EcnEnabled;
+        connection->DualMode = ownerRow->DualMode;
+        connection->SendWindowScale = ownerRow->SendWindowScale;
+        connection->ReceiveWindowScale = ownerRow->ReceiveWindowScale;
+
+        connection->ProcessId = UlongToHandle(ownerRow->OwningPid);
+        connection->CreateTime = ownerRow->CreateTimestamp;
+        connection->OwnerInfo[0] = ownerRow->OwningModuleInfo;
+    }
+
+    return count;
+}
+
+/**
+ * Enumerates IPv4 and IPv6 TCP connections and optional bound endpoints using NSI.
+ *
+ * \param[out] Connections Array of PH_NETWORK_CONNECTION structures.
+ * \param[out] Count Number of connections enumerated.
+ * \return STATUS_SUCCESS or appropriate NTSTATUS.
+ */
+NTSTATUS PhNsiEnumerateTcpConnections(
+    _Out_ PPH_NETWORK_CONNECTION* Connections,
+    _Out_ PULONG Count
+    )
+{
+    NTSTATUS status;
+    NPI_MODULEID moduleId;
+    PNSI_TCP_KEY_ROW connectionKeys;
+    PNSI_TCP_STATUS_ROW connectionStatus;
+    PNSI_TCP_OWNER_ROW connectionOwners;
+    ULONG connectionCount;
+    PNSI_TCP_KEY_ROW boundKeys;
+    PNSI_TCP_STATUS_ROW boundStatus;
+    PNSI_TCP_OWNER_ROW boundOwners;
+    ULONG boundCount;
+    ULONG totalCount;
+    SIZE_T allocationSize;
+    PPH_NETWORK_CONNECTION connections;
+    ULONG count;
+
+    moduleId = NPI_MS_TCP_MODULEID;
+
+    status = PhNsiAllocateAndGetTable(
+        NsiActive,
+        &moduleId,
+        NsiTcpObjectAllConnections,
+        &connectionKeys,
+        sizeof(NSI_TCP_KEY_ROW),
+        NULL,
+        0,
+        &connectionStatus,
+        sizeof(NSI_TCP_STATUS_ROW),
+        &connectionOwners,
+        sizeof(NSI_TCP_OWNER_ROW),
+        &connectionCount,
+        0
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = PhNsiAllocateAndGetTable(
+        NsiActive,
+        &moduleId,
+        NsiTcpObjectBoundConnections,
+        &boundKeys,
+        sizeof(NSI_TCP_KEY_ROW),
+        NULL,
+        0,
+        &boundStatus,
+        sizeof(NSI_TCP_STATUS_ROW),
+        &boundOwners,
+        sizeof(NSI_TCP_OWNER_ROW),
+        &boundCount,
+        0
+        );
+
+    if (!NT_SUCCESS(status))
+    {
+        // Bound endpoints are optional.
+        boundKeys = NULL;
+        boundStatus = NULL;
+        boundOwners = NULL;
+        boundCount = 0;
+    }
+
+    status = RtlULongAdd(connectionCount, boundCount, &totalCount);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = RtlSIZETMult(totalCount, sizeof(PH_NETWORK_CONNECTION), &allocationSize);
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    connections = totalCount ? PhAllocateZero(allocationSize) : NULL;
+    count = 0;
+
+    if (connectionCount)
+    {
+        count += PhpAppendTcpEndpoints(
+            connectionKeys,
+            connectionStatus,
+            connectionOwners,
+            connectionCount,
+            FALSE,
+            connections
+            );
+    }
+
+    if (boundCount)
+    {
+        count += PhpAppendTcpEndpoints(
+            boundKeys,
+            boundStatus,
+            boundOwners,
+            boundCount,
+            TRUE,
+            &connections[count]
+            );
+    }
+
+    if (count == 0 && connections)
+    {
+        PhFree(connections);
+        connections = NULL;
+    }
+
+    *Connections = connections;
+    *Count = count;
+    status = STATUS_SUCCESS;
+
+CleanupExit:
+    PhNsiFreeTable(connectionKeys, NULL, connectionStatus, connectionOwners);
+    PhNsiFreeTable(boundKeys, NULL, boundStatus, boundOwners);
+    return status;
+}
+
+NTSTATUS PhNsiEnumerateUdpConnections(
+    _Out_ PPH_NETWORK_CONNECTION* Connections,
+    _Out_ PULONG Count
+    )
+{
+    NTSTATUS status;
+    NPI_MODULEID moduleId = NPI_MS_UDP_MODULEID_INIT;
+    PNSI_UDP_KEY_ROW keyTable = NULL;
+    PNSI_UDP_OWNER_ROW ownerTable = NULL;
+    PNSI_UDP_STATUS_ROW statusTable = NULL;
+    ULONG elementCount = 0;
+    SIZE_T capacity;
+    SIZE_T allocationSize;
+    PPH_NETWORK_CONNECTION connections = NULL;
+    ULONG count = 0;
+    ULONG i;
+
+    // The UDP table contains both address families.
+    status = PhNsiAllocateAndGetTable(
+        NsiActive,
+        &moduleId,
+        NsiUdpObjectAllConnections,
+        &keyTable,
+        sizeof(NSI_UDP_KEY_ROW),
+        NULL,
+        0,
+        &statusTable,
+        sizeof(NSI_UDP_STATUS_ROW),
+        &ownerTable,
+        sizeof(NSI_UDP_OWNER_ROW),
+        &elementCount,
+        0
+        );
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    capacity = elementCount;
+
+    if (!NT_SUCCESS(RtlSIZETMult(capacity, sizeof(PH_NETWORK_CONNECTION), &allocationSize)))
+    {
+        status = STATUS_INTEGER_OVERFLOW;
+        goto CleanupExit;
+    }
+
+    if (elementCount != 0)
+        connections = PhAllocateZero(allocationSize);
+
+    for (i = 0; i < elementCount; i++)
+    {
+        PNSI_UDP_KEY_ROW keyRow = &keyTable[i];
+        PNSI_UDP_OWNER_ROW ownerRow = &ownerTable[i];
+        PNSI_UDP_STATUS_ROW statusRow = &statusTable[i];
+        ADDRESS_FAMILY addressFamily = keyRow->AddressFamily;
+        PPH_NETWORK_CONNECTION connection;
+
+        if (addressFamily != AF_INET && addressFamily != AF_INET6)
+            continue;
+
+        connection = &connections[count++];
+        connection->ProtocolType = addressFamily == AF_INET ? PH_NETWORK_PROTOCOL_UDP4 : PH_NETWORK_PROTOCOL_UDP6;
+        connection->LocalEndpoint.Address.Type = addressFamily == AF_INET ? PH_NETWORK_TYPE_IPV4 : PH_NETWORK_TYPE_IPV6;
+        connection->LocalEndpoint.Port = _byteswap_ushort(keyRow->LocalPort);
+
+        if (addressFamily == AF_INET)
+            memcpy(connection->LocalEndpoint.Address.Ipv4, &keyRow->LocalAddressV4, sizeof(IN_ADDR));
+        else
+        {
+            memcpy(connection->LocalEndpoint.Address.Ipv6, &keyRow->LocalAddressV6, sizeof(IN6_ADDR));
+            connection->LocalScopeId = keyRow->LocalScopeId.Value;
+        }
+
+        if (statusRow->RemoteAddress.si_family == AF_INET)
+        {
+            connection->RemoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV4;
+            connection->RemoteEndpoint.Port = _byteswap_ushort(statusRow->RemoteAddress.Ipv4.sin_port);
+            memcpy(connection->RemoteEndpoint.Address.Ipv4, &statusRow->RemoteAddress.Ipv4.sin_addr, sizeof(IN_ADDR));
+        }
+        else if (statusRow->RemoteAddress.si_family == AF_INET6)
+        {
+            connection->RemoteEndpoint.Address.Type = PH_NETWORK_TYPE_IPV6;
+            connection->RemoteEndpoint.Port = _byteswap_ushort(statusRow->RemoteAddress.Ipv6.sin6_port);
+            memcpy(connection->RemoteEndpoint.Address.Ipv6, &statusRow->RemoteAddress.Ipv6.sin6_addr, sizeof(IN6_ADDR));
+            connection->RemoteScopeId = statusRow->RemoteAddress.Ipv6.sin6_scope_id;
+        }
+
+        connection->ProcessId = UlongToHandle(ownerRow->OwningPid);
+        connection->CreateTime = ownerRow->CreateTimestamp;
+        connection->OwnerInfo[0] = ownerRow->OwningModuleInfo;
+        connection->DualMode = ownerRow->DualMode;
+        connection->Flags = ownerRow->Flags;
+        connection->QosFlowTag = (UCHAR)statusRow->TrafficClass;
+    }
+
+    if (count == 0 && connections)
+    {
+        PhFree(connections);
+        connections = NULL;
+    }
+
+    *Connections = connections;
+    *Count = count;
+    status = STATUS_SUCCESS;
+
+CleanupExit:
+    PhNsiFreeTable(keyTable, NULL, statusTable, ownerTable);
+    return status;
+}
+
 VOID PhQueryUdpExemptPortRange(
     _Inout_ PRTL_BITMAP PortBitmap
     )
@@ -2249,7 +2755,7 @@ VOID PhQueryUdpExemptPortRange(
         if (
             NT_SUCCESS(PhQueryKeyLastWriteTime(keyHandle, &lastWriteTime)) &&
             NT_SUCCESS(PhGetSystemBootTime(&bootTime)) &&
-            lastWriteTime.QuadPart > bootTime.QuadPart
+            PhLargeIntegerGreaterThan(lastWriteTime, bootTime)
             )
         {
             NtClose(keyHandle);
@@ -2293,8 +2799,9 @@ VOID PhQueryUdpExemptPortRange(
                         PH_STRINGREF token;
                         PH_STRINGREF firstPart;
                         PH_STRINGREF lastPart;
-                        ULONG64 firstPort;
-                        ULONG64 lastPort;
+                        ULONG64 parsedPort;
+                        USHORT firstPort;
+                        USHORT lastPort;
 
                         PhSplitStringRefAtChar(&remaining, L',', &token, &remaining);
 
@@ -2307,13 +2814,16 @@ VOID PhQueryUdpExemptPortRange(
                         PhTrimStringRef(&firstPart, &whitespace, 0);
                         PhTrimStringRef(&lastPart, &whitespace, 0);
 
-                        if (
-                            PhStringToUInt64(&firstPart, 10, &firstPort) &&
-                            PhStringToUInt64(&lastPart, 10, &lastPort) &&
-                            firstPort <= USHRT_MAX &&
-                            lastPort <= USHRT_MAX &&
-                            firstPort <= lastPort
-                            )
+                        if (!PhStringToUInt64(&firstPart, 10, &parsedPort))
+                            continue;
+                        if (!NT_SUCCESS(RtlULongLongToUShort(parsedPort, &firstPort)))
+                            continue;
+                        if (!PhStringToUInt64(&lastPart, 10, &parsedPort))
+                            continue;
+                        if (!NT_SUCCESS(RtlULongLongToUShort(parsedPort, &lastPort)))
+                            continue;
+
+                        if (firstPort <= lastPort)
                         {
 #ifndef PH_UDP_EXEMPT_RTL_BITMAP
                             RtlSetBits(PortBitmap, (ULONG)firstPort, (ULONG)(lastPort - firstPort + 1));
@@ -2353,12 +2863,14 @@ BOOLEAN PhIsUdpExemptPort(
         PhEndInitOnce(&initOnce);
     }
 
-    if (Port > USHRT_MAX)
+    USHORT portIndex;
+
+    if (!NT_SUCCESS(RtlULongToUShort(Port, &portIndex)))
         return FALSE;
 
 #ifndef PH_UDP_EXEMPT_RTL_BITMAP
-    return !!RtlTestBit(&portBitmap, Port);
+    return !!RtlTestBit(&portBitmap, portIndex);
 #else
-    return BooleanFlagOn(portBitmapBuffer[Port / 32], 1UL << (Port % 32));
+    return BooleanFlagOn(portBitmapBuffer[portIndex / 32], 1UL << (portIndex % 32));
 #endif
 }

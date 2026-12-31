@@ -149,7 +149,7 @@ NTSTATUS UpdateInstallerDownloadThreadStage1(
     UPDATER_DOWNLOAD_RESULT result;
     ULONG downloadMethod;
 
-    memset(&result, 0, sizeof(result));
+    RtlZeroMemory(&result, sizeof(result));
     downloadMethod = PhGetIntegerSetting(SETTING_NAME_DOWNLOAD_METHOD);
 
     switch (downloadMethod)
@@ -218,7 +218,7 @@ NTSTATUS UpdateDownloadInstallerWithWinHttpStage2(
     PH_HTTP_DOWNLOAD_OPTIONS options = { 0 };
     UPDATER_HTTP_DOWNLOAD_CONTEXT downloadContext = { 0 };
 
-    memset(Result, 0, sizeof(UPDATER_DOWNLOAD_RESULT));
+    RtlZeroMemory(Result, sizeof(UPDATER_DOWNLOAD_RESULT));
 
     status = UpdateInitializeWinHttpDownloadStage3(
         Context,
@@ -313,10 +313,10 @@ NTSTATUS UpdateInitializeWinHttpDownloadStage3(
     if (!*UserAgent)
         return STATUS_NO_MEMORY;
 
-    memset(DownloadContext, 0, sizeof(UPDATER_HTTP_DOWNLOAD_CONTEXT));
+    RtlZeroMemory(DownloadContext, sizeof(UPDATER_HTTP_DOWNLOAD_CONTEXT));
     DownloadContext->UpdaterContext = Context;
 
-    memset(Options, 0, sizeof(PH_HTTP_DOWNLOAD_OPTIONS));
+    RtlZeroMemory(Options, sizeof(PH_HTTP_DOWNLOAD_OPTIONS));
     Options->UserAgent = *UserAgent;
     Options->RequestFlags = PH_HTTP_FLAG_SECURE;
     Options->ProtocolFlags = PH_HTTP_PROTOCOL_FLAG_HTTP2;
@@ -536,7 +536,7 @@ EXTERN_C NTSTATUS UpdateVerifyCacheFileSignature(
     PBYTE buffer = NULL;
     ULONG bufferLength;
 
-    memset(Result, 0, sizeof(UPDATER_DOWNLOAD_RESULT));
+    RtlZeroMemory(Result, sizeof(UPDATER_DOWNLOAD_RESULT));
 
     fileName = PhDosPathNameToNtPathName(&Context->SetupFilePath->sr);
     if (!fileName)

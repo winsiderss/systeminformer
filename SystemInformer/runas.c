@@ -1395,7 +1395,9 @@ VOID PhRunAsExecuteCommmand(
 
         PhSplitUserName(&username->sr, &domainPart, &userPart);
 
-        memset(&createInfo, 0, sizeof(PH_CREATE_PROCESS_AS_USER_INFO));
+        RtlZeroMemory(&createInfo, sizeof(createInfo));
+        createInfo.UserFlags = PH_CREATE_PROCESS_AS_USER_WITH_PROFILE | PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID;
+        createInfo.CreationFlags = PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_SUSPENDED;
         createInfo.CommandLine = PhGetString(program);
         createInfo.UserName = PhGetString(userPart);
         createInfo.DomainName = PhGetString(domainPart);
@@ -1408,9 +1410,6 @@ VOID PhRunAsExecuteCommmand(
 
         status = PhCreateProcessAsUser(
             &createInfo,
-            PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_SUSPENDED |
-            PH_CREATE_PROCESS_AS_USER_WITH_PROFILE | PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID,
-            NULL,
             NULL,
             &newProcessHandle,
             NULL
@@ -2750,8 +2749,9 @@ NTSTATUS PhInvokeRunAsService(
     PPH_STRING domainName;
     PPH_STRING userName;
     PH_CREATE_PROCESS_AS_USER_INFO createInfo;
-    HANDLE newProcessHandle = NULL;
-    ULONG flags;
+    HANDLE newProcessHandle;
+
+    newProcessHandle = NULL;
 
     //status = PhSetDesktopWinStaAccess(Parameters->WindowHandle);
 
@@ -2772,7 +2772,9 @@ NTSTATUS PhInvokeRunAsService(
         userName = NULL;
     }
 
-    memset(&createInfo, 0, sizeof(PH_CREATE_PROCESS_AS_USER_INFO));
+    RtlZeroMemory(&createInfo, sizeof(createInfo));
+    createInfo.UserFlags = PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID;
+    createInfo.CreationFlags = PH_CREATE_PROCESS_DEFAULT_ERROR_MODE | PH_CREATE_PROCESS_SUSPENDED;
     createInfo.ApplicationName = Parameters->FileName;
     createInfo.CommandLine = Parameters->CommandLine;
     createInfo.CurrentDirectory = Parameters->CurrentDirectory;
@@ -2783,33 +2785,27 @@ NTSTATUS PhInvokeRunAsService(
     createInfo.SessionId = Parameters->SessionId;
     createInfo.DesktopName = Parameters->DesktopName;
 
-    flags = PH_CREATE_PROCESS_AS_USER_SET_SESSION_ID | PH_CREATE_PROCESS_DEFAULT_ERROR_MODE;
-
     if (Parameters->ProcessId)
     {
         createInfo.ProcessIdWithToken = UlongToHandle(Parameters->ProcessId);
-        flags |= PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN;
+        createInfo.UserFlags |= PH_CREATE_PROCESS_AS_USER_USE_PROCESS_TOKEN;
     }
 
     if (Parameters->UserName)
     {
         createInfo.LogonId = PhRunAsGetLogonId();
-        flags |= PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID;
+        createInfo.UserFlags |= PH_CREATE_PROCESS_AS_USER_SET_LOGON_ID;
     }
 
     if (Parameters->UseLinkedToken)
-        flags |= PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN;
-    //if (Parameters->CreateSuspendedProcess)
-    //    flags |= PH_CREATE_PROCESS_SUSPENDED;
+        createInfo.UserFlags |= PH_CREATE_PROCESS_AS_USER_USE_LINKED_TOKEN;
     if (Parameters->CreateUIAccessProcess)
-        flags |= PH_CREATE_PROCESS_AS_USER_SET_UIACCESS;
+        createInfo.UserFlags |= PH_CREATE_PROCESS_AS_USER_SET_UIACCESS;
     if (!Parameters->NoProfile)
-        flags |= PH_CREATE_PROCESS_AS_USER_WITH_PROFILE;
+        createInfo.UserFlags |= PH_CREATE_PROCESS_AS_USER_WITH_PROFILE;
 
     status = PhCreateProcessAsUser(
         &createInfo,
-        flags | PH_CREATE_PROCESS_SUSPENDED,
-        NULL,
         NULL,
         &newProcessHandle,
         NULL

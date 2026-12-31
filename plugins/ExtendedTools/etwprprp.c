@@ -22,6 +22,10 @@ typedef struct _ET_DISK_CONTEXT
     PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
     BOOLEAN Enabled;
     LONG WindowDpi;
+    LONG GraphMargin;
+    LONG GraphHeaderInset;
+    LONG GraphContentInset;
+    LONG GraphGap;
 
     PH_LAYOUT_MANAGER LayoutManager;
 
@@ -42,6 +46,10 @@ typedef struct _ET_NET_CONTEXT
     PH_CALLBACK_REGISTRATION ProcessesUpdatedRegistration;
     BOOLEAN Enabled;
     LONG WindowDpi;
+    LONG GraphMargin;
+    LONG GraphHeaderInset;
+    LONG GraphContentInset;
+    LONG GraphGap;
 
     PH_LAYOUT_MANAGER LayoutManager;
 
@@ -96,6 +104,10 @@ VOID EtwDiskUpdateWindowDpi(
     )
 {
     Context->WindowDpi = PhGetWindowDpi(Context->WindowHandle);
+    Context->GraphMargin = PhScaleToDisplay(13, Context->WindowDpi);
+    Context->GraphHeaderInset = PhScaleToDisplay(20, Context->WindowDpi);
+    Context->GraphContentInset = PhScaleToDisplay(10, Context->WindowDpi);
+    Context->GraphGap = PhScaleToDisplay(3, Context->WindowDpi);
     PhLayoutManagerUpdate(&Context->LayoutManager, Context->WindowDpi);
     PhLayoutManagerLayout(&Context->LayoutManager);
 }
@@ -105,6 +117,10 @@ VOID EtwNetworkUpdateWindowDpi(
     )
 {
     Context->WindowDpi = PhGetWindowDpi(Context->WindowHandle);
+    Context->GraphMargin = PhScaleToDisplay(13, Context->WindowDpi);
+    Context->GraphHeaderInset = PhScaleToDisplay(20, Context->WindowDpi);
+    Context->GraphContentInset = PhScaleToDisplay(10, Context->WindowDpi);
+    Context->GraphGap = PhScaleToDisplay(3, Context->WindowDpi);
     PhLayoutManagerUpdate(&Context->LayoutManager, Context->WindowDpi);
     PhLayoutManagerLayout(&Context->LayoutManager);
 }
@@ -354,10 +370,10 @@ VOID EtwDiskGetGraphRects(
     LONG graphWidth;
     LONG graphHeight;
 
-    margin.left = margin.top = margin.right = margin.bottom = PhScaleToDisplay(13, Context->WindowDpi);
-    innerMargin.left = innerMargin.right = innerMargin.bottom = PhScaleToDisplay(10, Context->WindowDpi);
-    innerMargin.top = PhScaleToDisplay(20, Context->WindowDpi);
-    between = PhScaleToDisplay(3, Context->WindowDpi);
+    margin.left = margin.top = margin.right = margin.bottom = Context->GraphMargin;
+    innerMargin.left = innerMargin.right = innerMargin.bottom = Context->GraphContentInset;
+    innerMargin.top = Context->GraphHeaderInset;
+    between = Context->GraphGap;
 
     PhGetClientRect(Context->WindowHandle, &clientRect);
 
@@ -395,7 +411,7 @@ VOID EtwDiskCreateGraphs(
 
     EtwDiskGetGraphRects(Context, groupRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtwDiskGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -676,10 +692,10 @@ VOID EtwNetworkGetGraphRects(
     LONG graphWidth;
     LONG graphHeight;
 
-    margin.left = margin.top = margin.right = margin.bottom = PhScaleToDisplay(13, Context->WindowDpi);
-    innerMargin.left = innerMargin.right = innerMargin.bottom = PhScaleToDisplay(10, Context->WindowDpi);
-    innerMargin.top = PhScaleToDisplay(20, Context->WindowDpi);
-    between = PhScaleToDisplay(3, Context->WindowDpi);
+    margin.left = margin.top = margin.right = margin.bottom = Context->GraphMargin;
+    innerMargin.left = innerMargin.right = innerMargin.bottom = Context->GraphContentInset;
+    innerMargin.top = Context->GraphHeaderInset;
+    between = Context->GraphGap;
 
     PhGetClientRect(Context->WindowHandle, &clientRect);
 
@@ -717,7 +733,7 @@ VOID EtwNetworkCreateGraphs(
 
     EtwNetworkGetGraphRects(Context, groupRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtwNetworkGraphMessageCallback;
     graphCreateParams.Context = Context;

@@ -743,7 +743,9 @@ NTSTATUS PhCallNamedPipe(
         status = PhConnectPipeZ(&pipeHandle, PipeName);
     }
 
-    if (NT_SUCCESS(status))
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
     {
         FILE_PIPE_INFORMATION pipeInfo;
         IO_STATUS_BLOCK isb;
@@ -761,18 +763,19 @@ NTSTATUS PhCallNamedPipe(
             );
     }
 
-    if (NT_SUCCESS(status))
-    {
-        status = PhTransceiveNamedPipe(
-            pipeHandle,
-            InputBuffer,
-            InputBufferLength,
-            OutputBuffer,
-            OutputBufferLength,
-            NULL
-            );
-    }
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
 
+    status = PhTransceiveNamedPipe(
+        pipeHandle,
+        InputBuffer,
+        InputBufferLength,
+        OutputBuffer,
+        OutputBufferLength,
+        NULL
+        );
+
+CleanupExit:
     if (pipeHandle)
     {
         IO_STATUS_BLOCK ioStatusBlock;

@@ -97,7 +97,7 @@ RtlRaiseNoncontinuableException(
     );
 #endif // PHNT_VERSION >= PHNT_WINDOWS_10_20H1
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 /**
  * Identifies the continuation operation requested from NtContinueEx.
  */
@@ -108,6 +108,7 @@ typedef enum _KCONTINUE_TYPE
     KCONTINUE_LONGJUMP, // Perform a long-jump continuation.
     KCONTINUE_SET,      // Set the supplied continuation context.
     KCONTINUE_LAST,     // Maximum continuation type value.
+    KCONTINUE_INVALID = KCONTINUE_LAST
 } KCONTINUE_TYPE;
 
 /**
@@ -144,6 +145,7 @@ NtContinueEx(
     _In_ PCONTEXT ContextRecord,
     _In_ PVOID ContinueArgument // PKCONTINUE_ARGUMENT and BOOLEAN are valid
     );
+#endif // PHNT_VERSION >= PHNT_WINDOWS_10_20H1
 
 /**
  * Continues execution from a supplied processor context.
@@ -160,8 +162,6 @@ NtContinue(
     _In_ PCONTEXT ContextRecord,
     _In_ BOOLEAN TestAlert
     );
-
-#endif // PHNT_VERSION >= PHNT_WINDOWS_10
 
 /**
  * Raises an exception using the supplied exception and processor context records.

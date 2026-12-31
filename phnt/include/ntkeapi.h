@@ -202,7 +202,7 @@ NtSetDebugFilterState(
  * \return STATUS_SUCCESS (0) if the yield path succeeds, or the informational
  * STATUS_NO_YIELD_PERFORMED (0x40000024) if no yield is performed. Neither status
  * establishes that a particular other thread ran or completed work.
- * \remarks The x64 entry calls KeYieldExecution with flags 0
+ * \remarks The routine calls KeYieldExecution with flags 0
  * and returns its status. The scheduler inspects both the current processor's
  * ready summary and its shared ready queue; a no-yield result is not proof that
  * there are no runnable threads anywhere in the system. Use an actual waitable

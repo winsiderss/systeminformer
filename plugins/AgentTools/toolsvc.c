@@ -353,7 +353,7 @@ VOID AtpListServices(
     ULONG uncachedCount = 0;
     NTSTATUS status;
 
-    memset(&filter, 0, sizeof(AT_SERVICE_FILTER));
+    RtlZeroMemory(&filter, sizeof(AT_SERVICE_FILTER));
     verifySignatures = AtJsonGetObjectBoolean(Call->Arguments, "verify_signatures");
 
     if (Call->Arguments)

@@ -93,7 +93,7 @@ VOID WeShowWindowsDialog(
         PWINDOWS_CONTEXT context;
 
         context = PhCreateAlloc(sizeof(WINDOWS_CONTEXT));
-        memset(context, 0, sizeof(WINDOWS_CONTEXT));
+        RtlZeroMemory(context, sizeof(WINDOWS_CONTEXT));
         RtlCopyMemory(&context->Selector, Selector, sizeof(WE_WINDOW_SELECTOR));
         context->ColorNew = PhGetIntegerSetting(L"ColorNew");
         context->ColorRemoved = PhGetIntegerSetting(L"ColorRemoved");
@@ -120,7 +120,7 @@ VOID WeShowWindowsPropPage(
     PWINDOWS_CONTEXT context;
 
     context = PhCreateAlloc(sizeof(WINDOWS_CONTEXT));
-    memset(context, 0, sizeof(WINDOWS_CONTEXT));
+    RtlZeroMemory(context, sizeof(WINDOWS_CONTEXT));
     RtlCopyMemory(&context->Selector, Selector, sizeof(WE_WINDOW_SELECTOR));
     context->ColorNew = PhGetIntegerSetting(L"ColorNew");
     context->ColorRemoved = PhGetIntegerSetting(L"ColorRemoved");
@@ -2281,6 +2281,14 @@ INT_PTR CALLBACK WepWindowsPageProc(
         {
             if (PhBeginPropPageLayout(WindowHandle, propPageContext))
                 PhEndPropPageLayout(WindowHandle, propPageContext);
+        }
+        break;
+    case WM_DPICHANGED_AFTERPARENT:
+        {
+            HFONT treeWindowFont;
+
+            if (treeWindowFont = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle)))
+                PhSwapReferenceFont(&context->TreeWindowFont, context->TreeNewHandle, treeWindowFont, TRUE);
         }
         break;
     case WE_WM_WINDOWS_UPDATED:

@@ -189,7 +189,7 @@ VOID ShowDbCheckForUpdatesDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED | TDF_ENABLE_HYPERLINKS;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -213,7 +213,7 @@ VOID ShowDbCheckingForUpdatesDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SHOW_MARQUEE_PROGRESS_BAR;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -235,7 +235,7 @@ VOID ShowDbInstallRestartDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
@@ -259,7 +259,7 @@ VOID ShowDbUpdateFailedDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     //config.pszMainIcon = MAKEINTRESOURCE(65529);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_CAN_BE_MINIMIZED;
@@ -305,7 +305,7 @@ VOID ShowDbInvalidSettingsDialog(
 {
     TASKDIALOGCONFIG config;
 
-    memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+    RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
     config.cbSize = sizeof(TASKDIALOGCONFIG);
     config.dwFlags = TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION;
     config.dwCommonButtons = TDCBF_CLOSE_BUTTON;

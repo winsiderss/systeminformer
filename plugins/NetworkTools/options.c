@@ -55,6 +55,8 @@ INT_PTR CALLBACK OptionsDlgProc(
             PhInitializeLayoutManager(&LayoutManager, WindowHandle);
             PhAddLayoutItem(&LayoutManager, GetDlgItem(WindowHandle, IDC_DATABASE), NULL, PH_ANCHOR_TOP | PH_ANCHOR_LEFT | PH_ANCHOR_RIGHT);
             PhAddLayoutItem(&LayoutManager, GetDlgItem(WindowHandle, IDC_BROWSE), NULL, PH_ANCHOR_TOP | PH_ANCHOR_RIGHT);
+
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
         }
         break;
     case WM_DESTROY:

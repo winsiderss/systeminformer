@@ -77,8 +77,13 @@ typedef struct _LDR_DDAG_NODE
     LIST_ENTRY Modules;
     PLDR_SERVICE_TAG_RECORD ServiceTagList;
     ULONG LoadCount;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_8 && PHNT_VERSION < PHNT_WINDOWS_10
+    ULONG ReferenceCount;
+    ULONG DependencyCount;
+#else
     ULONG LoadWhileUnloadingCount; // ReferenceCount before WIN10
     ULONG LowestLink; // DependencyCount before WIN10
+#endif
     union
     {
         LDRP_CSLIST Dependencies;
@@ -88,6 +93,9 @@ typedef struct _LDR_DDAG_NODE
     LDR_DDAG_STATE State;
     SINGLE_LIST_ENTRY CondenseLink;
     ULONG PreorderNumber;
+#if defined(_AMD64_) && !defined(_M_ARM64EC) && PHNT_VERSION >= PHNT_WINDOWS_8 && PHNT_VERSION < PHNT_WINDOWS_10
+    ULONG LowestLink;
+#endif
 } LDR_DDAG_NODE, *PLDR_DDAG_NODE;
 
 /**
@@ -375,7 +383,7 @@ NTSYSAPI
 NTSTATUS
 NTAPI
 LdrLoadDll(
-    _In_opt_ PCWSTR DllPath,
+    _In_opt_ PLDR_DLL_PATH DllPath,
     _In_opt_ PULONG DllCharacteristics,
     _In_ PCUNICODE_STRING DllName,
     _Out_ PVOID *DllHandle
@@ -414,7 +422,7 @@ NTSYSAPI
 NTSTATUS
 NTAPI
 LdrGetDllHandle(
-    _In_opt_ PCWSTR DllPath,
+    _In_opt_ PLDR_DLL_PATH DllPath,
     _In_opt_ PULONG DllCharacteristics,
     _In_ PCUNICODE_STRING DllName,
     _Out_ PVOID *DllHandle
@@ -437,15 +445,14 @@ LdrGetDllHandle(
  * \return NTSTATUS Successful or errant status.
  * \remarks For ordinary lookups Flags=0 adds a load reference, while
  * LDR_GET_DLL_HANDLE_EX_UNCHANGED_REFCOUNT avoids it. The pin flag has different lifetime semantics. A
- * failed lookup can preserve the handle output. Do not treat every successful lookup as a reference to
- * unload.
+ * failed lookup can preserve the handle output. Do not treat every successful lookup as a reference to unload.
  */
 NTSYSAPI
 NTSTATUS
 NTAPI
 LdrGetDllHandleEx(
     _In_ ULONG Flags,
-    _In_opt_ PCWSTR DllPath,
+    _In_opt_ PLDR_DLL_PATH DllPath,
     _In_opt_ PULONG DllCharacteristics,
     _In_ PCUNICODE_STRING DllName,
     _Out_ PVOID *DllHandle
@@ -500,8 +507,7 @@ LdrGetDllHandleByName(
  * \return NTSTATUS Successful or errant status.
  * \remarks Copies into caller-owned Buffer/MaximumLength; it does not allocate a UNICODE_STRING buffer.
  * Length is the number of bytes actually copied, including on STATUS_BUFFER_TOO_SMALL, not the required
- * full-name size. A terminator is written only when two extra bytes fit. NULL DllHandle selects the
- * executable image.
+ * full-name size. A terminator is written only when two extra bytes fit. NULL DllHandle selects the executable image.
  */
 NTSYSAPI
 NTSTATUS
@@ -540,8 +546,7 @@ LdrGetDllPath(
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getdlldirectoryw
  * \remarks Reads Buffer and MaximumLength supplied by the caller. A short buffer
  * receives STATUS_BUFFER_TOO_SMALL and Length equal to the required byte count including the WCHAR
- * terminator; this differs from LdrGetDllFullName. The queried value is process DLL-directory state, not the
- * working directory.
+ * terminator; this differs from LdrGetDllFullName. The queried value is process DLL-directory state, not the working directory.
  */
 NTSYSAPI
 NTSTATUS
@@ -575,8 +580,7 @@ LdrSetDllDirectory(
  * \param DllHandle A handle to the DLL (base address).
  * \return NTSTATUS Successful or errant status.
  * \remarks Acquires another load reference for an already loaded image; Flags=0 is the ordinary
- * balanced-reference form. Pinning is a stronger lifetime operation and should not be used merely to protect
- * a short query.
+ * balanced-reference form. Pinning is a stronger lifetime operation and should not be used merely to protect a short query.
  */
 NTSYSAPI
 NTSTATUS
@@ -623,8 +627,7 @@ LdrGetProcedureAddress(
  * \param Flags Flags to modify the behavior of the function.
  * \return NTSTATUS Successful or errant status.
  * \remarks Resolves an export with LDR_GET_PROCEDURE_ADDRESS_* policy flags and forwards the caller address
- * to the common worker. The returned address is borrowed from loaded-image lifetime, not separately
- * allocated storage.
+ * to the common worker. The returned address is borrowed from loaded-image lifetime, not separately allocated storage.
  */
 NTSYSAPI
 NTSTATUS
@@ -1727,8 +1730,7 @@ LdrEnumResources(
  * \param Entry On success, receives a pointer to the LDR_DATA_TABLE_ENTRY structure corresponding to the module containing the specified address.
  * \return NTSTATUS Successful or errant status.
  * \remarks Finds the loaded-image entry containing an address, including an address within an exported
- * function. The returned loader entry is borrowed internal state; this query does not make the entry safe
- * across concurrent unloads.
+ * function. The returned loader entry is borrowed internal state; this query does not make the entry safe across concurrent unloads.
  */
 NTSYSAPI
 NTSTATUS
@@ -1880,7 +1882,8 @@ typedef struct _RTL_PROCESS_MODULE_INFORMATION_EX
  * \param ReturnedSize An optional pointer to a variable that receives the actual size of the module information.
  * \return NTSTATUS Successful or errant status.
  * \remarks Enumerates modules of the current process into caller-owned output storage. A NULL buffer with
- * Size=0 reports the needed bytes through ReturnedSize and STATUS_INFO_LENGTH_MISMATCH. Retry after allocation; module activity can change the required size.
+ * Size=0 reports the needed bytes through ReturnedSize and STATUS_INFO_LENGTH_MISMATCH.
+ * Retry after allocation; module activity can change the required size.
  */
 NTSYSAPI
 NTSTATUS
@@ -1921,7 +1924,7 @@ LdrEnumerateLoadedModules(
  * The LdrOpenImageFileOptionsKey routine opens the image file options key.
  *
  * \param SubKey A pointer to a UNICODE_STRING structure containing the subkey.
- * \param Wow64 Ignored on 10.0.26100 (the export aliases RtlOpenImageFileOptionsKey, which always opens the native view).
+ * \param Wow64 Ignored on Windows 11 24H2 (the export aliases RtlOpenImageFileOptionsKey, which always opens the native view).
  * \param NewKeyHandle A pointer to a variable that receives the new key handle.
  * \return NTSTATUS Successful or errant status.
  */
@@ -1989,7 +1992,7 @@ LdrQueryImageFileExecutionOptions(
  * \param Buffer A pointer to a buffer to receive the value.
  * \param BufferSize The size of the buffer.
  * \param ReturnedLength An optional pointer to a variable that receives the length of the returned value.
- * \param Wow64 Ignored on 10.0.26100: the export aliases RtlQueryImageFileExecutionOptions, which takes only the first six parameters.
+ * \param Wow64 Ignored on Windows 11 24H2: the export aliases RtlQueryImageFileExecutionOptions, which takes only the first six parameters.
  * \return NTSTATUS Successful or errant status.
  */
 NTSYSAPI
@@ -2414,8 +2417,8 @@ LdrFlushAlternateResourceModules(
 // rev
 /**
  * The LDR_DLL_REDIRECTION_CALLBACK routine is a callback used by the loader to allow a process to redirect DLL loading requests.
- * It is not an ntdll export (no LdrDllRedirectionCallback export exists on 10.0.26100), so it is declared as a callback type.
- * The registration export, LdrSetAppCompatDllRedirectionCallback, is a `return 0` stub on 10.0.26100; the parameter list
+ * It is not an ntdll export (no LdrDllRedirectionCallback export exists on Windows 11 24H2), so it is declared as a callback type.
+ * The registration export, LdrSetAppCompatDllRedirectionCallback, is a `return 0` stub on Windows 11 24H2; the parameter list
  * below does not establish a callable registration contract.
  *
  * \param Flags Bitwise flags indicating the context of the redirection request.

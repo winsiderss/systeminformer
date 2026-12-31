@@ -201,7 +201,7 @@ VOID PvRuntimeDebugAddNativeBuildInfo(
                 (PCSTR)section->Name,
                 IMAGE_SIZEOF_SHORT_NAME,
                 nameBuffer,
-                IMAGE_SIZEOF_SHORT_NAME,
+                RTL_NUMBER_OF(nameBuffer),
                 &returnCount
                 );
 

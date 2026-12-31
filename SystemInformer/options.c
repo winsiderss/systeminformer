@@ -3854,6 +3854,7 @@ static COLOR_ITEM ColorItems[] =
     COLOR_ITEM(SETTING_COLOR_THREAD_GUI_THREADS, PH_OPTIONS_HIGHLIGHTING_GROUP_THREADS, L"GUI threads", L"Highlight GUI threads in the Threads list."),
     COLOR_ITEM(SETTING_COLOR_NETWORK_UNKNOWN_PROCESS, PH_OPTIONS_HIGHLIGHTING_GROUP_NETWORK, L"Unknown process", L"Highlight network items whose owning process is unknown."),
     COLOR_ITEM(SETTING_COLOR_NETWORK_SUBSYSTEM_PROCESS, PH_OPTIONS_HIGHLIGHTING_GROUP_NETWORK, L"Subsystem process", L"Highlight network items owned by subsystem processes."),
+    COLOR_ITEM(SETTING_COLOR_NETWORK_DUAL_MODE, PH_OPTIONS_HIGHLIGHTING_GROUP_NETWORK, L"Dual mode", L"Highlight network items using dual mode."),
     COLOR_ITEM(SETTING_COLOR_ENVIRONMENT_PROCESS, PH_OPTIONS_HIGHLIGHTING_GROUP_ENVIRONMENT, L"Process environment", L"Highlight process environment variables in the Environment page."),
     COLOR_ITEM(SETTING_COLOR_ENVIRONMENT_USER, PH_OPTIONS_HIGHLIGHTING_GROUP_ENVIRONMENT, L"User environment", L"Highlight user environment variables in the Environment page."),
     COLOR_ITEM(SETTING_COLOR_ENVIRONMENT_SYSTEM, PH_OPTIONS_HIGHLIGHTING_GROUP_ENVIRONMENT, L"System environment", L"Highlight system environment variables in the Environment page."),

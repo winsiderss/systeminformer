@@ -127,7 +127,7 @@ typedef enum _PLUGPLAY_CONTROL_CLASS
 
 // rev
 // Payloads for the six non-NULL entries in PlugPlayHandlerTable on
-// ntoskrnl 10.0.26100.9457 (AMD64). The remaining control classes are retained
+// ntoskrnl on Windows 11 24H2 (AMD64). The remaining control classes are retained
 // for compatibility, but return STATUS_NOT_IMPLEMENTED.
 // DeviceInstance.Length must be even and in the range 2..400 bytes; its
 // MaximumLength is not used by these handlers. Device interface names use
@@ -278,7 +278,8 @@ typedef enum _DEVICE_USAGE_NOTIFICATION_TYPE
     DeviceUsageTypeDumpFile,
     DeviceUsageTypeBoot,
     DeviceUsageTypePostDisplay,
-    DeviceUsageTypeGuestAssigned
+    DeviceUsageTypeGuestAssigned,
+    DeviceUsageTypeInlineCryptoEngine
 } DEVICE_USAGE_NOTIFICATION_TYPE, *PDEVICE_USAGE_NOTIFICATION_TYPE;
 
 #if (PHNT_VERSION < PHNT_WINDOWS_8)
@@ -311,7 +312,7 @@ NtGetPlugPlayEvent(
  * \param PnPControlDataLength The size, in bytes, of the control data structure (not its pointed-to buffers).
  * The length must exactly match the selected class; a mismatch returns STATUS_INVALID_PARAMETER_MIX.
  * \remarks User-mode callers require SeTcbPrivilege. The control buffer must be 4-byte aligned;
- * pointed-to WCHAR buffers must be 2-byte aligned. On ntoskrnl 10.0.26100.9457, only Property,
+ * pointed-to WCHAR buffers must be 2-byte aligned. On Windows 11 24H2, only Property,
  * GetRelatedDevice, DeviceStatus, GetDeviceDepth, QueryDeviceRelations and GetDeviceInterfaceEnabled
  * are implemented. GetDeviceDepth and QueryDeviceRelations are not permitted in a server silo.
  * STATUS_BUFFER_TOO_SMALL still copies the control structure back, allowing size-query calls.
@@ -375,8 +376,7 @@ NtDisableLastKnownGood(
  * \param TargetInstancePath A pointer to the path of the target partition unit to be replaced.
  * \param SpareInstancePath A pointer to the path of the spare partition unit to use as replacement.
  * \param Flags Zero to replace the target with the spare, or 0x80000000 to test device quiesce/wake.
- * In test mode, both instance-path pointers are ignored and may be NULL. Other values return
- * STATUS_INVALID_PARAMETER_3.
+ * In test mode, both instance-path pointers are ignored and may be NULL. Other values return STATUS_INVALID_PARAMETER_3.
  * \remarks Requires a user-mode caller with SeShutdownPrivilege. Test mode is not a read-only query;
  * it quiesces and wakes devices.
  * \return NTSTATUS Successful or errant status.

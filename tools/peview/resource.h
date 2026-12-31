@@ -57,6 +57,7 @@
 #define IDD_PECLRTABLEPREVIEW           176
 #define IDD_PERESOURCEVIEW              177
 #define IDD_PERUNTIMEDEBUG              178
+#define IDD_LIBHEX                      179
 #define IDD_CONTAINER                   205
 #define IDB_SEARCH_REGEX_MODERN_DARK    206
 #define IDB_SEARCH_REGEX_MODERN_LIGHT   207
@@ -124,6 +125,7 @@
 #define IDC_START_SEARCH                1505
 #define IDC_START_GETSTARTED            1506
 #define IDC_THEMEMODE                   1507
+#define IDC_START_OPEN_PATH             1508
 
 // Next default values for new objects
 // 

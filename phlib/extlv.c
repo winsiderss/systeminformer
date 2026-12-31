@@ -50,12 +50,15 @@ typedef struct _PH_EXTLV_CONTEXT
     PPH_EXTLV_GET_ITEM_COLOR ItemColorFunction;
     PPH_EXTLV_DRAW_SUBITEM SubItemDrawFunction;
     PPH_EXTLV_GET_ITEM_FONT ItemFontFunction;
+    PPH_EXTLV_GET_SUBITEM_TEXT_COLOR SubItemTextColorFunction;
     HFONT FontHandle;
 
     // Misc.
 
     LONG EnableRedraw;
     LONG WindowDpi;
+    LONG RemainingSpaceColumn;
+    LONG RemainingSpaceWidth;
     HCURSOR Cursor;
     PPH_LISTVIEW_CONTEXT ListViewContext;
 } PH_EXTLV_CONTEXT, *PPH_EXTLV_CONTEXT;
@@ -135,7 +138,10 @@ VOID PhSetExtendedListViewEx(
 
     context->ListViewContext = PhListView_Initialize(WindowHandle);
 
-    if (context->FontHandle = PhCreateTreeWindowFont(PhGetWindowDpi(WindowHandle)))
+    context->WindowDpi = PhGetWindowDpi(WindowHandle);
+    context->RemainingSpaceColumn = INT_ERROR;
+
+    if (context->FontHandle = PhCreateTreeWindowFont(context->WindowDpi))
         SetWindowFont(WindowHandle, context->FontHandle, FALSE);
 
     context->OldWndProc = PhGetWindowProcedure(WindowHandle);
@@ -183,6 +189,43 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
 
             switch (header->code)
             {
+            case NM_CUSTOMDRAW:
+                {
+                    HWND headerHandle;
+
+                    if (!PhEnableThemeSupport)
+                        break;
+
+                    if (PhListView_GetBackgroundColor(context->ListViewContext) != RGB(0, 0, 0))
+                        break;
+
+                    if (!PhListView_GetHeader(context->ListViewContext, &headerHandle))
+                        break;
+
+                    if (header->hwndFrom != headerHandle)
+                        break;
+
+                    LPNMCUSTOMDRAW customDraw = (LPNMCUSTOMDRAW)header;
+                    LRESULT result = CallWindowProc(context->OldWndProc, WindowHandle, WindowMessage, wParam, lParam);
+
+                    if (customDraw->dwDrawStage == CDDS_PREPAINT)
+                        return result | CDRF_NOTIFYPOSTPAINT;
+
+                    if (customDraw->dwDrawStage == CDDS_POSTPAINT)
+                    {
+                        RECT borderRect;
+
+                        if (PhGetClientRect(headerHandle, &borderRect) && borderRect.bottom > borderRect.top)
+                        {
+                            COLORREF oldColor = SetDCBrushColor(customDraw->hdc, PhThemeWindowBorderColor);
+                            borderRect.top = borderRect.bottom - 1;
+                            FillRect(customDraw->hdc, &borderRect, PhStockDcBrush);
+                            SetDCBrushColor(customDraw->hdc, oldColor);
+                        }
+                    }
+
+                    return result;
+                }
             case HDN_ITEMCLICK:
                 {
                     HWND headerHandle;
@@ -311,7 +354,7 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                                     }
 
                                     SendMessage(WindowHandle, WM_SETREDRAW, TRUE, 0);
-                                    InvalidateRect(WindowHandle, NULL, FALSE);
+                                    PhInvalidateRect(WindowHandle, NULL, FALSE);
                                 }
                             }
                             break;
@@ -422,10 +465,15 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                                         customDraw->clrText = RGB(0xff, 0xff, 0xff);
                                 }
 
-                                if (newFont)
-                                    return CDRF_NEWFONT;
-                                else
-                                    return CDRF_DODEFAULT;
+                                {
+                                    ULONG result = newFont ? CDRF_NEWFONT : CDRF_DODEFAULT;
+
+                                    // Per-subitem text colors are skipped for colored, hot and selected rows. (dmex)
+                                    if (context->SubItemTextColorFunction && !selected && !colorChanged)
+                                        result |= CDRF_NOTIFYSUBITEMDRAW;
+
+                                    return result;
+                                }
                             }
                             break;
                         case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
@@ -438,6 +486,23 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                                 context->Context
                                 ))
                                 return CDRF_SKIPDEFAULT;
+
+                            if (context->SubItemTextColorFunction)
+                            {
+                                COLORREF textColor = context->SubItemTextColorFunction(
+                                    (LONG)customDraw->nmcd.dwItemSpec,
+                                    customDraw->iSubItem,
+                                    (PVOID)customDraw->nmcd.lItemlParam,
+                                    context->Context
+                                    );
+
+                                // The text color persists between subitems, always reset it.
+                                if (textColor == CLR_DEFAULT)
+                                    textColor = PhEnableThemeSupport ? PhThemeWindowTextColor : GetSysColor(COLOR_WINDOWTEXT);
+
+                                customDraw->clrText = textColor;
+                                return CDRF_NEWFONT;
+                            }
                             break;
                         }
                     }
@@ -501,8 +566,6 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
     case ELVM_INIT:
         {
             HWND windowHandle;
-
-            context->WindowDpi = PhGetWindowDpi(WindowHandle);
 
             if (PhListView_GetHeader(context->ListViewContext, &windowHandle))
             {
@@ -576,6 +639,9 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                 if (availableWidth < 40)
                     return TRUE;
 
+                context->RemainingSpaceColumn = column;
+                context->RemainingSpaceWidth = availableWidth;
+
                 currentWidth = 0;
 
                 if (context->ListViewContext)
@@ -638,6 +704,11 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
             context->ItemFontFunction = (PPH_EXTLV_GET_ITEM_FONT)lParam;
         }
         return TRUE;
+    case ELVM_SETSUBITEMTEXTCOLORFUNCTION:
+        {
+            context->SubItemTextColorFunction = (PPH_EXTLV_GET_SUBITEM_TEXT_COLOR)lParam;
+        }
+        return TRUE;
     case ELVM_SETREDRAW:
         {
             if (wParam)
@@ -648,7 +719,7 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
             if (context->EnableRedraw == 1)
             {
                 CallWindowProc(oldWndProc, WindowHandle, WM_SETREDRAW, TRUE, 0);
-                InvalidateRect(WindowHandle, NULL, FALSE);
+                PhInvalidateRect(WindowHandle, NULL, FALSE);
             }
             else if (context->EnableRedraw == 0)
             {
@@ -759,13 +830,14 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
             HFONT fontHandle;
             LONG listviewDpi;
             LVCOLUMN lvColumn;
+            BOOLEAN fillRemainingSpace;
             ULONG i;
 
             i = 0;
             lvColumn.mask = LVCF_WIDTH;
             listviewDpi = PhGetWindowDpi(WindowHandle);
 
-            if (context->WindowDpi == 0)
+            if (context->WindowDpi == 0 || context->WindowDpi == listviewDpi)
                 break;
 
             if (fontHandle = PhCreateTreeWindowFont(listviewDpi))
@@ -773,6 +845,12 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
 
             // Workaround the ListView using incorrect widths for header columns by re-setting the width. (dmex)
             // Note: This resets the width a second time after the header control has already set the width.
+
+            // The parent may have already sized this column for the new DPI, and scaling it again
+            // would leave it too wide or too narrow. Skip this when the user has resized the column.
+            fillRemainingSpace =
+                context->RemainingSpaceColumn != INT_ERROR &&
+                ListView_GetColumnWidth(WindowHandle, context->RemainingSpaceColumn) == context->RemainingSpaceWidth;
 
             ExtendedListView_SetRedraw(WindowHandle, FALSE);
 
@@ -808,9 +886,12 @@ LRESULT CALLBACK PhpExtendedListViewWndProc(
                 i++;
             }
 
-            ExtendedListView_SetRedraw(WindowHandle, TRUE);
-
             context->WindowDpi = listviewDpi;
+
+            if (fillRemainingSpace)
+                ExtendedListView_SetColumnWidth(WindowHandle, context->RemainingSpaceColumn, ELVSCW_AUTOSIZE_REMAININGSPACE);
+
+            ExtendedListView_SetRedraw(WindowHandle, TRUE);
         }
         break;
     case WM_MOUSEWHEEL:

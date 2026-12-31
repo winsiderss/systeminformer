@@ -47,6 +47,7 @@ EXPORTS
     PhCreateSearchControl2
     PhCreateServiceListControl
     PhCreateWindowTargeting
+    PhDelayLoadResolve
     PhDeleteMemoryItemList
     PhDeleteStaticWindowIcon
     PhDeleteTreeNewColumnMenu
@@ -89,6 +90,7 @@ EXPORTS
     PhGetBuildVersionNumbers
     PhGetClientIdName
     PhGetClientIdNameEx
+    PhGetCorrelationVectorString
     PhGetDeviceIcon
     PhGetDeviceProperty
     PhGetFilterSupportNetworkTreeList
@@ -144,6 +146,8 @@ EXPORTS
     PhInitializeWindowThemeEditControl
     PhInitializeWindowThemeMainMenu
     PhInsertCopyCellEMenuItem
+    PhInsertCopyCellEMenuItemEx
+    PhSetEMenuItemGlyph
     PhInsertCopyListViewEMenuItem
     PhInsertHandleObjectPropertiesEMenuItems
     PhInvalidateAllProcessNodes
@@ -372,8 +376,6 @@ EXPORTS
     PhfWakeForReleaseQueuedLock
 
 ; phconfig
-    PhCpuKernelUsage DATA
-    PhCpuUserUsage DATA
     PhIsExecutingInWow64
     PhSystemBasicInformation DATA
 
@@ -456,6 +458,7 @@ EXPORTS
     PhDeleteCallback
     PhDeleteFreeList
     PhDeleteStringBuilder
+    PhDetectCpuIdFeaturesSlow
     PhDivideSinglesBySingle
     PhDoesNameContainWildCards
     PhDosErrorToNtStatus
@@ -535,6 +538,7 @@ EXPORTS
     PhLocalTimeToSystemTime
     PhLowerBoundElementAvlTree
     PhLowerDualBoundElementAvlTree
+    PhLowerStringRefInto
     PhMaximumElementAvlTree
     PhMaxMemorySingles
     PhMinimumElementAvlTree
@@ -587,6 +591,7 @@ EXPORTS
     PhUnregisterCallback
     PhUpperBoundElementAvlTree
     PhUpperDualBoundElementAvlTree
+    PhUpperStringRefInto
     PhWriteUnicodeDecoder
     PhZeroExtendToUtf16Buffer
     PhZeroExtendToUtf16Ex
@@ -624,6 +629,7 @@ EXPORTS
     PhDosPathNameToNtPathName
     PhEnumBigPoolInformation
     PhEnumDirectoryFile
+    PhEnumDirectoryNamedPipe
     PhEnumDirectoryObjects
     PhEnumerateKey
     PhEnumerateValueKey
@@ -1457,6 +1463,8 @@ EXPORTS
 ; appresolver
     PhAppResolverGetAppIdForWindow
     PhGetProcessPackageFullName
+    PhInitializeWindowsRuntime
+    PhUninitializeWindowsRuntime
 
 ; http
     PhDnsFree

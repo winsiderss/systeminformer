@@ -152,6 +152,7 @@ namespace CustomBuildTool
             "phcrypt.h",
             "phdata.h",
             "phfirmware.h",
+            "phintrin.h",
             "phnative.h",
             "phnativeinl.h",
             "phnet.h",

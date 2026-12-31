@@ -576,9 +576,9 @@ NTSTATUS SimcpLinkInitialize(
     if (NT_SUCCESS(status))
         status = SimcpCreateIoEvent(&SimcpLink.WriteEvent);
     if (NT_SUCCESS(status))
-        status = NtCreateEvent(&SimcpLink.ConnectedEvent, EVENT_ALL_ACCESS, NULL, NotificationEvent, FALSE);
+        status = PhCreateEvent(&SimcpLink.ConnectedEvent, EVENT_ALL_ACCESS, NotificationEvent, FALSE);
     if (NT_SUCCESS(status))
-        status = NtCreateEvent(&SimcpLink.AbortEvent, EVENT_ALL_ACCESS, NULL, NotificationEvent, FALSE);
+        status = PhCreateEvent(&SimcpLink.AbortEvent, EVENT_ALL_ACCESS, NotificationEvent, FALSE);
 
     if (NT_SUCCESS(status))
     {
@@ -590,7 +590,7 @@ NTSTATUS SimcpLinkInitialize(
             if (!NT_SUCCESS(PhOpenProcess(
                 &SimcpLink.LauncherHandle,
                 SYNCHRONIZE,
-                (HANDLE)basicInfo.InheritedFromUniqueProcessId
+                basicInfo.InheritedFromUniqueProcessId
                 )))
             {
                 SimcpLink.LauncherHandle = NULL;
@@ -1005,10 +1005,10 @@ BOOLEAN SimcpValidateServer(
     if (!NT_SUCCESS(PhOpenProcess(&processHandle, PROCESS_QUERY_LIMITED_INFORMATION, serverProcessId)))
         goto CleanupExit;
 
-    if (!NT_SUCCESS(PhGetProcessImageFileNameWin32(processHandle, &remoteFileName)))
+    if (!NT_SUCCESS(PhGetProcessImageFileName(processHandle, &remoteFileName)))
         goto CleanupExit;
 
-    if (!(directory = PhGetApplicationDirectoryWin32()))
+    if (!(directory = PhGetApplicationDirectory()))
         goto CleanupExit;
 
     expectedFileName = PhConcatStringRef2(&directory->sr, &serverFileName);
@@ -1053,12 +1053,12 @@ VOID SimcpFillHello(
     {
         HANDLE parentHandle;
 
-        Hello->LauncherProcessId = HandleToUlong((HANDLE)basicInfo.InheritedFromUniqueProcessId);
+        Hello->LauncherProcessId = HandleToUlong(basicInfo.InheritedFromUniqueProcessId);
 
         if (NT_SUCCESS(PhOpenProcess(
             &parentHandle,
             PROCESS_QUERY_LIMITED_INFORMATION,
-            (HANDLE)basicInfo.InheritedFromUniqueProcessId
+            basicInfo.InheritedFromUniqueProcessId
             )))
         {
             KERNEL_USER_TIMES times;

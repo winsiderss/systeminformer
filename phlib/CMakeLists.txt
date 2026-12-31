@@ -146,6 +146,8 @@ set(SOURCES
     "mapclr.c"
     "mapimg.c"
     "mapldr.c"
+    "maphash.c"
+    "mapcoff.c"
     "maplib.c"
     "native.c"
     "nativefile.c"

@@ -571,6 +571,13 @@ HRESULT PhAppResolverPackageStopSessionRedirection(
     return status;
 }
 
+/**
+ * Retrieves the AppContainer moniker (name) for the specified AppContainer SID.
+ *
+ * \param[in] AppContainerSid The AppContainer SID.
+ * \return A string containing the AppContainer name, or NULL if the name could not be found.
+ * \remarks If the moniker lookup fails, the local system account AppContainer mappings are checked.
+ */
 PPH_STRING PhGetAppContainerName(
     _In_ PSID AppContainerSid
     )
@@ -635,6 +642,12 @@ PPH_STRING PhGetAppContainerName(
     return appContainerName;
 }
 
+/**
+ * Derives the AppContainer SID from the specified AppContainer name.
+ *
+ * \param[in] AppContainerName The AppContainer name (moniker).
+ * \return A string containing the SID in string format, or NULL on failure.
+ */
 PPH_STRING PhGetAppContainerSidFromName(
     _In_ PCWSTR AppContainerName
     )
@@ -658,6 +671,14 @@ PPH_STRING PhGetAppContainerSidFromName(
     return packageSidString;
 }
 
+/**
+ * Retrieves the package name associated with the specified AppContainer SID.
+ *
+ * \param[in] Sid The AppContainer SID.
+ * \return A string containing the package name, or NULL if the name could not be found.
+ * \remarks The current user AppContainer mappings are checked first, followed by the
+ * local system account AppContainer mappings.
+ */
 PPH_STRING PhGetAppContainerPackageName(
     _In_ PSID Sid
     )
@@ -719,6 +740,12 @@ PPH_STRING PhGetAppContainerPackageName(
 }
 
 // rev from GetPackagePath (dmex)
+/**
+ * Retrieves the root folder of the specified package.
+ *
+ * \param[in] PackageFullName The package full name.
+ * \return A string containing the package root folder, or NULL if the path could not be found.
+ */
 PPH_STRING PhGetPackagePath(
     _In_ PPH_STRING PackageFullName
     )
@@ -747,6 +774,13 @@ PPH_STRING PhGetPackagePath(
     return packagePath;
 }
 
+/**
+ * Retrieves the local application data path of the package for the specified process.
+ *
+ * \param[in] ProcessHandle A handle to the process. The handle must have
+ * PROCESS_QUERY_LIMITED_INFORMATION access.
+ * \return A string containing the package local application data path, or NULL on failure.
+ */
 PPH_STRING PhGetPackageAppDataPath(
     _In_ HANDLE ProcessHandle
     )
@@ -799,6 +833,13 @@ PPH_STRING PhGetPackageAppDataPath(
     return packageAppDataPath;
 }
 
+/**
+ * Determines whether the specified SID is a capability SID of the specified package.
+ *
+ * \param[in] AppContainerSid The AppContainer SID of the package.
+ * \param[in] Sid The SID to check.
+ * \return TRUE if the SID belongs to the package, otherwise FALSE.
+ */
 BOOLEAN PhIsPackageCapabilitySid(
     _In_ PSID AppContainerSid,
     _In_ PSID Sid
@@ -821,6 +862,12 @@ BOOLEAN PhIsPackageCapabilitySid(
     return isPackageCapability;
 }
 
+/**
+ * Retrieves the named resource URIs from the specified package resource (PRI) file.
+ *
+ * \param[in] FilePath The file name of the package resource file.
+ * \return A list of strings containing the resource names, or NULL on failure.
+ */
 PPH_LIST PhGetPackageAssetsFromResourceFile(
     _In_ PCWSTR FilePath
     )
@@ -872,6 +919,15 @@ CleanupExit:
     return resourceList;
 }
 
+/**
+ * Begins a crash dump task for the specified process, preventing the process
+ * from being suspended or terminated by the Process Lifetime Manager.
+ *
+ * \param[in] ProcessId The ID of the process.
+ * \param[out] TaskHandle A variable which receives a handle to the task.
+ * Call PhAppResolverEndCrashDumpTask() to end the task.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverBeginCrashDumpTask(
     _In_ HANDLE ProcessId,
     _Out_ HANDLE *TaskHandle
@@ -887,27 +943,35 @@ HRESULT PhAppResolverBeginCrashDumpTask(
         &taskCompletion
         );
 
-    if (SUCCEEDED(status))
-    {
-        status = IOSTaskCompletion_BeginTask(
-            taskCompletion,
-            HandleToUlong(ProcessId),
-            PT_TC_CRASHDUMP
-            );
-    }
+    if (FAILED(status))
+        return status;
 
-    if (SUCCEEDED(status))
-    {
-        *TaskHandle = taskCompletion;
-    }
-    else if (taskCompletion)
+    status = IOSTaskCompletion_BeginTask(
+        taskCompletion,
+        HandleToUlong(ProcessId),
+        PT_TC_CRASHDUMP
+        );
+
+    if (FAILED(status))
     {
         IOSTaskCompletion_Release(taskCompletion);
+        return status;
     }
+
+    *TaskHandle = taskCompletion;
 
     return status;
 }
 
+/**
+ * Begins a crash dump task for the specified process, preventing the process
+ * from being suspended or terminated by the Process Lifetime Manager.
+ *
+ * \param[in] ProcessHandle A handle to the process.
+ * \param[out] TaskHandle A variable which receives a handle to the task.
+ * Call PhAppResolverEndCrashDumpTask() to end the task.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverBeginCrashDumpTaskByHandle(
     _In_ HANDLE ProcessHandle,
     _Out_ HANDLE *TaskHandle
@@ -923,27 +987,33 @@ HRESULT PhAppResolverBeginCrashDumpTaskByHandle(
         &taskCompletion
         );
 
-    if (SUCCEEDED(status))
-    {
-        status = IOSTaskCompletion_BeginTaskByHandle(
-            taskCompletion,
-            ProcessHandle,
-            PT_TC_CRASHDUMP
-            );
-    }
+    if (FAILED(status))
+        return status;
 
-    if (SUCCEEDED(status))
-    {
-        *TaskHandle = taskCompletion;
-    }
-    else if (taskCompletion)
+    status = IOSTaskCompletion_BeginTaskByHandle(
+        taskCompletion,
+        ProcessHandle,
+        PT_TC_CRASHDUMP
+        );
+
+    if (FAILED(status))
     {
         IOSTaskCompletion_Release(taskCompletion);
+        return status;
     }
+
+    *TaskHandle = taskCompletion;
 
     return status;
 }
 
+/**
+ * Ends a crash dump task and releases the task handle.
+ *
+ * \param[in] TaskHandle A handle to the task, obtained from PhAppResolverBeginCrashDumpTask()
+ * or PhAppResolverBeginCrashDumpTaskByHandle().
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverEndCrashDumpTask(
     _In_ HANDLE TaskHandle
     )
@@ -957,6 +1027,13 @@ HRESULT PhAppResolverEndCrashDumpTask(
     return status;
 }
 
+/**
+ * Retrieves the Enterprise Data Protection (EDP) context state for the specified window.
+ *
+ * \param[in] WindowHandle A handle to the window.
+ * \param[out] State A variable which receives the EDP context state.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverGetEdpContextForWindow(
     _In_ HWND WindowHandle,
     _Out_ EDP_CONTEXT_STATES* State
@@ -999,6 +1076,13 @@ HRESULT PhAppResolverGetEdpContextForWindow(
     return status;
 }
 
+/**
+ * Retrieves the Enterprise Data Protection (EDP) context state for the specified process.
+ *
+ * \param[in] ProcessId The ID of the process.
+ * \param[out] State A variable which receives the EDP context state.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverGetEdpContextForProcess(
     _In_ HANDLE ProcessId,
     _Out_ EDP_CONTEXT_STATES* State
@@ -1099,6 +1183,13 @@ DEFINE_GUID(FOLDERID_AppsFolder, 0x1e87508d, 0x89c2, 0x42f0, 0x8a, 0x7e, 0x64, 0
 DEFINE_GUID(BHID_EnumItems, 0x94f60519, 0x2850, 0x4924, 0xaa, 0x5a, 0xd1, 0x5e, 0x84, 0x86, 0x80, 0x39);
 DEFINE_GUID(BHID_PropertyStore, 0x0384e1a4, 0x1523, 0x439c, 0xa4, 0xc8, 0xab, 0x91, 0x10, 0x52, 0xf5, 0x86);
 
+/**
+ * Parses a shell item from the Apps folder and adds a packaged application entry to the list.
+ *
+ * \param[in] ShellItem The shell item.
+ * \param[in] List The list which receives a PH_APPUSERMODELID_ENUM_ENTRY entry.
+ * \return TRUE if an entry was added to the list, otherwise FALSE.
+ */
 static BOOLEAN PhParseStartMenuAppShellItem(
     _In_ IShellItem2* ShellItem,
     _In_ PPH_LIST List
@@ -1167,6 +1258,11 @@ CleanupExit:
     return result;
 }
 
+/**
+ * Enumerates the packaged applications in the Apps folder.
+ *
+ * \return A list of PH_APPUSERMODELID_ENUM_ENTRY entries, or NULL on failure.
+ */
 PPH_LIST PhEnumApplicationUserModelIds(
     VOID
     )
@@ -1238,6 +1334,15 @@ CleanupExit:
     return list;
 }
 
+/**
+ * Resolves the file path of a resource in the specified package.
+ *
+ * \param[in] PackageFullName The package full name.
+ * \param[in] Key The resource key.
+ * \param[out] FilePath A variable which receives the file path of the resource.
+ * Free the string with CoTaskMemFree() when you no longer need it.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverGetPackageResourceFilePath(
     _In_ PCWSTR PackageFullName,
     _In_ PCWSTR Key,
@@ -1279,6 +1384,14 @@ CleanupExit:
     return status;
 }
 
+/**
+ * Retrieves the start menu property store of the package for the specified process.
+ *
+ * \param[in] ProcessId The ID of the process.
+ * \param[out] PropertyStore A variable which receives the property store.
+ * Call IPropertyStore_Release() when you no longer need it.
+ * \return HRESULT Successful or errant status.
+ */
 HRESULT PhAppResolverGetPackageStartMenuPropertyStore(
     _In_ HANDLE ProcessId,
     _Out_ IPropertyStore** PropertyStore
@@ -1323,6 +1436,17 @@ HRESULT PhAppResolverGetPackageStartMenuPropertyStore(
     return status;
 }
 
+/**
+ * Retrieves the package icons for the specified process.
+ *
+ * \param[in] ProcessId The ID of the process.
+ * \param[in] PackageFullName The package full name.
+ * \param[out] IconLarge A variable which receives the large icon.
+ * \param[out] IconSmall A variable which receives the small icon.
+ * \param[in] SystemDpi The DPI used to determine the icon sizes.
+ * \return TRUE if the requested icons were retrieved, otherwise FALSE.
+ * \remarks If both IconLarge and IconSmall are specified, both icons must be retrieved for the function to succeed.
+ */
 _Success_(return)
 BOOLEAN PhAppResolverGetPackageIcon(
     _In_ HANDLE ProcessId,

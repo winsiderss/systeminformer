@@ -56,7 +56,8 @@ VOID DiskDevicesInitialize(
  * \param RunCount Current provider update count.
  */
 VOID DiskDevicesUpdate(
-    _In_ ULONG RunCount
+    _In_ ULONG RunCount,
+    _In_ PPH_PROVIDER_ELAPSED Elapsed
     )
 {
     PhAcquireQueuedLockShared(&DiskDevicesListLock);
@@ -109,12 +110,12 @@ VOID DiskDevicesUpdate(
                 queryTime = entry->QueryTimeDelta.Delta;
 
                 if (readCount + writeCount != 0)
-                    entry->ResponseTime = ((FLOAT)readTime + (FLOAT)writeTime) / (readCount + writeCount);
+                    entry->ResponseTime = (FLOAT)((DOUBLE)(readTime + writeTime) / (DOUBLE)(readCount + writeCount));
                 else
                     entry->ResponseTime = 0;
 
                 if (queryTime > idleTime)
-                    entry->ActiveTime = (FLOAT)(queryTime - idleTime) / queryTime * 100;
+                    entry->ActiveTime = (FLOAT)((DOUBLE)(queryTime - idleTime) * 100.0 / (DOUBLE)queryTime);
                 else
                     entry->ActiveTime = 0.0f;
 
@@ -213,17 +214,12 @@ VOID DiskDevicesUpdate(
             PhMultiplyDivide128(entry->BytesReadDelta.Delta, PH_TICKS_PER_SEC, entry->QueryTimeDelta.Delta, 0, &entry->CurrentBytesRead);
             PhMultiplyDivide128(entry->BytesWrittenDelta.Delta, PH_TICKS_PER_SEC, entry->QueryTimeDelta.Delta, 0, &entry->CurrentBytesWritten);
         }
-        else if (NetRateIntervalMs != 0)
-        {
-            entry->CurrentBytesRead = 0;
-            entry->CurrentBytesWritten = 0;
-            PhMultiplyDivide128(entry->BytesReadDelta.Delta, 1000, NetRateIntervalMs, 0, &entry->CurrentBytesRead);
-            PhMultiplyDivide128(entry->BytesWrittenDelta.Delta, 1000, NetRateIntervalMs, 0, &entry->CurrentBytesWritten);
-        }
         else
         {
             entry->CurrentBytesRead = 0;
             entry->CurrentBytesWritten = 0;
+            PhMultiplyDivide64(entry->BytesReadDelta.Delta, Elapsed->Frequency, Elapsed->Ticks, &entry->CurrentBytesRead);
+            PhMultiplyDivide64(entry->BytesWrittenDelta.Delta, Elapsed->Frequency, Elapsed->Ticks, &entry->CurrentBytesWritten);
         }
 
         if (RunCount != 0)

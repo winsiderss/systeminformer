@@ -40,7 +40,7 @@ PNETWORK_TRACERT_CONTEXT CreateTracertContext(
     }
 
     context = PhCreateObject(sizeof(NETWORK_TRACERT_CONTEXT), TracertContextType);
-    memset(context, 0, sizeof(NETWORK_TRACERT_CONTEXT));
+    RtlZeroMemory(context, sizeof(NETWORK_TRACERT_CONTEXT));
 
     return context;
 }

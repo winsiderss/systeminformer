@@ -1962,7 +1962,7 @@ PSCAN_ITEM CreateAndEnqueueScanItem(
     PSCAN_ITEM item;
 
     item = PhCreateObject(sizeof(SCAN_ITEM), ScanItemObjectType);
-    memset(item, 0, sizeof(SCAN_ITEM));
+    RtlZeroMemory(item, sizeof(SCAN_ITEM));
 
     PhInitializeQueuedLock(&item->Lock);
     item->Type = Type;
@@ -2098,7 +2098,7 @@ PSCAN_HASH GetScanHash(
     }
 
     scanHash = PhCreateObject(sizeof(SCAN_HASH), ScanHashObjectType);
-    memset(scanHash, 0, sizeof(SCAN_HASH));
+    RtlZeroMemory(scanHash, sizeof(SCAN_HASH));
     PhInitializeQueuedLock(&scanHash->Lock);
     scanHash->FileName = PhReferenceObject(FileName);
     scanHash->Status = STATUS_PENDING;
@@ -2148,7 +2148,7 @@ VOID InitializeScanContext(
     _Out_ PSCAN_CONTEXT Context
     )
 {
-    memset(Context, 0, sizeof(SCAN_CONTEXT));
+    RtlZeroMemory(Context, sizeof(SCAN_CONTEXT));
 }
 
 VOID EnqueueScanInternal(

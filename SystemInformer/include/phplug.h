@@ -111,6 +111,22 @@ typedef struct _PH_PROVIDER_UPDATED_EVENT
     PH_PROVIDER_ELAPSED Elapsed; // time actually spanned by this run, in performance counter ticks (zero on first run)
 } PH_PROVIDER_UPDATED_EVENT, *PPH_PROVIDER_UPDATED_EVENT;
 
+FORCEINLINE
+ULONG64 PhGetProviderSampleRate(
+    _In_ ULONG64 Delta,
+    _In_ PPH_PROVIDER_UPDATED_EVENT UpdateEvent
+    )
+{
+    ULONG64 rate = 0;
+
+    if (UpdateEvent->Elapsed.Ticks != 0)
+        PhMultiplyDivide64(Delta, UpdateEvent->Elapsed.Frequency, UpdateEvent->Elapsed.Ticks, &rate);
+    else
+        PhMultiplyDivide64(Delta, 1000, UpdateEvent->ElapsedMilliseconds, &rate);
+
+    return rate;
+}
+
 typedef PH_PROVIDER_UPDATED_EVENT PH_PROCESS_PROVIDER_UPDATED_EVENT;
 typedef PPH_PROVIDER_UPDATED_EVENT PPH_PROCESS_PROVIDER_UPDATED_EVENT;
 

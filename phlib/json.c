@@ -12,9 +12,17 @@
 #include <ph.h>
 #include <phbasesup.h>
 #include <phutil.h>
+#include <phintrin.h>
 #include <json.h>
 #include <thirdparty.h>
 
+/**
+ * Retrieves the value of a member of a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ * \return The member value, or NULL if the member does not exist.
+ */
 static PVOID json_get_object(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -30,6 +38,12 @@ static PVOID json_get_object(
     return NULL;
 }
 
+/**
+ * Converts a JSON tokener error to an NTSTATUS value.
+ *
+ * \param JsonError The JSON tokener error.
+ * \return The corresponding NTSTATUS value.
+ */
 static NTSTATUS PhJsonErrorToNtStatus(
     _In_ enum json_tokener_error JsonError
     )
@@ -64,6 +78,14 @@ static NTSTATUS PhJsonErrorToNtStatus(
     return STATUS_UNSUCCESSFUL;
 }
 
+/**
+ * Parses a JSON string.
+ *
+ * \param JsonObject A variable which receives the root JSON object.
+ * Call PhFreeJsonObject() when you no longer need it.
+ * \param JsonString A null-terminated UTF-8 JSON string.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhCreateJsonParser(
     _Out_ PVOID* JsonObject,
     _In_ PCSTR JsonString
@@ -75,6 +97,15 @@ NTSTATUS PhCreateJsonParser(
     return STATUS_UNSUCCESSFUL;
 }
 
+/**
+ * Parses a JSON string using strict mode and UTF-8 validation.
+ *
+ * \param JsonObject A variable which receives the root JSON object.
+ * Call PhFreeJsonObject() when you no longer need it.
+ * \param JsonString A PPH_STRING (UTF-16) if Unicode is TRUE, otherwise a PPH_BYTES (UTF-8).
+ * \param Unicode TRUE if JsonString is a UTF-16 string, otherwise FALSE.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhCreateJsonParserEx(
     _Out_ PVOID* JsonObject,
     _In_ PVOID JsonString,
@@ -168,6 +199,11 @@ NTSTATUS PhCreateJsonParserEx(
     return STATUS_SUCCESS;
 }
 
+/**
+ * Releases a reference to a JSON object.
+ *
+ * \param Object A JSON object.
+ */
 VOID PhFreeJsonObject(
     _In_ PVOID Object
     )
@@ -175,6 +211,13 @@ VOID PhFreeJsonObject(
     json_object_put(Object);
 }
 
+/**
+ * Retrieves the value of a member of a JSON object as a string.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ * \return The member value as a string, or NULL if the member does not exist or is empty.
+ */
 PPH_STRING PhGetJsonValueAsString(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -198,6 +241,12 @@ PPH_STRING PhGetJsonValueAsString(
     return NULL;
 }
 
+/**
+ * Retrieves the string value of a JSON object.
+ *
+ * \param Object A JSON object.
+ * \return The value as a string, or NULL if the value is empty.
+ */
 PPH_STRING PhGetJsonObjectString(
     _In_ PVOID Object
     )
@@ -216,6 +265,13 @@ PPH_STRING PhGetJsonObjectString(
     return PhReferenceEmptyString();
 }
 
+/**
+ * Retrieves the value of a member of a JSON object as a signed 64-bit integer.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ * \return The member value, or zero if the member does not exist.
+ */
 LONGLONG PhGetJsonValueAsInt64(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -224,6 +280,13 @@ LONGLONG PhGetJsonValueAsInt64(
     return json_object_get_int64(json_get_object(Object, Key));
 }
 
+/**
+ * Retrieves the value of a member of a JSON object as an unsigned 64-bit integer.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ * \return The member value, or zero if the member does not exist.
+ */
 ULONGLONG PhGetJsonValueAsUInt64(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -232,6 +295,12 @@ ULONGLONG PhGetJsonValueAsUInt64(
     return json_object_get_uint64(json_get_object(Object, Key));
 }
 
+/**
+ * Retrieves the value of a JSON object as a 32-bit integer.
+ *
+ * \param Object A JSON object.
+ * \return The value.
+ */
 ULONG PhGetJsonUInt32Object(
     _In_ PVOID Object
     )
@@ -239,6 +308,12 @@ ULONG PhGetJsonUInt32Object(
     return json_object_get_int(Object);
 }
 
+/**
+ * Retrieves the value of a JSON object as an unsigned 64-bit integer.
+ *
+ * \param Object A JSON object.
+ * \return The value.
+ */
 ULONGLONG PhGetJsonUInt64Object(
     _In_ PVOID Object
     )
@@ -246,6 +321,12 @@ ULONGLONG PhGetJsonUInt64Object(
     return json_object_get_uint64(Object);
 }
 
+/**
+ * Retrieves the value of a JSON object as a signed 64-bit integer.
+ *
+ * \param Object A JSON object.
+ * \return The value.
+ */
 LONGLONG PhGetJsonInt64Object(
     _In_ PVOID Object
     )
@@ -253,6 +334,12 @@ LONGLONG PhGetJsonInt64Object(
     return json_object_get_int64(Object);
 }
 
+/**
+ * Retrieves the value of a JSON object as a double.
+ *
+ * \param Object A JSON object.
+ * \return The value.
+ */
 DOUBLE PhGetJsonDoubleObject(
     _In_ PVOID Object
     )
@@ -260,6 +347,11 @@ DOUBLE PhGetJsonDoubleObject(
     return json_object_get_double(Object);
 }
 
+/**
+ * Creates an empty JSON object.
+ *
+ * \return The JSON object. Call PhFreeJsonObject() when you no longer need it.
+ */
 PVOID PhCreateJsonObject(
     VOID
     )
@@ -267,6 +359,12 @@ PVOID PhCreateJsonObject(
     return json_object_new_object();
 }
 
+/**
+ * Creates a JSON string object.
+ *
+ * \param Value A null-terminated UTF-8 string.
+ * \return The JSON string object.
+ */
 PVOID PhCreateJsonStringObject(
     _In_ PCSTR Value
     )
@@ -274,6 +372,13 @@ PVOID PhCreateJsonStringObject(
     return json_object_new_string(Value);
 }
 
+/**
+ * Retrieves the value of a member of a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ * \return The member value, or NULL if the member does not exist.
+ */
 PVOID PhGetJsonObject(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -282,6 +387,12 @@ PVOID PhGetJsonObject(
     return json_get_object(Object, Key);
 }
 
+/**
+ * Retrieves the type of a JSON object.
+ *
+ * \param Object A JSON object.
+ * \return The type of the object.
+ */
 PH_JSON_OBJECT_TYPE PhGetJsonObjectType(
     _In_ PVOID Object
     )
@@ -307,6 +418,12 @@ PH_JSON_OBJECT_TYPE PhGetJsonObjectType(
     return PH_JSON_OBJECT_TYPE_UNKNOWN;
 }
 
+/**
+ * Retrieves the number of members in a JSON object.
+ *
+ * \param Object A JSON object.
+ * \return The number of members.
+ */
 LONG PhGetJsonObjectLength(
     _In_ PVOID Object
     )
@@ -314,6 +431,13 @@ LONG PhGetJsonObjectLength(
     return json_object_object_length(Object);
 }
 
+/**
+ * Retrieves the value of a member of a JSON object as a boolean.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ * \return The member value, or FALSE if the member does not exist.
+ */
 BOOLEAN PhGetJsonObjectBool(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -322,6 +446,13 @@ BOOLEAN PhGetJsonObjectBool(
     return json_object_get_boolean(json_get_object(Object, Key)) == TRUE;
 }
 
+/**
+ * Adds a member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value The member value. Ownership of the value is transferred to the object.
+ */
 VOID PhAddJsonObjectValue(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -331,6 +462,12 @@ VOID PhAddJsonObjectValue(
     json_object_object_add_ex(Object, Key, Value, JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Removes a member from a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member.
+ */
 VOID PhRemoveJsonObject(
     _In_ PVOID Object,
     _In_ PCSTR Key
@@ -339,6 +476,13 @@ VOID PhRemoveJsonObject(
     json_object_object_del(Object, Key);
 }
 
+/**
+ * Adds a string member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value A null-terminated UTF-8 string.
+ */
 VOID PhAddJsonObject(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -348,6 +492,14 @@ VOID PhAddJsonObject(
     json_object_object_add_ex(Object, Key, json_object_new_string(Value), JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Adds a string member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value A UTF-8 string.
+ * \param Length The length of the string, in bytes.
+ */
 VOID PhAddJsonObject2(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -360,6 +512,13 @@ VOID PhAddJsonObject2(
     json_object_object_add_ex(Object, Key, string, JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Adds a string member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param String A UTF-8 string.
+ */
 VOID PhAddJsonObjectUtf8(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -371,6 +530,13 @@ VOID PhAddJsonObjectUtf8(
     json_object_object_add_ex(Object, Key, string, JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Adds a boolean member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value The value.
+ */
 VOID PhAddJsonObjectBoolean(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -380,6 +546,13 @@ VOID PhAddJsonObjectBoolean(
     json_object_object_add_ex(Object, Key, json_object_new_boolean(Value), JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Adds a signed 64-bit integer member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value The value.
+ */
 VOID PhAddJsonObjectInt64(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -389,6 +562,13 @@ VOID PhAddJsonObjectInt64(
     json_object_object_add_ex(Object, Key, json_object_new_int64(Value), JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Adds an unsigned 64-bit integer member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value The value.
+ */
 VOID PhAddJsonObjectUInt64(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -398,6 +578,13 @@ VOID PhAddJsonObjectUInt64(
     json_object_object_add_ex(Object, Key, json_object_new_uint64(Value), JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Adds a double member to a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Key The name of the member. The key must be new and must remain valid for the lifetime of the object.
+ * \param Value The value.
+ */
 VOID PhAddJsonObjectDouble(
     _In_ PVOID Object,
     _In_ PCSTR Key,
@@ -407,6 +594,11 @@ VOID PhAddJsonObjectDouble(
     json_object_object_add_ex(Object, Key, json_object_new_double(Value), JSON_C_OBJECT_ADD_KEY_IS_NEW | JSON_C_OBJECT_ADD_CONSTANT_KEY);
 }
 
+/**
+ * Creates an empty JSON array.
+ *
+ * \return The JSON array. Call PhFreeJsonObject() when you no longer need it.
+ */
 PVOID PhCreateJsonArray(
     VOID
     )
@@ -414,6 +606,12 @@ PVOID PhCreateJsonArray(
     return json_object_new_array();
 }
 
+/**
+ * Appends an element to a JSON array.
+ *
+ * \param Object A JSON array.
+ * \param Value The element. Ownership of the element is transferred to the array.
+ */
 VOID PhAddJsonArrayObject(
     _In_ PVOID Object,
     _In_ PVOID Value
@@ -422,6 +620,13 @@ VOID PhAddJsonArrayObject(
     json_object_array_add(Object, Value);
 }
 
+/**
+ * Serializes a JSON object to a plain JSON string.
+ *
+ * \param Object A JSON object.
+ * \param Unicode TRUE to return a PPH_STRING (UTF-16), otherwise a PPH_BYTES (UTF-8).
+ * \return The JSON string, or NULL on failure.
+ */
 PVOID PhGetJsonArrayString(
     _In_ PVOID Object,
     _In_ BOOLEAN Unicode
@@ -441,6 +646,13 @@ PVOID PhGetJsonArrayString(
     return NULL;
 }
 
+/**
+ * Retrieves an element of a JSON array as a signed 64-bit integer.
+ *
+ * \param Object A JSON array.
+ * \param Index The index of the element.
+ * \return The element value, or zero if the index is out of range.
+ */
 INT64 PhGetJsonArrayLong64(
     _In_ PVOID Object,
     _In_ ULONG Index
@@ -449,6 +661,12 @@ INT64 PhGetJsonArrayLong64(
     return json_object_get_int64(json_object_array_get_idx(Object, Index));
 }
 
+/**
+ * Retrieves the number of elements in a JSON array.
+ *
+ * \param Object A JSON array.
+ * \return The number of elements.
+ */
 ULONG PhGetJsonArrayLength(
     _In_ PVOID Object
     )
@@ -456,6 +674,13 @@ ULONG PhGetJsonArrayLength(
     return (ULONG)json_object_array_length(Object);
 }
 
+/**
+ * Retrieves an element of a JSON array.
+ *
+ * \param Object A JSON array.
+ * \param Index The index of the element.
+ * \return The element, or NULL if the index is out of range.
+ */
 PVOID PhGetJsonArrayIndexObject(
     _In_ PVOID Object,
     _In_ ULONG Index
@@ -464,6 +689,13 @@ PVOID PhGetJsonArrayIndexObject(
     return json_object_array_get_idx(Object, Index);
 }
 
+/**
+ * Enumerates the members of a JSON object.
+ *
+ * \param Object A JSON object.
+ * \param Callback A callback function invoked for each member. Return FALSE from the callback to stop enumeration.
+ * \param Context A user-defined value to pass to the callback function.
+ */
 VOID PhEnumJsonArrayObject(
     _In_ PVOID Object,
     _In_ PPH_ENUM_JSON_OBJECT_CALLBACK Callback,
@@ -482,6 +714,12 @@ VOID PhEnumJsonArrayObject(
     }
 }
 
+/**
+ * Creates a list of the members of a JSON object.
+ *
+ * \param Object A JSON object.
+ * \return A list of JSON_ARRAY_LIST_OBJECT entries, or NULL if Object is not a JSON object.
+ */
 PVOID PhGetJsonObjectAsArrayList(
     _In_ PVOID Object
     )
@@ -509,6 +747,14 @@ PVOID PhGetJsonObjectAsArrayList(
     return listArray;
 }
 
+/**
+ * Loads and parses a JSON file.
+ *
+ * \param JsonObject A variable which receives the root JSON object.
+ * Call PhFreeJsonObject() when you no longer need it.
+ * \param FileName The file name.
+ * \return Successful or errant status. STATUS_END_OF_FILE is returned if the file is empty.
+ */
 NTSTATUS PhLoadJsonObjectFromFile(
     _Out_ PVOID* JsonObject,
     _In_ PCPH_STRINGREF FileName
@@ -540,6 +786,13 @@ static CONST PH_FLAG_MAPPING PhJsonFormatFlagMappings[] =
     { PH_JSON_TO_STRING_PRETTY, JSON_C_TO_STRING_PRETTY },
 };
 
+/**
+ * Appends indentation to a JSON string builder.
+ *
+ * \param StringBuilder A bytes builder.
+ * \param level The indentation level.
+ * \param flags JSON_C_TO_STRING_* flags. Indentation is only appended for pretty output.
+ */
 static VOID PhJsonObjectToJsonStringIndent(
     _In_ PPH_BYTES_BUILDER StringBuilder,
     _In_ ULONG level,
@@ -564,6 +817,14 @@ static VOID PhJsonObjectToJsonStringIndent(
     }
 }
 
+/**
+ * Appends an escaped JSON string to a string builder.
+ *
+ * \param StringBuilder A bytes builder.
+ * \param JsonString The string to escape.
+ * \param Length The length of the string, in bytes.
+ * \param Flags JSON_C_TO_STRING_* flags.
+ */
 static void PhJsonObjectToJsonStringEscape(
     _In_ PPH_BYTES_BUILDER StringBuilder,
     _In_ PCSTR JsonString,
@@ -574,11 +835,143 @@ static void PhJsonObjectToJsonStringEscape(
     SIZE_T pos = 0;
     SIZE_T offset = 0;
     UCHAR c;
+    BOOLEAN noSlashEscape = (Flags & JSON_C_TO_STRING_NOSLASHESCAPE) != 0;
 
-    while (Length)
+    while (pos < Length)
     {
-        --Length;
-        c = JsonString[pos];
+        SIZE_T remaining = Length - pos;
+
+#ifndef _ARM64_
+        if (PhHasAVX512 && remaining >= 64)
+        {
+            __m512i vSpace = _mm512_set1_epi8(0x20);
+            __m512i vQuote = _mm512_set1_epi8('"');
+            __m512i vBackslash = _mm512_set1_epi8('\\');
+            __m512i vSlash = noSlashEscape ? vQuote : _mm512_set1_epi8('/');
+
+            while (Length - pos >= 64)
+            {
+                __m512i v = _mm512_loadu_si512(JsonString + pos);
+                __mmask64 mask =
+                    _mm512_cmplt_epu8_mask(v, vSpace) |
+                    _mm512_cmpeq_epi8_mask(v, vQuote) |
+                    _mm512_cmpeq_epi8_mask(v, vBackslash) |
+                    _mm512_cmpeq_epi8_mask(v, vSlash);
+
+                if (mask != 0)
+                {
+                    ULONG idx;
+                    PhBitScanForward64(&idx, mask);
+                    pos += idx;
+                    break;
+                }
+
+                pos += 64;
+            }
+
+            PhZeroUpper();
+
+            if (pos >= Length)
+                break;
+        }
+        else if (PhHasAVX && remaining >= 32)
+        {
+            __m256i vCtrlMax = _mm256_set1_epi8(0x1f);
+            __m256i vQuote = _mm256_set1_epi8('"');
+            __m256i vBackslash = _mm256_set1_epi8('\\');
+            __m256i vSlash = noSlashEscape ? vQuote : _mm256_set1_epi8('/');
+
+            while (Length - pos >= 32)
+            {
+                __m256i v = _mm256_loadu_si256((__m256i const*)(JsonString + pos));
+                __m256i ctrl = _mm256_cmpeq_epi8(_mm256_max_epu8(v, vCtrlMax), vCtrlMax);
+                __m256i spec = _mm256_or_si256(
+                    _mm256_or_si256(_mm256_cmpeq_epi8(v, vQuote), _mm256_cmpeq_epi8(v, vBackslash)),
+                    _mm256_cmpeq_epi8(v, vSlash)
+                    );
+                ULONG mask = (ULONG)_mm256_movemask_epi8(_mm256_or_si256(ctrl, spec));
+
+                if (mask != 0)
+                {
+                    ULONG idx;
+                    _BitScanForward(&idx, mask);
+                    pos += idx;
+                    break;
+                }
+
+                pos += 32;
+            }
+
+            PhZeroUpper();
+
+            if (pos >= Length)
+                break;
+        }
+        else if (PhHasIntrinsics && remaining >= 16)
+        {
+            __m128i vCtrlMax = _mm_set1_epi8(0x1f);
+            __m128i vQuote = _mm_set1_epi8('"');
+            __m128i vBackslash = _mm_set1_epi8('\\');
+            __m128i vSlash = noSlashEscape ? vQuote : _mm_set1_epi8('/');
+
+            while (Length - pos >= 16)
+            {
+                __m128i v = _mm_loadu_si128((__m128i const*)(JsonString + pos));
+                __m128i ctrl = _mm_cmpeq_epi8(_mm_max_epu8(v, vCtrlMax), vCtrlMax);
+                __m128i spec = _mm_or_si128(
+                    _mm_or_si128(_mm_cmpeq_epi8(v, vQuote), _mm_cmpeq_epi8(v, vBackslash)),
+                    _mm_cmpeq_epi8(v, vSlash)
+                    );
+                ULONG mask = (ULONG)_mm_movemask_epi8(_mm_or_si128(ctrl, spec));
+
+                if (mask != 0)
+                {
+                    ULONG idx;
+                    _BitScanForward(&idx, mask);
+                    pos += idx;
+                    break;
+                }
+
+                pos += 16;
+            }
+
+            if (pos >= Length)
+                break;
+        }
+#else
+        if (remaining >= 16)
+        {
+            uint8x16_t vSpace = vdupq_n_u8(0x20);
+            uint8x16_t vQuote = vdupq_n_u8('"');
+            uint8x16_t vBackslash = vdupq_n_u8('\\');
+            uint8x16_t vSlash = noSlashEscape ? vQuote : vdupq_n_u8('/');
+
+            while (Length - pos >= 16)
+            {
+                uint8x16_t v = vld1q_u8((const uint8_t*)(JsonString + pos));
+                uint8x16_t hit = vorrq_u8(
+                    vorrq_u8(vcltq_u8(v, vSpace), vceqq_u8(v, vQuote)),
+                    vorrq_u8(vceqq_u8(v, vBackslash), vceqq_u8(v, vSlash))
+                    );
+
+                if (vmaxvq_u8(hit) != 0)
+                {
+                    ULONG mask = (ULONG)PhMoveMaskINT128by8(vreinterpretq_s32_u8(hit));
+                    ULONG idx;
+                    _BitScanForward(&idx, mask);
+                    pos += idx;
+                    break;
+                }
+
+                pos += 16;
+            }
+
+            if (pos >= Length)
+                break;
+        }
+#endif
+
+        c = (UCHAR)JsonString[pos];
 
         switch (c)
         {
@@ -591,7 +984,7 @@ static void PhJsonObjectToJsonStringEscape(
         case '\\':
         case '/':
             {
-                if ((Flags & JSON_C_TO_STRING_NOSLASHESCAPE) && c == '/')
+                if (noSlashEscape && c == '/')
                 {
                     pos++;
                     break;
@@ -663,6 +1056,15 @@ static void PhJsonObjectToJsonStringEscape(
     }
 }
 
+/**
+ * Serializes a JSON object and its members to a string builder.
+ *
+ * \param StringBuilder A bytes builder.
+ * \param Object A JSON object.
+ * \param Level The current indentation level.
+ * \param Flags JSON_C_TO_STRING_* flags.
+ * \return TRUE if successful, otherwise FALSE.
+ */
 static BOOLEAN PhInternalJsonObjectObjectToString(
     _In_ PPH_BYTES_BUILDER StringBuilder,
     _In_ PVOID Object,
@@ -739,6 +1141,15 @@ static BOOLEAN PhInternalJsonObjectObjectToString(
     return TRUE;
 }
 
+/**
+ * Serializes a JSON array and its elements to a string builder.
+ *
+ * \param StringBuilder A bytes builder.
+ * \param Object A JSON array.
+ * \param Level The current indentation level.
+ * \param Flags JSON_C_TO_STRING_* flags.
+ * \return TRUE if successful, otherwise FALSE.
+ */
 static BOOLEAN PhInternalJsonObjectArrayToString(
     _In_ PPH_BYTES_BUILDER StringBuilder,
     _In_ PVOID Object,
@@ -797,6 +1208,15 @@ static BOOLEAN PhInternalJsonObjectArrayToString(
     return TRUE;
 }
 
+/**
+ * Serializes a JSON value to a string builder.
+ *
+ * \param StringBuilder A bytes builder.
+ * \param Object A JSON value.
+ * \param Level The current indentation level.
+ * \param Flags JSON_C_TO_STRING_* flags.
+ * \return TRUE if successful, otherwise FALSE.
+ */
 BOOLEAN PhJsonObjectToString(
     _In_ PPH_BYTES_BUILDER StringBuilder,
     _In_ PVOID Object,
@@ -894,6 +1314,13 @@ BOOLEAN PhJsonObjectToString(
     return TRUE;
 }
 
+/**
+ * Serializes a JSON value to a UTF-8 string.
+ *
+ * \param Object A JSON value.
+ * \param Flags JSON_C_TO_STRING_* flags.
+ * \return The JSON string, or NULL on failure.
+ */
 PPH_BYTES PhJsonObjectToJsonString(
     _In_ PVOID Object,
     _In_ ULONG Flags
@@ -912,6 +1339,14 @@ PPH_BYTES PhJsonObjectToJsonString(
     return NULL;
 }
 
+/**
+ * Writes a buffer to a file, replacing any existing file.
+ *
+ * \param FileName The file name.
+ * \param Buffer The buffer to write.
+ * \param BufferLength The length of the buffer, in bytes.
+ * \return Successful or errant status.
+ */
 static NTSTATUS PhpSaveBufferToFile(
     _In_ PCPH_STRINGREF FileName,
     _In_reads_bytes_(BufferLength) PVOID Buffer,
@@ -958,6 +1393,16 @@ static NTSTATUS PhpSaveBufferToFile(
     return status;
 }
 
+/**
+ * Serializes a JSON object and saves it to a file.
+ *
+ * \param FileName The file name.
+ * \param Object A JSON object.
+ * \param Flags PH_JSON_TO_STRING_* flags.
+ * \return Successful or errant status.
+ * \remarks The content is written to a temporary file which is then renamed over the target file.
+ * If the rename fails, the content is written directly to the target file.
+ */
 NTSTATUS PhSaveJsonObjectToFile(
     _In_ PCPH_STRINGREF FileName,
     _In_ PVOID Object,
@@ -1082,6 +1527,12 @@ CleanupExit:
 
 // XML support
 
+/**
+ * Parses an XML string using opaque node values.
+ *
+ * \param String A null-terminated UTF-8 XML string.
+ * \return The root XML node, or NULL on failure.
+ */
 static mxml_node_t* PhXmlLoadString(
     _In_ PCSTR String
     )
@@ -1099,6 +1550,13 @@ static mxml_node_t* PhXmlLoadString(
     return currentNode;
 }
 
+/**
+ * Serializes an XML node to a UTF-8 string.
+ *
+ * \param XmlRootObject The XML node.
+ * \param XmlSaveCallback An optional whitespace callback.
+ * \return The XML string, or NULL on failure.
+ */
 static PPH_BYTES PhXmlSaveString(
     _In_ PVOID XmlRootObject,
     _In_opt_ mxml_ws_cb_t XmlSaveCallback
@@ -1128,6 +1586,13 @@ static PPH_BYTES PhXmlSaveString(
     return string;
 }
 
+/**
+ * Parses an XML string.
+ *
+ * \param String A null-terminated UTF-8 XML string.
+ * \return The root XML element, or NULL if parsing failed or the root node is not an element.
+ * Call PhFreeXmlObject() when you no longer need it.
+ */
 PVOID PhLoadXmlObjectFromString(
     _In_ PCSTR String
     )
@@ -1147,6 +1612,12 @@ PVOID PhLoadXmlObjectFromString(
     return NULL;
 }
 
+/**
+ * Parses an XML string.
+ *
+ * \param String A null-terminated UTF-8 XML string.
+ * \return The root XML node, or NULL on failure. Call PhFreeXmlObject() when you no longer need it.
+ */
 PVOID PhLoadXmlObjectFromString2(
     _In_ PCSTR String
     )
@@ -1161,6 +1632,14 @@ PVOID PhLoadXmlObjectFromString2(
     return NULL;
 }
 
+/**
+ * Loads and parses an XML file.
+ *
+ * \param FileName The file name.
+ * \param XmlRootObject A variable which receives the root XML node.
+ * Call PhFreeXmlObject() when you no longer need it.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhLoadXmlObjectFromFile(
     _In_ PCPH_STRINGREF FileName,
     _Out_opt_ PVOID* XmlRootObject
@@ -1185,7 +1664,7 @@ NTSTATUS PhLoadXmlObjectFromFile(
     if (!NT_SUCCESS(status))
         return status;
 
-    if (NT_SUCCESS(PhGetFileSize(fileHandle, &fileSize)) && fileSize.QuadPart == 0)
+    if (NT_SUCCESS(PhGetFileSize(fileHandle, &fileSize)) && PhLargeIntegerEqualToZero(fileSize))
     {
         // A blank file is OK.
         NtClose(fileHandle);
@@ -1216,6 +1695,16 @@ NTSTATUS PhLoadXmlObjectFromFile(
     return STATUS_FILE_CORRUPT_ERROR;
 }
 
+/**
+ * Serializes an XML node and saves it to a file.
+ *
+ * \param FileName The file name.
+ * \param XmlRootObject The XML node.
+ * \param XmlSaveCallback An optional whitespace callback (mxml_ws_cb_t).
+ * \return Successful or errant status.
+ * \remarks The content is written to a temporary file which is then renamed over the target file.
+ * If the rename fails, the content is written directly to the target file.
+ */
 NTSTATUS PhSaveXmlObjectToFile(
     _In_ PCPH_STRINGREF FileName,
     _In_ PVOID XmlRootObject,
@@ -1322,6 +1811,11 @@ CleanupExit:
     return status;
 }
 
+/**
+ * Frees an XML node and its children.
+ *
+ * \param XmlRootObject The XML node.
+ */
 VOID PhFreeXmlObject(
     _In_ PVOID XmlRootObject
     )
@@ -1329,6 +1823,13 @@ VOID PhFreeXmlObject(
     mxmlDelete(XmlRootObject);
 }
 
+/**
+ * Finds the XML element at the specified path.
+ *
+ * \param XmlNodeObject The XML node to search.
+ * \param Path The element path, for example "a/b/c".
+ * \return The XML element, or NULL if no element was found.
+ */
 PVOID PhGetXmlObject(
     _In_ PVOID XmlNodeObject,
     _In_ PCSTR Path
@@ -1348,6 +1849,13 @@ PVOID PhGetXmlObject(
     return NULL;
 }
 
+/**
+ * Creates an XML element node.
+ *
+ * \param ParentNode An optional parent node.
+ * \param Name The name of the element.
+ * \return The new XML node.
+ */
 PVOID PhCreateXmlNode(
     _In_opt_ PVOID ParentNode,
     _In_ PCSTR Name
@@ -1356,6 +1864,13 @@ PVOID PhCreateXmlNode(
     return mxmlNewElement(ParentNode, Name);
 }
 
+/**
+ * Creates an XML opaque (text) node.
+ *
+ * \param ParentNode An optional parent node.
+ * \param Value The text of the node.
+ * \return The new XML node.
+ */
 PVOID PhCreateXmlOpaqueNode(
     _In_opt_ PVOID ParentNode,
     _In_ PCSTR Value
@@ -1364,6 +1879,16 @@ PVOID PhCreateXmlOpaqueNode(
     return mxmlNewOpaque(ParentNode, Value);
 }
 
+/**
+ * Finds an XML element, descending into child nodes.
+ *
+ * \param XmlNodeObject The node at which to start the search.
+ * \param XmlTopObject The top node of the search.
+ * \param Element An optional element name to match.
+ * \param Attribute An optional attribute name to match.
+ * \param Value An optional attribute value to match.
+ * \return The XML element, or NULL if no element was found.
+ */
 PVOID PhFindXmlObject(
     _In_ PVOID XmlNodeObject,
     _In_opt_ PVOID XmlTopObject,
@@ -1375,6 +1900,12 @@ PVOID PhFindXmlObject(
     return mxmlFindElement(XmlNodeObject, XmlTopObject, Element, Attribute, Value, MXML_DESCEND_ALL);
 }
 
+/**
+ * Retrieves the first child of an XML node.
+ *
+ * \param XmlNodeObject The XML node.
+ * \return The first child node, or NULL if the node has no children.
+ */
 PVOID PhGetXmlNodeFirstChild(
     _In_ PVOID XmlNodeObject
     )
@@ -1382,6 +1913,12 @@ PVOID PhGetXmlNodeFirstChild(
     return mxmlGetFirstChild(XmlNodeObject);
 }
 
+/**
+ * Retrieves the next sibling of an XML node.
+ *
+ * \param XmlNodeObject The XML node.
+ * \return The next sibling node, or NULL if there are no more siblings.
+ */
 PVOID PhGetXmlNodeNextChild(
     _In_ PVOID XmlNodeObject
     )
@@ -1389,6 +1926,12 @@ PVOID PhGetXmlNodeNextChild(
     return mxmlGetNextSibling(XmlNodeObject);
 }
 
+/**
+ * Retrieves the opaque text of an XML node.
+ *
+ * \param XmlNodeObject The XML node.
+ * \return The text of the node, or an empty string if the node has no opaque text.
+ */
 PPH_STRING PhGetXmlNodeOpaqueText(
     _In_ PVOID XmlNodeObject
     )
@@ -1405,6 +1948,12 @@ PPH_STRING PhGetXmlNodeOpaqueText(
     }
 }
 
+/**
+ * Retrieves the element name of an XML node.
+ *
+ * \param XmlNodeObject The XML node.
+ * \return The element name, or NULL if the node is not an element.
+ */
 PCSTR PhGetXmlNodeElementText(
     _In_ PVOID XmlNodeObject
     )
@@ -1412,6 +1961,12 @@ PCSTR PhGetXmlNodeElementText(
     return mxmlGetElement(XmlNodeObject);
 }
 
+/**
+ * Retrieves the CDATA text of an XML node.
+ *
+ * \param XmlNodeObject The XML node.
+ * \return The CDATA text, or NULL if the node is not a CDATA node.
+ */
 PCSTR PhGetXmlNodeCDATAText(
     _In_ PVOID XmlNodeObject
     )
@@ -1419,6 +1974,13 @@ PCSTR PhGetXmlNodeCDATAText(
     return mxmlGetCDATA(XmlNodeObject);
 }
 
+/**
+ * Retrieves the value of an attribute of an XML element.
+ *
+ * \param XmlNodeObject The XML element.
+ * \param AttributeName The name of the attribute.
+ * \return The attribute value, or NULL if the attribute does not exist.
+ */
 PPH_STRING PhGetXmlNodeAttributeText(
     _In_ PVOID XmlNodeObject,
     _In_ PCSTR AttributeName
@@ -1434,6 +1996,14 @@ PPH_STRING PhGetXmlNodeAttributeText(
     return NULL;
 }
 
+/**
+ * Retrieves an attribute of an XML element by index.
+ *
+ * \param XmlNodeObject The XML element.
+ * \param Index The index of the attribute.
+ * \param AttributeName A variable which receives the name of the attribute.
+ * \return The attribute value, or NULL if the index is out of range.
+ */
 PCSTR PhGetXmlNodeAttributeByIndex(
     _In_ PVOID XmlNodeObject,
     _In_ SIZE_T Index,
@@ -1443,6 +2013,13 @@ PCSTR PhGetXmlNodeAttributeByIndex(
     return mxmlElementGetAttrByIndex(XmlNodeObject, Index, AttributeName);
 }
 
+/**
+ * Sets the value of an attribute of an XML element.
+ *
+ * \param XmlNodeObject The XML element.
+ * \param Name The name of the attribute.
+ * \param Value The value of the attribute.
+ */
 VOID PhSetXmlNodeAttributeText(
     _In_ PVOID XmlNodeObject,
     _In_ PCSTR Name,
@@ -1452,6 +2029,12 @@ VOID PhSetXmlNodeAttributeText(
     mxmlElementSetAttr(XmlNodeObject, Name, Value);
 }
 
+/**
+ * Retrieves the number of attributes of an XML element.
+ *
+ * \param XmlNodeObject The XML element.
+ * \return The number of attributes.
+ */
 SIZE_T PhGetXmlNodeAttributeCount(
     _In_ PVOID XmlNodeObject
     )
@@ -1466,6 +2049,14 @@ BOOLEAN NTAPI PH_ENUM_XML_NODE_CALLBACK(
     );
 typedef PH_ENUM_XML_NODE_CALLBACK* PPH_ENUM_XML_NODE_CALLBACK;
 
+/**
+ * Enumerates the child nodes of an XML node.
+ *
+ * \param XmlNodeObject The XML node.
+ * \param Callback A callback function invoked for each child node. Return TRUE from the callback to stop enumeration.
+ * \param Context A user-defined value to pass to the callback function.
+ * \return TRUE.
+ */
 BOOLEAN PhEnumXmlNode(
     _In_ PVOID XmlNodeObject,
     _In_ PPH_ENUM_XML_NODE_CALLBACK Callback,
@@ -1487,6 +2078,12 @@ BOOLEAN PhEnumXmlNode(
     return TRUE;
 }
 
+/**
+ * Retrieves the XML interface.
+ *
+ * \param Version The requested interface version.
+ * \return The XML interface, or NULL if the requested version is not supported.
+ */
 PPH_XML_INTERFACE PhGetXmlInterface(
     _In_ ULONG Version
     )

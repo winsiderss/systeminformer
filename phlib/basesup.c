@@ -559,7 +559,7 @@ DOUBLE PhReadTimeStampFrequency(
 
     // Get QPC frequency for time conversion.
 
-    if (!PhQueryPerformanceFrequency(&performanceFrequency) || performanceFrequency.QuadPart <= 0)
+    if (!PhQueryPerformanceFrequency(&performanceFrequency) || PhLargeIntegerLessOrEqualToZero(performanceFrequency))
         return 0.0;
 
     // Calculate the 100ms wait interval in QPC ticks, rounded to the nearest tick.
@@ -1197,7 +1197,7 @@ static ULONGLONG PhpGetInterruptTimePrecise(
 
     return interruptTime + UnsignedMultiplyHigh(qpcDelta, qpcInterruptTimeIncrement);
 #else
-    return RtlGetInterruptTimePrecise(PerformanceCounter);
+    return RtlGetInterruptTimePrecise((PULARGE_INTEGER)PerformanceCounter);
 #endif
 }
 
@@ -1720,6 +1720,12 @@ PVOID PhReAllocateExSafe(
 #endif
 }
 
+/**
+ * Retrieves the size of a block of memory allocated by PhAllocate().
+ *
+ * \param Memory A pointer to the block of memory.
+ * \return The size of the block of memory, in bytes.
+ */
 _Use_decl_annotations_
 SIZE_T PhSizeHeap(
     _In_ PVOID Memory
@@ -1928,6 +1934,16 @@ NTSTATUS PhFreeVirtualMemory(
     return status;
 }
 
+/**
+ * Changes the protection of a region of virtual memory in a process.
+ *
+ * \param ProcessHandle A handle to the process.
+ * \param BaseAddress The base address of the region.
+ * \param RegionSize The size of the region, in bytes.
+ * \param NewProtection The new page protection.
+ * \param OldProtection A variable which receives the previous page protection.
+ * \return Successful or errant status.
+ */
 NTSTATUS PhProtectVirtualMemory(
     _In_ HANDLE ProcessHandle,
     _In_ PVOID BaseAddress,
@@ -2270,6 +2286,12 @@ PPH_LIST PhCreateList(
     return list;
 }
 
+/**
+ * Frees the storage of a list object when the object is deleted.
+ *
+ * \param Object The list object.
+ * \param Flags Object deletion flags.
+ */
 _Use_decl_annotations_
 VOID PhpListDeleteProcedure(
     _In_ PVOID Object,
@@ -2517,6 +2539,12 @@ PPH_POINTER_LIST PhCreatePointerList(
     return pointerList;
 }
 
+/**
+ * Frees the storage of a pointer list object when the object is deleted.
+ *
+ * \param Object The pointer list object.
+ * \param Flags Object deletion flags.
+ */
 _Use_decl_annotations_
 VOID NTAPI PhpPointerListDeleteProcedure(
     _In_ PVOID Object,
@@ -2550,6 +2578,12 @@ FORCEINLINE PVOID PhpEncodePointerListIndex(
     return (PVOID)(((ULONG_PTR)Index << 1) | 0x1);
 }
 
+/**
+ * Converts a pointer list index to a handle.
+ *
+ * \param Index The index.
+ * \return The handle. Handles are offset by one so that NULL indicates an invalid index.
+ */
 FORCEINLINE HANDLE PhpPointerListIndexToHandle(
     _In_ ULONG Index
     )
@@ -2558,6 +2592,12 @@ FORCEINLINE HANDLE PhpPointerListIndexToHandle(
     return UlongToHandle(Index + 1);
 }
 
+/**
+ * Converts a pointer list handle to an index.
+ *
+ * \param Handle The handle.
+ * \return The index.
+ */
 FORCEINLINE ULONG PhpPointerListHandleToIndex(
     _In_ HANDLE Handle
     )
@@ -2729,6 +2769,12 @@ VOID PhRemoveItemPointerList(
     PointerList->Count--;
 }
 
+/**
+ * Normalizes a hash code for use by a hashtable.
+ *
+ * \param Hash The hash code.
+ * \return The normalized hash code.
+ */
 FORCEINLINE ULONG PhpValidateHash(
     _In_ ULONG Hash
     )
@@ -2744,6 +2790,13 @@ FORCEINLINE ULONG PhpValidateHash(
 #endif
 }
 
+/**
+ * Computes the bucket index for a hash code.
+ *
+ * \param Hashtable A hashtable object.
+ * \param Hash The hash code.
+ * \return The bucket index.
+ */
 FORCEINLINE ULONG PhpIndexFromHash(
     _In_ PPH_HASHTABLE Hashtable,
     _In_ ULONG Hash
@@ -2756,6 +2809,12 @@ FORCEINLINE ULONG PhpIndexFromHash(
 #endif
 }
 
+/**
+ * Computes the number of hashtable buckets for the specified capacity.
+ *
+ * \param Capacity The requested capacity.
+ * \return The number of buckets.
+ */
 FORCEINLINE ULONG PhpGetNumberOfBuckets(
     _In_ ULONG Capacity
     )
@@ -2821,6 +2880,12 @@ PPH_HASHTABLE PhCreateHashtable(
     return hashtable;
 }
 
+/**
+ * Frees the storage of a hashtable object when the object is deleted.
+ *
+ * \param Object The hashtable object.
+ * \param Flags Object deletion flags.
+ */
 _Use_decl_annotations_
 VOID PhpHashtableDeleteProcedure(
     _In_ PVOID Object,
@@ -2833,6 +2898,12 @@ VOID PhpHashtableDeleteProcedure(
     PhFree(hashtable->Entries);
 }
 
+/**
+ * Resizes a hashtable and rehashes its entries.
+ *
+ * \param Hashtable A hashtable object.
+ * \param NewCapacity The new capacity of the hashtable.
+ */
 VOID PhpResizeHashtable(
     _Inout_ PPH_HASHTABLE Hashtable,
     _In_ ULONG NewCapacity
@@ -2892,6 +2963,16 @@ VOID PhpResizeHashtable(
     }
 }
 
+/**
+ * Adds an entry to a hashtable.
+ *
+ * \param Hashtable A hashtable object.
+ * \param Entry The entry to add.
+ * \param CheckForDuplicate TRUE to check for an existing equal entry, otherwise FALSE.
+ * \param Added A variable which receives TRUE if the entry was added, or FALSE if an equal
+ * entry already exists.
+ * \return A pointer to the entry as stored in the hashtable, or the existing entry if a duplicate was found.
+ */
 FORCEINLINE PVOID PhpAddEntryHashtable(
     _Inout_ PPH_HASHTABLE Hashtable,
     _In_ PVOID Entry,
@@ -3196,6 +3277,13 @@ ULONG PhHashBytes(
     return hash;
 }
 
+/**
+ * Compares two simple hashtable entries by key.
+ *
+ * \param Entry1 The first entry.
+ * \param Entry2 The second entry.
+ * \return TRUE if the keys are equal, otherwise FALSE.
+ */
 _Function_class_(PH_HASHTABLE_EQUAL_FUNCTION)
 BOOLEAN NTAPI PhpSimpleHashtableEqualFunction(
     _In_ PVOID Entry1,
@@ -3208,6 +3296,12 @@ BOOLEAN NTAPI PhpSimpleHashtableEqualFunction(
     return entry1->Key == entry2->Key;
 }
 
+/**
+ * Computes the hash code of a simple hashtable entry from its key.
+ *
+ * \param Entry The entry.
+ * \return The hash code.
+ */
 _Function_class_(PH_HASHTABLE_HASH_FUNCTION)
 ULONG NTAPI PhpSimpleHashtableHashFunction(
     _In_ PVOID Entry
@@ -3621,15 +3715,19 @@ ULONG PhRoundUpToPowerOfTwo(
     _In_ ULONG Number
     )
 {
-    Number--;
-    Number |= Number >> 1;
-    Number |= Number >> 2;
-    Number |= Number >> 4;
-    Number |= Number >> 8;
-    Number |= Number >> 16;
-    Number++;
+    if (Number <= 1)
+        return Number;
 
-    return Number;
+    if (Number > 0x80000000UL)
+        return 0;
+
+#ifdef _ARM64_
+    return 1UL << (32 - _CountLeadingZeros(Number - 1));
+#else
+    ULONG index;
+    _BitScanReverse(&index, Number - 1);
+    return 1UL << (index + 1);
+#endif
 }
 
 /**
@@ -3785,6 +3883,72 @@ BOOLEAN PhPrintTimeSpanToBuffer(
     }
 
     return FALSE;
+}
+
+ULONG
+NTAPI
+PhDetectCpuIdFeaturesSlow(
+    _Inout_ volatile LONG* FeaturesCache
+    )
+{
+    ULONG detected;
+    LONG previous;
+#ifndef _ARM64_
+    int regs[4];
+    ULONG maxLeaf;
+#endif
+
+    detected = PH_CPUID_FEATURE_INITIALIZED;
+
+#ifndef _ARM64_
+    __cpuid(regs, 0);
+    maxLeaf = (ULONG)regs[0];
+
+    if (maxLeaf >= 1)
+    {
+        __cpuid(regs, 1);
+
+        if (regs[2] & (1 << 1))
+            detected |= PH_CPUID_FEATURE_PCLMUL;
+        if (regs[2] & (1 << 12))
+            detected |= PH_CPUID_FEATURE_FMA;
+        if (regs[2] & (1 << 30))
+            detected |= PH_CPUID_FEATURE_RDRAND;
+    }
+
+    if (maxLeaf >= 7)
+    {
+        __cpuidex(regs, 7, 0);
+
+        if (regs[1] & (1 << 3))
+            detected |= PH_CPUID_FEATURE_BMI1;
+        if (regs[1] & (1 << 8))
+            detected |= PH_CPUID_FEATURE_BMI2;
+        if (regs[1] & (1 << 18))
+            detected |= PH_CPUID_FEATURE_RDSEED;
+        if (regs[1] & (1 << 28))
+            detected |= PH_CPUID_FEATURE_AVX512CD;
+        if (regs[2] & (1 << 1))
+            detected |= PH_CPUID_FEATURE_AVX512VBMI;
+        if (regs[2] & (1 << 10))
+            detected |= PH_CPUID_FEATURE_VPCLMUL;
+        if (regs[2] & (1 << 14))
+            detected |= PH_CPUID_FEATURE_AVX512VPOPCNTDQ;
+    }
+
+    __cpuid(regs, (int)0x80000000U);
+
+    if ((ULONG)regs[0] >= 0x80000001U)
+    {
+        __cpuid(regs, (int)0x80000001U);
+
+        if (regs[2] & (1 << 5))
+            detected |= PH_CPUID_FEATURE_LZCNT;
+    }
+#endif
+
+    previous = InterlockedCompareExchange(FeaturesCache, (LONG)detected, 0);
+    return (previous == 0) ? detected : (ULONG)previous;
 }
 
 /**
@@ -4083,7 +4247,7 @@ VOID PhFillMemoryUlong(
 #if defined(_WIN64) && !defined(_ARM64_)
     // 512-bit stores are only worth the frequency licence on large buffers, so
     // anything smaller falls through to the AVX2 tier below.
-    if (PhHasAVX512 && Count >= 64 && IS_ALIGNED(Memory, 64))
+    if (PhHasAVX512 && Count >= 64)
     {
         SIZE_T count = Count & ~(SIZE_T)0xf;
 
@@ -4097,17 +4261,18 @@ VOID PhFillMemoryUlong(
 
             while (Memory != end)
             {
-                _mm512_store_si512((void*)Memory, pattern);
+                _mm512_storeu_si512((void*)Memory, pattern);
                 Memory += 16;
             }
 
+            PhZeroUpper();
             Count &= 0xf;
         }
     }
 #endif
 
 #ifndef _ARM64_
-    if (PhHasAVX && IS_ALIGNED(Memory, 32))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
@@ -4121,18 +4286,18 @@ VOID PhFillMemoryUlong(
 
             while (Memory != end)
             {
-                _mm256_store_si256((__m256i*)Memory, pattern);
+                _mm256_storeu_si256((__m256i*)Memory, pattern);
                 Memory += 8;
             }
 
-            _mm256_zeroupper();
+            PhZeroUpper();
 
             Count &= 0x7;
         }
     }
 #endif
 
-    if (PhHasIntrinsics && IS_ALIGNED(Memory, 16))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;
 
@@ -4146,7 +4311,7 @@ VOID PhFillMemoryUlong(
 
             while (Memory != end)
             {
-                PhStoreINT128((PLONG)Memory, pattern);
+                PhStoreINT128U((PLONG)Memory, pattern);
                 Memory += 4;
             }
 
@@ -4266,8 +4431,34 @@ VOID PhDivideSinglesBySingle(
     // and preserves IEEE-754 behavior for +/-0, +/-INF, and NaN (0/0 -> NaN, x/0 -> +/-INF). (dmex)
     const FLOAT invB = 1.0f / B;
 
+#if defined(_WIN64) && !defined(_ARM64_)
+    if (PhHasAVX512 && Count >= 128)
+    {
+        SIZE_T count = Count & ~(SIZE_T)0xf;
+
+        if (count != 0)
+        {
+            PFLOAT end;
+            __m512 b;
+
+            end = A + count;
+            b = _mm512_set1_ps(invB);
+
+            while (A != end)
+            {
+                __m512 a = _mm512_loadu_ps(A);
+                _mm512_storeu_ps(A, _mm512_mul_ps(a, b));
+                A += 16;
+            }
+
+            PhZeroUpper();
+            Count &= 0xf;
+        }
+    }
+#endif
+
 #ifndef _ARM64_
-    if (PhHasAVX && IS_ALIGNED(A, 32))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
@@ -4282,19 +4473,21 @@ VOID PhDivideSinglesBySingle(
 
             while (A != end)
             {
-                a = _mm256_load_ps(A);
+                a = _mm256_loadu_ps(A);
                 a = _mm256_mul_ps(a, b); // _mm256_div_ps(a, b);
-                _mm256_store_ps(A, a);
+                _mm256_storeu_ps(A, a);
 
                 A += 8;
             }
+
+            PhZeroUpper();
 
             Count &= 0x7;
         }
     }
 #endif
 
-    if (PhHasIntrinsics && IS_ALIGNED(A, 16))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;
 
@@ -4309,9 +4502,9 @@ VOID PhDivideSinglesBySingle(
 
             while (A != end)
             {
-                a = PhLoadFLOAT128(A);
+                a = PhLoadFLOAT128U(A);
                 a = PhMultiplyFLOAT128(a, b); // PhDivideFLOAT128(a, b);
-                PhStoreFLOAT128(A, a);
+                PhStoreFLOAT128U(A, a);
 
                 A += 4;
             }
@@ -4397,39 +4590,108 @@ VOID PhAddMemoryUlong(
     _In_ ULONG Count
     )
 {
+#if defined(_WIN64) && !defined(_ARM64_)
+    if (PhHasAVX512 && Count >= 128)
+    {
+        while (Count >= 16)
+        {
+            __m512i a = _mm512_loadu_si512((void const*)A);
+            __m512i b = _mm512_loadu_si512((void const*)B);
+            _mm512_storeu_si512((void*)A, _mm512_add_epi32(a, b));
+            A += 16;
+            B += 16;
+            Count -= 16;
+        }
+
+        PhZeroUpper();
+    }
+#endif
+
 #ifndef _ARM64_
-    if (PhHasAVX && IS_ALIGNED(A, 32) && IS_ALIGNED(B, 32))
+    if (PhHasAVX && Count >= 8)
     {
         while (Count >= 8)
         {
-            __m256i a = _mm256_load_si256((__m256i*)A);
-            __m256i b = _mm256_load_si256((__m256i*)B);
-            _mm256_store_si256((__m256i*)A, _mm256_add_epi32(a, b));
+            __m256i a = _mm256_loadu_si256((__m256i const*)A);
+            __m256i b = _mm256_loadu_si256((__m256i const*)B);
+            _mm256_storeu_si256((__m256i*)A, _mm256_add_epi32(a, b));
             A += 8;
             B += 8;
             Count -= 8;
         }
 
-        _mm256_zeroupper();
+        PhZeroUpper();
     }
+#endif
 
-    if (PhHasIntrinsics && IS_ALIGNED(A, 16) && IS_ALIGNED(B, 16))
+    if (PhHasIntrinsics && Count >= 4)
     {
         while (Count >= 4)
         {
-            __m128i a = _mm_load_si128((__m128i*)A);
-            __m128i b = _mm_load_si128((__m128i*)B);
-            _mm_store_si128((__m128i*)A, _mm_add_epi32(a, b));
+            PH_INT128 a = PhLoadINT128U((PLONG)A);
+            PH_INT128 b = PhLoadINT128U((PLONG)B);
+            PhStoreINT128U((PLONG)A, PhAddINT128by32(a, b));
             A += 4;
             B += 4;
             Count -= 4;
         }
     }
-#endif
 
     while (Count--)
         *A++ += *B++;
 }
+
+#ifndef _ARM64_
+/**
+ * Returns the maximum value of an array of floats (AVX2).
+ *
+ * \param A The array.
+ * \param Count The number of array elements, a non-zero multiple of 8.
+ * \return The maximum of any single element, or zero if every element is negative.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register) into the caller ahead of the PhHasAVX check.
+ */
+DECLSPEC_NOINLINE
+FLOAT PhpMaxMemorySinglesAvx2(
+    _In_reads_(Count) PFLOAT A,
+    _In_ SIZE_T Count
+    )
+{
+    FLOAT maximum;
+    PFLOAT end;
+    __m256 a;
+    __m256 c;
+    __m128 hi;
+    __m128 lo;
+    __m128 d;
+
+    end = A + Count;
+    c = _mm256_setzero_ps();
+
+    while (A != end)
+    {
+        a = _mm256_loadu_ps(A);
+        c = _mm256_max_ps(c, a);
+
+        A += 8;
+    }
+
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));  // swap neighbors
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));  // swap pairs
+
+    lo = _mm256_castps256_ps128(c);
+    hi = _mm256_extractf128_ps(c, 1);
+    d = _mm_max_ps(lo, hi);
+
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
+    maximum = _mm_cvtss_f32(d);
+
+    PhZeroUpper();
+
+    return maximum;
+}
+#endif
 
 /**
  * Returns the maximum value of an array of floats.
@@ -4449,49 +4711,18 @@ FLOAT PhMaxMemorySingles(
         return maximum;
 
 #ifndef _ARM64_
-    if (PhHasAVX && IS_ALIGNED(A, 32))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
-        if (count != 0)
-        {
-            PFLOAT end;
-            __m256 a;
-            __m256 c;
-            __m128 hi;
-            __m128 lo;
-            __m128 d;
+        maximum = PhpMaxMemorySinglesAvx2(A, count);
 
-            end = A + count;
-            c = _mm256_setzero_ps();
-
-            while (A != end)
-            {
-                a = _mm256_load_ps(A);
-                c = _mm256_max_ps(c, a);
-
-                A += 8;
-            }
-
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));  // swap neighbors
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));  // swap pairs
-
-            lo = _mm256_castps256_ps128(c);
-            hi = _mm256_extractf128_ps(c, 1);
-            d = _mm_max_ps(lo, hi);
-
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
-            maximum = _mm_cvtss_f32(d);
-
-            _mm256_zeroupper();
-
-            Count &= 0x7;
-        }
+        A += count;
+        Count &= 0x7;
     }
 #endif
 
-    if (PhHasIntrinsics && IS_ALIGNED(A, 16))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;
 
@@ -4507,7 +4738,7 @@ FLOAT PhMaxMemorySingles(
 
             while (A != end)
             {
-                a = PhLoadFLOAT128(A);
+                a = PhLoadFLOAT128U(A);
                 c = PhMaxFLOAT128(c, a);
 
                 A += 4;
@@ -4537,6 +4768,64 @@ FLOAT PhMaxMemorySingles(
     return maximum;
 }
 
+#ifndef _ARM64_
+/**
+ * Adds one array of floats to another and returns the maximum (AVX2).
+ *
+ * \param A The first array.
+ * \param B The second array.
+ * \param Count The number of array elements, a non-zero multiple of 8.
+ * \return The maximum of any single element, or zero if every element is negative.
+ * \remarks Kept out of line so MSVC cannot hoist VEX encoded instructions
+ * (such as the zero register) into the caller ahead of the PhHasAVX check.
+ */
+DECLSPEC_NOINLINE
+FLOAT PhpAddPlusMaxMemorySinglesAvx2(
+    _In_reads_(Count) PFLOAT A,
+    _In_reads_(Count) PFLOAT B,
+    _In_ SIZE_T Count
+    )
+{
+    FLOAT maximum;
+    PFLOAT end;
+    __m256 a;
+    __m256 b;
+    __m256 c;
+    __m128 lo;
+    __m128 hi;
+    __m128 d;
+
+    end = A + Count;
+    c = _mm256_setzero_ps();
+
+    while (A != end)
+    {
+        a = _mm256_loadu_ps(A);
+        b = _mm256_loadu_ps(B);
+        a = _mm256_add_ps(b, a);
+        c = _mm256_max_ps(c, a);
+
+        A += 8;
+        B += 8;
+    }
+
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));
+    c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));
+
+    lo = _mm256_castps256_ps128(c);
+    hi = _mm256_extractf128_ps(c, 1);
+    d = _mm_max_ps(lo, hi);
+
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
+    d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
+    maximum = _mm_cvtss_f32(d);
+
+    PhZeroUpper();
+
+    return maximum;
+}
+#endif
+
 /**
  * Adds one array of floats to another and returns the maximum.
  *
@@ -4557,53 +4846,19 @@ FLOAT PhAddPlusMaxMemorySingles(
         return maximum;
 
 #ifndef _ARM64_
-    if (PhHasAVX && (IS_ALIGNED(A, 32) && IS_ALIGNED(B, 32)))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
-        if (count != 0)
-        {
-            PFLOAT end;
-            __m256 a;
-            __m256 b;
-            __m256 c;
-            __m128 lo;
-            __m128 hi;
-            __m128 d;
+        maximum = PhpAddPlusMaxMemorySinglesAvx2(A, B, count);
 
-            end = A + count;
-            c = _mm256_setzero_ps();
-
-            while (A != end)
-            {
-                a = _mm256_load_ps(A);
-                b = _mm256_load_ps(B);
-                a = _mm256_add_ps(b, a);
-                c = _mm256_max_ps(c, a);
-
-                A += 8;
-                B += 8;
-            }
-
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(2, 3, 0, 1)));
-            c = _mm256_max_ps(c, _mm256_permute_ps(c, _MM_SHUFFLE(1, 0, 3, 2)));
-
-            lo = _mm256_castps256_ps128(c);
-            hi = _mm256_extractf128_ps(c, 1);
-            d = _mm_max_ps(lo, hi);
-
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(2, 3, 0, 1)));
-            d = _mm_max_ps(d, _mm_shuffle_ps(d, d, _MM_SHUFFLE(1, 0, 3, 2)));
-            maximum = _mm_cvtss_f32(d);
-
-            _mm256_zeroupper();
-
-            Count &= 0x7;
-        }
+        A += count;
+        B += count;
+        Count &= 0x7;
     }
 #endif
 
-    if (PhHasIntrinsics && (IS_ALIGNED(A, 16) && IS_ALIGNED(B, 16)))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;
 
@@ -4620,8 +4875,8 @@ FLOAT PhAddPlusMaxMemorySingles(
 
             while (A != end)
             {
-                a = PhLoadFLOAT128(A);
-                b = PhLoadFLOAT128(B);
+                a = PhLoadFLOAT128U(A);
+                b = PhLoadFLOAT128U(B);
                 a = PhAddFLOAT128(b, a);
                 c = PhMaxFLOAT128(c, a);
 
@@ -4667,8 +4922,31 @@ VOID PhAddMemorySingles(
     if (Count == 0)
         return;
 
+#if defined(_WIN64) && !defined(_ARM64_)
+    if (PhHasAVX512 && Count >= 128)
+    {
+        SIZE_T count = Count & ~(SIZE_T)0xf;
+
+        if (count != 0)
+        {
+            PFLOAT end = A + count;
+
+            while (A != end)
+            {
+                _mm512_storeu_ps(A, _mm512_add_ps(_mm512_loadu_ps(A), _mm512_loadu_ps(B)));
+
+                A += 16;
+                B += 16;
+            }
+
+            PhZeroUpper();
+            Count &= 0xf;
+        }
+    }
+#endif
+
 #ifndef _ARM64_
-    if (PhHasAVX && (IS_ALIGNED(A, 32) && IS_ALIGNED(B, 32)))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
@@ -4678,19 +4956,19 @@ VOID PhAddMemorySingles(
 
             while (A != end)
             {
-                _mm256_store_ps(A, _mm256_add_ps(_mm256_load_ps(A), _mm256_load_ps(B)));
+                _mm256_storeu_ps(A, _mm256_add_ps(_mm256_loadu_ps(A), _mm256_loadu_ps(B)));
 
                 A += 8;
                 B += 8;
             }
 
-            _mm256_zeroupper();
+            PhZeroUpper();
             Count &= 0x7;
         }
     }
 #endif
 
-    if (PhHasIntrinsics && (IS_ALIGNED(A, 16) && IS_ALIGNED(B, 16)))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;
 
@@ -4700,7 +4978,7 @@ VOID PhAddMemorySingles(
 
             while (A != end)
             {
-                PhStoreFLOAT128(A, PhAddFLOAT128(PhLoadFLOAT128(A), PhLoadFLOAT128(B)));
+                PhStoreFLOAT128U(A, PhAddFLOAT128(PhLoadFLOAT128U(A), PhLoadFLOAT128U(B)));
 
                 A += 4;
                 B += 4;
@@ -4712,6 +4990,81 @@ VOID PhAddMemorySingles(
 
     while (Count--)
         *A++ += *B++;
+}
+
+/**
+ * Sums an array of floats with double precision.
+ *
+ * \param A The array.
+ * \param Count The total number of array elements.
+ * \return The sum of all elements.
+ */
+DECLSPEC_NOINLINE
+DOUBLE PhSumMemorySingles(
+    _In_reads_(Count) const FLOAT* A,
+    _In_ SIZE_T Count
+    )
+{
+    DOUBLE sum = 0.0;
+    SIZE_T i = 0;
+
+#ifndef _ARM64_
+    if (PhHasAVX && Count >= 8)
+    {
+        __m256d acc0 = _mm256_setzero_pd();
+        __m256d acc1 = _mm256_setzero_pd();
+
+        for (; i + 8 <= Count; i += 8)
+        {
+            acc0 = _mm256_add_pd(acc0, _mm256_cvtps_pd(_mm_loadu_ps(&A[i])));
+            acc1 = _mm256_add_pd(acc1, _mm256_cvtps_pd(_mm_loadu_ps(&A[i + 4])));
+        }
+
+        acc0 = _mm256_add_pd(acc0, acc1);
+        __m128d lo = _mm256_castpd256_pd128(acc0);
+        __m128d hi = _mm256_extractf128_pd(acc0, 1);
+        __m128d s = _mm_add_pd(lo, hi);
+        s = _mm_add_sd(s, _mm_unpackhi_pd(s, s));
+        sum = _mm_cvtsd_f64(s);
+        PhZeroUpper();
+    }
+    else if (PhHasIntrinsics && Count >= 4)
+    {
+        __m128d acc0 = _mm_setzero_pd();
+        __m128d acc1 = _mm_setzero_pd();
+
+        for (; i + 4 <= Count; i += 4)
+        {
+            __m128 f = _mm_loadu_ps(&A[i]);
+            acc0 = _mm_add_pd(acc0, _mm_cvtps_pd(f));
+            acc1 = _mm_add_pd(acc1, _mm_cvtps_pd(_mm_movehl_ps(f, f)));
+        }
+
+        acc0 = _mm_add_pd(acc0, acc1);
+        acc0 = _mm_add_sd(acc0, _mm_unpackhi_pd(acc0, acc0));
+        sum = _mm_cvtsd_f64(acc0);
+    }
+#else
+    if (Count >= 4)
+    {
+        float64x2_t acc0 = vdupq_n_f64(0.0);
+        float64x2_t acc1 = vdupq_n_f64(0.0);
+
+        for (; i + 4 <= Count; i += 4)
+        {
+            float32x4_t f = vld1q_f32(&A[i]);
+            acc0 = vaddq_f64(acc0, vcvt_f64_f32(vget_low_f32(f)));
+            acc1 = vaddq_f64(acc1, vcvt_f64_f32(vget_high_f32(f)));
+        }
+
+        sum = vaddvq_f64(vaddq_f64(acc0, acc1));
+    }
+#endif
+
+    for (; i < Count; i++)
+        sum += (DOUBLE)A[i];
+
+    return sum;
 }
 
 /**
@@ -4734,7 +5087,7 @@ VOID PhConvertCopyMemoryUlong(
     // AVX-512 converts unsigned lanes natively (_mm512_cvtepu32_ps), where the
     // AVX2 tier below has to emulate it. Gated on a large count so that short
     // buffers avoid the 512-bit frequency licence.
-    if (PhHasAVX512 && Count >= 64 && IS_ALIGNED(From, 64) && IS_ALIGNED(To, 64))
+    if (PhHasAVX512 && Count >= 64)
     {
         SIZE_T count = Count & ~(SIZE_T)0xf;
 
@@ -4746,19 +5099,20 @@ VOID PhConvertCopyMemoryUlong(
 
             while (From != end)
             {
-                _mm512_store_ps(To, _mm512_cvtepu32_ps(_mm512_load_si512((void const*)From)));
+                _mm512_storeu_ps(To, _mm512_cvtepu32_ps(_mm512_loadu_si512((void const*)From)));
 
                 From += 16;
                 To += 16;
             }
 
+            PhZeroUpper();
             Count &= 0xf;
         }
     }
 #endif
 
 #ifndef _ARM64_
-    if (PhHasAVX && IS_ALIGNED(From, 32) && IS_ALIGNED(To, 32))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
@@ -4772,22 +5126,22 @@ VOID PhConvertCopyMemoryUlong(
 
             while (From != end)
             {
-                a = _mm256_load_si256((__m256i const*)From);
+                a = _mm256_loadu_si256((__m256i const*)From);
                 b = _mm256_cvtf_epu32(a); // _mm256_cvtepi32_ps
-                _mm256_store_ps(To, b);
+                _mm256_storeu_ps(To, b);
 
                 From += 8;
                 To += 8;
             }
 
-            _mm256_zeroupper();
+            PhZeroUpper();
 
             Count &= 0x7;
         }
     }
 #endif
 
-    if (PhHasIntrinsics && IS_ALIGNED(From, 16) && IS_ALIGNED(To, 16))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;
 
@@ -4801,9 +5155,9 @@ VOID PhConvertCopyMemoryUlong(
 
             while (From != end)
             {
-                a = PhLoadINT128(From); // _mm_loadl_epi64
-                b = PhConvertUINT128ToFLOAT128(a); // _mm_cvtepi32_ps // _mm_cvtepu32_ps
-                PhStoreFLOAT128(To, b);
+                a = PhLoadINT128U((PLONG)From);
+                b = PhConvertUINT128ToFLOAT128(a);
+                PhStoreFLOAT128U(To, b);
 
                 From += 4;
                 To += 4;
@@ -4835,47 +5189,58 @@ VOID PhConvertCopyMemoryUlong64(
     if (Count == 0)
         return;
 
-#ifndef _ARM64_
-#if defined(PH_NATIVE_AVX512)
-    if (PhHasAVX512 && IS_ALIGNED(From, 64) && IS_ALIGNED(To, 64))
+#ifdef _ARM64_
+    if (Count >= 4)
     {
-        SIZE_T count = Count & ~0xF;
+        SIZE_T count = Count & ~(SIZE_T)0x3;
+        PULONG64 end = From + count;
+
+        while (From != end)
+        {
+            uint64x2_t v0 = vld1q_u64(From);
+            uint64x2_t v1 = vld1q_u64(From + 2);
+            float32x2_t f0 = vcvt_f32_f64(vcvtq_f64_u64(v0));
+            float32x4_t result = vcvt_high_f32_f64(f0, vcvtq_f64_u64(v1));
+
+            vst1q_f32(To, result);
+            From += 4;
+            To += 4;
+        }
+
+        Count &= 0x3;
+    }
+#else
+#ifdef _WIN64
+    // Direct uint64 -> float single-rounding conversion (AVX-512DQ).
+    if (PhHasAVX512 && Count >= 16)
+    {
+        SIZE_T count = Count & ~(SIZE_T)0xf;
 
         if (count)
         {
             PULONG64 end = From + count;
 
-            // Convert 16 x uint64 -> 16 x float in single iteration
             while (From != end)
             {
-                // Load 16 x uint64 (2 x 512-bit loads = 128 bytes)
-                __m512i v0 = _mm512_load_si512((__m512i const*)From);       // 8 x uint64
-                __m512i v1 = _mm512_load_si512((__m512i const*)(From + 8)); // 8 x uint64
+                __m512i v0 = _mm512_loadu_si512((void const*)From);
+                __m512i v1 = _mm512_loadu_si512((void const*)(From + 8));
+                __m256 f0 = _mm512_cvtepu64_ps(v0);
+                __m256 f1 = _mm512_cvtepu64_ps(v1);
 
-                // Direct uint64 -> double conversion (AVX-512 DQ)
-                __m512d d0 = _mm512_cvtepu64_pd(v0);  // 8 x double
-                __m512d d1 = _mm512_cvtepu64_pd(v1);  // 8 x double
-
-                // Double -> float conversion with rounding
-                __m256 f0 = _mm512_cvtpd_ps(d0);  // 8 x float
-                __m256 f1 = _mm512_cvtpd_ps(d1);  // 8 x float
-
-                // Combine into single 512-bit register
-                __m512 result = _mm512_insertf32x8(_mm512_castps256_ps512(f0), f1, 1);
-
-                // Store 16 floats
-                _mm512_storeu_ps(To, result);
+                _mm256_storeu_ps(To, f0);
+                _mm256_storeu_ps(To + 8, f1);
 
                 From += 16;
                 To += 16;
             }
 
-            Count &= 0xF;
+            PhZeroUpper();
+            Count &= 0xf;
         }
     }
 #endif
 
-    if (PhHasAVX && IS_ALIGNED(From, 32) && IS_ALIGNED(To, 32))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
@@ -4893,25 +5258,18 @@ VOID PhConvertCopyMemoryUlong64(
             while (From != end)
             {
                 // Load 8 uint64_t values into two 256-bit registers.
-                __m256i v0 = _mm256_load_si256((__m256i const*)From);       // u0, u1, u2, u3
-                __m256i v1 = _mm256_load_si256((__m256i const*)(From + 4)); // u4, u5, u6, u7
+                __m256i v0 = _mm256_loadu_si256((__m256i const*)From);       // u0, u1, u2, u3
+                __m256i v1 = _mm256_loadu_si256((__m256i const*)(From + 4)); // u4, u5, u6, u7
 
                 // Within each register, shuffle to group low 32-bit parts and high 32-bit parts.
-                // shuf0 becomes [u0_lo, u1_lo, u2_lo, u3_lo, u0_hi, u1_hi, u2_hi, u3_hi]
                 __m256i shuf0 = _mm256_permutevar8x32_epi32(v0, deinterleave_mask);
-                // shuf1 becomes [u4_lo, u5_lo, u6_lo, u7_lo, u4_hi, u5_hi, u6_hi, u7_hi]
                 __m256i shuf1 = _mm256_permutevar8x32_epi32(v1, deinterleave_mask);
 
-                // Combine the parts from both registers to get two vectors:
-                // one with all 8 low parts, and one with all 8 high parts.
-                __m256i all_los = _mm256_permute2x128_si256(shuf0, shuf1, 0x20); // combines low(shuf0), low(shuf1)
-                __m256i all_his = _mm256_permute2x128_si256(shuf0, shuf1, 0x31); // combines high(shuf0), high(shuf1)
+                // Combine the parts from both registers into all-low and all-high vectors.
+                __m256i all_los = _mm256_permute2x128_si256(shuf0, shuf1, 0x20);
+                __m256i all_his = _mm256_permute2x128_si256(shuf0, shuf1, 0x31);
 
-                // Convert uint32 -> float exactly by correcting the signed conversion.
-                // _mm256_cvtepi32_ps treats input as signed, so we:
-                // 1. Clear the sign bit (bit 31) with mask
-                // 2. Extract the sign bit
-                // 3. Add sign_bit * 2^31 to correct the value
+                // Convert uint32 -> float by correcting signed conversion.
                 __m256 los_ps = _mm256_add_ps(
                     _mm256_cvtepi32_ps(_mm256_and_si256(all_los, mask31)),
                     _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_srli_epi32(all_los, 31)), ps2p31)
@@ -4921,80 +5279,23 @@ VOID PhConvertCopyMemoryUlong64(
                     _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_srli_epi32(all_his, 31)), ps2p31)
                     );
 
-                // Reconstruct the float representation of the original uint64_t values.
-                // float(u64) = float(low32) + float(high32) * 2^32
-                // FMA (fused multiply-add) is used for better performance.
-                __m256 val = _mm256_fmadd_ps(his_ps, ps2p32, los_ps);
+                __m256 val = PhHasFMA
+                    ? _mm256_fmadd_ps(his_ps, ps2p32, los_ps)
+                    : _mm256_add_ps(_mm256_mul_ps(his_ps, ps2p32), los_ps);
 
-                // Store the 8 resulting floats.
                 _mm256_storeu_ps(To, val);
 
                 From += 8;
                 To += 8;
             }
 
-            _mm256_zeroupper();
+            PhZeroUpper();
 
             Count &= 0x7;
         }
     }
 
-//#ifndef _ARM64_
-//    if(PhHasAVX)
-//    {
-//        SIZE_T count = Count & ~0x3;
-//
-//        if (count)
-//        {
-//            PULONG64 end = From + count;
-//            const __m256i MaskLo32_64 = _mm256_set1_epi64x(0xFFFFFFFFULL); // for AND on 64-bit lanes
-//            const __m256i PackIdx = _mm256_setr_epi32(0, 2, 4, 6, 0, 0, 0, 0);  // take elements 0,2,4,6 into lower 128
-//            const __m128  Ps2p31 = _mm_set1_ps(2147483648.0f); // 2^31
-//            const __m128  Ps2p32 = _mm_set1_ps(4294967296.0f); // 2^32 (exact power of two)
-//            const __m128i Mask7fffffff = _mm_set1_epi32(0x7FFFFFFF);
-//
-//            while (From != end)
-//            {
-//                // Load 4x uint64_t (256 bits)
-//                __m256i v = _mm256_loadu_si256((__m256i const*)From);
-//
-//                // Split each 64-bit lane into its low/high 32-bit halves (still in 64-bit lanes)
-//                __m256i lo32_64 = _mm256_and_si256(v, MaskLo32_64);   // [u0_lo,0, u1_lo,0, u2_lo,0, u3_lo,0]
-//                __m256i hi32_64 = _mm256_srli_epi64(v, 32);           // [u0_hi,0, u1_hi,0, u2_hi,0, u3_hi,0]
-//
-//                // Pack 32-bit elements (indices 0,2,4,6) into lower 128 as contiguous 4x int32
-//                __m256i loPacked = _mm256_permutevar8x32_epi32(lo32_64, PackIdx);
-//                __m256i hiPacked = _mm256_permutevar8x32_epi32(hi32_64, PackIdx);
-//
-//                __m128i lo128 = _mm256_castsi256_si128(loPacked); // [u0_lo, u1_lo, u2_lo, u3_lo]
-//                __m128i hi128 = _mm256_castsi256_si128(hiPacked); // [u0_hi, u1_hi, u2_hi, u3_hi]
-//
-//                // Convert unsigned 32 -> float:
-//                //   f = float(x & 0x7fffffff) + float(x >> 31) * 2^31
-//                __m128i loCarryI = _mm_srli_epi32(lo128, 31);
-//                __m128  loPs = _mm_cvtepi32_ps(_mm_and_si128(lo128, Mask7fffffff));
-//                loPs = _mm_add_ps(loPs, _mm_mul_ps(_mm_cvtepi32_ps(loCarryI), Ps2p31));
-//
-//                __m128i hiCarryI = _mm_srli_epi32(hi128, 31);
-//                __m128  hiPs = _mm_cvtepi32_ps(_mm_and_si128(hi128, Mask7fffffff));
-//                hiPs = _mm_add_ps(hiPs, _mm_mul_ps(_mm_cvtepi32_ps(hiCarryI), Ps2p31));
-//
-//                // Reconstruct: float(u64) = float(low32) + float(high32) * 2^32
-//                // (Use FMA if you dispatch it)
-//                __m128 val = _mm_add_ps(loPs, _mm_mul_ps(hiPs, Ps2p32));
-//
-//                _mm_storeu_ps(To, val); // store exactly 4 floats
-//
-//                From += 4;
-//                To   += 4;
-//            }
-//
-//            Count &= 0x3;
-//        }
-//    }
-//#endif
-
-    if (PhHasIntrinsics && IS_ALIGNED(From, 16) && IS_ALIGNED(To, 16))
+    if (PhHasIntrinsics && Count >= 4)
     {
         SIZE_T count = Count & ~0x3;  // Process 4 at a time
 
@@ -5007,17 +5308,14 @@ VOID PhConvertCopyMemoryUlong64(
 
             while (From != end)
             {
-                // Load 4 x uint64 as 2 x __m128i
-                __m128i v0 = _mm_load_si128((__m128i const*)From);       // 2 x uint64
-                __m128i v1 = _mm_load_si128((__m128i const*)(From + 2)); // 2 x uint64
+                __m128i v0 = _mm_loadu_si128((__m128i const*)From);
+                __m128i v1 = _mm_loadu_si128((__m128i const*)(From + 2));
 
-                // Repack each 64-bit lane into contiguous [lo32, lo32] and [hi32, hi32] vectors.
                 __m128i v0_lo = _mm_shuffle_epi32(v0, _MM_SHUFFLE(2, 0, 2, 0));
                 __m128i v0_hi = _mm_shuffle_epi32(v0, _MM_SHUFFLE(3, 1, 3, 1));
                 __m128i v1_lo = _mm_shuffle_epi32(v1, _MM_SHUFFLE(2, 0, 2, 0));
                 __m128i v1_hi = _mm_shuffle_epi32(v1, _MM_SHUFFLE(3, 1, 3, 1));
 
-                // Convert uint32 -> double exactly by correcting the signed conversion.
                 __m128d d0_lo = _mm_add_pd(
                     _mm_cvtepi32_pd(_mm_and_si128(v0_lo, mask31)),
                     _mm_mul_pd(_mm_cvtepi32_pd(_mm_srli_epi32(v0_lo, 31)), scale31)
@@ -5035,19 +5333,13 @@ VOID PhConvertCopyMemoryUlong64(
                     _mm_mul_pd(_mm_cvtepi32_pd(_mm_srli_epi32(v1_hi, 31)), scale31)
                     );
 
-                // Reconstruct
                 __m128d d0 = _mm_add_pd(d0_lo, _mm_mul_pd(d0_hi, scale));
                 __m128d d1 = _mm_add_pd(d1_lo, _mm_mul_pd(d1_hi, scale));
 
-                // Double -> float
-                __m128 f0 = _mm_cvtpd_ps(d0);  // 2 floats in low 64 bits
-                __m128 f1 = _mm_cvtpd_ps(d1);  // 2 floats in low 64 bits
+                __m128 f0 = _mm_cvtpd_ps(d0);
+                __m128 f1 = _mm_cvtpd_ps(d1);
 
-                // Combine into 4 floats
-                __m128 result = _mm_movelh_ps(f0, f1);
-
-                // Store 4 floats
-                _mm_storeu_ps(To, result);
+                _mm_storeu_ps(To, _mm_movelh_ps(f0, f1));
 
                 From += 4;
                 To += 4;
@@ -5064,6 +5356,13 @@ VOID PhConvertCopyMemoryUlong64(
     }
 }
 
+/**
+ * Converts an array of SIZE_T values to floating-point values.
+ *
+ * \param From The source array.
+ * \param To The destination array.
+ * \param Count The number of elements to convert.
+ */
 VOID PhConvertCopyMemorySizeT(
     _Inout_updates_(Count) PSIZE_T From,
     _Inout_updates_(Count) PFLOAT To,
@@ -5099,7 +5398,7 @@ VOID PhConvertCopyMemorySingles(
 #if defined(_WIN64) && !defined(_ARM64_)
     // Gated on a large count so that short buffers avoid the 512-bit frequency
     // licence and fall through to the AVX2 tier below.
-    if (PhHasAVX512 && Count >= 64 && IS_ALIGNED(From, 64) && IS_ALIGNED(To, 64))
+    if (PhHasAVX512 && Count >= 64)
     {
         SIZE_T count = Count & ~(SIZE_T)0xf;
 
@@ -5111,20 +5410,21 @@ VOID PhConvertCopyMemorySingles(
 
             while (From != end)
             {
-                // Truncate toward zero to match scalar (C cast) semantics.
-                _mm512_store_si512((void*)To, _mm512_cvttps_epi32(_mm512_load_ps(From)));
+                // Truncate toward zero to match scalar (ULONG) C cast semantics.
+                _mm512_storeu_si512((void*)To, _mm512_cvttps_epu32(_mm512_loadu_ps(From)));
 
                 From += 16;
                 To += 16;
             }
 
+            PhZeroUpper();
             Count &= 0xf;
         }
     }
 #endif
 
 #ifndef _ARM64_
-    if (PhHasAVX && IS_ALIGNED(From, 32) && IS_ALIGNED(To, 32))
+    if (PhHasAVX && Count >= 8)
     {
         SIZE_T count = Count & ~0x7;
 
@@ -5138,16 +5438,16 @@ VOID PhConvertCopyMemorySingles(
 
             while (From != end)
             {
-                a = _mm256_load_ps(From);
+                a = _mm256_loadu_ps(From);
                 // Truncate toward zero to match scalar (C cast) semantics.
-                b = _mm256_cvttps_epi32(a); // _mm256_cvtps_epi32 // _mm256_cvtps_epu32
-                _mm256_store_si256((__m256i*)To, b);
+                b = _mm256_cvttps_epi32(a);
+                _mm256_storeu_si256((__m256i*)To, b);
 
                 From += 8;
                 To += 8;
             }
 
-            _mm256_zeroupper();
+            PhZeroUpper();
 
             Count &= 0x7;
         }
@@ -5160,7 +5460,7 @@ VOID PhConvertCopyMemorySingles(
 #else
         PhHasAVX512 &&
 #endif
-        IS_ALIGNED(From, 16) && IS_ALIGNED(To, 16)
+        Count >= 4
         )
     {
         SIZE_T count = Count & ~0x3;
@@ -5175,9 +5475,9 @@ VOID PhConvertCopyMemorySingles(
 
             while (From != end)
             {
-                a = PhLoadFLOAT128(From);
+                a = PhLoadFLOAT128U(From);
                 b = PhConvertFLOAT128ToUINT128Truncate(a); // truncate like the scalar (ULONG) cast
-                PhStoreINT128(To, b);
+                PhStoreINT128U((PLONG)To, b);
 
                 From += 4;
                 To += 4;
@@ -5193,7 +5493,39 @@ VOID PhConvertCopyMemorySingles(
     }
 }
 
+/**
+ * Sums the values in a floating-point circular buffer using double precision.
+ *
+ * \param Buffer The circular buffer to sum.
+ * \return The sum of the stored values, or zero if the buffer is empty.
+ */
+DOUBLE PhSumCircularBufferFloat(
+    _In_ PPH_CIRCULAR_BUFFER_FLOAT Buffer
+    )
+{
+    ULONG tailSize;
+    DOUBLE sum;
+
+    if (Buffer->Count == 0)
+        return 0.0;
+
+    tailSize = min(Buffer->Count, Buffer->Size - Buffer->Index);
+    sum = PhSumMemorySingles(&Buffer->Data[Buffer->Index], tailSize);
+
+    if (Buffer->Count > tailSize)
+        sum += PhSumMemorySingles(Buffer->Data, Buffer->Count - tailSize);
+
+    return sum;
+}
+
 // based on PhCopyCircularBuffer (FLOAT) (\phlib\circbuf_i.h) (dmex)
+/**
+ * Copies and converts the contents of a ULONG circular buffer to an array of floating-point values.
+ *
+ * \param Buffer A circular buffer.
+ * \param Destination The destination array.
+ * \param Count The number of elements to copy. The count is limited to the number of elements in the buffer.
+ */
 VOID PhCopyConvertCircularBufferULONG(
     _Inout_ PPH_CIRCULAR_BUFFER_ULONG Buffer,
     _Out_writes_(Count) FLOAT* Destination,
@@ -5222,6 +5554,13 @@ VOID PhCopyConvertCircularBufferULONG(
     }
 }
 
+/**
+ * Copies and converts the contents of a ULONG64 circular buffer to an array of floating-point values.
+ *
+ * \param Buffer A circular buffer.
+ * \param Destination The destination array.
+ * \param Count The number of elements to copy. The count is limited to the number of elements in the buffer.
+ */
 VOID PhCopyConvertCircularBufferULONG64(
     _Inout_ PPH_CIRCULAR_BUFFER_ULONG64 Buffer,
     _Out_writes_(Count) FLOAT* Destination,
@@ -5250,6 +5589,13 @@ VOID PhCopyConvertCircularBufferULONG64(
     }
 }
 
+/**
+ * Copies and converts the contents of a SIZE_T circular buffer to an array of floating-point values.
+ *
+ * \param Buffer A circular buffer.
+ * \param Destination The destination array.
+ * \param Count The number of elements to copy. The count is limited to the number of elements in the buffer.
+ */
 VOID PhCopyConvertCircularBufferSizeT(
     _Inout_ PPH_CIRCULAR_BUFFER_SIZE_T Buffer,
     _Out_writes_(Count) FLOAT* Destination,
@@ -5362,6 +5708,12 @@ ULONG PhCountBitsUlongPtr(
 #endif
 }
 
+/**
+ * Counts the number of set bits in a 64-bit value.
+ *
+ * \param Value The value.
+ * \return The number of set bits.
+ */
 ULONG PhCountBitsUlong64(
     _In_ ULONG64 Value
     )
@@ -5403,13 +5755,23 @@ ULONG PhCountBitsUlong64(
 #endif
 }
 
+/**
+ * Determines whether a range of bits in a bitmap are all set.
+ *
+ * \param BitMapHeader The bitmap.
+ * \param StartingIndex The index of the first bit.
+ * \param Length The number of bits.
+ * \return TRUE if all bits in the range are set, otherwise FALSE.
+ */
 BOOLEAN PhAreBitsSet(
     _In_ PRTL_BITMAP BitMapHeader,
     _In_ ULONG StartingIndex,
     _In_ ULONG Length
     )
 {
-    ULONG index;
+    ULONG wordIndex;
+    ULONG bitOffset;
+    ULONG remaining;
 
     if (!Length || StartingIndex >= BitMapHeader->SizeOfBitMap ||
         Length > BitMapHeader->SizeOfBitMap - StartingIndex)
@@ -5417,57 +5779,259 @@ BOOLEAN PhAreBitsSet(
         return FALSE;
     }
 
-    for (index = StartingIndex; index < StartingIndex + Length; index++)
+    wordIndex = StartingIndex >> 5;
+    bitOffset = StartingIndex & 31;
+    remaining = Length;
+
+    if (bitOffset != 0)
     {
-        if (!FlagOn(BitMapHeader->Buffer[index >> 5], 1UL << (index & 31)))
+        ULONG bitsInWord = min(32 - bitOffset, remaining);
+        ULONG mask = (bitsInWord == 32) ? ULONG_MAX : (((1UL << bitsInWord) - 1) << bitOffset);
+
+        if ((BitMapHeader->Buffer[wordIndex] & mask) != mask)
+            return FALSE;
+
+        wordIndex++;
+        remaining -= bitsInWord;
+    }
+
+    while (remaining >= 32)
+    {
+        if (BitMapHeader->Buffer[wordIndex] != ULONG_MAX)
+            return FALSE;
+
+        wordIndex++;
+        remaining -= 32;
+    }
+
+    if (remaining != 0)
+    {
+        ULONG mask = (1UL << remaining) - 1;
+
+        if ((BitMapHeader->Buffer[wordIndex] & mask) != mask)
             return FALSE;
     }
 
     return TRUE;
 }
 
+/**
+ * Clears a range of bits in a bitmap.
+ *
+ * \param BitMapHeader The bitmap.
+ * \param StartingIndex The index of the first bit.
+ * \param NumberToClear The number of bits to clear.
+ */
 VOID PhClearBits(
     _Inout_ PRTL_BITMAP BitMapHeader,
     _In_ ULONG StartingIndex,
     _In_ ULONG NumberToClear
     )
 {
-    ULONG index;
+    ULONG wordIndex;
+    ULONG bitOffset;
+    ULONG remaining;
 
-    for (index = StartingIndex; index < StartingIndex + NumberToClear; index++)
-        BitMapHeader->Buffer[index >> 5] &= ~(1UL << (index & 31));
+    if (!NumberToClear)
+        return;
+
+    wordIndex = StartingIndex >> 5;
+    bitOffset = StartingIndex & 31;
+    remaining = NumberToClear;
+
+    if (bitOffset != 0)
+    {
+        ULONG bitsInWord = min(32 - bitOffset, remaining);
+        ULONG mask = (bitsInWord == 32) ? ULONG_MAX : (((1UL << bitsInWord) - 1) << bitOffset);
+
+        BitMapHeader->Buffer[wordIndex] &= ~mask;
+        wordIndex++;
+        remaining -= bitsInWord;
+    }
+
+    if (remaining >= 32)
+    {
+        ULONG fullWords = remaining >> 5;
+
+        memset(&BitMapHeader->Buffer[wordIndex], 0, (SIZE_T)fullWords * sizeof(ULONG));
+        wordIndex += fullWords;
+        remaining &= 31;
+    }
+
+    if (remaining != 0)
+    {
+        BitMapHeader->Buffer[wordIndex] &= ~((1UL << remaining) - 1);
+    }
 }
 
+/**
+ * Sets a range of bits in a bitmap.
+ *
+ * \param BitMapHeader The bitmap.
+ * \param StartingIndex The index of the first bit.
+ * \param NumberToSet The number of bits to set.
+ */
 VOID PhSetBits(
     _Inout_ PRTL_BITMAP BitMapHeader,
     _In_ ULONG StartingIndex,
     _In_ ULONG NumberToSet
     )
 {
-    ULONG index;
+    ULONG wordIndex;
+    ULONG bitOffset;
+    ULONG remaining;
 
-    for (index = StartingIndex; index < StartingIndex + NumberToSet; index++)
-        BitMapHeader->Buffer[index >> 5] |= 1UL << (index & 31);
+    if (!NumberToSet)
+        return;
+
+    wordIndex = StartingIndex >> 5;
+    bitOffset = StartingIndex & 31;
+    remaining = NumberToSet;
+
+    if (bitOffset != 0)
+    {
+        ULONG bitsInWord = min(32 - bitOffset, remaining);
+        ULONG mask = (bitsInWord == 32) ? ULONG_MAX : (((1UL << bitsInWord) - 1) << bitOffset);
+
+        BitMapHeader->Buffer[wordIndex] |= mask;
+        wordIndex++;
+        remaining -= bitsInWord;
+    }
+
+    if (remaining >= 32)
+    {
+        ULONG fullWords = remaining >> 5;
+
+        memset(&BitMapHeader->Buffer[wordIndex], 0xff, (SIZE_T)fullWords * sizeof(ULONG));
+        wordIndex += fullWords;
+        remaining &= 31;
+    }
+
+    if (remaining != 0)
+    {
+        BitMapHeader->Buffer[wordIndex] |= (1UL << remaining) - 1;
+    }
 }
+
+/**
+ * Counts the number of set bits in a bitmap.
+ *
+ * \param BitMapHeader The bitmap.
+ * \return The number of set bits.
+ */
+#if defined(_WIN64) && !defined(_ARM64_)
+DECLSPEC_NOINLINE
+ULONG PhNumberOfSetBitsAvx512(
+    _In_reads_(FullWords) PULONG Buffer,
+    _In_ ULONG FullWords,
+    _Out_ PULONG ConsumedWords
+    )
+{
+    ULONG index = 0;
+    ULONG count = 0;
+
+    if (PhHasAVX512VPOPCNTDQ)
+    {
+        __m512i acc = _mm512_setzero_si512();
+        __m256i sum256;
+        __m128i sum128;
+
+        for (; index + 16 <= FullWords; index += 16)
+        {
+            __m512i v = _mm512_loadu_si512((void const*)&Buffer[index]);
+            acc = _mm512_add_epi64(acc, _mm512_popcnt_epi64(v));
+        }
+
+        sum256 = _mm256_add_epi64(_mm512_castsi512_si256(acc), _mm512_extracti64x4_epi64(acc, 1));
+        sum128 = _mm_add_epi64(_mm256_castsi256_si128(sum256), _mm256_extracti128_si256(sum256, 1));
+        count = (ULONG)((ULONG64)_mm_cvtsi128_si64(sum128) + (ULONG64)_mm_extract_epi64(sum128, 1));
+        PhZeroUpper();
+    }
+
+    *ConsumedWords = index;
+    return count;
+}
+#endif
 
 ULONG PhNumberOfSetBits(
     _In_ PRTL_BITMAP BitMapHeader
     )
 {
-    ULONG index;
+    ULONG index = 0;
     ULONG count = 0;
     ULONG fullWords = BitMapHeader->SizeOfBitMap >> 5;
     ULONG trailingBits = BitMapHeader->SizeOfBitMap & 31;
+    PULONG buffer = BitMapHeader->Buffer;
 
-    for (index = 0; index < fullWords; index++)
-        count += PhCountBits(BitMapHeader->Buffer[index]);
+#if defined(_WIN64) && !defined(_ARM64_)
+    if (fullWords >= 32)
+    {
+        count = PhNumberOfSetBitsAvx512(buffer, fullWords, &index);
+    }
+#endif
+
+#ifdef _WIN64
+    if (PhHasPopulationCount)
+    {
+        for (; index + 2 <= fullWords; index += 2)
+        {
+            ULONG64 word64;
+
+            memcpy(&word64, &buffer[index], sizeof(ULONG64));
+#ifdef _ARM64_
+            count += PhCountBitsUlong64(word64);
+#else
+            count += (ULONG)__popcnt64(word64);
+#endif
+        }
+
+        if (index < fullWords)
+        {
+#ifdef _ARM64_
+            count += PhCountBits(buffer[index]);
+#else
+            count += __popcnt(buffer[index]);
+#endif
+        }
+
+        if (trailingBits)
+        {
+#ifdef _ARM64_
+            count += PhCountBits(buffer[fullWords] & ((1UL << trailingBits) - 1));
+#else
+            count += __popcnt(buffer[fullWords] & ((1UL << trailingBits) - 1));
+#endif
+        }
+
+        return count;
+    }
+
+    for (; index + 2 <= fullWords; index += 2)
+    {
+        ULONG64 word64;
+
+        memcpy(&word64, &buffer[index], sizeof(ULONG64));
+        count += PhCountBitsUlong64(word64);
+    }
+#endif
+
+    for (; index < fullWords; index++)
+        count += PhCountBits(buffer[index]);
 
     if (trailingBits)
-        count += PhCountBits(BitMapHeader->Buffer[fullWords] & ((1UL << trailingBits) - 1));
+        count += PhCountBits(buffer[fullWords] & ((1UL << trailingBits) - 1));
 
     return count;
 }
 
+/**
+ * Finds a range of clear bits in a bitmap and sets them.
+ *
+ * \param BitMapHeader The bitmap.
+ * \param NumberToFind The number of contiguous clear bits to find.
+ * \param HintIndex The index at which to begin searching.
+ * \return The index of the first bit in the range, or ULONG_MAX if no range was found.
+ */
 ULONG PhFindClearBitsAndSet(
     _Inout_ PRTL_BITMAP BitMapHeader,
     _In_ ULONG NumberToFind,
@@ -5506,9 +6070,65 @@ ULONG PhFindClearBitsAndSet(
             limit = HintIndex + NumberToFind - 1;
         }
 
+        if (NumberToFind == 1)
+        {
+            while (start < limit)
+            {
+                ULONG wordIndex = start >> 5;
+                ULONG bitOffset = start & 31;
+                ULONG clearMask = ~BitMapHeader->Buffer[wordIndex];
+                ULONG bit;
+
+                clearMask &= (ULONG_MAX << bitOffset);
+
+                if (limit - (wordIndex << 5) < 32)
+                {
+                    ULONG validBits = limit - (wordIndex << 5);
+                    clearMask &= (1UL << validBits) - 1;
+                }
+
+                if (_BitScanForward(&bit, clearMask))
+                {
+                    ULONG found = (wordIndex << 5) + bit;
+
+                    BitMapHeader->Buffer[wordIndex] |= 1UL << bit;
+                    return found;
+                }
+
+                start = (wordIndex + 1) << 5;
+            }
+
+            if (!HintIndex)
+                break;
+
+            continue;
+        }
+
         while (start <= limit && NumberToFind <= limit - start)
         {
             ULONG index;
+            ULONG wordIndex = start >> 5;
+            ULONG bitOffset = start & 31;
+
+            // Fast-skip fully set words and leading set bits using _BitScanForward.
+            if (BitMapHeader->Buffer[wordIndex] == ULONG_MAX)
+            {
+                start = (wordIndex + 1) << 5;
+                continue;
+            }
+
+            if (FlagOn(BitMapHeader->Buffer[wordIndex], 1UL << bitOffset))
+            {
+                ULONG clearMask = (~BitMapHeader->Buffer[wordIndex]) & (ULONG_MAX << bitOffset);
+                ULONG bit;
+
+                if (_BitScanForward(&bit, clearMask))
+                    start = (wordIndex << 5) + bit;
+                else
+                    start = (wordIndex + 1) << 5;
+
+                continue;
+            }
 
             for (index = 0; index < NumberToFind; index++)
             {
@@ -5682,7 +6302,11 @@ PVOID PhTlsGetValue(
 {
     if (WindowsVersion < WINDOWS_NEW && Index < TLS_MINIMUM_AVAILABLE)
     {
+#ifndef PHNT_TEB_INTRINSICS
         return NtCurrentTeb()->TlsSlots[Index];
+#else
+        return NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, TlsSlots) + Index * (ULONG)sizeof(PVOID));
+#endif
     }
 
     return TlsGetValue(Index);
@@ -5702,7 +6326,11 @@ NTSTATUS PhTlsGetValueEx(
 {
     if (WindowsVersion < WINDOWS_NEW && Index < TLS_MINIMUM_AVAILABLE)
     {
+#ifndef PHNT_TEB_INTRINSICS
         *Value = NtCurrentTeb()->TlsSlots[Index];
+#else
+        *Value = NtReadCurrentTebPVOID(UFIELD_OFFSET(TEB, TlsSlots) + Index * (ULONG)sizeof(PVOID));
+#endif
         return STATUS_SUCCESS;
     }
 

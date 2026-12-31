@@ -20,7 +20,6 @@ PPH_PLUGIN PluginInstance = NULL;
 BOOLEAN NetAdapterEnableNdis = FALSE;
 ULONG NetWindowsVersion = WINDOWS_ANCIENT;
 ULONG NetUpdateInterval = 0;
-ULONG NetRateIntervalMs = 1000;
 
 PPH_OBJECT_TYPE NetworkDeviceEntryType = NULL;
 PPH_LIST NetworkDevicesList = NULL;
@@ -143,20 +142,29 @@ VOID NTAPI ProcessesUpdatedCallback(
     )
 {
     PPH_PROVIDER_UPDATED_EVENT updateEvent = Parameter;
+    PH_PROVIDER_ELAPSED elapsed = updateEvent->Elapsed;
     ULONG runCount = updateEvent->RunCount;
+
+    if (runCount == 0)
+        return;
 
     // Use the time actually spanned by the provider run for rate calculations, falling back to the
     // nominal interval. Reading the event also keeps us in sync with the View -> Update Interval
     // menu, which does not raise the settings-updated callback. (dmex)
 
-    if (updateEvent->ElapsedMilliseconds != 0)
-        NetRateIntervalMs = updateEvent->ElapsedMilliseconds;
-    else if (updateEvent->UpdateInterval != 0)
-        NetRateIntervalMs = updateEvent->UpdateInterval;
+    if (elapsed.Ticks == 0 || elapsed.Frequency == 0)
+    {
+        elapsed.Ticks = updateEvent->ElapsedMilliseconds;
+        if (elapsed.Ticks == 0)
+            elapsed.Ticks = updateEvent->UpdateInterval;
+        if (elapsed.Ticks == 0)
+            elapsed.Ticks = 1000;
+        elapsed.Frequency = 1000;
+    }
 
     GraphicsDevicesUpdate(runCount);
-    DiskDevicesUpdate(runCount);
-    NetworkDevicesUpdate(runCount);
+    DiskDevicesUpdate(runCount, &elapsed);
+    NetworkDevicesUpdate(runCount, &elapsed);
     RaplDevicesUpdate(runCount);
 }
 
@@ -547,7 +555,7 @@ BOOLEAN HardwareDeviceShowProperties(
     //    _In_ HWND hwndStub,
     //    _In_ HINSTANCE hAppInstance,
     //    _In_ PWSTR lpCmdLine,
-    //    _In_ INT nCmdShow
+    //    _In_ LONG nCmdShow
     //    );
 
     INT_PTR (WINAPI* DevicePropertiesW)( // Includes resources tab (dmex)

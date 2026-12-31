@@ -96,7 +96,7 @@ PREPARSE_WINDOW_CONTEXT EtReparseCreateDialogContext(
     }
 
     context = PhCreateObject(sizeof(REPARSE_WINDOW_CONTEXT), EtReparseItemType);
-    memset(context, 0, sizeof(REPARSE_WINDOW_CONTEXT));
+    RtlZeroMemory(context, sizeof(REPARSE_WINDOW_CONTEXT));
     PhInitializeRundownProtection(&context->WorkerRundown);
 
     return context;
@@ -193,7 +193,7 @@ NTSTATUS EtEnumerateVolumeSecurityDescriptors(
         PSD_GLOBAL_CHANGE_OUTPUT output;
         ULONG outputLength;
 
-        memset(&input, 0, sizeof(SD_GLOBAL_CHANGE_INPUT));
+        RtlZeroMemory(&input, sizeof(SD_GLOBAL_CHANGE_INPUT));
         input.ChangeType = SD_GLOBAL_CHANGE_TYPE_ENUM_SDS;
         input.SdEnumSds.MaxSDEntriesToReturn = 0;
         input.SdEnumSds.StartingOffset = 0;
@@ -725,7 +725,7 @@ PPH_LIST EtFindVolumeFilesWithSecurityId(
     if (!NT_SUCCESS(status))
         goto CleanupExit;
 
-    memset(&input, 0, sizeof(QUERY_FILE_LAYOUT_INPUT));
+    RtlZeroMemory(&input, sizeof(QUERY_FILE_LAYOUT_INPUT));
     input.Flags =
         QUERY_FILE_LAYOUT_RESTART |
         QUERY_FILE_LAYOUT_INCLUDE_NAMES |

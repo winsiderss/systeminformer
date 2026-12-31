@@ -203,6 +203,8 @@
     <ClCompile Include="mapexlf.c" />
     <ClCompile Include="mapclr.c" />
     <ClCompile Include="mapimg.c" />
+    <ClCompile Include="maphash.c" />
+    <ClCompile Include="mapcoff.c" />
     <ClCompile Include="maplib.c" />
     <ClCompile Include="native.c" />
     <ClCompile Include="nativefile.c" />

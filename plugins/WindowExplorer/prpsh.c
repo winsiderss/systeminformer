@@ -48,9 +48,9 @@ PPV_PROPCONTEXT HdCreatePropContext(
         WepPropContextType = PhCreateObjectType(L"HdPropContext2", 0, WepPropContextDeleteProcedure);
 
     propContext = PhCreateObject(sizeof(PV_PROPCONTEXT), WepPropContextType);
-    memset(propContext, 0, sizeof(PV_PROPCONTEXT));
+    RtlZeroMemory(propContext, sizeof(PV_PROPCONTEXT));
 
-    memset(&sheet, 0, sizeof(PH_PROPSHEETNEW));
+    RtlZeroMemory(&sheet, sizeof(PH_PROPSHEETNEW));
     sheet.Caption = Caption;
     sheet.Layout = PhPropSheetNewLayoutTop;
     sheet.Skin = PhTabNewSkinUxTheme;
@@ -130,7 +130,7 @@ BOOLEAN PvAddPropPage(
 {
     PH_PROPSHEETNEW_PAGE_DESCRIPTOR descriptor;
 
-    memset(&descriptor, 0, sizeof(PH_PROPSHEETNEW_PAGE_DESCRIPTOR));
+    RtlZeroMemory(&descriptor, sizeof(PH_PROPSHEETNEW_PAGE_DESCRIPTOR));
     descriptor.Id = PropPageContext->Id;
     descriptor.Name = PropPageContext->Name;
     descriptor.Instance = PropPageContext->Instance;
@@ -168,7 +168,7 @@ PPV_PROPPAGECONTEXT PvCreatePropPageContextEx(
         WepPropPageContextType = PhCreateObjectType(L"HdPropPageContext2", 0, WepPropPageContextDeleteProcedure);
 
     propPageContext = PhCreateObject(sizeof(PV_PROPPAGECONTEXT), WepPropPageContextType);
-    memset(propPageContext, 0, sizeof(PV_PROPPAGECONTEXT));
+    RtlZeroMemory(propPageContext, sizeof(PV_PROPPAGECONTEXT));
 
     propPageContext->Context = Context;
     propPageContext->Instance = InstanceHandle;

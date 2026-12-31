@@ -75,7 +75,7 @@ VOID EtpGpuQueryAdapterDeviceProperties(
         {
             D3DKMT_SEGMENTSIZEINFO segmentInfo;
 
-            memset(&segmentInfo, 0, sizeof(D3DKMT_SEGMENTSIZEINFO));
+            RtlZeroMemory(&segmentInfo, sizeof(D3DKMT_SEGMENTSIZEINFO));
 
             if (NT_SUCCESS(EtQueryAdapterInformation(
                 AdapterHandle,
@@ -111,7 +111,7 @@ VOID EtpGpuQueryAdapterRegistryInfo(
 {
     D3DKMT_ADAPTERREGISTRYINFO adapterInfo;
 
-    memset(&adapterInfo, 0, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
+    RtlZeroMemory(&adapterInfo, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -130,7 +130,7 @@ VOID EtpGpuQueryAdapterDriverModel(
 {
     D3DKMT_DRIVERVERSION d3dkmtDriverVersion;
 
-    memset(&d3dkmtDriverVersion, 0, sizeof(D3DKMT_DRIVERVERSION));
+    RtlZeroMemory(&d3dkmtDriverVersion, sizeof(D3DKMT_DRIVERVERSION));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -154,8 +154,8 @@ VOID EtpGpuQueryAdapterDriverVersion(
     D3DKMT_UMD_DRIVER_VERSION driverUserVersion;
     D3DKMT_KMD_DRIVER_VERSION driverKernelVersion;
 
-    memset(&driverUserVersion, 0, sizeof(D3DKMT_UMD_DRIVER_VERSION));
-    memset(&driverKernelVersion, 0, sizeof(D3DKMT_KMD_DRIVER_VERSION));
+    RtlZeroMemory(&driverUserVersion, sizeof(D3DKMT_UMD_DRIVER_VERSION));
+    RtlZeroMemory(&driverKernelVersion, sizeof(D3DKMT_KMD_DRIVER_VERSION));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -198,7 +198,7 @@ VOID EtpGpuQueryAdapterDeviceIds(
 {
     D3DKMT_QUERY_DEVICE_IDS adapterDeviceId;
 
-    memset(&adapterDeviceId, 0, sizeof(D3DKMT_QUERY_DEVICE_IDS));
+    RtlZeroMemory(&adapterDeviceId, sizeof(D3DKMT_QUERY_DEVICE_IDS));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -228,7 +228,7 @@ VOID EtpGpuQueryAdapterPerfInfo(
 {
     D3DKMT_ADAPTER_PERFDATA adapterPerfData;
 
-    memset(&adapterPerfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+    RtlZeroMemory(&adapterPerfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -240,13 +240,14 @@ VOID EtpGpuQueryAdapterPerfInfo(
         PH_FORMAT format[2];
         WCHAR formatBuffer[256];
 
-        PhInitFormatI64U(&format[0], adapterPerfData.MemoryFrequency / 1000 / 1000);
+        PhInitFormatFD(&format[0], (DOUBLE)adapterPerfData.MemoryFrequency / 1000000.0, 3);
+        format[0].Type |= FormatCropZeros; // keep fractional MHz, drop trailing zeros
         PhInitFormatS(&format[1], L" MHz");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, PhaFormatString(L"%I64u MHz", adapterPerfData.MemoryFrequency / 1000 / 1000)->Buffer);
+            PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_MEMORYFREQUENCY, 1, PhaFormatString(L"%.3f MHz", (DOUBLE)adapterPerfData.MemoryFrequency / 1000000.0)->Buffer);
 
         PhInitFormatSize(&format[0], adapterPerfData.MemoryBandwidth);
 
@@ -269,20 +270,25 @@ VOID EtpGpuQueryAdapterPerfInfo(
         else
             PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_FANRPM, 1, PhaFormatUInt64(adapterPerfData.FanRPM, FALSE)->Buffer);
 
-        PhInitFormatI64U(&format[0], PhMultiplyDivide((ULONG)adapterPerfData.Power, 100, 1000));
+        // Power and Temperature are reported in tenths (of a percent and of a degree Celsius). Keep the
+        // fraction: integer division truncated 99.9% to 99% and 65.9 C to 65 C before converting to
+        // Fahrenheit, which then printed a meaningless decimal (149.0 F instead of 150.6 F). (dmex)
+        FLOAT powerUsage = (FLOAT)adapterPerfData.Power / 10.0f;
+        FLOAT celsiusTemp = (FLOAT)adapterPerfData.Temperature / 10.0f;
+
+        PhInitFormatF(&format[0], powerUsage, 1);
         PhInitFormatS(&format[1], L"%");
 
         if (PhFormatToBuffer(format, 2, formatBuffer, sizeof(formatBuffer), NULL))
             PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, formatBuffer);
         else
-            PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, PhaFormatString(L"%lu%%", PhMultiplyDivide((ULONG)adapterPerfData.Power, 100, 1000))->Buffer);
+            PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_POWERUSAGE, 1, PhaFormatString(L"%.1f%%", powerUsage)->Buffer);
 
         if (EtGpuFahrenheitEnabled)
         {
-            ULONG gpuCurrentTemp = PhMultiplyDivide((ULONG)adapterPerfData.Temperature, 100, 1000);
-            FLOAT gpuFahrenheitTemp = (FLOAT)(gpuCurrentTemp * 1.8 + 32);
+            FLOAT fahrenheitTemp = celsiusTemp * 1.8f + 32.0f;
 
-            PhInitFormatF(&format[0], gpuFahrenheitTemp, 1);
+            PhInitFormatF(&format[0], fahrenheitTemp, 1);
             PhInitFormatS(&format[1], L"\u00b0F");
 
             if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), formatBuffer, sizeof(formatBuffer), NULL))
@@ -292,17 +298,15 @@ VOID EtpGpuQueryAdapterPerfInfo(
             else
             {
                 PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_TEMPERATURE, 1, PhaFormatString(
-                    L"%.1f\u00b0F (%lu\u00b0C)",
-                    gpuFahrenheitTemp,
-                    gpuCurrentTemp
+                    L"%.1f\u00b0F (%.1f\u00b0C)",
+                    fahrenheitTemp,
+                    celsiusTemp
                     )->Buffer);
             }
         }
         else
         {
-            ULONG gpuCurrentTemp = PhMultiplyDivide((ULONG)adapterPerfData.Temperature, 100, 1000);
-
-            PhInitFormatI64U(&format[0], gpuCurrentTemp);
+            PhInitFormatF(&format[0], celsiusTemp, 1);
             PhInitFormatS(&format[1], L"\u00b0C");
 
             if (PhFormatToBuffer(format, RTL_NUMBER_OF(format), formatBuffer, sizeof(formatBuffer), NULL))
@@ -312,8 +316,8 @@ VOID EtpGpuQueryAdapterPerfInfo(
             else
             {
                 PhSetListViewSubItem(ListViewHandle, GPUADAPTER_DETAILS_INDEX_TEMPERATURE, 1, PhaFormatString(
-                    L"%lu\u00b0C",
-                    gpuCurrentTemp
+                    L"%.1f\u00b0C",
+                    celsiusTemp
                     )->Buffer);
             }
         }

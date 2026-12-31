@@ -225,7 +225,7 @@ BOOLEAN NTAPI PvpStringSearchCallback(
     {
         PhCopyStringZFromUtf8(
             (PCSTR)section->Name,
-            SIZE_MAX,
+            IMAGE_SIZEOF_SHORT_NAME,
             node->SectionName,
             RTL_NUMBER_OF(node->SectionName),
             NULL
@@ -941,17 +941,21 @@ INT_PTR CALLBACK PvpStringsMinimumLengthDlgProc(
                 break;
             case IDOK:
                 {
-                    ULONG64 minimumLength;
+                    LONG64 minimumLength;
+                    ULONG parsedLength;
+                    BOOLEAN valid;
 
-                    PhStringToInteger64(&PhaGetDlgItemText(hwndDlg, IDC_MINIMUMLENGTH)->sr, 0, &minimumLength);
+                    valid = PhStringToInteger64(&PhaGetDlgItemText(hwndDlg, IDC_MINIMUMLENGTH)->sr, 0, &minimumLength);
+                    if (valid)
+                        valid = NT_SUCCESS(RtlLongLongToULong(minimumLength, &parsedLength));
 
-                    if (!minimumLength || minimumLength > MAXULONG32)
+                    if (!valid || !parsedLength)
                     {
                         PhShowError2(hwndDlg, L"Invalid minimum length", L"%s", L"");
                         break;
                     }
 
-                    *length = (ULONG)minimumLength;
+                    *length = parsedLength;
                     EndDialog(hwndDlg, IDOK);
                 }
                 break;

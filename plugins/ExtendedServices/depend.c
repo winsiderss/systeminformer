@@ -52,7 +52,7 @@ INT_PTR CALLBACK EspServiceDependenciesDlgProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(SERVICE_LIST_CONTEXT));
-        memset(context, 0, sizeof(SERVICE_LIST_CONTEXT));
+        RtlZeroMemory(context, sizeof(SERVICE_LIST_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }
@@ -185,7 +185,7 @@ INT_PTR CALLBACK EspServiceDependenciesDlgProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(SERVICE_LIST_CONTEXT));
-        memset(context, 0, sizeof(SERVICE_LIST_CONTEXT));
+        RtlZeroMemory(context, sizeof(SERVICE_LIST_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }

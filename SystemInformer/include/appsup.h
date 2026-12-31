@@ -67,6 +67,25 @@ NTAPI
 PhGetProcessPriorityClassString(
     _In_ ULONG PriorityClass
     );
+
+/**
+ * Resolves a delay-loaded import for the given module and writes it to
+ * the module's import address table. Raises the NTSTATUS on failure.
+ * Plugins call this from their own __delayLoadHelper2.
+ *
+ * \param ImageBase The base address of the module that owns the descriptor.
+ * \param DelayloadDescriptor The delay-load descriptor passed to __delayLoadHelper2.
+ * \param ThunkAddress The import address table entry passed to __delayLoadHelper2.
+ * \return The resolved procedure address.
+ */
+PHAPPAPI
+PVOID
+NTAPI
+PhDelayLoadResolve(
+    _In_ PVOID ImageBase,
+    _In_ PIMAGE_DELAYLOAD_DESCRIPTOR DelayloadDescriptor,
+    _In_ PIMAGE_THUNK_DATA ThunkAddress
+    );
 // end_phapppub
 
 PPH_STRING PhGetProcessProtectionString(
@@ -470,6 +489,17 @@ typedef struct _PH_COPY_CELL_CONTEXT
     ULONG Id; // column ID
     PPH_STRING MenuItemText;
 } PH_COPY_CELL_CONTEXT, *PPH_COPY_CELL_CONTEXT;
+
+PHAPPAPI
+BOOLEAN
+NTAPI
+PhInsertCopyCellEMenuItemEx(
+    _In_ PPH_EMENU_ITEM Menu,
+    _In_ ULONG InsertAfterId,
+    _In_ HWND TreeNewHandle,
+    _In_ PPH_TREENEW_COLUMN Column,
+    _In_opt_ PCWSTR Glyph
+    );
 
 PHAPPAPI
 BOOLEAN

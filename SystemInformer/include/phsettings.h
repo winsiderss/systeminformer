@@ -52,6 +52,7 @@ EXT BOOLEAN PhEnableWindowText;
 EXT BOOLEAN PhEnableTooltipSupport;
 EXT BOOLEAN PhEnableLinuxSubsystemSupport;
 EXT ULONG PhCsEnableNetworkResolveDoH;
+EXT ULONG PhCsEnableNetworkStackInterface;
 EXT ULONG PhCsEnableVersionSupport;
 EXT BOOLEAN PhEnableDeferredLayout;
 EXT BOOLEAN PhEnableKsiWarnings;
@@ -155,6 +156,8 @@ EXT ULONG PhCsUseColorNetworkUnknownProcess;
 EXT ULONG PhCsColorNetworkUnknownProcess;
 EXT ULONG PhCsUseColorNetworkSubsystemProcess;
 EXT ULONG PhCsColorNetworkSubsystemProcess;
+EXT ULONG PhCsUseColorNetworkDualMode;
+EXT ULONG PhCsColorNetworkDualMode;
 EXT ULONG PhCsUseColorEnvironmentCmd;
 EXT ULONG PhCsColorEnvironmentCmd;
 EXT ULONG PhCsUseColorEnvironmentProcess;
@@ -254,6 +257,7 @@ EXT ULONG PhCsProcessMonitorCacheLimit;
 #define SETTING_ENABLE_NETWORK_BOUND_CONNECTIONS                    L"EnableNetworkBoundConnections"
 #define SETTING_ENABLE_NETWORK_RESOLVE                              L"EnableNetworkResolve"
 #define SETTING_ENABLE_NETWORK_RESOLVE_DOH                          L"EnableNetworkResolveDoH"
+#define SETTING_ENABLE_NETWORK_STACK_INTERFACE                      L"EnableNetworkStackInterface"
 #define SETTING_ENABLE_MEM_STRINGS_TREE_DIALOG                      L"EnableMemStringsTreeDialog"
 #define SETTING_ENABLE_MEM_STRINGS_BULK_SEARCH                      L"EnableMemStringsBulkSearch"
 #define SETTING_ENABLE_PACKAGE_ICON_SUPPORT                         L"EnablePackageIconSupport"
@@ -444,6 +448,8 @@ EXT ULONG PhCsProcessMonitorCacheLimit;
 #define SETTING_COLOR_NETWORK_UNKNOWN_PROCESS                       L"ColorNetworkUnknownProcess"
 #define SETTING_USE_COLOR_NETWORK_SUBSYSTEM_PROCESS                 L"UseColorNetworkSubsystemProcess"
 #define SETTING_COLOR_NETWORK_SUBSYSTEM_PROCESS                     L"ColorNetworkSubsystemProcess"
+#define SETTING_USE_COLOR_NETWORK_DUAL_MODE                         L"UseColorNetworkDualMode"
+#define SETTING_COLOR_NETWORK_DUAL_MODE                             L"ColorNetworkDualMode"
 #define SETTING_NON_POLL_FLUSH_INTERVAL                             L"NonPollFlushInterval"
 #define SETTING_NO_PURGE_PROCESS_RECORDS                            L"NoPurgeProcessRecords"
 #define SETTING_OPTIONS_CUSTOM_COLOR_LIST                           L"OptionsCustomColorList"

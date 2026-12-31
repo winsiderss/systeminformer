@@ -29,11 +29,10 @@ typedef struct _PH_TREENEW_CREATEPARAMS
 
 #define PH_TREENEW_HEADER_TEXT_SIZE_MAX 0x40
 
-// Column-owned header text buffer for columns outside the control-level
-// cache (e.g. plugin columns). Owned by the creator of the column.
 typedef struct _PH_TREENEW_HEADER_TEXT_CACHE
 {
-    WCHAR Text[PH_TREENEW_HEADER_TEXT_SIZE_MAX];
+    PH_STRINGREF Text; // Cached result; clear this reference to invalidate.
+    WCHAR Buffer[PH_TREENEW_HEADER_TEXT_SIZE_MAX]; // Writable callback buffer.
 } PH_TREENEW_HEADER_TEXT_CACHE, *PPH_TREENEW_HEADER_TEXT_CACHE;
 
 typedef struct _PH_TREENEW_COLUMN
@@ -59,6 +58,7 @@ typedef struct _PH_TREENEW_COLUMN
     ULONG DisplayIndex; // -1 for fixed column or invalid
 
     ULONG TextFlags;
+    PPH_TREENEW_HEADER_TEXT_CACHE HeaderTextCache; // Caller-owned; must outlive this column.
 
     struct
     {
@@ -66,7 +66,6 @@ typedef struct _PH_TREENEW_COLUMN
         LONG ViewX; // 0 for the fixed column, and an offset from the divider for normal columns
     } s;
 
-    PPH_TREENEW_HEADER_TEXT_CACHE HeaderTextCache; // Optional; caller-owned
 } PH_TREENEW_COLUMN, *PPH_TREENEW_COLUMN;
 
 typedef struct _PH_TREENEW_NODE
@@ -97,6 +96,7 @@ typedef struct _PH_TREENEW_NODE
 
     ULONG Index; // Index within the flat list
     ULONG Level; // 0 for root, 1, 2, ...
+    ULONG64 Identity; // Assigned by TreeNew; zero until first insertion
 
     struct
     {
@@ -142,6 +142,9 @@ typedef struct _PH_TREENEW_NODE
 // Extended flags
 #define TN_FLAG_ITEM_DRAG_SELECT 0x1
 #define TN_FLAG_NO_UNFOLDING_TOOLTIPS 0x2
+#define TN_FLAG_INCREMENTAL_SEARCH_PREFETCH 0x4
+// The caller repaints rows whose content changed; NodesStructured repaints only rows that moved.
+#define TN_FLAG_CALLER_INVALIDATES_CONTENT 0x8
 
 // Callback flags
 #define TN_CACHE 0x1
@@ -157,6 +160,7 @@ typedef struct _PH_TREENEW_NODE
 #define TN_COLUMN_ALIGNMENT 0x8
 #define TN_COLUMN_DISPLAYINDEX 0x10
 #define TN_COLUMN_TEXTFLAGS 0x20
+#define TN_COLUMN_HEADERTEXTCACHE 0x40
 #define TN_COLUMN_FLAG_VISIBLE 0x100000
 #define TN_COLUMN_FLAG_CUSTOMDRAW 0x200000
 #define TN_COLUMN_FLAG_FIXED 0x400000
@@ -277,7 +281,7 @@ typedef enum _PH_TREENEW_MESSAGE
     TreeNewDestroying,
     TreeNewGetDialogCode, // ULONG Parameter1, PULONG Parameter2
 
-    TreeNewGetHeaderText,
+    TreeNewGetHeaderText, // PPH_TREENEW_GET_HEADER_TEXT Parameter1
 
     TreeNewDpiChanged, // PH_TREENEW_DPICHANGED_EVENT Parameter1
 
@@ -434,19 +438,12 @@ typedef struct _PH_TREENEW_SEARCH_EVENT
 
 typedef struct _PH_TREENEW_GET_HEADER_TEXT
 {
+    ULONG Flags; // Set TN_CACHE to retain a nonempty result.
     PPH_TREENEW_COLUMN Column;
     PH_STRINGREF Text;
-    PWSTR TextCache;
-    ULONG TextCacheSize;
-    ULONG Flags; // TN_CACHE to cache the text until the control-level cache is cleared
+    PWSTR TextCache; // NULL when the column has no header cache.
+    ULONG TextCacheSize; // Buffer size in bytes.
 } PH_TREENEW_GET_HEADER_TEXT, *PPH_TREENEW_GET_HEADER_TEXT;
-
-typedef struct _PH_TREENEW_SET_HEADER_CACHE
-{
-    ULONG HeaderTreeColumnMax;
-    PVOID HeaderTreeColumnStringCache;
-    PVOID HeaderTreeColumnTextCache;
-} PH_TREENEW_SET_HEADER_CACHE, *PPH_TREENEW_SET_HEADER_CACHE;
 
 typedef struct _PH_TREENEW_DPICHANGED_EVENT
 {
@@ -518,7 +515,6 @@ typedef struct _PH_TREENEW_GET_CELL_PARTS
 #define TNM_ISFLATNODEVALID (WM_USER + 45)
 #define TNM_THEMESUPPORT (WM_USER + 46)
 #define TNM_SETIMAGELIST (WM_USER + 47)
-#define TNM_SETCOLUMNTEXTCACHE (WM_USER + 48)
 #define TNM_ENSUREVISIBLEINDEX (WM_USER + 49)
 #define TNM_GETVISIBLECOLUMN (WM_USER + 50)
 #define TNM_GETVISIBLECOLUMNARRAY (WM_USER + 51)
@@ -687,9 +683,6 @@ EXTERN_C LRESULT PhTnSendMessage(
 #define TreeNew_SetImageList(hWnd, ImageListHandle) \
     PhTnSendMessage((hWnd), TNM_SETIMAGELIST, (WPARAM)(ImageListHandle), 0)
 
-#define TreeNew_SetColumnTextCache(hWnd, Cache) \
-    PhTnSendMessage((hWnd), TNM_SETCOLUMNTEXTCACHE, (WPARAM)(Cache), 0)
-
 #define TreeNew_EnsureVisibleIndex(hWnd, Index) \
     PhTnSendMessage((hWnd), TNM_ENSUREVISIBLEINDEX, 0, (LPARAM)(Index))
 
@@ -853,9 +846,6 @@ EXTERN_C LRESULT PhTnSendMessage(
 
 #define TreeNew_SetImageList(hWnd, ImageListHandle) \
     SendMessage((hWnd), TNM_SETIMAGELIST, (WPARAM)(ImageListHandle), 0)
-
-#define TreeNew_SetColumnTextCache(hWnd, Cache) \
-    SendMessage((hWnd), TNM_SETCOLUMNTEXTCACHE, (WPARAM)(Cache), 0)
 
 #define TreeNew_EnsureVisibleIndex(hWnd, Index) \
     SendMessage((hWnd), TNM_ENSUREVISIBLEINDEX, 0, (LPARAM)(Index))

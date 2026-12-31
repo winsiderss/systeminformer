@@ -319,7 +319,7 @@ VOID AtpVerifyFileSignature(
 
     // Never let a signature check reach the network: a revocation lookup on an attacker-chosen file
     // is an outbound request the caller did not ask for.
-    memset(&info, 0, sizeof(PH_VERIFY_FILE_INFO));
+    RtlZeroMemory(&info, sizeof(PH_VERIFY_FILE_INFO));
     info.FileHandle = fileHandle;
     info.Flags = PH_VERIFY_PREVENT_NETWORK_ACCESS;
 

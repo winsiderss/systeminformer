@@ -20,7 +20,7 @@ VOID EtNpuMiniInformationInitializing(
 {
     PH_MINIINFO_LIST_SECTION section;
 
-    memset(&section, 0, sizeof(PH_MINIINFO_LIST_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_MINIINFO_LIST_SECTION));
     section.Callback = EtpNpuListSectionCallback;
     Pointers->CreateListSection(L"NPU", 0, &section);
 }
@@ -119,7 +119,7 @@ int __cdecl EtpNpuListSectionProcessCompareFunction(
     result = singlecmp(block2->NpuNodeUtilization, block1->NpuNodeUtilization);
 
     if (result == 0)
-        result = uint64cmp(block2->NpuRunningTimeDelta.Value, block1->NpuRunningTimeDelta.Value);
+        result = uint64cmp(block2->NpuRunningTime, block1->NpuRunningTime);
     if (result == 0)
         result = singlecmp(node2->ProcessItem->CpuUsage, node1->ProcessItem->CpuUsage);
 

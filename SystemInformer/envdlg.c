@@ -596,6 +596,7 @@ static INT_PTR CALLBACK EtEnvEditDlgProc(
             PhSetDialogFocus(hwndDlg, context->ValueHandle);
 
             PhInitializeWindowTheme(hwndDlg, !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
+            PhInitializeThemeWindowGroupBoxes(hwndDlg);
         }
         break;
     case WM_DESTROY:

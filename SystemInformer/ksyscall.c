@@ -42,6 +42,14 @@ typedef union _NT_SYSTEMCALL_NUMBER
 // mode. The ntdll/win32u syscall numbers decoded by this file come from a
 // normal VTL0 process and never set this bit, so it is always zero here.
 //
+// Bit 31 (0x80000000) is a separate, internal marker and is not part of the
+// syscall-instruction ABI. The secure kernel's own kernel-side stubs (e.g.
+// securekernel!NkCreateSection: "mov eax, 0x8000004A; jmp IumGenericSyscall")
+// reach securekernel!SkSyscall directly, bypassing KiSystemCall64, with bit 31
+// set. SkSyscall records that bit and clears it (btr esi, 1Fh) before indexing
+// IumSyscallDescriptor, so the low bits are the service number. The bit-27
+// selector above is never consulted on that path.
+//
 typedef union _NT_SYSCALL_DISPATCH
 {
     ULONG EAX;
@@ -233,9 +241,7 @@ static PPH_STRING CopyMappedExportName(
             SIZE_T length = strlen(Name);
 
             name = PhCreateStringEx(NULL, length * sizeof(WCHAR));
-
-            for (SIZE_T i = 0; i < length; i++)
-                name->Buffer[i] = (UCHAR)Name[i];
+            PhZeroExtendToUtf16Buffer((PSTR)Name, length, name->Buffer);
         }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)

@@ -100,10 +100,16 @@ INT_PTR CALLBACK PhpMemoryProtectDlgProc(
                     NTSTATUS status;
                     PMEMORY_PROTECT_CONTEXT context = PhGetWindowContext(hwndDlg, PH_WINDOW_CONTEXT_DEFAULT);
                     HANDLE processHandle;
-                    ULONG64 protect;
+                    ULONG64 value;
+                    ULONG protect;
+                    BOOLEAN valid;
 
                     // N.B. Reject invalid input and values that do not fit in a ULONG. (dmex)
-                    if (!PhStringToUInt64(&PhaGetDlgItemText(hwndDlg, IDC_VALUE)->sr, 0, &protect) || protect > ULONG_MAX)
+                    valid = PhStringToUInt64(&PhaGetDlgItemText(hwndDlg, IDC_VALUE)->sr, 0, &value);
+                    if (valid)
+                        valid = NT_SUCCESS(RtlULongLongToULong(value, &protect));
+
+                    if (!valid)
                     {
                         PhShowStatus(hwndDlg, L"Unable to change memory protection.", STATUS_INVALID_PARAMETER, 0);
                         break;
@@ -126,12 +132,12 @@ INT_PTR CALLBACK PhpMemoryProtectDlgProc(
                             processHandle,
                             baseAddress,
                             regionSize,
-                            (ULONG)protect,
+                            protect,
                             &oldProtect
                             );
 
                         if (NT_SUCCESS(status))
-                            context->MemoryItem->Protect = (ULONG)protect;
+                            context->MemoryItem->Protect = protect;
 
                         NtClose(processHandle);
                     }

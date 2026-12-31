@@ -73,14 +73,14 @@ VOID EtEtwSystemInformationInitializing(
 {
     PH_SYSINFO_SECTION section;
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     PhInitializeStringRef(&section.Name, L"Disk");
     section.Flags = 0;
     section.Callback = EtpDiskSysInfoSectionCallback;
 
     DiskSection = Pointers->CreateSection(&section);
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     PhInitializeStringRef(&section.Name, L"Network");
     section.Flags = 0;
     section.Callback = EtpNetworkSysInfoSectionCallback;
@@ -341,6 +341,7 @@ INT_PTR CALLBACK EtpDiskDialogProc(
 
             DiskPanel = PhCreateDialog(PluginInstance->DllBase, MAKEINTRESOURCE(IDD_SYSINFO_DISKPANEL), WindowHandle, EtpDiskPanelDialogProc, NULL);
             ShowWindow(DiskPanel, SW_SHOW);
+            PhUpdateWindow(DiskPanel);
 
             margin = panelItem->Margin;
             PhGetMarginDpiValue(&margin, DiskSection->Parameters->WindowDpi, TRUE);
@@ -530,7 +531,7 @@ VOID EtpCreateDiskGraph(
 
     EtpGetDiskGraphRects(DiskDialog, labelRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtpDiskGraphMessageCallback;
 
@@ -1237,6 +1238,7 @@ INT_PTR CALLBACK EtpNetworkDialogProc(
 
             NetworkPanel = PhCreateDialog(PluginInstance->DllBase, MAKEINTRESOURCE(IDD_SYSINFO_NETPANEL), WindowHandle, EtpNetworkPanelDialogProc, NULL);
             ShowWindow(NetworkPanel, SW_SHOW);
+            PhUpdateWindow(NetworkPanel);
 
             margin = panelItem->Margin;
             PhGetMarginDpiValue(&margin, NetworkSection->Parameters->WindowDpi, TRUE);
@@ -1420,7 +1422,7 @@ VOID EtpCreateNetworkGraph(
 
     EtpGetNetworkGraphRects(NetworkDialog, labelRects, graphRects);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = EtpNetworkGraphMessageCallback;
 

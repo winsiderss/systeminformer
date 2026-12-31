@@ -103,7 +103,7 @@ VOID RichEditSetText(
     {
         CHARFORMAT cf;
 
-        memset(&cf, 0, sizeof(CHARFORMAT));
+        RtlZeroMemory(&cf, sizeof(CHARFORMAT));
         cf.cbSize = sizeof(CHARFORMAT);
         cf.dwMask = CFM_COLOR;
 
@@ -188,7 +188,7 @@ BOOLEAN ReadSocketString(
         // Copy the returned buffer into our pointer
         RtlCopyMemory(data + dataLength, buffer, returnLength);
         // Zero the returned buffer for the next loop
-        //memset(buffer, 0, returnLength);
+        //RtlZeroMemory(buffer, returnLength);
 
         dataLength += returnLength;
 
@@ -433,11 +433,11 @@ BOOLEAN WhoisDualStackSocketConnectByAddressList(
         PhRaiseStatus(STATUS_INTEGER_OVERFLOW);
 
     socketAddressArray = PhAllocate(socketAddressArrayAllocationSize);
-    memset(socketAddressArray, 0, dnsRecordListCount * sizeof(SOCKADDR_IN6));
+    RtlZeroMemory(socketAddressArray, dnsRecordListCount * sizeof(SOCKADDR_IN6));
 
     socketAddressListSize = SIZEOF_SOCKET_ADDRESS_LIST(dnsRecordListCount) + (dnsRecordListCount * sizeof(SOCKADDR_STORAGE));
     socketAddressList = PhAllocate(socketAddressListSize);
-    memset(socketAddressList, 0, socketAddressListSize);
+    RtlZeroMemory(socketAddressList, socketAddressListSize);
 
     for (PDNS_RECORD i = DnsRecordList; i; i = i->pNext)
     {
@@ -448,7 +448,7 @@ BOOLEAN WhoisDualStackSocketConnectByAddressList(
         {
             SOCKADDR_IN remoteAddress;
 
-            memset(&remoteAddress, 0, sizeof(SOCKADDR_IN));
+            RtlZeroMemory(&remoteAddress, sizeof(SOCKADDR_IN));
             remoteAddress.sin_family = AF_INET;
             remoteAddress.sin_port = _byteswap_ushort(ServerPort);
             memcpy_s(
@@ -473,7 +473,7 @@ BOOLEAN WhoisDualStackSocketConnectByAddressList(
         {
             SOCKADDR_IN6 remoteAddress;
 
-            memset(&remoteAddress, 0, sizeof(SOCKADDR_IN6));
+            RtlZeroMemory(&remoteAddress, sizeof(SOCKADDR_IN6));
             remoteAddress.sin6_family = AF_INET6;
             remoteAddress.sin6_port = _byteswap_ushort(ServerPort);
             memcpy_s(
@@ -578,7 +578,7 @@ BOOLEAN WhoisConnectByAddressList(
         {
             SOCKADDR_IN remoteAddr;
 
-            memset(&remoteAddr, 0, sizeof(SOCKADDR_IN));
+            RtlZeroMemory(&remoteAddr, sizeof(SOCKADDR_IN));
             remoteAddr.sin_family = AF_INET;
             remoteAddr.sin_port = _byteswap_ushort(ServerPort);
             memcpy_s(
@@ -628,7 +628,7 @@ BOOLEAN WhoisConnectByAddressList(
         {
             SOCKADDR_IN6 remoteAddr;
 
-            memset(&remoteAddr, 0, sizeof(SOCKADDR_IN6));
+            RtlZeroMemory(&remoteAddr, sizeof(SOCKADDR_IN6));
             remoteAddr.sin6_family = AF_INET6;
             remoteAddr.sin6_port = _byteswap_ushort(ServerPort);
             memcpy_s(
@@ -1217,7 +1217,7 @@ INT_PTR CALLBACK WhoisDlgProc(
             PhInsertEMenuItem(menu, PhCreateEMenuSeparator(), ULONG_MAX);
             PhInsertEMenuItem(menu, PhCreateEMenuItem(0, 11, L"&Select all", NULL, NULL), ULONG_MAX);
 
-            memset(&range, 0, sizeof(CHARRANGE));
+            RtlZeroMemory(&range, sizeof(CHARRANGE));
             SendMessage(context->RichEditHandle, EM_EXGETSEL, 0, (LPARAM)&range);
 
             if (range.cpMin == range.cpMax)
@@ -1345,7 +1345,7 @@ PNETWORK_WHOIS_CONTEXT CreateWhoisContext(
     }
 
     context = PhCreateObject(sizeof(NETWORK_WHOIS_CONTEXT), WhoisContextType);
-    memset(context, 0, sizeof(NETWORK_WHOIS_CONTEXT));
+    RtlZeroMemory(context, sizeof(NETWORK_WHOIS_CONTEXT));
 
     return context;
 }

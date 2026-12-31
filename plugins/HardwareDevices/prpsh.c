@@ -57,12 +57,12 @@ PPV_PROPCONTEXT HdCreatePropContext(
         PvpPropContextType = PhCreateObjectType(L"HdPropContext", 0, PvpPropContextDeleteProcedure);
 
     propContext = PhCreateObject(sizeof(PV_PROPCONTEXT), PvpPropContextType);
-    memset(propContext, 0, sizeof(PV_PROPCONTEXT));
+    RtlZeroMemory(propContext, sizeof(PV_PROPCONTEXT));
 
     propContext->PropSheetPages = PhAllocate(sizeof(HPROPSHEETPAGE) * PV_PROPCONTEXT_MAXPAGES);
-    memset(propContext->PropSheetPages, 0, sizeof(HPROPSHEETPAGE) * PV_PROPCONTEXT_MAXPAGES);
+    RtlZeroMemory(propContext->PropSheetPages, sizeof(HPROPSHEETPAGE) * PV_PROPCONTEXT_MAXPAGES);
 
-    memset(&propSheetHeader, 0, sizeof(PROPSHEETHEADER));
+    RtlZeroMemory(&propSheetHeader, sizeof(PROPSHEETHEADER));
     propSheetHeader.dwSize = sizeof(PROPSHEETHEADER);
     propSheetHeader.dwFlags =
         PSH_MODELESS |
@@ -124,7 +124,7 @@ LONG CALLBACK PvpPropSheetProc(
             PPV_PROPSHEETCONTEXT context;
 
             context = PhAllocate(sizeof(PV_PROPSHEETCONTEXT));
-            memset(context, 0, sizeof(PV_PROPSHEETCONTEXT));
+            RtlZeroMemory(context, sizeof(PV_PROPSHEETCONTEXT));
 
             PhInitializeLayoutManager(&context->LayoutManager, WindowHandle);
 
@@ -461,7 +461,7 @@ PPV_PROPPAGECONTEXT PvCreatePropPageContextEx(
         PvpPropPageContextType = PhCreateObjectType(L"HdPropPageContext", 0, PvpPropPageContextDeleteProcedure);
 
     propPageContext = PhCreateObject(sizeof(PV_PROPPAGECONTEXT), PvpPropPageContextType);
-    memset(propPageContext, 0, sizeof(PV_PROPPAGECONTEXT));
+    RtlZeroMemory(propPageContext, sizeof(PV_PROPPAGECONTEXT));
 
     propPageContext->PropSheetPage.dwSize = sizeof(PROPSHEETPAGE);
     propPageContext->PropSheetPage.dwFlags = PSP_USECALLBACK;

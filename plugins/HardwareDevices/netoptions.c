@@ -548,7 +548,7 @@ VOID FindNetworkAdapters(
                     MIB_IF_ROW2 interfaceRow = { 0 };
                     DV_NETADAPTER_ID id;
 
-                    memset(&id, 0, sizeof(DV_NETADAPTER_ID));
+                    RtlZeroMemory(&id, sizeof(DV_NETADAPTER_ID));
                     id.InterfaceLuid = adapterEntry->DeviceLuid;
                     id.InterfaceIndex = 0;
 
@@ -673,7 +673,7 @@ VOID FindNetworkAdapters(
             MIB_IF_ROW2 interfaceRow;
             DV_NETADAPTER_ID id;
 
-            memset(&id, 0, sizeof(DV_NETADAPTER_ID));
+            RtlZeroMemory(&id, sizeof(DV_NETADAPTER_ID));
             id.InterfaceLuid = entry->AdapterId.InterfaceLuid;
             id.InterfaceIndex = entry->AdapterId.InterfaceIndex;
 

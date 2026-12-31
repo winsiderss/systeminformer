@@ -19,6 +19,7 @@ static const auto GUID = __uuidof(GUID_STRUCT);
 
 enum class Keyword : uint64_t {
     DwmCore                               = 0x1,
+    Composition                           = DwmCore,
     DetailedFrameInformation              = 0x2,
     FrameDrawInconsistencyInformation     = 0x4,
     DwmFrameRate                          = 0x8,
@@ -28,6 +29,7 @@ enum class Keyword : uint64_t {
     Scheduling                            = 0x80,
     Animations                            = 0x100,
     Overlays                              = 0x200,
+    Cursor                                = 0x400,
     FrameVisualization                    = 0x10000,
     LowOverheadSmoothnessTracking         = 0x20000,
     FrameVisualizationExtra               = 0x40000,
@@ -50,7 +52,293 @@ enum class Channel : uint8_t {
     Microsoft_Windows_Dwm_Core_Diagnostic = 0x10,
 };
 
-// Event descriptors:
+// Task and opcode metadata from the registered provider.
+enum class Task : uint16_t {
+    SCHEDULE_VBLANK_LOOP = 0x0002,                                             // SCHEDULE_VBLANK_LOOP_Start, SCHEDULE_VBLANK_LOOP_Stop
+    SCHEDULE_FRAMEINFO = 0x0003,                                               // SCHEDULE_FRAMEINFO_Info
+    SCHEDULE_UPDATE_FRAME_INDEXES = 0x0004,                                    // SCHEDULE_UPDATE_FRAME_INDEXES_Info
+    SCHEDULE_TIME = 0x0005,                                                    // SCHEDULE_TIME_Info
+    SCHEDULE_WFVB = 0x0009,                                                    // SCHEDULE_WFVB_Start, SCHEDULE_WFVB_Stop
+    SCHEDULE_WFW = 0x000a,                                                     // SCHEDULE_WFW_Start, SCHEDULE_WFW_Stop
+    SCHEDULE_PROCESS_FRAME = 0x000b,                                           // SCHEDULE_PROCESS_FRAME_Start, SCHEDULE_PROCESS_FRAME_Info, SCHEDULE_PROCESS_FRAME_Stop
+    SCHEDULE_RENDER = 0x000c,                                                  // SCHEDULE_RENDER_Start, SCHEDULE_RENDER_Stop
+    SCHEDULE_PRESENT = 0x000d,                                                 // SCHEDULE_PRESENT_Start_15_V0, SCHEDULE_PRESENT_Stop, SCHEDULE_PRESENT_Start
+    SCHEDULE_GETPRESENTSTATS = 0x000f,                                         // SCHEDULE_GETPRESENTSTATS_Start, SCHEDULE_GETPRESENTSTATS_Stop
+    SCHEDULE_GLITCH = 0x0011,                                                  // SCHEDULE_GLITCH_Info
+    SCHEDULE_GLITCH_RECOVERY_ATTEMPT = 0x0012,                                 // SCHEDULE_GLITCH_RECOVERY_ATTEMPT_Info
+    SCHEDULE_RESET = 0x0013,                                                   // SCHEDULE_RESET_Start, SCHEDULE_RESET_Stop
+    ETWGUID_BITMAPCOPYEVENT = 0x0016,                                          // ETWGUID_BITMAPCOPYEVENT_Info
+    ETWGUID_COPYFRONTTOBACKBUFFEREVENT = 0x0017,                               // ETWGUID_COPYFRONTTOBACKBUFFEREVENT_Start, ETWGUID_COPYFRONTTOBACKBUFFEREVENT_Stop
+    ETWGUID_CLEAREVENT = 0x001b,                                               // ETWGUID_CLEAREVENT_Start, ETWGUID_CLEAREVENT_Stop
+    ETWGUID_DIRTYREGIONEVENT = 0x001c,                                         // ETWGUID_DIRTYREGIONEVENT_Info
+    ETWGUID_OCCLUSIONEVENT = 0x001d,                                           // ETWGUID_OCCLUSIONEVENT_Start, ETWGUID_OCCLUSIONEVENT_Info, ETWGUID_OCCLUSIONEVENT_Stop
+    ETWGUID_DRAWEVENT = 0x0020,                                                // ETWGUID_DRAWEVENT_Start, ETWGUID_DRAWEVENT_Info, ETWGUID_DRAWEVENT_Stop
+    MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT = 0x0022,                             // MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT_Start, MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT_Info, MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT_Stop
+    MILEVENT_MEDIA_UCE_PRECOMPUTEEVENT = 0x0023,                               // MILEVENT_MEDIA_UCE_PRECOMPUTEEVENT_Start, MILEVENT_MEDIA_UCE_PRECOMPUTEEVENT_Stop
+    MILEVENT_MEDIA_UCE_RENDEREVENT = 0x0024,                                   // MILEVENT_MEDIA_UCE_RENDEREVENT_Start, MILEVENT_MEDIA_UCE_RENDEREVENT_Stop
+    MILEVENT_MEDIA_UCE_PRESENTEVENT = 0x0025,                                  // MILEVENT_MEDIA_UCE_PRESENTEVENT_Start, MILEVENT_MEDIA_UCE_PRESENTEVENT_Stop
+    MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY = 0x0026,                         // MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_Start, MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_Stop
+    MILEVENT_MEDIA_UCE_CHECKDEVICESTATE = 0x0027,                              // MILEVENT_MEDIA_UCE_CHECKDEVICESTATE_Start, MILEVENT_MEDIA_UCE_CHECKDEVICESTATE_Info, MILEVENT_MEDIA_UCE_CHECKDEVICESTATE_Stop
+    GDISPRITE_LOGICALSURFACE_ASSOCIATION = 0x0031,                             // GDISPRITE_LOGICALSURFACE_ASSOCIATION_Info
+    WINDOWNODE_GDISPRITE_ASSOCIATION = 0x0032,                                 // WINDOWNODE_GDISPRITE_ASSOCIATION_Info
+    SCHEDULE_ROUNDTRIPREQUEST_STATE = 0x0033,                                  // SCHEDULE_ROUNDTRIPREQUEST_STATE_Info
+    SCHEDULE_PRESENTHISTORYTOKEN_GDI = 0x0035,                                 // SCHEDULE_PRESENTHISTORYTOKEN_GDI_Info
+    SCHEDULE_PRESENTHISTORYTOKEN_GDISYSMEM = 0x0036,                           // SCHEDULE_PRESENTHISTORYTOKEN_GDISYSMEM_Info
+    SCHEDULE_PRESENTHISTORYTOKEN_BLT = 0x0038,                                 // SCHEDULE_PRESENTHISTORYTOKEN_BLT_Info
+    MILEVENT_MEDIA_UCE_PROCESSDEFERREDTOKENS = 0x003a,                         // MILEVENT_MEDIA_UCE_PROCESSDEFERREDTOKENS_Start, MILEVENT_MEDIA_UCE_PROCESSDEFERREDTOKENS_Stop
+    ETWGUID_MAGNIFIERRENDERTARGET_CAPTUREBITS = 0x003b,                        // ETWGUID_MAGNIFIERRENDERTARGET_CAPTUREBITS_Start, ETWGUID_MAGNIFIERRENDERTARGET_CAPTUREBITS_Stop
+    BIND_GDISPRITEBITMAP_FIRST_TOKEN = 0x003e,                                 // BIND_GDISPRITEBITMAP_FIRST_TOKEN_Info
+    MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_GetPresentHistory = 0x003f,       // MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_GetPresentHistory_Info
+    SCHEDULE_UPDATE_TIMES = 0x0042,                                            // SCHEDULE_UPDATE_TIMES_Start, SCHEDULE_UPDATE_TIMES_Stop
+    UCE_PROCESSANIMATERESOURCES = 0x0043,                                      // UCE_PROCESSANIMATERESOURCES_Start, UCE_PROCESSANIMATERESOURCES_Stop
+    DCOMPEVENT_RESOURCE = 0x0051,                                              // DCOMPEVENT_RESOURCE_Info
+    DCOMPEVENT_ANIMATION_INITIAL_VALUE = 0x0052,                               // DCOMPEVENT_ANIMATION_INITIAL_VALUE_Info
+    DCOMPEVENT_ANIMATION_UPDATE_VALUE = 0x0053,                                // DCOMPEVENT_ANIMATION_UPDATE_VALUE_Info
+    DCOMPEVENT_END_ANIMATION = 0x0054,                                         // DCOMPEVENT_END_ANIMATION_Info
+    SCHEDULE_NEW_EFFECTIVE_REFRESH_PERIOD_DELTAS = 0x0055,                     // SCHEDULE_NEW_EFFECTIVE_REFRESH_PERIOD_DELTAS_Info
+    SCHEDULE_NEW_EFFECTIVE_REFRESH_PERIOD = 0x0056,                            // SCHEDULE_NEW_EFFECTIVE_REFRESH_PERIOD_Info
+    SCHEDULE_DXGI_STATUS_OCCLUDED = 0x0057,                                    // SCHEDULE_DXGI_STATUS_OCCLUDED_Info
+    SCHEDULE_DXGI_OCCLUSION_EVENT = 0x0058,                                    // SCHEDULE_DXGI_OCCLUSION_EVENT_Info
+    SCHEDULE_DXGI_PRESENT_SUCCEEDED = 0x0059,                                  // SCHEDULE_DXGI_PRESENT_SUCCEEDED_Info
+    ETWGUID_DIRECTFLIP_TRANSITIONEVENT = 0x005c,                               // ETWGUID_DIRECTFLIP_TRANSITIONEVENT_Info
+    ETWGUID_DIRECTFLIP_PRESENTEVENT = 0x005d,                                  // ETWGUID_DIRECTFLIP_PRESENTEVENT_Info
+    ETWGUID_DIRECTFLIP_SUPPORTEVENT = 0x005e,                                  // ETWGUID_DIRECTFLIP_SUPPORTEVENT_Info
+    Pinning_CompSurfInfoPin = 0x005f,                                          // Pinning_CompSurfInfoPin_Info
+    Pinning_CompSurfInfoUnpin = 0x0060,                                        // Pinning_CompSurfInfoUnpin_Info
+    ETWGUID_RENDEROPT_DISCARDRESOURCEEVENT = 0x0063,                           // ETWGUID_RENDEROPT_DISCARDRESOURCEEVENT_Info
+    ETWGUID_RENDEROPT_TILEABLECOPYEVENT = 0x0064,                              // ETWGUID_RENDEROPT_TILEABLECOPYEVENT_Info
+    OPEN_SHARED_TEXTURE_EVENT = 0x0065,                                        // OPEN_SHARED_TEXTURE_EVENT_Start, OPEN_SHARED_TEXTURE_EVENT_Stop
+    PROCESS_COMPOSITION_SURFACE_UPDATE_EVENT = 0x0067,                         // PROCESS_COMPOSITION_SURFACE_UPDATE_EVENT_Start, PROCESS_COMPOSITION_SURFACE_UPDATE_EVENT_Stop
+    ANIMATION_ANALYSIS_DEBUG_EVENT = 0x006c,                                   // ANIMATION_ANALYSIS_DEBUG_EVENT_Info
+    SCHEDULE_RENDERTIME = 0x006d,                                              // SCHEDULE_RENDERTIME_Info
+    SCHEDULE_GLITCH_DETECTED = 0x0070,                                         // SCHEDULE_GLITCH_DETECTED_Info
+    ETWGUID_DRAWING_CONTEXT_FRAME = 0x0072,                                    // ETWGUID_DRAWING_CONTEXT_FRAME_Start, ETWGUID_DRAWING_CONTEXT_FRAME_Stop
+    ETWGUID_DRAWING_CONTEXT_STATE = 0x0073,                                    // ETWGUID_DRAWING_CONTEXT_STATE_Info
+    ETWGUID_COMPOSITION_SURFACE_DRAW = 0x0074,                                 // ETWGUID_COMPOSITION_SURFACE_DRAW_Info
+    ETWGUID_CVI_UPDATE = 0x0076,                                               // ETWGUID_CVI_UPDATE_Info
+    ETWGUID_DIRECTFLIP_CANDIDATERECORDEVENT = 0x0077,                          // ETWGUID_DIRECTFLIP_CANDIDATERECORDEVENT_Info
+    ETWGUID_DIRECTFLIP_CANDIDATEOVERWRITEVENT = 0x0078,                        // ETWGUID_DIRECTFLIP_CANDIDATEOVERWRITEVENT_Info
+    SCHEDULE_TIMEADJUSTED_BETWEENFRAMES = 0x007a,                              // SCHEDULE_TIMEADJUSTED_BETWEENFRAMES_Info
+    SCHEDULE_CLEAR_D2D_CACHES = 0x007d,                                        // SCHEDULE_CLEAR_D2D_CACHES_Start, SCHEDULE_CLEAR_D2D_CACHES_Stop
+    MILEVENT_MEDIA_UCE_PROCESSSURFACEUPDATES = 0x007e,                         // MILEVENT_MEDIA_UCE_PROCESSSURFACEUPDATES_Start, MILEVENT_MEDIA_UCE_PROCESSSURFACEUPDATES_Stop
+    SCHEDULE_SURFACEUPDATE = 0x007f,                                           // SCHEDULE_SURFACEUPDATE_Info_196_V0, SCHEDULE_SURFACEUPDATE_Info
+    ETWGUID_RENDEROPT_DISCARDVIEWEVENT = 0x0080,                               // ETWGUID_RENDEROPT_DISCARDVIEWEVENT_Info
+    SCHEDULE_DERIVEDISPLAYSET = 0x0083,                                        // SCHEDULE_DERIVEDISPLAYSET_Info
+    SCHEDULE_RETIREFRAME = 0x0084,                                             // SCHEDULE_RETIREFRAME_Info
+    SCHEDULE_GETPRESENTSTATS1 = 0x0085,                                        // SCHEDULE_GETPRESENTSTATS1_Info
+    SCHEDULE_PRESENT_STATS_DELTAS = 0x0086,                                    // SCHEDULE_PRESENT_STATS_DELTAS_Info
+    RENDER_CVIPASS = 0x0087,                                                   // RENDER_CVIPASS_Start, RENDER_CVIPASS_Stop
+    HIT_TEST = 0x0089,                                                         // HIT_TEST_Start, HIT_TEST_Stop
+    HIT_TEST_TREE_WALK = 0x008a,                                               // HIT_TEST_TREE_WALK_Start, HIT_TEST_TREE_WALK_Stop
+    INPUT_SINK = 0x008b,                                                       // INPUT_SINK_Info
+    DETECT_TOPLEVELWINDOW_DESTROY = 0x008d,                                    // DETECT_TOPLEVELWINDOW_DESTROY_Info
+    OVERLAY_GETCAPS = 0x008e,                                                  // OVERLAY_GETCAPS_Info
+    OVERLAY_RECORDCANDIDATE = 0x008f,                                          // OVERLAY_RECORDCANDIDATE_Info
+    OVERLAY_CHECKOCCLUSION = 0x0090,                                           // OVERLAY_CHECKOCCLUSION_Info
+    OVERLAY_CHECKSUPPORT = 0x0091,                                             // OVERLAY_CHECKSUPPORT_Start, OVERLAY_CHECKSUPPORT_Info, OVERLAY_CHECKSUPPORT_Stop
+    OVERLAY_CANDIDATECOLLECTION = 0x0092,                                      // OVERLAY_CANDIDATECOLLECTION_Start, OVERLAY_CANDIDATECOLLECTION_Stop
+    OVERLAY_PRESENT = 0x0093,                                                  // OVERLAY_PRESENT_Start, OVERLAY_PRESENT_Info, OVERLAY_PRESENT_Stop
+    DETECT_REMOTEAPPMODE_SWITCH = 0x0098,                                      // DETECT_REMOTEAPPMODE_SWITCH_Info
+    DETECT_DESKTOP_ENDOFUPDATES = 0x0099,                                      // DETECT_DESKTOP_ENDOFUPDATES_Info
+    ETWGUID_PRIMITIVE_GROUP_DRAW = 0x009b,                                     // ETWGUID_PRIMITIVE_GROUP_DRAW_Info
+    ETWGUID_D2DLAYERCREATEREASON = 0x009c,                                     // ETWGUID_D2DLAYERCREATEREASON_Info
+    TELEMETRY_ANIMATION_PERFORMANCE_ANALYSIS_EVENT = 0x009d,                   // TELEMETRY_ANIMATION_PERFORMANCE_ANALYSIS_EVENT_Info
+    ANIMATION_FIRST_FRAME_EVENT = 0x009e,                                      // ANIMATION_FIRST_FRAME_EVENT_Info
+    ANIMATION_LAST_FRAME_EVENT = 0x009f,                                       // ANIMATION_LAST_FRAME_EVENT_Info
+    TELEMETRY_AGGREGATED_VSYNC_ANALYSIS_EVENT = 0x00a0,                        // TELEMETRY_AGGREGATED_VSYNC_ANALYSIS_EVENT_Info
+    DEBUG_FRAME_COUNTER = 0x00a5,                                              // DEBUG_FRAME_COUNTER_Info
+    ETWGUID_SETINDEPENDENTFLIPINFO = 0x00a6,                                   // ETWGUID_SETINDEPENDENTFLIPINFO_Info
+    ETWGUID_PRIMITIVE_GROUP_SELF_OCCLUSION_INFO = 0x00a7,                      // ETWGUID_PRIMITIVE_GROUP_SELF_OCCLUSION_INFO_Info
+    INPUT_SINK_TRANSFORM_UPDATE = 0x00a8,                                      // INPUT_SINK_TRANSFORM_UPDATE_Info
+    ETWGUID_RTCAPTURE = 0x00aa,                                                // ETWGUID_RTCAPTURE_Start, ETWGUID_RTCAPTURE_Stop
+    ETWGUID_RTCAPTURE_GETBITS = 0x00ab,                                        // ETWGUID_RTCAPTURE_GETBITS_Info
+    TOUCH_FIRST_FRAME_EVENT = 0x00ad,                                          // TOUCH_FIRST_FRAME_EVENT_Info
+    TOUCH_LAST_FRAME_EVENT = 0x00ae,                                           // TOUCH_LAST_FRAME_EVENT_Info
+    TELEMETRY_ANIMATION_TTFF_ANALYSIS_EVENT = 0x00af,                          // TELEMETRY_ANIMATION_TTFF_ANALYSIS_EVENT_Info
+    TELEMETRY_AGGREGATED_TTFF_ANALYSIS_EVENT = 0x00b0,                         // TELEMETRY_AGGREGATED_TTFF_ANALYSIS_EVENT_Info
+    DCOMPEVENT_PRIMITIVEGROUP_UPDATE = 0x00b5,                                 // DCOMPEVENT_PRIMITIVEGROUP_UPDATE_Info
+    MANIPULATION_THREAD_STARTUP = 0x00b6,                                      // MANIPULATION_THREAD_STARTUP_Info
+    MANIPULATION_THREAD_CLEANUP = 0x00b7,                                      // MANIPULATION_THREAD_CLEANUP_Info
+    MANIPULATION_FRAME_RECEIVED = 0x00b8,                                      // MANIPULATION_FRAME_RECEIVED_Info
+    MANIPULATION_FRAME_QUEUED = 0x00b9,                                        // MANIPULATION_FRAME_QUEUED_Info
+    MANIPULATION_FRAME_DEQUEUED = 0x00ba,                                      // MANIPULATION_FRAME_DEQUEUED_Info
+    INTERACTION_CREATED = 0x00bb,                                              // INTERACTION_CREATED_Info
+    INTERACTION_VISUAL_UPDATE = 0x00bc,                                        // INTERACTION_VISUAL_UPDATE_Info
+    INTERACTION_TOUCH_CONFIGURATION_CHANGED = 0x00bd,                          // INTERACTION_TOUCH_CONFIGURATION_CHANGED_Info
+    INTERACTION_DESTROYED = 0x00be,                                            // INTERACTION_DESTROYED_Info
+    MANIPULATION_CONTEXT_CREATED = 0x00bf,                                     // MANIPULATION_CONTEXT_CREATED_Info
+    MANIPULATION_CONTEXT_DESTROYED = 0x00c0,                                   // MANIPULATION_CONTEXT_DESTROYED_Info
+    MANIPULATION_CONTEXT_NEW_CONTACT = 0x00c1,                                 // MANIPULATION_CONTEXT_NEW_CONTACT_Info
+    MANIPULATION_CONTEXT_CONTACT_DEPARTED = 0x00c2,                            // MANIPULATION_CONTEXT_CONTACT_DEPARTED_Info
+    ADVANCED_DIRECTFLIP_RECORDCANDIDATE = 0x00c8,                              // ADVANCED_DIRECTFLIP_RECORDCANDIDATE_Info
+    ADVANCED_DIRECTFLIP_CREATERESTOREBUFFER = 0x00c9,                          // ADVANCED_DIRECTFLIP_CREATERESTOREBUFFER_Info
+    ADVANCED_DIRECTFLIP_SAVECONTENT = 0x00ca,                                  // ADVANCED_DIRECTFLIP_SAVECONTENT_Info
+    ADVANCED_DIRECTFLIP_RESTORECONTENT = 0x00cb,                               // ADVANCED_DIRECTFLIP_RESTORECONTENT_Info
+    ADVANCED_DIRECTFLIP_CANCEL = 0x00cc,                                       // ADVANCED_DIRECTFLIP_CANCEL_Info
+    DISPLAYSURFACE_SWAPCHAINCANDIDATE = 0x00cd,                                // DISPLAYSURFACE_SWAPCHAINCANDIDATE_Info
+    DISPLAYSURFACE_REJECTCANDIDATE = 0x00ce,                                   // DISPLAYSURFACE_REJECTCANDIDATE_Info
+    DISPLAYSURFACE_CANDIDATEATTRIBUTES = 0x00cf,                               // DISPLAYSURFACE_CANDIDATEATTRIBUTES_Info
+    MANIPULATION_POINTER_BUFFERED = 0x00d0,                                    // MANIPULATION_POINTER_BUFFERED_Info
+    ETWGUID_PUBLISH_SEB_NOTIFICATION = 0x00d1,                                 // ETWGUID_PUBLISH_SEB_NOTIFICATION_Info
+    MIDMANIPULATION_UPDATE_INTERACTION_ADDITION = 0x00d2,                      // MIDMANIPULATION_UPDATE_INTERACTION_ADDITION_Info
+    MIDMANIPULATION_UPDATE_INTERACTION_REMOVAL = 0x00d3,                       // MIDMANIPULATION_UPDATE_INTERACTION_REMOVAL_Info
+    MIDMANIPULATION_UPDATE_VISUAL_ADDITION = 0x00d4,                           // MIDMANIPULATION_UPDATE_VISUAL_ADDITION_Info
+    MIDMANIPULATION_UPDATE_VISUAL_REMOVAL = 0x00d5,                            // MIDMANIPULATION_UPDATE_VISUAL_REMOVAL_Info
+    MIDMANIPULATION_UPDATE_VISUAL_PROP = 0x00d6,                               // MIDMANIPULATION_UPDATE_VISUAL_PROP_Info
+    MIDMANIPULATION_UPDATE_CAPTURE_CONTACT = 0x00d7,                           // MIDMANIPULATION_UPDATE_CAPTURE_CONTACT_Info
+    INTERACTION_TOUCHPAD_CONFIGURATION_CHANGED = 0x00d8,                       // INTERACTION_TOUCHPAD_CONFIGURATION_CHANGED_Info
+    INTERACTION_PEN_CONFIGURATION_CHANGED = 0x00d9,                            // INTERACTION_PEN_CONFIGURATION_CHANGED_Info
+    INTERACTION_MOUSE_CONFIGURATION_CHANGED = 0x00da,                          // INTERACTION_MOUSE_CONFIGURATION_CHANGED_Info
+    SCHEDULE_FRAME_VSYNCDEADLINES = 0x00db,                                    // SCHEDULE_FRAME_VSYNCDEADLINES_Info
+    ETWGUID_PRESENT = 0x00dc,                                                  // ETWGUID_PRESENT_Info
+    SCHEDULE_NEW_NOMINAL_REFRESH_PERIOD = 0x00e0,                              // SCHEDULE_NEW_NOMINAL_REFRESH_PERIOD_Info
+    ETWGUID_HW_PROTECTION_TEMPDISABLE = 0x00e1,                                // ETWGUID_HW_PROTECTION_TEMPDISABLE_Info
+    ENDFRAME_DRAWLIST_BATCH_STATS = 0x00e2,                                    // ENDFRAME_DRAWLIST_BATCH_STATS_Info
+    ENDFRAME_PRIMITIVE_GROUP_STATS = 0x00e4,                                   // ENDFRAME_PRIMITIVE_GROUP_STATS_Info
+    ENDFRAME_TESSELLATED_PRIMITIVES_STATS = 0x00e5,                            // ENDFRAME_TESSELLATED_PRIMITIVES_STATS_Info
+    ENDFRAME_HW_DRAWLIST_CACHE_STATS = 0x00e6,                                 // ENDFRAME_HW_DRAWLIST_CACHE_STATS_Info
+    ENDFRAME_WARP_DRAWLIST_CACHE_STATS = 0x00e7,                               // ENDFRAME_WARP_DRAWLIST_CACHE_STATS_Info
+    PROCESS_EXPRESSIONS = 0x00e8,                                              // PROCESS_EXPRESSIONS_Start, PROCESS_EXPRESSIONS_Stop
+    EXPRESSION_OUTPUTVALUE = 0x00e9,                                           // EXPRESSION_OUTPUTVALUE_Start, EXPRESSION_OUTPUTVALUE_Stop
+    MIDMANIPULATION_UPDATE_CAPTURE_MANIPULATION = 0x00ea,                      // MIDMANIPULATION_UPDATE_CAPTURE_MANIPULATION_Info
+    CHANNELANIMATIONS_ACTIVE = 0x00eb,                                         // CHANNELANIMATIONS_ACTIVE_Info
+    CHANNELBATCHES_PROCESSED = 0x00ec,                                         // CHANNELBATCHES_PROCESSED_Info
+    ETWGUID_PUSH_INTERNAL_LAYER_EVENT = 0x00ed,                                // ETWGUID_PUSH_INTERNAL_LAYER_EVENT_Start, ETWGUID_PUSH_INTERNAL_LAYER_EVENT_Stop
+    ETWGUID_POP_INTERNAL_LAYER_EVENT = 0x00ee,                                 // ETWGUID_POP_INTERNAL_LAYER_EVENT_Start, ETWGUID_POP_INTERNAL_LAYER_EVENT_Stop
+    ETWGUID_PUSH_EXTERNAL_LAYER_EVENT = 0x00ef,                                // ETWGUID_PUSH_EXTERNAL_LAYER_EVENT_Start, ETWGUID_PUSH_EXTERNAL_LAYER_EVENT_Stop
+    ETWGUID_POP_EXTERNAL_LAYER_EVENT = 0x00f0,                                 // ETWGUID_POP_EXTERNAL_LAYER_EVENT_Start, ETWGUID_POP_EXTERNAL_LAYER_EVENT_Stop
+    ETWGUID_HW_PROTECTED_ENTITY_CHANGE = 0x00f1,                               // ETWGUID_HW_PROTECTED_ENTITY_CHANGE_Info
+    ETWGUID_VISUAL_RENDERCONTENT = 0x00f3,                                     // ETWGUID_VISUAL_RENDERCONTENT_Info_333, ETWGUID_VISUAL_RENDERCONTENT_Info_335
+    ETWGUID_DIRTY_ADDRECT = 0x00f4,                                            // ETWGUID_DIRTY_ADDRECT_Info
+    ADVANCED_DIRECTFLIP_NORESTORE_RECORDCANDIDATE = 0x00f5,                    // ADVANCED_DIRECTFLIP_NORESTORE_RECORDCANDIDATE_Info
+    HOLOGRAPHICCLIENT_TEXTUREUPDATECOUNT = 0x00fb,                             // HOLOGRAPHICCLIENT_TEXTUREUPDATECOUNT_Info
+    HOLOGRAPHICCLIENT_TEXTUREUPDATEWAITFAILED = 0x00fc,                        // HOLOGRAPHICCLIENT_TEXTUREUPDATEWAITFAILED_Info
+    HOLOGRAPHICINTEROPTARGET_RENDER = 0x00fd,                                  // HOLOGRAPHICINTEROPTARGET_RENDER_Info
+    HOLOGRAPHICINTEROPTARGET_WAITONINCOMINGFAILED = 0x00fe,                    // HOLOGRAPHICINTEROPTARGET_WAITONINCOMINGFAILED_Info
+    HOLOGRAPHICINTEROPTARGET_SYNCPOSTED = 0x00ff,                              // HOLOGRAPHICINTEROPTARGET_SYNCPOSTED_Info
+    HOLOGRAPHICINTEROPTARGET_RENDERCOMPLETE = 0x0100,                          // HOLOGRAPHICINTEROPTARGET_RENDERCOMPLETE_Info
+    HOLOGRAPHICINTEROPTARGET_TIMEINQUEUE = 0x0101,                             // HOLOGRAPHICINTEROPTARGET_TIMEINQUEUE_Info
+    SHADERS_EFFECT_COMPILE = 0x0102,                                           // SHADERS_EFFECT_COMPILE_Start, SHADERS_EFFECT_COMPILE_Stop, SHADERS_EFFECT_COMPILE_Info
+    SHADERS_D3DSHADER_LINK = 0x0104,                                           // SHADERS_D3DSHADER_LINK_Start, SHADERS_D3DSHADER_LINK_Stop, SHADERS_D3DSHADER_LINK_Info
+    SHADERS_D3DSHADER_CREATE = 0x0106,                                         // SHADERS_D3DSHADER_CREATE_Start, SHADERS_D3DSHADER_CREATE_Stop
+    COMPUTESCRIBBLE_FRAMESCHEDULED = 0x010a,                                   // COMPUTESCRIBBLE_FRAMESCHEDULED_Info
+    COMPUTESCRIBBLE_FRAMECOMPLETED = 0x010b,                                   // COMPUTESCRIBBLE_FRAMECOMPLETED_Info
+    COMPUTESCRIBBLE_FRAMEDISPATCH = 0x010c,                                    // COMPUTESCRIBBLE_FRAMEDISPATCH_Start, COMPUTESCRIBBLE_FRAMEDISPATCH_Stop
+    COMPUTESCRIBBLE_FRAMEDISPATCHCANCELED = 0x010d,                            // COMPUTESCRIBBLE_FRAMEDISPATCHCANCELED_Info
+    COMPUTESCRIBBLE_WAKEUPEVENTCREATED = 0x010e,                               // COMPUTESCRIBBLE_WAKEUPEVENTCREATED_Info
+    COMMANDS_COUNT = 0x0110,                                                   // COMMANDS_COUNT_Info
+    BRUSH_DRAW = 0x0112,                                                       // BRUSH_DRAW_Info_373, BRUSH_DRAW_Info_374, BRUSH_DRAW_Info_375, BRUSH_DRAW_Info_376
+    COMPUTESCRIBBLE_FRAMEDROPPED = 0x0113,                                     // COMPUTESCRIBBLE_FRAMEDROPPED_Info
+    INTERACTION_MOUSEWHEEL_CONFIGURATION_CHANGED = 0x0114,                     // INTERACTION_MOUSEWHEEL_CONFIGURATION_CHANGED_Info
+    COMPUTESCRIBBLE_PRERENDER = 0x0115,                                        // COMPUTESCRIBBLE_PRERENDER_Info
+    COMPUTESCRIBBLE_PRESCHEDULE = 0x0116,                                      // COMPUTESCRIBBLE_PRESCHEDULE_Info
+    COMPUTESCRIBBLE_THREADWAKEUP = 0x0117,                                     // COMPUTESCRIBBLE_THREADWAKEUP_Info
+    COMPUTESCRIBBLE_WORKERHANG = 0x0118,                                       // COMPUTESCRIBBLE_WORKERHANG_Info
+    COMPUTESCRIBBLE_INCOMPATIBLE = 0x0119,                                     // COMPUTESCRIBBLE_INCOMPATIBLE_Info
+    SCHEDULED_COMPOSITION_REASON = 0x011b,                                     // SCHEDULED_COMPOSITION_REASON_Info
+    UNPRESENTED_FRAME = 0x011c,                                                // UNPRESENTED_FRAME_Info
+    PROCESS_ATTRIBUTION = 0x011d,                                              // PROCESS_ATTRIBUTION_Info
+    COMMAND_PROCESSED_ONBEHALF = 0x011e,                                       // COMMAND_PROCESSED_ONBEHALF_Info
+    CHANNEL_OPENED_FOR_PROCESS = 0x011f,                                       // CHANNEL_OPENED_FOR_PROCESS_Info
+    CHANNEL_CLOSED_FOR_PROCESS = 0x0120,                                       // CHANNEL_CLOSED_FOR_PROCESS_Info
+    COMPUTESCRIBBLE_GPUFINISHED = 0x0121,                                      // COMPUTESCRIBBLE_GPUFINISHED_Info
+    COMPUTESCRIBBLE_DRAWINFO = 0x0122,                                         // COMPUTESCRIBBLE_DRAWINFO_Info
+    COMPUTESCRIBBLE_TELEMETRYDROPPED = 0x0123,                                 // COMPUTESCRIBBLE_TELEMETRYDROPPED_Info
+    P3D_BUILDING_BSPTREE = 0x0124,                                             // P3D_BUILDING_BSPTREE_Start, P3D_BUILDING_BSPTREE_Stop
+    P3D_BUILDING_POLYGONLIST = 0x0125,                                         // P3D_BUILDING_POLYGONLIST_Start, P3D_BUILDING_POLYGONLIST_Stop
+    P3D_RENDERING = 0x0126,                                                    // P3D_RENDERING_Start, P3D_RENDERING_Stop
+    DIAGTRACK_TRIGGER = 0x0127,                                                // DIAGTRACK_TRIGGER_Info
+    COMPUTESCRIBBLE_RENDERBLOCKED = 0x0128,                                    // COMPUTESCRIBBLE_RENDERBLOCKED_Start, COMPUTESCRIBBLE_RENDERBLOCKED_Stop
+    COMPUTESCRIBBLE_SCRIBBLEBLOCKED = 0x0129,                                  // COMPUTESCRIBBLE_SCRIBBLEBLOCKED_Start, COMPUTESCRIBBLE_SCRIBBLEBLOCKED_Stop
+    DCOMPEVENT_BEGIN_DUPLICATE = 0x012a,                                       // DCOMPEVENT_BEGIN_DUPLICATE_Info
+    VISUAL_SET_INTERACTION = 0x012b,                                           // VISUAL_SET_INTERACTION_Info
+    HWDEVICE = 0x012d,                                                         // HWDEVICE_Start, HWDEVICE_Stop
+    COMPUTESCRIBBLE_EARLYCOPY = 0x012e,                                        // COMPUTESCRIBBLE_EARLYCOPY_Info
+    COMPUTESCRIBBLE_ACTIVE = 0x012f,                                           // COMPUTESCRIBBLE_ACTIVE_Start, COMPUTESCRIBBLE_ACTIVE_Stop
+    LEGACYSWAPCHAIN_BUFFERFLIP = 0x0130,                                       // LEGACYSWAPCHAIN_BUFFERFLIP_Info
+    REGISTER_VAIL_STROKE_ON_HOST = 0x0131,                                     // REGISTER_VAIL_STROKE_ON_HOST_Info
+    UNREGISTER_VAIL_STROKE_ON_HOST = 0x0132,                                   // UNREGISTER_VAIL_STROKE_ON_HOST_Info
+    ENQUEUE_SCRIBBLE_ON_HOST = 0x0133,                                         // ENQUEUE_SCRIBBLE_ON_HOST_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA = 0x0134,                        // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_REUSE = 0x0135,           // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_REUSE_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_NEW_FROM_GUEST = 0x0136,         // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_NEW_FROM_GUEST_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_FOUND_ON_NEW = 0x0137,    // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_FOUND_ON_NEW_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_USE_FIRST = 0x0138,       // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_USE_FIRST_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_NOT_FOUND_REUSE = 0x0139, // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_NOT_FOUND_REUSE_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_CLEANUP = 0x013a,                // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_CLEANUP_Info
+    SYNCHRONOUSSUPERWETINK_CREATED = 0x013b,                                   // SYNCHRONOUSSUPERWETINK_CREATED_Info
+    SYNCHRONOUSSUPERWETINK_SUCCESSFULLY_REGISTERED = 0x013c,                   // SYNCHRONOUSSUPERWETINK_SUCCESSFULLY_REGISTERED_Info
+    SYNCHRONOUSSUPERWETINK_DESTROYED = 0x013d,                                 // SYNCHRONOUSSUPERWETINK_DESTROYED_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_DROPED_FROM_GUEST = 0x013e,      // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_DROPED_FROM_GUEST_Info
+    CustomDurationRejectMonitorConfiguration = 0x013f,                         // CustomDurationRejectMonitorConfiguration_Info
+    CustomDurationRejectPlaneFullscreenTest = 0x0140,                          // CustomDurationRejectPlaneFullscreenTest_Info
+    CustomDurationRejectDesktopPlaneEnabledTest = 0x0141,                      // CustomDurationRejectDesktopPlaneEnabledTest_Info
+    CustomDurationComputeSupportedDuration = 0x0142,                           // CustomDurationComputeSupportedDuration_Info
+    CustomDurationUseCachedDuration = 0x0143,                                  // CustomDurationUseCachedDuration_Info
+    COMPUTESCRIBBLE_FENCEWAIT = 0x0144,                                        // COMPUTESCRIBBLE_FENCEWAIT_Info
+    COMPUTESCRIBBLE_FENCESIGNAL = 0x0145,                                      // COMPUTESCRIBBLE_FENCESIGNAL_Info
+    COMPUTESCRIBBLE_POSTRENDER = 0x0146,                                       // COMPUTESCRIBBLE_POSTRENDER_Info
+    COMPUTESCRIBBLE_WAKEUPEVENTREADY = 0x0147,                                 // COMPUTESCRIBBLE_WAKEUPEVENTREADY_Info
+    COMPUTESCRIBBLE_BUFFERDECISION = 0x0148,                                   // COMPUTESCRIBBLE_BUFFERDECISION_Info
+    COMPUTESCRIBBLE_SOURCEACTIVE = 0x0149,                                     // COMPUTESCRIBBLE_SOURCEACTIVE_Info
+    COMPUTESCRIBBLE_DROPSOURCE = 0x014a,                                       // COMPUTESCRIBBLE_DROPSOURCE_Info
+    COMPUTESCRIBBLE_SOURCEUPDATE = 0x014b,                                     // COMPUTESCRIBBLE_SOURCEUPDATE_Info
+    SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_NON_EXACT = 0x014c,       // SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_NON_EXACT_Info
+    COMPUTESCRIBBLE_THREADWAKEUP_RAW = 0x014d,                                 // COMPUTESCRIBBLE_THREADWAKEUP_RAW_Info
+    COMPUTESCRIBBLE_DRAWSKIPPED = 0x014e,                                      // COMPUTESCRIBBLE_DRAWSKIPPED_Info
+    COMPUTESCRIBBLE_DRAWASWETINK = 0x014f,                                     // COMPUTESCRIBBLE_DRAWASWETINK_Start, COMPUTESCRIBBLE_DRAWASWETINK_Stop
+    SCHEDULE_VSYNC_QPC_SMOOTHING = 0x0150,                                     // SCHEDULE_VSYNC_QPC_SMOOTHING_Info
+    SCHEDULE_VSYNC_QPC_SMOOTHING_RESET = 0x0151,                               // SCHEDULE_VSYNC_QPC_SMOOTHING_RESET_Info
+    SCHEDULE_VSYNC_QPC_SMOOTHING_UPDATE = 0x0152,                              // SCHEDULE_VSYNC_QPC_SMOOTHING_UPDATE_Info
+    RENDERTARGET_RENDERSKIPPED = 0x0153,                                       // RENDERTARGET_RENDERSKIPPED_Info
+    CurrentFrameId = 0x0154,                                                   // CurrentFrameId_Info
+    Pinning_AdvanceUnpin = 0x0155,                                             // Pinning_AdvanceUnpin_Info
+    Pinning_D3DPin = 0x0156,                                                   // Pinning_D3DPin_Start, Pinning_D3DPin_Stop
+    Pinning_D3DUnpin = 0x0157,                                                 // Pinning_D3DUnpin_Start, Pinning_D3DUnpin_Stop
+    Pinning_OutstandingUnpinCount = 0x0158,                                    // Pinning_OutstandingUnpinCount_Info
+    CompSurfInfo_Binding = 0x0159,                                             // CompSurfInfo_Binding_Start, CompSurfInfo_Binding_Stop
+    CompSurfInfo_ForceUpdateRealization = 0x015a,                              // CompSurfInfo_ForceUpdateRealization_Start, CompSurfInfo_ForceUpdateRealization_Stop
+    CustomDurationIterationResult = 0x015b,                                    // CustomDurationIterationResult_Stop
+    CompSurfInfo_ScanoutIncompatible = 0x015c,                                 // CompSurfInfo_ScanoutIncompatible_Info
+    CompSurfInfo_ReuseRealization = 0x015d,                                    // CompSurfInfo_ReuseRealization_Info
+    CompositionSwapchain_CommitFrameStatistics = 0x015e,                       // CompositionSwapchain_CommitFrameStatistics_Info
+    Windowed_Dx_Blt_Consumed = 0x015f,                                         // Windowed_Dx_Blt_Consumed_Info
+    Windowed_Dx_Flip_Consumed = 0x0160,                                        // Windowed_Dx_Flip_Consumed_Info
+    Dx_Flip_Consumed = 0x0161,                                                 // Dx_Flip_Consumed_Info
+    DELEGATEDINKCANVAS_TIMESTAMPUPDATE = 0x0162,                               // DELEGATEDINKCANVAS_TIMESTAMPUPDATE_Info
+    DELEGATEDINKCANVAS_CONSUMETIPPOINTS = 0x0163,                              // DELEGATEDINKCANVAS_CONSUMETIPPOINTS_Info
+    DELEGATEDINKCANVAS_CORRELATIONID = 0x0164,                                 // DELEGATEDINKCANVAS_CORRELATIONID_Info
+    CHANNELANIMATIONS_REPEATFOREVER_KEYFRAMEANIMATION = 0x0165,                // CHANNELANIMATIONS_REPEATFOREVER_KEYFRAMEANIMATION_Info
+    CompositionSwapchain_NewFrameStatisticsInstance = 0x0166,                  // CompositionSwapchain_NewFrameStatisticsInstance_Info
+    DCOMPEVENT_COMPLETE_DUPLICATE = 0x0167,                                    // DCOMPEVENT_COMPLETE_DUPLICATE_Info
+    VISUALTREEREMOTING_SKIP_RENDER_ON_SERVER = 0x0168,                         // VISUALTREEREMOTING_SKIP_RENDER_ON_SERVER_Info
+    Dx_DirectFlip_Consumed = 0x0169,                                           // Dx_DirectFlip_Consumed_Info
+    CompSurfInfo_NotifyWaitForFlipAway = 0x016a,                               // CompSurfInfo_NotifyWaitForFlipAway_Info
+    FlipAwayFenceCreate = 0x016b,                                              // FlipAwayFenceCreate_Info
+    FlipAwayFenceDestroy = 0x016c,                                             // FlipAwayFenceDestroy_Info
+    IssuePlaneFlipAwaySignal = 0x016d,                                         // IssuePlaneFlipAwaySignal_Info
+    D2DBitmapFastCrossAdapterCopy = 0x016e,                                    // D2DBitmapFastCrossAdapterCopy_Info
+    DWMMoveHintCandidate = 0x016f,                                             // DWMMoveHintCandidate_Info
+    DWMMoveHintSubmit = 0x0170,                                                // DWMMoveHintSubmit_Info
+    DWMMoveHintClippedAway = 0x0171,                                           // DWMMoveHintClippedAway_Info
+    DWMMoveHintConflict = 0x0172,                                              // DWMMoveHintConflict_Info
+    CURSOR_HARDWARE_VISIBLE = 0x01f4,                                          // CURSOR_HARDWARE_VISIBLE_Info
+    CURSOR_SOFTWARE_VISIBLE = 0x01f5,                                          // CURSOR_SOFTWARE_VISIBLE_Info
+    CURSOR_HIDDEN = 0x01f6,                                                    // CURSOR_HIDDEN_Info
+    CURSOR_MONITOR_TRACKED = 0x01f7,                                           // CURSOR_MONITOR_TRACKED_Info
+    CURSOR_MONITOR_UNTRACKED = 0x01f8,                                         // CURSOR_MONITOR_UNTRACKED_Info
+    CURSOR_SHAPE_CHANGED = 0x01f9,                                             // CURSOR_SHAPE_CHANGED_Info
+    CURSOR_SYNCHRONIZED_CHANGED = 0x01fa,                                      // CURSOR_SYNCHRONIZED_CHANGED_Info
+    CURSOR_DESKTOP_VISIBILITY_CHANGED = 0x01fb,                                // CURSOR_DESKTOP_VISIBILITY_CHANGED_Info
+};
+
+enum class Opcode : uint8_t {
+    win_Info = 0x00,
+    win_Start = 0x01,
+    win_Stop = 0x02,
+};
+
+// Event descriptors from the registered provider on Windows build 26300.10251.
 #define EVENT_DESCRIPTOR_DECL(name_, id_, version_, channel_, level_, opcode_, task_, keyword_) struct name_ { \
     static uint16_t const Id      = id_; \
     static uint8_t  const Version = version_; \
@@ -61,9 +349,355 @@ enum class Channel : uint8_t {
     static Keyword  const Keyword = (enum Keyword) keyword_; \
 };
 
+EVENT_DESCRIPTOR_DECL(SCHEDULE_FRAMEINFO_Info, 0x0001, 0x00, 0x10, 0x04, 0x00, 0x0003, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_TIME_Info, 0x0002, 0x00, 0x10, 0x04, 0x00, 0x0005, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_WFVB_Start, 0x0006, 0x00, 0x10, 0x04, 0x01, 0x0009, 0x8000000000000008)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_WFVB_Stop, 0x0007, 0x00, 0x10, 0x04, 0x02, 0x0009, 0x8000000000000008)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_WFW_Start, 0x0008, 0x00, 0x10, 0x04, 0x01, 0x000a, 0x8000000000000008)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_WFW_Stop, 0x0009, 0x00, 0x10, 0x04, 0x02, 0x000a, 0x8000000000000008)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PROCESS_FRAME_Start, 0x000a, 0x00, 0x10, 0x04, 0x01, 0x000b, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PROCESS_FRAME_Info, 0x000b, 0x00, 0x10, 0x04, 0x00, 0x000b, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PROCESS_FRAME_Stop, 0x000c, 0x00, 0x10, 0x04, 0x02, 0x000b, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_RENDER_Start, 0x000d, 0x00, 0x10, 0x04, 0x01, 0x000c, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_RENDER_Stop, 0x000e, 0x00, 0x10, 0x04, 0x02, 0x000c, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENT_Start_15_V0, 0x000f, 0x00, 0x10, 0x04, 0x01, 0x000d, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENT_Stop, 0x0010, 0x00, 0x10, 0x04, 0x02, 0x000d, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_GETPRESENTSTATS_Start, 0x0013, 0x00, 0x10, 0x04, 0x01, 0x000f, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_GETPRESENTSTATS_Stop, 0x0015, 0x00, 0x10, 0x04, 0x02, 0x000f, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_GLITCH_Info, 0x0018, 0x00, 0x10, 0x04, 0x00, 0x0011, 0x8000000000000004)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_GLITCH_RECOVERY_ATTEMPT_Info, 0x0019, 0x00, 0x10, 0x04, 0x00, 0x0012, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_RESET_Start, 0x001a, 0x00, 0x10, 0x04, 0x01, 0x0013, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_RESET_Stop, 0x001b, 0x00, 0x10, 0x04, 0x02, 0x0013, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PUSH_INTERNAL_LAYER_EVENT_Start, 0x001d, 0x00, 0x10, 0x05, 0x01, 0x00ed, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PUSH_INTERNAL_LAYER_EVENT_Stop, 0x001e, 0x00, 0x10, 0x05, 0x02, 0x00ed, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_POP_INTERNAL_LAYER_EVENT_Start, 0x001f, 0x00, 0x10, 0x05, 0x01, 0x00ee, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_POP_INTERNAL_LAYER_EVENT_Stop, 0x0020, 0x00, 0x10, 0x05, 0x02, 0x00ee, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_BITMAPCOPYEVENT_Info, 0x0021, 0x00, 0x10, 0x04, 0x00, 0x0016, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_COPYFRONTTOBACKBUFFEREVENT_Start, 0x0022, 0x00, 0x10, 0x05, 0x01, 0x0017, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_COPYFRONTTOBACKBUFFEREVENT_Stop, 0x0023, 0x00, 0x10, 0x05, 0x02, 0x0017, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_CLEAREVENT_Start, 0x0028, 0x00, 0x10, 0x05, 0x01, 0x001b, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_CLEAREVENT_Stop, 0x0029, 0x00, 0x10, 0x05, 0x02, 0x001b, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRTYREGIONEVENT_Info, 0x002a, 0x00, 0x10, 0x04, 0x00, 0x001c, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_OCCLUSIONEVENT_Start, 0x002b, 0x00, 0x10, 0x04, 0x01, 0x001d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_OCCLUSIONEVENT_Info, 0x002c, 0x00, 0x10, 0x05, 0x00, 0x001d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_OCCLUSIONEVENT_Stop, 0x002d, 0x00, 0x10, 0x04, 0x02, 0x001d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DRAWEVENT_Start, 0x0031, 0x00, 0x10, 0x05, 0x01, 0x0020, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DRAWEVENT_Info, 0x0032, 0x00, 0x10, 0x05, 0x00, 0x0020, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DRAWEVENT_Stop, 0x0033, 0x00, 0x10, 0x05, 0x02, 0x0020, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT_Start, 0x0036, 0x00, 0x10, 0x05, 0x01, 0x0022, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT_Info, 0x0037, 0x00, 0x10, 0x05, 0x00, 0x0022, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSQUEUEEVENT_Stop, 0x0038, 0x00, 0x10, 0x05, 0x02, 0x0022, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PRECOMPUTEEVENT_Start, 0x0039, 0x00, 0x10, 0x04, 0x01, 0x0023, 0x8000000000000008)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PRECOMPUTEEVENT_Stop, 0x003a, 0x00, 0x10, 0x04, 0x02, 0x0023, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_RENDEREVENT_Start, 0x003b, 0x00, 0x10, 0x04, 0x01, 0x0024, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_RENDEREVENT_Stop, 0x003c, 0x00, 0x10, 0x04, 0x02, 0x0024, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PRESENTEVENT_Start, 0x003d, 0x00, 0x10, 0x04, 0x01, 0x0025, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PRESENTEVENT_Stop, 0x003e, 0x00, 0x10, 0x04, 0x02, 0x0025, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_Start, 0x003f, 0x00, 0x10, 0x05, 0x01, 0x0026, 0x8000000000000001)
 EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_GetPresentHistory_Info, 0x0040, 0x00, 0x10, 0x05, 0x00, 0x003f, 0x8000000000000001)
-EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENT_Start                                         , 0x000f, 0x00, 0x10, 0x04, 0x01, 0x000d, 0x8000000000000001)
-EVENT_DESCRIPTOR_DECL(SCHEDULE_SURFACEUPDATE_Info                                    , 0x00c4, 0x00, 0x10, 0x04, 0x00, 0x007f, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSPRESENTHISTORY_Stop, 0x0041, 0x00, 0x10, 0x05, 0x02, 0x0026, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_CHECKDEVICESTATE_Start, 0x0042, 0x00, 0x10, 0x04, 0x01, 0x0027, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_CHECKDEVICESTATE_Info, 0x0043, 0x00, 0x10, 0x04, 0x00, 0x0027, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_CHECKDEVICESTATE_Stop, 0x0044, 0x00, 0x10, 0x04, 0x02, 0x0027, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_VBLANK_LOOP_Start, 0x004f, 0x00, 0x10, 0x04, 0x01, 0x0002, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_VBLANK_LOOP_Stop, 0x0050, 0x00, 0x10, 0x04, 0x02, 0x0002, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(GDISPRITE_LOGICALSURFACE_ASSOCIATION_Info, 0x0053, 0x00, 0x10, 0x04, 0x00, 0x0031, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(WINDOWNODE_GDISPRITE_ASSOCIATION_Info, 0x0054, 0x00, 0x10, 0x04, 0x00, 0x0032, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_ROUNDTRIPREQUEST_STATE_Info, 0x0055, 0x00, 0x10, 0x04, 0x00, 0x0033, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENTHISTORYTOKEN_GDI_Info, 0x0057, 0x00, 0x10, 0x04, 0x00, 0x0035, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENTHISTORYTOKEN_GDISYSMEM_Info, 0x0058, 0x00, 0x10, 0x04, 0x00, 0x0036, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENTHISTORYTOKEN_BLT_Info, 0x005b, 0x00, 0x10, 0x04, 0x00, 0x0038, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSDEFERREDTOKENS_Start, 0x005e, 0x00, 0x10, 0x05, 0x01, 0x003a, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSDEFERREDTOKENS_Stop, 0x005f, 0x00, 0x10, 0x05, 0x02, 0x003a, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_MAGNIFIERRENDERTARGET_CAPTUREBITS_Start, 0x0060, 0x00, 0x10, 0x04, 0x01, 0x003b, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_MAGNIFIERRENDERTARGET_CAPTUREBITS_Stop, 0x0061, 0x00, 0x10, 0x04, 0x02, 0x003b, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(BIND_GDISPRITEBITMAP_FIRST_TOKEN_Info, 0x0064, 0x00, 0x10, 0x04, 0x00, 0x003e, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_UPDATE_TIMES_Start, 0x006e, 0x00, 0x10, 0x04, 0x01, 0x0042, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_UPDATE_TIMES_Stop, 0x006f, 0x00, 0x10, 0x04, 0x02, 0x0042, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(UCE_PROCESSANIMATERESOURCES_Start, 0x0070, 0x00, 0x10, 0x04, 0x01, 0x0043, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(UCE_PROCESSANIMATERESOURCES_Stop, 0x0071, 0x00, 0x10, 0x04, 0x02, 0x0043, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_UPDATE_FRAME_INDEXES_Info, 0x0072, 0x00, 0x10, 0x04, 0x00, 0x0004, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_RESOURCE_Info, 0x0085, 0x00, 0x10, 0x05, 0x00, 0x0051, 0x8000000000210000)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_ANIMATION_INITIAL_VALUE_Info, 0x0086, 0x00, 0x10, 0x04, 0x00, 0x0052, 0x8000000000000100)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_ANIMATION_UPDATE_VALUE_Info, 0x0087, 0x00, 0x10, 0x05, 0x00, 0x0053, 0x8000000000000100)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_END_ANIMATION_Info, 0x0088, 0x00, 0x10, 0x04, 0x00, 0x0054, 0x8000000000000100)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_NEW_EFFECTIVE_REFRESH_PERIOD_DELTAS_Info, 0x0089, 0x00, 0x10, 0x04, 0x00, 0x0055, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_NEW_EFFECTIVE_REFRESH_PERIOD_Info, 0x008a, 0x00, 0x10, 0x04, 0x00, 0x0056, 0x8000000000000008)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_DXGI_STATUS_OCCLUDED_Info, 0x008b, 0x00, 0x10, 0x04, 0x00, 0x0057, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_DXGI_OCCLUSION_EVENT_Info, 0x008c, 0x00, 0x10, 0x04, 0x00, 0x0058, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_DXGI_PRESENT_SUCCEEDED_Info, 0x008d, 0x00, 0x10, 0x04, 0x00, 0x0059, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRECTFLIP_TRANSITIONEVENT_Info, 0x0090, 0x00, 0x10, 0x05, 0x00, 0x005c, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRECTFLIP_PRESENTEVENT_Info, 0x0091, 0x00, 0x10, 0x05, 0x00, 0x005d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRECTFLIP_SUPPORTEVENT_Info, 0x0092, 0x00, 0x10, 0x05, 0x00, 0x005e, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(Pinning_CompSurfInfoPin_Info, 0x0093, 0x00, 0x10, 0x05, 0x00, 0x005f, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(Pinning_CompSurfInfoUnpin_Info, 0x0094, 0x00, 0x10, 0x05, 0x00, 0x0060, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(ETWGUID_RENDEROPT_DISCARDRESOURCEEVENT_Info, 0x0097, 0x00, 0x10, 0x05, 0x00, 0x0063, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_RENDEROPT_TILEABLECOPYEVENT_Info, 0x0098, 0x00, 0x10, 0x05, 0x00, 0x0064, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(OPEN_SHARED_TEXTURE_EVENT_Start, 0x0099, 0x00, 0x10, 0x05, 0x01, 0x0065, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(OPEN_SHARED_TEXTURE_EVENT_Stop, 0x009a, 0x00, 0x10, 0x05, 0x02, 0x0065, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(PROCESS_COMPOSITION_SURFACE_UPDATE_EVENT_Start, 0x009d, 0x00, 0x10, 0x05, 0x01, 0x0067, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(PROCESS_COMPOSITION_SURFACE_UPDATE_EVENT_Stop, 0x009e, 0x00, 0x10, 0x05, 0x02, 0x0067, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PUSH_EXTERNAL_LAYER_EVENT_Start, 0x00a3, 0x00, 0x10, 0x05, 0x01, 0x00ef, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PUSH_EXTERNAL_LAYER_EVENT_Stop, 0x00a4, 0x00, 0x10, 0x05, 0x02, 0x00ef, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_POP_EXTERNAL_LAYER_EVENT_Start, 0x00a5, 0x00, 0x10, 0x05, 0x01, 0x00f0, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_POP_EXTERNAL_LAYER_EVENT_Stop, 0x00a6, 0x00, 0x10, 0x05, 0x02, 0x00f0, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ANIMATION_ANALYSIS_DEBUG_EVENT_Info, 0x00a8, 0x01, 0x10, 0x05, 0x00, 0x006c, 0x8000000000020000)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_RENDERTIME_Info, 0x00a9, 0x00, 0x10, 0x04, 0x00, 0x006d, 0x8000000000000004)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_GLITCH_DETECTED_Info, 0x00ac, 0x00, 0x10, 0x04, 0x00, 0x0070, 0x800000000000000c)
+EVENT_DESCRIPTOR_DECL(TOUCH_FIRST_FRAME_EVENT_Info, 0x00ad, 0x01, 0x10, 0x05, 0x00, 0x00ad, 0x8000000000220000)
+EVENT_DESCRIPTOR_DECL(TOUCH_LAST_FRAME_EVENT_Info, 0x00af, 0x03, 0x10, 0x05, 0x00, 0x00ae, 0x8000000000220000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DRAWING_CONTEXT_FRAME_Start, 0x00b4, 0x00, 0x10, 0x05, 0x01, 0x0072, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DRAWING_CONTEXT_FRAME_Stop, 0x00b5, 0x00, 0x10, 0x05, 0x02, 0x0072, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DRAWING_CONTEXT_STATE_Info, 0x00b6, 0x00, 0x10, 0x05, 0x00, 0x0073, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_COMPOSITION_SURFACE_DRAW_Info, 0x00b7, 0x00, 0x10, 0x05, 0x00, 0x0074, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_CVI_UPDATE_Info, 0x00b9, 0x00, 0x10, 0x05, 0x00, 0x0076, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRECTFLIP_CANDIDATERECORDEVENT_Info, 0x00ba, 0x00, 0x10, 0x05, 0x00, 0x0077, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRECTFLIP_CANDIDATEOVERWRITEVENT_Info, 0x00bb, 0x00, 0x10, 0x05, 0x00, 0x0078, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_TIMEADJUSTED_BETWEENFRAMES_Info, 0x00bd, 0x00, 0x10, 0x04, 0x00, 0x007a, 0x8000000000000004)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_CLEAR_D2D_CACHES_Start, 0x00c0, 0x00, 0x10, 0x04, 0x01, 0x007d, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_CLEAR_D2D_CACHES_Stop, 0x00c1, 0x00, 0x10, 0x04, 0x02, 0x007d, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSSURFACEUPDATES_Start, 0x00c2, 0x00, 0x10, 0x05, 0x01, 0x007e, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MILEVENT_MEDIA_UCE_PROCESSSURFACEUPDATES_Stop, 0x00c3, 0x00, 0x10, 0x05, 0x02, 0x007e, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_SURFACEUPDATE_Info_196_V0, 0x00c4, 0x00, 0x10, 0x04, 0x00, 0x007f, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(ETWGUID_RENDEROPT_DISCARDVIEWEVENT_Info, 0x00c5, 0x00, 0x10, 0x05, 0x00, 0x0080, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_DERIVEDISPLAYSET_Info, 0x00c9, 0x00, 0x10, 0x04, 0x00, 0x0083, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_RETIREFRAME_Info, 0x00ca, 0x00, 0x10, 0x04, 0x00, 0x0084, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_GETPRESENTSTATS1_Info, 0x00cb, 0x00, 0x10, 0x04, 0x00, 0x0085, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENT_STATS_DELTAS_Info, 0x00cc, 0x00, 0x10, 0x04, 0x00, 0x0086, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(RENDER_CVIPASS_Start, 0x00cd, 0x00, 0x10, 0x04, 0x01, 0x0087, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(RENDER_CVIPASS_Stop, 0x00ce, 0x00, 0x10, 0x04, 0x02, 0x0087, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(HIT_TEST_Start, 0x00d0, 0x00, 0x10, 0x04, 0x01, 0x0089, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(HIT_TEST_Stop, 0x00d1, 0x00, 0x10, 0x04, 0x02, 0x0089, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(HIT_TEST_TREE_WALK_Start, 0x00d2, 0x00, 0x10, 0x04, 0x01, 0x008a, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(HIT_TEST_TREE_WALK_Stop, 0x00d3, 0x00, 0x10, 0x04, 0x02, 0x008a, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INPUT_SINK_Info, 0x00d4, 0x00, 0x10, 0x04, 0x00, 0x008b, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(DETECT_TOPLEVELWINDOW_DESTROY_Info, 0x00d6, 0x00, 0x10, 0x04, 0x00, 0x008d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(OVERLAY_GETCAPS_Info, 0x00d7, 0x00, 0x10, 0x05, 0x00, 0x008e, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_RECORDCANDIDATE_Info, 0x00d8, 0x00, 0x10, 0x05, 0x00, 0x008f, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_CHECKOCCLUSION_Info, 0x00d9, 0x00, 0x10, 0x05, 0x00, 0x0090, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_CHECKSUPPORT_Start, 0x00da, 0x00, 0x10, 0x05, 0x01, 0x0091, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_CHECKSUPPORT_Info, 0x00db, 0x00, 0x10, 0x05, 0x00, 0x0091, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_CHECKSUPPORT_Stop, 0x00dc, 0x00, 0x10, 0x05, 0x02, 0x0091, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_CANDIDATECOLLECTION_Start, 0x00dd, 0x00, 0x10, 0x05, 0x01, 0x0092, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_CANDIDATECOLLECTION_Stop, 0x00de, 0x00, 0x10, 0x05, 0x02, 0x0092, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_PRESENT_Start, 0x00df, 0x00, 0x10, 0x05, 0x01, 0x0093, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_PRESENT_Info, 0x00e0, 0x00, 0x10, 0x05, 0x00, 0x0093, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(OVERLAY_PRESENT_Stop, 0x00e1, 0x00, 0x10, 0x05, 0x02, 0x0093, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(DETECT_REMOTEAPPMODE_SWITCH_Info, 0x00e6, 0x00, 0x10, 0x04, 0x00, 0x0098, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DETECT_DESKTOP_ENDOFUPDATES_Info, 0x00e7, 0x00, 0x10, 0x04, 0x00, 0x0099, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PRIMITIVE_GROUP_DRAW_Info, 0x00eb, 0x00, 0x10, 0x05, 0x00, 0x009b, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_D2DLAYERCREATEREASON_Info, 0x00ec, 0x00, 0x10, 0x05, 0x00, 0x009c, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(TELEMETRY_ANIMATION_PERFORMANCE_ANALYSIS_EVENT_Info, 0x00ed, 0x01, 0x10, 0x04, 0x00, 0x009d, 0x8001000000020000)
+EVENT_DESCRIPTOR_DECL(ANIMATION_FIRST_FRAME_EVENT_Info, 0x00ee, 0x00, 0x10, 0x05, 0x00, 0x009e, 0x8000000000020000)
+EVENT_DESCRIPTOR_DECL(ANIMATION_LAST_FRAME_EVENT_Info, 0x00ef, 0x00, 0x10, 0x05, 0x00, 0x009f, 0x8000000000020000)
+EVENT_DESCRIPTOR_DECL(TELEMETRY_AGGREGATED_VSYNC_ANALYSIS_EVENT_Info, 0x00f0, 0x02, 0x10, 0x04, 0x00, 0x00a0, 0x8001000000020000)
+EVENT_DESCRIPTOR_DECL(DEBUG_FRAME_COUNTER_Info, 0x00f6, 0x01, 0x10, 0x04, 0x00, 0x00a5, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_SETINDEPENDENTFLIPINFO_Info, 0x00f7, 0x00, 0x10, 0x05, 0x00, 0x00a6, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PRIMITIVE_GROUP_SELF_OCCLUSION_INFO_Info, 0x00f8, 0x00, 0x10, 0x05, 0x00, 0x00a7, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(INPUT_SINK_TRANSFORM_UPDATE_Info, 0x00f9, 0x00, 0x10, 0x04, 0x00, 0x00a8, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_RTCAPTURE_Start, 0x00fd, 0x00, 0x10, 0x04, 0x01, 0x00aa, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_RTCAPTURE_Stop, 0x00fe, 0x00, 0x10, 0x04, 0x02, 0x00aa, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_RTCAPTURE_GETBITS_Info, 0x00ff, 0x00, 0x10, 0x04, 0x00, 0x00ab, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(TELEMETRY_ANIMATION_TTFF_ANALYSIS_EVENT_Info, 0x0103, 0x01, 0x10, 0x04, 0x00, 0x00af, 0x8001000000020000)
+EVENT_DESCRIPTOR_DECL(TELEMETRY_AGGREGATED_TTFF_ANALYSIS_EVENT_Info, 0x0104, 0x01, 0x10, 0x04, 0x00, 0x00b0, 0x8001000000020000)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_PRIMITIVEGROUP_UPDATE_Info, 0x0109, 0x01, 0x10, 0x05, 0x00, 0x00b5, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_THREAD_STARTUP_Info, 0x010a, 0x00, 0x10, 0x04, 0x00, 0x00b6, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_THREAD_CLEANUP_Info, 0x010b, 0x00, 0x10, 0x04, 0x00, 0x00b7, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_FRAME_RECEIVED_Info, 0x010c, 0x00, 0x10, 0x04, 0x00, 0x00b8, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_FRAME_QUEUED_Info, 0x010d, 0x00, 0x10, 0x04, 0x00, 0x00b9, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_FRAME_DEQUEUED_Info, 0x010e, 0x00, 0x10, 0x04, 0x00, 0x00ba, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_CREATED_Info, 0x010f, 0x00, 0x10, 0x04, 0x00, 0x00bb, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_VISUAL_UPDATE_Info, 0x0110, 0x00, 0x10, 0x04, 0x00, 0x00bc, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_TOUCH_CONFIGURATION_CHANGED_Info, 0x0111, 0x00, 0x10, 0x04, 0x00, 0x00bd, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_DESTROYED_Info, 0x0112, 0x00, 0x10, 0x04, 0x00, 0x00be, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_CONTEXT_CREATED_Info, 0x0113, 0x00, 0x10, 0x04, 0x00, 0x00bf, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_CONTEXT_DESTROYED_Info, 0x0114, 0x00, 0x10, 0x04, 0x00, 0x00c0, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_CONTEXT_NEW_CONTACT_Info, 0x0115, 0x00, 0x10, 0x04, 0x00, 0x00c1, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_CONTEXT_CONTACT_DEPARTED_Info, 0x0116, 0x00, 0x10, 0x04, 0x00, 0x00c2, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(ADVANCED_DIRECTFLIP_RECORDCANDIDATE_Info, 0x011c, 0x00, 0x10, 0x05, 0x00, 0x00c8, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(ADVANCED_DIRECTFLIP_CREATERESTOREBUFFER_Info, 0x011d, 0x00, 0x10, 0x05, 0x00, 0x00c9, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(ADVANCED_DIRECTFLIP_SAVECONTENT_Info, 0x011e, 0x00, 0x10, 0x05, 0x00, 0x00ca, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(ADVANCED_DIRECTFLIP_RESTORECONTENT_Info, 0x011f, 0x00, 0x10, 0x05, 0x00, 0x00cb, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(ADVANCED_DIRECTFLIP_CANCEL_Info, 0x0120, 0x00, 0x10, 0x05, 0x00, 0x00cc, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(DISPLAYSURFACE_SWAPCHAINCANDIDATE_Info, 0x0121, 0x00, 0x10, 0x05, 0x00, 0x00cd, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(DISPLAYSURFACE_REJECTCANDIDATE_Info, 0x0122, 0x00, 0x10, 0x05, 0x00, 0x00ce, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(DISPLAYSURFACE_CANDIDATEATTRIBUTES_Info, 0x0123, 0x00, 0x10, 0x05, 0x00, 0x00cf, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(MANIPULATION_POINTER_BUFFERED_Info, 0x0124, 0x00, 0x10, 0x04, 0x00, 0x00d0, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PUBLISH_SEB_NOTIFICATION_Info, 0x0125, 0x00, 0x10, 0x05, 0x00, 0x00d1, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_INTERACTION_ADDITION_Info, 0x0126, 0x00, 0x10, 0x04, 0x00, 0x00d2, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_INTERACTION_REMOVAL_Info, 0x0127, 0x00, 0x10, 0x04, 0x00, 0x00d3, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_VISUAL_ADDITION_Info, 0x0128, 0x00, 0x10, 0x04, 0x00, 0x00d4, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_VISUAL_REMOVAL_Info, 0x0129, 0x00, 0x10, 0x04, 0x00, 0x00d5, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_VISUAL_PROP_Info, 0x012a, 0x00, 0x10, 0x04, 0x00, 0x00d6, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_CAPTURE_CONTACT_Info, 0x012b, 0x00, 0x10, 0x04, 0x00, 0x00d7, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_TOUCHPAD_CONFIGURATION_CHANGED_Info, 0x012c, 0x00, 0x10, 0x04, 0x00, 0x00d8, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_PEN_CONFIGURATION_CHANGED_Info, 0x012d, 0x00, 0x10, 0x04, 0x00, 0x00d9, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(INTERACTION_MOUSE_CONFIGURATION_CHANGED_Info, 0x012e, 0x00, 0x10, 0x04, 0x00, 0x00da, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_FRAME_VSYNCDEADLINES_Info, 0x012f, 0x00, 0x10, 0x04, 0x00, 0x00db, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(ETWGUID_PRESENT_Info, 0x0130, 0x00, 0x10, 0x04, 0x00, 0x00dc, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_NEW_NOMINAL_REFRESH_PERIOD_Info, 0x0135, 0x00, 0x10, 0x04, 0x00, 0x00e0, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(ETWGUID_HW_PROTECTION_TEMPDISABLE_Info, 0x0136, 0x00, 0x10, 0x05, 0x00, 0x00e1, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ENDFRAME_DRAWLIST_BATCH_STATS_Info, 0x0137, 0x00, 0x10, 0x04, 0x00, 0x00e2, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ENDFRAME_PRIMITIVE_GROUP_STATS_Info, 0x0139, 0x00, 0x10, 0x04, 0x00, 0x00e4, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ENDFRAME_TESSELLATED_PRIMITIVES_STATS_Info, 0x013a, 0x00, 0x10, 0x04, 0x00, 0x00e5, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ENDFRAME_HW_DRAWLIST_CACHE_STATS_Info, 0x013b, 0x00, 0x10, 0x04, 0x00, 0x00e6, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ENDFRAME_WARP_DRAWLIST_CACHE_STATS_Info, 0x013c, 0x00, 0x10, 0x04, 0x00, 0x00e7, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(PROCESS_EXPRESSIONS_Start, 0x013d, 0x00, 0x10, 0x04, 0x01, 0x00e8, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(PROCESS_EXPRESSIONS_Stop, 0x013e, 0x00, 0x10, 0x04, 0x02, 0x00e8, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(EXPRESSION_OUTPUTVALUE_Start, 0x013f, 0x00, 0x10, 0x05, 0x01, 0x00e9, 0x8000000000000100)
+EVENT_DESCRIPTOR_DECL(EXPRESSION_OUTPUTVALUE_Stop, 0x0140, 0x00, 0x10, 0x05, 0x02, 0x00e9, 0x8000000000000100)
+EVENT_DESCRIPTOR_DECL(MIDMANIPULATION_UPDATE_CAPTURE_MANIPULATION_Info, 0x0141, 0x00, 0x10, 0x04, 0x00, 0x00ea, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(CHANNELANIMATIONS_ACTIVE_Info, 0x0142, 0x00, 0x10, 0x04, 0x00, 0x00eb, 0x8000000000000030)
+EVENT_DESCRIPTOR_DECL(CHANNELBATCHES_PROCESSED_Info, 0x0143, 0x00, 0x10, 0x04, 0x00, 0x00ec, 0x8000000000000020)
+EVENT_DESCRIPTOR_DECL(ETWGUID_HW_PROTECTED_ENTITY_CHANGE_Info, 0x0144, 0x00, 0x10, 0x05, 0x00, 0x00f1, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(ETWGUID_VISUAL_RENDERCONTENT_Info_333, 0x014d, 0x00, 0x10, 0x05, 0x00, 0x00f3, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_DIRTY_ADDRECT_Info, 0x014e, 0x00, 0x10, 0x05, 0x00, 0x00f4, 0x8000000000010000)
+EVENT_DESCRIPTOR_DECL(ETWGUID_VISUAL_RENDERCONTENT_Info_335, 0x014f, 0x00, 0x10, 0x05, 0x00, 0x00f3, 0x8000000000040000)
+EVENT_DESCRIPTOR_DECL(ADVANCED_DIRECTFLIP_NORESTORE_RECORDCANDIDATE_Info, 0x0150, 0x00, 0x10, 0x05, 0x00, 0x00f5, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICCLIENT_TEXTUREUPDATECOUNT_Info, 0x0156, 0x00, 0x10, 0x04, 0x00, 0x00fb, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICCLIENT_TEXTUREUPDATEWAITFAILED_Info, 0x0157, 0x00, 0x10, 0x04, 0x00, 0x00fc, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICINTEROPTARGET_RENDER_Info, 0x0158, 0x00, 0x10, 0x04, 0x00, 0x00fd, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICINTEROPTARGET_WAITONINCOMINGFAILED_Info, 0x0159, 0x00, 0x10, 0x04, 0x00, 0x00fe, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICINTEROPTARGET_SYNCPOSTED_Info, 0x015a, 0x00, 0x10, 0x04, 0x00, 0x00ff, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICINTEROPTARGET_RENDERCOMPLETE_Info, 0x015b, 0x00, 0x10, 0x04, 0x00, 0x0100, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(HOLOGRAPHICINTEROPTARGET_TIMEINQUEUE_Info, 0x015c, 0x00, 0x10, 0x04, 0x00, 0x0101, 0x8000000000080000)
+EVENT_DESCRIPTOR_DECL(SHADERS_EFFECT_COMPILE_Start, 0x015d, 0x00, 0x10, 0x05, 0x01, 0x0102, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_EFFECT_COMPILE_Stop, 0x015e, 0x00, 0x10, 0x05, 0x02, 0x0102, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_D3DSHADER_LINK_Start, 0x015f, 0x00, 0x10, 0x05, 0x01, 0x0104, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_D3DSHADER_LINK_Stop, 0x0160, 0x00, 0x10, 0x05, 0x02, 0x0104, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_D3DSHADER_LINK_Info, 0x0161, 0x00, 0x10, 0x05, 0x00, 0x0104, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_D3DSHADER_CREATE_Start, 0x0162, 0x00, 0x10, 0x05, 0x01, 0x0106, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_D3DSHADER_CREATE_Stop, 0x0163, 0x00, 0x10, 0x05, 0x02, 0x0106, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SHADERS_EFFECT_COMPILE_Info, 0x0164, 0x00, 0x10, 0x05, 0x00, 0x0102, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FRAMESCHEDULED_Info, 0x016b, 0x00, 0x10, 0x04, 0x00, 0x010a, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FRAMECOMPLETED_Info, 0x016c, 0x00, 0x10, 0x04, 0x00, 0x010b, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FRAMEDISPATCH_Start, 0x016d, 0x00, 0x10, 0x04, 0x01, 0x010c, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FRAMEDISPATCH_Stop, 0x016e, 0x00, 0x10, 0x04, 0x02, 0x010c, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FRAMEDISPATCHCANCELED_Info, 0x016f, 0x00, 0x10, 0x04, 0x00, 0x010d, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_WAKEUPEVENTCREATED_Info, 0x0170, 0x00, 0x10, 0x04, 0x00, 0x010e, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMMANDS_COUNT_Info, 0x0173, 0x00, 0x10, 0x05, 0x00, 0x0110, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(BRUSH_DRAW_Info_373, 0x0175, 0x00, 0x10, 0x02, 0x00, 0x0112, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(BRUSH_DRAW_Info_374, 0x0176, 0x00, 0x10, 0x02, 0x00, 0x0112, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(BRUSH_DRAW_Info_375, 0x0177, 0x00, 0x10, 0x02, 0x00, 0x0112, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(BRUSH_DRAW_Info_376, 0x0178, 0x00, 0x10, 0x02, 0x00, 0x0112, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FRAMEDROPPED_Info, 0x0179, 0x00, 0x10, 0x04, 0x00, 0x0113, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(INTERACTION_MOUSEWHEEL_CONFIGURATION_CHANGED_Info, 0x017a, 0x00, 0x10, 0x04, 0x00, 0x0114, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_PRERENDER_Info, 0x017b, 0x00, 0x10, 0x04, 0x00, 0x0115, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_PRESCHEDULE_Info, 0x017c, 0x00, 0x10, 0x04, 0x00, 0x0116, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_THREADWAKEUP_Info, 0x017d, 0x00, 0x10, 0x04, 0x00, 0x0117, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_WORKERHANG_Info, 0x017e, 0x00, 0x10, 0x04, 0x00, 0x0118, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_INCOMPATIBLE_Info, 0x017f, 0x00, 0x10, 0x04, 0x00, 0x0119, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SCHEDULED_COMPOSITION_REASON_Info, 0x0181, 0x00, 0x10, 0x04, 0x00, 0x011b, 0x8000000000000080)
+EVENT_DESCRIPTOR_DECL(UNPRESENTED_FRAME_Info, 0x0182, 0x00, 0x10, 0x04, 0x00, 0x011c, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(PROCESS_ATTRIBUTION_Info, 0x0183, 0x00, 0x10, 0x04, 0x00, 0x011d, 0x8000000000000020)
+EVENT_DESCRIPTOR_DECL(COMMAND_PROCESSED_ONBEHALF_Info, 0x0184, 0x00, 0x10, 0x05, 0x00, 0x011e, 0x8000000000000020)
+EVENT_DESCRIPTOR_DECL(CHANNEL_OPENED_FOR_PROCESS_Info, 0x0185, 0x00, 0x10, 0x04, 0x00, 0x011f, 0x8000000000000020)
+EVENT_DESCRIPTOR_DECL(CHANNEL_CLOSED_FOR_PROCESS_Info, 0x0186, 0x00, 0x10, 0x04, 0x00, 0x0120, 0x8000000000000020)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_GPUFINISHED_Info, 0x0187, 0x00, 0x10, 0x04, 0x00, 0x0121, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_DRAWINFO_Info, 0x0188, 0x00, 0x10, 0x04, 0x00, 0x0122, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_TELEMETRYDROPPED_Info, 0x0189, 0x00, 0x10, 0x04, 0x00, 0x0123, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(P3D_BUILDING_BSPTREE_Start, 0x018a, 0x00, 0x10, 0x04, 0x01, 0x0124, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(P3D_BUILDING_BSPTREE_Stop, 0x018b, 0x00, 0x10, 0x04, 0x02, 0x0124, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(P3D_BUILDING_POLYGONLIST_Start, 0x018c, 0x00, 0x10, 0x04, 0x01, 0x0125, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(P3D_BUILDING_POLYGONLIST_Stop, 0x018d, 0x00, 0x10, 0x04, 0x02, 0x0125, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(P3D_RENDERING_Start, 0x018e, 0x00, 0x10, 0x04, 0x01, 0x0126, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(P3D_RENDERING_Stop, 0x018f, 0x00, 0x10, 0x04, 0x02, 0x0126, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DIAGTRACK_TRIGGER_Info, 0x0190, 0x00, 0x10, 0x04, 0x00, 0x0127, 0x8000000000400000)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_RENDERBLOCKED_Start, 0x0191, 0x00, 0x10, 0x04, 0x01, 0x0128, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_RENDERBLOCKED_Stop, 0x0192, 0x00, 0x10, 0x04, 0x02, 0x0128, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_SCRIBBLEBLOCKED_Start, 0x0193, 0x00, 0x10, 0x04, 0x01, 0x0129, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_SCRIBBLEBLOCKED_Stop, 0x0194, 0x00, 0x10, 0x04, 0x02, 0x0129, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_COMPLETE_DUPLICATE_Info, 0x0195, 0x00, 0x10, 0x05, 0x00, 0x0167, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(VISUAL_SET_INTERACTION_Info, 0x0196, 0x00, 0x10, 0x05, 0x00, 0x012b, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(HWDEVICE_Start, 0x0199, 0x00, 0x10, 0x04, 0x01, 0x012d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(HWDEVICE_Stop, 0x019a, 0x00, 0x10, 0x04, 0x02, 0x012d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_EARLYCOPY_Info, 0x019b, 0x00, 0x10, 0x04, 0x00, 0x012e, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_ACTIVE_Start, 0x019c, 0x00, 0x10, 0x04, 0x01, 0x012f, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_ACTIVE_Stop, 0x019d, 0x00, 0x10, 0x04, 0x02, 0x012f, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(LEGACYSWAPCHAIN_BUFFERFLIP_Info, 0x019e, 0x00, 0x10, 0x04, 0x00, 0x0130, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(REGISTER_VAIL_STROKE_ON_HOST_Info, 0x019f, 0x00, 0x10, 0x04, 0x00, 0x0131, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(UNREGISTER_VAIL_STROKE_ON_HOST_Info, 0x01a0, 0x00, 0x10, 0x04, 0x00, 0x0132, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(ENQUEUE_SCRIBBLE_ON_HOST_Info, 0x01a1, 0x00, 0x10, 0x04, 0x00, 0x0133, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_Info, 0x01a2, 0x00, 0x10, 0x04, 0x00, 0x0134, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_REUSE_Info, 0x01a3, 0x00, 0x10, 0x04, 0x00, 0x0135, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_NEW_FROM_GUEST_Info, 0x01a4, 0x00, 0x10, 0x04, 0x00, 0x0136, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_FOUND_ON_NEW_Info, 0x01a5, 0x00, 0x10, 0x04, 0x00, 0x0137, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_USE_FIRST_Info, 0x01a6, 0x00, 0x10, 0x04, 0x00, 0x0138, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_NOT_FOUND_REUSE_Info, 0x01a7, 0x00, 0x10, 0x04, 0x00, 0x0139, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_CLEANUP_Info, 0x01a8, 0x00, 0x10, 0x04, 0x00, 0x013a, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_CREATED_Info, 0x01a9, 0x00, 0x10, 0x04, 0x00, 0x013b, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_SUCCESSFULLY_REGISTERED_Info, 0x01aa, 0x00, 0x10, 0x04, 0x00, 0x013c, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_DESTROYED_Info, 0x01ab, 0x00, 0x10, 0x04, 0x00, 0x013d, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_DROPED_FROM_GUEST_Info, 0x01ac, 0x00, 0x10, 0x04, 0x00, 0x013e, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(CustomDurationRejectMonitorConfiguration_Info, 0x01ad, 0x00, 0x10, 0x04, 0x00, 0x013f, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(CustomDurationRejectPlaneFullscreenTest_Info, 0x01ae, 0x00, 0x10, 0x04, 0x00, 0x0140, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(CustomDurationRejectDesktopPlaneEnabledTest_Info, 0x01af, 0x00, 0x10, 0x04, 0x00, 0x0141, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(CustomDurationComputeSupportedDuration_Info, 0x01b0, 0x00, 0x10, 0x04, 0x00, 0x0142, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(CustomDurationUseCachedDuration_Info, 0x01b1, 0x00, 0x10, 0x04, 0x00, 0x0143, 0x8000000000000200)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FENCEWAIT_Info, 0x01b2, 0x00, 0x10, 0x04, 0x00, 0x0144, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_FENCESIGNAL_Info, 0x01b3, 0x00, 0x10, 0x04, 0x00, 0x0145, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_POSTRENDER_Info, 0x01b4, 0x00, 0x10, 0x04, 0x00, 0x0146, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_WAKEUPEVENTREADY_Info, 0x01b5, 0x00, 0x10, 0x04, 0x00, 0x0147, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_BUFFERDECISION_Info, 0x01b6, 0x00, 0x10, 0x04, 0x00, 0x0148, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_SOURCEACTIVE_Info, 0x01b7, 0x00, 0x10, 0x04, 0x00, 0x0149, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_DROPSOURCE_Info, 0x01b8, 0x00, 0x10, 0x04, 0x00, 0x014a, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_SOURCEUPDATE_Info, 0x01b9, 0x00, 0x10, 0x04, 0x00, 0x014b, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SYNCHRONOUSSUPERWETINK_LOOKUPPERFRAMEDATA_FILLED_NON_EXACT_Info, 0x01ba, 0x00, 0x10, 0x04, 0x00, 0x014c, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_THREADWAKEUP_RAW_Info, 0x01bb, 0x00, 0x10, 0x04, 0x00, 0x014d, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_DRAWSKIPPED_Info, 0x01bc, 0x00, 0x10, 0x04, 0x00, 0x014e, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_DRAWASWETINK_Start, 0x01bd, 0x00, 0x10, 0x04, 0x01, 0x014f, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(COMPUTESCRIBBLE_DRAWASWETINK_Stop, 0x01be, 0x00, 0x10, 0x04, 0x02, 0x014f, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_VSYNC_QPC_SMOOTHING_Info, 0x01bf, 0x00, 0x10, 0x04, 0x00, 0x0150, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_VSYNC_QPC_SMOOTHING_RESET_Info, 0x01c0, 0x00, 0x10, 0x04, 0x00, 0x0151, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_VSYNC_QPC_SMOOTHING_UPDATE_Info, 0x01c1, 0x00, 0x10, 0x04, 0x00, 0x0152, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(RENDERTARGET_RENDERSKIPPED_Info, 0x01c2, 0x00, 0x10, 0x04, 0x00, 0x0153, 0x8000000000000041)
+EVENT_DESCRIPTOR_DECL(CurrentFrameId_Info, 0x01c3, 0x00, 0x10, 0x04, 0x00, 0x0154, 0x8000000000000009)
+EVENT_DESCRIPTOR_DECL(Pinning_AdvanceUnpin_Info, 0x01c4, 0x00, 0x10, 0x04, 0x00, 0x0155, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(Pinning_D3DPin_Start, 0x01c5, 0x00, 0x10, 0x04, 0x01, 0x0156, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(Pinning_D3DPin_Stop, 0x01c6, 0x00, 0x10, 0x04, 0x02, 0x0156, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(Pinning_D3DUnpin_Start, 0x01c7, 0x00, 0x10, 0x04, 0x01, 0x0157, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(Pinning_D3DUnpin_Stop, 0x01c8, 0x00, 0x10, 0x04, 0x02, 0x0157, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(Pinning_OutstandingUnpinCount_Info, 0x01c9, 0x00, 0x10, 0x04, 0x00, 0x0158, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_Binding_Start, 0x01ca, 0x00, 0x10, 0x04, 0x01, 0x0159, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_Binding_Stop, 0x01cb, 0x00, 0x10, 0x04, 0x02, 0x0159, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_ForceUpdateRealization_Start, 0x01cc, 0x00, 0x10, 0x04, 0x01, 0x015a, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_ForceUpdateRealization_Stop, 0x01cd, 0x00, 0x10, 0x04, 0x02, 0x015a, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CustomDurationIterationResult_Stop, 0x01ce, 0x00, 0x10, 0x04, 0x02, 0x015b, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_ScanoutIncompatible_Info, 0x01cf, 0x00, 0x10, 0x04, 0x00, 0x015c, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(CompositionSwapchain_CommitFrameStatistics_Info, 0x01d0, 0x00, 0x10, 0x04, 0x00, 0x015e, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_ReuseRealization_Info, 0x01d1, 0x00, 0x10, 0x04, 0x00, 0x015d, 0x8000000000000201)
+EVENT_DESCRIPTOR_DECL(Windowed_Dx_Blt_Consumed_Info, 0x01d2, 0x00, 0x10, 0x04, 0x00, 0x015f, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Windowed_Dx_Flip_Consumed_Info, 0x01d3, 0x00, 0x10, 0x04, 0x00, 0x0160, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Dx_Flip_Consumed_Info, 0x01d4, 0x00, 0x10, 0x04, 0x00, 0x0161, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DELEGATEDINKCANVAS_TIMESTAMPUPDATE_Info, 0x01d5, 0x00, 0x10, 0x04, 0x00, 0x0162, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(DELEGATEDINKCANVAS_CONSUMETIPPOINTS_Info, 0x01d6, 0x00, 0x10, 0x04, 0x00, 0x0163, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(DELEGATEDINKCANVAS_CORRELATIONID_Info, 0x01d7, 0x00, 0x10, 0x04, 0x00, 0x0164, 0x8000000000000040)
+EVENT_DESCRIPTOR_DECL(CHANNELANIMATIONS_REPEATFOREVER_KEYFRAMEANIMATION_Info, 0x01d8, 0x00, 0x10, 0x04, 0x00, 0x0165, 0x8000000000000020)
+EVENT_DESCRIPTOR_DECL(CompositionSwapchain_NewFrameStatisticsInstance_Info, 0x01d9, 0x00, 0x10, 0x04, 0x00, 0x0166, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DCOMPEVENT_BEGIN_DUPLICATE_Info, 0x01da, 0x00, 0x10, 0x05, 0x00, 0x012a, 0x8000000000200000)
+EVENT_DESCRIPTOR_DECL(VISUALTREEREMOTING_SKIP_RENDER_ON_SERVER_Info, 0x01db, 0x00, 0x10, 0x04, 0x00, 0x0168, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(Dx_DirectFlip_Consumed_Info, 0x01dc, 0x00, 0x10, 0x04, 0x00, 0x0169, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(CompSurfInfo_NotifyWaitForFlipAway_Info, 0x01dd, 0x00, 0x10, 0x04, 0x00, 0x016a, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(FlipAwayFenceCreate_Info, 0x01de, 0x00, 0x10, 0x04, 0x00, 0x016b, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(FlipAwayFenceDestroy_Info, 0x01df, 0x00, 0x10, 0x04, 0x00, 0x016c, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(IssuePlaneFlipAwaySignal_Info, 0x01e0, 0x00, 0x10, 0x04, 0x00, 0x016d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(D2DBitmapFastCrossAdapterCopy_Info, 0x01e1, 0x00, 0x10, 0x04, 0x00, 0x016e, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DWMMoveHintCandidate_Info, 0x01e2, 0x00, 0x10, 0x04, 0x00, 0x016f, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DWMMoveHintSubmit_Info, 0x01e3, 0x00, 0x10, 0x04, 0x00, 0x0170, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DWMMoveHintClippedAway_Info, 0x01e4, 0x00, 0x10, 0x04, 0x00, 0x0171, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(DWMMoveHintConflict_Info, 0x01e5, 0x00, 0x10, 0x04, 0x00, 0x0172, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(CURSOR_HARDWARE_VISIBLE_Info, 0x01f4, 0x00, 0x10, 0x05, 0x00, 0x01f4, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_SOFTWARE_VISIBLE_Info, 0x01f5, 0x00, 0x10, 0x05, 0x00, 0x01f5, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_HIDDEN_Info, 0x01f6, 0x00, 0x10, 0x05, 0x00, 0x01f6, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_MONITOR_TRACKED_Info, 0x01f7, 0x00, 0x10, 0x05, 0x00, 0x01f7, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_MONITOR_UNTRACKED_Info, 0x01f8, 0x00, 0x10, 0x05, 0x00, 0x01f8, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_SHAPE_CHANGED_Info, 0x01f9, 0x00, 0x10, 0x05, 0x00, 0x01f9, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_SYNCHRONIZED_CHANGED_Info, 0x01fa, 0x00, 0x10, 0x05, 0x00, 0x01fa, 0x8000000000000400)
+EVENT_DESCRIPTOR_DECL(CURSOR_DESKTOP_VISIBILITY_CHANGED_Info, 0x01fb, 0x00, 0x10, 0x05, 0x00, 0x01fb, 0x8000000000000400)
+
+// Compatibility descriptors used by PresentMon.
+EVENT_DESCRIPTOR_DECL(SCHEDULE_PRESENT_Start, 0x000f, 0x00, 0x10, 0x04, 0x01, 0x000d, 0x8000000000000001)
+EVENT_DESCRIPTOR_DECL(SCHEDULE_SURFACEUPDATE_Info, 0x00c4, 0x00, 0x10, 0x04, 0x00, 0x007f, 0x8000000000000001)
 
 // These events added manually:
 EVENT_DESCRIPTOR_DECL(FlipChain_Complete                                             , 0x0046, 0x00, 0x00, 0x00, 0x00, 0x0000, 0x0000000000000000)

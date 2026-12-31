@@ -259,7 +259,7 @@ INT_PTR CALLBACK CustomizeStatusBarDialogProc(
     if (WindowMessage == WM_INITDIALOG)
     {
         context = PhAllocate(sizeof(CUSTOMIZE_CONTEXT));
-        memset(context, 0, sizeof(CUSTOMIZE_CONTEXT));
+        RtlZeroMemory(context, sizeof(CUSTOMIZE_CONTEXT));
 
         PhSetWindowContext(WindowHandle, PH_WINDOW_CONTEXT_DEFAULT, context);
     }

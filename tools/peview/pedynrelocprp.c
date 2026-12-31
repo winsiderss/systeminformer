@@ -40,6 +40,7 @@ typedef struct _PV_DYNRELOC_NODE
 
     ULONG64 RvaValue;   // numeric key for sorting the RVA column
     BOOLEAN HasRvaValue; // FALSE for structural rows (Patch sites, Outcomes)
+    BOOLEAN IsLiveOutcome;
 
     struct _PV_DYNRELOC_NODE* Parent;
     PPH_LIST Children;
@@ -100,9 +101,6 @@ PPV_DYNRELOC_NODE PvAddDynRelocNode(
     node = PhAllocateZero(sizeof(PV_DYNRELOC_NODE));
     node->UniqueId = ++index;
     PhInitializeTreeNewNode(&node->Node);
-
-    // PhInitializeTreeNewNode defaults Expanded = TRUE; start collapsed so the tree opens compact.
-    node->Node.Expanded = FALSE;
 
     node->Node.TextCache = node->TextCache;
     node->Node.TextCacheSize = PV_DYNRELOC_TREE_COLUMN_MAXIMUM;
@@ -964,13 +962,262 @@ ULONG PvDynRelocAddOverrideDecisionTree(
     return count;
 }
 
+VOID PvAddDynamicRelocationTableMetadata(
+    _Inout_ PPV_PE_DYNRELOC_CONTEXT Context
+    )
+{
+    PIMAGE_DYNAMIC_RELOCATION_TABLE table;
+
+    if (!NT_SUCCESS(PhGetMappedImageDynamicRelocationsTable(&PvMappedImage, &table)))
+        return;
+
+    __try
+    {
+        const ULONG version = table->Version;
+        const ULONG size = table->Size;
+        const BOOLEAN image32 = PvMappedImage.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC;
+        PUCHAR record = (PUCHAR)(table + 1);
+        ULONG remaining = size;
+        PPV_DYNRELOC_NODE root;
+
+        root = PvAddDynRelocNode(Context, NULL, NULL, L"Table headers",
+            PhFormatString(L"Version: %lu, Size: 0x%lx", version, size));
+
+        if (version != 1 && version != 2)
+        {
+            PvAddDynRelocNode(Context, root, NULL, L"Unsupported version", NULL);
+            return;
+        }
+
+        while (remaining && !Context->Cancel)
+        {
+            ULONGLONG symbol;
+            ULONG headerSize;
+            ULONG fixupSize;
+            ULONG symbolGroup = 0;
+            ULONG flags = 0;
+            PPV_DYNRELOC_NODE recordNode;
+
+            if (version == 1 && image32)
+            {
+                IMAGE_DYNAMIC_RELOCATION32 header;
+                headerSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_DYNAMIC_RELOCATION32, BaseRelocSize);
+                if (remaining < headerSize)
+                    break;
+                memcpy(&header, record, headerSize);
+                symbol = header.Symbol;
+                fixupSize = header.BaseRelocSize;
+            }
+            else if (version == 1)
+            {
+                IMAGE_DYNAMIC_RELOCATION64 header;
+                headerSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_DYNAMIC_RELOCATION64, BaseRelocSize);
+                if (remaining < headerSize)
+                    break;
+                memcpy(&header, record, headerSize);
+                symbol = header.Symbol;
+                fixupSize = header.BaseRelocSize;
+            }
+            else if (image32)
+            {
+                IMAGE_DYNAMIC_RELOCATION32_V2 header;
+                const ULONG minimumSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_DYNAMIC_RELOCATION32_V2, Flags);
+                if (remaining < minimumSize)
+                    break;
+                memcpy(&header, record, minimumSize);
+                headerSize = header.HeaderSize;
+                if (headerSize < minimumSize)
+                    break;
+                symbol = header.Symbol;
+                fixupSize = header.FixupInfoSize;
+                symbolGroup = header.SymbolGroup;
+                flags = header.Flags;
+            }
+            else
+            {
+                IMAGE_DYNAMIC_RELOCATION64_V2 header;
+                const ULONG minimumSize = RTL_SIZEOF_THROUGH_FIELD(IMAGE_DYNAMIC_RELOCATION64_V2, Flags);
+                if (remaining < minimumSize)
+                    break;
+                memcpy(&header, record, minimumSize);
+                headerSize = header.HeaderSize;
+                if (headerSize < minimumSize)
+                    break;
+                symbol = header.Symbol;
+                fixupSize = header.FixupInfoSize;
+                symbolGroup = header.SymbolGroup;
+                flags = header.Flags;
+            }
+
+            recordNode = PvAddDynRelocNode(Context, root, NULL, L"Record",
+                version == 1
+                ? PhFormatString(L"Symbol: 0x%llx, BaseRelocSize: 0x%lx", symbol, fixupSize)
+                : PhFormatString(L"Symbol: 0x%llx, HeaderSize: 0x%lx, FixupInfoSize: 0x%lx, SymbolGroup: 0x%lx, Flags: 0x%lx",
+                    symbol, headerSize, fixupSize, symbolGroup, flags));
+
+            if (headerSize > remaining || fixupSize > remaining - headerSize)
+                break;
+
+            // Function overrides carry their own nested format and have a separate decoded tree.
+            if (symbol != IMAGE_DYNAMIC_RELOCATION_FUNCTION_OVERRIDE)
+            {
+                PUCHAR block = record + headerSize;
+                ULONG blockRemaining = fixupSize;
+
+                while (blockRemaining >= sizeof(IMAGE_BASE_RELOCATION) && !Context->Cancel)
+                {
+                    IMAGE_BASE_RELOCATION header;
+                    WCHAR rva[PH_PTR_STR_LEN_1];
+
+                    memcpy(&header, block, sizeof(header));
+                    PhPrintPointer(rva, UlongToPtr(header.VirtualAddress));
+                    PvAddDynRelocNode(Context, recordNode, rva, L"Block",
+                        PhFormatString(L"SizeOfBlock: 0x%lx", header.SizeOfBlock));
+
+                    if (header.SizeOfBlock < sizeof(header) || header.SizeOfBlock > blockRemaining)
+                        break;
+
+                    block += header.SizeOfBlock;
+                    blockRemaining -= header.SizeOfBlock;
+                }
+
+                if (blockRemaining && !Context->Cancel)
+                    PvAddDynRelocNode(Context, recordNode, NULL, L"Invalid block data", NULL);
+            }
+
+            record += headerSize + fixupSize;
+            remaining -= headerSize + fixupSize;
+        }
+
+        if (remaining && !Context->Cancel)
+            PvAddDynRelocNode(Context, root, NULL, L"Invalid record data", NULL);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        PvAddDynRelocNode(Context, NULL, NULL, L"Unable to read table headers", NULL);
+    }
+}
+
+static PVOID PvpGetLoadedDvrtImage(
+    VOID
+    )
+{
+    PVOID base;
+    PIMAGE_NT_HEADERS64 headers;
+    PPH_STRING loadedPath;
+    PPH_STRING filePath;
+    BOOLEAN sameFile = FALSE;
+
+    if (PvMappedImage.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        PvMappedImage.NtHeaders64->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64)
+        return NULL;
+
+    base = PhGetLoaderEntryDllBaseZ(L"ntdll.dll");
+    if (!base || !(headers = (PIMAGE_NT_HEADERS64)RtlImageNtHeader(base)))
+        return NULL;
+
+    if (headers->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        memcmp(&headers->FileHeader, &PvMappedImage.NtHeaders64->FileHeader, sizeof(IMAGE_FILE_HEADER)) != 0 ||
+        headers->OptionalHeader.SizeOfImage != PvMappedImage.NtHeaders64->OptionalHeader.SizeOfImage ||
+        headers->OptionalHeader.CheckSum != PvMappedImage.NtHeaders64->OptionalHeader.CheckSum)
+        return NULL;
+
+    if (NT_SUCCESS(PhGetProcessMappedFileName(NtCurrentProcess(), base, &loadedPath)))
+    {
+        if (NT_SUCCESS(PhGetProcessMappedFileName(NtCurrentProcess(), PvMappedImage.ViewBase, &filePath)))
+        {
+            sameFile = PhEqualString(loadedPath, filePath, TRUE);
+            PhDereferenceObject(filePath);
+        }
+        PhDereferenceObject(loadedPath);
+    }
+
+    return sameFile ? base : NULL;
+}
+
+static VOID PvpAnnotateLiveDvrtOutcome(
+    _In_ PPV_PE_DYNRELOC_CONTEXT Context,
+    _In_ PVOID ImageBase,
+    _In_ PPV_DYNRELOC_OVERRIDE_GROUP Group,
+    _In_ PPV_DYNRELOC_NODE Outcomes,
+    _In_ ULONG FirstOutcomeNode
+    )
+{
+    LONGLONG targetRva = 0;
+    ULONG matches = 0;
+    PPV_DYNRELOC_NODE match = NULL;
+    ULONG imageSize = PvMappedImage.NtHeaders64->OptionalHeader.SizeOfImage;
+
+    for (ULONG i = 0; i < Group->Sites->Count; i++)
+    {
+        PPH_IMAGE_DYNAMIC_RELOC_ENTRY site = Group->Sites->Items[i];
+        ULONGLONG rva = (ULONGLONG)site->FuncOverride.BlockRva + site->FuncOverride.Record.Offset;
+        UCHAR instruction[5];
+        LONG displacement;
+        LONGLONG currentTarget;
+
+        if (Context->Cancel)
+            return;
+
+        // REL32 patch sites point at the displacement of an x64 near jump or call.
+        if (site->FuncOverride.Record.Type != IMAGE_FUNCTION_OVERRIDE_X64_REL32 ||
+            !rva || rva + sizeof(displacement) > imageSize ||
+            !NT_SUCCESS(NtReadVirtualMemory(NtCurrentProcess(), PTR_ADD_OFFSET(ImageBase, (SIZE_T)(rva - 1)),
+                instruction, sizeof(instruction), NULL)) ||
+            (instruction[0] != 0xE9 && instruction[0] != 0xE8))
+        {
+            Outcomes->Info = PhCreateString(L"Unable to read all live patch targets");
+            return;
+        }
+
+        memcpy(&displacement, &instruction[1], sizeof(displacement));
+        currentTarget = (LONGLONG)rva + (LONGLONG)sizeof(displacement) + displacement;
+        if (i && currentTarget != targetRva)
+        {
+            Outcomes->Info = PhCreateString(L"Live patch sites have different targets");
+            return;
+        }
+        targetRva = currentTarget;
+    }
+
+    for (ULONG i = FirstOutcomeNode; i < Context->NodeList->Count; i++)
+    {
+        PPV_DYNRELOC_NODE node = Context->NodeList->Items[i];
+
+        if (node->HasRvaValue && targetRva >= 0 && node->RvaValue == (ULONGLONG)targetRva)
+        {
+            match = node;
+            matches++;
+        }
+    }
+
+    if (matches == 1)
+    {
+        match->IsLiveOutcome = TRUE;
+        PhMoveReference(&match->Type, PhFormatString(L"%s (selected)", PhGetStringOrEmpty(match->Type)));
+    }
+    else
+    {
+        Outcomes->Info = PhFormatString(
+            L"Live target: ntdll.dll%c0x%llx (%s)",
+            targetRva < 0 ? L'-' : L'+',
+            (ULONGLONG)(targetRva < 0 ? -targetRva : targetRva),
+            matches ? L"multiple matching outcomes" : L"no matching outcome"
+            );
+    }
+}
+
 VOID PvEnumerateDynamicRelocationEntries(
     _In_ PPV_PE_DYNRELOC_CONTEXT Context
     )
 {
     PH_MAPPED_IMAGE_DYNAMIC_RELOC relocations;
     PPH_LIST groups;
+    PVOID liveImage = PvpGetLoadedDvrtImage();
 
+    PvAddDynamicRelocationTableMetadata(Context);
+    if (liveImage)
+        PvAddDynRelocNode(Context, NULL, NULL, L"Live selection", PhCreateString(L"ntdll.dll loaded by PE Viewer"));
     groups = PhCreateList(4);
 
     if (NT_SUCCESS(PhGetMappedImageDynamicRelocations(&PvMappedImage, &relocations)))
@@ -1063,11 +1310,8 @@ VOID PvEnumerateDynamicRelocationEntries(
                 NULL
                 );
 
-            // Which outcome a site ends up with is a property of the shared decision diagram, not
-            // of the site, and it cannot be determined from the file: the deciding capabilities are
-            // set at boot from the CPU. The Outcomes list below enumerates every possibility with
-            // its guard, so no per-site resolution is claimed here -- Info carries the patch width,
-            // which is file-derived and not otherwise visible.
+            // The file describes possible outcomes. A separate live read can identify
+            // the target used by the copy of ntdll.dll loaded in this process.
             for (ULONG k = 0; k < group->Sites->Count; k++)
             {
                 PPH_IMAGE_DYNAMIC_RELOC_ENTRY site = group->Sites->Items[k];
@@ -1101,10 +1345,13 @@ VOID PvEnumerateDynamicRelocationEntries(
                 );
 
             {
+                ULONG firstOutcomeNode = Context->NodeList->Count;
                 ULONG outcomeCount = PvDynRelocAddOverrideDecisionTree(Context, treeNode, group->Representative);
 
                 // Label the group node with the outcome count, mirroring "Patch sites (N)".
                 treeNode->Rva = PhFormatString(L"Outcomes (%lu)", outcomeCount);
+                if (liveImage)
+                    PvpAnnotateLiveDvrtOutcome(Context, liveImage, group, treeNode, firstOutcomeNode);
             }
         }
 
@@ -1162,6 +1409,19 @@ VOID PvInitializeDynRelocTree(
     settings = PhGetStringSetting(L"ImageDynamicRelocationsTreeListColumns");
     PhCmLoadSettings(Context->TreeNewHandle, &settings->sr);
     PhDereferenceObject(settings);
+
+    // Older builds could save an empty column layout before the tree was available.
+    if (TreeNew_GetVisibleColumnCount(Context->TreeNewHandle) == 0)
+    {
+        for (ULONG id = 0; id < PV_DYNRELOC_TREE_COLUMN_MAXIMUM; id++)
+        {
+            PH_TREENEW_COLUMN column = { 0 };
+
+            column.Id = id;
+            column.Visible = TRUE;
+            TreeNew_SetColumn(Context->TreeNewHandle, TN_COLUMN_FLAG_VISIBLE, &column);
+        }
+    }
 
     PhInitializeTreeNewFilterSupport(&Context->FilterSupport, Context->TreeNewHandle, Context->NodeList);
 }
@@ -1343,7 +1603,26 @@ BOOLEAN NTAPI PvDynRelocTreeNewCallback(
     case TreeNewGetNodeColor:
         {
             PPH_TREENEW_GET_NODE_COLOR getNodeColor = Parameter1;
-            getNodeColor->Flags = TN_AUTO_FORECOLOR | TN_CACHE;
+            PPV_DYNRELOC_NODE colorNode = (PPV_DYNRELOC_NODE)getNodeColor->Node;
+
+            if (colorNode->IsLiveOutcome)
+            {
+                if (PvThemeEnabled())
+                {
+                    PCPV_THEME_COLORS colors = PvGetThemeColors();
+                    getNodeColor->BackColor = colors->AccentFill;
+                    getNodeColor->ForeColor = colors->AccentText;
+                }
+                else
+                {
+                    getNodeColor->BackColor = GetSysColor(COLOR_HIGHLIGHT);
+                    getNodeColor->ForeColor = GetSysColor(COLOR_HIGHLIGHTTEXT);
+                }
+            }
+            else
+            {
+                getNodeColor->Flags = TN_AUTO_FORECOLOR | TN_CACHE;
+            }
         }
         return TRUE;
     case TreeNewContextMenu:
@@ -1451,8 +1730,8 @@ VOID PvRevealDynRelocMatches(
     }
 }
 
-// Restores the compact default view once the search box is cleared.
-VOID PvCollapseDynRelocNodes(
+// Restores the expanded default view once the search box is cleared.
+VOID PvExpandDynRelocNodes(
     _In_ PPV_PE_DYNRELOC_CONTEXT Context
     )
 {
@@ -1461,7 +1740,7 @@ VOID PvCollapseDynRelocNodes(
         PPV_DYNRELOC_NODE node = Context->NodeList->Items[i];
 
         if (node->Children->Count != 0)
-            node->Node.Expanded = FALSE;
+            node->Node.Expanded = TRUE;
     }
 }
 
@@ -1484,14 +1763,12 @@ VOID NTAPI PvpPeDynRelocSearchControlCallback(
 
     PhApplyTreeNewFilters(&context->FilterSupport);
 
-    // PhApplyTreeNewFilters sets Visible per node with no regard for ancestors, and this tree opens
-    // collapsed -- so a match on a nested row (an override's patch site or outcome) would be filtered
-    // in yet stay off-screen behind a collapsed or hidden parent. Reveal matches by expanding and
-    // showing their ancestor chain; on an empty query, restore the compact collapsed view.
+    // A nested match can be hidden behind a filtered or collapsed parent.
+    // Reveal its ancestors, or restore the expanded view when the search is cleared.
     if (context->SearchMatchHandle)
         PvRevealDynRelocMatches(context);
     else
-        PvCollapseDynRelocNodes(context);
+        PvExpandDynRelocNodes(context);
 
     TreeNew_NodesStructured(context->TreeNewHandle);
 }

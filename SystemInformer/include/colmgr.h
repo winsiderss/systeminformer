@@ -15,6 +15,12 @@
 
 #define PH_CM_ORDER_LIMIT 160
 
+typedef struct _PH_CM_COMPARE_CONTEXT
+{
+    PVOID Context;
+    PH_SORT_ORDER Order;
+} PH_CM_COMPARE_CONTEXT, *PPH_CM_COMPARE_CONTEXT;
+
 // begin_phapppub
 typedef _Function_class_(PH_CM_POST_SORT_FUNCTION)
 LONG NTAPI PH_CM_POST_SORT_FUNCTION(
@@ -46,7 +52,7 @@ typedef struct _PH_CM_COLUMN
     ULONG SubId;
     PVOID Context;
     PVOID SortFunction;
-    PPH_TREENEW_HEADER_TEXT_CACHE HeaderTextCache; // Owned and freed by the column manager.
+    PPH_TREENEW_HEADER_TEXT_CACHE HeaderTextCache; // Caller-owned; not freed by the column manager.
 } PH_CM_COLUMN, *PPH_CM_COLUMN;
 
 VOID PhCmInitializeManager(

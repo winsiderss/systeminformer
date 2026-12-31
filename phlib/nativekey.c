@@ -61,8 +61,9 @@ VOID PhpInitializePredefineKeys(
         currentUserKeyName->Length = currentUserPrefix.Length + stringSid.Length;
         currentUserKeyName->MaximumLength = currentUserKeyName->Length + sizeof(UNICODE_NULL);
         currentUserKeyName->Buffer = PhAllocate(currentUserKeyName->MaximumLength);
-        memcpy(currentUserKeyName->Buffer, currentUserPrefix.Buffer, currentUserPrefix.Length);
-        memcpy(&currentUserKeyName->Buffer[currentUserPrefix.Length / sizeof(WCHAR)], stringSid.Buffer, stringSid.Length);
+        RtlCopyMemory(currentUserKeyName->Buffer, currentUserPrefix.Buffer, currentUserPrefix.Length);
+        RtlCopyMemory(&currentUserKeyName->Buffer[currentUserPrefix.Length / sizeof(WCHAR)], stringSid.Buffer, stringSid.Length);
+        currentUserKeyName->Buffer[currentUserKeyName->Length / sizeof(WCHAR)] = UNICODE_NULL;
     }
 }
 
@@ -455,7 +456,7 @@ NTSTATUS PhQueryKeyLastWriteTime(
         &bufferLength
         );
 
-    if (status == STATUS_BUFFER_OVERFLOW && basicInfo.LastWriteTime.QuadPart != 0)
+    if (status == STATUS_BUFFER_OVERFLOW && PhLargeIntegerNotEqualToZero(basicInfo.LastWriteTime))
     {
         *LastWriteTime = basicInfo.LastWriteTime;
         return STATUS_SUCCESS;

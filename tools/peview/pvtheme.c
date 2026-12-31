@@ -47,11 +47,9 @@ static CONST PV_THEME_COLORS PvpThemeDarkColors =
 
 static CONST PV_THEME_COLORS PvpThemeLightColors =
 {
-    // White cards need a tinted window behind them or the layering disappears, which
-    // is the light counterpart of the dark table above. (dmex)
-    RGB(0xf3, 0xf5, 0xf7), // WindowBackground
+    RGB(0xff, 0xff, 0xff), // WindowBackground
     RGB(0x1a, 0x1a, 0x1a), // WindowText
-    RGB(0xf3, 0xf5, 0xf7), // SidebarBackground
+    RGB(0xff, 0xff, 0xff), // SidebarBackground
     RGB(0x1a, 0x1a, 0x1a), // SidebarText
     RGB(0xcf, 0xdf, 0xf2), // SidebarSelected
     RGB(0xd6, 0xd9, 0xdd), // SplitterColor
@@ -62,7 +60,7 @@ static CONST PV_THEME_COLORS PvpThemeLightColors =
     RGB(0x0b, 0x53, 0x94), // AccentFillPressed
     RGB(0xff, 0xff, 0xff), // AccentText
     RGB(0xef, 0xf1, 0xf4), // SurfaceColor
-    RGB(0xf3, 0xf5, 0xf7), // ListBackground
+    RGB(0xff, 0xff, 0xff), // ListBackground
     RGB(0x1a, 0x1a, 0x1a), // ListText
     RGB(0xdd, 0xe4, 0xed), // ListSelected
     RGB(0xff, 0xff, 0xff), // CardBackground
@@ -330,6 +328,15 @@ BOOLEAN PvThemeDarkEnabled(
     return PvpThemeEnabled && PvpThemeDark;
 }
 
+// The resolved palette is dark whether or not theme support is enabled. The web
+// shell always paints with this palette, so its frame has to follow it. (dmex)
+BOOLEAN PvThemeDarkPalette(
+    VOID
+    )
+{
+    return PvpThemeDark;
+}
+
 _Ret_notnull_
 PCPV_THEME_COLORS PvGetThemeColors(
     VOID
@@ -355,16 +362,24 @@ HBRUSH PvThemeHandleCtlColor(
     _In_ BOOLEAN Static
     )
 {
-    if (!PvpThemeEnabled || !PvpThemeBackgroundBrush)
-        return NULL;
+    HBRUSH brush = PvpThemeBackgroundBrush;
 
-    SetTextColor(Hdc, PvpThemeColors.WindowText);
-    SetBkColor(Hdc, PvpThemeColors.WindowBackground);
+    if (PvpThemeEnabled && brush)
+    {
+        SetTextColor(Hdc, PvpThemeColors.WindowText);
+        SetBkColor(Hdc, PvpThemeColors.WindowBackground);
+    }
+    else
+    {
+        brush = GetSysColorBrush(COLOR_WINDOW);
+        SetTextColor(Hdc, GetSysColor(COLOR_WINDOWTEXT));
+        SetBkColor(Hdc, GetSysColor(COLOR_WINDOW));
+    }
 
     if (Static)
         SetBkMode(Hdc, TRANSPARENT);
 
-    return PvpThemeBackgroundBrush;
+    return brush;
 }
 
 BOOLEAN PvThemeEraseBackground(
@@ -376,13 +391,13 @@ BOOLEAN PvThemeEraseBackground(
 
     UNREFERENCED_PARAMETER(WindowHandle);
 
-    if (!PvpThemeEnabled || !PvpThemeBackgroundBrush)
-        return FALSE;
+    HBRUSH brush = PvpThemeEnabled && PvpThemeBackgroundBrush ?
+        PvpThemeBackgroundBrush : GetSysColorBrush(COLOR_WINDOW);
 
     SetBkMode(Hdc, TRANSPARENT);
 
     if (GetClipBox(Hdc, &rect) > NULLREGION)
-        FillRect(Hdc, &rect, PvpThemeBackgroundBrush);
+        FillRect(Hdc, &rect, brush);
 
     return TRUE;
 }
@@ -522,12 +537,14 @@ VOID PvThemeApplyTreeView(
     }
     else
     {
+        PhSetControlTheme(WindowHandle, L"Explorer");
         // (COLORREF)-1 restores the control default colors.
         TreeView_SetBkColor(WindowHandle, (COLORREF)-1);
         TreeView_SetTextColor(WindowHandle, (COLORREF)-1);
     }
 
-    rowHeight = PhScaleToDisplay(PV_SIDEBAR_ROW_HEIGHT, PhGetWindowDpi(WindowHandle));
+    // The control is notified of a DPI change after its parent, so use the DPI of the parent.
+    rowHeight = PhScaleToDisplay(PV_SIDEBAR_ROW_HEIGHT, PhGetWindowDpi(GetParent(WindowHandle)));
 
     if (rowHeight > 0)
     {
@@ -686,9 +703,9 @@ VOID PvThemeApplyListView(
     }
     else
     {
-        ListView_SetBkColor(WindowHandle, CLR_NONE);
-        ListView_SetTextBkColor(WindowHandle, CLR_NONE);
-        ListView_SetTextColor(WindowHandle, CLR_DEFAULT);
+        ListView_SetBkColor(WindowHandle, GetSysColor(COLOR_WINDOW));
+        ListView_SetTextBkColor(WindowHandle, GetSysColor(COLOR_WINDOW));
+        ListView_SetTextColor(WindowHandle, GetSysColor(COLOR_WINDOWTEXT));
     }
 }
 
@@ -773,9 +790,9 @@ VOID PvThemeApplyListViewGroupMetrics(
     // The gutter between two cards is the bottom border of one plus the top border
     // of the next, so each carries half of it. (dmex)
     metrics.Left = PhScaleToDisplay(PV_CARD_INSET, dpiValue);
-    metrics.Right = PhScaleToDisplay(PV_CARD_INSET, dpiValue);
+    metrics.Right = metrics.Left;
     metrics.Top = PhScaleToDisplay(PV_CARD_GUTTER / 2, dpiValue);
-    metrics.Bottom = PhScaleToDisplay(PV_CARD_GUTTER / 2, dpiValue);
+    metrics.Bottom = metrics.Top;
 
     ListView_SetGroupMetrics(ListViewHandle, &metrics);
 }
@@ -812,6 +829,52 @@ LRESULT PvThemeDrawListViewCards(
     return CDRF_DODEFAULT;
 }
 
+typedef struct _PV_THEME_PAGE_CONTEXT
+{
+    WNDPROC OldWindowProc;
+    LONG WindowDpi;
+    LONG CardRadius;
+    LONG ChevronButtonSize;
+    LONG ChevronMargin;
+    LONG ArrowWidth;
+    LONG ArrowHeight;
+    LONG ArrowWeight;
+    LONG GroupFontHeight;
+    LONG GroupTextPadding;
+    LONG GroupGlyphSize;
+    LONG GroupChevronReserve;
+    LONG GroupGlyphGap;
+    LONG GroupSeparatorWidth;
+    LONG ButtonRadius;
+    LONG ButtonGlyphSize;
+    LONG ButtonGlyphGap;
+    LONG ButtonFocusInset;
+} PV_THEME_PAGE_CONTEXT, *PPV_THEME_PAGE_CONTEXT;
+
+static VOID PvpThemeUpdatePageDpi(
+    _Inout_ PPV_THEME_PAGE_CONTEXT Context,
+    _In_ LONG Dpi
+    )
+{
+    Context->WindowDpi = Dpi;
+    Context->CardRadius = PhScaleToDisplay(PV_CARD_CORNER_RADIUS, Dpi);
+    Context->ChevronButtonSize = PhScaleToDisplay(18, Dpi);
+    Context->ChevronMargin = PhScaleToDisplay(8, Dpi);
+    Context->ArrowWidth = PhScaleToDisplay(7, Dpi);
+    Context->ArrowHeight = PhScaleToDisplay(4, Dpi);
+    Context->ArrowWeight = PhScaleToDisplay(1, Dpi);
+    Context->GroupFontHeight = PhScaleToDisplay(-11, Dpi);
+    Context->GroupTextPadding = PhScaleToDisplay(10, Dpi);
+    Context->GroupGlyphSize = PhScaleToDisplay(16, Dpi);
+    Context->GroupChevronReserve = PhScaleToDisplay(32, Dpi);
+    Context->GroupGlyphGap = PhScaleToDisplay(8, Dpi);
+    Context->GroupSeparatorWidth = PhScaleToDisplay(1, Dpi);
+    Context->ButtonRadius = PhScaleToDisplay(4, Dpi);
+    Context->ButtonGlyphSize = PhScaleToDisplay(12, Dpi);
+    Context->ButtonGlyphGap = PhScaleToDisplay(6, Dpi);
+    Context->ButtonFocusInset = PhScaleToDisplay(2, Dpi);
+}
+
 // The rounded card behind one group: header band plus all of its rows. Drawn from the
 // group prepaint, before the header content and before the rows.
 static VOID PvpThemeDrawGroupCard(
@@ -819,7 +882,7 @@ static VOID PvpThemeDrawGroupCard(
     _In_ HWND ListViewHandle,
     _In_ ULONG GroupId,
     _In_ BOOLEAN Collapsed,
-    _In_ LONG DpiValue
+    _In_ const PV_THEME_PAGE_CONTEXT *Context
     )
 {
     RECT cardRect;
@@ -839,7 +902,7 @@ static VOID PvpThemeDrawGroupCard(
         &cardRect,
         PvpThemeColors.CardBackground,
         PvpThemeColors.CardBorder,
-        PhScaleToDisplay(PV_CARD_CORNER_RADIUS, DpiValue)
+        Context->CardRadius
         );
 }
 
@@ -847,7 +910,7 @@ static VOID PvpThemeDrawGroupCard(
 static VOID PvpThemeDrawGroupChevron(
     _In_ HDC Hdc,
     _In_ PRECT HeaderRect,
-    _In_ LONG DpiValue,
+    _In_ const PV_THEME_PAGE_CONTEXT *Context,
     _In_ BOOLEAN Collapsed,
     _In_ COLORREF AccentColor
     )
@@ -864,11 +927,11 @@ static VOID PvpThemeDrawGroupChevron(
     LONG centerX;
     LONG centerY;
 
-    buttonSize = PhScaleToDisplay(18, DpiValue);
-    buttonMargin = PhScaleToDisplay(8, DpiValue);
-    arrowWidth = PhScaleToDisplay(7, DpiValue);
-    arrowHeight = PhScaleToDisplay(4, DpiValue);
-    arrowWeight = PhScaleToDisplay(1, DpiValue);
+    buttonSize = Context->ChevronButtonSize;
+    buttonMargin = Context->ChevronMargin;
+    arrowWidth = Context->ArrowWidth;
+    arrowHeight = Context->ArrowHeight;
+    arrowWeight = Context->ArrowWeight;
 
     if (buttonSize < 12)
         buttonSize = 12;
@@ -934,8 +997,9 @@ static VOID PvpThemeDrawGroupChevron(
 // Group headers sit on the card painted by PvThemeDrawListViewCards, carrying the
 // category glyph, accent-colored bold text and a hairline that separates the heading
 // from the rows below it, rather than the raised gray bar phlib draws.
-LRESULT PvThemeDrawListViewGroup(
-    _In_ LPNMLVCUSTOMDRAW DrawInfo
+static LRESULT PvpThemeDrawListViewGroup(
+    _In_ LPNMLVCUSTOMDRAW DrawInfo,
+    _In_ const PV_THEME_PAGE_CONTEXT *Context
     )
 {
     if (!PvpThemeEnabled)
@@ -945,15 +1009,14 @@ LRESULT PvThemeDrawListViewGroup(
     {
     case CDDS_PREPAINT:
         {
-            LONG dpiValue = PhGetWindowDpi(DrawInfo->nmcd.hdr.hwndFrom);
             HFONT fontHandle = NULL;
             HFONT oldFontHandle = NULL;
             NONCLIENTMETRICS metrics = { sizeof(NONCLIENTMETRICS) };
             LVGROUP groupInfo;
 
-            if (PhGetSystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICS), &metrics, dpiValue))
+            if (PhGetSystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICS), &metrics, Context->WindowDpi))
             {
-                metrics.lfMessageFont.lfHeight = PhScaleToDisplay(-11, dpiValue);
+                metrics.lfMessageFont.lfHeight = Context->GroupFontHeight;
                 metrics.lfMessageFont.lfWeight = FW_BOLD;
 
                 fontHandle = CreateFontIndirect(&metrics.lfMessageFont);
@@ -1010,15 +1073,15 @@ LRESULT PvThemeDrawListViewGroup(
                         DrawInfo->nmcd.hdr.hwndFrom,
                         (ULONG)DrawInfo->nmcd.dwItemSpec,
                         !!(groupInfo.state & LVGS_COLLAPSED),
-                        dpiValue
+                        Context
                         );
                 }
 
                 // No fill for the heading: the card underneath already covers it, and a
                 // second rectangular fill would square off the rounded top corners.
                 // The heading separates from the rows through the hairline below. (dmex)
-                padding = PhScaleToDisplay(10, dpiValue);
-                glyphSize = PhScaleToDisplay(16, dpiValue);
+                padding = Context->GroupTextPadding;
+                glyphSize = Context->GroupGlyphSize;
 
                 if (glyphSize < 12)
                     glyphSize = 12;
@@ -1033,7 +1096,7 @@ LRESULT PvThemeDrawListViewGroup(
 
                 if (collapsible)
                 {
-                    textRect.right -= PhScaleToDisplay(32, dpiValue);
+                    textRect.right -= Context->GroupChevronReserve;
 
                     if (textRect.right < textRect.left)
                         textRect.right = textRect.left;
@@ -1042,7 +1105,7 @@ LRESULT PvThemeDrawListViewGroup(
                 if (glyphIcon = PvpGetThemeCategoryIcon(
                     PvpGetListViewGroupAccent(DrawInfo->nmcd.hdr.hwndFrom, (ULONG)DrawInfo->nmcd.dwItemSpec),
                     glyphSize,
-                    dpiValue
+                    Context->WindowDpi
                     ))
                 {
                     if (textRect.left + glyphSize <= textRect.right)
@@ -1059,14 +1122,14 @@ LRESULT PvThemeDrawListViewGroup(
                             DI_NORMAL
                             );
 
-                        textRect.left += glyphSize + PhScaleToDisplay(8, dpiValue);
+                        textRect.left += glyphSize + Context->GroupGlyphGap;
                     }
                 }
 
                 // A hairline along the bottom of the heading, inset from the card
                 // edges so it reads as a divider rather than a second border. (dmex)
                 separatorRect = headerRect;
-                separatorRect.top = separatorRect.bottom - PhScaleToDisplay(1, dpiValue);
+                separatorRect.top = separatorRect.bottom - Context->GroupSeparatorWidth;
 
                 if (separatorRect.bottom > separatorRect.top && separatorRect.right > separatorRect.left)
                 {
@@ -1093,7 +1156,7 @@ LRESULT PvThemeDrawListViewGroup(
                     PvpThemeDrawGroupChevron(
                         DrawInfo->nmcd.hdc,
                         &headerRect,
-                        dpiValue,
+                        Context,
                         !!(groupInfo.state & LVGS_COLLAPSED),
                         accentColor
                         );
@@ -1263,8 +1326,9 @@ static VOID PvpThemeDrawButtonGlyph(
 // Pushbuttons are rounded pills. The default button (Close) is accent filled; the
 // rest sit on the card surface with a hairline, so the command bar keeps one
 // hierarchy rather than falling back to the phlib appearance.
-LRESULT PvThemeDrawButton(
-    _In_ LPNMCUSTOMDRAW DrawInfo
+static LRESULT PvpThemeDrawButton(
+    _In_ LPNMCUSTOMDRAW DrawInfo,
+    _In_ const PV_THEME_PAGE_CONTEXT *Context
     )
 {
     ULONG style;
@@ -1292,11 +1356,9 @@ LRESULT PvThemeDrawButton(
             COLORREF borderColor;
             COLORREF textColor;
             PPH_STRING text;
-            LONG dpiValue;
             LONG radius;
 
-            dpiValue = PhGetWindowDpi(DrawInfo->hdr.hwndFrom);
-            radius = PhScaleToDisplay(4, dpiValue);
+            radius = Context->ButtonRadius;
 
             if (!defaultButton)
             {
@@ -1377,8 +1439,8 @@ LRESULT PvThemeDrawButton(
                 if (glyph != PvThemeButtonGlyphNone)
                 {
                     SIZE textSize;
-                    LONG glyphSize = PhScaleToDisplay(12, dpiValue);
-                    LONG spacing = PhScaleToDisplay(6, dpiValue);
+                    LONG glyphSize = Context->ButtonGlyphSize;
+                    LONG spacing = Context->ButtonGlyphGap;
 
                     // The glyph and the label are centered as one block, so a button
                     // with a glyph still reads as centered. (dmex)
@@ -1418,7 +1480,7 @@ LRESULT PvThemeDrawButton(
             {
                 RECT focusRect = DrawInfo->rc;
 
-                InflateRect(&focusRect, -PhScaleToDisplay(2, dpiValue), -PhScaleToDisplay(2, dpiValue));
+                InflateRect(&focusRect, -Context->ButtonFocusInset, -Context->ButtonFocusInset);
 
                 if (focusRect.right > focusRect.left && focusRect.bottom > focusRect.top)
                 {
@@ -1451,7 +1513,9 @@ LRESULT PvThemeDrawButton(
 }
 
 LRESULT PvThemeDrawSidebarItem(
-    _In_ LPNMTVCUSTOMDRAW DrawInfo
+    _In_ LPNMTVCUSTOMDRAW DrawInfo,
+    _In_ LONG AccentWidth,
+    _In_ LONG ItemInset
     )
 {
     if (!PvpThemeEnabled)
@@ -1463,7 +1527,6 @@ LRESULT PvThemeDrawSidebarItem(
         return CDRF_NOTIFYITEMDRAW;
     case CDDS_ITEMPREPAINT:
         {
-            LONG dpiValue;
             LONG accentWidth;
             LONG cornerSize;
             COLORREF fillColor;
@@ -1480,9 +1543,8 @@ LRESULT PvThemeDrawSidebarItem(
                 return CDRF_DODEFAULT;
 
             selected = !!(DrawInfo->nmcd.uItemState & CDIS_SELECTED);
-            dpiValue = PhGetWindowDpi(DrawInfo->nmcd.hdr.hwndFrom);
-            accentWidth = PhScaleToDisplay(3, dpiValue);
-            cornerSize = PhScaleToDisplay(4, dpiValue);
+            accentWidth = AccentWidth;
+            cornerSize = ItemInset;
 
             if (accentWidth < 2)
                 accentWidth = 2;
@@ -1490,10 +1552,10 @@ LRESULT PvThemeDrawSidebarItem(
             // The item rect excludes the indent/icon area; use the full row so the
             // selection fill spans the sidebar the way the icons suggest, inset so the
             // pill floats rather than touching the pane edges. (dmex)
-            GetClientRect(DrawInfo->nmcd.hdr.hwndFrom, &clientRect);
+            PhGetClientRect(DrawInfo->nmcd.hdr.hwndFrom, &clientRect);
             itemRect = DrawInfo->nmcd.rc;
-            itemRect.left = clientRect.left + PhScaleToDisplay(4, dpiValue);
-            itemRect.right = clientRect.right - PhScaleToDisplay(4, dpiValue);
+            itemRect.left = clientRect.left + ItemInset;
+            itemRect.right = clientRect.right - ItemInset;
 
             if (itemRect.right <= itemRect.left)
             {
@@ -1524,8 +1586,8 @@ LRESULT PvThemeDrawSidebarItem(
             if (selected)
             {
                 accentRect = itemRect;
-                accentRect.top += PhScaleToDisplay(4, dpiValue);
-                accentRect.bottom -= PhScaleToDisplay(4, dpiValue);
+                accentRect.top += ItemInset;
+                accentRect.bottom -= ItemInset;
                 accentRect.right = accentRect.left + accentWidth;
 
                 if (accentRect.bottom > accentRect.top)
@@ -1582,10 +1644,13 @@ static LRESULT CALLBACK PvpThemePageWindowProc(
     _In_ LPARAM lParam
     )
 {
+    PPV_THEME_PAGE_CONTEXT context;
     WNDPROC oldWindowProc;
 
-    if (!(oldWindowProc = PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG)))
+    if (!(context = PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG)))
         return FALSE;
+
+    oldWindowProc = context->OldWindowProc;
 
     switch (Message)
     {
@@ -1600,7 +1665,12 @@ static LRESULT CALLBACK PvpThemePageWindowProc(
             PhSetWindowProcedure(WindowHandle, oldWindowProc);
             PhRemoveWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG);
             PhRemoveWindowContext(WindowHandle, PV_THEME_ERASE_CONTEXT_TAG);
+            PhFree(context);
         }
+        break;
+    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT:
+        PvpThemeUpdatePageDpi(context, LOWORD(wParam) ? LOWORD(wParam) : PhGetWindowDpi(WindowHandle));
         break;
     case WM_ERASEBKGND:
         {
@@ -1609,6 +1679,9 @@ static LRESULT CALLBACK PvpThemePageWindowProc(
             // phlib's subclass answers this message itself and returns TRUE without
             // ever reaching the page dialog procedure, so a page that decorates its own
             // background has to be called from here. (dmex)
+            if (!PvpThemeEnabled)
+                return PvThemeEraseBackground(WindowHandle, (HDC)wParam);
+
             if (eraseCallback = PhGetWindowContext(WindowHandle, PV_THEME_ERASE_CONTEXT_TAG))
             {
                 HDC hdc = (HDC)wParam;
@@ -1660,7 +1733,7 @@ static LRESULT CALLBACK PvpThemePageWindowProc(
 
                     if (listViewCustomDraw->dwItemType == LVCDI_GROUP)
                     {
-                        return PvThemeDrawListViewGroup(listViewCustomDraw);
+                        return PvpThemeDrawListViewGroup(listViewCustomDraw, context);
                     }
                     else
                     {
@@ -1678,7 +1751,7 @@ static LRESULT CALLBACK PvpThemePageWindowProc(
                 }
                 else if (PhEqualStringZ(className, WC_BUTTON, FALSE))
                 {
-                    return PvThemeDrawButton(customDraw);
+                    return PvpThemeDrawButton(customDraw, context);
                 }
             }
         }
@@ -1713,7 +1786,11 @@ VOID PvThemeInitializePageDialog(
 
     if (oldWindowProc != PvpThemePageWindowProc)
     {
-        PhSetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG, oldWindowProc);
+        PPV_THEME_PAGE_CONTEXT context = PhAllocate(sizeof(PV_THEME_PAGE_CONTEXT));
+
+        context->OldWindowProc = oldWindowProc;
+        PvpThemeUpdatePageDpi(context, PhGetWindowDpi(WindowHandle));
+        PhSetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG, context);
         PhSetWindowProcedure(WindowHandle, PvpThemePageWindowProc);
     }
 }
@@ -1728,16 +1805,16 @@ static BOOLEAN NTAPI PvpThemeUnchainPageCallback(
     _In_opt_ PVOID Context
     )
 {
-    WNDPROC oldWindowProc;
+    PPV_THEME_PAGE_CONTEXT context;
 
     UNREFERENCED_PARAMETER(Context);
 
     if (
         PhGetWindowProcedure(WindowHandle) == PvpThemePageWindowProc &&
-        (oldWindowProc = PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG))
+        (context = PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG))
         )
     {
-        PhSetWindowProcedure(WindowHandle, oldWindowProc);
+        PhSetWindowProcedure(WindowHandle, context->OldWindowProc);
     }
 
     return TRUE;
@@ -1749,16 +1826,18 @@ static BOOLEAN NTAPI PvpThemeRechainPageCallback(
     _In_opt_ PVOID Context
     )
 {
+    PPV_THEME_PAGE_CONTEXT context;
     WNDPROC oldWindowProc;
 
     UNREFERENCED_PARAMETER(Context);
 
     if (
-        PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG) &&
-        (oldWindowProc = PhGetWindowProcedure(WindowHandle)) != PvpThemePageWindowProc
+        (context = PhGetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG)) &&
+        (oldWindowProc = PhGetWindowProcedure(WindowHandle)) &&
+        oldWindowProc != PvpThemePageWindowProc
         )
     {
-        PhSetWindowContext(WindowHandle, PV_THEME_PAGE_CONTEXT_TAG, oldWindowProc);
+        context->OldWindowProc = oldWindowProc;
         PhSetWindowProcedure(WindowHandle, PvpThemePageWindowProc);
     }
 

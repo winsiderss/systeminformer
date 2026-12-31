@@ -549,6 +549,17 @@ typedef ACTIVATION_CONTEXT_NOTIFY_ROUTINE* PACTIVATION_CONTEXT_NOTIFY_ROUTINE;
 
 // rev
 /**
+ * The ACTIVATION_CONTEXT_FLAGS enumeration lists the flags of the runtime activation context. Names are inferred.
+ */
+typedef _Enum_is_bitflag_ enum _ACTIVATION_CONTEXT_FLAGS
+{
+    ACTIVATION_CONTEXT_ZOMBIFIED          = 0x00000001, // The context has been zombified
+    ACTIVATION_CONTEXT_NOT_HEAP_ALLOCATED = 0x00000002 // RtlpFreeActivationContext does not free the allocation
+} ACTIVATION_CONTEXT_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(ACTIVATION_CONTEXT_FLAGS);
+
+// rev
+/**
  * Private runtime activation context, separate from the serialized ACTIVATION_CONTEXT_DATA blob.
  * This private layout occupies 0x208 bytes on x64 and 0x12c bytes on x86.
  * It is not a version-independent ABI. Links is used by the optional live/dead context lists;
@@ -557,7 +568,7 @@ typedef ACTIVATION_CONTEXT_NOTIFY_ROUTINE* PACTIVATION_CONTEXT_NOTIFY_ROUTINE;
 typedef struct _ACTIVATION_CONTEXT
 {
     LONG RefCount;
-    ULONG Flags; // bit 0: zombified; bit 1: allocation is not freed by RtlpFreeActivationContext
+    ULONG Flags; // ACTIVATION_CONTEXT_FLAGS
     LIST_ENTRY Links;
     PACTIVATION_CONTEXT_DATA ActivationContextData;
     PACTIVATION_CONTEXT_NOTIFY_ROUTINE NotificationRoutine;

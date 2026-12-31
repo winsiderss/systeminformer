@@ -373,7 +373,7 @@ BOOLEAN GeoLiteDownloadUpdateToFile(
         IO_STATUS_BLOCK isb;
         BYTE buffer[PAGE_SIZE];
 
-        memset(buffer, 0, sizeof(buffer));
+        RtlZeroMemory(buffer, sizeof(buffer));
         PhQueryUnbiasedInterruptTime(&timeStart);
 
         while (TRUE)

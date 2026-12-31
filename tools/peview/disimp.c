@@ -476,6 +476,19 @@ BOOLEAN PvIsTargetForPage(
     }
 }
 
+SIZE_T PvMappedBytesRemaining(
+    _In_ PVOID Address
+    )
+{
+    SIZE_T offset;
+
+    offset = (ULONG_PTR)Address - (ULONG_PTR)PvMappedImage.ViewBase;
+    if (offset >= PvMappedImage.ViewSize)
+        return 0;
+
+    return PvMappedImage.ViewSize - offset;
+}
+
 VOID PvReadStringAtVa(
     _In_ ULONG_PTR Va,
     _Out_writes_(BufferChars) PWSTR Buffer,
@@ -483,35 +496,46 @@ VOID PvReadStringAtVa(
     )
 {
     PVOID va;
+    SIZE_T remaining;
+    SIZE_T length;
+    NTSTATUS status;
+
+    if (!BufferChars)
+        return;
 
     Buffer[0] = UNICODE_NULL;
-
-    if (!NT_SUCCESS(PhMappedImageVaToVa(&PvMappedImage, Va, &va, NULL)))
-        va = NULL;
-
-    if (!va)
-    {
-        dprintf("PvReadStringAtVa: Failed to map VA 0x%llx\n", Va);
+    status = PhMappedImageVaToVa(&PvMappedImage, Va, &va, NULL);
+    if (!NT_SUCCESS(status))
         return;
-    }
 
-    // Detect if this is a Unicode string or ANSI string.
-    if (((PUCHAR)va)[0] != 0 && ((PUCHAR)va)[1] == 0)
+    remaining = PvMappedBytesRemaining(va);
+    if (!remaining)
+        return;
+
+    if (remaining >= sizeof(WCHAR) && ((PUCHAR)va)[0] != 0 && ((PUCHAR)va)[1] == 0)
     {
-        // Likely Unicode (UTF-16LE)
-        SIZE_T length = 0;
-        PWCHAR s = (PWCHAR)va;
-        while (s[length] != UNICODE_NULL && length < BufferChars - 1)
-        {
-            Buffer[length] = s[length];
+        PCWCH s;
+
+        s = va;
+        length = 0;
+        while (length < BufferChars - 1 && length < remaining / sizeof(WCHAR) && s[length])
             length++;
-        }
+
+        if (length == remaining / sizeof(WCHAR) && length < BufferChars - 1)
+            return;
+
+        RtlCopyMemory(Buffer, s, length * sizeof(WCHAR));
         Buffer[length] = UNICODE_NULL;
     }
     else
     {
-        // Likely ANSI
-        PhCopyStringZFromUtf8(va, SIZE_MAX, Buffer, BufferChars, NULL);
+        length = strnlen(va, remaining);
+        if (length == remaining)
+            return;
+
+        status = PhCopyStringZFromUtf8(va, length, Buffer, BufferChars, NULL);
+        if (!NT_SUCCESS(status))
+            Buffer[0] = UNICODE_NULL;
     }
 
     dprintf("PvReadStringAtVa: Resolved 0x%llx to \"%S\"\n", Va, Buffer);
@@ -525,43 +549,44 @@ BOOLEAN PvReadAnsiStringStructAtVa(
     )
 {
     PVOID va;
-    BOOLEAN is64 = (PvMappedImage.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC);
+    PVOID stringData;
+    BOOLEAN is64;
     ULONG_PTR bufferVa;
     USHORT length;
+    NTSTATUS status;
 
-    if (!NT_SUCCESS(PhMappedImageVaToVa(&PvMappedImage, Va, &va, NULL)))
-        va = NULL;
-    if (!va)
-    {
-        dprintf("PvReadAnsiStringStructAtVa: Failed to map struct at 0x%llx\n", Va);
+    if (!BufferChars)
         return FALSE;
-    }
 
+    Buffer[0] = UNICODE_NULL;
+    status = PhMappedImageVaToVa(&PvMappedImage, Va, &va, NULL);
+    if (!NT_SUCCESS(status))
+        return FALSE;
+
+    is64 = PvMappedImage.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+    if (PvMappedBytesRemaining(va) < (is64 ? sizeof(ANSI_STRING64) : sizeof(ANSI_STRING32)))
+        return FALSE;
+
+    length = *(PUSHORT)va;
     if (is64)
-    {
-        length = *(PUSHORT)va;
-        bufferVa = (ULONG_PTR)*(PULONG64)PTR_ADD_OFFSET(va, 8);
-    }
+        bufferVa = (ULONG_PTR)((PANSI_STRING64)va)->Buffer;
     else
-    {
-        length = *(PUSHORT)va;
-        bufferVa = (ULONG_PTR)*(PULONG)PTR_ADD_OFFSET(va, 4);
-    }
+        bufferVa = ((PANSI_STRING32)va)->Buffer;
 
-    dprintf("PvReadAnsiStringStructAtVa: Struct at 0x%llx has BufferVa 0x%llx, Length %u\n", Va, bufferVa, length);
-
-    if (!bufferVa) return FALSE;
-
-    PVOID stringData;
-    if (!NT_SUCCESS(PhMappedImageVaToVa(&PvMappedImage, bufferVa, &stringData, NULL)))
-        stringData = NULL;
-    if (!stringData)
-    {
-        dprintf("PvReadAnsiStringStructAtVa: Failed to map string data at 0x%llx\n", bufferVa);
+    if (!bufferVa)
         return FALSE;
-    }
 
-    PhCopyStringZFromUtf8(stringData, length, Buffer, BufferChars, NULL);
+    status = PhMappedImageVaToVa(&PvMappedImage, bufferVa, &stringData, NULL);
+    if (!NT_SUCCESS(status))
+        return FALSE;
+
+    if (length > PvMappedBytesRemaining(stringData))
+        return FALSE;
+
+    status = PhCopyStringZFromUtf8(stringData, length, Buffer, BufferChars, NULL);
+    if (!NT_SUCCESS(status))
+        return FALSE;
+
     dprintf("PvReadAnsiStringStructAtVa: Resolved to \"%S\"\n", Buffer);
     return TRUE;
 }
@@ -1477,7 +1502,11 @@ VOID PvTryDecodeMaterializedString(
 
     if (i > 0)
     {
-        PhCopyStringZFromUtf8(Bytes, i, Out, OutChars, NULL);
+        NTSTATUS status;
+
+        status = PhCopyStringZFromUtf8(Bytes, i, Out, OutChars, NULL);
+        if (!NT_SUCCESS(status))
+            Out[0] = UNICODE_NULL;
     }
     else
     {
@@ -1901,9 +1930,10 @@ VOID PvScanImageForPage(
                     {
                         ULONG64 delta = thunkVa - imageBase;
 
-                        if (delta <= UINT_MAX)
+                        ULONG thunkRva;
+
+                        if (NT_SUCCESS(RtlULongLongToULong(delta, &thunkRva)))
                         {
-                            ULONG thunkRva = (ULONG)delta;
                             PVOID thunkCode = NULL;
 
                             if (!NT_SUCCESS(PhMappedImageRvaToVa(&PvMappedImage, thunkRva, &thunkCode)))

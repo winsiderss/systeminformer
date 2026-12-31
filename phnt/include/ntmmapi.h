@@ -132,7 +132,7 @@ typedef struct _IO_STATUS_BLOCK* PIO_STATUS_BLOCK;
 #define MemSectionExtendedParameterInvalidType 0x0       // Invalid or unset parameter type.
 #define MemSectionExtendedParameterUserPhysicalFlags 0x1 // Sets user-defined physical page flags for the section.
 #define MemSectionExtendedParameterNumaNode 0x2          // Sets the preferred NUMA node for the section.
-#define MemSectionExtendedParameterSigningLevel 0x3      // Sets the code signing level for the section. Kernel-mode only on x64.
+#define MemSectionExtendedParameterSigningLevel 0x3      // Sets the code signing level for the section. Kernel-mode only.
 #define MemSectionExtendedParameterAttributeFlags 0x4    // Sets section attribute flags.
 #define MemSectionExtendedParameterMax 0x5               // Number of defined section extended parameter types. Not a valid type.
 
@@ -340,8 +340,8 @@ typedef union _MEMORY_WORKING_SET_EX_BLOCK
             ULONG_PTR SharedOriginal : 1;           // If this bit is 1, the page was not modified.
             ULONG_PTR Bad : 1;                      // If this bit is 1, the page is has been reported as bad.
 #ifdef _WIN64
-            ULONG_PTR Win32GraphicsProtection : 4;  // The memory protection attributes of the page. // since 19H1
-            ULONG_PTR ReservedUlong : 28;
+            ULONG_PTR Win32GraphicsProtection : 8;  // The memory protection attributes of the page. // since 19H1, 4 bits in 24H2
+            ULONG_PTR ReservedUlong : 24;
 #endif
         };
         struct
@@ -452,7 +452,7 @@ typedef struct _MEMORY_PHYSICAL_CONTIGUITY_INFORMATION
     PVOID VirtualAddress;
     ULONG_PTR Size;
     ULONG_PTR ContiguityUnitSize;
-    ULONG Flags; // x64 accepts only bit 0 (values 0 or 1).
+    ULONG Flags; // Only bit 0 is accepted (values 0 or 1).
     PMEMORY_PHYSICAL_CONTIGUITY_UNIT_INFORMATION ContiguityUnitInformation;
 } MEMORY_PHYSICAL_CONTIGUITY_INFORMATION, *PMEMORY_PHYSICAL_CONTIGUITY_INFORMATION;
 
@@ -565,15 +565,11 @@ typedef struct _RTL_SCP_CFG_NTDLL_EXPORTS_ARM64EC
     PVOID EcCallCheckFptr;                // Pointer to EC call-check routine.
     PVOID CpuInitializationComplete;      // Pointer to CPU initialization completion routine.
     PVOID LdrpValidateEcCallTargetInit;   // Pointer to loader validation init routine.
-    struct
+    union
     {
-        PVOID SyscallFfsSize;             // Pointer to syscall FFS size descriptor.
-        union
-        {
-            PVOID Ptr;                    // Pointer form of FFS size descriptor.
-            ULONG Value;                  // Value form of FFS size descriptor.
-        } DUMMYUNIONNAME;
-    } DUMMYSTRUCTNAME;
+        PULONG Ptr;                       // Pointer to the syscall FFS size.
+        ULONG Value;                      // Syscall FFS size.
+    } SyscallFfsSize;
     PVOID SyscallFfsBase;                 // Pointer to syscall FFS base.
 } RTL_SCP_CFG_NTDLL_EXPORTS_ARM64EC, *PRTL_SCP_CFG_NTDLL_EXPORTS_ARM64EC;
 
@@ -590,6 +586,29 @@ typedef struct _RTL_RETPOLINE_ROUTINES
     ULONG JumpHpat;            // Hot-spot jump table offset.
 } RTL_RETPOLINE_ROUTINES, *PRTL_RETPOLINE_ROUTINES;
 
+// private
+/**
+ * The RTL_UMA_KSCP_ROUTINES structure contains the offsets of the kernel's user memory access routines.
+ */
+typedef struct _RTL_UMA_KSCP_ROUTINES
+{
+    ULONG CopyFromUser;
+    ULONG CopyToUser;
+    ULONG CopyToUserFromUser;
+    ULONG MoveToUserFromUser;
+    ULONG SetUserMemory;
+    ULONG ReadUCharFromUser;
+    ULONG WriteUCharToUser;
+    ULONG ReadUShortFromUser;
+    ULONG WriteUShortToUser;
+    ULONG ReadULongFromUser;
+    ULONG WriteULongToUser;
+    ULONG ReadULong64FromUser;
+    ULONG WriteULong64ToUser;
+    ULONG StringLengthFromUser;
+    ULONG WideStringLengthFromUser;
+} RTL_UMA_KSCP_ROUTINES, *PRTL_UMA_KSCP_ROUTINES;
+
 /**
  * The RTL_KSCP_ROUTINES structure contains the kernel-side
  * SCP-related routine descriptors used for XFG/CFG/retpoline support.
@@ -600,6 +619,7 @@ typedef struct _RTL_KSCP_ROUTINES
     RTL_RETPOLINE_ROUTINES RetpolineRoutines;
     ULONG CfgDispatchSmep;   // CFG dispatch variant when SMEP is enabled.
     ULONG CfgDispatchNoSmep; // CFG dispatch variant when SMEP is not enabled.
+    RTL_UMA_KSCP_ROUTINES UmaRoutines; // newer than 24H2
 } RTL_KSCP_ROUTINES, *PRTL_KSCP_ROUTINES;
 
 /**
@@ -615,14 +635,14 @@ typedef enum _MEMORY_IMAGE_EXTENSION_TYPE
 /**
  * The MEMORY_IMAGE_EXTENSION_INFORMATION structure describes an optional image extension
  * containing additional metadata or features (for example, CFG/SCP related extensions).
- * Initialize ExtensionType and Flags before querying. On x64,
- * type 0 is supported, type 1 returns STATUS_NOT_SUPPORTED, and other types
+ * Initialize ExtensionType and Flags before querying.
+ * Type 0 is supported, type 1 returns STATUS_NOT_SUPPORTED, and other types
  * return STATUS_INVALID_PARAMETER. ExtensionImageBaseRva is relative to the image base.
  */
 typedef struct _MEMORY_IMAGE_EXTENSION_INFORMATION
 {
     MEMORY_IMAGE_EXTENSION_TYPE ExtensionType; // Type of the image extension (MEMORY_IMAGE_EXTENSION_TYPE).
-    ULONG Flags;                              // Must be zero on x64.
+    ULONG Flags;                              // Must be zero.
     PVOID ExtensionImageBaseRva;               // Relative virtual address of the extension image base.
     SIZE_T ExtensionSize;                      // Size, in bytes, of the extension region.
 } MEMORY_IMAGE_EXTENSION_INFORMATION, *PMEMORY_IMAGE_EXTENSION_INFORMATION;
@@ -661,7 +681,7 @@ typedef struct _MEMORY_IMAGE_EXTENSION_INFORMATION
 #define MMPFNUSE_DRIVERLOCKPAGE 10
 #define MMPFNUSE_KERNELSTACK 11
 
-// rev - Additional MiIdentifyPfn use codes observed on x64.
+// rev - Additional MiIdentifyPfn use codes.
 // Numeric placeholder names: canonical Microsoft names have not been recovered.
 #define MMPFNUSE_UNKNOWN12 12 // Hyper-page/process-associated kernel address paths.
 #define MMPFNUSE_UNKNOWN13 13 // Resident large-page user-address path.
@@ -740,7 +760,7 @@ typedef struct _MMPFN_IDENTITY
         } e1;
         struct
         {
-            ULONG_PTR CombinedPage;
+            ULONG_PTR CombinedPage : 1;
         } e2;
         ULONG_PTR FileObject; // mapped files
         ULONG_PTR UniqueFileObjectKey;
@@ -803,7 +823,7 @@ NtAllocateVirtualMemory(
     _In_ ULONG PageProtection
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 /**
  * The NtAllocateVirtualMemoryEx routine reserves, commits, or both, a region of pages within the user-mode virtual address space of a specified process.
  *
@@ -833,7 +853,7 @@ NtAllocateVirtualMemoryEx(
     _Inout_updates_opt_(ExtendedParameterCount) PMEM_EXTENDED_PARAMETER ExtendedParameters,
     _In_ ULONG ExtendedParameterCount
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 /**
  * The NtFreeVirtualMemory routine frees virtual memory allocated for a process.
@@ -1104,6 +1124,7 @@ typedef enum _VIRTUAL_MEMORY_INFORMATION_CLASS
     VmPhysicalContiguityInformation,            // s: ULONG (page count) // since 20H1 // (requires SeLockMemoryPrivilege)
     VmVirtualMachinePrepopulateInformation,     // s: ULONG (must be zero)
     VmRemoveFromWorkingSetInformation,          // s: MEMORY_REMOVE_WORKING_SET_INFORMATION
+    VmDiscardInformation,                       // s: MEMORY_DISCARD_INFORMATION // since 27H2
     MaxVmInfoClass
 } VIRTUAL_MEMORY_INFORMATION_CLASS;
 #else
@@ -1115,7 +1136,8 @@ typedef enum _VIRTUAL_MEMORY_INFORMATION_CLASS
 #define VmPhysicalContiguityInformation 0x5
 #define VmVirtualMachinePrepopulateInformation 0x6
 #define VmRemoveFromWorkingSetInformation 0x7
-#define MaxVmInfoClass 0x8
+#define VmDiscardInformation 0x8
+#define MaxVmInfoClass 0x9
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL)
 
 #if (PHNT_MODE != PHNT_MODE_KERNEL)
@@ -1187,7 +1209,7 @@ typedef struct _CFG_CALL_TARGET_LIST_INFORMATION
 // VmPageDirtyStateInformation
 /**
  * The MEMORY_PAGE_DIRTY_STATE_INFORMATION structure controls dirty-state processing
- * for selected virtual address ranges. On x64 the operation requires
+ * for selected virtual address ranges. The operation requires
  * Flags == 0, applies only to the current process, and moves dirty PTE bits to PFNs
  * for eligible ranges. It is not the ResetWriteWatch interface.
  */
@@ -1205,7 +1227,7 @@ typedef struct _MEMORY_PAGE_DIRTY_STATE_INFORMATION
  * This does not decommit memory and does not change protection; trimmed pages remain
  * valid virtual memory and are faulted back on next access.
  */
-// Descriptive PHNT names for the x64 kernel flags.
+// Descriptive PHNT names for the kernel flags.
 // DEFAULT permits the kernel to recognize eligible all-zero pages and replace
 // their trimmed PTEs with demand-zero entries. It does not zero nonzero data.
 // Bit 0 maps to internal trim flag 4, which skips MiConfirmPageIsZero and
@@ -1229,7 +1251,7 @@ typedef struct _MEMORY_PAGE_DIRTY_STATE_INFORMATION
  * normal trimming, or MEMORY_REMOVE_WORKING_SET_FLAG_NO_ZERO_PAGE_OPTIMIZATION (1)
  * to disable the eligible-zero-page demand-zero optimization. Both preserve the
  * contents of the virtual allocation; neither decommits it or changes protection.
- * On x64 all other flag bits are rejected with
+ * All other flag bits are rejected with
  * STATUS_INVALID_PARAMETER_5. Whether a particular page can be trimmed is decided
  * by the kernel; disabling the optimization does not guarantee physical residency.
  */
@@ -1237,6 +1259,16 @@ typedef struct _MEMORY_REMOVE_WORKING_SET_INFORMATION
 {
     ULONG Flags; // MEMORY_REMOVE_WORKING_SET_FLAG_DEFAULT or MEMORY_REMOVE_WORKING_SET_FLAG_NO_ZERO_PAGE_OPTIMIZATION.
 } MEMORY_REMOVE_WORKING_SET_INFORMATION, *PMEMORY_REMOVE_WORKING_SET_INFORMATION;
+
+// private
+/**
+ * The MEMORY_DISCARD_INFORMATION structure is used with VmDiscardInformation.
+ */
+typedef struct _MEMORY_DISCARD_INFORMATION
+{
+    ULONG Flags;
+    SIZE_T PagesProcessed;
+} MEMORY_DISCARD_INFORMATION, *PMEMORY_DISCARD_INFORMATION;
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_8)
 /**
@@ -1259,11 +1291,14 @@ typedef struct _MEMORY_RANGE_ENTRY
  * \param VmInformation A pointer to a buffer that contains memory information.
  * For VmPrefetchInformation this parameter cannot be NULL and points to
  * MEMORY_PREFETCH_INFORMATION. Use Flags == 0 for compatibility;
- * x64 also accepts VM_PREFETCH_TO_WORKING_SET (1).
+ * the kernel also accepts VM_PREFETCH_TO_WORKING_SET (1).
  * \param VmInformationLength The size of the buffer pointed to by VmInformation.
  * If VmInformationClass is VmPrefetchInformation, this must be sizeof (ULONG).
  * \return NTSTATUS Successful or errant status.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwsetinformationvirtualmemory
+ * \remarks The VmPhysicalContiguityInformation path can
+ * reach on-demand large-page coalescing, which records an internal timestamp
+ * using KeQueryUnbiasedInterruptTimePrecise.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1339,7 +1374,7 @@ NtUnlockVirtualMemory(
 // Sections
 //
 
-// On x64 NtQuerySection accepts classes 0..3 only.
+// NtQuerySection accepts classes 0..3 only.
 // Class 4 is implemented by the internal MmGetSectionInformation helper,
 // but is rejected by NtQuerySection. Retain it for other implementations.
 typedef enum _SECTION_INFORMATION_CLASS
@@ -1382,6 +1417,7 @@ typedef struct _SECTION_IMAGE_INFORMATION
         };
         ULONG SubSystemVersion;
     };
+#if !defined(_AMD64_) || PHNT_VERSION >= PHNT_WINDOWS_10
     union
     {
         struct
@@ -1391,6 +1427,9 @@ typedef struct _SECTION_IMAGE_INFORMATION
         };
         ULONG OperatingSystemVersion;
     };
+#else
+    ULONG GpValue;
+#endif
     USHORT ImageCharacteristics;    // The image characteristics from the PE file header.
     USHORT DllCharacteristics;      // The DLL characteristics flags (e.g., ASLR, NX compatibility).
     USHORT Machine;                 // The image architecture (e.g., x86, x64, ARM).
@@ -1404,9 +1443,16 @@ typedef struct _SECTION_IMAGE_INFORMATION
             UCHAR ComPlusILOnly : 1;                // the image contains only Microsoft Intermediate Language (IL) assembly.
             UCHAR ImageDynamicallyRelocated : 1;    // The image was mapped using a random base address rather than the preferred base address.
             UCHAR ImageMappedFlat : 1;              // The image was mapped using a single contiguous region, rather than separate regions for each section.
+#if defined(_AMD64_) && PHNT_VERSION < PHNT_WINDOWS_8
+            UCHAR Reserved : 4;
+#elif defined(_AMD64_) && PHNT_VERSION < PHNT_WINDOWS_10
+            UCHAR BaseBelow4gb : 1;
+            UCHAR Reserved : 3;
+#else
             UCHAR BaseBelow4gb : 1;                 // The image was mapped using a base address below the 4 GB boundary.
             UCHAR ComPlusPrefer32bit : 1;           // The image prefers to run as a 32-bit process, even on a 64-bit system.
             UCHAR Reserved : 2;
+#endif
         };
     };
     ULONG LoaderFlags;               // Reserved by ntdll.dll for the Windows loader.
@@ -1605,7 +1651,7 @@ NtMapViewOfSection(
     _In_ ULONG PageProtection
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 /**
  * The NtMapViewOfSectionEx routine maps a view of a section into the virtual address space of a subject process.
  *
@@ -1639,7 +1685,7 @@ NtMapViewOfSectionEx(
     _Inout_updates_opt_(ExtendedParameterCount) PMEM_EXTENDED_PARAMETER ExtendedParameters,
     _In_ ULONG ExtendedParameterCount
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 /**
  * The NtUnmapViewOfSection routine unmaps a view of a section from the virtual address space of a subject process.
@@ -1782,7 +1828,7 @@ NtAreMappedFilesTheSame(
  * The selected class determines the PartitionInformation buffer layout, its
  * input/output direction, required access rights, and whether SourceHandle is
  * used in addition to TargetHandle. SourceHandle is required by the move-memory
- * operation; on x64 the other classes require it to be NULL.
+ * operation; the other classes require it to be NULL.
  */
 typedef enum _PARTITION_INFORMATION_CLASS
 {
@@ -1801,6 +1847,11 @@ typedef enum _PARTITION_INFORMATION_CLASS
     SystemMemoryPartitionClearAttributes,               // s: MEMORY_PARTITION_ATTRIBUTES_INFORMATION
     SystemMemoryPartitionSetMemoryThresholds,           // s: MEMORY_PARTITION_MEMORY_THRESHOLDS // since WIN11
     SystemMemoryPartitionMemoryListCommand,             // s: MEMORY_PARTITION_MEMORY_LIST_COMMAND // since 24H2
+    SystemMemoryPartitionSetTraceOptions,               // s: MEMORY_PARTITION_TRACE_OPTIONS // since 27H2
+    SystemMemoryPartitionSetAgingOptions,               // s: MEMORY_PARTITION_SET_AGING_OPTIONS_INFORMATION
+    SystemMemoryPartitionQueryPagefileInformation,      // q: MEMORY_PARTITION_PAGEFILE_QUERY_INFORMATION
+    SystemMemoryPartitionQueryPhysicalContiguityInformation, // q: MEMORY_PARTITION_PHYSICAL_CONTIGUITY_INFORMATION
+    SystemMemoryPartitionSetNodeInformation,            // s: MEMORY_PARTITION_SET_NODE_INFORMATION
     SystemMemoryPartitionMax
 } PARTITION_INFORMATION_CLASS, *PPARTITION_INFORMATION_CLASS;
 #else
@@ -1819,7 +1870,12 @@ typedef enum _PARTITION_INFORMATION_CLASS
 #define SystemMemoryPartitionClearAttributes 0xC
 #define SystemMemoryPartitionSetMemoryThresholds 0xD
 #define SystemMemoryPartitionMemoryListCommand 0xE
-#define SystemMemoryPartitionMax 0xF
+#define SystemMemoryPartitionSetTraceOptions 0xF
+#define SystemMemoryPartitionSetAgingOptions 0x10
+#define SystemMemoryPartitionQueryPagefileInformation 0x11
+#define SystemMemoryPartitionQueryPhysicalContiguityInformation 0x12
+#define SystemMemoryPartitionSetNodeInformation 0x13
+#define SystemMemoryPartitionMax 0x14
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL)
 
 /**
@@ -1832,7 +1888,7 @@ typedef enum _PARTITION_INFORMATION_CLASS
  */
 typedef struct _MEMORY_PARTITION_CONFIGURATION_INFORMATION
 {
-    ULONG Flags;                                        // Input query mode: 0 or 1 on x64.
+    ULONG Flags;                                        // Input query mode: 0 or 1.
     ULONG NumaNode;                                     // Input NUMA node index, or MAXULONG to aggregate all nodes.
     ULONG Channel;                                      // Input channel selector; must be MAXULONG.
     ULONG NumberOfNumaNodes;                            // Output system node count for an all-node query; zero for a node-specific query.
@@ -1848,8 +1904,9 @@ typedef struct _MEMORY_PARTITION_CONFIGURATION_INFORMATION
     SIZE_T StandbyPageCountByPriority[8];               // Standby page counts for priorities 0 through 7. Since REDSTONE2; zero for node-specific or huge-page queries.
     SIZE_T RepurposedPagesByPriority[8];                // Repurposed page counts for priorities 0 through 7; zero for node-specific or huge-page queries.
     SIZE_T MaximumCommitLimit;                          // Maximum partition commitment limit, in pages; zero for node-specific or huge-page queries.
-    SIZE_T Reserved;                                    // Historical DonatedPagesToPartitions slot; returned as zero on x64.
+    SIZE_T Reserved;                                    // Historical DonatedPagesToPartitions slot; returned as zero.
     ULONG PartitionId;                                  // Output identifier of the queried partition. Since REDSTONE3.
+    //SIZE_T BadPages; // newer than 24H2
 } MEMORY_PARTITION_CONFIGURATION_INFORMATION, *PMEMORY_PARTITION_CONFIGURATION_INFORMATION;
 
 /**
@@ -1897,7 +1954,7 @@ typedef struct _MEMORY_PARTITION_PAGE_RANGE
 } MEMORY_PARTITION_PAGE_RANGE, *PMEMORY_PARTITION_PAGE_RANGE;
 
 // Legacy layout, retained for older kernels. This is not the layout accepted
-// by the x64 kernel; use MEMORY_PARTITION_INITIAL_ADD_INFORMATION_EX there.
+// by the kernel; use MEMORY_PARTITION_INITIAL_ADD_INFORMATION_EX there.
 typedef struct _MEMORY_PARTITION_INITIAL_ADD_INFORMATION
 {
     ULONG Flags;
@@ -1946,22 +2003,27 @@ typedef struct _MEMORY_PARTITION_ATTRIBUTES_INFORMATION
     ULONG64 Attributes;
 } MEMORY_PARTITION_ATTRIBUTES_INFORMATION, *PMEMORY_PARTITION_ATTRIBUTES_INFORMATION;
 
-// rev - Per-node x64 payload (72 bytes).
-// PageCounts contains four pairs for 4096, 65536, 2097152, and 1073741824-byte
-// page sizes, in that order. The two counter names in each pair are not yet
-// established; preserve the producer order instead of assigning guessed names.
+// private - Per-node x64 payload (72 bytes).
+// Small, medium, large and huge pages are 4096, 65536, 2097152 and 1073741824 bytes.
 // Layout and semantics are architecture-dependent.
 typedef struct _MEMORY_PARTITION_NODE_PAGE_INFORMATION
 {
-    SIZE_T TotalPages;
-    SIZE_T PageCounts[4][2];
+    SIZE_T TotalPageCount;
+    SIZE_T SmallFreePageCount;
+    SIZE_T SmallZeroPageCount;
+    SIZE_T MediumFreePageCount;
+    SIZE_T MediumZeroPageCount;
+    SIZE_T LargeFreePageCount;
+    SIZE_T LargeZeroPageCount;
+    SIZE_T HugeFreePageCount;
+    SIZE_T HugeZeroPageCount;
 } MEMORY_PARTITION_NODE_PAGE_INFORMATION, *PMEMORY_PARTITION_NODE_PAGE_INFORMATION;
 
 typedef struct _MEMORY_PARTITION_NODE_INFORMATION
 {
-    ULONG NumberOfNodes; // Must equal KeNumberNodes on x64.
-    ULONG Reserved; // Must be zero.
-    _Field_size_(NumberOfNodes) PMEMORY_PARTITION_NODE_PAGE_INFORMATION NodeInformation;
+    ULONG NumaNodeCount; // Must equal KeNumberNodes.
+    ULONG Flags; // Must be zero.
+    _Field_size_(NumaNodeCount) PMEMORY_PARTITION_NODE_PAGE_INFORMATION NodePageInformation;
 } MEMORY_PARTITION_NODE_INFORMATION, *PMEMORY_PARTITION_NODE_INFORMATION;
 
 typedef struct _MEMORY_PARTITION_LARGE_PAGE_INFORMATION
@@ -2049,16 +2111,113 @@ typedef struct _MEMORY_PARTITION_MEMORY_CHARGE_INFORMATION
 
 typedef struct _MEMORY_PARTITION_MEMORY_THRESHOLDS
 {
-    ULONG Flags; // Must be zero on x64.
+    ULONG Flags; // Must be zero.
     ULONG Reserved;
     SIZE_T LowThreshold;
-    SIZE_T HighThreshold; // Zero, or at least LowThreshold on x64.
+    SIZE_T HighThreshold; // Zero, or at least LowThreshold.
 } MEMORY_PARTITION_MEMORY_THRESHOLDS, *PMEMORY_PARTITION_MEMORY_THRESHOLDS;
 
 typedef struct _MEMORY_PARTITION_MEMORY_LIST_COMMAND
 {
     ULONG Command;
 } MEMORY_PARTITION_MEMORY_LIST_COMMAND, *PMEMORY_PARTITION_MEMORY_LIST_COMMAND;
+
+// private
+/**
+ * The MEMORY_PARTITION_TRACE_OPTIONS structure is used with SystemMemoryPartitionSetTraceOptions.
+ */
+typedef struct _MEMORY_PARTITION_TRACE_OPTIONS
+{
+    BOOLEAN EnableFiltering;
+} MEMORY_PARTITION_TRACE_OPTIONS, *PMEMORY_PARTITION_TRACE_OPTIONS;
+
+// private
+/**
+ * The MEMORY_PARTITION_TRIM_WHILE_AGING_STATE enumeration defines how pages are trimmed while working sets are aged.
+ */
+typedef enum _MEMORY_PARTITION_TRIM_WHILE_AGING_STATE
+{
+    MmTrimWhileAgingOff,
+    MmTrimWhileAgingLowPriority,
+    MmTrimWhileAgingPassive,
+    MmTrimWhileAgingNormal,
+    MmTrimWhileAgingAggressive,
+    MmTrimWhileAgingExplicit,
+    MmTrimWhileAgingMax
+} MEMORY_PARTITION_TRIM_WHILE_AGING_STATE, *PMEMORY_PARTITION_TRIM_WHILE_AGING_STATE;
+
+// private
+/**
+ * The MEMORY_PARTITION_SET_AGING_OPTIONS_INFORMATION structure is used with SystemMemoryPartitionSetAgingOptions.
+ */
+typedef struct _MEMORY_PARTITION_SET_AGING_OPTIONS_INFORMATION
+{
+    ULONG OptionsToConfigure;
+    ULONG SecondsToOldestAge;
+    MEMORY_PARTITION_TRIM_WHILE_AGING_STATE TrimWhileAgingState;
+    UCHAR PrivatePageTrimAge;
+    UCHAR SharedPageTrimAge;
+    SIZE_T HighThreshold;
+    SIZE_T LowThreshold;
+} MEMORY_PARTITION_SET_AGING_OPTIONS_INFORMATION, *PMEMORY_PARTITION_SET_AGING_OPTIONS_INFORMATION;
+
+// private
+/**
+ * The MEMORY_PARTITION_PAGEFILE_QUERY_INFORMATION structure is used with SystemMemoryPartitionQueryPagefileInformation.
+ */
+typedef struct _MEMORY_PARTITION_PAGEFILE_QUERY_INFORMATION
+{
+    PVOID PagefileInformation;
+    ULONG PagefileInformationLength;
+    ULONG Flags;
+} MEMORY_PARTITION_PAGEFILE_QUERY_INFORMATION, *PMEMORY_PARTITION_PAGEFILE_QUERY_INFORMATION;
+
+// private
+/**
+ * The MEMORY_PARTITION_PHYSICAL_CONTIGUITY_INFORMATION structure is used with SystemMemoryPartitionQueryPhysicalContiguityInformation.
+ */
+typedef struct _MEMORY_PARTITION_PHYSICAL_CONTIGUITY_INFORMATION
+{
+    ULONG Flags;
+    ULONG NumaNode;
+    SIZE_T NumberOfMediumPages;
+    SIZE_T NumberOfLargePages;
+    SIZE_T NumberOfHugePages;
+} MEMORY_PARTITION_PHYSICAL_CONTIGUITY_INFORMATION, *PMEMORY_PARTITION_PHYSICAL_CONTIGUITY_INFORMATION;
+
+// private
+/**
+ * The MEMORY_PARTITION_SET_NODE_INFO_CLASS enumeration defines the node information classes for SystemMemoryPartitionSetNodeInformation.
+ */
+typedef enum _MEMORY_PARTITION_SET_NODE_INFO_CLASS
+{
+    MemoryPartitionNodeInfoMinStandbySwapPriority,
+    MemoryPartitionNodeInfoPurgeStandbyPages, // MEMORY_PARTITION_NODE_PURGE_STANDBY_PAGES_INFORMATION
+    MemoryPartitionNodeInfoMax
+} MEMORY_PARTITION_SET_NODE_INFO_CLASS, *PMEMORY_PARTITION_SET_NODE_INFO_CLASS;
+
+// private
+/**
+ * The MEMORY_PARTITION_NODE_PURGE_STANDBY_PAGES_INFORMATION structure is used with MemoryPartitionNodeInfoPurgeStandbyPages.
+ */
+typedef struct _MEMORY_PARTITION_NODE_PURGE_STANDBY_PAGES_INFORMATION
+{
+    ULONG Priority;
+    SIZE_T MaximumNumberOfPages;
+} MEMORY_PARTITION_NODE_PURGE_STANDBY_PAGES_INFORMATION, *PMEMORY_PARTITION_NODE_PURGE_STANDBY_PAGES_INFORMATION;
+
+// private
+/**
+ * The MEMORY_PARTITION_SET_NODE_INFORMATION structure is used with SystemMemoryPartitionSetNodeInformation.
+ */
+typedef struct _MEMORY_PARTITION_SET_NODE_INFORMATION
+{
+    ULONG Flags;
+    MEMORY_PARTITION_SET_NODE_INFO_CLASS NodeInfoClass;
+    ULONG NumaNode;
+    _Field_size_bytes_(InfoSize) PVOID Info;
+    SIZE_T InfoSize;
+} MEMORY_PARTITION_SET_NODE_INFORMATION, *PMEMORY_PARTITION_SET_NODE_INFORMATION;
 
 #if (PHNT_MODE != PHNT_MODE_KERNEL)
 #if (PHNT_VERSION >= PHNT_WINDOWS_10)
@@ -2186,7 +2345,7 @@ NtAllocateUserPhysicalPages(
     _Out_writes_(*NumberOfPages) PULONG_PTR UserPfnArray
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 /**
  * Allocates physical memory pages to be mapped and unmapped within any Address Windowing Extensions (AWE) region of a specified process, with extended parameters.
  *
@@ -2209,7 +2368,7 @@ NtAllocateUserPhysicalPagesEx(
     _Inout_updates_opt_(ExtendedParameterCount) PMEM_EXTENDED_PARAMETER ExtendedParameters,
     _In_ ULONG ExtendedParameterCount
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 /**
  * Frees physical memory pages that are allocated previously by using NtAllocateUserPhysicalPages.
@@ -2316,7 +2475,7 @@ NtCreatePagingFile(
  * \remarks Applications should call NtFlushInstructionCache if they generate or modify code in memory.
  * The CPU cannot detect the change, and may execute the old code it cached.
  * \see https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-flushinstructioncache
- * \remarks The x64 kernel service returns constant STATUS_SUCCESS. This must not be
+ * \remarks The kernel service returns constant STATUS_SUCCESS. This must not be
  * generalized to WoW64: its wrapper invokes CpuFlushInstructionCache before returning success. Callers generating
  * code should retain the documented cache-maintenance call rather than assume every architecture is a no-op.
  */
@@ -2334,7 +2493,7 @@ NtFlushInstructionCache(
  * The NtFlushWriteBuffer routine flushes the write queue of the current processor that is running a thread of the current process.
  *
  * \return NTSTATUS Successful or errant status.
- * \remarks The native x64 service is a constant-success stub and the matching WoW64 wrapper
+ * \remarks The native service is a constant-success stub and the matching WoW64 wrapper
  * forwards to it. This is distinct from NtFlushProcessWriteBuffers and does not establish cross-processor ordering
  * merely because the status is successful.
  */
@@ -2369,7 +2528,7 @@ NtFlushProcessWriteBuffers(
 // Enclave support
 //
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_10)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
 /**
  * Creates a new uninitialized enclave. An enclave is an isolated region of code and data within the address space for an application.
@@ -2458,7 +2617,9 @@ NtInitializeEnclave(
     _In_ ULONG EnclaveInformationLength,
     _Out_opt_ PULONG EnclaveError
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 #define TERMINATE_ENCLAVE_VALID_FLAGS     0x00000005ul
 #define TERMINATE_ENCLAVE_FLAG_NO_WAIT    0x00000001ul
@@ -2514,6 +2675,6 @@ NtCallEnclave(
     );
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL)
 
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 #endif // _NTMMAPI_H

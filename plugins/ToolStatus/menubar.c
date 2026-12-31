@@ -432,7 +432,7 @@ BOOLEAN ToolStatusMenuBarTrackPopupMenu(
             buttonRect.bottom
             );
 
-        //memset(&trackParams, 0, sizeof(TPMPARAMS));
+        //RtlZeroMemory(&trackParams, sizeof(TPMPARAMS));
         //trackParams.cbSize = sizeof(TPMPARAMS);
         //trackParams.rcExclude = buttonRect;
 
@@ -849,7 +849,7 @@ BOOLEAN ToolStatusMenuBarLoadMenu(
 
             menuItem = menu->Items->Items[i];
 
-            memset(&button, 0, sizeof(TBBUTTON));
+            RtlZeroMemory(&button, sizeof(TBBUTTON));
             button.iBitmap = I_IMAGENONE;
             button.idCommand = i;
             button.dwData = i;

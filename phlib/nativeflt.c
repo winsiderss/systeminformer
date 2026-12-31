@@ -161,6 +161,11 @@ NTSTATUS PhFilterLoadUnload(
         TRUE
     };
 
+    if (ServiceName->Length % sizeof(WCHAR) != 0)
+        return STATUS_INVALID_PARAMETER;
+    if (ServiceName->Length > UNICODE_STRING_MAX_BYTES)
+        return STATUS_NAME_TOO_LONG;
+
     RtlInitUnicodeString(&objectName, FLT_MSG_DEVICE_NAME);
     InitializeObjectAttributesEx(
         &objectAttributes,
@@ -186,7 +191,7 @@ NTSTATUS PhFilterLoadUnload(
         )))
         return status;
 
-    filterLoadParametersLength = UFIELD_OFFSET(FLT_LOAD_PARAMETERS, FilterName[ServiceName->Length]) + sizeof(UNICODE_NULL);
+    filterLoadParametersLength = UFIELD_OFFSET(FLT_LOAD_PARAMETERS, FilterName) + (ULONG)ServiceName->Length + sizeof(UNICODE_NULL);
     filterLoadParameters = PhAllocateStack(filterLoadParametersLength);
 
     if (filterLoadParameters)

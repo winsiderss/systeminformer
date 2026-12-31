@@ -256,7 +256,7 @@ VOID AtpAddThreadDetails(
 
     // GetGUIThreadInfo needs no handle at all and answers the question a stack alone does not:
     // whether this thread owns windows.
-    memset(&guiThreadInfo, 0, sizeof(GUITHREADINFO));
+    RtlZeroMemory(&guiThreadInfo, sizeof(GUITHREADINFO));
     guiThreadInfo.cbSize = sizeof(GUITHREADINFO);
     PhAddJsonObjectBoolean(Row, "is_gui_thread", !!GetGUIThreadInfo(HandleToUlong(ThreadId), &guiThreadInfo));
 
@@ -621,7 +621,7 @@ VOID AtpBeginManagedSymbols(
         return;
 #endif
 
-    memset(&control, 0, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
+    RtlZeroMemory(&control, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
     control.Type = PluginThreadStackInitializing;
     control.UniqueKey = Context;
     control.u.Initializing.ProcessId = ProcessId;
@@ -634,7 +634,7 @@ VOID AtpBeginManagedSymbols(
 
     // CustomWalk is ignored: this always walks the stack itself, which is the path the application
     // takes when a custom walk is unavailable, and the plugin still names every frame.
-    memset(&control, 0, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
+    RtlZeroMemory(&control, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
     control.Type = PluginThreadStackBeginDefaultWalkStack;
     control.UniqueKey = Context;
     PhInvokeCallback(PhGetGeneralCallback(GeneralCallbackThreadStackControl), &control);
@@ -651,12 +651,12 @@ VOID AtpEndManagedSymbols(
     if (!Context->ManagedSymbols)
         return;
 
-    memset(&control, 0, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
+    RtlZeroMemory(&control, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
     control.Type = PluginThreadStackEndDefaultWalkStack;
     control.UniqueKey = Context;
     PhInvokeCallback(PhGetGeneralCallback(GeneralCallbackThreadStackControl), &control);
 
-    memset(&control, 0, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
+    RtlZeroMemory(&control, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
     control.Type = PluginThreadStackUninitializing;
     control.UniqueKey = Context;
     PhInvokeCallback(PhGetGeneralCallback(GeneralCallbackThreadStackControl), &control);
@@ -699,7 +699,7 @@ BOOLEAN NTAPI AtpStackFrameCallback(
 
         // DotNetTools takes ownership of the symbol it is given and hands back what it wants
         // reported, so the returned pointer changing is what says the frame was managed.
-        memset(&control, 0, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
+        RtlZeroMemory(&control, sizeof(PH_PLUGIN_THREAD_STACK_CONTROL));
         control.Type = PluginThreadStackResolveSymbol;
         control.UniqueKey = context;
         control.u.ResolveSymbol.StackFrame = StackFrame;
@@ -762,7 +762,7 @@ VOID AtpGetThreadStack(
     ULONG64 maxFrames;
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_STACK_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_STACK_CONTEXT));
     context.MaximumFrames = AT_STACK_DEFAULT_FRAMES;
 
     if (AtGetArgumentUInt64(Call->Arguments, "max_frames", &maxFrames) && maxFrames > 0)
@@ -994,7 +994,7 @@ VOID AtpGetProcessStacks(
         row = PhCreateJsonObject();
         AtpAddStackThreadIdentity(row, &threads[i]);
 
-        memset(&context, 0, sizeof(AT_STACK_CONTEXT));
+        RtlZeroMemory(&context, sizeof(AT_STACK_CONTEXT));
         context.SymbolProvider = symbolProvider;
         context.MaximumFrames = (ULONG)maximumFrames;
         context.IncludeLines = includeLines;
@@ -1184,7 +1184,7 @@ VOID AtpResolveSymbol(
     BOOLEAN isFile;
     PVOID structured;
 
-    memset(&target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(&target, sizeof(AT_TARGET));
 
     path = AtGetArgumentString(Call->Arguments, "path");
     name = AtGetArgumentString(Call->Arguments, "name");

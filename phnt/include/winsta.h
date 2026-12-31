@@ -2566,7 +2566,7 @@ WinStationAutoReconnect(
  * \param[in] wParam The message wParam.
  * \param[in] lParam The message lParam. For messages that carry a pointer payload (a null-terminated wide
  * string or a length-prefixed structure), the pointed-to data is copied into the RPC request.
- * \param[in,out] Response Supplies and receives the broadcast response value.
+ * \param[in,out] Response Optional broadcast response value that receives the updated response.
  * \return Nonzero if the operation succeeds; otherwise, zero.
  */
 NTSYSAPI
@@ -4662,5 +4662,131 @@ NTAPI
 _WinStationWaitForConnectEx(
     _In_ GUID ConnectionGuid
     );
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
+// rev
+#define TS_ENVIRONMENT_VARIABLES_MAXIMUM 32
+
+// rev
+typedef struct _TS_ENVIRONMENT_VARIABLE
+{
+    PWSTR Name;
+    PWSTR Value;
+} TS_ENVIRONMENT_VARIABLE, *PTS_ENVIRONMENT_VARIABLE;
+
+// rev
+/**
+ * The TS_ENVIRONMENT_VARIABLES structure contains the environment variables of the initial application of a headless session.
+ * \remarks The structure name is from symbols. The member names are inferred.
+ */
+typedef struct _TS_ENVIRONMENT_VARIABLES
+{
+    ULONG Count;
+    TS_ENVIRONMENT_VARIABLE Variables[TS_ENVIRONMENT_VARIABLES_MAXIMUM];
+} TS_ENVIRONMENT_VARIABLES, *PTS_ENVIRONMENT_VARIABLES;
+
+// rev
+/**
+ * The TS_HEADLESS_SESSION_KIND enumeration specifies the kind of headless session.
+ * \remarks The value names are from strings in lsm.dll. The enumeration name is inferred.
+ */
+typedef enum _TS_HEADLESS_SESSION_KIND
+{
+    HeadlessSessionUtility = 0, // requires SessionIsolationConfig_Composable
+    HeadlessSessionFull = 1,
+} TS_HEADLESS_SESSION_KIND, *PTS_HEADLESS_SESSION_KIND;
+
+// rev
+/**
+ * The TS_SESSION_ISOLATION_CONFIG enumeration specifies the isolation configuration of a session.
+ * \remarks Valid values are 0 to 4. Only the name of 4 is known, from a string in lsm.dll.
+ */
+typedef enum _TS_SESSION_ISOLATION_CONFIG
+{
+    SessionIsolationConfig_Composable = 4,
+} TS_SESSION_ISOLATION_CONFIG, *PTS_SESSION_ISOLATION_CONFIG;
+
+// rev
+/**
+ * The TS_HEADLESS_SESSION_OPTIONS structure contains the options for WinStationCreateHeadlessSession.
+ * \remarks The structure name is inferred. Sizes are for x64.
+ */
+typedef struct _TS_HEADLESS_SESSION_OPTIONS
+{
+    ULONG Size; // at least 0x2C, or 0x238 with EnvironmentVariables
+    TS_HEADLESS_SESSION_KIND SessionKind;
+    ULONG IsolationConfigId; // TS_SESSION_ISOLATION_CONFIG
+    ULONG LogonTimeoutMs; // 0 to return without waiting for the logon
+    ULONG CredentialSize;
+    PVOID Credential; // from SspiMarshalAuthIdentity
+    PCWSTR InitialProgram; // up to 256 characters
+    ULONG ParentSessionId; // LOGONID_CURRENT, or -2 for the active console session
+    TS_ENVIRONMENT_VARIABLES EnvironmentVariables; // requires InitialProgram
+} TS_HEADLESS_SESSION_OPTIONS, *PTS_HEADLESS_SESSION_OPTIONS;
+
+// rev
+/**
+ * The WinStationCreateHeadlessSession routine creates a headless session.
+ *
+ * \param[in] Options A pointer to a TS_HEADLESS_SESSION_OPTIONS structure that contains the session options.
+ * \param[out] SessionId A pointer to a variable that receives the session identifier.
+ * \return Nonzero if the operation succeeds; otherwise, zero. Call GetLastError for the error.
+ * \remarks Fails with ERROR_NOT_SUPPORTED unless the feature is enabled.
+ */
+NTSYSAPI
+BOOLEAN
+NTAPI
+WinStationCreateHeadlessSession(
+    _In_ PTS_HEADLESS_SESSION_OPTIONS Options,
+    _Out_ PULONG SessionId
+    );
+
+// rev
+/**
+ * The WinStationStopHeadlessSession routine stops a headless session.
+ *
+ * \param[in] SessionId The identifier of the session.
+ * \return Nonzero if the operation succeeds; otherwise, zero. Call GetLastError for the error.
+ * \remarks Fails with ERROR_NOT_SUPPORTED unless the feature is enabled.
+ */
+NTSYSAPI
+BOOLEAN
+NTAPI
+WinStationStopHeadlessSession(
+    _In_ ULONG SessionId
+    );
+
+// rev
+/**
+ * The WinStationGetInitialApplicationEnvironmentVariables routine retrieves the environment variables of the initial application of a session.
+ *
+ * \param[in] SessionId The identifier of the session, or LOGONID_CURRENT for the current session.
+ * \param[out] EnvironmentVariables A pointer to a structure that receives the variables. Free them with WinStationFreeEnvironmentVariables.
+ * \return Nonzero if the operation succeeds; otherwise, zero. Call GetLastError for the error.
+ * \remarks Fails with ERROR_NOT_SUPPORTED unless the feature is enabled.
+ */
+NTSYSAPI
+BOOLEAN
+NTAPI
+WinStationGetInitialApplicationEnvironmentVariables(
+    _In_ ULONG SessionId,
+    _Out_ PTS_ENVIRONMENT_VARIABLES EnvironmentVariables
+    );
+
+// rev
+/**
+ * The WinStationFreeEnvironmentVariables routine frees the environment variables and clears the structure.
+ *
+ * \param[in,out] EnvironmentVariables A pointer to the structure to free and clear.
+ * \return Nonzero if the operation succeeds; otherwise, zero. Call GetLastError for the error.
+ * \remarks Fails with ERROR_NOT_SUPPORTED unless the feature is enabled.
+ */
+NTSYSAPI
+BOOLEAN
+NTAPI
+WinStationFreeEnvironmentVariables(
+    _Inout_opt_ PTS_ENVIRONMENT_VARIABLES EnvironmentVariables
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #endif

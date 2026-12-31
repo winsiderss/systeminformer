@@ -274,7 +274,7 @@ VOID NetworkDeviceCreateGraphs(
     PhInitializeGraphState(&Context->GraphSendState);
     PhInitializeGraphState(&Context->GraphReceiveState);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = NetworkDeviceGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -944,7 +944,7 @@ VOID NetworkDeviceSysInfoInitializing(
     context->AdapterEntry = PhReferenceObject(AdapterEntry);
     context->AdapterEntry->PendingQuery = TRUE;
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     section.Context = context;
     section.Callback = NetworkDeviceSectionCallback;
     section.Name = text;

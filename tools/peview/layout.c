@@ -950,7 +950,7 @@ NTSTATUS PvGetFileAllocatedRanges(
         input.FileOffset.QuadPart = output[outputCount - 1].FileOffset.QuadPart + output[outputCount - 1].Length.QuadPart;
         input.Length.QuadPart = fileSize.QuadPart - input.FileOffset.QuadPart;
 
-        if (input.Length.QuadPart == 0)
+        if (PhLargeIntegerEqualToZero(input.Length))
             break;
     }
 

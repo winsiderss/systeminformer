@@ -275,7 +275,7 @@ PPH_SERVICE_NODE PhAddServiceNode(
     PPH_SERVICE_NODE serviceNode;
 
     serviceNode = PhAllocate(PhEmGetObjectSize(EmServiceNodeType, sizeof(PH_SERVICE_NODE)));
-    memset(serviceNode, 0, sizeof(PH_SERVICE_NODE));
+    RtlZeroMemory(serviceNode, sizeof(PH_SERVICE_NODE));
     PhInitializeTreeNewNode(&serviceNode->Node);
 
     if (PhServiceTreeListStateHighlighting && RunId != 1)
@@ -293,7 +293,7 @@ PPH_SERVICE_NODE PhAddServiceNode(
     PhReferenceObject(ServiceItem);
     serviceNode->ServiceItem = ServiceItem;
 
-    memset(serviceNode->TextCache, 0, sizeof(PH_STRINGREF) * PHSVTLC_MAXIMUM);
+    RtlZeroMemory(serviceNode->TextCache, sizeof(PH_STRINGREF) * PHSVTLC_MAXIMUM);
     serviceNode->Node.TextCache = serviceNode->TextCache;
     serviceNode->Node.TextCacheSize = PHSVTLC_MAXIMUM;
 
@@ -410,7 +410,7 @@ VOID PhUpdateServiceNode(
     _In_ PPH_SERVICE_NODE ServiceNode
     )
 {
-    memset(ServiceNode->TextCache, 0, sizeof(PH_STRINGREF) * PHSVTLC_MAXIMUM);
+    RtlZeroMemory(ServiceNode->TextCache, sizeof(PH_STRINGREF) * PHSVTLC_MAXIMUM);
 
     PhClearReference(&ServiceNode->TooltipText);
 
@@ -897,7 +897,7 @@ static PPH_SERVICE_NODE PhpCreateServiceGroupNode(
     PhSetReference(&groupNode->GroupText, GroupText);
     groupNode->Children = PhCreateList(8);
 
-    memset(groupNode->TextCache, 0, sizeof(PH_STRINGREF) * PHSVTLC_MAXIMUM);
+    RtlZeroMemory(groupNode->TextCache, sizeof(PH_STRINGREF) * PHSVTLC_MAXIMUM);
     groupNode->Node.TextCache = groupNode->TextCache;
     groupNode->Node.TextCacheSize = PHSVTLC_MAXIMUM;
 
@@ -1420,14 +1420,14 @@ BOOLEAN NTAPI PhpServiceTreeNewCallback(
             switch (keyEvent->VirtualKey)
             {
             case 'C':
-                if (GetKeyState(VK_CONTROL) < 0)
+                if (PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_COPY, 0);
                 break;
             case VK_DELETE:
                 SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_DELETE, 0);
                 break;
             case VK_RETURN:
-                if (GetKeyState(VK_CONTROL) >= 0)
+                if (!PhGetKeyState(VK_CONTROL))
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_PROPERTIES, 0);
                 else
                     SendMessage(PhMainWndHandle, WM_COMMAND, ID_SERVICE_OPENFILELOCATION, 0);

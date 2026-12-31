@@ -110,7 +110,7 @@ VOID AtpCenterWindowOnUserMonitor(
             monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
     }
 
-    memset(&monitorInfo, 0, sizeof(MONITORINFO));
+    RtlZeroMemory(&monitorInfo, sizeof(MONITORINFO));
     monitorInfo.cbSize = sizeof(MONITORINFO);
 
     if (!monitor || !GetMonitorInfo(monitor, &monitorInfo))
@@ -475,7 +475,7 @@ HICON AtpCreateRequestIcon(
     if (!clientBitmap)
         return NULL;
 
-    memset(&bitmapInfo, 0, sizeof(BITMAPINFO));
+    RtlZeroMemory(&bitmapInfo, sizeof(BITMAPINFO));
     bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bitmapInfo.bmiHeader.biWidth = largeSize;
     bitmapInfo.bmiHeader.biHeight = -largeSize;
@@ -500,7 +500,7 @@ HICON AtpCreateRequestIcon(
         SelectObject(sourceDc, oldSource);
         SelectObject(compositeDc, oldComposite);
 
-        memset(&iconInfo, 0, sizeof(ICONINFO));
+        RtlZeroMemory(&iconInfo, sizeof(ICONINFO));
         iconInfo.fIcon = TRUE;
         iconInfo.hbmMask = maskBitmap;
         iconInfo.hbmColor = compositeBitmap;
@@ -693,7 +693,7 @@ HRESULT CALLBACK AtpConsentDialogCallback(
                 {
                     FLASHWINFO flash;
 
-                    memset(&flash, 0, sizeof(FLASHWINFO));
+                    RtlZeroMemory(&flash, sizeof(FLASHWINFO));
                     flash.cbSize = sizeof(FLASHWINFO);
                     flash.hwnd = WindowHandle;
                     flash.dwFlags = FLASHW_ALL | FLASHW_TIMERNOFG;
@@ -797,7 +797,7 @@ VOID AtpCreateSessionPolicyControls(
     HWND combo;
     LONG index;
 
-    memset(&row, 0, sizeof(AT_BUTTON_ROW));
+    RtlZeroMemory(&row, sizeof(AT_BUTTON_ROW));
     row.DialogHandle = DialogHandle;
     EnumChildWindows(DialogHandle, AtpFindLeftmostButton, (LPARAM)&row);
 
@@ -817,7 +817,7 @@ VOID AtpCreateSessionPolicyControls(
     // The drop-down is as wide as its widest item plus the arrow and the edit padding.
     for (i = 0; i < RTL_NUMBER_OF(items); i++)
     {
-        memset(&textRect, 0, sizeof(RECT));
+        RtlZeroMemory(&textRect, sizeof(RECT));
         DrawText(hdc, items[i], -1, &textRect, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
         itemWidth = max(itemWidth, textRect.right);
     }
@@ -826,14 +826,14 @@ VOID AtpCreateSessionPolicyControls(
 
     // The long label when the row has room for it and the drop-down, else the short one.
     labelText = longLabel;
-    memset(&textRect, 0, sizeof(RECT));
+    RtlZeroMemory(&textRect, sizeof(RECT));
     DrawText(hdc, labelText, -1, &textRect, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
     labelWidth = textRect.right;
 
     if (labelWidth + gap + comboWidth > available)
     {
         labelText = shortLabel;
-        memset(&textRect, 0, sizeof(RECT));
+        RtlZeroMemory(&textRect, sizeof(RECT));
         DrawText(hdc, labelText, -1, &textRect, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
         labelWidth = textRect.right;
     }
@@ -1008,7 +1008,7 @@ NTSTATUS NTAPI AtpConsentDialogWorker(
 
         // No owner on purpose: an owner is disabled for the dialog's lifetime, and the user may
         // want to inspect the target in the main window before answering.
-        memset(&config, 0, sizeof(TASKDIALOGCONFIG));
+        RtlZeroMemory(&config, sizeof(TASKDIALOGCONFIG));
         config.cbSize = sizeof(TASKDIALOGCONFIG);
         config.hInstance = PluginInstance->DllBase;
         config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CALLBACK_TIMER | TDF_SIZE_TO_CONTENT;

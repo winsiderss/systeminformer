@@ -79,10 +79,22 @@ static PH_TN_FILTER_SUPPORT FilterSupport;
 
 CONST BOOLEAN PhProcessTreeListStateHighlighting = TRUE;
 static PPH_POINTER_LIST ProcessNodeStateList = NULL; // list of nodes which need to be processed
-static ULONG PhProcessTreeColumnHeaderCacheLength = 0;
-static PVOID PhProcessTreeColumnHeaderCache = NULL;
-static ULONG PhProcessTreeColumnHeaderTextCacheLength = 0;
-static PVOID PhProcessTreeColumnHeaderTextCache = NULL;
+static const ULONG PhpProcessHeaderColumnIds[] =
+{
+    PHPRTLC_CPU, PHPRTLC_IOTOTALRATE, PHPRTLC_PRIVATEBYTES, PHPRTLC_PEAKPRIVATEBYTES,
+    PHPRTLC_WORKINGSET, PHPRTLC_PEAKWORKINGSET, PHPRTLC_PRIVATEWS, PHPRTLC_VIRTUALSIZE,
+    PHPRTLC_PEAKVIRTUALSIZE, PHPRTLC_PAGEFAULTS, PHPRTLC_THREADS, PHPRTLC_HANDLES,
+    PHPRTLC_GDIHANDLES, PHPRTLC_USERHANDLES, PHPRTLC_IORORATE, PHPRTLC_IOWRATE,
+    PHPRTLC_CYCLES, PHPRTLC_CYCLESDELTA, PHPRTLC_CONTEXTSWITCHES,
+    PHPRTLC_CONTEXTSWITCHESDELTA, PHPRTLC_IOREADS, PHPRTLC_IOWRITES, PHPRTLC_IOOTHER,
+    PHPRTLC_IOREADBYTES, PHPRTLC_IOWRITEBYTES, PHPRTLC_IOOTHERBYTES,
+    PHPRTLC_IOTOTALBYTES, PHPRTLC_IOREADSDELTA, PHPRTLC_IOWRITESDELTA,
+    PHPRTLC_IOOTHERDELTA, PHPRTLC_PAGEDPOOL, PHPRTLC_PEAKPAGEDPOOL,
+    PHPRTLC_NONPAGEDPOOL, PHPRTLC_PEAKNONPAGEDPOOL, PHPRTLC_PRIVATEBYTESDELTA,
+    PHPRTLC_CPUCORECYCLES, PHPRTLC_COMMITSIZE, PHPRTLC_CPUAVERAGE,
+    PHPRTLC_CPUKERNEL, PHPRTLC_CPUUSER
+};
+static PPH_TREENEW_HEADER_TEXT_CACHE PhpProcessHeaderTextCaches = NULL;
 
 static HDC GraphContext = NULL;
 static LONG GraphContextWidth = 0;
@@ -256,27 +268,23 @@ VOID PhInitializeProcessTreeList(
     }
 }
 
-VOID PhInitializeProcessTreeColumnHeaderCache(
+VOID PhpInitializeProcessTreeColumnHeaderCache(
     VOID
     )
 {
-    PH_TREENEW_SET_HEADER_CACHE processTreeColumnHeaderCache;
-    ULONG columnCount = TreeNew_GetColumnCount(ProcessTreeListHandle);
+    if (!PhpProcessHeaderTextCaches)
+        PhpProcessHeaderTextCaches = PhAllocateZero(sizeof(PH_TREENEW_HEADER_TEXT_CACHE) * RTL_NUMBER_OF(PhpProcessHeaderColumnIds));
 
-    // TODO: This creates a text cache for all columns wasting space since
-    // only some provide header text support. We should switch to the same treenode
-    // caching where nodes provide the cache instead of the control. (dmex)
+    for (ULONG i = 0; i < RTL_NUMBER_OF(PhpProcessHeaderColumnIds); i++)
+    {
+        PH_TREENEW_COLUMN column;
 
-    PhProcessTreeColumnHeaderCacheLength = columnCount * sizeof(PH_STRINGREF);
-    PhProcessTreeColumnHeaderCache = PhAllocateZero(PhProcessTreeColumnHeaderCacheLength);
-
-    PhProcessTreeColumnHeaderTextCacheLength = columnCount * (PH_TREENEW_HEADER_TEXT_SIZE_MAX * sizeof(WCHAR));
-    PhProcessTreeColumnHeaderTextCache = PhAllocateZero(PhProcessTreeColumnHeaderTextCacheLength);
-
-    processTreeColumnHeaderCache.HeaderTreeColumnMax = columnCount;
-    processTreeColumnHeaderCache.HeaderTreeColumnStringCache = PhProcessTreeColumnHeaderCache;
-    processTreeColumnHeaderCache.HeaderTreeColumnTextCache = PhProcessTreeColumnHeaderTextCache;
-    TreeNew_SetColumnTextCache(ProcessTreeListHandle, &processTreeColumnHeaderCache);
+        if (TreeNew_GetColumn(ProcessTreeListHandle, PhpProcessHeaderColumnIds[i], &column))
+        {
+            column.HeaderTextCache = &PhpProcessHeaderTextCaches[i];
+            TreeNew_SetColumn(ProcessTreeListHandle, TN_COLUMN_HEADERTEXTCACHE, &column);
+        }
+    }
 }
 
 VOID PhLoadSettingsProcessTreeUpdateMask(
@@ -323,7 +331,7 @@ VOID PhLoadSettingsProcessTreeUpdateMask(
         ClearFlag(PhProcessProviderFlagsMask, PH_PROCESS_PROVIDER_FLAG_AVERAGE);
 #endif
 
-    PhInitializeProcessTreeColumnHeaderCache();
+    PhpInitializeProcessTreeColumnHeaderCache();
 }
 
 VOID PhLoadSettingsProcessTreeList(
@@ -454,7 +462,7 @@ PPH_PROCESS_NODE PhAddProcessNode(
     ULONG i;
 
     processNode = PhAllocate(PhEmGetObjectSize(EmProcessNodeType, sizeof(PH_PROCESS_NODE)));
-    memset(processNode, 0, sizeof(PH_PROCESS_NODE));
+    RtlZeroMemory(processNode, sizeof(PH_PROCESS_NODE));
     PhInitializeTreeNewNode(&processNode->Node);
 
     // Apply only to the initial snapshot; preserve expansion state on later updates.
@@ -477,7 +485,7 @@ PPH_PROCESS_NODE PhAddProcessNode(
     processNode->ProcessItem = ProcessItem;
     PhReferenceObject(ProcessItem);
 
-    memset(processNode->TextCache, 0, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
+    RtlZeroMemory(processNode->TextCache, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
     processNode->Node.TextCache = processNode->TextCache;
     processNode->Node.TextCacheSize = PHPRTLC_MAXIMUM;
 
@@ -724,7 +732,7 @@ VOID PhUpdateProcessNode(
     _In_ PPH_PROCESS_NODE ProcessNode
     )
 {
-    memset(ProcessNode->TextCache, 0, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
+    RtlZeroMemory(ProcessNode->TextCache, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
 
     PhClearReference(&ProcessNode->TooltipText);
 
@@ -810,9 +818,22 @@ VOID PhTickProcessNodes(
 
     // Header text invalidation (dmex)
 
-    if (PhProcessTreeColumnHeaderCache)
+    if (PhpProcessHeaderTextCaches)
     {
-        memset(PhProcessTreeColumnHeaderCache, 0, PhProcessTreeColumnHeaderCacheLength);
+        for (ULONG j = 0; j < RTL_NUMBER_OF(PhpProcessHeaderColumnIds); j++)
+            PhInitializeEmptyStringRef(&PhpProcessHeaderTextCaches[j].Text);
+    }
+
+    for (PLIST_ENTRY entry = ProcessTreeListCm.ColumnListHead.Flink;
+        entry != &ProcessTreeListCm.ColumnListHead;
+        entry = entry->Flink)
+    {
+        PPH_CM_COLUMN column;
+
+        column = CONTAINING_RECORD(entry, PH_CM_COLUMN, ListEntry);
+
+        if (column->HeaderTextCache)
+            PhInitializeEmptyStringRef(&column->HeaderTextCache->Text);
     }
 
     // Node text invalidation, node updates
@@ -822,7 +843,7 @@ VOID PhTickProcessNodes(
         PPH_PROCESS_NODE node = ProcessNodeList->Items[i];
 
         // The name and PID never change, so we don't invalidate that.
-        memset(&node->TextCache[2], 0, sizeof(PH_STRINGREF) * (PHPRTLC_MAXIMUM - 2));
+        RtlZeroMemory(&node->TextCache[2], sizeof(PH_STRINGREF) * (PHPRTLC_MAXIMUM - 2));
         node->ValidMask &= PHPN_OSCONTEXT | PHPN_IMAGE | PHPN_DPIAWARENESS | PHPN_APPID | PHPN_DESKTOPINFO | PHPN_CODEPAGE | PHPN_GRANTEDACCESS; // Items that always remain valid
 
         // The DPI awareness defaults to unaware if not set or declared in the manifest in which case
@@ -1086,7 +1107,7 @@ static VOID PhpUpdateProcessNodeWsCounters(
         }
 
         if (!success)
-            memset(&ProcessNode->WsCounters, 0, sizeof(PH_PROCESS_WS_COUNTERS));
+            RtlZeroMemory(&ProcessNode->WsCounters, sizeof(PH_PROCESS_WS_COUNTERS));
 
         SetFlag(ProcessNode->ValidMask, PHPN_WSCOUNTERS);
     }
@@ -1961,7 +1982,7 @@ static VOID PhpUpdateProcessNodeMitigationPolicies(
                     {
                         PROCESS_MITIGATION_USER_SHADOW_STACK_POLICY policyData;
 
-                        memset(&policyData, 0, sizeof(PROCESS_MITIGATION_USER_SHADOW_STACK_POLICY));
+                        RtlZeroMemory(&policyData, sizeof(PROCESS_MITIGATION_USER_SHADOW_STACK_POLICY));
                         policyData.EnableUserShadowStack = shadowStackInformation.KernelCetEnabled;
                         policyData.EnableUserShadowStackStrictMode = shadowStackInformation.KernelCetEnabled;
                         policyData.AuditUserShadowStack = shadowStackInformation.KernelCetAuditModeEnabled;
@@ -3250,6 +3271,15 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
 
     switch (Message)
     {
+    case TreeNewDestroying:
+        if (PhpProcessHeaderTextCaches)
+        {
+            PhFree(PhpProcessHeaderTextCaches);
+            PhpProcessHeaderTextCaches = NULL;
+        }
+        PhCmDeleteManager(&ProcessTreeListCm);
+        ProcessTreeListHandle = NULL;
+        return TRUE;
     case TreeNewGetChildren:
         {
             PPH_TREENEW_GET_CHILDREN getChildren = Parameter1;
@@ -3529,8 +3559,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoReadDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoWriteDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoOtherDelta.Delta), &number);
-                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                            number = 0;
+                        number = PhGetProcessProviderRate(number);
                     }
 
                     if (number != 0)
@@ -3775,8 +3804,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     {
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoReadDelta.Delta), &number);
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoOtherDelta.Delta), &number);
-                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                            number = 0;
+                        number = PhGetProcessProviderRate(number);
                     }
 
                     if (number != 0)
@@ -3797,8 +3825,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     if (processItem->IoReadDelta.Delta != processItem->IoReadDelta.Value)
                     {
                         PhpAggregateFieldIfNeeded(node, AggregateTypeInt64, AggregateProcessItem, processItem, FIELD_OFFSET(PH_PROCESS_ITEM, IoWriteDelta.Delta), &number);
-                        if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                            number = 0;
+                        number = PhGetProcessProviderRate(number);
                     }
 
                     if (number != 0)
@@ -5154,7 +5181,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
             case PHPRTLC_CPUHISTORY:
             case PHPRTLC_PRIVATEBYTESHISTORY:
             case PHPRTLC_IOHISTORY:
-                memset(&drawInfo, 0, sizeof(PH_GRAPH_DRAW_INFO));
+                RtlZeroMemory(&drawInfo, sizeof(PH_GRAPH_DRAW_INFO));
                 drawInfo.Step = 2;
                 drawInfo.Width = rect.right - rect.left - 1 + drawInfo.Step; // leave a small gap; one more sample scrolls in from the left
                 drawInfo.Height = rect.bottom - rect.top - 1; // leave a small gap
@@ -5525,11 +5552,19 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
         return TRUE;
     case TreeNewGetHeaderText:
         {
-            PPH_TREENEW_GET_HEADER_TEXT getHeaderText = Parameter1;
-            PPH_TREENEW_COLUMN column = getHeaderText->Column;
+            PPH_TREENEW_GET_HEADER_TEXT getHeaderText;
+            PPH_TREENEW_COLUMN column;
             SIZE_T returnLength;
-            FLOAT decimal = 0;
-            ULONG64 number = 0;
+            FLOAT decimal;
+            ULONG64 number;
+
+            getHeaderText = Parameter1;
+            column = getHeaderText->Column;
+            decimal = 0;
+            number = 0;
+
+            if (!getHeaderText->TextCache)
+                return FALSE;
 
             switch (column->Id)
             {
@@ -5804,8 +5839,7 @@ BOOLEAN NTAPI PhpProcessTreeNewCallback(
                     if (number == 0)
                         break;
 
-                    if (!PhMultiplyDivide128(number, 1000, PhProcessProviderElapsedMilliseconds, 0, &number))
-                        number = 0;
+                    number = PhGetProcessProviderRate(number);
                     PhInitFormatSize(&format[0], number);
                     PhInitFormatS(&format[1], L"/s");
 
@@ -6355,7 +6389,7 @@ VOID PhInvalidateAllProcessNodes(
     {
         PPH_PROCESS_NODE node = ProcessNodeList->Items[i];
 
-        memset(node->TextCache, 0, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
+        RtlZeroMemory(node->TextCache, sizeof(PH_STRINGREF) * PHPRTLC_MAXIMUM);
         PhInvalidateTreeNewNode(&node->Node, TN_CACHE_COLOR);
         node->ValidMask = 0;
 

@@ -182,11 +182,9 @@ TpSetPoolThreadBasePriority(
 /**
  * Creates a cleanup group that applications can use to track one or more thread pool callbacks.
  *
- * \param[out] CleanupGroup A pointer to a variable that receives the address of the newly allocated cleanup
- * group.
+ * \param[out] CleanupGroup A pointer to a variable that receives the address of the newly allocated cleanup group.
  * \return NTSTATUS Successful or errant status.
- * \sa
- * https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-createthreadpoolcleanupgroup
+ * \sa https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-createthreadpoolcleanupgroup
  * \remarks A cleanup group owns registrations of member callback objects; release group members first, then
  * release the group itself. Cancellation does not imply that an executing callback has returned.
  */
@@ -202,8 +200,7 @@ TpAllocCleanupGroup(
  * Closes the specified cleanup group.
  *
  * \param[in,out] CleanupGroup A pointer to a TP_CLEANUP_GROUP structure that defines the cleanup group.
- * \sa
- * https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-closethreadpoolcleanupgroup
+ * \sa https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-closethreadpoolcleanupgroup
  * \remarks A cleanup group owns registrations of member callback objects; release group members first, then
  * release the group itself. Cancellation does not imply that an executing callback has returned.
  */
@@ -993,5 +990,287 @@ NTAPI
 TpCheckTerminateWorker(
     _In_ HANDLE Thread
     );
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
+typedef struct _TP_JOB TP_JOB, *PTP_JOB;
+
+// rev
+/**
+ * Defines the callback function for job object notifications.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \param[in,out] Context Optional application-defined data specified when the job notification object was created.
+ * \param[in] Job A pointer to the job notification object.
+ * \param[in] Message The job object message (JOB_OBJECT_MSG_*).
+ * \param[in] MessageValue The value sent with the message.
+ * \param[in] Status The completion status.
+ * \remarks The argument order is from disassembly. The type and parameter names are inferred.
+ */
+typedef _Function_class_(TP_JOB_CALLBACK)
+VOID NTAPI TP_JOB_CALLBACK(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance,
+    _Inout_opt_ PVOID Context,
+    _In_ PTP_JOB Job,
+    _In_ ULONG_PTR Message,
+    _In_opt_ PVOID MessageValue,
+    _In_ NTSTATUS Status
+    );
+typedef TP_JOB_CALLBACK *PTP_JOB_CALLBACK;
+
+// rev
+/**
+ * Allocates a job notification object and associates the job object with the completion port of the pool.
+ *
+ * \param[out] JobReturn A pointer to a variable that receives the new job notification object.
+ * \param[in] JobHandle A handle to the job object.
+ * \param[in] Callback The callback function to execute for job notifications.
+ * \param[in,out] Context Optional application-defined data to pass to the callback function.
+ * \param[in] CallbackEnviron Optional callback environment for the callback.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpAllocJobNotification(
+    _Out_ PTP_JOB *JobReturn,
+    _In_ HANDLE JobHandle,
+    _In_ PTP_JOB_CALLBACK Callback,
+    _Inout_opt_ PVOID Context,
+    _In_opt_ PTP_CALLBACK_ENVIRON CallbackEnviron
+    );
+
+// rev
+/**
+ * Releases a job notification object.
+ *
+ * \param[in,out] Job A pointer to the job notification object.
+ */
+NTSYSAPI
+VOID
+NTAPI
+TpReleaseJobNotification(
+    _Inout_ PTP_JOB Job
+    );
+
+// rev
+/**
+ * Stops job notifications and waits for the outstanding callbacks to finish.
+ *
+ * \param[in,out] Job A pointer to the job notification object.
+ */
+NTSYSAPI
+VOID
+NTAPI
+TpWaitForJobNotification(
+    _Inout_ PTP_JOB Job
+    );
+
+// rev
+/**
+ * Marks the callback instance as having detected an unrecoverable error.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpCallbackDetectedUnrecoverableError(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance
+    );
+
+// rev
+/**
+ * Excludes the running callback from the concurrency of the pool.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpCallbackIndependent(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance
+    );
+
+// private
+/**
+ * Sends a copy of an ALPC message when the callback completes.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \param[in] PortHandle A handle to the ALPC port of the completion object.
+ * \param[in] Flags The ALPC message flags.
+ * \param[in] SendMessage The message to copy and send.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpCallbackSendAlpcMessageOnCompletion(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance,
+    _In_ HANDLE PortHandle,
+    _In_ ULONG Flags,
+    _In_ PPORT_MESSAGE SendMessage
+    );
+
+// rev
+/**
+ * Sends the pending ALPC message without waiting for the callback to complete.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpCallbackSendPendingAlpcMessage(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance
+    );
+
+// rev
+/**
+ * Disables the state checks that are made after each callback of a pool.
+ *
+ * \param[in,out] Pool A pointer to a TP_POOL structure that defines the thread pool.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpDisablePoolCallbackChecks(
+    _Inout_ PTP_POOL Pool
+    );
+
+// rev
+/**
+ * Raises the maximum number of threads of the default pool.
+ *
+ * \param[in] MaxThreads The maximum number of threads.
+ */
+NTSYSAPI
+VOID
+NTAPI
+TpSetDefaultPoolMaxThreads(
+    _In_ ULONG MaxThreads
+    );
+
+// rev
+/**
+ * Raises the stack reserve and commit sizes of the default pool.
+ *
+ * \param[in] PoolStackInformation A pointer to a TP_POOL_STACK_INFORMATION structure that specifies stack reserve and commit sizes.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpSetDefaultPoolStackInformation(
+    _In_ PTP_POOL_STACK_INFORMATION PoolStackInformation
+    );
+
+// rev
+/**
+ * Sets the soft limit for the number of threads of a pool (WorkerFactoryThreadSoftMaximum).
+ *
+ * \param[in,out] Pool A pointer to a TP_POOL structure that defines the thread pool.
+ * \param[in] MaxThreads The soft limit for the number of threads.
+ */
+NTSYSAPI
+VOID
+NTAPI
+TpSetPoolMaxThreadsSoftLimit(
+    _Inout_ PTP_POOL Pool,
+    _In_ ULONG MaxThreads
+    );
+
+// rev
+/**
+ * Sets the CPU sets for the threads of a pool (WorkerFactoryThreadCpuSets).
+ *
+ * \param[in,out] Pool A pointer to a TP_POOL structure that defines the thread pool.
+ * \param[in] CpuSets A pointer to the CPU sets bitmap.
+ * \param[in] CpuSetsLength The size of the bitmap in bytes.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpSetPoolThreadCpuSets(
+    _Inout_ PTP_POOL Pool,
+    _In_reads_bytes_(CpuSetsLength) PVOID CpuSets,
+    _In_ ULONG CpuSetsLength
+    );
+
+// rev
+/**
+ * Sets the idle timeout for the threads of a pool (WorkerFactoryIdleTimeout).
+ *
+ * \param[in,out] Pool A pointer to a TP_POOL structure that defines the thread pool.
+ * \param[in] Timeout The relative timeout. Must be negative.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpSetPoolWorkerThreadIdleTimeout(
+    _Inout_ PTP_POOL Pool,
+    _In_ LONGLONG Timeout
+    );
+
+// rev
+/**
+ * Retrieves the number of outstanding callbacks of a timer.
+ *
+ * \param[in,out] Timer A pointer to a TP_TIMER structure that defines the timer object.
+ * \return The number of outstanding callbacks.
+ */
+NTSYSAPI
+ULONG
+NTAPI
+TpTimerOutstandingCallbackCount(
+    _Inout_ PTP_TIMER Timer
+    );
+
+// rev
+/**
+ * Releases the idle threads of all pools in the process.
+ */
+NTSYSAPI
+VOID
+NTAPI
+TpTrimPools(
+    VOID
+    );
+
+// rev
+/**
+ * Sets the work-on-behalf ticket for the callback instance and the current thread.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \param[in] WorkOnBehalfTicket A pointer to the work-on-behalf ticket.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpWorkOnBehalfSetTicket(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance,
+    _In_ PALPC_WORK_ON_BEHALF_TICKET WorkOnBehalfTicket
+    );
+
+// rev
+/**
+ * Clears the work-on-behalf ticket for the callback instance and the current thread.
+ *
+ * \param[in,out] Instance A pointer to a TP_CALLBACK_INSTANCE structure that defines the callback instance.
+ * \return NTSTATUS Successful or errant status.
+ */
+NTSYSAPI
+NTSTATUS
+NTAPI
+TpWorkOnBehalfClearTicket(
+    _Inout_ PTP_CALLBACK_INSTANCE Instance
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #endif // _NTTP_H

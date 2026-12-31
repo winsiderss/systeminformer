@@ -251,12 +251,7 @@ INT WINAPI wWinMain(
 
     PvAddRecentFile(PvFileName);
 
-    if (PhEndsWithString2(PvFileName, L".lib", TRUE))
-    {
-        PvStartPageFinishLoading();
-        PvLibProperties();
-    }
-    else if (PhEndsWithString2(PvFileName, L".pdb", TRUE))
+    if (PhEndsWithString2(PvFileName, L".pdb", TRUE))
     {
         PvStartPageFinishLoading();
         PvPdbProperties();
@@ -306,33 +301,40 @@ INT WINAPI wWinMain(
                 fileHandle,
                 &PvMappedImage
                 );
-            NtClose(fileHandle);
-
-            if (NT_SUCCESS(status))
+            if (status == STATUS_IMAGE_SUBSYSTEM_NOT_PRESENT)
             {
-                switch (PvMappedImage.Signature)
+                status = PvLibProperties(fileHandle);
+                NtClose(fileHandle);
+            }
+            else
+            {
+                NtClose(fileHandle);
+                if (NT_SUCCESS(status))
                 {
-                case IMAGE_DOS_SIGNATURE:
+                    switch (PvMappedImage.Signature)
                     {
-                        if (PhGetIntegerSetting(L"EnableLegacyPropertiesDialog"))
+                    case IMAGE_DOS_SIGNATURE:
                         {
-                            PvStartPageFinishLoading();
-                            PvPeProperties();
+                            if (PhGetIntegerSetting(L"EnableLegacyPropertiesDialog"))
+                            {
+                                PvStartPageFinishLoading();
+                                PvPeProperties();
+                            }
+                            else
+                                PvShowPePropertiesWindow();
                         }
-                        else
-                            PvShowPePropertiesWindow();
+                        break;
+                    case IMAGE_ELF_SIGNATURE:
+                        PvStartPageFinishLoading();
+                        PvExlfProperties();
+                        break;
+                    default:
+                        status = STATUS_IMAGE_SUBSYSTEM_NOT_PRESENT;
+                        break;
                     }
-                    break;
-                case IMAGE_ELF_SIGNATURE:
-                    PvStartPageFinishLoading();
-                    PvExlfProperties();
-                    break;
-                default:
-                    status = STATUS_IMAGE_SUBSYSTEM_NOT_PRESENT;
-                    break;
-                }
 
-                PhUnloadMappedImage(&PvMappedImage);
+                    PhUnloadMappedImage(&PvMappedImage);
+                }
             }
         }
 

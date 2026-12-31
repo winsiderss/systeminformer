@@ -147,7 +147,7 @@ typedef struct _OBJECT_NAME_INFORMATION
  * \remarks The fixed structure occupies 0x68 bytes on x64 and 0x60 bytes on x86, followed by the type name.
  * TypeName.Length excludes the terminating WCHAR; TypeName.MaximumLength includes it.
  * Each structure and its trailing name are rounded up to pointer alignment in ObjectTypesInformation output.
- * On x64, ObQueryTypeInfo does not write the four Total*Usage fields
+ * ObQueryTypeInfo does not write the four Total*Usage fields
  * or the four HighWater*Usage fields. Zero-initialize native output buffers, but do not
  * interpret those compatibility fields as measured pool/name/handle-table usage. The
  * WoW64 thunk copies them from an intermediate buffer, so even pre-zeroing the x86
@@ -377,7 +377,7 @@ NtMakePermanentObject(
  * failure such as STATUS_MUTANT_NOT_OWNED or STATUS_SEMAPHORE_LIMIT_EXCEEDED ends
  * the call without waiting. Other signal-object types return STATUS_OBJECT_TYPE_MISMATCH.
  * \remarks Both handles are referenced, and WaitHandle's SYNCHRONIZE access is
- * checked, before signaling on x64. An invalid or inaccessible wait
+ * checked, before signaling. An invalid or inaccessible wait
  * handle therefore does not signal the first object. Event signaling sets the event;
  * semaphore signaling increments by 1; mutant signaling releases one acquisition.
  *
@@ -389,6 +389,8 @@ NtMakePermanentObject(
  * 0x80 without distinguishing these paths. STATUS_TIMEOUT (0x102), STATUS_USER_APC
  * (0xC0) and STATUS_ALERTED (0x101) also do not prove wait-object acquisition.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait
+ * \remarks The dispatcher accounts for negative relative timeouts using unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -421,6 +423,8 @@ NtSignalAndWaitForSingleObject(
  * the protected state before using it and release the mutant when finished.
  * An already-satisfied object can complete even with an expired deadline.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntwaitforsingleobject
+ * \remarks The dispatcher accounts for negative relative timeouts using unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -431,6 +435,72 @@ NtWaitForSingleObject(
     _In_ BOOLEAN Alertable,
     _In_opt_ PLARGE_INTEGER Timeout
     );
+
+// rev
+#define OB_WAIT_FLAG_ALERTABLE 0x00000001 // The wait can be interrupted by an alert or user APC.
+
+// private
+/**
+ * Identifies the payload of an OB_WAIT_EXTENDED_PARAMETER record.
+ */
+typedef enum _OB_WAIT_EXTENDED_PARAMETER_TYPE
+{
+    ObWaitForSingleObjectExtendedParameterTimeout = 0, // LargeInteger, stored inline
+    ObWaitForSingleObjectExtendedParameterHint = 1, // Pointer, user-mode AutoBoost context
+    ObWaitForSingleObjectExtendedParameterMax
+} OB_WAIT_EXTENDED_PARAMETER_TYPE, *POB_WAIT_EXTENDED_PARAMETER_TYPE;
+
+#define OB_WAIT_EXTENDED_PARAMETER_TYPE_BITS 8
+
+// private
+/**
+ * Extended parameter record for NtWaitForSingleObjectEx.
+ * \remarks The record is 16 bytes.
+ */
+typedef struct DECLSPEC_ALIGN(8) OB_WAIT_EXTENDED_PARAMETER
+{
+    struct
+    {
+        ULONG64 Type : OB_WAIT_EXTENDED_PARAMETER_TYPE_BITS;
+        ULONG64 Reserved : 64 - OB_WAIT_EXTENDED_PARAMETER_TYPE_BITS;
+    };
+
+    union
+    {
+        ULONG64 ULong64;
+        PVOID Pointer;
+        SIZE_T Size;
+        HANDLE Handle;
+        ULONG ULong;
+        BOOLEAN Boolean;
+        LARGE_INTEGER LargeInteger;
+    };
+} OB_WAIT_EXTENDED_PARAMETER, *POB_WAIT_EXTENDED_PARAMETER;
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
+// rev
+/**
+ * Waits for an object, with the timeout supplied as an extended parameter.
+ *
+ * \param Handle The handle to the wait object.
+ * \param Flags OB_WAIT_FLAG_*. Any other bit returns STATUS_INVALID_PARAMETER.
+ * \param ExtendedParameters Optional array of extended parameters, aligned to 8 bytes.
+ * \param ExtendedParameterCount The number of elements in ExtendedParameters.
+ * \return NTSTATUS Successful or errant status.
+ * \remarks The wait has no deadline unless an ObWaitForSingleObjectExtendedParameterTimeout record is present.
+ * An unknown record type returns STATUS_INVALID_PARAMETER.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtWaitForSingleObjectEx(
+    _In_ HANDLE Handle,
+    _In_ ULONG Flags,
+    _In_reads_opt_(ExtendedParameterCount) POB_WAIT_EXTENDED_PARAMETER ExtendedParameters,
+    _In_ ULONG ExtendedParameterCount
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_27H2)
 
 /**
  * Waits for one or all of an array of waitable objects. Use WaitAny to identify
@@ -452,7 +522,7 @@ NtWaitForSingleObject(
  * acquired and includes an abandoned mutant; the latter does not identify an index.
  * STATUS_TIMEOUT (0x102), STATUS_USER_APC (0xC0) and STATUS_ALERTED (0x101) do not
  * establish acquisition. Test the status category, not just NT_SUCCESS.
- * \remarks On the native x64 and WoW64 paths, invalid Count returns
+ * \remarks Invalid Count returns
  * STATUS_INVALID_PARAMETER_1, invalid WaitType returns STATUS_INVALID_PARAMETER_3,
  * and WaitAll with duplicate objects returns STATUS_INVALID_PARAMETER_MIX.
  * All handles are referenced and access-checked before entering the dispatcher wait;
@@ -462,6 +532,8 @@ NtWaitForSingleObject(
  * STATUS_INVALID_HANDLE. Cross-VM and special object paths
  * have additional restrictions; this is not a promise that any handle is waitable.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex
+ * \remarks The dispatcher accounts for negative relative timeouts using unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -476,7 +548,7 @@ NtWaitForMultipleObjects(
     );
 
 /**
- * Waits on an array of signed 32-bit handle values. The x64 kernel sign-extends
+ * Waits on an array of signed 32-bit handle values. The 64-bit kernel sign-extends
  * each LONG into its native handle array and uses the same dispatcher path as
  * NtWaitForMultipleObjects. The WoW64 NtWaitForMultipleObjects thunk calls this
  * native entry; its name does not mean that the array contains 64-bit HANDLEs.
@@ -492,11 +564,13 @@ NtWaitForMultipleObjects(
  * the selected index added to STATUS_WAIT_0 or STATUS_ABANDONED_WAIT_0 (0x80);
  * WaitAll returns 0 or STATUS_ABANDONED (0x80) without an index. Timeout (0x102)
  * and APC/alert interruption (0xC0/0x101) are not evidence of acquisition.
- * \remarks Invalid Count/WaitType return STATUS_INVALID_PARAMETER_1/_3 on x64. WaitAll rejects duplicate underlying objects
+ * \remarks Invalid Count/WaitType return STATUS_INVALID_PARAMETER_1/_3. WaitAll rejects duplicate underlying objects
  * with STATUS_INVALID_PARAMETER_MIX and does not partially consume signals on timeout.
  * See NtWaitForMultipleObjects for access checks and object restrictions. Native x64
  * invocation and the WoW64 forwarding path were checked separately; do not assume
  * every architecture exposes a separate user-mode export with this name.
+ * \remarks The dispatcher accounts for negative relative timeouts using unbiased interrupt time.
+ * Positive absolute deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -712,7 +786,7 @@ typedef struct _OBJECT_DIRECTORY_INFORMATION
  * \sa https://learn.microsoft.com/en-us/windows/win32/devnotes/ntquerydirectoryobject
  * \remarks Context is required even when RestartScan is TRUE. It is an enumeration position,
  * not a handle, and directory modifications can change what a later position denotes.
- * On the native x64 path, a single-entry short buffer returns STATUS_BUFFER_TOO_SMALL
+ * For native callers, a single-entry short buffer returns STATUS_BUFFER_TOO_SMALL
  * and ReturnLength includes the required entry, terminator record and both strings.
  * A multi-entry short buffer returns STATUS_MORE_ENTRIES, possibly with zero entries
  * and an unchanged Context. In that case grow the buffer rather than retrying forever
@@ -787,7 +861,7 @@ typedef struct _OBJECT_BOUNDARY_ENTRY
  * Items counts the trailing variable-sized entries; TotalSize covers the complete descriptor.
  * Entry types 1 (name), 2 (SID), and 3 (integrity label) are accepted. At most one name and one integrity
  * label entry are allowed; successive entries are aligned to 8-byte boundaries.
- * ObpCaptureBoundaryDescriptor on x64 requires a user-mode TotalSize
+ * ObpCaptureBoundaryDescriptor requires a user-mode TotalSize
  * from 16 through 32767 (0x7FFF) bytes and a 4-byte-aligned descriptor. Flag bit 0
  * requests adding the effective token's AppContainer SID when applicable. The caller
  * retains ownership; the kernel captures a copy for each create/open request.

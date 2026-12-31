@@ -24,7 +24,25 @@ enum class Channel : uint8_t {
     Microsoft_Windows_Direct3D9_Analytic = 0x10,
 };
 
-// Event descriptors:
+// Task and opcode metadata from the registered provider.
+enum class Task : uint16_t {
+    Present = 0x0001,                // Present_Start, Present_Stop
+    Reset = 0x0002,                  // Reset_Start, Reset_Stop
+    BindToDWM = 0x0003,              // BindToDWM_Info
+    DWMRedirection = 0x0004,         // DWMRedirection_Info
+    FlipExSurfaceTimeout = 0x0005,   // FlipExSurfaceTimeout_Info
+    FlipExSemaphoreTimeout = 0x0006, // FlipExSemaphoreTimeout_Info
+    GetPresentStats = 0x0007,        // GetPresentStats_Info
+    DynamicSwitch = 0x0008,          // DynamicSwitch_Info
+};
+
+enum class Opcode : uint8_t {
+    win_Info = 0x00,
+    win_Start = 0x01,
+    win_Stop = 0x02,
+};
+
+// Event descriptors from the registered provider on Windows build 26300.10251.
 #define EVENT_DESCRIPTOR_DECL(name_, id_, version_, channel_, level_, opcode_, task_, keyword_) struct name_ { \
     static uint16_t const Id      = id_; \
     static uint8_t  const Version = version_; \
@@ -36,7 +54,15 @@ enum class Channel : uint8_t {
 };
 
 EVENT_DESCRIPTOR_DECL(Present_Start, 0x0001, 0x00, 0x10, 0x00, 0x01, 0x0001, 0x8000000000000002)
-EVENT_DESCRIPTOR_DECL(Present_Stop , 0x0002, 0x00, 0x10, 0x00, 0x02, 0x0001, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Present_Stop, 0x0002, 0x00, 0x10, 0x00, 0x02, 0x0001, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Reset_Start, 0x0003, 0x00, 0x10, 0x00, 0x01, 0x0002, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(Reset_Stop, 0x0004, 0x00, 0x10, 0x00, 0x02, 0x0002, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(BindToDWM_Info, 0x0005, 0x00, 0x10, 0x00, 0x00, 0x0003, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(DWMRedirection_Info, 0x0006, 0x00, 0x10, 0x00, 0x00, 0x0004, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(FlipExSurfaceTimeout_Info, 0x0007, 0x00, 0x10, 0x00, 0x00, 0x0005, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(FlipExSemaphoreTimeout_Info, 0x0008, 0x00, 0x10, 0x00, 0x00, 0x0006, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(GetPresentStats_Info, 0x0009, 0x00, 0x10, 0x00, 0x00, 0x0007, 0x8000000000000002)
+EVENT_DESCRIPTOR_DECL(DynamicSwitch_Info, 0x000a, 0x00, 0x10, 0x00, 0x00, 0x0008, 0x8000000000000002)
 
 #undef EVENT_DESCRIPTOR_DECL
 

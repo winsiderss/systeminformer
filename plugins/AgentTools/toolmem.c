@@ -83,7 +83,7 @@ VOID AtpGetProcessHandles(
     PPH_LIST typeCounts;
     ULONG_PTR i;
 
-    memset(&localTarget, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(&localTarget, sizeof(AT_TARGET));
 
     // The detailed (sensitive) form is resolved and its process opened by the caller, held across
     // consent; the plain form resolves its own read-only target here.
@@ -1017,7 +1017,7 @@ VOID AtpSearchProcessStrings(
     ULONG64 seconds = AT_MEMORY_STRINGS_DEFAULT_SECONDS;
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_MEMORY_STRINGS_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_MEMORY_STRINGS_CONTEXT));
     context.Limit = AT_MEMORY_STRINGS_DEFAULT_RESULTS;
     context.Contains = AtGetArgumentString(Call->Arguments, "contains");
 

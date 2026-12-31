@@ -53,6 +53,7 @@ VOID PhAddDefaultSettings(
     PhpAddIntegerSetting(SETTING_ENABLE_NETWORK_BOUND_CONNECTIONS, L"1");
     PhpAddIntegerSetting(SETTING_ENABLE_NETWORK_RESOLVE, L"1");
     PhpAddIntegerSetting(SETTING_ENABLE_NETWORK_RESOLVE_DOH, L"0");
+    PhpAddIntegerSetting(SETTING_ENABLE_NETWORK_STACK_INTERFACE, L"0");
     PhpAddIntegerSetting(SETTING_ENABLE_MEM_STRINGS_TREE_DIALOG, L"0");
     PhpAddIntegerSetting(SETTING_ENABLE_MEM_STRINGS_BULK_SEARCH, L"1");
     PhpAddIntegerSetting(SETTING_ENABLE_PACKAGE_ICON_SUPPORT, L"0");
@@ -248,6 +249,8 @@ VOID PhAddDefaultSettings(
     PhpAddIntegerSetting(SETTING_COLOR_NETWORK_UNKNOWN_PROCESS, L"9314ff");
     PhpAddIntegerSetting(SETTING_USE_COLOR_NETWORK_SUBSYSTEM_PROCESS, L"1");
     PhpAddIntegerSetting(SETTING_COLOR_NETWORK_SUBSYSTEM_PROCESS, L"ff8000");
+    PhpAddIntegerSetting(SETTING_USE_COLOR_NETWORK_DUAL_MODE, L"1");
+    PhpAddIntegerSetting(SETTING_COLOR_NETWORK_DUAL_MODE, L"ffbe78");
     PhpAddIntegerSetting(SETTING_NON_POLL_FLUSH_INTERVAL, L"A"); // % 10
     PhpAddIntegerSetting(SETTING_NO_PURGE_PROCESS_RECORDS, L"0");
     PhpAddStringSetting(SETTING_OPTIONS_CUSTOM_COLOR_LIST, L"");
@@ -657,6 +660,8 @@ VOID PhUpdateCachedSettings(
     PH_GET_INTEGER_CACHED_SETTING(ColorNetworkUnknownProcess);
     PH_GET_INTEGER_CACHED_SETTING(UseColorNetworkSubsystemProcess);
     PH_GET_INTEGER_CACHED_SETTING(ColorNetworkSubsystemProcess);
+    PH_GET_INTEGER_CACHED_SETTING(UseColorNetworkDualMode);
+    PH_GET_INTEGER_CACHED_SETTING(ColorNetworkDualMode);
     PH_GET_INTEGER_CACHED_SETTING(UseColorEnvironmentCmd);
     PH_GET_INTEGER_CACHED_SETTING(ColorEnvironmentCmd);
     PH_GET_INTEGER_CACHED_SETTING(UseColorEnvironmentProcess);
@@ -717,6 +722,7 @@ VOID PhUpdateCachedSettings(
     PH_GET_INTEGER_CACHED_SETTING(EnableGraphMaxScale);
     PH_GET_INTEGER_CACHED_SETTING(EnableGraphMaxText);
     PH_GET_INTEGER_CACHED_SETTING(EnableNetworkResolveDoH);
+    PH_GET_INTEGER_CACHED_SETTING(EnableNetworkStackInterface);
     PH_GET_INTEGER_CACHED_SETTING(EnableVersionSupport);
     PH_GET_INTEGER_CACHED_SETTING(EnableHandleSnapshot);
 

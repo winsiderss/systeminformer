@@ -12,12 +12,21 @@
 
 #include <ph.h>
 #include <mapimg.h>
+#include <mapclr.h>
 #include <kphuser.h>
 #include <phintrin.h>
 
 #define PH_IMGCOHERENCY_NORMAL_SCAN_LIMIT         (40 * (1024 * 1024)) // 40Mib
 #define PH_IMGCOHERENCY_QUICK_SCAN_LIMIT          (PAGE_SIZE * 2)
 #define PH_IMGCOHERENCY_MIN_ENTRY_INSPECT         (PAGE_SIZE * 2)
+
+#define PH_IL_METHOD_FORMAT_MASK                   0x03
+#define PH_IL_METHOD_TINY_FORMAT                   0x02
+#define PH_IL_METHOD_FAT_FORMAT                    0x03
+#define PH_IL_METHOD_MORE_SECTIONS                 0x08
+#define PH_IL_METHOD_IMPL_FLAGS_MASK                0x07
+#define PH_IL_SECTION_FAT_FORMAT                   0x40
+#define PH_IL_SECTION_MORE_SECTIONS                0x80
 
 /**
 * Image coherency context, used during the calculation of the process
@@ -27,26 +36,29 @@ typedef struct _PH_IMAGE_COHERENCY_CONTEXT
 {
     PH_IMAGE_COHERENCY_SCAN_TYPE Type;        /**< Type of scan to perform */
 
-    SIZE_T CoherentBytes;                     /**< Updated during inspection, coherent bytes */
-    SIZE_T TotalBytes;                        /**< Updated during inspection, total bytes analyzed */
-    SIZE_T SkippedBytes;                      /**< Bytes skipped during inspection */
+    ULONG MappedImageBaseRva;                 /**< On-disk optional header image base RVA. */
+    ULONG MappedImageIatRva;                  /**< On-disk import address table RVA */
+    ULONG MappedImageIatSize;                 /**< On-disk import address table size */
+    ULONG MappedImageMaxRelocSize;
+
+    BOOLEAN MappedImageSkipIndexReady;
+    BOOLEAN ImageIsKernelModule;
 
     NTSTATUS MappedImageStatus;               /**< Status of initializing MappedImage */
     PH_MAPPED_IMAGE MappedImage;              /**< On-disk image mapping */
     PPH_HASHTABLE MappedImageReloc;           /**< On-disk mapped image relocations table */
-    ULONG MappedImageBaseRva;                 /**< On-disk optional header image base RVA. */
-    ULONG MappedImageIatRva;                  /**< On-disk import address table RVA */
-    ULONG MappedImageIatSize;                 /**< On-disk import address table size */
+    
     PULONG MappedImageRelocRvas;              /**< Sorted relocation starts for vector spans */
     ULONG MappedImageRelocRvaCount;
-    BOOLEAN MappedImageSkipIndexReady;
+
+    SIZE_T CoherentBytes;                     /**< Updated during inspection, coherent bytes */
+    SIZE_T TotalBytes;                        /**< Updated during inspection, total bytes analyzed */
+    SIZE_T SkippedBytes;                      /**< Bytes skipped during inspection */
 
     NTSTATUS RemoteMappedImageStatus;         /**< Status of initializing RemoteMappedImage */
     PH_REMOTE_MAPPED_IMAGE RemoteMappedImage; /**< Remote image mapping */
-
     PVOID RemoteImageBase;                    /**< Remote image base address */
     SIZE_T RemoteImageSize;                   /**< Remote image size */
-    BOOLEAN ImageIsKernelModule;
 } PH_IMAGE_COHERENCY_CONTEXT, *PPH_IMAGE_COHERENCY_CONTEXT;
 
 /**
@@ -64,7 +76,7 @@ ULONG CALLBACK PH_IMGCOHERENCY_SKIP_BYTE_CALLBACK(
 typedef PH_IMGCOHERENCY_SKIP_BYTE_CALLBACK *PPH_IMGCOHERENCY_SKIP_BYTE_CALLBACK;
 
 _Function_class_(PH_IMGCOHERENCY_SKIP_BYTE_CALLBACK)
-ULONG CALLBACK PhpImgCoherencySkip(
+ULONG CALLBACK PhImgCoherencySkip(
     _In_ ULONG Rva,
     _In_ PVOID Context
     );
@@ -76,7 +88,7 @@ ULONG CALLBACK PhpImgCoherencySkip(
 * \param[in] Right - Pointer to the second ULONG RVA.
 * \return Negative, zero or positive as Left is less than, equal to or greater than Right.
 */
-static int __cdecl PhpCompareImageCoherencyRva(
+int __cdecl PhpCompareImageCoherencyRva(
     _In_ const void* Left,
     _In_ const void* Right
     )
@@ -91,13 +103,13 @@ static int __cdecl PhpCompareImageCoherencyRva(
 *
 * The index is best-effort: if there are no relocations it stays empty and
 * only the ImageBase and IAT RVAs bound a span. Relocation keys that do not
-* fit in a ULONG are excluded because PhpImgCoherencySkip takes a ULONG RVA
+* fit in a ULONG are excluded because PhImgCoherencySkip takes a ULONG RVA
 * and can never match them.
 *
 * \param[in,out] Context - Image coherency context. MappedImageReloc should be
 * populated before this is called. Sets MappedImageSkipIndexReady on return.
 */
-static NTSTATUS PhpInitializeImageCoherencySkipIndex(
+NTSTATUS PhpInitializeImageCoherencySkipIndex(
     _Inout_ PPH_IMAGE_COHERENCY_CONTEXT Context
     )
 {
@@ -115,14 +127,16 @@ static NTSTATUS PhpInitializeImageCoherencySkipIndex(
         {
             // The callback accepts a ULONG RVA. Keys above that range cannot
             // match it, and must not be truncated into a different skip start.
-            if ((ULONG_PTR)entry->Key <= ULONG_MAX)
+            ULONG rva;
+
+            if (NT_SUCCESS(RtlULongPtrToULong((ULONG_PTR)(entry->Key), &rva)))
             {
-                Context->MappedImageRelocRvas[Context->MappedImageRelocRvaCount++] = PtrToUlong(entry->Key);
+                Context->MappedImageRelocRvas[Context->MappedImageRelocRvaCount++] = rva;
+                Context->MappedImageMaxRelocSize = max(Context->MappedImageMaxRelocSize, PtrToUlong(entry->Value));
             }
         }
 
-        qsort(Context->MappedImageRelocRvas, Context->MappedImageRelocRvaCount,
-            sizeof(ULONG), PhpCompareImageCoherencyRva);
+        qsort(Context->MappedImageRelocRvas, Context->MappedImageRelocRvaCount, sizeof(ULONG), PhpCompareImageCoherencyRva);
     }
 
     Context->MappedImageSkipIndexReady = TRUE;
@@ -136,15 +150,15 @@ static NTSTATUS PhpInitializeImageCoherencySkipIndex(
 * The span is bounded by the nearest of: the next relocation start (binary
 * search of the sorted index), the ImageBase field RVA, the IAT start RVA, and
 * the point where the ULONG callback RVA would wrap. Only starts are indexed;
-* merging overlapping ranges would change PhpImgCoherencySkip's skip semantics.
+* merging overlapping ranges would change PhImgCoherencySkip's skip semantics.
 *
 * \param[in] Context - Image coherency context with the skip index built.
 * \param[in] Rva - RVA of the first byte in the span. The caller must have
-* already established that PhpImgCoherencySkip returns 0 for this RVA.
+* already established that PhImgCoherencySkip returns 0 for this RVA.
 * \param[in] Length - Maximum span length (bytes remaining in the buffer).
 * \return Number of bytes, at most Length and at least 1, safe to compare.
 */
-static ULONG PhpImageCoherencyCompareSpan(
+ULONG PhpImageCoherencyCompareSpan(
     _In_ PPH_IMAGE_COHERENCY_CONTEXT Context,
     _In_ ULONG Rva,
     _In_ ULONG Length
@@ -237,7 +251,7 @@ BOOLEAN PhpShouldScanSection(
     case PhImageCoherencyNormal:
     case PhImageCoherencyFull:
         {
-            if ((SectionHeader->Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0)
+            if (FlagOn(SectionHeader->Characteristics, IMAGE_SCN_MEM_EXECUTE))
             {
                 //
                 // Anything marked execute.
@@ -285,7 +299,9 @@ static NTSTATUS NTAPI PhImageCoherencyRelocationCallback(
     _In_ PPH_IMAGE_COHERENCY_CONTEXT Context
     )
 {
-    for (ULONG i = 0; i < RelocationCount; i++)
+    ULONG i;
+
+    for (i = 0; i < RelocationCount; i++)
     {
         PIMAGE_RELOCATION_RECORD entry = &Relocations[i];
 
@@ -298,16 +314,17 @@ static NTSTATUS NTAPI PhImageCoherencyRelocationCallback(
             return GetExceptionCode();
         }
 
-        if (
-            (entry->Type != IMAGE_REL_BASED_ABSOLUTE) &&
-            (entry->Type != IMAGE_REL_BASED_RESERVED)
-            )
+        if (entry->Type != IMAGE_REL_BASED_ABSOLUTE &&
+            entry->Type != IMAGE_REL_BASED_RESERVED)
         {
-            PVOID rva = (PVOID)UInt32Add32To64(RelocationDirectory->VirtualAddress, entry->Offset);
+            ULONG rva;
+
+            if (!NT_SUCCESS(RtlULongAdd(RelocationDirectory->VirtualAddress, entry->Offset, &rva)))
+                continue;
 
             if (entry->Type == IMAGE_REL_BASED_DIR64)
             {
-                PhAddItemSimpleHashtable(Context->MappedImageReloc, rva, UlongToPtr(8));
+                PhAddItemSimpleHashtable(Context->MappedImageReloc, UlongToPtr(rva), UlongToPtr(8));
             }
             else
             {
@@ -317,11 +334,55 @@ static NTSTATUS NTAPI PhImageCoherencyRelocationCallback(
                 // work for higher accuracy.
                 //
 
-                PhAddItemSimpleHashtable(Context->MappedImageReloc, rva, UlongToPtr(4));
+                PhAddItemSimpleHashtable(Context->MappedImageReloc, UlongToPtr(rva), UlongToPtr(4));
             }
         }
     }
 
+    return STATUS_SUCCESS;
+}
+
+/**
+ * Computes the size of a variable length RF epilogue dynamic relocation.
+ *
+ * \param Entry The RF epilogue dynamic relocation entry.
+ * \param Size Receives the total epilogue size.
+ * \return Successful or errant status.
+ */
+NTSTATUS PhGetRfEpilogueSize(
+    _In_ PPH_IMAGE_DYNAMIC_RELOC_ENTRY Entry,
+    _Out_ PULONG Size
+    )
+{
+    NTSTATUS status;
+    ULONG branchDescriptorBytes;
+    ULONG bitmapBytes;
+    ULONG totalSize;
+
+    //
+    // Total size = EpilogueByteCount + (BranchDescriptorElementSize * BranchDescriptorCount) + bitmap
+    //
+    status = RtlULongMult(Entry->RFEpilogue.BranchDescriptorElementSize, Entry->RFEpilogue.BranchDescriptorCount, &branchDescriptorBytes);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = RtlULongAdd(Entry->RFEpilogue.BranchDescriptorCount, 7, &bitmapBytes);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = RtlULongAdd(Entry->RFEpilogue.EpilogueByteCount, branchDescriptorBytes, &totalSize);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    status = RtlULongAdd(totalSize, bitmapBytes / 8, &totalSize);
+
+    if (!NT_SUCCESS(status))
+        return status;
+
+    *Size = totalSize;
     return STATUS_SUCCESS;
 }
 
@@ -335,10 +396,14 @@ static NTSTATUS NTAPI PhImageCoherencyDynamicRelocationCallback(
     PPH_IMAGE_COHERENCY_CONTEXT context = Context;
     ULONG_PTR rva = 0;
     ULONG_PTR size = 0;
+    ULONG targetRva;
 
     if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_ARM64X)
     {
-        rva = UInt32Add32To64(Entry->ARM64X.BlockRva, Entry->ARM64X.RecordFixup.Offset);
+        if (NT_SUCCESS(RtlULongAdd(Entry->ARM64X.BlockRva, Entry->ARM64X.RecordFixup.Offset, &targetRva)))
+        {
+            rva = targetRva;
+        }
 
         switch (Entry->ARM64X.RecordFixup.Type)
         {
@@ -353,7 +418,15 @@ static NTSTATUS NTAPI PhImageCoherencyDynamicRelocationCallback(
     }
     else if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_GUARD_IMPORT_CONTROL_TRANSFER)
     {
-        rva = UInt32Add32To64(Entry->ImportControl.BlockRva, Entry->ImportControl.Record.PageRelativeOffset);
+        if (NT_SUCCESS(RtlULongAdd(
+            Entry->ImportControl.BlockRva, 
+            Entry->ImportControl.Record.PageRelativeOffset,
+            &targetRva
+            )))
+        {
+            rva = targetRva;
+        }
+
         //
         // 48 FF 15 XX XX XX XX     call qword ptr [_imp_<function>]
         // 0F 1F 44 00 00           nop
@@ -362,7 +435,15 @@ static NTSTATUS NTAPI PhImageCoherencyDynamicRelocationCallback(
     }
     else if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_ARM64_KERNEL_IMPORT_CALL_TRANSFER)
     {
-        rva = UInt32Add32To64(Entry->ARM64ImportControl.BlockRva, (Entry->ARM64ImportControl.Record.PageRelativeOffset << 2));
+        if (NT_SUCCESS(RtlULongAdd(
+            Entry->ARM64ImportControl.BlockRva, 
+            (Entry->ARM64ImportControl.Record.PageRelativeOffset << 2), 
+            &targetRva
+            )))
+        {
+            rva = targetRva;
+        }
+
         //
         // ARM64 instructions are fixed 4 bytes
         // Either BR or BLR instruction for indirect call/jump
@@ -379,23 +460,25 @@ static NTSTATUS NTAPI PhImageCoherencyDynamicRelocationCallback(
     }
     else if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_GUARD_RF_EPILOGUE)
     {
+        ULONG totalSize;
+
         rva = Entry->RFEpilogue.BlockRva;
         //
         // Epilogue size is variable
-        // Total size = EpilogueByteCount + (BranchDescriptorElementSize * BranchDescriptorCount) + bitmap
         //
-        size = (ULONG_PTR)Entry->RFEpilogue.EpilogueByteCount +
-               ((ULONG_PTR)Entry->RFEpilogue.BranchDescriptorElementSize * Entry->RFEpilogue.BranchDescriptorCount) +
-               ((Entry->RFEpilogue.BranchDescriptorCount + 7) / 8);
+        if (NT_SUCCESS(PhGetRfEpilogueSize(Entry, &totalSize)))
+            size = totalSize;
     }
     else if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_GUARD_INDIR_CONTROL_TRANSFER)
     {
-        rva = UInt32Add32To64(Entry->IndirControl.BlockRva, Entry->IndirControl.Record.PageRelativeOffset);
+        if (NT_SUCCESS(RtlULongAdd(Entry->IndirControl.BlockRva, Entry->IndirControl.Record.PageRelativeOffset, &targetRva)))
+            rva = targetRva;
         size = 12;
     }
     else if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_GUARD_SWITCHTABLE_BRANCH)
     {
-        rva = UInt32Add32To64(Entry->SwitchBranch.BlockRva, Entry->SwitchBranch.Record.PageRelativeOffset);
+        if (NT_SUCCESS(RtlULongAdd(Entry->SwitchBranch.BlockRva, Entry->SwitchBranch.Record.PageRelativeOffset, &targetRva)))
+            rva = targetRva;
         //
         // FF D0                    jmp rax
         // CC CC CC                 int 3
@@ -404,7 +487,8 @@ static NTSTATUS NTAPI PhImageCoherencyDynamicRelocationCallback(
     }
     else if (Entry->Symbol == IMAGE_DYNAMIC_RELOCATION_FUNCTION_OVERRIDE)
     {
-        rva = UInt32Add32To64(Entry->FuncOverride.BlockRva, Entry->FuncOverride.Record.Offset);
+        if (NT_SUCCESS(RtlULongAdd(Entry->FuncOverride.BlockRva, Entry->FuncOverride.Record.Offset, &targetRva)))
+            rva = targetRva;
 
         //
         // The loader patches a fixed width per override type (see RtlpParseFunctionOverrideRelocations):
@@ -429,7 +513,8 @@ static NTSTATUS NTAPI PhImageCoherencyDynamicRelocationCallback(
         //
         if (Entry->Other.Record.Type == IMAGE_REL_BASED_ABSOLUTE)
         {
-            rva = UInt32Add32To64(Entry->Other.BlockRva, Entry->Other.Record.Offset);
+            if (NT_SUCCESS(RtlULongAdd(Entry->Other.BlockRva, Entry->Other.Record.Offset, &targetRva)))
+                rva = targetRva;
 
             if (MappedImage->Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
                 size = 4;
@@ -479,7 +564,7 @@ static NTSTATUS NTAPI PhImageCoherencyReadVirtualMemoryCallback(
 * allocation failure. The created context must be passed to
 * PhpFreeImageCoherencyContext to free.
 */
-PPH_IMAGE_COHERENCY_CONTEXT PhpCreateImageCoherencyContext(
+PPH_IMAGE_COHERENCY_CONTEXT PhCreateImageCoherencyContext(
     _In_ PH_IMAGE_COHERENCY_SCAN_TYPE Type,
     _In_ PPH_STRING FileName,
     _In_ HANDLE ProcessHandle,
@@ -501,99 +586,134 @@ PPH_IMAGE_COHERENCY_CONTEXT PhpCreateImageCoherencyContext(
     context->Type = Type;
     context->ImageIsKernelModule = ImageIsKernelModule;
 
-    if (NT_SUCCESS(RemoteImageBaseStatus))
+    __try
     {
-        context->RemoteImageBase = RemoteImageBase;
-        context->RemoteImageSize = RemoteImageSize;
-
-        //
-        // Map the on-disk image
-        //
-        context->MappedImageStatus = PhLoadMappedImageEx(
-            &FileName->sr,
-            NULL,
-            &context->MappedImage
-            );
-
-        if (NT_SUCCESS(context->MappedImageStatus))
+        if (NT_SUCCESS(RemoteImageBaseStatus))
         {
-            PIMAGE_DATA_DIRECTORY directory;
-
-            PhMappedImagePrefetch(&context->MappedImage);
-
+            context->RemoteImageBase = RemoteImageBase;
+            context->RemoteImageSize = RemoteImageSize;
+    
             //
-            // Build a hash table for the relocation entries to skip later.
-            // This hash table will map the RVA to the number of bytes to skip.
+            // Map the on-disk image
             //
-
-            context->MappedImageReloc = PhCreateSimpleHashtable(50);
-
-            context->MappedImageStatus = PhMappedImageEnumerateRelocations(
-                &context->MappedImage,
-                PhImageCoherencyRelocationCallback,
-                context
+            context->MappedImageStatus = PhLoadMappedImageEx(
+                &FileName->sr,
+                NULL,
+                &context->MappedImage
                 );
-
-            PhMappedImageEnumerateDynamicRelocations(
-                &context->MappedImage,
-                PhImageCoherencyDynamicRelocationCallback,
-                context
-                );
-
-            if (NT_SUCCESS(PhGetMappedImageDataDirectory(
-                &context->MappedImage,
-                IMAGE_DIRECTORY_ENTRY_IAT,
-                &directory
-                )))
+    
+            if (NT_SUCCESS(context->MappedImageStatus))
             {
-                context->MappedImageIatRva = directory->VirtualAddress;
-                context->MappedImageIatSize = directory->Size;
-            }
+                PIMAGE_DATA_DIRECTORY directory;
+                NTSTATUS status;
+    
+                PhMappedImagePrefetch(&context->MappedImage);
+    
+                //
+                // Build a hash table for the relocation entries to skip later.
+                // This hash table will map the RVA to the number of bytes to skip.
+                //
+    
+                context->MappedImageReloc = PhCreateSimpleHashtable(50);
+    
+                status = PhGetMappedImageDataDirectory(
+                    &context->MappedImage,
+                    IMAGE_DIRECTORY_ENTRY_BASERELOC,
+                    &directory
+                    );
 
-            if (context->MappedImage.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
-            {
-                PVOID address;
-                address = &context->MappedImage.NtHeaders32->OptionalHeader.ImageBase;
-                context->MappedImageBaseRva = PtrToUlong(PTR_SUB_OFFSET(address, context->MappedImage.ViewBase));
-            }
-            else if (context->MappedImage.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
-            {
-                PVOID address;
-                address = &context->MappedImage.NtHeaders->OptionalHeader.ImageBase;
-                context->MappedImageBaseRva = PtrToUlong(PTR_SUB_OFFSET(address, context->MappedImage.ViewBase));
-            }
-            else
-            {
-                context->MappedImageBaseRva = 0;
-            }
-        }
+                if (NT_SUCCESS(status))
+                {
+                    context->MappedImageStatus = PhMappedImageEnumerateRelocations(
+                        &context->MappedImage, 
+                        (PPH_MAPPED_IMAGE_RELOC_CALLBACK)(PhImageCoherencyRelocationCallback), 
+                        context
+                        );
+                }
+                else if (status != STATUS_NOT_FOUND)
+                {
+                    context->MappedImageStatus = status;
+                }
+    
+                PhMappedImageEnumerateDynamicRelocations(
+                    &context->MappedImage,
+                    PhImageCoherencyDynamicRelocationCallback,
+                    context
+                    );
+    
+                if (NT_SUCCESS(PhGetMappedImageDataDirectory(
+                    &context->MappedImage,
+                    IMAGE_DIRECTORY_ENTRY_IAT,
+                    &directory
+                    )))
+                {
+                    context->MappedImageIatRva = directory->VirtualAddress;
+                    context->MappedImageIatSize = directory->Size;
+                }
+    
+                PVOID imageBaseAddress = NULL;
 
-        //
-        // Map the remote image
-        //
+                if (context->MappedImage.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+                {
+                    imageBaseAddress = &context->MappedImage.NtHeaders32->OptionalHeader.ImageBase;
+                }
+                else if (context->MappedImage.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+                {
+                    imageBaseAddress = &context->MappedImage.NtHeaders->OptionalHeader.ImageBase;
+                }
 
-        context->RemoteMappedImageStatus = PhInitializeRemoteMappedImage(
-            &context->RemoteMappedImage,
-            PhImageCoherencyReadVirtualMemoryCallback,
-            context
-            );
+                if (imageBaseAddress)
+                {
+                    ULONG_PTR imageBaseOffset;
 
-        if (NT_SUCCESS(context->RemoteMappedImageStatus))
-        {
-            context->RemoteMappedImageStatus = PhLoadRemoteMappedImage(
+                    if (NT_SUCCESS(RtlULongPtrSub((ULONG_PTR)(imageBaseAddress), (ULONG_PTR)(context->MappedImage.ViewBase), &imageBaseOffset)))
+                    {
+                        if (!NT_SUCCESS(RtlULongPtrToULong(imageBaseOffset, &context->MappedImageBaseRva)))
+                            context->MappedImageBaseRva = 0;
+                    }
+                    else
+                    {
+                        context->MappedImageBaseRva = 0;
+                    }
+                }
+                else
+                {
+                    context->MappedImageBaseRva = 0;
+                }
+            }
+    
+            //
+            // Map the remote image
+            //
+    
+            context->RemoteMappedImageStatus = PhInitializeRemoteMappedImage(
                 &context->RemoteMappedImage,
-                ProcessHandle,
-                context->RemoteImageBase,
-                context->RemoteImageSize
+                PhImageCoherencyReadVirtualMemoryCallback,
+                context
                 );
+    
+            if (NT_SUCCESS(context->RemoteMappedImageStatus))
+            {
+                context->RemoteMappedImageStatus = PhLoadRemoteMappedImage(
+                    &context->RemoteMappedImage,
+                    ProcessHandle,
+                    context->RemoteImageBase,
+                    context->RemoteImageSize
+                    );
+            }
         }
+        else
+        {
+            context->RemoteMappedImageStatus = RemoteImageBaseStatus;
+        }
+    
+        PhpInitializeImageCoherencySkipIndex(context);
     }
-    else
+    __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        context->RemoteMappedImageStatus = RemoteImageBaseStatus;
+        context->MappedImageStatus = GetExceptionCode();
+        context->RemoteMappedImageStatus = GetExceptionCode();
     }
-
-    PhpInitializeImageCoherencySkipIndex(context);
 
     return context;
 }
@@ -601,6 +721,7 @@ PPH_IMAGE_COHERENCY_CONTEXT PhpCreateImageCoherencyContext(
 #ifndef PH_IMGCOHERENCY_LEGACY_INSPECT
 #define PH_IMGCOHERENCY_VECTOR_INSPECT
 #endif
+
 
 #ifdef PH_IMGCOHERENCY_VECTOR_INSPECT
 /**
@@ -619,7 +740,7 @@ PPH_IMAGE_COHERENCY_CONTEXT PhpCreateImageCoherencyContext(
 *
 * \remarks Three comparison paths are used:
 * - A custom skip callback is invoked for every byte (scalar).
-* - PhpImgCoherencySkip with its own context uses the skip index: the callback
+* - PhImgCoherencySkip with its own context uses the skip index: the callback
 *   is invoked once at the start of each span and the span is then compared with
 *   vector instructions (AVX-512, AVX2 or SSE, falling back to scalar).
 * - No callback compares the whole range with vector instructions.
@@ -648,8 +769,8 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
         ULONG length = min(LeftCount, RightCount);
         ULONG i = 0;
 
-        BOOLEAN indexedSkip = SkipCallback == PhpImgCoherencySkip &&
-            SkipCallbackContext == Context && Context->MappedImageSkipIndexReady;
+        BOOLEAN indexedSkip = (SkipCallback == PhImgCoherencySkip) &&
+            (SkipCallbackContext == Context) && (Context->MappedImageSkipIndexReady != FALSE);
 
         if (SkipCallback && !indexedSkip)
         {
@@ -715,7 +836,7 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
                 {
                     if (!spanRemaining)
                     {
-                        ULONG skip = PhpImgCoherencySkip(Rva + i, Context);
+                        ULONG skip = PhImgCoherencySkip(Rva + i, Context);
 
                         if (skip)
                         {
@@ -740,8 +861,10 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
                 else if (PhHasAVX512 && remaining >= 256)
                     width = 64;
 #endif
+#if !defined(_ARM64_)
                 else if (PhHasAVX && remaining >= 32)
                     width = 32;
+#endif
                 else if (PhHasIntrinsics && remaining >= 16)
                     width = 16;
                 else
@@ -753,23 +876,38 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
                     {
 #if defined(_WIN64) && !defined(_ARM64_)
                     case 64:
-                        matched = (ULONG)PhPopulationCount64(_mm512_cmpeq_epi8_mask(
-                            _mm512_loadu_si512((void const*)(LeftBuffer + i)),
-                            _mm512_loadu_si512((void const*)(RightBuffer + i))
-                            ));
+                        matched = (ULONG)(PhPopulationCount64(_mm512_cmpeq_epi8_mask(
+                            _mm512_loadu_si512((const void*)(LeftBuffer + i)),
+                            _mm512_loadu_si512((const void*)(RightBuffer + i))
+                            )));
                         break;
 #endif
+#if !defined(_ARM64_)
                     case 32:
                         matched = PhPopulationCount32(PhMoveMaskINT256by8(PhCompareEqINT256by8(
                             PhLoadINT256U(LeftBuffer + i),
                             PhLoadINT256U(RightBuffer + i)
                             )));
                         break;
+#endif
                     case 16:
-                        matched = PhPopulationCount32(PhMoveMaskINT128by8(PhCompareEqINT128by8(
-                            PhLoadINT128U((PLONG)(LeftBuffer + i)),
-                            PhLoadINT128U((PLONG)(RightBuffer + i))
-                            )));
+                        {
+                            ULONG mask;
+
+                            mask = PhMoveMaskINT128by8(PhCompareEqINT128by8(
+                                PhLoadINT128U((PLONG)(LeftBuffer + i)),
+                                PhLoadINT128U((PLONG)(RightBuffer + i))
+                                ));
+
+                            //
+                            // The 16-byte path only requires SSE2. POPCNT is an SSE4.2-era
+                            // instruction, so fall back to PhCountBits on older processors.
+                            //
+                            if (PhHasPopulationCount)
+                                matched = PhPopulationCount32(mask);
+                            else
+                                matched = PhCountBits(mask);
+                        }
                         break;
                     default:
                         matched = (LeftBuffer[i] == RightBuffer[i]) ? 1 : 0;
@@ -803,8 +941,10 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
 
             Context->CoherentBytes += coherentBytes;
 
+#ifndef _ARM64_
             if (PhHasAVX)
                 PhZeroUpper();
+#endif
         }
     }
 
@@ -912,7 +1052,7 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
 * \param[in] SkipCallback - Optional skip callback used to skip analysis.
 * \param[in] SkipCallbackContext - Context passed to the skip callback.
 */
-VOID PhpAnalyzeImageCoherencyCommonByRva(
+VOID PhAnalyzeImageCoherencyCommonByRva(
     _In_ HANDLE ProcessHandle,
     _In_ ULONG Rva,
     _In_ ULONG Size,
@@ -925,7 +1065,7 @@ VOID PhpAnalyzeImageCoherencyCommonByRva(
     BYTE buffer[PAGE_SIZE];
     ULONG remainingBytes;
     ULONG chunk;
-    PBYTE fileBytes = 0;
+    PBYTE fileBytes = NULL;
     SIZE_T bytesRead;
     SIZE_T remainingView;
     SIZE_T bytes;
@@ -937,10 +1077,7 @@ VOID PhpAnalyzeImageCoherencyCommonByRva(
     while (remainingBytes > 0)
     {
         chunk = PAGE_SIZE;
-        if (chunk > remainingBytes)
-        {
-            chunk = remainingBytes;
-        }
+        chunk = min(chunk, remainingBytes);
 
         //
         // Try to read the remote process
@@ -962,13 +1099,20 @@ VOID PhpAnalyzeImageCoherencyCommonByRva(
 
         if (NT_SUCCESS(PhMappedImageRvaToVa(&Context->MappedImage, rva, &fileBytes)))
         {
+            ULONG_PTR viewOffset;
+
             //
             // Calculate the remaining view from the VA
             //
-            remainingView = (SIZE_T)PTR_SUB_OFFSET(
-                Context->MappedImage.ViewSize,
-                PTR_SUB_OFFSET(fileBytes, Context->MappedImage.ViewBase)
-                );
+            if (NT_SUCCESS(RtlULongPtrSub((ULONG_PTR)(fileBytes), (ULONG_PTR)(Context->MappedImage.ViewBase), &viewOffset)))
+            {
+                if (!NT_SUCCESS(RtlSizeTSub(Context->MappedImage.ViewSize, viewOffset, &remainingView)))
+                    remainingView = 0;
+            }
+            else
+            {
+                remainingView = 0;
+            }
         }
         else
         {
@@ -981,17 +1125,25 @@ VOID PhpAnalyzeImageCoherencyCommonByRva(
         //
         // We will cast to ULONG below, should never have over PAGE_SIZE here.
         //
-        bytes = __min(bytesRead, remainingView);
+        bytes = min(bytesRead, remainingView);
         assert(bytes <= PAGE_SIZE);
+
+        ULONG inspectBytes;
+
+        if (!NT_SUCCESS(RtlSizeTToULong(bytes, &inspectBytes)))
+        {
+            status = STATUS_INTEGER_OVERFLOW;
+            break;
+        }
 
         //
         // Do the inspection, clamp the bytes to the minimum
         //
         status = PhpAnalyzeImageCoherencyInspect(
             fileBytes,
-            (ULONG)bytes,
+            inspectBytes,
             buffer,
-            (ULONG)bytes,
+            inspectBytes,
             Context,
             rva,
             SkipCallback,
@@ -1040,10 +1192,7 @@ VOID PhpAnalyzeImageCoherencyCommonByRvaExpectBytes(
     while (remainingBytes > 0)
     {
         chunk = PAGE_SIZE;
-        if (chunk > remainingBytes)
-        {
-            chunk = remainingBytes;
-        }
+        chunk = min(chunk, remainingBytes);
 
         //
         // Try to read the remote process
@@ -1090,7 +1239,7 @@ VOID PhpAnalyzeImageCoherencyCommonByRvaExpectBytes(
 * \return Number of bytes to skip, 0 otherwise.
 */
 _Function_class_(PH_IMGCOHERENCY_SKIP_BYTE_CALLBACK)
-ULONG CALLBACK PhpImgCoherencySkip(
+ULONG CALLBACK PhImgCoherencySkip(
     _In_ ULONG Rva,
     _In_ PVOID Context
     )
@@ -1145,6 +1294,7 @@ VOID PhpAnalyzeImageCoherencyCommonAsNative(
 {
     ULONG addressOfEntry = 0;
     PIMAGE_SECTION_HEADER entrySection = NULL;
+    USHORT i;
 
     switch (Context->MappedImage.Magic)
     {
@@ -1163,8 +1313,8 @@ VOID PhpAnalyzeImageCoherencyCommonAsNative(
     //
     // Here we will inspect each executable section.
     //
-    for (USHORT i = 0;
-         i < __max(Context->MappedImage.NumberOfSections,
+    for (i = 0;
+         i < max(Context->MappedImage.NumberOfSections,
                    Context->RemoteMappedImage.NumberOfSections);
          i++)
     {
@@ -1191,12 +1341,12 @@ VOID PhpAnalyzeImageCoherencyCommonAsNative(
                 prevTotal = Context->TotalBytes;
                 prevSkipped = Context->SkippedBytes;
 
-                PhpAnalyzeImageCoherencyCommonByRva(
+                PhAnalyzeImageCoherencyCommonByRva(
                     ProcessHandle,
                     mappedSection->VirtualAddress,
                     size,
                     Context,
-                    PhpImgCoherencySkip,
+                    PhImgCoherencySkip,
                     Context
                     );
 
@@ -1206,29 +1356,43 @@ VOID PhpAnalyzeImageCoherencyCommonAsNative(
                 if (entrySection == mappedSection)
                 {
                     ULONG length;
+                    ULONG entryOffset;
+                    ULONG64 totalSectionBytes;
+                    ULONG64 entryEnd;
+
                     //
                     // Make sure we scanned enough of the entry point.
                     // If not, force scan that part.
                     //
-                    length = __min(entrySection->SizeOfRawData,
+                    length = min(entrySection->SizeOfRawData,
                                    entrySection->Misc.VirtualSize);
-                    length -= (addressOfEntry - entrySection->VirtualAddress);
-                    if (length > PH_IMGCOHERENCY_MIN_ENTRY_INSPECT)
-                    {
-                        length = PH_IMGCOHERENCY_MIN_ENTRY_INSPECT;
-                    }
 
-                    if ((bytesInspected + bytesSkipped) <
-                        (((ULONGLONG)addressOfEntry - entrySection->VirtualAddress) + length))
+                    if (NT_SUCCESS(RtlULongSub(addressOfEntry, entrySection->VirtualAddress, &entryOffset)))
                     {
-                        PhpAnalyzeImageCoherencyCommonByRva(
-                            ProcessHandle,
-                            addressOfEntry,
-                            length,
-                            Context,
-                            PhpImgCoherencySkip,
-                            Context
-                            );
+                        if (length > entryOffset)
+                            length -= entryOffset;
+                        else
+                            length = 0;
+
+                        length = min(length, PH_IMGCOHERENCY_MIN_ENTRY_INSPECT);
+
+                        if (NT_SUCCESS(RtlULong64Add(bytesInspected, bytesSkipped, &totalSectionBytes)))
+                        {
+                            if (NT_SUCCESS(RtlULong64Add(entryOffset, length, &entryEnd)))
+                            {
+                                if (totalSectionBytes < entryEnd)
+                                {
+                                    PhAnalyzeImageCoherencyCommonByRva(
+                                        ProcessHandle,
+                                        addressOfEntry,
+                                        length,
+                                        Context,
+                                        PhImgCoherencySkip,
+                                        Context
+                                        );
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1244,13 +1408,22 @@ VOID PhpAnalyzeImageCoherencyCommonAsNative(
                     ((mappedSection->Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0) &&
                     (mappedSection->Misc.VirtualSize > mappedSection->SizeOfRawData))
                 {
-                    PhpAnalyzeImageCoherencyCommonByRvaExpectBytes(
-                        ProcessHandle,
-                        mappedSection->VirtualAddress + mappedSection->SizeOfRawData,
-                        mappedSection->Misc.VirtualSize - mappedSection->SizeOfRawData,
-                        Context,
-                        0x00
-                        );
+                    ULONG expectedRva;
+                    ULONG expectedSize;
+
+                    if (NT_SUCCESS(RtlULongAdd(mappedSection->VirtualAddress, mappedSection->SizeOfRawData, &expectedRva)))
+                    {
+                        if (NT_SUCCESS(RtlULongSub(mappedSection->Misc.VirtualSize, mappedSection->SizeOfRawData, &expectedSize)))
+                        {
+                            PhpAnalyzeImageCoherencyCommonByRvaExpectBytes(
+                                ProcessHandle,
+                                expectedRva,
+                                expectedSize,
+                                Context,
+                                0x00
+                                );
+                        }
+                    }
                 }
             }
         }
@@ -1260,18 +1433,561 @@ VOID PhpAnalyzeImageCoherencyCommonAsNative(
             // There are a mismatched number of sections
             // Inflate the total bytes
             //
+            PIMAGE_SECTION_HEADER section;
+
             if (i < Context->MappedImage.NumberOfSections)
-            {
-                Context->TotalBytes += __min(Context->MappedImage.Sections[i].SizeOfRawData,
-                                             Context->MappedImage.Sections[i].Misc.VirtualSize);
-            }
+                section = &Context->MappedImage.Sections[i];
             else
-            {
-                Context->TotalBytes += __min(Context->RemoteMappedImage.Sections[i].SizeOfRawData,
-                                             Context->RemoteMappedImage.Sections[i].Misc.VirtualSize);
-            }
+                section = &Context->RemoteMappedImage.Sections[i];
+
+            Context->TotalBytes += min(section->SizeOfRawData, section->Misc.VirtualSize);
         }
     }
+}
+
+/**
+ * Gets the file-backed span starting at an RVA within one PE section.
+ * The span is limited by the section, mapped file view, and remote image size.
+ *
+ * \param[in] Context Image coherency context with the mapped file image.
+ * \param[in] Rva Starting RVA.
+ * \param[out] FileBytes Receives a pointer to the first file byte on success.
+ * \param[out] Section Optionally receives the containing section on success.
+ * \return The available span length, or zero if the RVA is not file-backed.
+ */
+ULONG PhGetImageCoherencyFileSpan(
+    _In_ PPH_IMAGE_COHERENCY_CONTEXT Context,
+    _In_ ULONG Rva,
+    _Out_ PBYTE *FileBytes,
+    _Out_opt_ PIMAGE_SECTION_HEADER *Section
+    )
+{
+    PPH_MAPPED_IMAGE image = &Context->MappedImage;
+    PIMAGE_SECTION_HEADER section;
+    ULONG offset;
+    ULONG length;
+    ULONG fileOffset;
+
+    if (!NT_SUCCESS(PhMappedImageRvaToSection(image, Rva, &section)))
+        return 0;
+
+    if (!NT_SUCCESS(RtlULongSub(Rva, section->VirtualAddress, &offset)))
+        return 0;
+
+    length = section->SizeOfRawData;
+
+    if (section->Misc.VirtualSize)
+    {
+        length = min(length, section->Misc.VirtualSize);
+    }
+    
+    if (offset >= length || (Context->RemoteImageSize && ((SIZE_T)Rva >= Context->RemoteImageSize)))
+        return 0;
+
+    if (!NT_SUCCESS(RtlULongAdd(section->PointerToRawData, offset, &fileOffset)))
+        return 0;
+    if (fileOffset >= image->ViewSize)
+        return 0;
+    
+    {
+        ULONG remainingSectionLength;
+        SIZE_T remainingViewLength;
+        ULONG clampedViewLength;
+
+        if (!NT_SUCCESS(RtlULongSub(length, offset, &remainingSectionLength)))
+            return 0;
+        if (!NT_SUCCESS(RtlSizeTSub(image->ViewSize, fileOffset, &remainingViewLength)))
+            return 0;
+        if (!NT_SUCCESS(RtlSizeTToULong(min(remainingViewLength, ULONG_MAX), &clampedViewLength)))
+            return 0;
+
+        length = min(remainingSectionLength, clampedViewLength);
+    }
+
+    if (Rva)
+    {
+        ULONG remainingRva;
+
+        if (!NT_SUCCESS(RtlULongSub(ULONG_MAX, Rva, &remainingRva)))
+            return 0;
+        if (!NT_SUCCESS(RtlULongAdd(remainingRva, 1, &remainingRva)))
+            return 0;
+
+        length = min(length, remainingRva);
+    }
+
+    if (Context->RemoteImageSize)
+    {
+        SIZE_T remainingRemoteLength;
+        ULONG clampedRemoteLength;
+
+        if (!NT_SUCCESS(RtlSizeTSub(Context->RemoteImageSize, Rva, &remainingRemoteLength)))
+            return 0;
+        if (!NT_SUCCESS(RtlSizeTToULong(min(remainingRemoteLength, ULONG_MAX), &clampedRemoteLength)))
+            return 0;
+
+        length = min(length, clampedRemoteLength);
+    }
+
+    *FileBytes = (PBYTE)(PTR_ADD_OFFSET(image->ViewBase, fileOffset));
+
+    if (Section)
+        *Section = section;
+
+    return length;
+}
+
+/**
+ * Compares a file-backed executable code range with the remote image.
+ * Relocations and import address table bytes are excluded from comparison.
+ *
+ * \param[in] ProcessHandle Handle to the process containing the remote image.
+ * \param[in] Context Image coherency context with both images and the skip index.
+ * \param[in] Rva Starting RVA of the code range.
+ * \param[in] Length Number of bytes to inspect.
+ * \param[out] MismatchAddress Receives the first differing remote address on mismatch.
+ * \return STATUS_SUCCESS if compared bytes match, STATUS_IMAGE_CHECKSUM_MISMATCH
+ * if a byte differs, STATUS_NOT_FOUND if no bytes can be compared, or a read
+ * or arithmetic error status.
+ */
+NTSTATUS PhCheckImageCoherencyCodeRange(
+    _In_ HANDLE ProcessHandle,
+    _In_ PPH_IMAGE_COHERENCY_CONTEXT Context,
+    _In_ ULONG Rva,
+    _In_ ULONG Length,
+    _Out_ PVOID *MismatchAddress
+    )
+{
+    BYTE buffer[PAGE_SIZE];
+    PBYTE fileBytes;
+    PIMAGE_SECTION_HEADER section;
+    ULONG relocIndex = 0;
+    ULONG relocEnd = Context->MappedImageRelocRvaCount;
+    ULONG64 skipEnd = 0;
+    BOOLEAN compared = FALSE;
+    ULONG earliestReloc;
+    ULONG64 iatEnd;
+    ULONG i;
+    ULONG offset;
+
+    if (!NT_SUCCESS(RtlULongSub(Rva, min(Rva, Context->MappedImageMaxRelocSize), &earliestReloc)))
+        return STATUS_INTEGER_OVERFLOW;
+
+    if (!NT_SUCCESS(RtlULong64Add(Context->MappedImageIatRva, Context->MappedImageIatSize, &iatEnd)))
+        return STATUS_INTEGER_OVERFLOW;
+
+    if (!Length || PhGetImageCoherencyFileSpan(Context, Rva, &fileBytes, &section) < Length ||
+        !FlagOn(section->Characteristics, IMAGE_SCN_MEM_EXECUTE))
+        return STATUS_NOT_FOUND;
+
+    while (relocIndex < relocEnd)
+    {
+        ULONG middle;
+        ULONG relocSpan;
+
+        if (!NT_SUCCESS(RtlULongSub(relocEnd, relocIndex, &relocSpan)))
+            return STATUS_INTEGER_OVERFLOW;
+        if (!NT_SUCCESS(RtlULongAdd(relocIndex, relocSpan / 2, &middle)))
+            return STATUS_INTEGER_OVERFLOW;
+
+        if (Context->MappedImageRelocRvas[middle] < earliestReloc)
+        {
+            if (!NT_SUCCESS(RtlULongAdd(middle, 1, &relocIndex)))
+                return STATUS_INTEGER_OVERFLOW;
+        }
+        else
+        {
+            relocEnd = middle;
+        }
+    }
+
+    offset = 0;
+
+    for (; offset < Length;)
+    {
+        ULONG currentRva;
+        ULONG remainingLength;
+        ULONG pageRemaining;
+        ULONG chunk;
+
+        if (!NT_SUCCESS(RtlULongAdd(Rva, offset, &currentRva)))
+            return STATUS_INTEGER_OVERFLOW;
+        if (!NT_SUCCESS(RtlULongSub(Length, offset, &remainingLength)))
+            return STATUS_INTEGER_OVERFLOW;
+        if (!NT_SUCCESS(RtlULongSub(PAGE_SIZE, BYTE_OFFSET(currentRva), &pageRemaining)))
+            return STATUS_INTEGER_OVERFLOW;
+
+        chunk = min(remainingLength, pageRemaining);
+        PVOID address = PTR_ADD_OFFSET(Context->RemoteImageBase, currentRva);
+        SIZE_T bytesRead;
+        NTSTATUS status;
+
+        status = PhImageCoherencyReadVirtualMemoryCallback(
+            ProcessHandle, 
+            address, 
+            buffer,
+            chunk, 
+            &bytesRead, 
+            Context
+            );
+
+        if (!NT_SUCCESS(status))
+            return status;
+        if (bytesRead != chunk)
+            return STATUS_PARTIAL_COPY;
+
+        for (i = 0; i < chunk; i++)
+        {
+            ULONG current;
+            ULONG fileIndex;
+
+            if (!NT_SUCCESS(RtlULongAdd(Rva, offset, &current)))
+                return STATUS_INTEGER_OVERFLOW;
+            if (!NT_SUCCESS(RtlULongAdd(current, i, &current)))
+                return STATUS_INTEGER_OVERFLOW;
+
+            // An IL map range or a read may start in the middle of a fixup.
+            while (relocIndex < Context->MappedImageRelocRvaCount && Context->MappedImageRelocRvas[relocIndex] <= current)
+            {
+                const ULONG reloc = Context->MappedImageRelocRvas[relocIndex++];
+                ULONG64 relocSkipEnd;
+
+                if (NT_SUCCESS(RtlULong64Add(reloc, PhImgCoherencySkip(reloc, Context), &relocSkipEnd)))
+                {
+                    skipEnd = max(skipEnd, relocSkipEnd);
+                }
+            }
+
+            if (current < skipEnd || (current >= Context->MappedImageIatRva && current < iatEnd))
+                continue;
+
+            compared = TRUE;
+
+            if (!NT_SUCCESS(RtlULongAdd(offset, i, &fileIndex)))
+                return STATUS_INTEGER_OVERFLOW;
+
+            if (fileBytes[fileIndex] != buffer[i])
+            {
+                *MismatchAddress = PTR_ADD_OFFSET(address, i);
+                return STATUS_IMAGE_CHECKSUM_MISMATCH;
+            }
+        }
+
+        if (!NT_SUCCESS(RtlULongAdd(offset, chunk, &offset)))
+            return STATUS_INTEGER_OVERFLOW;
+    }
+
+    return compared ? STATUS_SUCCESS : STATUS_NOT_FOUND;
+}
+
+/**
+ * Checks native code ranges in one file-backed module against its on-disk image.
+ * Each range receives its own status and the first differing address, if any.
+ */
+NTSTATUS PhCheckProcessImageCodeRanges(
+    _In_ PPH_STRING FileName,
+    _In_ HANDLE ProcessHandle,
+    _In_ PVOID ImageBaseAddress,
+    _In_ SIZE_T ImageSize,
+    _Inout_updates_(Count) PPH_IMAGE_CODE_RANGE Ranges,
+    _In_ ULONG Count
+    )
+{
+    PPH_IMAGE_COHERENCY_CONTEXT context;
+    NTSTATUS status;
+    ULONG i;
+
+    if (!ImageBaseAddress || !ImageSize)
+        return STATUS_INVALID_PARAMETER;
+
+    context = PhCreateImageCoherencyContext(
+        PhImageCoherencyFull,
+        FileName, 
+        ProcessHandle, 
+        ImageBaseAddress,
+        ImageSize,
+        STATUS_SUCCESS,
+        FALSE
+        );
+
+    status = context->MappedImageStatus;
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+    status = context->RemoteMappedImageStatus;
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    if (context->MappedImage.Magic != context->RemoteMappedImage.Magic)
+    {
+        status = STATUS_INVALID_IMAGE_FORMAT;
+        goto CleanupExit;
+    }
+
+    if (!context->MappedImageSkipIndexReady)
+    {
+        status = STATUS_NO_MEMORY;
+        goto CleanupExit;
+    }
+
+    for (i = 0; i < Count; i++)
+    {
+        const PPH_IMAGE_CODE_RANGE range = &Ranges[i];
+
+        range->MismatchAddress = NULL;
+
+        __try
+        {
+            range->Status = PhCheckImageCoherencyCodeRange(
+                ProcessHandle, 
+                context, 
+                range->Rva, 
+                range->Length, 
+                &range->MismatchAddress
+                );
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            range->Status = GetExceptionCode();
+        }
+    }
+
+CleanupExit:
+    PhpFreeImageCoherencyContext(context);
+    return status;
+}
+
+// ECMA-335 II.25.4: tiny and fat headers, followed by IL and optional data sections.
+ULONG PhGetImageCoherencyIlBodySize(
+    _In_reads_bytes_(Available) PBYTE Body,
+    _In_ ULONG Available,
+    _In_ ULONG Rva
+    )
+{
+    ULONG length;
+
+    if (!Available)
+        return 0;
+
+    __try
+    {
+        switch (Body[0] & PH_IL_METHOD_FORMAT_MASK)
+        {
+        case PH_IL_METHOD_TINY_FORMAT: // Tiny: the code size occupies the high six bits.
+            length = 1 + (Body[0] >> 2);
+            return length <= Available ? length : 0;
+        case PH_IL_METHOD_FAT_FORMAT: // Fat: size in DWORDs is in the high nibble of the second byte.
+            {
+                ULONG headerSize;
+                ULONG codeSize;
+                ULONG remainingAvailable;
+
+                if (Available < 12 || (Rva & 3))
+                    return 0;
+
+                if (!NT_SUCCESS(RtlULongMult(Body[1] >> 4, sizeof(ULONG), &headerSize)))
+                    return 0;
+
+                RtlCopyMemory(&codeSize, Body + 4, sizeof(ULONG));
+
+                if (headerSize < 12 || headerSize > Available)
+                    return 0;
+                if (!NT_SUCCESS(RtlULongSub(Available, headerSize, &remainingAvailable)))
+                    return 0;
+                if (codeSize > remainingAvailable)
+                    return 0;
+
+                if (!NT_SUCCESS(RtlULongAdd(headerSize, codeSize, &length)))
+                    return 0;
+            }
+            break;
+        default:
+            return 0;
+        }
+
+        if (FlagOn(Body[0], PH_IL_METHOD_MORE_SECTIONS))
+        {
+            BOOLEAN more;
+
+            do
+            {
+                ULONG padding = (0u - length) & 3;
+                ULONG remainingAvailable;
+                ULONG headerBytes;
+                ULONG sectionSize;
+                BYTE kind;
+
+                if (!NT_SUCCESS(RtlULongSub(Available, length, &remainingAvailable)))
+                    return 0;
+                if (!NT_SUCCESS(RtlULongAdd(padding, 4, &headerBytes)))
+                    return 0;
+                if (remainingAvailable < headerBytes)
+                    return 0;
+
+                if (!NT_SUCCESS(RtlULongAdd(length, padding, &length)))
+                    return 0;
+
+                kind = Body[length];
+                sectionSize = Body[length + 1];
+
+                if (FlagOn(kind, PH_IL_SECTION_FAT_FORMAT)) // 24-bit size, including header.
+                {
+                    sectionSize |= ((ULONG)(Body[length + 2]) << 8) | ((ULONG)(Body[length + 3]) << 16);
+                }
+
+                if (!NT_SUCCESS(RtlULongSub(Available, length, &remainingAvailable)))
+                    return 0;
+                if (sectionSize < 4 || sectionSize > remainingAvailable)
+                    return 0;
+
+                if (!NT_SUCCESS(RtlULongAdd(length, sectionSize, &length)))
+                    return 0;
+                more = FlagOn(kind, PH_IL_SECTION_MORE_SECTIONS) != 0;
+            } while (more);
+        }
+
+        return length;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
+}
+
+typedef struct _PHP_IMAGE_COHERENCY_IL_RANGE
+{
+    ULONG Rva;
+    ULONG Size;
+    PIMAGE_SECTION_HEADER Section;
+} PHP_IMAGE_COHERENCY_IL_RANGE, *PPHP_IMAGE_COHERENCY_IL_RANGE;
+
+int __cdecl PhpCompareImageCoherencyIlRange(
+    _In_ const void *Left,
+    _In_ const void *Right
+    )
+{
+    return uintcmp(
+        ((const PHP_IMAGE_COHERENCY_IL_RANGE*)Left)->Rva,
+        ((const PHP_IMAGE_COHERENCY_IL_RANGE*)Right)->Rva
+        );
+}
+
+VOID PhAnalyzeImageCoherencyIlBodies(
+    _In_ HANDLE ProcessHandle,
+    _Inout_ PPH_IMAGE_COHERENCY_CONTEXT Context
+    )
+{
+    PH_MAPPED_CLR_METADATA metadata;
+    PPHP_IMAGE_COHERENCY_IL_RANGE ranges;
+    PHP_IMAGE_COHERENCY_IL_RANGE stackRanges[64];
+    ULONG row;
+    ULONG i;
+    ULONG rowCount;
+    ULONG count;
+    ULONG budget;
+
+    ranges = NULL;
+    count = 0;
+    budget = Context->Type == PhImageCoherencyQuick ? PH_IMGCOHERENCY_QUICK_SCAN_LIMIT :
+        Context->Type == PhImageCoherencyNormal ? PH_IMGCOHERENCY_NORMAL_SCAN_LIMIT : ULONG_MAX;
+
+    if (!NT_SUCCESS(PhInitializeMappedClrMetadata(&metadata, &Context->MappedImage)))
+        return;
+    if (!NT_SUCCESS(PhGetMappedClrTableInfo(&metadata, PH_CLR_TABLE_METHODDEF, NULL, &rowCount, NULL, NULL)))
+        goto CleanupExit;
+
+    if (rowCount == 0 || rowCount > 0xffffff)
+        goto CleanupExit;
+
+    if (rowCount <= RTL_NUMBER_OF(stackRanges))
+    {
+        ranges = stackRanges;
+    }
+    else
+    {
+        SIZE_T rangesSize;
+
+        if (!NT_SUCCESS(RtlSizeTMult(rowCount, sizeof(PHP_IMAGE_COHERENCY_IL_RANGE), &rangesSize)))
+            goto CleanupExit;
+        if (!(ranges = (PPHP_IMAGE_COHERENCY_IL_RANGE)(PhAllocateSafe(rangesSize))))
+            goto CleanupExit;
+    }
+
+    for (row = 1; row <= rowCount; row++)
+    {
+        ULONG rva;
+        ULONG implFlags;
+        ULONG available;
+        ULONG length;
+        PBYTE body;
+        PIMAGE_SECTION_HEADER section;
+
+        if (!NT_SUCCESS(PhGetMappedClrColumnValue(&metadata, PH_CLR_TABLE_METHODDEF, 0, row, &rva)))
+            continue;
+
+        if (rva == 0)
+            continue;
+
+        if (!NT_SUCCESS(PhGetMappedClrColumnValue(&metadata, PH_CLR_TABLE_METHODDEF, 1, row, &implFlags)))
+            continue;
+
+        if (FlagOn(implFlags, PH_IL_METHOD_IMPL_FLAGS_MASK)) // MethodImplAttributes: managed (4 clear), IL (code type 0).
+            continue;
+
+        available = PhGetImageCoherencyFileSpan(Context, rva, &body, &section);
+
+        if (!available || !(length = PhGetImageCoherencyIlBodySize(body, available, rva)))
+            continue;
+
+        ranges[count].Rva = rva;
+        ranges[count].Size = length;
+        ranges[count].Section = section;
+        count++;
+    }
+
+    qsort(ranges, count, sizeof(PHP_IMAGE_COHERENCY_IL_RANGE), PhpCompareImageCoherencyIlRange);
+
+    for (i = 0; i < count && budget;)
+    {
+        const PIMAGE_SECTION_HEADER section = ranges[i].Section;
+        ULONG rva = ranges[i].Rva;
+        ULONG64 end;
+        ULONG64 span;
+        ULONG length;
+
+        if (!NT_SUCCESS(RtlULong64Add(rva, ranges[i].Size, &end)))
+        {
+            i++;
+            continue;
+        }
+
+        i++;
+
+        // Merge adjacent bodies and shared RVAs to avoid redundant reads and scoring.
+        while (i < count && ranges[i].Section == section && ranges[i].Rva <= end)
+        {
+            ULONG64 nextEnd;
+
+            if (NT_SUCCESS(RtlULong64Add(ranges[i].Rva, ranges[i].Size, &nextEnd)))
+                end = max(end, nextEnd);
+
+            i++;
+        }
+
+        if (!NT_SUCCESS(RtlULong64Sub(end, rva, &span)))
+            continue;
+
+        if (!NT_SUCCESS(RtlULong64ToULong(min(span, budget), &length)))
+            continue;
+        PhAnalyzeImageCoherencyCommonByRva(ProcessHandle, rva, length, Context, NULL, NULL);
+
+        if (!NT_SUCCESS(RtlULongSub(budget, length, &budget)))
+            break;
+    }
+
+CleanupExit:
+    if (ranges && ranges != stackRanges)
+        PhFree(ranges);
+    PhDeleteMappedClrMetadata(&metadata);
 }
 
 /**
@@ -1289,9 +2005,7 @@ VOID PhpAnalyzeImageCoherencyCommonAsManaged(
     PIMAGE_COR20_HEADER dotNet;
 
     //
-    // We will check for coherency across two blocks here
-    //     1. The COR20 header
-    //     2. The .NET Meta Data
+    // Compare the COR20 header, metadata and file-backed IL method bodies.
     //
 
     //
@@ -1309,7 +2023,7 @@ VOID PhpAnalyzeImageCoherencyCommonAsManaged(
     //
     // Inspect the COR20 header
     //
-    PhpAnalyzeImageCoherencyCommonByRva(
+    PhAnalyzeImageCoherencyCommonByRva(
         ProcessHandle,
         dataDirectory->VirtualAddress,
         dataDirectory->Size,
@@ -1321,12 +2035,13 @@ VOID PhpAnalyzeImageCoherencyCommonAsManaged(
     //
     // Get the .NET MetaData
     //
-    if (!NT_SUCCESS(PhMappedImageRvaToVa(
-        &Context->MappedImage,
-        dataDirectory->VirtualAddress,
-        &dotNet)) ||
-        (dotNet->MetaData.Size == 0) ||
-        !dotNet->MetaData.VirtualAddress)
+
+    if (!NT_SUCCESS(PhMappedImageRvaToVa(&Context->MappedImage, dataDirectory->VirtualAddress, &dotNet)))
+    {
+        return;
+    }
+
+    if (dotNet->MetaData.Size == 0 || dotNet->MetaData.VirtualAddress == 0)
     {
         return;
     }
@@ -1334,14 +2049,16 @@ VOID PhpAnalyzeImageCoherencyCommonAsManaged(
     //
     // Inspect the .NET MetaData
     //
-    PhpAnalyzeImageCoherencyCommonByRva(
+    PhAnalyzeImageCoherencyCommonByRva(
         ProcessHandle,
         dotNet->MetaData.VirtualAddress,
         dotNet->MetaData.Size,
         Context,
         NULL,
         NULL
-        );
+    );
+
+    PhAnalyzeImageCoherencyIlBodies(ProcessHandle, Context);
 }
 
 /**
@@ -1376,7 +2093,12 @@ BOOLEAN PhpAnalyzeImageCoherencyIsDotNet (
     if (!NT_SUCCESS(PhMappedImageRvaToVa(
         &Context->MappedImage,
         dataDirectory->VirtualAddress,
-        &dotNet)) || (dotNet->cb != sizeof(IMAGE_COR20_HEADER)))
+        &dotNet)))
+    {
+        return FALSE;
+    }
+
+    if (dotNet->cb != sizeof(IMAGE_COR20_HEADER))
     {
         return FALSE;
     }
@@ -1384,7 +2106,12 @@ BOOLEAN PhpAnalyzeImageCoherencyIsDotNet (
     if (!NT_SUCCESS(PhMappedImageRvaToVa(
         &Context->MappedImage,
         dotNet->MetaData.VirtualAddress,
-        &dotNetMagic)) || !dotNetMagic)
+        &dotNetMagic)))
+    {
+        return FALSE;
+    }
+
+    if (!dotNetMagic)
     {
         return FALSE;
     }
@@ -1407,11 +2134,13 @@ VOID PhpAnalyzeImageCoherencyCommon(
     _In_ PPH_IMAGE_COHERENCY_CONTEXT Context
     )
 {
+    USHORT i;
+
     //
     // Loop over the number of sections and include them in the calculation
     //
-    for (USHORT i = 0;
-         i < __max(Context->MappedImage.NumberOfSections,
+    for (i = 0;
+         i < max(Context->MappedImage.NumberOfSections,
                    Context->RemoteMappedImage.NumberOfSections);
          i++)
     {
@@ -1435,7 +2164,12 @@ VOID PhpAnalyzeImageCoherencyCommon(
             // There are a mismatched number of sections
             // Inflate the total bytes
             //
-            Context->TotalBytes += IMAGE_SIZEOF_SECTION_HEADER;
+            SIZE_T totalBytes;
+
+            if (!NT_SUCCESS(RtlSizeTAdd(Context->TotalBytes, IMAGE_SIZEOF_SECTION_HEADER, &totalBytes)))
+                break;
+
+            Context->TotalBytes = totalBytes;
         }
     }
 
@@ -1480,7 +2214,7 @@ NTSTATUS PhpAnalyzeImageCoherencyNt32(
         UFIELD_OFFSET(IMAGE_NT_HEADERS32, OptionalHeader),
         Context,
         PtrToUlong(PTR_SUB_OFFSET(Context->MappedImage.NtHeaders32, Context->MappedImage.ViewBase)),
-        PhpImgCoherencySkip,
+        PhImgCoherencySkip,
         Context
         );
 
@@ -1494,7 +2228,7 @@ NTSTATUS PhpAnalyzeImageCoherencyNt32(
         sizeof(IMAGE_OPTIONAL_HEADER32),
         Context,
         PtrToUlong(PTR_SUB_OFFSET(fileOptHeader, Context->MappedImage.ViewBase)),
-        PhpImgCoherencySkip,
+        PhImgCoherencySkip,
         Context
         );
 
@@ -1538,7 +2272,7 @@ NTSTATUS PhpAnalyzeImageCoherencyNt64(
         UFIELD_OFFSET(IMAGE_NT_HEADERS64, OptionalHeader),
         Context,
         PtrToUlong(PTR_SUB_OFFSET(Context->MappedImage.NtHeaders, Context->MappedImage.ViewBase)),
-        PhpImgCoherencySkip,
+        PhImgCoherencySkip,
         Context
         );
 
@@ -1552,7 +2286,7 @@ NTSTATUS PhpAnalyzeImageCoherencyNt64(
         sizeof(IMAGE_OPTIONAL_HEADER64),
         Context,
         PtrToUlong(PTR_SUB_OFFSET(fileOptHeader, Context->MappedImage.ViewBase)),
-        PhpImgCoherencySkip,
+        PhImgCoherencySkip,
         Context
         );
 
@@ -1564,7 +2298,7 @@ NTSTATUS PhpAnalyzeImageCoherencyNt64(
     if (fileOptHeader->CheckSum != procOptHeader->CheckSum)
     {
         //
-        // The optional header checksum doesn't match the in memory checksum
+        // The optional header checksum doesn't match the in-memory checksum
         // return status to reflect that. We could inflate the TotalBytes here
         // but choose not.
         //
@@ -1683,8 +2417,8 @@ CleanupExit:
 * \param[in] FileName Win32 path to the image file on disk.
 * \param[in] ProcessHandle - Handle to the process where the module is mapped
 * requires PROCESS_VM_READ.
-* \param[in] RemoteImageBase - Base address of the image.
-* \param[in] RemoteImageSize - Size of the image.
+* \param[in] RemoteImageBase - Remove image base address, optional.
+* \param[in] RemoteImageSize - Remove image size, optional.
 * \param[in] RemoteImageBaseStatus - If RemoteImageBase is null, this is stored
 * in the context instead of attempting to map the image.
 * \param[in] IsKernelModule - Notes if this is a kernel module.
@@ -1705,7 +2439,7 @@ CleanupExit:
 * partially successful and unusually incoherent.
 * All other errors are failures to calculate.
 */
-NTSTATUS PhpGetModuleCoherency(
+NTSTATUS PhGetModuleCoherency(
     _In_ PPH_STRING FileName,
     _In_ HANDLE ProcessHandle,
     _In_opt_ PVOID RemoteImageBase,
@@ -1713,10 +2447,12 @@ NTSTATUS PhpGetModuleCoherency(
     _In_ NTSTATUS RemoteImageBaseStatus,
     _In_ BOOLEAN IsKernelModule,
     _In_ PH_IMAGE_COHERENCY_SCAN_TYPE Type,
-    _Out_ PFLOAT ImageCoherency
+    _Out_ PFLOAT ResultImageCoherency
     )
 {
     NTSTATUS status;
+    FLOAT imageCoherency = 0.0f;
+    PFLOAT ImageCoherency = &imageCoherency;
 
     *ImageCoherency = 0.0f;
 
@@ -1745,7 +2481,7 @@ NTSTATUS PhpGetModuleCoherency(
     {
         PPH_IMAGE_COHERENCY_CONTEXT context;
 
-        context = PhpCreateImageCoherencyContext(
+        context = PhCreateImageCoherencyContext(
             Type,
             FileName,
             ProcessHandle,
@@ -1755,10 +2491,20 @@ NTSTATUS PhpGetModuleCoherency(
             IsKernelModule
             );
 
-        status = PhpInspectForImageCoherency(ProcessHandle, context, ImageCoherency);
+        __try
+        {
+            status = PhpInspectForImageCoherency(ProcessHandle, context, ImageCoherency);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            status = GetExceptionCode();
+        }
 
         PhpFreeImageCoherencyContext(context);
     }
+
+    if (NT_SUCCESS(status))
+        *ResultImageCoherency = imageCoherency;
 
     return status;
 }
@@ -1828,29 +2574,29 @@ NTSTATUS PhGetProcessImageCoherency(
     //
     status = PhGetProcessImageBaseAddress(processHandle, &remoteImageBase);
 
-    if (NT_SUCCESS(status))
-    {
-        status = PhGetProcessMappedImageBaseFromAddress(
-            processHandle,
-            remoteImageBase,
-            &imageBase,
-            &imageSize
-            );
-    }
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
 
-    if (NT_SUCCESS(status))
-    {
-        status = PhpGetModuleCoherency(
-            FileName,
-            processHandle,
-            imageBase,
-            imageSize,
-            status,
-            FALSE,
-            Type,
-            ImageCoherency
-            );
-    }
+    status = PhGetProcessMappedImageBaseFromAddress(
+        processHandle,
+        remoteImageBase,
+        &imageBase,
+        &imageSize
+        );
+
+    if (!NT_SUCCESS(status))
+        goto CleanupExit;
+
+    status = PhGetModuleCoherency(
+        FileName,
+        processHandle,
+        imageBase,
+        imageSize,
+        status,
+        FALSE,
+        Type,
+        ImageCoherency
+        );
 
 CleanupExit:
 
@@ -1898,7 +2644,7 @@ NTSTATUS PhGetProcessModuleImageCoherency(
     _Out_ PFLOAT ImageCoherency
     )
 {
-    return PhpGetModuleCoherency(
+    return PhGetModuleCoherency(
         FileName,
         ProcessHandle,
         ImageBaseAddress,
@@ -1946,7 +2692,7 @@ NTSTATUS PhCheckImagePagesForTampering(
     if (!numberOfPages)
         return STATUS_INVALID_PARAMETER;
 
-    info = PhAllocatePage(numberOfPages * sizeof(MEMORY_WORKING_SET_EX_INFORMATION), NULL);
+    info = (PMEMORY_WORKING_SET_EX_INFORMATION)(PhAllocatePage(numberOfPages * sizeof(MEMORY_WORKING_SET_EX_INFORMATION), NULL));
 
     if (!info)
         return STATUS_NO_MEMORY;
@@ -1964,7 +2710,7 @@ NTSTATUS PhCheckImagePagesForTampering(
         info,
         numberOfPages * sizeof(MEMORY_WORKING_SET_EX_INFORMATION),
         NULL
-        );
+    );
 
     if (NT_SUCCESS(status))
     {

@@ -338,7 +338,7 @@ EXTERN_C NTSTATUS UpdateDownloadFileWithBits(
         UpdaterUpdateProgressToast(Context, L"Initializing BITS download...");
     }
 
-    memset(Result, 0, sizeof(UPDATER_DOWNLOAD_RESULT));
+    RtlZeroMemory(Result, sizeof(UPDATER_DOWNLOAD_RESULT));
 
     if (Context->SetupFileHandle)
     {

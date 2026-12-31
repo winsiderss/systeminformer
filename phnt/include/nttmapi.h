@@ -193,18 +193,15 @@ NtEnumerateTransactionObject(
  * Last transaction-handle close before commit rolls back the active transaction; closing a participating key
  * handle is not a commit.
  * \param DesiredAccess Nonzero requested rights. Query uses 0x1, set uses 0x2, enlistment uses 0x4, commit
- * uses 0x8 and rollback uses 0x10. The synchronous commit/rollback entries additionally require SYNCHRONIZE
- * (0x100000).
+ * uses 0x8 and rollback uses 0x10. The synchronous commit/rollback entries additionally require SYNCHRONIZE (0x100000).
  * \param ObjectAttributes Optional Object Manager attributes/security, or NULL.
  * \param Uow Optional GUID; NULL requests an automatically generated UOW identifier. Query
  * TransactionBasicInformation to obtain it for NtOpenTransaction. The native user-mode capture checks a
  * supplied GUID for 4-byte alignment.
  * \param TmHandle Optional manager handle. Use NULL for ordinary user-mode creation: the tm.sys entry rejects
- * any non-NULL manager for a user-mode caller. Kernel-mode manager association follows a separate
- * access-checked path.
+ * any non-NULL manager for a user-mode caller. Kernel-mode manager association follows a separate access-checked path.
  * \param CreateOptions Creation flags. The entry admits only 0 or TRANSACTION_DO_NOT_PROMOTE (0x1); other
- * bits return STATUS_INVALID_PARAMETER. Accepted creation options do not imply support for every promotion or
- * resource-manager operation.
+ * bits return STATUS_INVALID_PARAMETER. Accepted creation options do not imply support for every promotion or resource-manager operation.
  * \param IsolationLevel Reserved by the public contract; pass 0.
  * \param IsolationFlags Reserved by the public contract; pass 0.
  * \param Timeout Optional transaction expiration time, not a timeout on this creation call. Units are 100 ns:
@@ -220,8 +217,10 @@ NtEnumerateTransactionObject(
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwcreatetransaction
  * \remarks On the tm.sys entry, a user-mode caller must pass NULL for TmHandle; a non-NULL handle returns
  * STATUS_INVALID_PARAMETER even when it refers to a valid owned transaction manager. The kernel-mode path has
- * separate support for an explicit manager. Resource-manager ownership is selected separately when creating
- * an enlistment.
+ * separate support for an explicit manager. Resource-manager ownership is selected separately when creating an enlistment.
+ * \remarks On the inspected build, KTM passes the stored timeout to KeSetTimer to
+ * schedule rollback. Negative due times use biased interrupt time and positive
+ * due times use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -297,8 +296,7 @@ NtOpenTransaction(
  * too-small properties/enlistments below the fixed minimum return 0 here, not a usable allocation size. Early
  * length/access/class failures can leave it unchanged. WoW64 properties has separate early checks.
  * \return STATUS_SUCCESS, STATUS_INFO_LENGTH_MISMATCH for exact-size failures, STATUS_BUFFER_TOO_SMALL below
- * native variable-record minima, STATUS_BUFFER_OVERFLOW for native partial variable records, or another
- * status.
+ * native variable-record minima, STATUS_BUFFER_OVERFLOW for native partial variable records, or another status.
  * \remarks Basic State was 1 for active, committed and rolled-back transactions Use Outcome (1 undetermined,
  * 2 committed, 3 aborted), not State alone, to determine completion in these paths. Properties
  * DescriptionLength is bytes, not WCHARs, and remains full on overflow. No general NUL-termination or
@@ -329,8 +327,7 @@ NtQueryInformationTransaction(
  *
  * \param TransactionHandle KTM handle with TRANSACTION_SET_INFORMATION (0x2).
  * \param TransactionInformationClass Public property infoclass 1. The native implementation additionally
- * accepts private/deprecated bind (4) and DTC opaque data (5), not basic (0), enlistments (2) or superior
- * (3).
+ * accepts private/deprecated bind (4) and DTC opaque data (5), not basic (0), enlistments (2) or superior (3).
  * \param TransactionInformation Readable caller-owned input copied before normal handle access validation.
  * Native properties/bind input requires 4-byte alignment; the WoW64 properties helper copies to aligned
  * temporary storage and accepts unaligned source input. Prefer natural alignment and do not rely on copyback.
@@ -340,14 +337,12 @@ NtQueryInformationTransaction(
  * data accepts 1 through 1024 native bytes; these private operations are not general application interfaces.
  * \return STATUS_SUCCESS or failure. Properties shorter than 32 returns STATUS_INFO_LENGTH_MISMATCH. A
  * declared description beyond the supplied input returns STATUS_INVALID_PARAMETER natively but
- * STATUS_INFO_LENGTH_MISMATCH from the WoW64 precheck; description length above 128 is rejected by native
- * code.
+ * STATUS_INFO_LENGTH_MISMATCH from the WoW64 precheck; description length above 128 is rejected by native code.
  * \remarks Properties is not a wholesale replacement of every field. Outcome is ignored by the setter.
  * DescriptionLength = 0 clears description, but Timeout = 0 preserves an existing timeout rather than
  * disabling it. Nonzero isolation fields overwrite existing fields on the internal path; public callers
  * should keep reserved isolation fields 0. The helper can update the description before a later timer
- * operation fails, so do not assume universal all-or-nothing mutation on failure. Use the explicit outcome
- * APIs.
+ * operation fails, so do not assume universal all-or-nothing mutation on failure. Use the explicit outcome APIs.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwsetinformationtransaction
  */
 _Kernel_entry_
@@ -378,6 +373,8 @@ NtSetInformationTransaction(
  * handle independently; completion does not close it. Superior, coordinator, resource-manager, and recovery
  * paths can return additional failures.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwcommittransaction
+ * \remarks On the inspected build, the synchronous outcome wait passes a null
+ * timeout to KeWaitForSingleObject. A transaction can still expire through its own timer.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -403,6 +400,8 @@ NtCommitTransaction(
  * closing an individual participating key handle does not complete the transaction. The caller still owns and
  * must close any transaction handles retained after explicit rollback.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwrollbacktransaction
+ * \remarks On the inspected build, the synchronous outcome wait passes a null
+ * timeout to KeWaitForSingleObject.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -780,6 +779,10 @@ NtRecoverResourceManager(
  * records. Use a bounded timeout and inspect status before reading TransactionNotification or TransactionKey.
  * Completing an owned rollback notification requires the corresponding NtRollbackComplete acknowledgement;
  * dequeuing the notification alone does not complete that participant's protocol.
+ * \remarks On the inspected build, the synchronous path passes Timeout to
+ * KeWaitForSingleObject. Negative intervals use unbiased interrupt time and
+ * positive deadlines use NT system time. The asynchronous path queues a request
+ * instead of applying the caller timeout to a blocking notification wait.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -907,6 +910,10 @@ NtPropagationFailed(
  * \param FreezeTimeout Optional timeout for freezing transactions.
  * \param ThawTimeout Optional timeout for thawing transactions.
  * \return NTSTATUS Successful or errant status.
+ * \remarks On the inspected build, FreezeTimeout goes to KeWaitForMultipleObjects
+ * and ThawTimeout goes to KeSetTimer. Negative intervals use unbiased interrupt
+ * time for freezing and biased interrupt time for the thaw timer. Positive
+ * deadlines use NT system time.
  */
 _Kernel_entry_
 NTSYSCALLAPI

@@ -212,6 +212,7 @@ NtGdiInit(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 _Kernel_entry_
 NTSYSCALLAPI
 ULONG_PTR 
@@ -219,6 +220,7 @@ NTAPI
 NtGdiInit2(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 _Kernel_entry_
 NTSYSCALLAPI
@@ -926,8 +928,7 @@ NtGdiGetBitmapBits(
  * NtGdiDeleteObjectApp contract notes.
  *
  * Deletes a GDI object through its object-kind dispatch, including owned memory DCs. Restore selected objects
- * before deleting caller-owned resources. Do not use NtClose for GDI handles or delete borrowed stock
- * objects.
+ * before deleting caller-owned resources. Do not use NtClose for GDI handles or delete borrowed stock objects.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -992,8 +993,7 @@ NtGdiCreateDIBitmapInternal(
  *
  * Creates a bitmap with process-accessible pixel storage. NULL section handle requests private allocation;
  * otherwise the supplied section and offset back the bits. On success ppvBits receives the pixel address;
- * deleting the bitmap releases its associated mapping. Bitmap header size and pixel layout are distinct
- * capacities.
+ * deleting the bitmap releases its associated mapping. Bitmap header size and pixel layout are distinct capacities.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -1015,8 +1015,7 @@ NtGdiCreateDIBSection(
  * NtGdiCreateSolidBrush contract notes.
  *
  * Creates a solid-color GDI brush; the optional brush parameter participates in the client allocation
- * protocol. Use NULL for ordinary creation, restore any selected previous brush before deletion, and do not
- * NtClose it.
+ * protocol. Use NULL for ordinary creation, restore any selected previous brush before deletion, and do not NtClose it.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -1456,8 +1455,7 @@ NtGdiCloseFigure(
 /**
  * NtGdiEndPath contract notes.
  *
- * Closes the path bracket, making the accumulated geometry available to path queries and
- * rendering/conversion operations.
+ * Closes the path bracket, making the accumulated geometry available to path queries and rendering/conversion operations.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -1562,8 +1560,7 @@ NtGdiPathToRegion(
  * NtGdiSetMiterLimit contract notes.
  *
  * Sets the miter limit using IEEE-754 single-precision bits carried in ULONG, not an integer-valued limit or
- * a floating-point ABI argument. The optional old-limit output is write-only. Values below 1.0 fail without
- * changing that output.
+ * a floating-point ABI argument. The optional old-limit output is write-only. Values below 1.0 fail without changing that output.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -1859,8 +1856,7 @@ NtGdiGetFontData(
  * NtGdiGetFontFileData contract notes.
  *
  * Copies bytes from a font file selected by collection ID and file index. The return is a Win32 error code:
- * zero on success, ERROR_INVALID_PARAMETER (87) for an invalid selection/range. It is neither BOOL nor a byte
- * count.
+ * zero on success, ERROR_INVALID_PARAMETER (87) for an invalid selection/range. It is neither BOOL nor a byte count.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -1940,8 +1936,7 @@ NtGdiGetKerningPairs(
 /**
  * NtGdiMonoBitmap contract notes.
  *
- * Checks whether a bitmap is monochrome. The BOOL result is a property query, not a byte size or an owning
- * reference.
+ * Checks whether a bitmap is monochrome. The BOOL result is a property query, not a byte size or an owning reference.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2271,8 +2266,7 @@ NtGdiSelectPen(
  * NtGdiSelectBitmap contract notes.
  *
  * Selects a bitmap into a memory DC and returns the previous bitmap. Restore the old selection before
- * deleting an owned bitmap. The returned previous bitmap can be a stock/default object and must not be
- * deleted as caller-owned.
+ * deleting an owned bitmap. The returned previous bitmap can be a stock/default object and must not be deleted as caller-owned.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2596,8 +2590,7 @@ NtGdiMoveTo(
  * NtGdiExtGetObjectW contract notes.
  *
  * Copies object-specific GDI metadata into caller storage and returns the byte count. The record type
- * depends on the handle kind; bitmap metadata can contain a borrowed pixel pointer rather than an allocation
- * to free.
+ * depends on the handle kind; bitmap metadata can contain a borrowed pixel pointer rather than an allocation to free.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2735,8 +2728,7 @@ NtGdiSaveDC(
  * NtGdiCombineRgn contract notes.
  *
  * Combines source geometry into an existing destination using the RGN_* mode. The return is the resulting
- * complexity or ERROR, not BOOL/NTSTATUS. Keep all required source/destination handles valid for the
- * operation.
+ * complexity or ERROR, not BOOL/NTSTATUS. Keep all required source/destination handles valid for the operation.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2753,8 +2745,7 @@ NtGdiCombineRgn(
  * NtGdiSetRectRgn contract notes.
  *
  * Replaces the geometry of a valid region with a rectangle. This is a mutation of the referenced GDI object;
- * it does not allocate a new region. It is not a substitute for missing user-attribute initialization after
- * bare NtGdiCreateRectRgn.
+ * it does not allocate a new region. It is not a substitute for missing user-attribute initialization after bare NtGdiCreateRectRgn.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2772,8 +2763,7 @@ NtGdiSetRectRgn(
  * NtGdiSetBitmapBits contract notes.
  *
  * Copies counted packed source bytes into a bitmap and returns the number transferred. The storage is
- * caller-owned and not retained by this entry. Use the bitmap's scan-line layout rather than assuming DIB
- * ULONG padding.
+ * caller-owned and not retained by this entry. Use the bitmap's scan-line layout rather than assuming DIB ULONG padding.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2821,8 +2811,7 @@ NtGdiOffsetRgn(
  * NtGdiGetRgnBox contract notes.
  *
  * Returns a region-complexity code and copies a 16-byte bounding RECT on success. ERROR (zero) is failure;
- * NULLREGION, SIMPLEREGION and COMPLEXREGION are not NTSTATUS values. A valid initialized region is
- * required.
+ * NULLREGION, SIMPLEREGION and COMPLEXREGION are not NTSTATUS values. A valid initialized region is required.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2837,8 +2826,7 @@ NtGdiGetRgnBox(
  * NtGdiRectInRegion contract notes.
  *
  * Tests rectangle intersection and, on a TRUE result, copies the normalized rectangle back to the caller.
- * The RECT is deliberately input/output, not const input. A nonintersecting rectangle can remain unchanged,
- * including reversed coordinates.
+ * The RECT is deliberately input/output, not const input. A nonintersecting rectangle can remain unchanged, including reversed coordinates.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -2905,8 +2893,7 @@ NtGdiSetSystemPaletteUse(
  * NtGdiGetRegionData contract notes.
  *
  * Serializes a region as RGNDATAHEADER followed by rectangles. NULL output performs a byte-size query. With
- * output storage, the successful byte count controls initialized data; do not infer that the entire supplied
- * capacity was written.
+ * output storage, the successful byte count controls initialized data; do not infer that the entire supplied capacity was written.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -4006,6 +3993,7 @@ NtGdiGetCurrentDpiInfo(
     _Out_ DPI_INFORMATION* dpiInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 _Must_inspect_result_
 _Success_(return == STATUS_SUCCESS)
 _Kernel_entry_ 
@@ -4019,7 +4007,9 @@ NtGdiGetProcessSessionFonts(
     _Out_writes_all_(*pdwFilePathsSize) PWSTR pwszFilePaths,
     _Inout_ ULONG *pdwFilePathsSize
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 _Must_inspect_result_
 _Success_(return == STATUS_SUCCESS)
 _Kernel_entry_ 
@@ -4029,7 +4019,9 @@ NTAPI
 NtGdiAddInitialFonts(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 _Kernel_entry_ 
 NTSYSCALLAPI
 NTSTATUS
@@ -4038,7 +4030,9 @@ NtGdiGetEntry(
     _In_ LONG index,
     _Out_writes_bytes_(ENTRY_SIZE) PVOID pEntry
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 _Kernel_entry_ 
 NTSYSCALLAPI
 ULONG
@@ -4046,7 +4040,9 @@ NTAPI
 NtGdiGetPublicFontTableChangeCookie(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 _Kernel_entry_ 
 NTSYSCALLAPI
 BOOL
@@ -4055,7 +4051,9 @@ NtGdiScaleRgn(
     _In_ HDC hdc, 
     _In_ HRGN hrgn
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 /**
  * NtGdiScaleValues contract notes.
  *
@@ -4072,7 +4070,9 @@ NtGdiScaleValues(
     _Inout_updates_(cl) LPLONG pl,
     _In_ ULONG cl
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 _Kernel_entry_ 
 NTSYSCALLAPI
 LONG 
@@ -4080,7 +4080,9 @@ NTAPI
 NtGdiGetDCDpiScaleValue(
     _In_ HDC hdc
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 _Kernel_entry_ 
 NTSYSCALLAPI
 LONG
@@ -4088,7 +4090,9 @@ NTAPI
 NtGdiGetBitmapDpiScaleValue(
     _In_ HBITMAP hbm
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 _Kernel_entry_ 
 NTSYSCALLAPI
 NTSTATUS
@@ -4096,7 +4100,9 @@ NTAPI
 NtGdiEnsureDpiDepDefaultGuiFontForPlateau(
     _In_ LONG iDpi
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 _Kernel_entry_ 
 NTSYSCALLAPI
 BOOL
@@ -4104,7 +4110,9 @@ NTAPI
 NtGdiWaitForTextReady(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 _Kernel_entry_ 
 NTSYSCALLAPI
 BOOL
@@ -4112,12 +4120,14 @@ NTAPI
 NtGdiDisableUMPDSandboxing(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
 /**
  * NtGdiIsDcInXfer contract notes.
  *
- * This declaration was not located in the x64/x86 win32u exports or matching WIN32KBASE/WIN32KFULL
- * names; do not treat that bounded absence as proof about every Windows version.
+ * This declaration is in the win32k service table of build 28000.1575 and later. It was not located in the
+ * 24H2 win32u exports.
  */
 _Kernel_entry_ 
 NTSYSCALLAPI
@@ -4127,6 +4137,7 @@ NtGdiIsDcInXfer(
     _In_ HDC hdc,
     _Out_ BOOL* DcInXfer
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
 
 #endif // (PHNT_MODE != PHNT_MODE_KERNEL)
 

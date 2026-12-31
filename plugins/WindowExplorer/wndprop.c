@@ -500,7 +500,7 @@ BOOL CALLBACK WeAnalyzePropertiesCallback(
     if (!propertyInfo)
         return FALSE;
 
-    memset(propertyInfo, 0, sizeof(WE_PROPERTY_INFO));
+    RtlZeroMemory(propertyInfo, sizeof(WE_PROPERTY_INFO));
 
     if (IsAtom)
     {
@@ -640,7 +640,7 @@ NTSTATUS WeGetWindowPropertyStatistics(
     if (!Statistics)
         return STATUS_INVALID_PARAMETER;
 
-    memset(Statistics, 0, sizeof(WE_PROPERTY_STATISTICS));
+    RtlZeroMemory(Statistics, sizeof(WE_PROPERTY_STATISTICS));
 
     status = WeAnalyzeWindowProperties(
         WindowHandle,

@@ -71,6 +71,7 @@ typedef enum _PVP_IMAGE_GENERAL_INDEX
     PVP_IMAGE_GENERAL_INDEX_FILEID,
     PVP_IMAGE_GENERAL_INDEX_FILEOBJECTID,
     PVP_IMAGE_GENERAL_INDEX_FILEUSN,
+    PVP_IMAGE_GENERAL_INDEX_FILEVOLUMESERIAL,
 
     PVP_IMAGE_GENERAL_INDEX_DEBUGPDB,
     PVP_IMAGE_GENERAL_INDEX_DEBUGIMAGE,
@@ -954,6 +955,50 @@ PPH_STRING PvpGetSectionCharacteristics(
     return PhFinalStringBuilderString(&stringBuilder);
 }
 
+static LRESULT CALLBACK PvpPeImageIconSubclassProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT Message,
+    _In_ WPARAM WParam,
+    _In_ LPARAM LParam,
+    _In_ UINT_PTR SubclassId,
+    _In_ DWORD_PTR Context
+    )
+{
+    UNREFERENCED_PARAMETER(Context);
+
+    switch (Message)
+    {
+    case WM_PAINT:
+        {
+            PAINTSTRUCT paint;
+            RECT rect;
+            HDC dc;
+            HICON icon;
+            COLORREF backgroundColor;
+            COLORREF oldBrushColor;
+
+            icon = Static_GetIcon(WindowHandle, 0);
+            dc = BeginPaint(WindowHandle, &paint);
+            PhGetClientRect(WindowHandle, &rect);
+            backgroundColor = PvThemeEnabled() ? PvGetThemeColors()->ChipBackground : GetSysColor(COLOR_WINDOW);
+            oldBrushColor = SetDCBrushColor(dc, backgroundColor);
+            FillRect(dc, &rect, GetStockBrush(DC_BRUSH));
+            SetDCBrushColor(dc, oldBrushColor);
+
+            if (icon)
+                DrawIconEx(dc, 0, 0, icon, rect.right, rect.bottom, 0, NULL, DI_NORMAL);
+
+            EndPaint(WindowHandle, &paint);
+            return 0;
+        }
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(WindowHandle, PvpPeImageIconSubclassProc, SubclassId);
+        break;
+    }
+
+    return DefSubclassProc(WindowHandle, Message, WParam, LParam);
+}
+
 static VOID PvpUpdatePeImageIcon(
     _In_ PPVP_PE_GENERAL_CONTEXT Context
     )
@@ -1740,7 +1785,7 @@ static VOID PvpSetPeImageLastAccessTime(
     _In_ HWND ListViewHandle
     )
 {
-    if (PvFileLastAccessTime.QuadPart != 0)
+    if (PhLargeIntegerNotEqualToZero(PvFileLastAccessTime))
     {
         PPH_STRING string = PvGetRelativeTimeString(&PvFileLastAccessTime);
         PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILELASTACCESSTIME, 1, PhGetString(string));
@@ -1772,21 +1817,21 @@ VOID PvpSetPeImageFileProperties(
     {
         if (NT_SUCCESS(PhGetFileBasicInformation(fileHandle, &basicInfo)))
         {
-            if (basicInfo.CreationTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(basicInfo.CreationTime))
             {
                 PPH_STRING string = PvGetRelativeTimeString(&basicInfo.CreationTime);
                 PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILECREATEDTIME, 1, PhGetString(string));
                 PhDereferenceObject(string);
             }
 
-            if (basicInfo.LastWriteTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(basicInfo.LastWriteTime))
             {
                 PPH_STRING string = PvGetRelativeTimeString(&basicInfo.LastWriteTime);
                 PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILELASTMODIFIEDTIME, 1, PhGetString(string));
                 PhDereferenceObject(string);
             }
 
-            if (basicInfo.ChangeTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(basicInfo.ChangeTime))
             {
                 PPH_STRING string = PvGetRelativeTimeString(&basicInfo.ChangeTime);
                 PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILELASTWRITETIME, 1, PhGetString(string));
@@ -1940,6 +1985,28 @@ VOID PvpSetPeImageFileProperties(
             }
         }
 
+        {
+            NTSTATUS status;
+            IO_STATUS_BLOCK ioStatusBlock;
+            UCHAR volumeBuffer[sizeof(FILE_FS_VOLUME_INFORMATION) + MAX_PATH * sizeof(WCHAR)];
+            PFILE_FS_VOLUME_INFORMATION volumeInfo = (PFILE_FS_VOLUME_INFORMATION)volumeBuffer;
+
+            status = NtQueryVolumeInformationFile(
+                fileHandle,
+                &ioStatusBlock,
+                volumeInfo,
+                sizeof(volumeBuffer),
+                FileFsVolumeInformation
+                );
+
+            // N.B. STATUS_BUFFER_OVERFLOW still returns the fixed part with the serial number. (dmex)
+
+            if (!NT_ERROR(status))
+            {
+                PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILEVOLUMESERIAL, 1, PhaFormatString(L"%08lX", volumeInfo->VolumeSerialNumber)->Buffer);
+            }
+        }
+
         NtClose(fileHandle);
     }
 }
@@ -1965,21 +2032,21 @@ VOID PvUpdatePeFileTimes(
     {
         if (NT_SUCCESS(PhGetFileBasicInformation(fileHandle, &basicInfo)))
         {
-            if (basicInfo.CreationTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(basicInfo.CreationTime))
             {
                 PPH_STRING string = PvGetRelativeTimeString(&basicInfo.CreationTime);
                 PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILECREATEDTIME, 1, PhGetString(string));
                 PhDereferenceObject(string);
             }
 
-            if (basicInfo.LastWriteTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(basicInfo.LastWriteTime))
             {
                 PPH_STRING string = PvGetRelativeTimeString(&basicInfo.LastWriteTime);
                 PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILELASTMODIFIEDTIME, 1, PhGetString(string));
                 PhDereferenceObject(string);
             }
 
-            if (basicInfo.ChangeTime.QuadPart != 0)
+            if (PhLargeIntegerNotEqualToZero(basicInfo.ChangeTime))
             {
                 PPH_STRING string = PvGetRelativeTimeString(&basicInfo.ChangeTime);
                 PhSetListViewSubItem(ListViewHandle, PVP_IMAGE_GENERAL_INDEX_FILELASTWRITETIME, 1, PhGetString(string));
@@ -2075,20 +2142,29 @@ BOOLEAN NTAPI PvpDrawPeImageDebugRepoHash(
     LONG lastLength;
     LONG middleLength;
     ULONG i;
-    BOOLEAN selected;
     BOOLEAN darkMode;
+    COLORREF textColor;
+    COLORREF backgroundColor;
     COLORREF guidColor;
     COLORREF timestampColor;
+    HIGHCONTRAST highContrast = { sizeof(HIGHCONTRAST) };
     LVITEM item;
 
-    if (SubItem != 1 || !Context)
+    if (SubItem != 1 || !Context ||
+        ListView_GetItemState((HWND)Context, Index, LVIS_SELECTED) ||
+        (SystemParametersInfo(SPI_GETHIGHCONTRAST, sizeof(highContrast), &highContrast, 0) &&
+            (highContrast.dwFlags & HCF_HIGHCONTRASTON)))
+    {
         return FALSE;
+    }
 
     SetBkMode(DeviceContext, TRANSPARENT);
 
-    darkMode = PhGetColorBrightness(PhThemeWindowBackgroundColor) < 128;
-    guidColor = darkMode ? RGB(0, 180, 255) : RGB(0, 90, 180);
-    timestampColor = darkMode ? RGB(255, 180, 80) : RGB(200, 90, 0);
+    textColor = PvThemeEnabled() ? PvGetThemeColors()->ListText : GetSysColor(COLOR_WINDOWTEXT);
+    backgroundColor = PvThemeEnabled() ? PvGetThemeColors()->CardBackground : GetSysColor(COLOR_WINDOW);
+    darkMode = PhGetColorBrightness(backgroundColor) < 128;
+    guidColor = darkMode ? RGB(89, 191, 255) : RGB(0, 75, 145);
+    timestampColor = darkMode ? RGB(255, 185, 100) : RGB(155, 69, 0);
 
     memset(&item, 0, sizeof(LVITEM));
     item.iSubItem = SubItem;
@@ -2161,19 +2237,18 @@ BOOLEAN NTAPI PvpDrawPeImageDebugRepoHash(
         coloredLength = closeParenthesis - coloredStart;
         prefixLength = coloredStart;
         suffixStart = closeParenthesis;
-        selected = !!ListView_GetItemState((HWND)Context, Index, LVIS_SELECTED);
         RtlCopyMemory(&textRect, Rect, sizeof(RECT));
-        textRect.left += 4;
+        textRect.left += PhScaleToDisplay(4, PhGetWindowDpi((HWND)Context));
 
-        SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : PhThemeWindowTextColor);
+        SetTextColor(DeviceContext, textColor);
         DrawText(DeviceContext, buffer, prefixLength, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         GetTextExtentPoint32(DeviceContext, buffer, prefixLength, &size);
         textRect.left += size.cx;
-        SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : (Index == PVP_IMAGE_GENERAL_INDEX_DEBUGPDB ? guidColor : timestampColor));
+        SetTextColor(DeviceContext, Index == PVP_IMAGE_GENERAL_INDEX_DEBUGPDB ? guidColor : timestampColor);
         DrawText(DeviceContext, buffer + coloredStart, coloredLength, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         GetTextExtentPoint32(DeviceContext, buffer + coloredStart, coloredLength, &size);
         textRect.left += size.cx;
-        SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : PhThemeWindowTextColor);
+        SetTextColor(DeviceContext, textColor);
         DrawText(DeviceContext, buffer + suffixStart, length - suffixStart, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
 
         return TRUE;
@@ -2198,11 +2273,10 @@ BOOLEAN NTAPI PvpDrawPeImageDebugRepoHash(
 
     firstLength = 32;
     lastLength = 8;
-    selected = !!ListView_GetItemState((HWND)Context, Index, LVIS_SELECTED);
     RtlCopyMemory(&textRect, Rect, sizeof(RECT));
-    textRect.left += 4;
+    textRect.left += PhScaleToDisplay(4, PhGetWindowDpi((HWND)Context));
 
-    SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : guidColor);
+    SetTextColor(DeviceContext, guidColor);
     DrawText(DeviceContext, buffer, firstLength, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     GetTextExtentPoint32(DeviceContext, buffer, firstLength, &size);
     textRect.left += size.cx;
@@ -2211,20 +2285,20 @@ BOOLEAN NTAPI PvpDrawPeImageDebugRepoHash(
     {
         middleLength = hashLength - firstLength - lastLength;
 
-        SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : PhThemeWindowTextColor);
+        SetTextColor(DeviceContext, textColor);
         DrawText(DeviceContext, buffer + firstLength, middleLength, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         GetTextExtentPoint32(DeviceContext, buffer + firstLength, middleLength, &size);
         textRect.left += size.cx;
     }
 
-    SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : timestampColor);
+    SetTextColor(DeviceContext, timestampColor);
     DrawText(DeviceContext, buffer + hashLength - lastLength, lastLength, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     GetTextExtentPoint32(DeviceContext, buffer + hashLength - lastLength, lastLength, &size);
     textRect.left += size.cx;
 
     if (length > hashLength)
     {
-        SetTextColor(DeviceContext, selected ? PhThemeWindowTextColor : PhThemeWindowTextColor);
+        SetTextColor(DeviceContext, textColor);
         DrawText(DeviceContext, buffer + hashLength, length - hashLength, &textRect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     }
 
@@ -2699,6 +2773,7 @@ VOID PvpSetPeImageProperties(
     PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_EXTRAINFO, PVP_IMAGE_GENERAL_INDEX_FILEID, L"File identifier", NULL);
     PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_EXTRAINFO, PVP_IMAGE_GENERAL_INDEX_FILEOBJECTID, L"File object identifier", NULL);
     PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_EXTRAINFO, PVP_IMAGE_GENERAL_INDEX_FILEUSN, L"File last USN", NULL);
+    PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_EXTRAINFO, PVP_IMAGE_GENERAL_INDEX_FILEVOLUMESERIAL, L"Volume serial number (VSN)", NULL);
     PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_CERTIFICATEINFO, PVP_IMAGE_GENERAL_INDEX_CERTISSUEDTO, L"Issued to", NULL);
     PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_CERTIFICATEINFO, PVP_IMAGE_GENERAL_INDEX_CERTSIGNINGTIME, L"Signing time", NULL);
     PhAddListViewGroupItem(Context->ListViewHandle, PVP_IMAGE_GENERAL_CATEGORY_CERTIFICATEINFO, PVP_IMAGE_GENERAL_INDEX_CERTSPKI, L"SPKI", NULL);
@@ -2930,19 +3005,15 @@ INT_PTR CALLBACK PvPeGeneralDlgProc(
             // The hero card replaces the group box frame, so IDC_FILE is only a layout
             // anchor from here on. Themed group box drawing would paint a frame on top
             // of the card. (dmex)
-            if (!PvThemeEnabled())
-            {
-                HWND groupBoxHandle = GetDlgItem(hwndDlg, IDC_FILE);
-
-                // The page clips its children, so nothing else paints the inside of the
-                // box. The icon and the edits are above it in the z-order, and clipping
-                // siblings keeps the fill from covering them.
-                PhSetWindowStyle(groupBoxHandle, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS);
-                PhInitializeThemeWindowGroupBoxEx(groupBoxHandle);
-            }
+            if (PvThemeEnabled())
+                ShowWindow(GetDlgItem(hwndDlg, IDC_FILE), SW_HIDE);
             else
             {
-                ShowWindow(GetDlgItem(hwndDlg, IDC_FILE), SW_HIDE);
+                HWND groupBox = GetDlgItem(hwndDlg, IDC_FILE);
+
+                PhSetWindowStyle(groupBox, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS);
+                SetWindowPos(groupBox, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                PhInitializeThemeWindowGroupBoxEx(groupBox);
             }
 
             // Must run before PvThemeApplyListView: phlib's initializer resets the
@@ -2955,6 +3026,7 @@ INT_PTR CALLBACK PvPeGeneralDlgProc(
             PvpUpdatePeImageTitleFont(context);
             PvpUpdatePeImageTextMargins(context);
 
+            SetWindowSubclass(GetDlgItem(hwndDlg, IDC_FILEICON), PvpPeImageIconSubclassProc, 0, 0);
             PvpUpdatePeImageIcon(context);
 
             SendMessage(context->ListViewHandle, WM_SETREDRAW, FALSE, 0);
@@ -3226,6 +3298,8 @@ INT_PTR CALLBACK PvPeGeneralDlgProc(
             // color as bands behind their text.
             if (!PvThemeEnabled() && uMsg != WM_CTLCOLORDLG)
             {
+                SetTextColor((HDC)wParam, GetSysColor(COLOR_WINDOWTEXT));
+                SetBkMode((HDC)wParam, OPAQUE);
                 SetBkColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
                 return (INT_PTR)GetSysColorBrush(COLOR_WINDOW);
             }

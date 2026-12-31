@@ -488,7 +488,7 @@ BOOLEAN LookupCountryCodeFromMmdb(
             return FALSE;
         }
 
-        memset(&ipv4SockAddr, 0, sizeof(SOCKADDR_IN));
+        RtlZeroMemory(&ipv4SockAddr, sizeof(SOCKADDR_IN));
         ipv4SockAddr.sin_family = AF_INET;
         ipv4SockAddr.sin_addr = RemoteAddress->InAddr;
 
@@ -514,7 +514,7 @@ BOOLEAN LookupCountryCodeFromMmdb(
             return FALSE;
         }
 
-        memset(&ipv6SockAddr, 0, sizeof(SOCKADDR_IN6));
+        RtlZeroMemory(&ipv6SockAddr, sizeof(SOCKADDR_IN6));
         ipv6SockAddr.sin6_family = AF_INET6;
         ipv6SockAddr.sin6_addr = RemoteAddress->In6Addr;
 
@@ -546,7 +546,7 @@ BOOLEAN LookupSockInAddr4CountryCode(
 {
     PH_IP_ADDRESS remoteAddress;
 
-    memset(&remoteAddress, 0, sizeof(PH_IP_ADDRESS));
+    RtlZeroMemory(&remoteAddress, sizeof(PH_IP_ADDRESS));
     remoteAddress.Type = PH_NETWORK_TYPE_IPV4;
     remoteAddress.InAddr = RemoteAddress;
 
@@ -562,7 +562,7 @@ BOOLEAN LookupSockInAddr6CountryCode(
 {
     PH_IP_ADDRESS remoteAddress;
 
-    memset(&remoteAddress, 0, sizeof(PH_IP_ADDRESS));
+    RtlZeroMemory(&remoteAddress, sizeof(PH_IP_ADDRESS));
     remoteAddress.Type = PH_NETWORK_TYPE_IPV6;
     remoteAddress.In6Addr = *RemoteAddress;
 

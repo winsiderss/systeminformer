@@ -206,6 +206,11 @@ VOID NTAPI WepWindowPropertiesSheetInitialized(
     _In_opt_ PVOID Context
     );
 
+VOID WepUpdateWindowPropertiesBorderColor(
+    _In_ HWND WindowHandle,
+    _In_ BOOLEAN Active
+    );
+
 LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
     _In_ HWND WindowHandle,
     _In_ UINT WindowMessage,
@@ -215,6 +220,11 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
 
 VOID WepShowWindowPropertiesOptionsMenu(
     _In_ PWINDOW_PROPERTIES_CONTEXT Context
+    );
+
+VOID WepGetWindowPropertiesOptionsButtonRect(
+    _In_ HWND PropertySheetHandle,
+    _Out_ PRECT ButtonRect
     );
 
 VOID WepLayoutWindowPropertiesOptionsButton(
@@ -1077,6 +1087,26 @@ VOID NTAPI WepWindowPropertiesSheetInitialized(
     PhSetWindowContext(HostHandle, WE_WINDOW_PROPERTIES_CONTEXT_SLOT, context);
     context->PropertySheetWindowProcedure = PhGetWindowProcedure(HostHandle);
     PhSetWindowProcedure(HostHandle, WepWindowPropertiesSheetWndProc);
+
+    if (PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT))
+        PhInitializeWindowTheme(HostHandle, TRUE);
+
+    WepUpdateWindowPropertiesBorderColor(HostHandle, GetActiveWindow() == HostHandle);
+
+    PhRegisterWindowCallback(HostHandle, PH_PLUGIN_WINDOW_EVENT_TYPE_TOPMOST, NULL);
+}
+
+VOID WepUpdateWindowPropertiesBorderColor(
+    _In_ HWND WindowHandle,
+    _In_ BOOLEAN Active
+    )
+{
+    COLORREF borderColor;
+
+    borderColor = PhGetWindowActiveBorderColor(Active);
+
+    if (borderColor)
+        PhSetWindowBorderColor(WindowHandle, borderColor);
 }
 
 LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
@@ -1092,7 +1122,7 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
     context = PhGetWindowContext(WindowHandle, WE_WINDOW_PROPERTIES_CONTEXT_SLOT);
 
     if (!context)
-        return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
+        return DefDlgProc(WindowHandle, WindowMessage, wParam, lParam);
 
     oldWindowProcedure = context->PropertySheetWindowProcedure;
 
@@ -1129,8 +1159,13 @@ LRESULT CALLBACK WepWindowPropertiesSheetWndProc(
             WepLayoutWindowPropertiesOptionsButton(context);
             return result;
         }
+    case WM_ACTIVATE:
+        WepUpdateWindowPropertiesBorderColor(WindowHandle, LOWORD(wParam) != WA_INACTIVE);
+        break;
     case WM_NCDESTROY:
         {
+            PhUnregisterWindowCallback(WindowHandle);
+
             WeStopWindowHighlight(
                 &context->HighlightingOverlayWindow,
                 &context->HighlightingWindow,
@@ -1241,7 +1276,7 @@ VOID PhD3DKMTQueryVidPnExclusiveOwnership(
 {
     D3DKMT_QUERYVIDPNEXCLUSIVEOWNERSHIP queryInfo;
 
-    memset(&queryInfo, 0, sizeof(D3DKMT_QUERYVIDPNEXCLUSIVEOWNERSHIP));
+    RtlZeroMemory(&queryInfo, sizeof(D3DKMT_QUERYVIDPNEXCLUSIVEOWNERSHIP));
     queryInfo.hProcess = ProcessHandle;
     queryInfo.hWindow = WindowHandle;
 
@@ -1486,7 +1521,7 @@ VOID WepRefreshWindowGeneralInfo(
         {
             MONITORINFOEX2 monitorInfoEx;
 
-            memset(&monitorInfoEx, 0, sizeof(MONITORINFOEX2));
+            RtlZeroMemory(&monitorInfoEx, sizeof(MONITORINFOEX2));
             monitorInfoEx.MonitorInfo.cbSize = sizeof(MONITORINFOEX2);
 
             if (GetMonitorInfo(monitorHandle, (LPMONITORINFO)&monitorInfoEx))
@@ -1946,7 +1981,7 @@ PPH_STRING WepGetAtomName(
 
         size = sizeof(ATOM_BASIC_INFORMATION) + 512 * sizeof(WCHAR);
         info = PhAllocate(size);
-        memset(info, 0, size);
+        RtlZeroMemory(info, size);
 
         status = NtQueryInformationAtom(
             Atom,
@@ -2347,6 +2382,8 @@ INT_PTR CALLBACK WepWindowGeneralDlgProc(
                 PhInitializeWindowTheme(GetParent(WindowHandle), !!PhGetIntegerSetting(SETTING_ENABLE_THEME_SUPPORT));
             else
                 PhInitializeWindowTheme(WindowHandle, FALSE);
+
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
         }
         break;
     case WM_DESTROY:
@@ -2849,7 +2886,7 @@ INT_PTR CALLBACK WepWindowPropListDlgProc(
                             {
                                 WEP_WINDOW_PROPEDIT_CONTEXT windowPropEditContext;
 
-                                memset(&windowPropEditContext, 0, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
+                                RtlZeroMemory(&windowPropEditContext, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
                                 windowPropEditContext.TargetWindowHandle = context->Parent->WindowHandle;
                                 windowPropEditContext.WindowPropCreate = TRUE;
 
@@ -2869,7 +2906,7 @@ INT_PTR CALLBACK WepWindowPropListDlgProc(
                             {
                                 WEP_WINDOW_PROPEDIT_CONTEXT windowPropEditContext;
 
-                                memset(&windowPropEditContext, 0, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
+                                RtlZeroMemory(&windowPropEditContext, sizeof(WEP_WINDOW_PROPEDIT_CONTEXT));
                                 windowPropEditContext.TargetWindowHandle = context->Parent->WindowHandle;
                                 windowPropEditContext.WindowPropString = listviewItems[0];
 

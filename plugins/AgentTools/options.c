@@ -1406,6 +1406,7 @@ INT_PTR CALLBACK AtAgentsDlgProc(
 
             AtpRefreshAgents(context);
             AtpUpdateSnippet(WindowHandle);
+            PhInitializeThemeWindowGroupBoxes(WindowHandle);
 
             PhSetTimer(WindowHandle, AT_OPTIONS_REFRESH_TIMER, AT_OPTIONS_REFRESH_INTERVAL_MS, NULL);
         }

@@ -23,6 +23,7 @@
  */
 
 #include "exttools.h"
+#include <phintrin.h>
 
 // {8be4df61-93ca-11d2-aa0d-00e098032b8c}
 #define ET_EFI_GLOBAL_VARIABLE_GUID L"{8be4df61-93ca-11d2-aa0d-00e098032b8c}"
@@ -247,10 +248,43 @@ PPH_STRING EtDerDecodeString(
     if (Tag == ET_DER_TAG_BMP_STRING)
     {
         // BMPString is big-endian UTF-16.
-        PPH_STRING string = PhCreateStringEx(NULL, (Length & ~(ULONG)1));
+        ULONG charCount = Length / 2;
+        PPH_STRING string = PhCreateStringEx(NULL, charCount * sizeof(WCHAR));
+        ULONG i = 0;
 
-        for (ULONG i = 0; i + 1 < Length; i += 2)
-            string->Buffer[i / 2] = (WCHAR)((Data[i] << 8) | Data[i + 1]);
+#ifndef _ARM64_
+        if (PhHasShuffleBytes && charCount >= 8)
+        {
+            static const UCHAR swapMask[16] =
+            {
+                1, 0, 3, 2, 5, 4, 7, 6,
+                9, 8, 11, 10, 13, 12, 15, 14
+            };
+            __m128i vSwap = _mm_loadu_si128((__m128i const*)swapMask);
+
+            for (; i + 8 <= charCount; i += 8)
+            {
+                __m128i v = _mm_loadu_si128((__m128i const*)(Data + (SIZE_T)i * 2));
+                _mm_storeu_si128((__m128i*)(string->Buffer + i), _mm_shuffle_epi8(v, vSwap));
+            }
+        }
+#else
+        if (charCount >= 8)
+        {
+            for (; i + 8 <= charCount; i += 8)
+            {
+                uint8x16_t v = vld1q_u8(Data + (SIZE_T)i * 2);
+                vst1q_u8((uint8_t*)(string->Buffer + i), vrev16q_u8(v));
+            }
+        }
+#endif
+
+        for (; i < charCount; i++)
+        {
+            USHORT word;
+            memcpy(&word, Data + (SIZE_T)i * 2, sizeof(word));
+            string->Buffer[i] = _byteswap_ushort(word);
+        }
 
         return string;
     }
@@ -384,7 +418,7 @@ PPH_STRING EtDerFormatTime(
     CSHORT value;
     ULONG offset;
 
-    memset(&timeFields, 0, sizeof(TIME_FIELDS));
+    RtlZeroMemory(&timeFields, sizeof(TIME_FIELDS));
 
     if (Tag == ET_DER_TAG_UTC_TIME)
     {

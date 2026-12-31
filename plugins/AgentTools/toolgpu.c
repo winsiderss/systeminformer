@@ -63,7 +63,7 @@ NTSTATUS AtpQueryAdapterInformation(
 {
     D3DKMT_QUERYADAPTERINFO queryAdapterInfo;
 
-    memset(&queryAdapterInfo, 0, sizeof(D3DKMT_QUERYADAPTERINFO));
+    RtlZeroMemory(&queryAdapterInfo, sizeof(D3DKMT_QUERYADAPTERINFO));
     queryAdapterInfo.hAdapter = AdapterHandle;
     queryAdapterInfo.Type = InformationClass;
     queryAdapterInfo.pPrivateDriverData = Information;
@@ -78,7 +78,7 @@ VOID AtpCloseAdapterHandle(
 {
     D3DKMT_CLOSEADAPTER closeAdapter;
 
-    memset(&closeAdapter, 0, sizeof(D3DKMT_CLOSEADAPTER));
+    RtlZeroMemory(&closeAdapter, sizeof(D3DKMT_CLOSEADAPTER));
     closeAdapter.hAdapter = AdapterHandle;
 
     D3DKMTCloseAdapter(&closeAdapter);
@@ -110,7 +110,7 @@ BOOLEAN AtpEnumerateGraphicsAdapters(
     {
         D3DKMT_ENUMADAPTERS3 enumAdapters;
 
-        memset(&enumAdapters, 0, sizeof(D3DKMT_ENUMADAPTERS3));
+        RtlZeroMemory(&enumAdapters, sizeof(D3DKMT_ENUMADAPTERS3));
         enumAdapters.Filter.IncludeComputeOnly = 1;
         enumAdapters.Filter.IncludeDisplayOnly = 1;
 
@@ -133,7 +133,7 @@ BOOLEAN AtpEnumerateGraphicsAdapters(
     {
         D3DKMT_ENUMADAPTERS2 enumAdapters;
 
-        memset(&enumAdapters, 0, sizeof(D3DKMT_ENUMADAPTERS2));
+        RtlZeroMemory(&enumAdapters, sizeof(D3DKMT_ENUMADAPTERS2));
 
         if (NT_SUCCESS(status = D3DKMTEnumAdapters2(&enumAdapters)) && enumAdapters.NumAdapters)
         {
@@ -164,7 +164,7 @@ BOOLEAN AtpQueryAdapterNodeCount(
 {
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
     queryStatistics.AdapterLuid = AdapterLuid;
 
@@ -187,7 +187,7 @@ VOID AtpAddEngineType(
 {
     D3DKMT_NODEMETADATA metaData;
 
-    memset(&metaData, 0, sizeof(D3DKMT_NODEMETADATA));
+    RtlZeroMemory(&metaData, sizeof(D3DKMT_NODEMETADATA));
     metaData.NodeOrdinalAndAdapterIndex = MAKEWORD(NodeOrdinal, 0);
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
@@ -253,7 +253,7 @@ VOID AtpAddAdapterType(
 {
     D3DKMT_ADAPTERTYPE adapterType;
 
-    memset(&adapterType, 0, sizeof(D3DKMT_ADAPTERTYPE));
+    RtlZeroMemory(&adapterType, sizeof(D3DKMT_ADAPTERTYPE));
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
         AdapterHandle,
@@ -283,7 +283,7 @@ VOID AtpAddAdapterMemoryLimits(
 {
     D3DKMT_SEGMENTSIZEINFO segmentInfo;
 
-    memset(&segmentInfo, 0, sizeof(D3DKMT_SEGMENTSIZEINFO));
+    RtlZeroMemory(&segmentInfo, sizeof(D3DKMT_SEGMENTSIZEINFO));
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
         AdapterHandle,
@@ -309,7 +309,7 @@ VOID AtpAddAdapterDescription(
 {
     D3DKMT_ADAPTERREGISTRYINFO registryInfo;
 
-    memset(&registryInfo, 0, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
+    RtlZeroMemory(&registryInfo, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
         AdapterHandle,
@@ -450,7 +450,7 @@ VOID AtpAddAdapterIdentity(
 {
     D3DKMT_ADAPTERREGISTRYINFO registryInfo;
 
-    memset(&registryInfo, 0, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
+    RtlZeroMemory(&registryInfo, sizeof(D3DKMT_ADAPTERREGISTRYINFO));
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
         AdapterHandle,
@@ -485,7 +485,7 @@ VOID AtpAddAdapterDeviceIds(
 {
     D3DKMT_QUERY_DEVICE_IDS deviceIds;
 
-    memset(&deviceIds, 0, sizeof(D3DKMT_QUERY_DEVICE_IDS));
+    RtlZeroMemory(&deviceIds, sizeof(D3DKMT_QUERY_DEVICE_IDS));
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
         AdapterHandle,
@@ -544,7 +544,7 @@ VOID AtpAddAdapterStatistics(
 {
     D3DKMT_QUERYSTATISTICS queryStatistics;
 
-    memset(&queryStatistics, 0, sizeof(D3DKMT_QUERYSTATISTICS));
+    RtlZeroMemory(&queryStatistics, sizeof(D3DKMT_QUERYSTATISTICS));
     queryStatistics.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
     queryStatistics.AdapterLuid = AdapterLuid;
 
@@ -572,7 +572,7 @@ VOID AtpAddAdapterSensors(
 {
     D3DKMT_ADAPTER_PERFDATA perfData;
 
-    memset(&perfData, 0, sizeof(D3DKMT_ADAPTER_PERFDATA));
+    RtlZeroMemory(&perfData, sizeof(D3DKMT_ADAPTER_PERFDATA));
 
     if (NT_SUCCESS(AtpQueryAdapterInformation(
         AdapterHandle,

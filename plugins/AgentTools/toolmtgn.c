@@ -18,7 +18,7 @@ BOOLEAN AtpQueryMitigationPolicy(
     _Out_ PPROCESS_MITIGATION_POLICY_INFORMATION Information
     )
 {
-    memset(Information, 0, sizeof(PROCESS_MITIGATION_POLICY_INFORMATION));
+    RtlZeroMemory(Information, sizeof(PROCESS_MITIGATION_POLICY_INFORMATION));
     Information->Policy = Policy;
 
     return NT_SUCCESS(NtQueryInformationProcess(

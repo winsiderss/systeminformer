@@ -37,8 +37,8 @@ struct FilteredProvider {
         GUID const& sessionGuid,
         bool filterEventIds)
     {
-        memset(&filterDesc_, 0, sizeof(filterDesc_));
-        memset(&params_, 0, sizeof(params_));
+        RtlZeroMemory(&filterDesc_, sizeof(filterDesc_));
+        RtlZeroMemory(&params_, sizeof(params_));
 
         anyKeywordMask_ = 0;
         allKeywordMask_ = 0;

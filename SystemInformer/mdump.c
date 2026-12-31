@@ -141,7 +141,7 @@ VOID PhpProcessMiniDumpContextDeleteProcedure(
 
         if (NT_SUCCESS(PhGetFileSize(context->KernelFileHandle, &fileSize)))
         {
-            if (fileSize.QuadPart == 0)
+            if (PhLargeIntegerEqualToZero(fileSize))
             {
                 PhSetFileDelete(context->KernelFileHandle);
             }

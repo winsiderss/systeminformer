@@ -270,7 +270,7 @@ VOID DiskDeviceCreateGraphs(
     PhInitializeGraphState(&Context->GraphReadState);
     PhInitializeGraphState(&Context->GraphWriteState);
 
-    memset(&graphCreateParams, 0, sizeof(PH_GRAPH_CREATEPARAMS));
+    RtlZeroMemory(&graphCreateParams, sizeof(PH_GRAPH_CREATEPARAMS));
     graphCreateParams.Size = sizeof(PH_GRAPH_CREATEPARAMS);
     graphCreateParams.Callback = DiskDeviceGraphMessageCallback;
     graphCreateParams.Context = Context;
@@ -920,7 +920,7 @@ VOID DiskDeviceSysInfoInitializing(
     context->DiskEntry = PhReferenceObject(DiskEntry);
     context->DiskEntry->PendingQuery = TRUE;
 
-    memset(&section, 0, sizeof(PH_SYSINFO_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_SYSINFO_SECTION));
     section.Context = context;
     section.Callback = DiskDeviceSectionCallback;
     section.Name = text;

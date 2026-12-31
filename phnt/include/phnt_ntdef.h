@@ -89,6 +89,12 @@ typedef PVOID* PPVOID;
  */
 typedef CONST VOID *PCVOID;
 
+/**
+ * __ImageBase is the linker-provided symbol for the base address of the current module. Its type is
+ * IMAGE_DOS_HEADER, so &__ImageBase is a pointer to the DOS header at the start of the image.
+ */
+EXTERN_C IMAGE_DOS_HEADER __ImageBase;
+
 //
 // Specific
 //
@@ -923,9 +929,9 @@ typedef struct _KSYSTEM_TIME
 /**
  * Calculates the number of pages spanned by a virtual address and size.
  *
- * @param Address The starting virtual address.
- * @param Size The size of the memory region in bytes.
- * @return The number of pages spanned by the specified region.
+ * \param Address The starting virtual address.
+ * \param Size The size of the memory region in bytes.
+ * \return The number of pages spanned by the specified region.
  */
 #define ADDRESS_AND_SIZE_TO_SPAN_PAGES(Address, Size) ((BYTE_OFFSET(Address) + ((SIZE_T)(Size)) + PAGE_MASK) >> PAGE_SHIFT)
 #endif
@@ -934,9 +940,9 @@ typedef struct _KSYSTEM_TIME
 /**
  * Rounds a value up to the nearest multiple of a specified alignment.
  *
- * @param Size The value to round.
- * @param Alignment The alignment boundary. This must be a power of two.
- * @return The rounded value.
+ * \param Size The value to round.
+ * \param Alignment The alignment boundary. This must be a power of two.
+ * \return The rounded value.
  */
 #define ROUND_TO_SIZE(Size, Alignment) ((((ULONG_PTR)(Size)) + ((Alignment) - 1)) & ~(ULONG_PTR)((Alignment) - 1))
 #endif
@@ -945,8 +951,8 @@ typedef struct _KSYSTEM_TIME
 /**
  * Rounds a size in bytes up to the nearest page boundary.
  *
- * @param Size The size in bytes to round.
- * @return The size rounded up to the nearest multiple of the system page size.
+ * \param Size The size in bytes to round.
+ * \return The size rounded up to the nearest multiple of the system page size.
  */
 #define ROUND_TO_PAGES(Size) (((ULONG_PTR)(Size) + PAGE_MASK) & ~PAGE_MASK)
 #endif
@@ -955,8 +961,8 @@ typedef struct _KSYSTEM_TIME
 /**
  * Calculates the number of pages required to hold a specified number of bytes.
  *
- * @param Size The size in bytes.
- * @return The number of pages, rounded up if the size is not page-aligned.
+ * \param Size The size in bytes.
+ * \return The number of pages, rounded up if the size is not page-aligned.
  */
 #define BYTES_TO_PAGES(Size) (((Size) >> PAGE_SHIFT) + (((Size) & PAGE_MASK) != 0))
 #endif

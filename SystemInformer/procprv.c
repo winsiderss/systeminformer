@@ -132,6 +132,11 @@ VOID NTAPI PhpProcessItemDeleteProcedure(
     _In_ ULONG Flags
     );
 
+VOID PhpPrepareProcessProviderUpdatedEvent(
+    _In_ ULONG RunCount,
+    _Out_ PPH_PROVIDER_UPDATED_EVENT UpdatedEvent
+    );
+
 VOID PhpQueueProcessQueryStage1(
     _In_ PPH_PROCESS_ITEM ProcessItem
     );
@@ -198,7 +203,9 @@ BOOLEAN PhEnablePurgeProcessRecords = TRUE;
 BOOLEAN PhEnableCycleCpuUsage = TRUE;
 BOOLEAN PhEnablePackageIconSupport = FALSE;
 ULONG PhProcessProviderFlagsMask = 0;
-ULONG PhProcessProviderElapsedMilliseconds = 1000;
+// A set high bit marks a fallback interval in milliseconds.
+#define PHP_PROCESS_RATE_MILLISECONDS (1ULL << 63)
+static DECLSPEC_ALIGN(8) ULONG64 PhpProcessRateElapsed;
 LONG PhProcessImageListWindowDpi = 96;
 
 PVOID PhProcessInformation = NULL; // only can be used if running on same thread as process provider
@@ -952,11 +959,7 @@ VOID PhpProcessQueryStage1(
             {
                 // Some command lines (e.g. from taskeng.exe) have nulls in them. Since Windows
                 // can't display them, we'll replace them with spaces.
-                for (SIZE_T i = 0; i < commandLine->Length / sizeof(WCHAR); i++)
-                {
-                    if (commandLine->Buffer[i] == UNICODE_NULL)
-                        commandLine->Buffer[i] = L' ';
-                }
+                PhReplaceNullCharsWithSpace(commandLine->Buffer, commandLine->Length / sizeof(WCHAR));
 
                 Data->CommandLine = commandLine;
             }
@@ -1400,6 +1403,22 @@ VOID PhpFillProcessItem(
             ProcessItem->IsCrossSessionProcess = basicInfo.IsCrossSessionCreate;
             ProcessItem->IsFrozenProcess = basicInfo.IsFrozen;
             ProcessItem->IsBackgroundProcess = basicInfo.IsBackground;
+
+            // The kernel sets IsSubsystemProcess for both WSL and basic processes. Basic processes
+            // are native processes with a PE image, so don't treat them as WSL.
+            if (ProcessItem->IsSubsystemProcess)
+            {
+                NTSTATUS status;
+                SUBSYSTEM_INFORMATION_TYPE subsystemType;
+
+                status = PhGetProcessSubsystemType(ProcessItem->QueryHandle, &subsystemType);
+
+                if (NT_SUCCESS(status) && subsystemType == SubsystemInformationTypeNtBasic)
+                {
+                    ProcessItem->IsBasicProcess = TRUE;
+                    ProcessItem->IsSubsystemProcess = FALSE;
+                }
+            }
         }
     }
 
@@ -2551,7 +2570,12 @@ PMCCNTR_EL0 continues to increment when clocks are stopped by WFI and WFE instru
     //
     ULONG64 delta = PhCpuKernelDelta.Delta + PhCpuUserDelta.Delta;
     if (delta != 0)
-        *IdleCycles = (PhCpuIdleCycleDelta.Delta * *TotalCycles) / delta;
+    {
+        ULONG64 idleCycles = 0;
+
+        PhMultiplyDivide128(PhCpuIdleCycleDelta.Delta, *TotalCycles, delta, 0, &idleCycles);
+        *IdleCycles = idleCycles;
+    }
     else
         *IdleCycles = (PhCpuIdleCycleDelta.Delta * *TotalCycles);
 
@@ -2568,7 +2592,6 @@ VOID PhProcessProviderUpdate(
     static ULONG runCount = 0;
     static PSYSTEM_PROCESS_INFORMATION pidBuckets[PROCESS_ID_BUCKETS];
     PH_PROVIDER_UPDATED_EVENT updatedEvent;
-    ULONG elapsedMilliseconds;
 
     // Note about locking:
     //
@@ -2636,16 +2659,21 @@ VOID PhProcessProviderUpdate(
 
     // Get the process list.
 
+    if (!NT_SUCCESS(status = PhEnumProcesses(&processes)))
+    {
+        // N.B. Keep the previous totals and still advance the run count so the
+        // bulk SID resolution and purge schedule are not skewed.
+        runCount++;
+        PhTraceFuncExit("Failed to enumerate processes: %lu %!STATUS!", runCount, status);
+        return;
+    }
+
+    PhpPrepareProcessProviderUpdatedEvent(runCount, &updatedEvent);
+
     PhTotalProcesses = 0;
     PhTotalThreads = 0;
     PhTotalHandles = 0;
     PhTotalCpuQueueLength = 0;
-
-    if (!NT_SUCCESS(status = PhEnumProcesses(&processes)))
-    {
-        PhTraceFuncExit("Failed to enumerate processes: %lu %!STATUS!", runCount, status);
-        return;
-    }
 
     // Notes on cycle-based CPU usage:
     //
@@ -2709,7 +2737,7 @@ VOID PhProcessProviderUpdate(
             }
             else
             {
-                if ((processItem = PhpLookupProcessItem(process->UniqueProcessId)) && processItem->CreateTime.QuadPart == process->CreateTime.QuadPart)
+                if ((processItem = PhpLookupProcessItem(process->UniqueProcessId)) && PhLargeIntegerEqualTo(processItem->CreateTime, process->CreateTime))
                     sysTotalCycleTime += process->CycleTime - processItem->CycleTimeDelta.Value; // existing process
                 else
                     sysTotalCycleTime += process->CycleTime; // new process
@@ -2776,7 +2804,7 @@ VOID PhProcessProviderUpdate(
                 }
                 else
                 {
-                    if (!processEntry || processEntry->CreateTime.QuadPart != processItem->CreateTime.QuadPart)
+                    if (!processEntry || PhLargeIntegerNotEqualTo(processEntry->CreateTime, processItem->CreateTime))
                         processRemoved = TRUE;
                 }
 
@@ -2814,7 +2842,7 @@ VOID PhProcessProviderUpdate(
                     }
 
                     // If we don't have a valid exit time, use the current time.
-                    if (exitTime.QuadPart == 0)
+                    if (PhLargeIntegerEqualToZero(exitTime))
                         PhQuerySystemTime(&exitTime);
 
                     processItem->Record->Flags |= PH_PROCESS_RECORD_DEAD;
@@ -3007,7 +3035,7 @@ VOID PhProcessProviderUpdate(
                 }
                 else
                 {
-                    if (processItem->UserTime.QuadPart != 0)
+                    if (PhLargeIntegerNotEqualToZero(processItem->UserTime))
                     {
                         kernelCpuUsage = newCpuUsage / 2;
                         userCpuUsage = newCpuUsage / 2;
@@ -3049,7 +3077,7 @@ VOID PhProcessProviderUpdate(
                         processItem->IsSecureProcess = basicInfo.IsSecureProcess;
                         modified = TRUE;
                     }
-                    if (processItem->IsSubsystemProcess != basicInfo.IsSubsystemProcess)
+                    if (!processItem->IsBasicProcess && processItem->IsSubsystemProcess != basicInfo.IsSubsystemProcess)
                     {
                         processItem->IsSubsystemProcess = basicInfo.IsSubsystemProcess;
                         modified = TRUE;
@@ -3173,18 +3201,19 @@ VOID PhProcessProviderUpdate(
             // Average
             if (FlagOn(PhProcessProviderFlagsMask, PH_PROCESS_PROVIDER_FLAG_AVERAGE))
             {
-                FLOAT value = 0.0f;
-
-                for (ULONG i = 0; i < processItem->CpuKernelHistory.Count; i++)
-                {
-                    value += PhGetItemCircularBuffer_FLOAT(&processItem->CpuKernelHistory, i) +
-                        PhGetItemCircularBuffer_FLOAT(&processItem->CpuUserHistory, i);
-                }
-
                 if (processItem->CpuKernelHistory.Count)
-                    processItem->CpuAverageUsage = (FLOAT)value / (FLOAT)processItem->CpuKernelHistory.Count;
+                {
+                    DOUBLE value;
+
+                    value = PhSumCircularBufferFloat(&processItem->CpuKernelHistory) +
+                        PhSumCircularBufferFloat(&processItem->CpuUserHistory);
+
+                    processItem->CpuAverageUsage = (FLOAT)(value / (DOUBLE)processItem->CpuKernelHistory.Count);
+                }
                 else
+                {
                     processItem->CpuAverageUsage = 0.0f;
+                }
             }
 
             // Max. values
@@ -3691,21 +3720,10 @@ VOID PhProcessProviderUpdate(
         }
     }
 
-    elapsedMilliseconds = PhGetProviderElapsedMilliseconds(&PhMwpProcessProviderRegistration);
-
-    if (elapsedMilliseconds == 0)
-        elapsedMilliseconds = PhCsUpdateInterval;
-    if (elapsedMilliseconds == 0)
-        elapsedMilliseconds = 1000;
-
-    PhProcessProviderElapsedMilliseconds = elapsedMilliseconds;
-
-    updatedEvent.RunCount = runCount;
-    updatedEvent.UpdateInterval = PhCsUpdateInterval;
-    updatedEvent.ElapsedMilliseconds = elapsedMilliseconds;
-
-    if (!PhGetProviderElapsed(&PhMwpProcessProviderRegistration, &updatedEvent.Elapsed))
-        memset(&updatedEvent.Elapsed, 0, sizeof(PH_PROVIDER_ELAPSED));
+    if (updatedEvent.Elapsed.Ticks != 0)
+        WriteULong64NoFence(&PhpProcessRateElapsed, updatedEvent.Elapsed.Ticks);
+    else
+        WriteULong64NoFence(&PhpProcessRateElapsed, PHP_PROCESS_RATE_MILLISECONDS | updatedEvent.ElapsedMilliseconds);
 
     PhInvokeCallback(PhGetGeneralCallback(GeneralCallbackProcessProviderUpdatedEvent), &updatedEvent);
 
@@ -4054,7 +4072,7 @@ VOID PhPurgeProcessRecords(
             {
                 // Check if the process exit time is before the oldest statistics time. If so we can
                 // dereference the process record.
-                if (processRecord->ExitTime.QuadPart < threshold.QuadPart)
+                if (PhLargeIntegerLessThan(processRecord->ExitTime, threshold))
                 {
                     // Clear the stat ref bit; this is to make sure we don't try to dereference the
                     // record twice (e.g. if someone else currently holds a reference to the record
@@ -4114,7 +4132,7 @@ PPH_PROCESS_ITEM PhReferenceProcessItemForParent(
     {
         // We make sure that the process item we found is actually the parent process - its start time
         // must not be larger than the supplied time.
-        if (parentProcessItem && parentProcessItem->CreateTime.QuadPart <= ProcessItem->CreateTime.QuadPart)
+        if (parentProcessItem && PhLargeIntegerLessThanOrEqualTo(parentProcessItem->CreateTime, ProcessItem->CreateTime))
             PhReferenceObject(parentProcessItem);
         else
             parentProcessItem = NULL;
@@ -4144,7 +4162,7 @@ PPH_PROCESS_ITEM PhReferenceProcessItemForRecord(
     }
     else
     {
-        if (processItem && processItem->CreateTime.QuadPart == Record->CreateTime.QuadPart)
+        if (processItem && PhLargeIntegerEqualTo(processItem->CreateTime, Record->CreateTime))
             PhReferenceObject(processItem);
         else
             processItem = NULL;
@@ -4682,6 +4700,7 @@ PPH_PROCESS_ITEM PhCreateProcessItemFromHandle(
     else
     {
         assert(idleProcessItem);
+        // The delete procedure closes QueryHandle (ProcessHandle). Callers must not close it.
         PhDereferenceObject(processItem);
         return NULL;
     }
@@ -4693,10 +4712,7 @@ PPH_PROCESS_ITEM PhCreateProcessItemFromHandle(
         processItem->FileName = fileName;
     }
 
-    if (processItem->FileName)
-        processItem->ProcessName = PhGetBaseName(processItem->FileName);
-    else
-        processItem->ProcessName = PhCreateString(L"Unknown");
+    // N.B. ProcessName is set after the telemetry block, which can recover FileName.
 
     // Basic process information and not-so-dynamic information.
 
@@ -4769,22 +4785,27 @@ PPH_PROCESS_ITEM PhCreateProcessItemFromHandle(
 
             if (PhIsNullOrEmptyString(processItem->FileName) && ImagePathLength > sizeof(UNICODE_NULL))
             {
-                processItem->FileName = PhCreateStringEx(ImagePathBuffer, ImagePathLength - sizeof(UNICODE_NULL));
+                PhMoveReference(&processItem->FileName, PhCreateStringEx(ImagePathBuffer, ImagePathLength - sizeof(UNICODE_NULL)));
             }
 
             if (PhIsNullOrEmptyString(processItem->PackageFullName) && PackageNameLength > sizeof(UNICODE_NULL))
             {
-                processItem->PackageFullName = PhCreateStringEx(PackageNameBuffer, PackageNameLength - sizeof(UNICODE_NULL));
+                PhMoveReference(&processItem->PackageFullName, PhCreateStringEx(PackageNameBuffer, PackageNameLength - sizeof(UNICODE_NULL)));
             }
 
             if (PhIsNullOrEmptyString(processItem->CommandLine) && CommandLineLength > sizeof(UNICODE_NULL))
             {
-                processItem->CommandLine = PhCreateStringEx(CommandLineBuffer, CommandLineLength - sizeof(UNICODE_NULL));
+                PhMoveReference(&processItem->CommandLine, PhCreateStringEx(CommandLineBuffer, CommandLineLength - sizeof(UNICODE_NULL)));
             }
 
             PhFree(telemetryInfo);
         }
     }
+
+    if (!PhIsNullOrEmptyString(processItem->FileName))
+        processItem->ProcessName = PhGetBaseName(processItem->FileName);
+    else
+        processItem->ProcessName = PhCreateString(L"Unknown");
 
     // Stage 1
     // Some copy and paste magic here...
@@ -4830,4 +4851,62 @@ PPH_PROCESS_ITEM PhCreateProcessItemFromHandle(
     PhSetEvent(&processItem->Stage1Event);
 
     return processItem;
+}
+
+ULONG64 NTAPI PhGetProcessProviderRate(
+    _In_ ULONG64 Delta
+    )
+{
+    ULONG64 elapsed;
+    ULONG64 frequency;
+    ULONG64 rate = 0;
+
+    elapsed = ReadULong64NoFence(&PhpProcessRateElapsed);
+
+    if (elapsed == 0)
+        return Delta;
+
+    if (elapsed & PHP_PROCESS_RATE_MILLISECONDS)
+    {
+        elapsed &= ~PHP_PROCESS_RATE_MILLISECONDS;
+        frequency = 1000;
+    }
+    else
+    {
+        LARGE_INTEGER performanceFrequency;
+
+        if (!PhQueryPerformanceFrequency(&performanceFrequency))
+            return 0;
+        if (PhLargeIntegerLessOrEqualToZero(performanceFrequency))
+            return 0;
+
+        frequency = (ULONG64)performanceFrequency.QuadPart;
+    }
+
+    PhMultiplyDivide64(Delta, frequency, elapsed, &rate);
+    return rate;
+}
+
+VOID PhpPrepareProcessProviderUpdatedEvent(
+    _In_ ULONG RunCount,
+    _Out_ PPH_PROVIDER_UPDATED_EVENT UpdatedEvent
+    )
+{
+    ULONG elapsedMilliseconds;
+
+    elapsedMilliseconds = PhGetProviderElapsedMilliseconds(&PhMwpProcessProviderRegistration);
+
+    if (elapsedMilliseconds == 0)
+        elapsedMilliseconds = PhCsUpdateInterval;
+    if (elapsedMilliseconds == 0)
+        elapsedMilliseconds = 1000;
+
+    UpdatedEvent->RunCount = RunCount;
+    UpdatedEvent->UpdateInterval = PhCsUpdateInterval;
+    UpdatedEvent->ElapsedMilliseconds = elapsedMilliseconds;
+
+    if (!PhGetProviderElapsed(&PhMwpProcessProviderRegistration, &UpdatedEvent->Elapsed))
+    {
+        RtlZeroMemory(&UpdatedEvent->Elapsed, sizeof(UpdatedEvent->Elapsed));
+    }
 }

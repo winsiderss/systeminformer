@@ -256,6 +256,53 @@ namespace PH
     };
 }
 
+/*!
+    @brief Whether the toast platform supports the "urgent" scenario
+     (important notifications that break through Do Not Disturb).
+
+    @details Requires build 22546 or later (Windows 11 22H2+).
+*/
+static BOOLEAN PhpIsToastUrgentScenarioSupported(
+    VOID
+    )
+{
+    return WindowsVersion >= WINDOWS_11_22H2;
+}
+
+/*!
+    @brief Applies the requested priority to the toast XML before the toast
+     notification is created. For PhToastPriorityUrgent this sets
+     scenario="urgent" on the root toast element when supported.
+*/
+_Must_inspect_result_
+static HRESULT PhpApplyToastXmlPriority(
+    _In_ IXmlDocument* XmlDocument,
+    _In_ PH_TOAST_PRIORITY Priority
+    )
+{
+    PH_STRINGREF scenarioName = PH_STRINGREF_INIT(L"scenario");
+    PH_STRINGREF scenarioUrgent = PH_STRINGREF_INIT(L"urgent");
+    HSTRING_REFERENCE nameRef;
+    HSTRING_REFERENCE valueRef;
+
+    if (Priority != PhToastPriorityUrgent)
+        return S_OK;
+    if (!PhpIsToastUrgentScenarioSupported())
+        return S_OK;
+
+    ComPtr<IXmlElement> element;
+    RETURN_IF_FAILED(XmlDocument->get_DocumentElement(&element));
+
+    if (!element)
+        return E_UNEXPECTED;
+
+    RETURN_IF_FAILED(PhCreateWindowsRuntimeStringRef(&scenarioName, &nameRef));
+    RETURN_IF_FAILED(PhCreateWindowsRuntimeStringRef(&scenarioUrgent, &valueRef));
+    RETURN_IF_FAILED(element->SetAttribute(HSTRING_FROM_STRING(nameRef), HSTRING_FROM_STRING(valueRef)));
+
+    return S_OK;
+}
+
 _Must_inspect_result_
 HRESULT PH::Toast::Initialize(
     _In_ PPH_STRINGREF ApplicationId,
@@ -317,6 +364,11 @@ HRESULT PH::Toast::Initialize(
     RETURN_IF_FAILED(PhCreateWindowsRuntimeStringRef(ToastXml, &stringToastXmlRef));
     RETURN_IF_FAILED(xmlIo->LoadXml(HSTRING_FROM_STRING(stringToastXmlRef)));
 
+    if (Priority != PhToastPriorityDefault && Priority != PhToastPriorityHigh && Priority != PhToastPriorityUrgent)
+        return E_INVALIDARG;
+
+    RETURN_IF_FAILED(PhpApplyToastXmlPriority(xmlDocument.Get(), Priority));
+
     ComPtr<IToastNotification> toast;
     RETURN_IF_FAILED(factory->CreateToastNotification(xmlDocument.Get(), &toast));
 
@@ -324,9 +376,6 @@ HRESULT PH::Toast::Initialize(
     {
         ComPtr<PH::IToastNotification4> toast4;
         HRESULT status;
-
-        if (Priority != PhToastPriorityHigh)
-            return E_INVALIDARG;
 
         status = toast.As(&toast4);
 
@@ -527,8 +576,10 @@ static PH_INITONCE PhpToastThreadInitOnce = PH_INITONCE_INIT;
 static HANDLE PhpToastThreadHandle = NULL;
 static HANDLE PhpToastThreadReadyEvent = NULL;
 static ULONG PhpToastThreadId = 0;
+static HWND PhpToastInvokeWindowHandle = NULL;
 static SLIST_HEADER PhpToastInvokeQueue;
-static volatile LONG PhpToastInvokePending = 0;
+static LONG PhpToastInvokePending = 0;
+static PH_RUNDOWN_PROTECT PhpToastInvokeRundown = PH_RUNDOWN_PROTECT_INIT;
 
 static VOID PhpToastDrainInvokeQueue(
     VOID
@@ -548,12 +599,57 @@ static VOID PhpToastDrainInvokeQueue(
     }
 }
 
+// Window procedure of the pump thread's message-only window. Invoke requests are window messages
+// (not thread messages) so they are still dispatched while a routine runs a modal or COM loop.
+LRESULT CALLBACK PhpToastInvokeWndProc(
+    _In_ HWND WindowHandle,
+    _In_ UINT WindowMessage,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam
+    )
+{
+    switch (WindowMessage)
+    {
+    case WM_PH_TOAST_INVOKE:
+        // Clear the pending flag before draining so an item pushed during
+        // the drain always triggers a fresh post (never a lost wakeup).
+        InterlockedExchange(&PhpToastInvokePending, 0);
+        PhpToastDrainInvokeQueue();
+        return 0;
+    case WM_PH_TOAST_QUIT:
+        PostQuitMessage(0);
+        return 0;
+    }
+
+    return DefWindowProc(WindowHandle, WindowMessage, wParam, lParam);
+}
+
+// Wakes the pump thread to drain the invoke queue. Force posts even when a wakeup is already
+// pending, for a waiter that suspects its wakeup was lost.
+VOID PhpToastWakePumpThread(
+    _In_ BOOLEAN Force
+    )
+{
+    HWND windowHandle = PhpToastInvokeWindowHandle;
+
+    // N.B. PostMessage with a NULL window posts to the calling thread instead.
+    if (!windowHandle)
+        return;
+
+    if (std::cmp_equal(InterlockedExchange(&PhpToastInvokePending, 1), 0) || Force)
+    {
+        if (!PostMessage(windowHandle, WM_PH_TOAST_INVOKE, 0, 0))
+            InterlockedExchange(&PhpToastInvokePending, 0);
+    }
+}
+
 _Function_class_(USER_THREAD_START_ROUTINE)
 static NTSTATUS PhpToastPumpThread(
     _In_opt_ PVOID Parameter
     )
 {
     MSG message;
+    INT result;
 
     PhSetThreadName(NtCurrentThread(), L"ToastPumpThread");
 
@@ -562,25 +658,37 @@ static NTSTATUS PhpToastPumpThread(
     // Force this thread to own a message queue before anyone posts to it.
     PeekMessage(&message, NULL, WM_USER, WM_USER, PM_NOREMOVE);
 
+    PhpToastInvokeWindowHandle = CreateWindowEx(
+        0,
+        L"Message",
+        NULL,
+        0,
+        0, 0, 0, 0,
+        HWND_MESSAGE,
+        NULL,
+        NULL,
+        NULL
+        );
+
+    if (PhpToastInvokeWindowHandle)
+        PhSetWindowProcedure(PhpToastInvokeWindowHandle, PhpToastInvokeWndProc);
+
     PhpToastThreadId = HandleToUlong(NtCurrentThreadId());
     NtSetEvent(PhpToastThreadReadyEvent, NULL);
 
-    while (GetMessage(&message, NULL, 0, 0))
+    if (PhpToastInvokeWindowHandle)
     {
-        if (message.message == WM_PH_TOAST_QUIT)
-            break;
-
-        if (message.message == WM_PH_TOAST_INVOKE)
+        while (std::cmp_not_equal((result = GetMessage(&message, NULL, 0, 0)), 0))
         {
-            // Clear the pending flag before draining so an item pushed during
-            // the drain always triggers a fresh post (never a lost wakeup).
-            InterlockedExchange(&PhpToastInvokePending, 0);
-            PhpToastDrainInvokeQueue();
-            continue;
+            if (std::cmp_equal(result, INT_ERROR))
+                break;
+
+            TranslateMessage(&message);
+            DispatchMessage(&message);
         }
 
-        TranslateMessage(&message);
-        DispatchMessage(&message);
+        DestroyWindow(PhpToastInvokeWindowHandle);
+        PhpToastInvokeWindowHandle = NULL;
     }
 
     // Release any stragglers so their waiters don't hang on shutdown.
@@ -625,14 +733,20 @@ static HRESULT PhpToastThreadInvoke(
     )
 {
     PH_TOAST_INVOKE_WORK work;
+    LARGE_INTEGER timeout;
 
     PhpToastEnsurePumpThread();
 
-    if (!PhpToastThreadHandle)
+    if (!PhpToastThreadHandle || !PhpToastInvokeWindowHandle)
         return E_FAIL;
 
     if (std::cmp_equal(HandleToUlong(NtCurrentThreadId()), PhpToastThreadId))
         return Routine(Context);
+
+    // PhUninitializeToastRuntime waits for every caller that got past this point before it
+    // stops the pump thread, so no work item can be pushed after the final drain.
+    if (!PhAcquireRundownProtection(&PhpToastInvokeRundown))
+        return E_FAIL;
 
     memset(&work, 0, sizeof(work));
     work.Routine = Routine;
@@ -646,16 +760,23 @@ static HRESULT PhpToastThreadInvoke(
         FALSE
         )))
     {
+        PhReleaseRundownProtection(&PhpToastInvokeRundown);
         return E_OUTOFMEMORY;
     }
 
     RtlInterlockedPushEntrySList(&PhpToastInvokeQueue, &work.ListEntry);
 
-    if (InterlockedCompareExchange(&PhpToastInvokePending, 1, 0) == 0)
-        PostThreadMessage(PhpToastThreadId, WM_PH_TOAST_INVOKE, 0, 0);
+    PhpToastWakePumpThread(FALSE);
 
-    NtWaitForSingleObject(work.CompletionEvent, FALSE, NULL);
+    // Re-post the wakeup periodically in case it was lost (failed post or a dropped message).
+    while (std::cmp_equal(NtWaitForSingleObject(work.CompletionEvent, FALSE, PhTimeoutFromMilliseconds(&timeout, 1000)), STATUS_TIMEOUT))
+    {
+        PhpToastWakePumpThread(TRUE);
+    }
+
     NtClose(work.CompletionEvent);
+
+    PhReleaseRundownProtection(&PhpToastInvokeRundown);
 
     return work.Result;
 }
@@ -693,8 +814,11 @@ VOID PhUninitializeToastRuntime()
 {
     if (PhpToastThreadHandle)
     {
-        if (PhpToastThreadId)
-            PostThreadMessage(PhpToastThreadId, WM_PH_TOAST_QUIT, 0, 0);
+        // Refuse new invoke requests and wait for the ones in flight to complete.
+        PhWaitForRundownProtection(&PhpToastInvokeRundown);
+
+        if (PhpToastInvokeWindowHandle)
+            PostMessage(PhpToastInvokeWindowHandle, WM_PH_TOAST_QUIT, 0, 0);
 
         NtWaitForSingleObject(PhpToastThreadHandle, FALSE, NULL);
         NtClose(PhpToastThreadHandle);
@@ -1208,7 +1332,16 @@ HRESULT STDMETHODCALLTYPE PH::ToastEventHandlerV2::Invoke(
     }
 
     m_ToastCallback(result, phReason, nullptr, m_Context);
-    UnhookAll(Sender);
+
+    // TimedOut is NOT terminal: the banner left the screen but the toast is
+    // still in Action Center and can be activated from there. Keep the
+    // handlers hooked; cleanup occurs on UserCanceled/ApplicationHidden,
+    // Failed, or explicit PhReleaseToast.
+    if (phReason != PhToastReasonTimedOut)
+    {
+        UnhookAll(Sender);
+    }
+
     return S_OK;
 }
 
@@ -1334,11 +1467,14 @@ static HRESULT NTAPI PhpShowToastEx2Worker(
     RETURN_IF_FAILED(PhCreateWindowsRuntimeStringRef(ToastXml, &stringToastXmlRef));
     RETURN_IF_FAILED(xmlIo->LoadXml(HSTRING_FROM_STRING(stringToastXmlRef)));
 
+    // Scenario (urgent) must be applied to the XML before the toast is created.
+    RETURN_IF_FAILED(PhpApplyToastXmlPriority(xmlDocument.Get(), Priority));
+
     ComPtr<IToastNotification> toast;
     RETURN_IF_FAILED(factory->CreateToastNotification(xmlDocument.Get(), &toast));
 
-    // Priority
-    if (Priority == PhToastPriorityHigh)
+    // Priority (urgent also gets high priority so it falls back gracefully)
+    if (Priority == PhToastPriorityHigh || Priority == PhToastPriorityUrgent)
     {
         ComPtr<PH::IToastNotification4> toast4;
         HRESULT status = toast.As(&toast4);

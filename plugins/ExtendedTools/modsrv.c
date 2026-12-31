@@ -147,7 +147,7 @@ ULONG PhQueryModuleServiceReferences(
     if (!I_QueryTagInformation)
         return ERROR_PROC_NOT_FOUND;
 
-    memset(&namesReferencingModule, 0, sizeof(TAG_INFO_NAMES_REFERENCING_MODULE));
+    RtlZeroMemory(&namesReferencingModule, sizeof(TAG_INFO_NAMES_REFERENCING_MODULE));
     namesReferencingModule.InParams.ProcessId = HandleToUlong(Context->ProcessId);
     namesReferencingModule.InParams.ModuleName = PhGetString(Context->ModuleName);
 

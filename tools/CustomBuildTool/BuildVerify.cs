@@ -149,7 +149,8 @@ namespace CustomBuildTool
         /// <param name="FileName">The path to the file to sign.</param>
         /// <param name="StrictChecks">If true, performs strict checks before creating the signature file.</param>
         /// <returns>True if the signature file is created; otherwise, false.</returns>
-        public static bool CreateSigFile(string KeyName, string FileName, bool StrictChecks)
+        /// <param name="ReplaceExisting">Allow pipeline preparation to replace an existing signature.</param>
+        public static bool CreateSigFile(string KeyName, string FileName, bool StrictChecks, bool ReplaceExisting = false)
         {
             if (string.IsNullOrWhiteSpace(KeyName))
             {
@@ -187,7 +188,7 @@ namespace CustomBuildTool
                 {
                     if (StrictChecks)
                     {
-                        if (File.Exists(sigFileName) && Win32.GetFileSize(sigFileName) != 0)
+                        if (!ReplaceExisting && File.Exists(sigFileName) && Win32.GetFileSize(sigFileName) != 0)
                         {
                             Program.PrintColorMessage($"[Signature File Exists] ({sigFileName})", ConsoleColor.Red);
                             return false;

@@ -881,7 +881,7 @@ VOID AtpListScheduledTasks(
     VARIANT empty = { VT_EMPTY };
     PVOID structured;
 
-    memset(&context, 0, sizeof(AT_TASK_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_TASK_CONTEXT));
 
     // PhCreateThreadEx initializes an apartment for every thread it makes, so the connection thread
     // this runs on already has one.

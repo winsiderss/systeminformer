@@ -75,7 +75,7 @@ VOID PhInitializeThreadList(
     _Out_ PPH_THREAD_LIST_CONTEXT Context
     )
 {
-    memset(Context, 0, sizeof(PH_THREAD_LIST_CONTEXT));
+    RtlZeroMemory(Context, sizeof(PH_THREAD_LIST_CONTEXT));
     Context->EnableStateHighlighting = TRUE;
 
     Context->NodeHashtable = PhCreateHashtable(
@@ -145,6 +145,7 @@ VOID PhInitializeThreadList(
     PhAddTreeNewColumn(TreeNewHandle, PH_THREAD_TREELIST_COLUMN_KSTACKUSAGE, FALSE, L"Kernel stack usage", 50, PH_ALIGN_LEFT, ULONG_MAX, 0);
     PhAddTreeNewColumn(TreeNewHandle, PH_THREAD_TREELIST_COLUMN_RPC, FALSE, L"RPC usage", 50, PH_ALIGN_LEFT, ULONG_MAX, 0);
     PhAddTreeNewColumn(TreeNewHandle, PH_THREAD_TREELIST_COLUMN_ACTUALBASEPRIORITY, FALSE, L"Base priority (actual)", 80, PH_ALIGN_LEFT, ULONG_MAX, 0);
+    PhAddTreeNewColumnEx(TreeNewHandle, PH_THREAD_TREELIST_COLUMN_CPUAFFINITY, FALSE, L"CPU (affinity)", 50, PH_ALIGN_RIGHT, ULONG_MAX, DT_RIGHT, TRUE);
 
     PhCmInitializeManager(&Context->Cm, TreeNewHandle, PH_THREAD_TREELIST_COLUMN_MAXIMUM, PhpThreadTreeNewPostSortFunction);
     PhInitializeTreeNewFilterSupport(&Context->TreeFilterSupport, Context->TreeNewHandle, Context->NodeList);
@@ -283,7 +284,7 @@ PPH_THREAD_NODE PhAddThreadNode(
     PPH_THREAD_NODE threadNode;
 
     threadNode = PhAllocate(PhEmGetObjectSize(EmThreadNodeType, sizeof(PH_THREAD_NODE)));
-    memset(threadNode, 0, sizeof(PH_THREAD_NODE));
+    RtlZeroMemory(threadNode, sizeof(PH_THREAD_NODE));
     PhInitializeTreeNewNode(&threadNode->Node);
 
     if (Context->EnableStateHighlighting && !FirstRun)
@@ -304,7 +305,7 @@ PPH_THREAD_NODE PhAddThreadNode(
     threadNode->PagePriority = MEMORY_PRIORITY_NORMAL + 1;
     threadNode->IoPriority = MaxIoPriorityTypes;
 
-    memset(threadNode->TextCache, 0, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
+    RtlZeroMemory(threadNode->TextCache, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
     threadNode->Node.TextCache = threadNode->TextCache;
     threadNode->Node.TextCacheSize = PH_THREAD_TREELIST_COLUMN_MAXIMUM;
 
@@ -425,7 +426,7 @@ VOID PhUpdateThreadNode(
     _In_ PPH_THREAD_NODE ThreadNode
     )
 {
-    memset(ThreadNode->TextCache, 0, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
+    RtlZeroMemory(ThreadNode->TextCache, sizeof(PH_STRINGREF) * PH_THREAD_TREELIST_COLUMN_MAXIMUM);
 
     ThreadNode->ValidMask = 0;
     PhInvalidateTreeNewNode(&ThreadNode->Node, TN_CACHE_COLOR);
@@ -445,7 +446,7 @@ VOID PhTickThreadNodes(
         PPH_THREAD_NODE node = Context->NodeList->Items[i];
 
         // The TID never changes, so we don't invalidate that.
-        memset(&node->TextCache[1], 0, sizeof(PH_STRINGREF) * (PH_THREAD_TREELIST_COLUMN_MAXIMUM - 1));
+        RtlZeroMemory(&node->TextCache[1], sizeof(PH_STRINGREF) * (PH_THREAD_TREELIST_COLUMN_MAXIMUM - 1));
         node->ValidMask = 0; // Items that always remain valid
     }
 
@@ -469,7 +470,7 @@ VOID PhpUpdateThreadNodeNameText(
 
     // The tree list caches a non-owning reference to the string, so the cached
     // entry must be invalidated before the buffer is released.
-    memset(&ThreadNode->TextCache[PH_THREAD_TREELIST_COLUMN_NAME], 0, sizeof(PH_STRINGREF));
+    RtlZeroMemory(&ThreadNode->TextCache[PH_THREAD_TREELIST_COLUMN_NAME], sizeof(PH_STRINGREF));
 
     PhClearReference(&ThreadNode->NameText);
 
@@ -1231,6 +1232,41 @@ BEGIN_SORT_FUNCTION(CpuCore)
 }
 END_SORT_FUNCTION
 
+/**
+ * Converts a CPU usage fraction of the whole system into a percentage of the
+ * processors the thread is permitted to run on (its affinity).
+ * 100 means every processor in the affinity mask was fully busy.
+ */
+FLOAT PhpGetThreadCpuAffinityUsage(
+    _In_ PPH_THREAD_ITEM ThreadItem
+    )
+{
+    if (ThreadItem->AffinityPopulationCount == 0)
+        return 0;
+
+    return ThreadItem->CpuUsage * 100 * PhSystemProcessorInformation.NumberOfProcessors / ThreadItem->AffinityPopulationCount;
+}
+
+BEGIN_SORT_FUNCTION(CpuAffinity)
+{
+    FLOAT cpuUsage1;
+    FLOAT cpuUsage2;
+
+    cpuUsage1 = PhNormalizeCpuSortValue(PhpGetThreadCpuAffinityUsage(threadItem1));
+    cpuUsage2 = PhNormalizeCpuSortValue(PhpGetThreadCpuAffinityUsage(threadItem2));
+
+    if (cpuUsage1 == 0 && cpuUsage2 == 0)
+    {
+        sortResult = PhCompareTreeNewBlankCpuSortOrder(node1, node2);
+
+        if (sortResult != 0)
+            return sortResult;
+    }
+
+    sortResult = singlecmp(cpuUsage1, cpuUsage2);
+}
+END_SORT_FUNCTION
+
 BEGIN_SORT_FUNCTION(TokenState)
 {
     PhpUpdateThreadNodeTokenState(node1);
@@ -1436,6 +1472,42 @@ BEGIN_SORT_FUNCTION(ActualBasePriority)
 }
 END_SORT_FUNCTION
 
+VOID PhpFormatThreadCpuUsageText(
+    _Out_writes_bytes_(BufferSize) PWSTR Buffer,
+    _In_ SIZE_T BufferSize,
+    _In_ FLOAT CpuUsage,
+    _Inout_ PPH_STRINGREF CellText
+    )
+{
+    SIZE_T returnLength;
+
+    if (CpuUsage >= PhMaxPrecisionLimit)
+    {
+        PH_FORMAT format;
+
+        PhInitFormatF(&format, CpuUsage, PhMaxPrecisionUnit);
+
+        if (PhFormatToBuffer(&format, 1, Buffer, BufferSize, &returnLength))
+        {
+            CellText->Buffer = Buffer;
+            CellText->Length = returnLength - sizeof(UNICODE_NULL);
+        }
+    }
+    else if (CpuUsage != 0 && PhCsShowCpuBelow001)
+    {
+        PH_FORMAT format[2];
+
+        PhInitFormatS(&format[0], L"< ");
+        PhInitFormatF(&format[1], CpuUsage, PhMaxPrecisionUnit);
+
+        if (PhFormatToBuffer(format, 2, Buffer, BufferSize, &returnLength))
+        {
+            CellText->Buffer = Buffer;
+            CellText->Length = returnLength - sizeof(UNICODE_NULL);
+        }
+    }
+}
+
 BOOLEAN NTAPI PhpThreadTreeNewCallback(
     _In_ HWND WindowHandle,
     _In_ PH_TREENEW_MESSAGE Message,
@@ -1508,6 +1580,7 @@ BOOLEAN NTAPI PhpThreadTreeNewCallback(
                     SORT_FUNCTION(KernelStackUsage),
                     SORT_FUNCTION(HasRpc),
                     SORT_FUNCTION(ActualBasePriority),
+                    SORT_FUNCTION(CpuAffinity),
                 };
                 _CoreCrtSecureSearchSortCompareFunction sortFunction;
 
@@ -1890,7 +1963,7 @@ BOOLEAN NTAPI PhpThreadTreeNewCallback(
 
                     PhpUpdateThreadNodeIdealProcessor(node);
 
-                    memset(&idealProcessorNumber, 0, sizeof(idealProcessorNumber));
+                    RtlZeroMemory(&idealProcessorNumber, sizeof(idealProcessorNumber));
                     idealProcessorNumber.Group = HIWORD(node->IdealProcessorMask);
                     idealProcessorNumber.Number = (BYTE)LOWORD(node->IdealProcessorMask);
 
@@ -1954,6 +2027,15 @@ BOOLEAN NTAPI PhpThreadTreeNewCallback(
                             getCellText->Text.Length = returnLength - sizeof(UNICODE_NULL);
                         }
                     }
+                }
+                break;
+            case PH_THREAD_TREELIST_COLUMN_CPUAFFINITY:
+                {
+                    FLOAT cpuUsage;
+
+                    cpuUsage = PhpGetThreadCpuAffinityUsage(threadItem);
+
+                    PhpFormatThreadCpuUsageText(node->CpuAffinityUsageText, sizeof(node->CpuAffinityUsageText), cpuUsage, &getCellText->Text);
                 }
                 break;
             case PH_THREAD_TREELIST_COLUMN_TOKEN_STATE:

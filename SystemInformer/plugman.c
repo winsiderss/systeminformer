@@ -23,6 +23,9 @@ typedef struct _PH_PLUGMAN_CONTEXT
 {
     HWND WindowHandle;
     HWND TreeNewHandle;
+    LONG NameInset;
+    LONG NamePadding;
+    LONG DescriptionBottomInset;
     HFONT NormalFontHandle;
     HFONT TitleFontHandle;
     ULONG TreeNewSortColumn;
@@ -414,14 +417,11 @@ BOOLEAN NTAPI PluginsTreeNewCallback(
                     PH_STRINGREF text;
                     SIZE nameSize;
                     SIZE textSize;
-                    LONG dpiValue;
 
-                    dpiValue = PhGetWindowDpi(WindowHandle);
-
-                    rect.left += PhScaleToDisplay(15, dpiValue);
-                    rect.top += PhScaleToDisplay(5, dpiValue);
-                    rect.right -= PhScaleToDisplay(5, dpiValue);
-                    rect.bottom -= PhScaleToDisplay(8, dpiValue);
+                    rect.left += context->NameInset;
+                    rect.top += context->NamePadding;
+                    rect.right -= context->NamePadding;
+                    rect.bottom -= context->DescriptionBottomInset;
 
                     // top
                     if (PhEnableThemeSupport)
@@ -529,6 +529,9 @@ VOID InitializePluginsTree(
     LONG dpiValue;
 
     dpiValue = PhGetWindowDpi(Context->WindowHandle);
+    Context->NameInset = PhScaleToDisplay(15, dpiValue);
+    Context->NamePadding = PhScaleToDisplay(5, dpiValue);
+    Context->DescriptionBottomInset = PhScaleToDisplay(8, dpiValue);
 
     Context->NodeList = PhCreateList(20);
     Context->NodeHashtable = PhCreateHashtable(
@@ -817,6 +820,9 @@ INT_PTR CALLBACK PhPluginsDlgProc(
                 PhSwapReferenceFont(&context->TitleFontHandle, NULL, titleFontHandle, FALSE);
 
             TreeNew_SetRowHeight(context->TreeNewHandle, PhScaleToDisplay(48, LOWORD(wParam)));
+            context->NameInset = PhScaleToDisplay(15, LOWORD(wParam));
+            context->NamePadding = PhScaleToDisplay(5, LOWORD(wParam));
+            context->DescriptionBottomInset = PhScaleToDisplay(8, LOWORD(wParam));
             TreeNew_NodesStructured(context->TreeNewHandle);
 
             PhLayoutManagerUpdate(&context->LayoutManager, LOWORD(wParam));
@@ -946,6 +952,8 @@ VOID PhpRefreshPluginDetails(
     }
 
     ShowWindow(GetDlgItem(hwndDlg, IDC_OPENURL), SelectedPlugin->Information.Url ? SW_SHOW : SW_HIDE);
+    if (SelectedPlugin->Information.Url)
+        PhUpdateWindow(GetDlgItem(hwndDlg, IDC_OPENURL));
     EnableWindow(GetDlgItem(hwndDlg, IDC_OPTIONS), SelectedPlugin->Information.HasOptions);
 
     PhClearReference(&fileName);
@@ -989,6 +997,7 @@ INT_PTR CALLBACK PhpPluginPropertiesDlgProc(
             PhSetDialogFocus(hwndDlg, GetDlgItem(hwndDlg, IDOK));
 
             PhInitializeWindowTheme(hwndDlg, PhEnableThemeSupport);
+            PhInitializeThemeWindowGroupBoxes(hwndDlg);
         }
         break;
     case WM_COMMAND:

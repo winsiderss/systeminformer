@@ -488,7 +488,7 @@ BOOLEAN AtpParseRequestMeta(
     PPH_STRING version;
     PVOID capabilities;
 
-    memset(Meta, 0, sizeof(AT_REQUEST_META));
+    RtlZeroMemory(Meta, sizeof(AT_REQUEST_META));
 
     if (!(meta = AtJsonGetObjectMember(Params, "_meta", PH_JSON_OBJECT_TYPE_OBJECT)))
         return TRUE;
@@ -857,7 +857,7 @@ VOID AtpHandleToolsCall(
         return;
     }
 
-    memset(&call, 0, sizeof(AT_TOOL_CALL));
+    RtlZeroMemory(&call, sizeof(AT_TOOL_CALL));
     call.Connection = Connection;
     call.IdJson = IdJson;
     call.Modern = Meta->Modern;
@@ -866,8 +866,8 @@ VOID AtpHandleToolsCall(
     call.RequestState = PhGetJsonValueAsString(Params, "requestState");
     call.InputResponses = AtJsonGetObjectMember(Params, "inputResponses", PH_JSON_OBJECT_TYPE_OBJECT);
 
-    memset(&result, 0, sizeof(AT_TOOL_RESULT));
-    memset(&target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(&result, sizeof(AT_TOOL_RESULT));
+    RtlZeroMemory(&target, sizeof(AT_TARGET));
 
     PhAcquireQueuedLockExclusive(&Connection->Lock);
     PhMoveReference(&Connection->InFlightId, PhReferenceObject(IdJson));
@@ -1001,15 +1001,15 @@ VOID AtpHandleResourcesRead(
         return;
     }
 
-    memset(&call, 0, sizeof(AT_TOOL_CALL));
+    RtlZeroMemory(&call, sizeof(AT_TOOL_CALL));
     call.Connection = Connection;
     call.IdJson = IdJson;
     call.Modern = Meta->Modern;
     call.ClientElicitation = Meta->Modern ? Meta->Elicitation : Connection->LegacyElicitation;
     call.Arguments = arguments;
 
-    memset(&result, 0, sizeof(AT_TOOL_RESULT));
-    memset(&target, 0, sizeof(AT_TARGET));
+    RtlZeroMemory(&result, sizeof(AT_TOOL_RESULT));
+    RtlZeroMemory(&target, sizeof(AT_TARGET));
 
     PhAcquireQueuedLockExclusive(&Connection->Lock);
     PhMoveReference(&Connection->InFlightId, PhReferenceObject(IdJson));

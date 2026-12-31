@@ -162,39 +162,17 @@ VOID EtFormatDouble(
     }
 }
 
-/**
- * Converts a per-update-period value into a per-second rate.
- *
- * \param ValuePerPeriod The value accumulated during the last provider run.
- * \return The per-second rate, or 0 when the elapsed time is unknown.
- */
-ULONG64 EtCalculateRate(
-    _In_ ULONG64 ValuePerPeriod
-    )
-{
-    ULONG64 number;
-
-    if (!PhMultiplyDivide128(ValuePerPeriod, 1000, EtRateIntervalMs, 0, &number))
-        return 0;
-
-    return number;
-}
-
 VOID EtFormatRate(
-    _In_ ULONG64 ValuePerPeriod,
+    _In_ ULONG64 Rate,
     _In_ PET_PROCESS_BLOCK Block,
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     )
 {
-    ULONG64 number;
-
-    number = EtCalculateRate(ValuePerPeriod);
-
-    if (number != 0)
+    if (Rate != 0)
     {
         PH_FORMAT format[2];
 
-        PhInitFormatSize(&format[0], number);
+        PhInitFormatSize(&format[0], Rate);
         PhInitFormatS(&format[1], L"/s");
 
         EtFormatToBuffer(format, 2, Block, Message);
@@ -206,20 +184,16 @@ VOID EtFormatRate(
 }
 
 VOID EtFormatNetworkRate(
-    _In_ ULONG64 ValuePerPeriod,
+    _In_ ULONG64 Rate,
     _In_ PET_NETWORK_BLOCK Block,
     _In_ PPH_PLUGIN_TREENEW_MESSAGE Message
     )
 {
-    ULONG64 number;
-
-    number = EtCalculateRate(ValuePerPeriod);
-
-    if (number != 0)
+    if (Rate != 0)
     {
         PH_FORMAT format[2];
 
-        PhInitFormatSize(&format[0], number);
+        PhInitFormatSize(&format[0], Rate);
         PhInitFormatS(&format[1], L"/s");
 
         EtFormatToBufferNetwork(format, 2, Block, Message);
@@ -239,7 +213,7 @@ NTSTATUS EtOpenAdapterFromDeviceName(
     NTSTATUS status;
     D3DKMT_OPENADAPTERFROMDEVICENAME openAdapterFromDeviceName;
 
-    memset(&openAdapterFromDeviceName, 0, sizeof(D3DKMT_OPENADAPTERFROMDEVICENAME));
+    RtlZeroMemory(&openAdapterFromDeviceName, sizeof(D3DKMT_OPENADAPTERFROMDEVICENAME));
     openAdapterFromDeviceName.pDeviceName = DeviceName;
 
     status = D3DKMTOpenAdapterFromDeviceName(&openAdapterFromDeviceName);
@@ -263,7 +237,7 @@ NTSTATUS EtCloseAdapterHandle(
 {
     D3DKMT_CLOSEADAPTER closeAdapter;
 
-    memset(&closeAdapter, 0, sizeof(D3DKMT_CLOSEADAPTER));
+    RtlZeroMemory(&closeAdapter, sizeof(D3DKMT_CLOSEADAPTER));
     closeAdapter.hAdapter = AdapterHandle;
 
     return D3DKMTCloseAdapter(&closeAdapter);
@@ -278,7 +252,7 @@ NTSTATUS EtQueryAdapterInformation(
 {
     D3DKMT_QUERYADAPTERINFO queryAdapterInfo;
 
-    memset(&queryAdapterInfo, 0, sizeof(D3DKMT_QUERYADAPTERINFO));
+    RtlZeroMemory(&queryAdapterInfo, sizeof(D3DKMT_QUERYADAPTERINFO));
     queryAdapterInfo.hAdapter = AdapterHandle;
     queryAdapterInfo.Type = InformationClass;
     queryAdapterInfo.pPrivateDriverData = Information;
@@ -829,7 +803,7 @@ BOOLEAN EtIsSoftwareDevice(
 {
     D3DKMT_ADAPTERTYPE adapterType;
 
-    memset(&adapterType, 0, sizeof(D3DKMT_ADAPTERTYPE));
+    RtlZeroMemory(&adapterType, sizeof(D3DKMT_ADAPTERTYPE));
 
     if (NT_SUCCESS(EtQueryAdapterInformation(
         AdapterHandle,
@@ -887,11 +861,11 @@ VOID EtpInitializeD3DKMTFunctions(
 
     if (PhBeginInitOnce(&initOnce))
     {
-        HMODULE gdi32Module = PhGetDllHandle(L"gdi32.dll");
-        if (gdi32Module)
+        PVOID baseAddress = PhGetDllHandle(L"gdi32.dll");
+        if (baseAddress)
         {
-            D3DKMTEnumProcesses_I = PhGetProcedureAddress(gdi32Module, "D3DKMTEnumProcesses", 0);
-            D3DKMTGetProcessList_I = PhGetProcedureAddress(gdi32Module, "D3DKMTGetProcessList", 0);
+            D3DKMTEnumProcesses_I = PhGetProcedureAddressT(baseAddress, D3DKMTEnumProcesses);
+            D3DKMTGetProcessList_I = PhGetProcedureAddressT(baseAddress, D3DKMTGetProcessList);
         }
 
         PhEndInitOnce(&initOnce);
@@ -913,7 +887,7 @@ NTSTATUS EtAdapterGetProcessListToBuffer(
     if (!D3DKMTGetProcessList_I)
         return STATUS_PROCEDURE_NOT_FOUND;
 
-    memset(&request, 0, sizeof(D3DKMT_GET_PROCESS_LIST));
+    RtlZeroMemory(&request, sizeof(D3DKMT_GET_PROCESS_LIST));
     request.AdapterLuid = AdapterLuid;
     request.DesiredAccess = PROCESS_QUERY_INFORMATION;
     request.ProcessHandleCount = (ULONG)(BufferLength / sizeof(HANDLE));
@@ -947,7 +921,7 @@ NTSTATUS EtAdapterEnumProcessListToBuffer(
     if (!D3DKMTEnumProcesses_I)
         return STATUS_PROCEDURE_NOT_FOUND;
 
-    memset(&request, 0, sizeof(D3DKMT_ENUM_PROCESS_LIST));
+    RtlZeroMemory(&request, sizeof(D3DKMT_ENUM_PROCESS_LIST));
     request.AdapterLuid = AdapterLuid;
     request.ProcessIdCount = BufferLength / sizeof(ULONG);
     request.ProcessIdBuffer = Buffer;
@@ -972,7 +946,7 @@ NTSTATUS EtAdapterGetProcessList(
     _Out_ PSIZE_T ProcessCount
     )
 {
-    NTSTATUS status;
+    NTSTATUS status = STATUS_UNSUCCESSFUL;
     PHANDLE buffer;
     SIZE_T bufferLength;
     SIZE_T returnLength;
@@ -1029,7 +1003,7 @@ NTSTATUS EtAdapterEnumProcessList(
     _Out_ PSIZE_T ProcessCount
     )
 {
-    NTSTATUS status;
+    NTSTATUS status = STATUS_UNSUCCESSFUL;
     PULONG buffer;
     SIZE_T bufferLength;
     SIZE_T returnLength;
@@ -1254,17 +1228,17 @@ PPH_LIST EtInitializeGraphicsAdapters(
 
         if (!EtpD3DKMTEnumAdapters3)
         {
-            PVOID gdi32 = PhGetDllHandle(L"gdi32.dll");
-            if (gdi32) EtpD3DKMTEnumAdapters3 = PhGetProcedureAddressT(gdi32, D3DKMTEnumAdapters3);
+            PVOID baseAddress = PhGetDllHandle(L"gdi32.dll");
+            if (baseAddress) EtpD3DKMTEnumAdapters3 = PhGetProcedureAddressT(baseAddress, D3DKMTEnumAdapters3);
         }
 
         if (EtpD3DKMTEnumAdapters3)
         {
             D3DKMT_ENUMADAPTERS3 enumAdapters;
 
-            memset(&enumAdapters, 0, sizeof(D3DKMT_ENUMADAPTERS3));
-            enumAdapters.Filter.IncludeComputeOnly = 1;
-            enumAdapters.Filter.IncludeDisplayOnly = 1;
+            RtlZeroMemory(&enumAdapters, sizeof(D3DKMT_ENUMADAPTERS3));
+            enumAdapters.Filter.IncludeComputeOnly = TRUE;
+            enumAdapters.Filter.IncludeDisplayOnly = TRUE;
 
             if (NT_SUCCESS(EtpD3DKMTEnumAdapters3(&enumAdapters)) && enumAdapters.NumAdapters > 0)
             {
@@ -1295,15 +1269,15 @@ PPH_LIST EtInitializeGraphicsAdapters(
         DEVPROPERTY deviceFilterProperty[2];
         DEVPROPCOMPKEY deviceFilterCompoundProp;
 
-        memset(deviceProperties, 0, sizeof(deviceProperties));
+        RtlZeroMemory(deviceProperties, sizeof(deviceProperties));
         deviceProperties[0].Key = DEVPKEY_Device_InstanceId;
         deviceProperties[0].Store = DEVPROP_STORE_SYSTEM;
 
-        memset(&deviceFilterCompoundProp, 0, sizeof(DEVPROPCOMPKEY));
+        RtlZeroMemory(&deviceFilterCompoundProp, sizeof(DEVPROPCOMPKEY));
         deviceFilterCompoundProp.Key = DEVPKEY_DeviceInterface_ClassGuid;
         deviceFilterCompoundProp.Store = DEVPROP_STORE_SYSTEM;
 
-        memset(deviceFilterProperty, 0, sizeof(deviceFilterProperty));
+        RtlZeroMemory(deviceFilterProperty, sizeof(deviceFilterProperty));
         deviceFilterProperty[0].CompKey = deviceFilterCompoundProp;
         deviceFilterProperty[0].Type = DEVPROP_TYPE_GUID;
         deviceFilterProperty[0].BufferSize = sizeof(GUID);
@@ -1314,7 +1288,7 @@ PPH_LIST EtInitializeGraphicsAdapters(
         deviceFilterProperty[1].BufferSize = sizeof(GUID);
         deviceFilterProperty[1].Buffer = (PGUID)&GUID_COMPUTE_DEVICE_ARRIVAL;
 
-        memset(deviceFilter, 0, sizeof(deviceFilter));
+        RtlZeroMemory(deviceFilter, sizeof(deviceFilter));
         deviceFilter[0].Operator = DEVPROP_OPERATOR_OR_OPEN;
         deviceFilter[1].Operator = DEVPROP_OPERATOR_EQUALS;
         deviceFilter[1].Property = deviceFilterProperty[0];

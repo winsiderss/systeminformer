@@ -18,7 +18,7 @@
  * Selects metadata for NtQueryKey or NtEnumerateKey; use basic/node information
  * to identify a key and full/cached information to size later enumeration buffers.
  * Counts and maxima are observations, not reservations or stable snapshots.
- * \remarks The native x64 and WoW64 paths accept query
+ * \remarks The kernel accepts query
  * classes 0 through 8 and enumeration classes 0 through 2. Other classes return
  * STATUS_INVALID_PARAMETER; MaxKeyInfoClass is a sentinel, not a request class.
  * Enumeration requires KEY_ENUMERATE_SUB_KEYS. Queries require KEY_QUERY_VALUE
@@ -44,7 +44,7 @@ typedef enum _KEY_INFORMATION_CLASS
     KeyVirtualizationInformation, // q: KEY_VIRTUALIZATION_INFORMATION
     KeyHandleTagsInformation, // q: KEY_HANDLE_TAGS_INFORMATION
     KeyTrustInformation, // q: KEY_TRUST_INFORMATION
-    KeyLayerInformation, // q: KEY_LAYER_INFORMATION; rejected by NtQueryKey on build 26100
+    KeyLayerInformation, // q: KEY_LAYER_INFORMATION; rejected by NtQueryKey on Windows 11 24H2
     MaxKeyInfoClass
 } KEY_INFORMATION_CLASS;
 
@@ -305,7 +305,7 @@ typedef struct _KEY_LAYER_INFORMATION
  * Selects metadata changed by NtSetInformationKey, not a value's REG_* data.
  * Use write-time information to assign a key timestamp and the internal flag/tag
  * classes only when their build-specific metadata semantics are required.
- * \remarks The native x64 and WoW64 paths dispatch classes
+ * \remarks The kernel dispatches classes
  * 0 through 5. KeyWriteTimeInformation (0) requires exactly 8 bytes; supported
  * flag/tag classes (1 through 5) require exactly 4. Both shorter and longer inputs
  * return STATUS_INFO_LENGTH_MISMATCH. Unsupported infoclasses, including
@@ -328,7 +328,7 @@ typedef enum _KEY_SET_INFORMATION_CLASS
     KeySetVirtualizationInformation, // s: KEY_SET_VIRTUALIZATION_INFORMATION
     KeySetDebugInformation, // s: KEY_SET_DEBUG_INFORMATION
     KeySetHandleTagsInformation, // s: KEY_HANDLE_TAGS_INFORMATION
-    KeySetLayerInformation, // s: KEY_SET_LAYER_INFORMATION; rejected by NtSetInformationKey on build 26100
+    KeySetLayerInformation, // s: KEY_SET_LAYER_INFORMATION; rejected by NtSetInformationKey on Windows 11 24H2
     MaxKeySetInfoClass
 } KEY_SET_INFORMATION_CLASS;
 
@@ -389,8 +389,7 @@ typedef struct _KEY_SET_DEBUG_INFORMATION
  * zero, especially through WoW64.
  *
  * Unlike ordinary key-flag updates, this setter does not refresh the key's last-write time. It remains
- * subject to registry callbacks. Preserve existing tags unless intentionally changing their internal
- * semantics.
+ * subject to registry callbacks. Preserve existing tags unless intentionally changing their internal semantics.
  */
 typedef struct _KEY_HANDLE_TAGS_INFORMATION
 {
@@ -487,7 +486,7 @@ typedef enum _KEY_VALUE_INFORMATION_CLASS
     KeyValuePartialInformation, // q: KEY_VALUE_PARTIAL_INFORMATION
     KeyValueFullInformationAlign64, // q: KEY_VALUE_FULL_INFORMATION_ALIGN64
     KeyValuePartialInformationAlign64,  // q: KEY_VALUE_PARTIAL_INFORMATION_ALIGN64
-    KeyValueLayerInformation, // q: KEY_VALUE_LAYER_INFORMATION; rejected by the query/enumeration syscalls on build 26100
+    KeyValueLayerInformation, // q: KEY_VALUE_LAYER_INFORMATION; rejected by the query/enumeration syscalls on Windows 11 24H2
     MaxKeyValueInfoClass
 } KEY_VALUE_INFORMATION_CLASS;
 
@@ -511,7 +510,7 @@ typedef struct _KEY_VALUE_BASIC_INFORMATION
  * The KEY_VALUE_FULL_INFORMATION structure defines information available for a value entry of a registry key.
  * \remarks Name begins at offset 0x14 and is not null-terminated. DataOffset is relative to the start
  * of the returned record, not to Name. Use DataOffset and DataLength to locate data after name padding.
- * On the native x64 and WoW64 paths, nonempty data is placed at an
+ * Nonempty data is placed at an
  * 8-byte-aligned offset for both Full classes. For empty data,
  * DataLength is zero and DataOffset is 0xffffffff; do not dereference that offset.
  * Required size is DataOffset + DataLength for nonempty data, or 20 + NameLength for empty data.
@@ -534,7 +533,7 @@ typedef struct _KEY_VALUE_FULL_INFORMATION
 /**
  * The KEY_VALUE_FULL_INFORMATION_ALIGN64 structure describes the 8-byte-aligned full-value query format.
  * \remarks The field offsets match KEY_VALUE_FULL_INFORMATION, including Name at offset 0x14.
- * KeyValueFullInformationAlign64 is supported by NtQueryValueKey, not NtEnumerateValueKey on build 26100.
+ * KeyValueFullInformationAlign64 is supported by NtQueryValueKey, not NtEnumerateValueKey on Windows 11 24H2.
  * DataOffset is relative to the complete record; it is not a pointer and need not immediately follow Name.
  */
 typedef DECLSPEC_ALIGN(8) struct _KEY_VALUE_FULL_INFORMATION_ALIGN64
@@ -609,7 +608,7 @@ typedef enum _CM_EXTENDED_PARAMETER_TYPE
 /**
  * The CM_EXTENDED_PARAMETER structure represents an extended parameter passed to registry APIs.
  *
- * The structure occupies 16 bytes and is aligned to 8 bytes on x64 and x86. Type occupies the low
+ * The structure occupies 16 bytes and is aligned to 8 bytes. Type occupies the low
  * 8 bits of the first ULONG64; the value union begins at offset 8. NtLoadKey3 consumes handles for
  * its supported types. Duplicate or unsupported types return STATUS_INVALID_PARAMETER_4.
  */
@@ -968,8 +967,7 @@ NtOpenKeyTransacted(
  * (BACKUP_RESTORE), 0x8 (OPEN_LINK) and 0x10 (DONT_VIRTUALIZE), mask 0x1C. VOLATILE (0x1) and CREATE_LINK
  * (0x2) are creation flags, not valid open options. Backup/restore requires its special privilege checks;
  * admission by the bit mask does not guarantee success.
- * \return STATUS_SUCCESS or failure. Invalid option bits return STATUS_INVALID_PARAMETER_4 before the native
- * helper clears KeyHandle.
+ * \return STATUS_SUCCESS or failure. Invalid option bits return STATUS_INVALID_PARAMETER_4 before the native helper clears KeyHandle.
  * \remarks Consequently native invalid-option failures can preserve the handle output, while the WoW64
  * wrapper copies back its NULL temporary result. Missing-name failures with valid inputs leave NULL on
  * ordinary paths. Do not generalize one failure's output behavior to all earlier capture errors. WoW64 path
@@ -990,8 +988,7 @@ NtOpenKeyEx(
 
 /**
  * Opens an existing registry key in an explicit transaction with open options. Use it for transactional
- * access when OPEN_LINK, BACKUP_RESTORE or DONT_VIRTUALIZE behavior is specifically needed; it does not
- * create missing keys.
+ * access when OPEN_LINK, BACKUP_RESTORE or DONT_VIRTUALIZE behavior is specifically needed; it does not create missing keys.
  *
  * \param[out] KeyHandle Required output. A successful handle belongs to the caller and must be closed with
  * NtClose independently of transaction outcome.
@@ -1002,15 +999,13 @@ NtOpenKeyEx(
  * DONT_VIRTUALIZE (0x10), or 0. Other bits return STATUS_INVALID_PARAMETER_4 after a valid transaction is
  * referenced. Special options remain subject to their own restrictions.
  * \param[in] TransactionHandle Required active transaction with access 0x4; for KTM this is
- * TRANSACTION_ENLIST. The entry also recognizes native registry-transaction objects before trying KTM on
- * object-type mismatch.
+ * TRANSACTION_ENLIST. The entry also recognizes native registry-transaction objects before trying KTM on object-type mismatch.
  * \return NTSTATUS. Invalid/wrong-type/insufficient-access transaction handles fail before the native open
  * helper; do not expect a universal output reset.
  * \remarks OpenOptions = 0 matches NtOpenKeyTransacted. Explicitly commit or roll back the transaction;
  * closing a key does not commit. KTM transactions support volatile-key creation, queries, and deletion.
  * NtRenameKey returns STATUS_NOT_IMPLEMENTED for an active transacted key handle. WoW64 converts descriptors
- * and performs path/tag handling, not just a direct width-adjusted syscall. Filters/layers and
- * recovery/concurrency paths differ.
+ * and performs path/tag handling, not just a direct width-adjusted syscall. Filters/layers and recovery/concurrency paths differ.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwopenkeytransactedex
  */
 _Kernel_entry_
@@ -1070,8 +1065,7 @@ NtDeleteKey(
  * This is not a claim about every Win32 registry interface's documented name limit. The current core rejects
  * rename through an active transacted key handle with STATUS_NOT_IMPLEMENTED. WoW64 widens the name
  * descriptor but does not realign the underlying name data. Subtree security denial, callback overrides,
- * read-only/layered-key behavior and concurrent changes can prevent the operation. Success is not a flush
- * guarantee.
+ * read-only/layered-key behavior and concurrent changes can prevent the operation. Success is not a flush guarantee.
  * \sa https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntrenamekey
  */
 _Kernel_entry_
@@ -1159,8 +1153,7 @@ NtQueryKey(
  * create/replace a named value; use NtSetValueKey for that.
  *
  * \param[in] KeyHandle Ordinarily requires KEY_SET_VALUE (0x2) for classes 0 through 4.
- * KeySetHandleTagsInformation accepts a valid zero-access key handle; querying those tags through that handle
- * is still denied.
+ * KeySetHandleTagsInformation accepts a valid zero-access key handle; querying those tags through that handle is still denied.
  * \param[in] KeySetInformationClass A KEY_SET_INFORMATION_CLASS infoclass. The native/WoW64 paths support 0
  * through 5, returning STATUS_INVALID_INFO_CLASS for unsupported infoclasses, including class 6.
  * \param[in] KeySetInformation Readable caller-owned input, captured before the ordinary handle access check.
@@ -1198,27 +1191,23 @@ NtSetInformationKey(
  *
  * \param[in] KeyHandle Key handle with KEY_QUERY_VALUE (0x1).
  * \param[in] ValueName Required readable counted UNICODE_STRING, matched without case sensitivity. A
- * zero-length descriptor selects the default value. Trailing WCHAR NULs are trimmed; embedded NULs remain
- * name characters.
+ * zero-length descriptor selects the default value. Trailing WCHAR NULs are trimmed; embedded NULs remain name characters.
  * \param[in] KeyValueInformationClass Classes 0 through 4 are accepted; class 5 (KeyValueLayerInformation)
  * and other infoclasses return STATUS_INVALID_PARAMETER. Preserve newer class definitions for other OS targets.
  * \param[out] KeyValueInformation Optional caller buffer, required when Length is nonzero. Native x64 checks
- * 4-byte alignment for all accepted classes on this build; portable Align64 callers should still supply an
- * 8-byte-aligned buffer.
+ * 4-byte alignment for all accepted classes on this build; portable Align64 callers should still supply an 8-byte-aligned buffer.
  * \param[in] Length Output capacity in bytes, not a number of records or WCHARs.
  * \param[out] ResultLength Required ULONG receiving the total size needed on STATUS_SUCCESS,
  * STATUS_BUFFER_OVERFLOW or STATUS_BUFFER_TOO_SMALL. It can exceed Length and must not be treated as the
  * number of initialized bytes on overflow.
  * \return STATUS_BUFFER_TOO_SMALL if the fixed prefix does not fit (no record copied), STATUS_BUFFER_OVERFLOW
- * if the prefix fits but the complete record does not, STATUS_OBJECT_NAME_NOT_FOUND if absent, or another
- * NTSTATUS.
+ * if the prefix fits but the complete record does not, STATUS_OBJECT_NAME_NOT_FOUND if absent, or another NTSTATUS.
  * \remarks Returned NameLength/DataLength describe the full value even on overflow. Validate the available
  * prefix and clamp all reads to Length before using offsets or lengths. Missing-value, invalid-class and
  * access failures leave ResultLength unchanged on ordinary paths; do not use a stale output size. WoW64
  * copies non-8-byte-aligned query output through a temporary native buffer, even for ordinary classes. That
  * thunk copies the requested Length back, so do not rely on untouched buffer contents on failure or beyond
- * the valid returned record. Size discovery and retrieval are separate snapshots; the value may change
- * between them.
+ * the valid returned record. Size discovery and retrieval are separate snapshots; the value may change between them.
  * \sa https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwqueryvaluekey
  */
 _Kernel_entry_
@@ -1242,7 +1231,7 @@ NtQueryValueKey(
  * Registry virtualization, layered keys and filter callbacks can affect the operation.
  * \param[in] ValueName Required readable counted UNICODE_STRING. Use an empty
  * descriptor (Length = 0, Buffer may be NULL) for the default value, not a NULL
- * descriptor pointer. Names are case-insensitive. On x64, the name
+ * descriptor pointer. Names are case-insensitive. The name
  * length must be even and at most 32766 bytes (16383 WCHARs); a nonempty user-mode
  * name buffer must be 2-byte aligned. Captured trailing WCHAR NULs are trimmed,
  * whereas embedded NULs are part of the counted name.
@@ -1391,12 +1380,10 @@ NtEnumerateKey(
  * \param[in] Index Zero-based value index. Retry the same index after a short-buffer result;
  * STATUS_NO_MORE_ENTRIES indicates the end. Do not assume a stable order or index-to-name mapping while
  * another caller is adding or deleting values.
- * \param[in] KeyValueInformationClass Classes 0, 1 and 2 (Basic, Full, Partial) on native x64 and WoW64.
- * Classes 3 and 4 (Align64) and class 5 (Layer) return STATUS_INVALID_PARAMETER, even though query accepts
- * the Align64 classes.
+ * \param[in] KeyValueInformationClass Classes 0, 1 and 2 (Basic, Full, Partial).
+ * Classes 3 and 4 (Align64) and class 5 (Layer) return STATUS_INVALID_PARAMETER, even though query accepts the Align64 classes.
  * \param[out] KeyValueInformation Optional caller output; NULL with Length = 0 requests the size. Nonempty
- * output requires 4-byte alignment on the native and WoW64 paths; unlike query, enumeration does not realign
- * the x86 buffer.
+ * output requires 4-byte alignment on the native and WoW64 paths; unlike query, enumeration does not realign the x86 buffer.
  * \param[in] Length Output capacity in bytes.
  * \param[out] ResultLength Required ULONG receiving total required bytes on success or either short-buffer
  * status; it can exceed the supplied Length.
@@ -1923,13 +1910,10 @@ NtThawRegistry(
  * Close it with NtClose. Last-handle close of an active transaction rolls back staged changes; closing a key
  * handle alone does not end the transaction.
  * \param DesiredAccess Requested transaction rights. The registry APIs use 0x4 for enlistment through
- * transacted key operations, 0x8 for commit and 0x10 for rollback. These checks do not grant access to the
- * keys themselves.
+ * transacted key operations, 0x8 for commit and 0x10 for rollback. These checks do not grant access to the keys themselves.
  * \param ObjAttributes Optional object attributes, or NULL for an unnamed object. A named transaction lives
- * in the Object Manager namespace, not the registry key namespace; NtOpenRegistryTransaction opens it by that
- * object name.
- * \param CreateOptions Reserved; must be 0. Every nonzero bit is rejected with STATUS_INVALID_PARAMETER on
- * the native/WoW64 paths.
+ * in the Object Manager namespace, not the registry key namespace; NtOpenRegistryTransaction opens it by that object name.
+ * \param CreateOptions Reserved; must be 0. Every nonzero bit is rejected with STATUS_INVALID_PARAMETER on the native/WoW64 paths.
  * \return STATUS_SUCCESS or an NTSTATUS failure. Initialize the output and consume it only on success: native
  * nonzero-option rejection occurs before clearing it, while the WoW64 wrapper copies back a NULL temporary.
  * \remarks The implementation is in ntoskrnl, not tm.sys. These APIs do not take KTM UOW identifiers,
@@ -1954,8 +1938,7 @@ NtCreateRegistryTransaction(
  * registry key or a KTM unit-of-work GUID.
  *
  * \param RegistryTransactionHandle Required output receiving a separately owned handle on success; close it
- * with NtClose. Other open/duplicate handles keep the same transaction object alive. Initialize this output
- * and check status.
+ * with NtClose. Other open/duplicate handles keep the same transaction object alive. Initialize this output and check status.
  * \param DesiredAccess Requested rights, including 0x4 for transacted key association, 0x8 for commit or 0x10
  * for rollback as needed.
  * \param ObjAttributes Initialized attributes identifying the named transaction in the Object Manager
@@ -1964,8 +1947,7 @@ NtCreateRegistryTransaction(
  * \return STATUS_SUCCESS or an error such as STATUS_OBJECT_NAME_NOT_FOUND. After the last transaction handle
  * closes, the rolled-back key is no longer available under its former name.
  * \remarks Registry and KTM transactions are different object types. To open a KTM transaction by its GUID
- * use NtOpenTransaction instead. Opening another handle does not clone the transaction or reset a completed
- * transaction.
+ * use NtOpenTransaction instead. Opening another handle does not clone the transaction or reset a completed transaction.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1984,16 +1966,14 @@ NtOpenRegistryTransaction(
  * entry and does not accept a Boolean Wait argument.
  *
  * \param RegistryTransactionHandle Registry-transaction object handle with commit access 0x8. A KTM
- * transaction handle returns STATUS_OBJECT_TYPE_MISMATCH even though the corresponding right has the same
- * value.
+ * transaction handle returns STATUS_OBJECT_TYPE_MISMATCH even though the corresponding right has the same value.
  * \param Flags Reserved; must be 0. Nonzero flags return STATUS_INVALID_PARAMETER before handle validation; 1
  * is not a request for synchronous completion.
  * \return STATUS_SUCCESS for completed ordinary commit, or an NTSTATUS failure. For sequential calls,
  * committing again after commit returns STATUS_TRANSACTION_NOT_ACTIVE; committing after rollback returns
  * STATUS_TRANSACTION_ALREADY_ABORTED. Do not substitute KTM's repeat-call rules.
  * \remarks The handle remains caller-owned and must close. A completed transaction cannot be reused as a new
- * active transaction. Bounded registry visibility and last-close cleanup do not establish crash-recovery or
- * concurrent commit/rollback guarantees.
+ * active transaction. Bounded registry visibility and last-close cleanup do not establish crash-recovery or concurrent commit/rollback guarantees.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -2014,8 +1994,7 @@ NtCommitRegistryTransaction(
  * \param Flags Reserved; must be 0, not KTM's Boolean Wait. Nonzero flags return STATUS_INVALID_PARAMETER
  * before ordinary handle validation.
  * \return STATUS_SUCCESS for ordinary rollback. The sequential path returns
- * STATUS_TRANSACTION_ALREADY_ABORTED on repeated rollback and STATUS_TRANSACTION_NOT_ACTIVE after commit. KTM
- * repeated rollback differs.
+ * STATUS_TRANSACTION_ALREADY_ABORTED on repeated rollback and STATUS_TRANSACTION_NOT_ACTIVE after commit. KTM repeated rollback differs.
  * \remarks Close the transaction handle separately with NtClose. All opens and duplicates refer to the same
  * outcome. Last-handle close of an active registry transaction also triggers rollback, but explicit outcome
  * handling is preferable when the caller needs to detect errors. No general durability, multi-resource or

@@ -119,7 +119,7 @@ PES_TRIGGER_DATA EspCreateTriggerData(
     PES_TRIGGER_DATA data;
 
     data = PhAllocate(sizeof(ES_TRIGGER_DATA));
-    memset(data, 0, sizeof(ES_TRIGGER_DATA));
+    RtlZeroMemory(data, sizeof(ES_TRIGGER_DATA));
 
     if (DataItem)
     {
@@ -199,7 +199,7 @@ PES_TRIGGER_INFO EspCreateTriggerInfo(
     PES_TRIGGER_INFO info;
 
     info = PhAllocate(sizeof(ES_TRIGGER_INFO));
-    memset(info, 0, sizeof(ES_TRIGGER_INFO));
+    RtlZeroMemory(info, sizeof(ES_TRIGGER_INFO));
 
     if (Trigger)
     {
@@ -367,7 +367,7 @@ BOOLEAN NTAPI EspEtwPublishersEnumerateKeyCallback(
                 {
                     ETW_PUBLISHER_ENTRY entry;
 
-                    memset(&entry, 0, sizeof(ETW_PUBLISHER_ENTRY));
+                    RtlZeroMemory(&entry, sizeof(ETW_PUBLISHER_ENTRY));
                     PhMoveReference(&entry.PublisherName, publisherName);
                     RtlCopyMemory_s(&entry.Guid, sizeof(entry.Guid), &guid, sizeof(GUID));
 

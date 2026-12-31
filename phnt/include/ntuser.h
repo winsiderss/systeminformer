@@ -775,6 +775,7 @@ typedef enum _tagWINDOWSTATIONFLAGS
     PH_WSF_AGENT = 0x0800
 } tagWINDOWSTATIONFLAGS;
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtUserCreateWindowStationEx routine creates a new window station object with extended attributes.
@@ -806,6 +807,7 @@ NtUserCreateWindowStationEx(
     _In_opt_ ULONG KeyboardLocale,
     _In_ ULONG Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 /**
  * The NtUserOpenWindowStation routine opens the specified window station.
@@ -864,9 +866,8 @@ NtUserBuildNameList(
 /**
  * The USER_PROPERTY_ENTRY structure has the following layout:
  * A property value/atom pair returned by NtUserBuildPropList. The wire record has a 16-byte
- * stride on native x64 and WoW64. Data is a fixed-width handle value; WoW64 zero-extends its
- * low 32 bits. The trailing padding is uninitialized. These type and field names describe the
- * wire format.
+ * stride. Data is a fixed-width handle value; WoW64 zero-extends its
+ * low 32 bits. The trailing padding is uninitialized. These type and field names describe the wire format.
  */
 typedef struct _USER_PROPERTY_ENTRY
 {
@@ -882,7 +883,7 @@ typedef struct _USER_PROPERTY_ENTRY
  * \param Entries Caller-owned array receiving property values and atoms.
  * \param ReturnCount Required pointer receiving the property count.
  * \returns NTSTATUS Successful or errant status.
- * \remarks Records have a 16-byte stride on native x64 and WoW64. Zero capacity returns
+ * \remarks Records have a 16-byte stride. Zero capacity returns
  * STATUS_INVALID_HANDLE before enumeration. Discard partial output on buffer overflow and retry
  * with ReturnCount records; output can be overwritten while counting.
  */
@@ -900,8 +901,7 @@ NtUserBuildPropList(
 /**
  * The NtUserGetProcessWindowStation routine retrieves the window station handle associated with the current process.
  * \returns A handle to the window station, or NULL if the operation fails.
- * \sa
- * https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getprocesswindowstation
+ * \sa https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getprocesswindowstation
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -1165,6 +1165,7 @@ NtUserOpenThreadDesktop(
 //
 #define WM_CLOAKED_STATE_CHANGED 0x0347
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 /**
  * The NtUserRegisterCloakedNotification routine registers or unregisters a window to receive WM_CLOAKED_STATE_CHANGED notifications.
  *
@@ -1180,6 +1181,7 @@ NtUserRegisterCloakedNotification(
     _In_ HWND WindowHandle,
     _In_ BOOL Register
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -1275,8 +1277,7 @@ IsInDesktopWindowBand(
 /**
  * The IsThreadDesktopComposited routine reads the calling GUI thread desktop composition state. If thread GUI initialization
  * fails, the client returns 1; otherwise it reads a low-bit state value. The predicate does not
- * establish ownership of any desktop object or imply that a composition operation was
- * performed.
+ * establish ownership of any desktop object or imply that a composition operation was performed.
  */
 NTSYSAPI
 BOOL
@@ -1286,8 +1287,7 @@ IsThreadDesktopComposited(
     );
 
 /**
- * The IsPseudoWindowHandle routine tests whether a window handle is a pseudo-handle (such as
- * HWND_BROADCAST or HWND_TOP).
+ * The IsPseudoWindowHandle routine tests whether a window handle is a pseudo-handle (such as HWND_BROADCAST or HWND_TOP).
  *
  * \param WindowHandle The window handle to test.
  * \returns TRUE if the handle is a pseudo-handle; otherwise, FALSE.
@@ -1346,6 +1346,7 @@ NtUserGetDesktopID(
     _Out_ PVOID DesktopId
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserGetDesktopVisualTransform routine retrieves the global visual transform matrix for the desktop.
@@ -1360,6 +1361,7 @@ NTAPI
 NtUserGetDesktopVisualTransform(
     _Out_ PVOID VisualTransform
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -1477,8 +1479,7 @@ NtUserPaintDesktop(
 
 // rev
 /**
- * The NtUserResolveDesktopForWOW routine resolves the desktop path or name for a WOW64 or 16-bit
- * emulation process context.
+ * The NtUserResolveDesktopForWOW routine resolves the desktop path or name for a WOW64 or 16-bit emulation process context.
  *
  * \param DesktopName A pointer to a UNICODE_STRING containing the input desktop name, updated on
  *     return with the resolved name.
@@ -1492,6 +1493,7 @@ NtUserResolveDesktopForWOW(
     _Inout_ PUNICODE_STRING DesktopName
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserSetDesktopColorTransform routine applies a system color transform matrix or profile
@@ -1507,11 +1509,12 @@ NTAPI
 NtUserSetDesktopColorTransform(
     _In_reads_bytes_(100) PVOID ColorTransform
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
- * The NtUserSetDesktopVisualInputSink routine sets the visual input sink interface for processing
- * desktop-level input redirection.
+ * The NtUserSetDesktopVisualInputSink routine sets the visual input sink interface for processing desktop-level input redirection.
  *
  * \param DesktopInputSink A pointer to the desktop input sink object or endpoint.
  * \param Capability A pointer to the capability descriptor structure.
@@ -1525,6 +1528,7 @@ NtUserSetDesktopVisualInputSink(
     _In_ PVOID DesktopInputSink,
     _In_ PVOID Capability
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 /**
  * The NtUserSetThreadDesktop routine assigns the specified desktop to the calling thread.
@@ -1564,8 +1568,8 @@ NtUserSwitchDesktop(
  * visual preview for a desktop or window.
  *
  * \param WindowHandle An optional handle to the window whose thumbnail is updated.
- * \param Param2 Thumbnail configuration parameter.
- * \param Param3 Thumbnail display parameter.
+ * \param SourceRect A pointer to the source rectangle.
+ * \param DestinationRect A pointer to the destination rectangle.
  * \param Param4 Thumbnail format or quality flag.
  * \param Param5 Additional update options.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -1576,8 +1580,8 @@ LOGICAL
 NTAPI
 NtUserUpdateDefaultDesktopThumbnail(
     _In_opt_ HWND WindowHandle,
-    _In_ LONG_PTR Param2,
-    _In_ LONG_PTR Param3,
+    _In_ PRECT SourceRect,
+    _In_ PRECT DestinationRect,
     _In_ CHAR Param4,
     _In_ LONG Param5
     );
@@ -1647,11 +1651,11 @@ SwitchDesktopWithFade(
 /**
  * The UpdateDefaultDesktopThumbnail routine updates the default desktop thumbnail visual representation.
  *
- * \param ThumbnailHandle Handle to the desktop thumbnail visual.
- * \param SourceRect Pointer to the source bounding rectangle.
- * \param DestinationRect Pointer to the destination bounding rectangle.
- * \param Flags Thumbnail update options and display flags.
- * \param Opacity Opacity value for thumbnail blending (0-255).
+ * \param WindowHandle An optional handle to the window whose thumbnail is updated.
+ * \param SourceRect A pointer to the source rectangle.
+ * \param DestinationRect A pointer to the destination rectangle.
+ * \param Param4 Thumbnail format or quality flag.
+ * \param Param5 Additional update options.
  * \returns ULONG_PTR Status code.
  * \remarks Forwards to the NtUserUpdateDefaultDesktopThumbnail system call.
  */
@@ -1659,11 +1663,11 @@ NTSYSAPI
 ULONG_PTR
 NTAPI
 UpdateDefaultDesktopThumbnail(
-    _In_ HANDLE ThumbnailHandle,
-    _In_opt_ PRECT SourceRect,
-    _In_opt_ PRECT DestinationRect,
-    _In_ ULONG Flags,
-    _In_ ULONG Opacity
+    _In_opt_ HWND WindowHandle,
+    _In_ PRECT SourceRect,
+    _In_ PRECT DestinationRect,
+    _In_ CHAR Param4,
+    _In_ LONG Param5
     );
 
 /**
@@ -2154,6 +2158,7 @@ NtUserCalcMenuBar(
     _Inout_opt_ PRECT Rect
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserDoMenuOperation routine executes an internal menu operation or tracking command.
@@ -2168,6 +2173,7 @@ NTAPI
 NtUserDoMenuOperation(
     _In_ PVOID MenuOperation
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -2250,6 +2256,7 @@ NtUserHiliteMenuItem(
     _In_ ULONG Hilite
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserInitializeUserModeMenus routine initializes client-side user-mode menu support.
@@ -2262,6 +2269,7 @@ NTAPI
 NtUserInitializeUserModeMenus(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
  * The NtUserMenuItemFromPoint routine determines which menu item is at the specified screen coordinates.
@@ -2450,8 +2458,7 @@ NtUserThunkedMenuInfo(
 
 // rev
 /**
- * The NtUserThunkedMenuItemInfo routine retrieves or modifies menu item information through
- * internal thunking structures.
+ * The NtUserThunkedMenuItemInfo routine retrieves or modifies menu item information through internal thunking structures.
  *
  * \param MenuHandle A handle to the menu that contains the menu item.
  * \param Item The identifier or position of the menu item.
@@ -2610,8 +2617,7 @@ NtUserRemoveMenu(
 
 // rev
 /**
- * The NtUserGetOpenClipboardWindow routine retrieves the handle to the window that currently has
- * the clipboard open.
+ * The NtUserGetOpenClipboardWindow routine retrieves the handle to the window that currently has the clipboard open.
  * \returns HWND Handle to the window that has the clipboard open, or NULL if the clipboard is not open.
  * \remarks Native entry point for USER32!GetOpenClipboardWindow.
  */
@@ -2676,8 +2682,7 @@ GetClipboardAccessToken(
     );
 
 /**
- * The NtUserCheckProcessForClipboardAccess routine checks whether a process has permission to
- * access the clipboard.
+ * The NtUserCheckProcessForClipboardAccess routine checks whether a process has permission to access the clipboard.
  *
  * \param ProcessId The process identifier to check.
  * \param GrantedAccess Receives granted access rights flags.
@@ -2727,8 +2732,7 @@ NtUserEnumClipboardFormats(
 
 // rev
 /**
- * The NtUserGetClipboardAccessToken routine retrieves the access token of the process currently
- * owning the clipboard.
+ * The NtUserGetClipboardAccessToken routine retrieves the access token of the process currently owning the clipboard.
  *
  * \param TokenHandle Pointer to a handle variable receiving the clipboard owner's token handle.
  * \param DesiredAccess Desired access mask for the opened token handle.
@@ -2779,6 +2783,7 @@ NtUserGetClipboardFormatName(
     _In_ ULONG BufferCount
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtUserGetClipboardMetadata routine queries metadata attributes for a specific clipboard format.
@@ -2796,6 +2801,7 @@ NtUserGetClipboardMetadata(
     ULONG Format,
     _Inout_ PGETCLIPBMETADATA Metadata
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 // rev
 /**
@@ -2839,8 +2845,7 @@ NtUserGetClipboardViewer(
 
 // rev
 /**
- * The NtUserGetPriorityClipboardFormat routine retrieves the first available clipboard format in
- * the specified list.
+ * The NtUserGetPriorityClipboardFormat routine retrieves the first available clipboard format in the specified list.
  *
  * \param PriorityList Pointer to an array of clipboard formats in priority order.
  * \param Count Number of format entries in PriorityList.
@@ -2878,8 +2883,7 @@ NtUserGetUpdatedClipboardFormats(
 
 // rev
 /**
- * The NtUserIsClipboardFormatAvailable routine determines whether the clipboard contains data in
- * the specified format.
+ * The NtUserIsClipboardFormatAvailable routine determines whether the clipboard contains data in the specified format.
  *
  * \param Format Standard or registered clipboard format identifier (CF_*).
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -2894,8 +2898,7 @@ NtUserIsClipboardFormatAvailable(
 
 // rev
 /**
- * The NtUserAddClipboardFormatListener routine registers the specified window to the clipboard
- * format listener list.
+ * The NtUserAddClipboardFormatListener routine registers the specified window to the clipboard format listener list.
  *
  * \param WindowHandle Handle to the window to be placed on the clipboard format listener list.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -2929,7 +2932,7 @@ NtUserChangeClipboardChain(
 /**
  * Options for publishing clipboard data.
  *
- * \remarks The record is 8 bytes on native x64 and WoW64.
+ * \remarks The record is 8 bytes.
  */
 typedef struct _USER_SET_CLIPBOARD_INFORMATION
 {
@@ -3019,6 +3022,7 @@ NtUserRemoveClipboardFormatListener(
 // Cursors & Icons (HCURSOR / HICON)
 //
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserCreateEmptyCursorObject routine allocates an empty cursor or icon object handle.
@@ -3033,13 +3037,13 @@ NTAPI
 NtUserCreateEmptyCursorObject(
     _In_ LONG Animated
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
  * The GetCursorFrameInfo routine queries a cursor/icon frame when CursorHandle is non-NULL. When it is NULL, the client
  * instead calls its resource-loading helper using ResourceName and does not fill Rate/NumSteps
- * through the frame-query path. The resource-loading and animated-frame lifetime contracts are
- * unspecified here.
+ * through the frame-query path. The resource-loading and animated-frame lifetime contracts are unspecified here.
  *
  * \param[in] CursorHandle Handle to the cursor.
  * \param[in] Step Index of the animation step to query.
@@ -3143,6 +3147,7 @@ NtUserGetClipCursor(
     _Out_ LPRECT lpRect
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 /**
  * The NtUserGetCursor routine retrieves a handle to the current cursor.
  * \returns A handle to the current cursor, or NULL if there is no cursor.
@@ -3154,6 +3159,7 @@ NTAPI
 NtUserGetCursor(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -3191,11 +3197,21 @@ NtUserGetCursorInfo(
     );
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
+// rev
+/**
+ * The CURSOR_POS_TYPE enumeration selects the position returned by NtUserGetCursorPos. Names are inferred.
+ */
+typedef enum _CURSOR_POS_TYPE
+{
+    CURSOR_POS_TYPE_DEFAULT = 1, // The saved position while spatial input delegation is enabled for the thread, otherwise the cursor position
+    CURSOR_POS_TYPE_CURSOR  = 2 // Always the cursor position
+} CURSOR_POS_TYPE;
+
 /**
  * The NtUserGetCursorPos routine retrieves the current cursor position.
  *
  * \param Point Pointer to a POINT structure that receives the coordinates.
- * \param CursorPosType The cursor pos type (CURSOR_POS_TYPE_*).
+ * \param CursorPosType The cursor pos type (CURSOR_POS_TYPE).
  * \returns TRUE on success, FALSE otherwise.
  * \remarks Previously exposed via NtUserCallTwoParam(SFI_GETCURSORPOS).
  */
@@ -3210,10 +3226,10 @@ NtUserGetCursorPos(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserGetDwmCursorShape routine retrieves the cursor shape bitmaps and hot spot used by DWM
- * hardware cursor rendering.
+ * The NtUserGetDwmCursorShape routine retrieves the cursor shape bitmaps and hot spot used by DWM hardware cursor rendering.
  *
  * \param CursorType Cursor shape type or query identifier.
  * \param Buffer Optional pointer to a buffer receiving cursor shape bitmap bits.
@@ -3231,6 +3247,7 @@ NtUserGetDwmCursorShape(
     _In_ ULONG BufferSize,
     _Out_ PULONG BytesReturned
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
  * The NtUserGetIconInfo routine retrieves information about the specified icon or cursor.
@@ -3276,6 +3293,7 @@ NtUserGetIconSize(
     _Out_ PULONG YY
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtUserGetRequiredCursorSizes routine queries the required cursor bitmap sizes for the current display metrics.
@@ -3292,10 +3310,10 @@ NtUserGetRequiredCursorSizes(
     _In_ HICON CursorHandle,
     _Out_ PVOID CursorSizeInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 /**
- * The NtUserInternalGetWindowIcon routine retrieves a handle to the large or small icon associated
- * with a window.
+ * The NtUserInternalGetWindowIcon routine retrieves a handle to the large or small icon associated with a window.
  *
  * \param WindowHandle A handle to the window.
  * \param IconType The type of icon to retrieve (e.g. ICON_SMALL, ICON_BIG).
@@ -3362,6 +3380,7 @@ DrawCaptionTempW(
     _In_ LONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtSetCursorInputSpace routine sets the input space for the system cursor.
@@ -3383,8 +3402,7 @@ NtSetCursorInputSpace(
  * in 1..4, not ULONG64. The second argument is a read-only RECT array, not a string; each
  * element is 16 bytes. A zero count requires NULL, and the allocation path rejects total byte
  * length at or above 0x2710000. Native x64 capture checks 4-byte alignment; WoW64 forwards
- * three ULONG slots. Restricted shell/capability checks apply. Static- only; no cursor state is
- * changed.
+ * three ULONG slots. Restricted shell/capability checks apply. Static- only; no cursor state is changed.
  *
  * \param[in] RectangleCount Number of entries in Rectangles.
  */
@@ -3397,6 +3415,7 @@ NtSetShellCursorState(
     _In_reads_opt_(RectangleCount) const RECT *Rectangles,
     _In_ ULONG RectangleCount
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -3519,8 +3538,7 @@ NtUserDrawIconEx(
 
 // rev
 /**
- * The NtUserEnableMouseInputForCursorSuppression routine controls cursor suppression during mouse
- * or touch interactions.
+ * The NtUserEnableMouseInputForCursorSuppression routine controls cursor suppression during mouse or touch interactions.
  *
  * \param Enable Non-zero to enable cursor suppression; 0 to disable.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -3533,6 +3551,7 @@ NtUserEnableMouseInputForCursorSuppression(
     _In_ LONG Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtUserEnableSoftwareCursorForScreenCapture routine enables or disables rendering of a
@@ -3548,6 +3567,7 @@ NTAPI
 NtUserEnableSoftwareCursorForScreenCapture(
     _In_ ULONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -3616,6 +3636,7 @@ NtUserLoadCursorsAndIcons(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserLockCursor routine confines the mouse cursor to a rectangular area on the screen.
@@ -3631,6 +3652,7 @@ NTAPI
 NtUserLockCursor(
     _In_opt_ PRECT Rect
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -3693,6 +3715,7 @@ NtUserSetCursorIconData(
     _In_ const VOID *CursorData
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserSetCursorIconDataEx routine sets extended frame data and module association attributes
@@ -3718,7 +3741,9 @@ NtUserSetCursorIconDataEx(
     _In_ const VOID *CursorData,
     _In_ ULONG Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 /**
  * The NtUserSetCursorPos routine moves the cursor to the specified screen coordinates.
  *
@@ -3734,6 +3759,7 @@ NtUserSetCursorPos(
     _In_ LONG X,
     _In_ LONG Y
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -3752,6 +3778,7 @@ NtUserSetSystemCursor(
     _In_ ULONG CursorId
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 /**
  * The NtUserShowCursor routine displays or hides the cursor.
  *
@@ -3765,6 +3792,7 @@ NTAPI
 NtUserShowCursor(
     _In_ BOOL Show
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -3967,7 +3995,7 @@ typedef struct _USERAPIHOOKINFO
 /**
  * The NtUserRegisterDManipHook routine registers DirectManipulation hooks within the window manager.
  * \returns LOGICAL Non-zero on success, zero otherwise.
- * \remarks Takes no arguments on the x64 and WoW64 paths. It changes current-thread DirectManipulation state.
+ * \remarks Takes no arguments. It changes current-thread DirectManipulation state.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -4020,8 +4048,7 @@ NtUserRegisterUserApiHook(
 
 // rev
 /**
- * The NtUserSetWindowsHookAW routine installs an application-defined hook procedure into a hook
- * chain (ANSI/Unicode thunked).
+ * The NtUserSetWindowsHookAW routine installs an application-defined hook procedure into a hook chain (ANSI/Unicode thunked).
  *
  * \param HookId The type of hook procedure to be installed (e.g. WH_CALLWNDPROC, WH_KEYBOARD).
  * \param HookProc A pointer to the hook procedure.
@@ -4067,8 +4094,7 @@ NtUserSetWindowsHookEx(
 // rev
 /**
  * The RegisterDManipHook routine registers the current-thread direct-manipulation hook through
- * NtUserRegisterDManipHook. The USER32 export is a direct thunk. The native entry returns a
- * 32-bit logical result.
+ * NtUserRegisterDManipHook. The USER32 export is a direct thunk. The native entry returns a 32-bit logical result.
  */
 NTSYSAPI
 LOGICAL
@@ -4138,8 +4164,7 @@ SetWindowsHookExAW(
 
 // rev
 /**
- * The NtUserGetDManipHookInitFunction routine retrieves the module and procedure name for
- * DirectManipulation hook initialization.
+ * The NtUserGetDManipHookInitFunction routine retrieves the module and procedure name for DirectManipulation hook initialization.
  *
  * \param ModuleName Pointer to a wide-character buffer of 260 characters receiving the module name.
  * \param FunctionName Pointer to a wide-character buffer of 260 characters receiving the function export name.
@@ -4182,8 +4207,7 @@ InitializeLpkHooks(
 
 // rev
 /**
- * The NtUserCallNextHookEx routine passes the hook information to the next hook procedure in the
- * current hook chain.
+ * The NtUserCallNextHookEx routine passes the hook information to the next hook procedure in the current hook chain.
  *
  * \param Code Hook code passed to the current hook procedure.
  * \param wParam The wParam value passed to the current hook procedure.
@@ -4270,8 +4294,7 @@ NtUserLoadUserApiHook(
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
- * The NtUserRedrawFrameAndHook routine redraws the non-client frame of the specified window and
- * runs frame hooks.
+ * The NtUserRedrawFrameAndHook routine redraws the non-client frame of the specified window and runs frame hooks.
  *
  * \param WindowHandle Handle to the target window.
  * \returns TRUE on success, FALSE otherwise.
@@ -4428,7 +4451,7 @@ ULONG_PTR
 NTAPI
 NtUserSetSystemTimer(
     _In_ HWND WindowHandle,
-    _In_ LONG TimerId,
+    _In_ ULONG_PTR TimerId,
     _In_ LONG Timeout
     );
 
@@ -4495,8 +4518,7 @@ NtUserKillTimer(
  * The ABI_Get_currentMonitorTopologyId routine is an internal shared-server-state accessor exported by win32u x64 but absent from its x86
  * PE export table. The body directly reads 4 bytes at ServerInfo + 7500; it does not validate
  * the supplied pointer or perform a syscall. The opaque SERVERINFO layout and lifetime remain
- * unspecified. Do not fabricate or dereference a shared object without its layout and lifetime
- * contract.
+ * unspecified. Do not fabricate or dereference a shared object without its layout and lifetime contract.
  *
  * \param[in] ServerInfo Pointer to the server information.
  */
@@ -4512,8 +4534,7 @@ ABI_Get_currentMonitorTopologyId(
  * The ABI_Get_ForegroundWindow routine is an internal shared-server-state accessor exported by win32u x64 but absent from its x86
  * PE export table. The body directly reads 8 bytes at ServerInfo + 7648; it does not validate
  * the supplied pointer or perform a syscall. The opaque SERVERINFO layout and lifetime remain
- * unspecified. Do not fabricate or dereference a shared object without its layout and lifetime
- * contract.
+ * unspecified. Do not fabricate or dereference a shared object without its layout and lifetime contract.
  *
  * \param[in] ServerInfo Pointer to the server information.
  */
@@ -4687,6 +4708,7 @@ NtGdiGetPhysicalMonitorDescription(
     _Out_writes_(DescriptionLength) PWSTR Description
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtGdiGetPhysicalMonitorFromTarget routine retrieves a physical monitor handle from an adapter
@@ -4706,6 +4728,7 @@ NtGdiGetPhysicalMonitorFromTarget(
     _In_ ULONG TargetId,
     _Out_ PVOID *PhysicalMonitor
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -4922,6 +4945,7 @@ NtUserGetWindowDisplayAffinity(
     _Out_ ULONG* PdwAffinity
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserIsWindowDisplayChangeSuppressed routine determines whether display change messages are
@@ -4937,11 +4961,11 @@ NTAPI
 NtUserIsWindowDisplayChangeSuppressed(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
- * The NtUserQueryDisplayConfig routine queries information about the display paths and modes for
- * the current desktop.
+ * The NtUserQueryDisplayConfig routine queries information about the display paths and modes for the current desktop.
  *
  * \param Flags Query type flags (QDC_ALL_PATHS, QDC_ONLY_ACTIVE_PATHS, QDC_DATABASE_CURRENT).
  * \param PathElementCount Pointer to a variable holding the number of elements in PathArray and
@@ -4980,8 +5004,7 @@ DisplayExitWindowsWarnings(
 
 // rev
 /**
- * The InitializeInputDeviceInjection routine initializes synthetic input device injection with
- * custom usage pages.
+ * The InitializeInputDeviceInjection routine initializes synthetic input device injection with custom usage pages.
  *
  * \param Page HID usage page identifier.
  * \param CaUsage HID collection usage identifier.
@@ -5008,8 +5031,7 @@ InitializeInputDeviceInjection(
 
 // rev
 /**
- * The NtUserChangeDisplaySettings routine changes the settings of the default display device to the
- * specified graphics mode.
+ * The NtUserChangeDisplaySettings routine changes the settings of the default display device to the specified graphics mode.
  *
  * \param Param1 Pointer to a UNICODE_STRING containing the display device name, or NULL.
  * \param Param2 Pointer to a DEVMODE structure describing the new graphics mode, or NULL.
@@ -5030,8 +5052,7 @@ NtUserChangeDisplaySettings(
 
 // rev
 /**
- * The NtUserCtxDisplayIOCtl routine performs an I/O control operation on the Citrix or remote
- * desktop display driver.
+ * The NtUserCtxDisplayIOCtl routine performs an I/O control operation on the Citrix or remote desktop display driver.
  *
  * \param IoControlCode Device I/O control code.
  * \param Buffer Pointer to the input/output buffer for the control operation.
@@ -5064,6 +5085,7 @@ NtUserDisplayConfigSetDeviceInfo(
     _In_ PVOID DeviceInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserFunctionalizeDisplayConfig routine functionalizes an internal display-path configuration.
@@ -5090,7 +5112,9 @@ NtUserFunctionalizeDisplayConfig(
     _In_opt_ HANDLE BrokerHandle,
     _Out_ PULONG Result
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserInheritWindowMonitor routine configures a window to inherit monitor association from another window.
@@ -5108,6 +5132,7 @@ NtUserInheritWindowMonitor(
     _In_ HWND Hwnd,
     _In_opt_ HWND HwndInherit
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -5199,8 +5224,7 @@ NtUserPerMonitorDPIPhysicalToLogicalPoint(
 
 // rev
 /**
- * The NtUserSetActiveProcessForMonitor routine associates an active foreground process with a
- * specified display monitor.
+ * The NtUserSetActiveProcessForMonitor routine associates an active foreground process with a specified display monitor.
  *
  * \param ProcessId The process identifier to associate.
  * \param MonitorHandle A handle to the display monitor.
@@ -5217,8 +5241,7 @@ NtUserSetActiveProcessForMonitor(
 
 // rev
 /**
- * The NtUserSetDisplayAutoRotationPreferences routine sets the screen orientation preferences for
- * the calling process.
+ * The NtUserSetDisplayAutoRotationPreferences routine sets the screen orientation preferences for the calling process.
  *
  * \param Orientation The orientation preferences to set for the process.
  * \returns TRUE if the function succeeds, or FALSE otherwise.
@@ -5273,10 +5296,10 @@ NtUserSetDisplayMapping(
     _In_ HMONITOR MonitorHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
- * The NtUserSetMonitorWorkArea routine configures the usable work area coordinates for the
- * specified display monitor.
+ * The NtUserSetMonitorWorkArea routine configures the usable work area coordinates for the specified display monitor.
  *
  * \param MonitorHandle A handle to the display monitor.
  * \param WorkArea A pointer to a RECT structure specifying the new work area coordinates.
@@ -5290,6 +5313,7 @@ NtUserSetMonitorWorkArea(
     _In_ HMONITOR MonitorHandle,
     _In_ PVOID WorkArea
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
@@ -5309,6 +5333,7 @@ NtUserSetWindowDisplayAffinity(
     _In_ ULONG DwAffinity
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserSuppressWindowDisplayChange routine suppresses display change message broadcasting and
@@ -5326,6 +5351,7 @@ NtUserSuppressWindowDisplayChange(
     _In_ HWND WindowHandle,
     _In_ LONG Suppress
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -5782,8 +5808,7 @@ NtUserNotifyIMEStatus(
 
 // rev
 /**
- * The NtUserSetAppImeLevel routine sets the Input Method Editor (IME) interaction level for the
- * specified application window.
+ * The NtUserSetAppImeLevel routine sets the Input Method Editor (IME) interaction level for the specified application window.
  *
  * \param WindowHandle A handle to the window configuring IME level.
  * \param Level The IME interaction level.
@@ -5856,8 +5881,7 @@ NtUserSetImeOwnerWindow(
 
 // rev
 /**
- * The NtUserUpdateInputContext routine updates the state, status, or properties of an active Input
- * Method Context (IMC).
+ * The NtUserUpdateInputContext routine updates the state, status, or properties of an active Input Method Context (IMC).
  *
  * \param InputContext A handle to the input context.
  * \param InfoType The information classification type being updated.
@@ -5963,8 +5987,7 @@ typedef enum _THREAD_QUEUE_MERGE_FLAGS
 /**
  * The IsThreadMessageQueueAttached routine checks whether the calling thread shares a queue with ThreadId, or whether its own
  * queue has multiple participants when ThreadId is zero. The native path also clears
- * current-thread state bit 0x200, so it is not a completely side-effect-free shared-memory
- * getter.
+ * current-thread state bit 0x200, so it is not a completely side-effect-free shared-memory getter.
  *
  * \param[in] ThreadId Thread identifier.
  */
@@ -6010,8 +6033,7 @@ NtUserSetWaitForQueueAttach(
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
- * The NtUserThreadMessageQueueAttached routine indicates whether the specified thread's message
- * queue is attached.
+ * The NtUserThreadMessageQueueAttached routine indicates whether the specified thread's message queue is attached.
  *
  * \param ThreadId The thread id.
  * \returns TRUE on success, FALSE otherwise.
@@ -6103,6 +6125,7 @@ NtUserGetCurrentInputMessageSource(
     _Out_ INPUT_MESSAGE_SOURCE* InputMessageSource
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserGetLatestInputMessageData routine retrieves metadata and timestamp information for the
@@ -6118,6 +6141,7 @@ NTAPI
 NtUserGetLatestInputMessageData(
     _Inout_ PVOID InputMessageData
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -6160,8 +6184,7 @@ NtUserGetMessagePos(
 
 // rev
 /**
- * The NtUserGetQueueIocp routine retrieves the I/O completion port associated with the calling
- * thread's message queue.
+ * The NtUserGetQueueIocp routine retrieves the I/O completion port associated with the calling thread's message queue.
  * \returns Handle to the queue I/O completion port (tagTHREADINFO::pIocpPort), or NULL on failure.
  * \remarks Previously exposed via NtUserCallNoParam(SFI_GETQUEUEIOCP).
  */
@@ -6175,6 +6198,7 @@ NtUserGetQueueIocp(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserGetQueueStatus routine indicates the type of messages present in the calling thread's message queue.
@@ -6190,11 +6214,12 @@ NTAPI
 NtUserGetQueueStatus(
     _In_ SHORT Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
- * The NtUserGetQueueStatusReadonly routine queries the thread message queue status without clearing
- * message-arrival change flags.
+ * The NtUserGetQueueStatusReadonly routine queries the thread message queue status without clearing message-arrival change flags.
  *
  * \param Flags Queue status query flags (QS_*).
  * \returns ULONG The queue status: pending message types in the high word, newly queued types in
@@ -6205,8 +6230,9 @@ NTSYSCALLAPI
 ULONG
 NTAPI
 NtUserGetQueueStatusReadonly(
-    _In_ ULONG_PTR Flags
+    _In_ ULONG Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -6261,6 +6287,7 @@ NtUserIsChildWindowDpiMessageEnabled(
     _In_ HWND WindowHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserIsWindowGDIScaledDpiMessageEnabled routine determines whether GDI-scaled DPI messages
@@ -6276,6 +6303,7 @@ NTAPI
 NtUserIsWindowGDIScaledDpiMessageEnabled(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -6296,9 +6324,9 @@ NTAPI
 NtUserRealInternalGetMessage(
     _Out_ PMSG Message,
     _In_opt_ HWND WindowHandle,
-    _In_ LONG_PTR MsgFilterMin,
-    _In_ LONG_PTR MsgFilterMax,
-    _In_ ULONG_PTR Flags,
+    _In_ ULONG MsgFilterMin,
+    _In_ ULONG MsgFilterMax,
+    _In_ ULONG Flags,
     _In_ LONG Param6
     );
 
@@ -6328,8 +6356,7 @@ CsrBroadcastSystemMessageExW(
 
 // rev
 /**
- * The MessageBoxTimeoutA routine displays a message box that dismisses automatically after a
- * specified timeout (ANSI).
+ * The MessageBoxTimeoutA routine displays a message box that dismisses automatically after a specified timeout (ANSI).
  *
  * \param WindowHandle Optional handle to the owner window.
  * \param Text Optional pointer to the null-terminated message text.
@@ -6353,8 +6380,7 @@ MessageBoxTimeoutA(
 
 // rev
 /**
- * The MessageBoxTimeoutW routine displays a message box that dismisses automatically after a
- * specified timeout (Unicode).
+ * The MessageBoxTimeoutW routine displays a message box that dismisses automatically after a specified timeout (Unicode).
  *
  * \param WindowHandle Optional handle to the owner window.
  * \param Text Optional pointer to the null-terminated message text.
@@ -6378,8 +6404,7 @@ MessageBoxTimeoutW(
 
 // rev
 /**
- * The NtUserCallMsgFilter routine passes a message and filter code to the WH_MSGFILTER and
- * WH_SYSMSGFILTER hook procedures.
+ * The NtUserCallMsgFilter routine passes a message and filter code to the WH_MSGFILTER and WH_SYSMSGFILTER hook procedures.
  *
  * \param Message Pointer to an MSG structure containing the message to filter.
  * \param Code Filter hook code identifying the type of message (e.g. MSGF_DIALOGBOX, MSGF_MENU).
@@ -6489,8 +6514,7 @@ NtUserDispatchMessage(
 
 // rev
 /**
- * The NtUserEnableChildWindowDpiMessage routine enables or disables delivery of DPI change messages
- * to child windows.
+ * The NtUserEnableChildWindowDpiMessage routine enables or disables delivery of DPI change messages to child windows.
  *
  * \param WindowHandle Handle to the parent window.
  * \param Enable Non-zero to enable child DPI messages; 0 to disable.
@@ -6505,6 +6529,7 @@ NtUserEnableChildWindowDpiMessage(
     _In_ LONG Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserEnableWindowGDIScaledDpiMessage routine enables or disables delivery of GDI-scaled DPI
@@ -6522,6 +6547,7 @@ NtUserEnableWindowGDIScaledDpiMessage(
     _In_ HWND WindowHandle,
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -6568,6 +6594,7 @@ NtUserMessageCall(
     _In_ LONG Ansi
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserMsgWaitForMultipleObjectsEx routine waits until one or all specified objects are in the
@@ -6582,6 +6609,9 @@ NtUserMessageCall(
  *     abandoned index, or WAIT_FAILED as applicable.
  * \remarks A zero timeout permits bounded polling. WoW64 marshals the input array before native
  * count validation; callers must validate Count before supplying the array.
+ * \remarks The inspected path converts finite milliseconds to a
+ * negative relative interval and calls ObWaitForMultipleObjects. The dispatcher
+ * wait uses unbiased interrupt time. Hang tracking reads tick count separately.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -6594,6 +6624,7 @@ NtUserMsgWaitForMultipleObjectsEx(
     _In_ ULONG WakeMask,
     _In_ LONG Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -6615,16 +6646,16 @@ NTAPI
 NtUserPeekMessage(
     _Out_ PMSG Message,
     _In_opt_ HWND WindowHandle,
-    _In_ LONG_PTR MsgFilterMin,
-    _In_ LONG_PTR MsgFilterMax,
+    _In_ ULONG MsgFilterMin,
+    _In_ ULONG MsgFilterMax,
     _In_ LONG RemoveMsg,
     _In_ CHAR Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
- * The NtUserPostKeyboardInputMessage routine posts a keyboard input packet through the
- * edition-specific input implementation.
+ * The NtUserPostKeyboardInputMessage routine posts a keyboard input packet through the edition-specific input implementation.
  * \param TargetId A 32-bit target identifier passed to the edition implementation; namespace unconfirmed.
  * \param KeyboardInput A 20-byte input packet. Its complete field layout remains unconfirmed.
  * \param ExtraInfo Pointer-sized value forwarded unchanged to the edition implementation.
@@ -6640,6 +6671,7 @@ NtUserPostKeyboardInputMessage(
     _In_reads_bytes_(20) const VOID *KeyboardInput,
     _In_ ULONG_PTR ExtraInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
@@ -6710,6 +6742,9 @@ NtUserPostThreadMessage(
  * \param WakeMask Mask of queue status flags specifying which input types will wake the thread (QS_*).
  * \param Timeout Maximum duration, in milliseconds, to wait for a message.
  * \returns LOGICAL Non-zero on success, zero otherwise.
+ * \remarks The inner dispatcher wait uses unbiased interrupt time.
+ * The shared message-sleep helper uses tick count to adjust the remaining
+ * budget on a retry, so that bookkeeping includes suspend time.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -6833,6 +6868,7 @@ NtUserSetThreadQueueMergeSetting(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserSetWindowMessageCapability routine configures access control restrictions on window
@@ -6854,6 +6890,7 @@ NtUserSetWindowMessageCapability(
     _In_ PSID Sid,
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -6882,6 +6919,9 @@ NtUserTranslateMessage(
  * \returns TRUE when matching queue activity or content is available, FALSE otherwise.
  * \remarks Existing matching queue content can satisfy the wait. Expiration of the timeout
  *          returns FALSE and sets ERROR_TIMEOUT.
+ * \remarks The inner dispatcher wait uses unbiased interrupt time.
+ * The shared message-sleep helper uses tick count to adjust the remaining
+ * budget on a retry, so that bookkeeping includes suspend time.
  */
 _Success_(return != 0)
 _Kernel_entry_
@@ -6901,6 +6941,7 @@ NtUserWaitAvailableMessageEx(
  * \remarks Native entry point for USER32!WaitMessage.
  *          Waits indefinitely using queue-status mask 0x3CFF. The normal sleep path checks
  *          new queue activity rather than also accepting existing wake bits, unlike NtUserWaitAvailableMessageEx.
+ * \remarks The normal indefinite wait has no timeout clock.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -7440,10 +7481,10 @@ typedef enum _ZBID
     ZBID_IMMERSIVE_BACKGROUND = 12,
     ZBID_IMMERSIVE_SEARCH = 13,
     ZBID_GENUINE_WINDOWS = 14,
-    ZBID_ABOVELOCK_UX = 15,
+    ZBID_IMMERSIVE_RESTRICTED = 15,
     ZBID_SYSTEM_TOOLS = 16,
     ZBID_LOCK = 17,
-    ZBID_IMMERSIVE_RESTRICTED = 18,
+    ZBID_ABOVELOCK_UX = 18,
 } ZBID;
 
 // rev
@@ -7528,8 +7569,7 @@ CreateWindowInBand(
 
 // rev
 /**
- * The CreateWindowInBandEx routine creates a Unicode window in the specified z-order band with
- * additional type flags.
+ * The CreateWindowInBandEx routine creates a Unicode window in the specified z-order band with additional type flags.
  *
  * \param ExStyle Extended window style flags.
  * \param ClassName Optional pointer to a null-terminated window class name string.
@@ -7581,6 +7621,7 @@ CreateWindowIndirect(
     _In_ PVOID CreateStruct
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserCreateActivationObject routine creates a window activation context object.
@@ -7599,7 +7640,9 @@ NtUserCreateActivationObject(
     _In_ PVOID ObjectInfo,
     _Out_ PHANDLE ObjectHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserCreateBaseWindow routine creates a base-window handle for a thread supporting base windows.
@@ -7619,7 +7662,9 @@ NtUserCreateBaseWindow(
     _In_ ULONG ExtraBytes,
     _In_ ULONG AllocationFlags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserCreateLayoutSyncForHwnd routine creates a layout synchronization object for a window.
@@ -7636,6 +7681,7 @@ NtUserCreateLayoutSyncForHwnd(
     _In_ HWND WindowHandle,
     _Out_ PHANDLE LayoutSyncHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -7725,6 +7771,7 @@ NtUserRegisterErrorReportingDialog(
     _In_ LONG DialogInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtUserRegisterForCustomDockTargets routine registers a window to participate as a custom dock
@@ -7759,6 +7806,7 @@ NtUserRegisterForTooltipDismissNotification(
     _In_ HWND HWnd,
     _In_ TOOLTIP_DISMISS_FLAGS TdFlags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 /**
  * The NtUserRegisterHotKey routine defines a system-wide hot key.
@@ -7783,8 +7831,7 @@ NtUserRegisterHotKey(
 
 // rev
 /**
- * The NtUserRegisterTasklist routine registers the top-level tasklist or shell taskbar window with
- * the window manager.
+ * The NtUserRegisterTasklist routine registers the top-level tasklist or shell taskbar window with the window manager.
  *
  * \param WindowHandle A handle to the shell tasklist window.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -7817,10 +7864,10 @@ NtUserRegisterWindowArrangementCallout(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
- * The NtUserShellRegisterHotKey routine registers a shell hot key with target routing to a
- * specified recipient window.
+ * The NtUserShellRegisterHotKey routine registers a shell hot key with target routing to a specified recipient window.
  *
  * \param WindowHandle An optional handle to the window that receives hot key messages.
  * \param HotKeyId The hot key identifier.
@@ -7840,6 +7887,7 @@ NtUserShellRegisterHotKey(
     _In_ ULONG VirtualKey,
     _In_opt_ HWND TargetWindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 // rev
 /**
@@ -8080,8 +8128,7 @@ GetTopLevelWindow(
 /**
  * The GetWindowBand routine queries a window band using validated client-side USER window state. BandId is a
  * required 4-byte output. NULL output returns FALSE/error 87; invalid HWND returns FALSE/error
- * 1400 and leaves the output unchanged. Tests are restricted to owned hidden windows; no global
- * window enumeration occurs.
+ * 1400 and leaves the output unchanged. Tests are restricted to owned hidden windows; no global window enumeration occurs.
  *
  * \param[in] WindowHandle Handle to the window.
  * \param[out] BandId Receives the band id.
@@ -8152,8 +8199,7 @@ GetWindowRgnEx(
 // rev
 /**
  * The IsServerSideWindow routine queries a validated window state bit. The client returns mask 0x4 when set, not
- * necessarily the normalized value TRUE (1), and zero when clear or validation fails. Treat
- * nonzero as true.
+ * necessarily the normalized value TRUE (1), and zero when clear or validation fails. Treat nonzero as true.
  *
  * \param[in] WindowHandle Handle to the window.
  */
@@ -8196,9 +8242,8 @@ IsWindowInDestroy(
 
 // rev
 /**
- * The IsWindowRedirectedForPrint routine queries a validated client window printing-redirection bit. The x64 client computes a
- * 32-bit negated low bit (0 or 0xFFFFFFFF). Treat nonzero as a predicate, not as an object
- * pointer.
+ * The IsWindowRedirectedForPrint routine queries a validated client window printing-redirection bit. The client computes a
+ * 32-bit negated low bit (0 or 0xFFFFFFFF). Treat nonzero as a predicate, not as an object pointer.
  *
  * \param[in] WindowHandle Handle to the window.
  */
@@ -8262,8 +8307,7 @@ NtUserDWP_GetEnabledPopupOffset(
 
 // rev
 /**
- * The NtUserDwmValidateWindow routine validates or updates DWM composition tracking for a specified
- * window and process.
+ * The NtUserDwmValidateWindow routine validates or updates DWM composition tracking for a specified window and process.
  *
  * \param WindowHandle Handle to the window to validate.
  * \param ProcessId Identifier of the process owning the window.
@@ -8301,10 +8345,10 @@ NtUserFindWindowEx(
     _In_ ULONG Type // FW_*
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
- * The NtUserForceWindowToDpiForTest routine forces a window to scale to a test DPI value for
- * testing and validation.
+ * The NtUserForceWindowToDpiForTest routine forces a window to scale to a test DPI value for testing and validation.
  *
  * \param WindowHandle Handle to the target window.
  * \param Dpi Test dots per inch (DPI) value to apply.
@@ -8318,6 +8362,7 @@ NtUserForceWindowToDpiForTest(
     _In_ HWND WindowHandle,
     _In_ ULONG Dpi
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 /**
  * The NtUserGetAncestor routine retrieves the ancestor window of the specified window.
@@ -8337,10 +8382,26 @@ NtUserGetAncestor(
 
 // rev
 /**
+ * The CPD_FLAGS enumeration selects the CallProcData created by NtUserGetCPD.
+ * Exactly one of CPD_WND, CPD_DIALOG or CPD_WNDTOCLS is required.
+ */
+typedef _Enum_is_bitflag_ enum _CPD_FLAGS
+{
+    CPD_ANSI_TO_UNICODE = 0x00000001, // ANSI caller, Unicode procedure
+    CPD_UNICODE_TO_ANSI = 0x00000002, // Unicode caller, ANSI procedure
+    CPD_CLASS           = 0x00000010, // Rejected by NtUserGetCPD
+    CPD_WND             = 0x00000020, // Window procedure
+    CPD_DIALOG          = 0x00000040, // Dialog procedure
+    CPD_WNDTOCLS        = 0x00000080 // Class procedure
+} CPD_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(CPD_FLAGS);
+
+// rev
+/**
  * The NtUserGetCPD routine retrieves or creates a CallProcData (CPD) thunk structure for window subclassing.
  *
  * \param WindowHandle Handle to the window whose procedure is thunked.
- * \param Flags CPD creation flags (e.g. CPD_ANSI_TO_UNICODE, CPD_UNICODE_TO_ANSI).
+ * \param Flags CPD creation flags (CPD_FLAGS).
  * \param Proc Window procedure address to thunk.
  * \returns ULONG_PTR The created or existing CPD handle.
  */
@@ -8412,6 +8473,7 @@ NtUserGetControlColor(
     _In_ LONG Message
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 /**
  * The NtUserGetCurrentDpiInfoForWindow routine retrieves the DPI information for the specified window.
  *
@@ -8427,6 +8489,7 @@ NtUserGetCurrentDpiInfoForWindow(
     _In_ HWND WindowHandle,
     _Out_ PVOID DpiInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 /**
  * The NtUserGetForegroundWindow routine retrieves a handle to the foreground window.
@@ -8442,8 +8505,7 @@ NtUserGetForegroundWindow(
     );
 
 /**
- * The NtUserGetLayeredWindowAttributes routine retrieves the opacity and transparency color key of
- * a layered window.
+ * The NtUserGetLayeredWindowAttributes routine retrieves the opacity and transparency color key of a layered window.
  *
  * \param WindowHandle A handle to the layered window.
  * \param Key Optional pointer to a COLORREF value that receives the transparency color key.
@@ -8477,6 +8539,7 @@ NtUserGetListBoxInfo(
     _In_ HWND WindowHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserGetMinuserIdForBaseWindow routine retrieves the Minuser component identifier for a base window.
@@ -8492,6 +8555,7 @@ NTAPI
 NtUserGetMinuserIdForBaseWindow(
     _In_ HANDLE BaseWindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -8518,8 +8582,7 @@ NtUserGetModernAppWindow(
  * \param WindowHandle A handle to the window whose property list is to be searched.
  * \param Atom A 16-bit property atom; this syscall does not accept a string pointer.
  * \returns If the property list contains the atom, the return value is the associated data handle; otherwise, NULL.
- * \remarks Useful for looking up an already-resolved property atom. NtUserGetProp2 is the separate
- * counted-name lookup path.
+ * \remarks Useful for looking up an already-resolved property atom. NtUserGetProp2 is the separate counted-name lookup path.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -8530,6 +8593,7 @@ NtUserGetProp(
     _In_ ATOM Atom
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 /**
  * The NtUserGetProp2 routine retrieves a data handle from the property list of the specified window
  * using a Unicode string structure.
@@ -8547,6 +8611,7 @@ NtUserGetProp2(
     _In_ HWND WindowHandle,
     _In_ PCUNICODE_STRING String
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -8593,6 +8658,7 @@ typedef enum _SHARED_WINDOW_DATA_TYPE
 #define WINDOW_DATA_TYPE_ULONG 1
 #define WINDOW_DATA_TYPE_PTR 2
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserGetSharedWindowData routine queries shared desktop or window data structures.
@@ -8617,6 +8683,7 @@ NtUserGetSharedWindowData(
     _Out_writes_bytes_(BufferSize) PVOID SharedWindowData,
     _In_ ULONG BufferSize
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 /**
  * The NtUserGetTitleBarInfo routine retrieves information about the specified title bar.
@@ -8781,6 +8848,7 @@ NtUserGetWindowPlacement(
     _Inout_ PWINDOWPLACEMENT WindowPlacement
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 /**
  * The NtUserGetWindowProcessHandle routine opens a handle to the process that owns the specified window.
  *
@@ -8796,6 +8864,23 @@ NtUserGetWindowProcessHandle(
     _In_ HWND WindowHandle,
     _In_ ACCESS_MASK DesiredAccess
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
+
+// rev
+/**
+ * The GET_WINDOW_RGN_FLAGS enumeration lists the flags of NtUserGetWindowRgnEx. Names are inferred.
+ * Without GET_WINDOW_RGN_VISIBLE the routine copies the region set by SetWindowRgn.
+ */
+typedef _Enum_is_bitflag_ enum _GET_WINDOW_RGN_FLAGS
+{
+    GET_WINDOW_RGN_NOMIRROR     = 0x00000001, // Do not mirror the region of a right-to-left window
+    GET_WINDOW_RGN_VISIBLE      = 0x00000002, // Calculate the visible region
+    GET_WINDOW_RGN_CLIPCHILDREN = 0x00000004, // Exclude child windows (DCX_CLIPCHILDREN)
+    GET_WINDOW_RGN_CLIPSIBLINGS = 0x00000008, // Exclude sibling windows (DCX_CLIPSIBLINGS)
+    GET_WINDOW_RGN_CLIENT       = 0x00000010, // Client area only (clears DCX_WINDOW)
+    GET_WINDOW_RGN_SCALEDPI     = 0x00000020 // Scale the region for the DPI of the window
+} GET_WINDOW_RGN_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(GET_WINDOW_RGN_FLAGS);
 
 // rev
 /**
@@ -8803,7 +8888,7 @@ NtUserGetWindowProcessHandle(
  *
  * \param WindowHandle Handle to the window whose region is queried.
  * \param RegionHandle Handle to the region that receives the window region.
- * \param Flags Coordinate flags (e.g. 1 for client coordinates, 0 for window coordinates).
+ * \param Flags Region flags (GET_WINDOW_RGN_FLAGS). Bit 0x40 is accepted from the DWM process only.
  * \returns LONG The region complexity: NULLREGION, SIMPLEREGION, COMPLEXREGION, or ERROR on failure.
  */
 _Kernel_entry_
@@ -8816,6 +8901,7 @@ NtUserGetWindowRgnEx(
     _In_ LONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserGetWindowThreadProcessId routine retrieves the identifier of the thread that created
@@ -8836,6 +8922,7 @@ NtUserGetWindowThreadProcessId(
     _In_ HWND WindowHandle,
     _Out_opt_ PULONG ProcessId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -8894,7 +8981,7 @@ NtUserInternalGetWindowText(
     _In_ ULONG cchMaxCount
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -8912,8 +8999,9 @@ NtUserIsInterceptWindow(
     _In_ HWND WindowHandle,
     _Out_ PBOOL IsIntercept
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserIsNonClientDpiScalingEnabled routine determines whether non-client high-DPI scaling is
@@ -8929,7 +9017,9 @@ NTAPI
 NtUserIsNonClientDpiScalingEnabled(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserIsResizeLayoutSynchronizationEnabled routine determines whether layout synchronization
@@ -8945,6 +9035,7 @@ NTAPI
 NtUserIsResizeLayoutSynchronizationEnabled(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -9193,8 +9284,7 @@ ChildWindowFromPoint(
  * The DeferWindowPosAndBand routine adds window geometry and a band to a deferred positioning batch. USER32 accepts 9
  * arguments, forwards them to the 10-argument native service and supplies final argument 1
  * itself. X/Y/Width/Height precede positioning Flags; the previous declaration incorrectly
- * shifted these arguments. The returned HDWP may change and must replace the input batch
- * handle.
+ * shifted these arguments. The returned HDWP may change and must replace the input batch handle.
  *
  * \param[in] WindowHandle Handle to the window.
  * \param[in] InsertAfterWindowHandle Handle identifying the window to precede this one in the Z order.
@@ -9317,8 +9407,7 @@ EnableSynchronizedLayout(
 
 // rev
 /**
- * The EnableWindowShellWindowManagementBehavior routine enables shell window-management behavior
- * for a window.
+ * The EnableWindowShellWindowManagementBehavior routine enables shell window-management behavior for a window.
  *
  * \param WindowHandle Handle to the target window.
  * \param Mask Mask selecting behavior bits to update. Only bits 0x01, 0x02, and 0x04 participate.
@@ -9327,8 +9416,7 @@ EnableSynchronizedLayout(
  * \remarks Forwards to the NtUserEnableWindowShellWindowManagementBehavior system call. Updates
  * the window flags as (OldFlags & ~(Mask & 7)) | (Values & Mask & 7). The caller must be the
  * registered shell-management thread or have IAM access. Failure sets
- * ERROR_INVALID_WINDOW_HANDLE for an invalid window or ERROR_ACCESS_DENIED for insufficient
- * access.
+ * ERROR_INVALID_WINDOW_HANDLE for an invalid window or ERROR_ACCESS_DENIED for insufficient access.
  */
 _Success_(return != 0)
 NTSYSAPI
@@ -9405,6 +9493,7 @@ NotifyOverlayWindow(
     _In_ LOGICAL Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtCompositorNotifyExitWindows routine notifies the compositor through a zero-argument
@@ -9418,7 +9507,9 @@ NTAPI
 NtCompositorNotifyExitWindows(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserAcquireInteractiveControlBackgroundAccess routine acquires background input access for interactive controls.
@@ -9437,6 +9528,7 @@ NtUserAcquireInteractiveControlBackgroundAccess(
     _In_ ULONG Usage,
     _In_opt_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -9475,6 +9567,7 @@ NtUserAlterWindowStyle(
     _In_ ULONG ClearFlags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserApplyWindowAction routine applies a batched window-action descriptor to a window.
@@ -9492,6 +9585,7 @@ NtUserApplyWindowAction(
     HWND WindowActions,
     WINDOW_ACTION *Source
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -9512,6 +9606,7 @@ NtUserBeginDeferWindowPos(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserBeginLayoutUpdate routine initiates a window layout update transaction.
@@ -9526,6 +9621,7 @@ NTAPI
 NtUserBeginLayoutUpdate(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 /**
  * The NtUserCalculatePopupWindowPosition routine calculates a valid popup window position based on
@@ -9589,10 +9685,10 @@ NtUserClearWindowState(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
- * The NtUserConfirmResizeCommit routine confirms that a window resize operation has completed and
- * commits its layout.
+ * The NtUserConfirmResizeCommit routine confirms that a window resize operation has completed and commits its layout.
  *
  * \param WindowHandle Handle to the window whose resize is confirmed.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -9604,7 +9700,9 @@ NTAPI
 NtUserConfirmResizeCommit(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserConvertToInterceptWindow routine converts a top-level window into an input interception window.
@@ -9620,6 +9718,7 @@ NTAPI
 NtUserConvertToInterceptWindow(
     _In_ HWND TopLevelWindow
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -9638,6 +9737,7 @@ NtUserDefSetText(
     _In_opt_ PVOID String
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtUserDeferWindowDpiChanges routine defers DPI-scaling updates for the specified window hierarchy.
@@ -9652,11 +9752,11 @@ NTAPI
 NtUserDeferWindowDpiChanges(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 // rev
 /**
- * The NtUserDeferWindowPosAndBand routine updates multiple window positions and Z-order bands in a
- * single batch operation.
+ * The NtUserDeferWindowPosAndBand routine updates multiple window positions and Z-order bands in a single batch operation.
  *
  * \param WindowPosInfo Handle to a multiple-window-position structure.
  * \param WindowHandle Handle to the window whose position or band is updated.
@@ -9716,8 +9816,7 @@ NtUserDelegateInput(
 
 // rev
 /**
- * The NtUserDisableImmersiveOwner routine disables immersive (UWP) window ownership relationships
- * for a window.
+ * The NtUserDisableImmersiveOwner routine disables immersive (UWP) window ownership relationships for a window.
  *
  * \param WindowHandle Handle to the target window.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -9735,8 +9834,7 @@ NtUserDisableImmersiveOwner(
  * The NtUserDisableProcessWindowFiltering routine disables window filtering
  * so you can enumerate immersive windows from the desktop.
  * \returns BOOL value.
- * \sa
- * https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests#disableWindowFiltering
+ * \sa https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests#disableWindowFiltering
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -9766,6 +9864,7 @@ NtUserDragDetect(
     _In_ POINT pt
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserDrainThreadCoreMessagingCompletions2 routine processes and drains pending CoreMessaging
@@ -9781,6 +9880,7 @@ NTAPI
 NtUserDrainThreadCoreMessagingCompletions2(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
  * The NtUserDrawAnimatedRects routine animates the caption of a window to indicate the opening of
@@ -9824,6 +9924,7 @@ NtUserDrawCaption(
     _In_ LONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserDwmWindowNotificationsEnabled routine enables or disables DWM window state notifications.
@@ -9838,11 +9939,11 @@ NTAPI
 NtUserDwmWindowNotificationsEnabled(
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
- * The NtUserEnableModernAppWindowKeyboardIntercept routine enables keyboard interception for a
- * modern app window.
+ * The NtUserEnableModernAppWindowKeyboardIntercept routine enables keyboard interception for a modern app window.
  *
  * \param WindowHandle Handle to the target window.
  * \param Enable TRUE to enable; FALSE to disable.
@@ -9860,6 +9961,7 @@ NtUserEnableModernAppWindowKeyboardIntercept(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserEnableNonClientDpiScaling routine enables non-client area high-DPI scaling for the specified window.
@@ -9875,7 +9977,9 @@ NTAPI
 NtUserEnableNonClientDpiScaling(
     _In_ HWND Hwnd
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserEnableResizeLayoutSynchronization routine enables or disables synchronized layout
@@ -9893,6 +9997,7 @@ NtUserEnableResizeLayoutSynchronization(
     _In_ HWND WindowHandle,
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -9938,6 +10043,7 @@ NtUserEnableShellWindowManagementBehavior(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserEnableSynchronizedLayout routine enables synchronized layout processing for a window.
@@ -9952,6 +10058,7 @@ NTAPI
 NtUserEnableSynchronizedLayout(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -9973,6 +10080,7 @@ NtUserEnableWindow(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserEnableWindowResizeOptimization routine configures session-wide GDI window-resize optimization values.
@@ -9992,7 +10100,9 @@ NtUserEnableWindowResizeOptimization(
     _In_ ULONG Param2,
     _In_ ULONG Param3
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserEnableWindowShellWindowManagementBehavior routine updates shell window-management
@@ -10037,6 +10147,7 @@ NtUserEnterMoveSizeLoop(
     POINT PtCursor,
     MOVESIZE_OPERATION MoveSizeCode
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -10151,6 +10262,7 @@ NtUserInitThreadCoreMessagingIocp(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserInitThreadCoreMessagingIocp2 routine initializes CoreMessaging I/O completion port
@@ -10168,6 +10280,7 @@ NtUserInitThreadCoreMessagingIocp2(
     _In_ HWND WindowHandle,
     _Out_ PVOID Result
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
  * The NtUserInvalidateRect routine adds a rectangle to the specified window's update region.
@@ -10208,7 +10321,7 @@ NtUserInvalidateRgn(
     _In_ BOOL Erase
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 // rev
 /**
@@ -10224,7 +10337,7 @@ NTAPI
 NtUserLayoutCompleted(
     _In_ HWND WindowHandle
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -10260,6 +10373,7 @@ NtUserLockWindowUpdate(
     _In_opt_ HWND HWndLock
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtUserLogicalToPhysicalDpiPointForWindow routine converts a point from logical to physical
@@ -10277,10 +10391,10 @@ NtUserLogicalToPhysicalDpiPointForWindow(
     _In_ HWND WindowHandle,
     _Inout_ PPOINT Point
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 /**
- * The NtUserLogicalToPhysicalPoint routine converts the logical coordinates of a point in a window
- * to physical coordinates.
+ * The NtUserLogicalToPhysicalPoint routine converts the logical coordinates of a point in a window to physical coordinates.
  *
  * \param WindowHandle A handle to the window whose transform is used for the conversion.
  * \param lpPoint Pointer to a POINT structure that specifies the logical coordinates to be
@@ -10296,6 +10410,7 @@ NtUserLogicalToPhysicalPoint(
     _Inout_ LPPOINT lpPoint
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserMarkWindowForRawMouse routine designates a window to receive raw mouse input.
@@ -10310,6 +10425,7 @@ NTAPI
 NtUserMarkWindowForRawMouse(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
@@ -10412,6 +10528,7 @@ NtUserNotifyWinEvent(
     _In_ LONG ChildId
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtUserPhysicalToLogicalDpiPointForWindow routine converts a screen point from physical
@@ -10429,10 +10546,10 @@ NtUserPhysicalToLogicalDpiPointForWindow(
     _In_ HWND WindowHandle,
     _Inout_ PPOINT Point
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 /**
- * The NtUserPhysicalToLogicalPoint routine converts the physical coordinates of a point in a window
- * to logical coordinates.
+ * The NtUserPhysicalToLogicalPoint routine converts the physical coordinates of a point in a window to logical coordinates.
  *
  * \param WindowHandle A handle to the window whose transform is used for the conversion.
  * \param Point Pointer to a POINT structure that specifies the physical coordinates to be converted
@@ -10466,6 +10583,7 @@ NtUserPrintWindow(
     _In_ ULONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 /**
  * The NtUserRaiseLowerShellWindow routine raises or lowers the shell window in the Z-order.
  *
@@ -10483,6 +10601,7 @@ NtUserRaiseLowerShellWindow(
     _In_ HWND WindowHandle,
     _In_ BOOL SetWithOptions
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
  * The NtUserRealChildWindowFromPoint routine determines which child window contains the specified client coordinates.
@@ -10558,6 +10677,7 @@ NtUserRedrawWindow(
     _In_ ULONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtUserRestoreWindowDpiChanges routine restores previously modified or overridden DPI scaling
@@ -10573,6 +10693,7 @@ NTAPI
 NtUserRestoreWindowDpiChanges(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -10661,6 +10782,7 @@ NtUserSetActiveWindow(
     _In_ HWND WindowHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserSetAdditionalForegroundBoostProcesses routine associates additional processes with a
@@ -10680,7 +10802,9 @@ NtUserSetAdditionalForegroundBoostProcesses(
     ULONG Count,
     _In_reads_(Count) HANDLE *Processes
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserSetAdditionalPowerThrottlingProcess routine associates additional processes with a
@@ -10700,11 +10824,12 @@ NtUserSetAdditionalPowerThrottlingProcess(
     _In_ ULONG ProcessHandlesCount,
     _In_reads_(ProcessHandlesCount) PHANDLE ProcessHandles
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
- * The NtUserSetBridgeWindowChild routine sets the child window for a cross-process or bridge
- * hosting window container.
+ * The NtUserSetBridgeWindowChild routine sets the child window for a cross-process or bridge hosting window container.
  *
  * \param WindowHandle A handle to the bridge hosting parent window.
  * \param ChildWindowHandle A handle to the hosted child window.
@@ -10718,11 +10843,11 @@ NtUserSetBridgeWindowChild(
     _In_ HWND WindowHandle,
     _In_ HWND ChildWindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
- * The NtUserSetBrokeredForeground routine sets foreground activation on a window via the brokered
- * foreground policy mechanism.
+ * The NtUserSetBrokeredForeground routine sets foreground activation on a window via the brokered foreground policy mechanism.
  *
  * \param WindowHandle A handle to the window receiving brokered foreground focus.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -10768,8 +10893,7 @@ NtUserSetCapture(
     );
 
 /**
- * The NtUserSetChildWindowNoActivate routine designates a child window to be positioned or
- * configured without activation.
+ * The NtUserSetChildWindowNoActivate routine designates a child window to be positioned or configured without activation.
  *
  * \param WindowHandle A handle to the child window.
  * \returns TRUE if successful, FALSE otherwise.
@@ -10825,8 +10949,7 @@ NtUserSetClassWord(
 
 // rev
 /**
- * The NtUserSetCoreWindow routine sets the core window hosting state or status flags for an
- * application frame window.
+ * The NtUserSetCoreWindow routine sets the core window hosting state or status flags for an application frame window.
  *
  * \param WindowHandle A handle to the core application window.
  * \param Status Core window status flags or configuration state.
@@ -10861,10 +10984,10 @@ NtUserSetCoreWindowPartner(
     _In_ HWND PartnerWindowHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserSetCoveredWindowStates routine sets covered and occlusion visibility states for an
- * array of windows.
+ * The NtUserSetCoveredWindowStates routine sets covered and occlusion visibility states for an array of windows.
  *
  * \param WindowStates A pointer to an array of window state structures.
  * \param Count The number of elements in the WindowStates array.
@@ -10880,7 +11003,9 @@ NtUserSetCoveredWindowStates(
     _In_ ULONG Count,
     _In_ LONG Covered
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserSetDialogControlDpiChangeBehavior routine overrides the per-monitor DPI scaling
@@ -10901,11 +11026,12 @@ NtUserSetDialogControlDpiChangeBehavior(
     _In_ DIALOG_CONTROL_DPI_CHANGE_BEHAVIORS Mask,
     _In_ DIALOG_CONTROL_DPI_CHANGE_BEHAVIORS Values
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
- * The NtUserSetDpiForWindow routine sets an explicit DPI value for the specified window, triggering
- * internal rescaling messages.
+ * The NtUserSetDpiForWindow routine sets an explicit DPI value for the specified window, triggering internal rescaling messages.
  *
  * \param WindowHandle A handle to the window whose DPI is being set.
  * \param Dpi The new DPI value to apply to the window.
@@ -10919,6 +11045,7 @@ NtUserSetDpiForWindow(
     _In_ HWND WindowHandle,
     _In_ ULONG Dpi
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 /**
  * The NtUserSetFocus routine sets the keyboard focus to the specified window.
@@ -10952,6 +11079,7 @@ NtUserSetForegroundWindow(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 /**
  * The NtUserSetForegroundWindowForApplication routine brings the specified application window to the foreground.
  *
@@ -10965,6 +11093,7 @@ NTAPI
 NtUserSetForegroundWindowForApplication(
     _In_ HWND WindowHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 // rev
 /**
@@ -11082,16 +11211,14 @@ NtUserSetProgmanWindow(
 
 // rev
 /**
- * The NtUserSetProp routine adds a new entry or changes an existing entry in the property list of
- * the specified window.
+ * The NtUserSetProp routine adds a new entry or changes an existing entry in the property list of the specified window.
  *
  * \param WindowHandle A handle to the window whose property list receives the new entry.
  * \param Atom An atom identifying the property string.
  * \param Data A handle to the data to be copied to the property list.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  * \remarks Associates an atom with caller data on a window. The value is caller-owned; remove
- * properties before destroying the window. Validation used private integer atoms and confirmed
- * lookup/removal round trips.
+ * properties before destroying the window. Validation used private integer atoms and confirmed lookup/removal round trips.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11103,6 +11230,7 @@ NtUserSetProp(
     _In_ HANDLE Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserSetProp2 routine sets a window property using a captured counted name rather than a pre-resolved atom.
@@ -11121,6 +11249,7 @@ NtUserSetProp2(
     _In_ PCUNICODE_STRING PropName,
     _In_ HANDLE Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -11133,8 +11262,7 @@ NtUserSetProp2(
  * \param Redraw Specifies whether the scroll bar is redrawn to reflect the changes.
  * \returns LONG The current scroll-box position.
  * \remarks Use an initialized SCROLLINFO with cbSize and fMask to set range/page/position. Returns
- * the resulting scroll position rather than a Boolean. Private-window range/page/position was
- * checked without repainting.
+ * the resulting scroll position rather than a Boolean. Private-window range/page/position was checked without repainting.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -11147,6 +11275,7 @@ NtUserSetScrollInfo(
     _In_ BOOL Redraw
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserSetSharedWindowData routine dispatches shared-window data through a session handler.
@@ -11167,6 +11296,7 @@ NtUserSetSharedWindowData(
     _In_ LONG_PTR Param2,
     _In_ ULONG DataParameter
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 
@@ -11188,6 +11318,7 @@ NtUserSetShellChangeNotifyHWND(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserSetShellSpecialWindow routine designates special shell window roles (such as taskbar,
@@ -11205,6 +11336,7 @@ NtUserSetShellSpecialWindow(
     _In_opt_ HWND WindowHandle,
     _In_ ULONG SpecialWindowType
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -11564,6 +11696,7 @@ NtUserSetWindowWord(
     _In_ USHORT NewWord
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 /**
  * The NtUserShellForegroundBoostProcess routine enables or disables shell foreground boosting. Enable is a 32-bit BOOL; the return is
  * Boolean, not HWND. The implementation requires PROCESS_SET_INFORMATION (0x0200) and a handle
@@ -11580,7 +11713,9 @@ NtUserShellForegroundBoostProcess(
     _In_ HANDLE ProcessHandle,
     _In_ BOOL Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserShellMigrateWindow routine migrates a window between virtual desktops or shell hosting environments.
@@ -11600,6 +11735,22 @@ NtUserShellMigrateWindow(
     _In_ ULONG Param3
     );
 
+// private
+/**
+ * The SHELLSETWINDOWPOS_OPTIONS enumeration lists the options of NtUserShellSetWindowPos (Param5).
+ */
+typedef _Enum_is_bitflag_ enum _SHELLSETWINDOWPOS_OPTIONS
+{
+    SSWP_OPTION_DEFAULT               = 0x00000000,
+    SSWP_OPTION_NOACTIVATE            = 0x00000001,
+    SSWP_OPTION_NOZORDER              = 0x00000002,
+    SSWP_OPTION_MONITOR_FROM_POSITION = 0x00000004,
+    SSWP_OPTION_EXPLICIT_RCNORMAL     = 0x00000008,
+    SSWP_OPTION_FOREGROUND            = 0x00000010,
+    SSWP_OPTION_NONOTIFY              = 0x00000020
+} SHELLSETWINDOWPOS_OPTIONS;
+DEFINE_ENUM_FLAG_OPERATORS(SHELLSETWINDOWPOS_OPTIONS);
+
 // rev
 /**
  * The NtUserShellSetWindowPos routine performs shell-orchestrated window positioning and Z-order placement.
@@ -11609,7 +11760,7 @@ NtUserShellMigrateWindow(
  *     in Z order.
  * \param Param3 In-out pointer to shell positioning metrics or coordinates.
  * \param Param4 Window positioning flags.
- * \param Param5 Shell arrangement coordinate or state parameter.
+ * \param Param5 Window positioning options (SHELLSETWINDOWPOS_OPTIONS).
  * \param Param6 Shell arrangement coordinate or state parameter.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
@@ -11625,6 +11776,7 @@ NtUserShellSetWindowPos(
     _In_ LONG Param5,
     _In_ LONG Param6
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -11685,8 +11837,7 @@ NtUserShowWindow(
     );
 
 /**
- * The NtUserShowWindowAsync routine sets the show state of a window without waiting for the
- * operation to complete.
+ * The NtUserShowWindowAsync routine sets the show state of a window without waiting for the operation to complete.
  *
  * \param WindowHandle A handle to the window.
  * \param CmdShow Controls how the window is to be shown (SW_*).
@@ -11763,8 +11914,7 @@ NtUserUpdateClientRect(
  * The NtUserUpdateLayeredWindow routine updates the pixels and geometry of a layered window. DestPoint, Size and SrcPoint are
  * optional pointers to 8-byte POINT/SIZE records; Blend points to a 4-byte BLENDFUNCTION and
  * DirtyRect to a 16-byte RECT. Inputs are captured, not scalar pointer-sized integers.
- * Nullability does not imply every combination is valid; nested rendering/lifetime behavior is
- * not exhaustively covered.
+ * Nullability does not imply every combination is valid; nested rendering/lifetime behavior is not exhaustively covered.
  *
  * \param[in] WindowHandle Handle to the window.
  * \param[in] HdcDest Handle to the destination device context.
@@ -11810,8 +11960,7 @@ NtUserUpdateWindow(
 
 // rev
 /**
- * The NtUserUpdateWindowInputSinkHints routine updates window input sink redirection hint regions
- * and hit-testing targets.
+ * The NtUserUpdateWindowInputSinkHints routine updates window input sink redirection hint regions and hit-testing targets.
  *
  * \param Hints An array of input sink hint structures.
  * \param Count The number of items in the Hints array.
@@ -11826,6 +11975,7 @@ NtUserUpdateWindowInputSinkHints(
     _In_ ULONG Count
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtUserUpdateWindowTrackingInfo routine supplies maximum and minimum sizing bounds for shell-managed interactive resizing.
@@ -11846,6 +11996,7 @@ NtUserUpdateWindowTrackingInfo(
     _In_ const SIZE *MaxTrackSize,
     _In_ const SIZE *MinTrackSize
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -11868,8 +12019,7 @@ NtUserUpdateWindows(
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 /**
- * The NtUserWindowFromPhysicalPoint routine retrieves a handle to the window that contains the
- * specified physical point.
+ * The NtUserWindowFromPhysicalPoint routine retrieves a handle to the window that contains the specified physical point.
  *
  * \param Point The physical coordinates of the point.
  * \returns A handle to the window that contains the point, or NULL if no window exists at that point.
@@ -11910,7 +12060,7 @@ LOGICAL
 NTAPI
 RaiseLowerShellWindow(
     _In_ HWND WindowHandle,
-    _In_ BOOLEAN SetWithOptions
+    _In_ BOOL SetWithOptions
     );
 
 // rev
@@ -12180,9 +12330,9 @@ ShellForegroundBoostProcess(
 /**
  * The ShellHandwritingDelegateInput routine delegates handwriting input to the shell input dispatcher.
  *
- * \param WindowHandle Handle to the window receiving delegated handwriting input.
- * \param InputData Pointer to handwriting input event structure.
- * \param Flags Delegation control flags.
+ * \param ThreadId The identifier of the thread receiving the delegated handwriting input.
+ * \param Param2 Input stream configuration or target parameters.
+ * \param Param3 Additional handwriting delegation flags.
  * \returns ULONG_PTR Status code.
  * \remarks Forwards to the NtUserShellHandwritingDelegateInput system call.
  */
@@ -12190,9 +12340,9 @@ NTSYSAPI
 ULONG_PTR
 NTAPI
 ShellHandwritingDelegateInput(
-    _In_ HWND WindowHandle,
-    _In_ PVOID InputData,
-    _In_ ULONG Flags
+    _In_ ULONG ThreadId,
+    _In_ LONG_PTR Param2,
+    _In_ LONG_PTR Param3
     );
 
 // rev
@@ -12200,7 +12350,7 @@ ShellHandwritingDelegateInput(
  * The ShellMigrateWindow routine migrates a shell window to a new session or desktop.
  *
  * \param WindowHandle Handle to the shell window being migrated.
- * \param TargetSessionId Session identifier of the target destination session.
+ * \param MonitorHandle A handle to the target monitor.
  * \param Flags Migration options and layout preservation flags.
  * \returns ULONG_PTR Status code.
  * \remarks Forwards to the NtUserShellMigrateWindow system call.
@@ -12210,7 +12360,7 @@ ULONG_PTR
 NTAPI
 ShellMigrateWindow(
     _In_ HWND WindowHandle,
-    _In_ ULONG TargetSessionId,
+    _In_ HMONITOR MonitorHandle,
     _In_ ULONG Flags
     );
 
@@ -12421,11 +12571,11 @@ NtRIMAddInputObserver(
     _Out_ PHANDLE PhInputObserver
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtRIMAreSiblingDevices routine compares two RIM devices for a shared physical ancestry identifier. Successful output
- * is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not
- * initialize the result.
+ * is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not initialize the result.
  *
  * \param[in] DeviceHandle1 Handle supplied in the first device slot.
  * \param[in] DeviceHandle2 Handle supplied in the second device slot.
@@ -12472,7 +12622,9 @@ NtRIMDeviceIoControl(
     _Out_opt_ PULONG ReturnLength,
     _In_ ULONG Param9
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtRIMEnableMonitorMappingForDevice routine enables monitor mapping for a raw input device.
@@ -12494,7 +12646,9 @@ NtRIMEnableMonitorMappingForDevice(
     _In_ HANDLE DeviceHandle,
     _Inout_opt_ PULONG_PTR MonitorId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtRIMFreeInputBuffer routine frees an input buffer allocated by the Raw Input Manager.
@@ -12534,11 +12688,11 @@ NtRIMGetDevicePreparsedData(
     _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer,
     _Inout_ PULONG BufferSize
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
- * The NtRIMGetDevicePreparsedDataLockfree routine retrieves preparsed data for a raw input device
- * without acquiring locks.
+ * The NtRIMGetDevicePreparsedDataLockfree routine retrieves preparsed data for a raw input device without acquiring locks.
  *
  * \param HRimDev Handle to the target HID device.
  * \param PBuffer Optional buffer receiving the HID preparsed data.
@@ -12555,6 +12709,7 @@ NtRIMGetDevicePreparsedDataLockfree(
     _Inout_ PULONG PdwBufferSize
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtRIMGetDeviceProperties routine retrieves properties for a raw input device.
@@ -12628,6 +12783,7 @@ NtRIMGetSourceProcessId(
     _In_ HANDLE DeviceHandle,
     _Out_ PULONG_PTR ProcessId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -12644,6 +12800,7 @@ NtRIMObserveNextInput(
     _In_ HANDLE HInputObserver
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtRIMOnAsyncPnpWorkNotification routine notifies the Raw Input Manager of asynchronous PnP work completion.
@@ -12658,7 +12815,9 @@ NTAPI
 NtRIMOnAsyncPnpWorkNotification(
     _In_ HANDLE HRimHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtRIMOnPnpNotification routine notifies the Raw Input Manager of a PnP device change.
@@ -12688,7 +12847,9 @@ NTAPI
 NtRIMOnTimerNotification(
     _Inout_ PSTR Handle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtRIMQueryDevicePath routine queries the device interface path for a raw input device.
@@ -12705,7 +12866,9 @@ NtRIMQueryDevicePath(
     _In_ PUNICODE_STRING PusDevicePath,
     _Out_ PHANDLE PhRimDev
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtRIMReadInput routine reads raw input data packets from the Raw Input Manager.
@@ -12732,7 +12895,9 @@ NtRIMReadInput(
     _Out_ PULONG PdwInputTypeRead,
     _Inout_ PIO_STATUS_BLOCK PioSb
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtRIMRegisterForInputEx routine registers for raw input notifications with extended options.
@@ -12765,6 +12930,7 @@ NtRIMRegisterForInputEx(
     _In_opt_ PRIM_DEVICE_CHANGE_CALLBACK PfnRimDevChangeCbProc,
     _Out_ PHANDLE PhRimHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 // rev
 /**
@@ -12781,6 +12947,7 @@ NtRIMRemoveInputObserver(
     _In_ HANDLE HInputObserver
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtRIMSetDeadzoneRotation routine configures deadzone rotation parameters for a raw input device.
@@ -12796,7 +12963,9 @@ NTAPI
 NtRIMSetDeadzoneRotation(
     _In_ ULONG Rotation
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtRIMSetExtendedDeviceProperty routine sets extended device properties for a raw input device.
@@ -12815,7 +12984,9 @@ NtRIMSetExtendedDeviceProperty(
     _In_reads_bytes_(DwPropSize) PVOID PProperty,
     _In_ ULONG DwPropSize
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtRIMSetTestModeStatus routine configures test mode status for the Raw Input Manager.
@@ -12845,6 +13016,7 @@ NTAPI
 NtRIMUnregisterForInput(
     _In_ HANDLE HRimHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -12959,8 +13131,7 @@ NtUserGetRawInputDeviceList(
  * \param RawInputDeviceSize The size of a RAWINPUTDEVICE structure in bytes.
  * \returns The number of registered raw input devices written to the array, or -1 on error.
  * \remarks Queries registrations belonging to the calling process. Validation only checks an empty
- * fresh-process registration list and an output canary; it neither registers input sinks nor
- * consumes input data.
+ * fresh-process registration list and an output canary; it neither registers input sinks nor consumes input data.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -13026,8 +13197,7 @@ RIMAddInputObserver(
 // rev
 /**
  * The RIMAreSiblingDevices routine compares two RIM devices for a shared physical ancestry identifier. Successful output
- * is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not
- * initialize the result.
+ * is a 4-byte logical value, not a pointer-sized record. Handle/edition failures do not initialize the result.
  *
  * \param[in] DeviceHandle1 Handle supplied in the first device slot.
  * \param[in] DeviceHandle2 Handle supplied in the second device slot.
@@ -13177,8 +13347,7 @@ RIMGetDeviceProperties(
 
 // rev
 /**
- * The RIMGetDevicePropertiesLockfree routine is a lock-free variant that retrieves properties of a
- * raw input device.
+ * The RIMGetDevicePropertiesLockfree routine is a lock-free variant that retrieves properties of a raw input device.
  *
  * \param DeviceHandle Handle to the target raw input device.
  * \param Properties Pointer to a RIM_DEVICE_PROPERTIES structure that receives device properties.
@@ -13474,19 +13643,15 @@ RIMUpdateInputObserverRegistration(
 
 typedef enum _LOW_LATENCY_PROFILE_REQUEST_REASON
 {
-    LowLatencyProfileReasonUnknown = 0,
-    LowLatencyProfileReasonGaming = 1,
-    LowLatencyProfileReasonMedia = 2,
-    LowLatencyProfileReasonAudio = 3,
-    LowLatencyProfileReasonMax
+    LLPRR_APPLICATION_LAUNCH = 0,
+    LLPRR_SHELL_EXPERIENCE = 1
 } LOW_LATENCY_PROFILE_REQUEST_REASON;
 
 // rev
 /**
  * The GetExtendedPointerDeviceProperty routine queries an extended property of a pointer device. The caller supplies a 20-byte
  * property record; the native entry captures and updates that record on success. Returns a
- * 32-bit Boolean result. Device registration requirements and property selector meanings are
- * private.
+ * 32-bit Boolean result. Device registration requirements and property selector meanings are private.
  *
  * \param[in] DeviceHandle Handle identifying the object used by this operation.
  * \param[in,out] Property Supplies and receives the property.
@@ -13647,6 +13812,7 @@ NtHWCursorUpdatePointer(
     _In_opt_ PCVOID PointerInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtSetPointerDeviceInputSpace routine sets the input space for a pointer device.
@@ -13665,6 +13831,7 @@ NtSetPointerDeviceInputSpace(
     _In_opt_ PVOID InputSpaceId,
     _In_ PVOID InputSpaceInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 // rev
 /**
@@ -13682,6 +13849,7 @@ NtUserAutoPromoteMouseInPointer(
     _In_ ULONG Promote
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserConvertPrimaryPointerToMouseDrag routine converts an active primary pointer interaction
@@ -13714,6 +13882,7 @@ NtUserCreateSyntheticPointerDevice2(
     _In_ PVOID PointerDeviceInfo,
     _Out_ PULONG_PTR PointerDeviceHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -13750,6 +13919,7 @@ NtUserDiscardPointerFrameMessages(
     _In_ ULONG PointerId
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserDownlevelTouchpad routine injects or processes downlevel legacy precision touchpad input packets.
@@ -13766,6 +13936,7 @@ NtUserDownlevelTouchpad(
     _In_ LONG DeviceId,
     _In_ PVOID DownlevelInput
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -13788,8 +13959,7 @@ NtUserEnableMouseInPointer(
 
 // rev
 /**
- * The NtUserEnableMouseInPointerForThread routine enables mouse-in-pointer message processing for
- * the calling thread.
+ * The NtUserEnableMouseInPointerForThread routine enables mouse-in-pointer message processing for the calling thread.
  * \returns TRUE on success, FALSE otherwise.
  * \remarks Previously exposed via NtUserCallNoParam(SFI_ENABLEMOUSEINPOINTERFORTHREAD).
  */
@@ -13803,6 +13973,7 @@ NtUserEnableMouseInPointerForThread(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserEnableMouseInPointerForWindow routine enables or disables mouse-in-pointer translation
@@ -13820,12 +13991,12 @@ NtUserEnableMouseInPointerForWindow(
     _In_ HWND WindowHandle,
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
  * The NtUserEnableTouchPad routine enables or disables precision touchpad devices after a UIPI check.
- * The argument is a 32-bit BOOL, not pointer-sized. This affects system input and has
- * architecture-specific forwarding requirements.
+ * The argument is a 32-bit BOOL, not pointer-sized. This affects system input and has architecture-specific forwarding requirements.
  *
  * \param[in] Enable Nonzero to enable the feature or zero to disable it.
  */
@@ -13837,6 +14008,7 @@ NtUserEnableTouchPad(
     _In_ BOOL Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserGetExtendedPointerDeviceProperty routine retrieves extended properties for an input pointer device.
@@ -13853,6 +14025,7 @@ NtUserGetExtendedPointerDeviceProperty(
     _In_ HANDLE DeviceHandle,
     _Inout_ PVOID Property
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -13867,8 +14040,7 @@ NtUserGetExtendedPointerDeviceProperty(
  * \returns BOOL TRUE on success, FALSE on failure.
  * \remarks Native entry point for USER32!GetGestureConfig.
  * \remarks The caller supplies gesture IDs in the input/output array. The entry accepts counts
- * 1 through 256, element size 12, and Flags bits limited to 1. Count is read, not used as an
- * output sizing query.
+ * 1 through 256, element size 12, and Flags bits limited to 1. Count is read, not used as an output sizing query.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -13978,10 +14150,10 @@ NtUserGetPointerDeviceCursors(
     _Out_writes_opt_(*CursorCount) POINTER_DEVICE_CURSOR_INFO *DeviceCursors
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
- * The NtUserGetPointerDeviceInputSpace routine retrieves the coordinate input space boundaries for
- * a pointer device.
+ * The NtUserGetPointerDeviceInputSpace routine retrieves the coordinate input space boundaries for a pointer device.
  *
  * \param DeviceId Identifier of the pointer device.
  * \param InputSpace Pointer to a structure receiving the input space dimensions and coordinate bounds.
@@ -13995,7 +14167,9 @@ NtUserGetPointerDeviceInputSpace(
     _In_ LONG_PTR DeviceId,
     _Out_ PVOID InputSpace
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserGetPointerDeviceOrientation routine retrieves the physical mounting orientation of a pointer device.
@@ -14012,6 +14186,7 @@ NtUserGetPointerDeviceOrientation(
     _In_ LONG_PTR DeviceId,
     _Out_ PVOID Orientation
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -14071,6 +14246,7 @@ NtUserGetPointerDevices(
     _Out_writes_opt_(*DeviceCount) POINTER_DEVICE_INFO *PointerDevices
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserGetPointerFrameTimes routine retrieves timestamp history for pointer input frames.
@@ -14089,7 +14265,9 @@ NtUserGetPointerFrameTimes(
     _In_ ULONG Count,
     _Out_writes_bytes_(144 * Count) PVOID FrameTimes
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserGetPointerIdForPromotion routine queries the pointer ID designated for promotion to mouse emulation.
@@ -14102,6 +14280,7 @@ NTAPI
 NtUserGetPointerIdForPromotion(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -14138,8 +14317,7 @@ NtUserGetPointerInfoList(
 
 // rev
 /**
- * The NtUserGetPointerInputTransform routine retrieves the coordinate transform matrix for a
- * pointer input message.
+ * The NtUserGetPointerInputTransform routine retrieves the coordinate transform matrix for a pointer input message.
  *
  * \param PointerId Identifier of the pointer to query.
  * \param HistoryCount Number of transforms to retrieve.
@@ -14157,6 +14335,7 @@ NtUserGetPointerInputTransform(
     _Out_writes_(HistoryCount) INPUT_TRANSFORM *InputTransform
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserGetPointerProprietaryId routine retrieves a proprietary 16-byte GUID for a pointer ID. The input is a full 32-bit ID,
@@ -14174,6 +14353,7 @@ NtUserGetPointerProprietaryId(
     _In_ ULONG PointerId,
     _Out_ GUID *ProprietaryId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -14256,8 +14436,7 @@ NtUserGetTouchValidationStatus(
 
 // rev
 /**
- * The NtUserHidePointerContactVisualization routine suppresses visual contact feedback for a
- * specified pointer interaction.
+ * The NtUserHidePointerContactVisualization routine suppresses visual contact feedback for a specified pointer interaction.
  *
  * \param PointerId Identifier of the pointer whose visualization is hidden.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -14349,6 +14528,7 @@ NtUserInjectTouchInput(
     _In_reads_(Count) const POINTER_TOUCH_INFO *Contacts
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserInjectTouchpadAction routine injects a touchpad action from a synthetic touchpad device.
@@ -14366,6 +14546,7 @@ NtUserInjectTouchpadAction(
     _In_ HSYNTHETICPOINTERDEVICE HDevice,
     _In_ INT Action
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -14383,8 +14564,7 @@ NtUserIsMouseInPointerEnabled(
 
 // rev
 /**
- * The NtUserIsTouchWindow routine checks whether a specified window is touch-capable and optionally
- * retrieves event flags.
+ * The NtUserIsTouchWindow routine checks whether a specified window is touch-capable and optionally retrieves event flags.
  *
  * \param WindowHandle A handle to the window to query.
  * \param Flags Optional pointer to a variable receiving the touch window flags.
@@ -14547,6 +14727,7 @@ NtUserRegisterTouchPadCapable(
     _In_ BOOL Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserRegisterTouchpadCapableWindow routine registers or unregisters a window as capable of
@@ -14587,6 +14768,7 @@ NtUserRequestLowLatencyProfile(
     _In_reads_bytes_(8) PVOID Profile,
     _In_ ULONG Reason
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -14661,6 +14843,7 @@ NtUserSetManipulationInputTarget(
     _In_ LONG Param6
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtUserSetMaxTouchpadSensitivity routine configures maximum touch sensitivity threshold
@@ -14676,6 +14859,7 @@ NTAPI
 NtUserSetMaxTouchpadSensitivity(
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -14878,14 +15062,15 @@ NtUserMagSetContextInformation(
     _In_ ULONG InformationLength
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserSetFullscreenMagnifierOffsetsDWMUpdated routine updates Desktop Window Manager (DWM)
  * fullscreen magnification viewport offsets and zoom level.
  *
- * \param Param1 Magnifier context identifier or display index.
- * \param Param2 Magnifier viewport configuration parameters.
- * \param Offset The magnification zoom offset or scaling factor.
+ * \param Param1 A 32-bit value forwarded to DWM.
+ * \param OffsetX The first floating-point value forwarded to DWM.
+ * \param OffsetY The second floating-point value forwarded to DWM.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -14893,11 +15078,13 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtUserSetFullscreenMagnifierOffsetsDWMUpdated(
-    _In_ LONG_PTR Param1,
-    _In_ LONG_PTR Param2,
-    _In_ FLOAT Offset
+    _In_ LONG Param1,
+    _In_ FLOAT OffsetX,
+    _In_ FLOAT OffsetY
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated routine is a compatibility entry for magnifier updates.
@@ -14912,15 +15099,16 @@ NTAPI
 NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated(
     _In_ ULONG UpdateParameter
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
  * The SetFullscreenMagnifierOffsetsDWMUpdated routine notifies the magnifier that DWM has updated
  * the fullscreen magnifier offsets.
  *
- * \param OffsetX Horizontal pan offset.
- * \param OffsetY Vertical pan offset.
- * \param Scale Current zoom scale factor.
+ * \param Param1 A 32-bit value forwarded to DWM.
+ * \param OffsetX The first floating-point value forwarded to DWM.
+ * \param OffsetY The second floating-point value forwarded to DWM.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  * \remarks Forwards to the NtUserSetFullscreenMagnifierOffsetsDWMUpdated system call.
  */
@@ -14928,21 +15116,28 @@ NTSYSAPI
 LOGICAL
 NTAPI
 SetFullscreenMagnifierOffsetsDWMUpdated(
+    _In_ LONG Param1,
     _In_ FLOAT OffsetX,
-    _In_ FLOAT OffsetY,
-    _In_ FLOAT Scale
+    _In_ FLOAT OffsetY
     );
 
 // rev
 /**
- * The SetMagicColors routine is a legacy GDI export. Both client implementations return immediately
- * without establishing a result value. Do not rely on the return value.
+ * The SetMagicColors routine sets the entries of the system palette that are reserved for magic colors.
+ *
+ * \param hdc A handle to the device context.
+ * \param peMagic The color of the entry.
+ * \param Index The index of the entry.
+ * \return TRUE if successful, FALSE otherwise.
+ * \remarks Forwards to NtGdiSetMagicColors.
  */
 NTSYSAPI
-ULONG_PTR
+BOOL
 NTAPI
 SetMagicColors(
-    VOID
+    _In_ HDC hdc,
+    _In_ PALETTEENTRY peMagic,
+    _In_ ULONG Index
     );
 
 // rev
@@ -14961,8 +15156,7 @@ SetMagnificationDesktopColorEffect(
 // rev
 /**
  * The SetMagnificationDesktopMagnification routine changes desktop magnifier scale and signed offsets. The scale is an 8-byte DOUBLE and
- * offsets are 4-byte signed LONGs. The return value is a 32-bit Boolean result, not a
- * pointer-width integer.
+ * offsets are 4-byte signed LONGs. The return value is a 32-bit Boolean result, not a pointer-width integer.
  *
  * \param[in] MagnificationFactor Scale factor applied by the magnifier.
  */
@@ -14991,8 +15185,8 @@ SetMagnificationDesktopMagnifierOffsetsDWMUpdated(
 
 // rev
 /**
- * The SetMagnificationDesktopMonitorTransformList routine updates per-monitor desktop magnification from an array of 40-byte records on both x64
- * and x86. NULL is accepted only at Count zero. The client captures the array after an 8-byte
+ * The SetMagnificationDesktopMonitorTransformList routine updates per-monitor desktop magnification from an array of 40-byte records.
+ * NULL is accepted only at Count zero. The client captures the array after an 8-byte
  * private header and checks 40 * Count + 8 for 32-bit overflow. The member schema is
  * unspecified. The operation is feature-gated and changes compositor state.
  */
@@ -15018,8 +15212,8 @@ SetMagnificationDesktopSamplingMode(
 
 // rev
 /**
- * The SetMagnificationInputTransformList routine updates magnifier input transformation from an array of 40-byte records on both x64
- * and x86. NULL is accepted only at Count zero. The client captures the array after an 8-byte
+ * The SetMagnificationInputTransformList routine updates magnifier input transformation from an array of 40-byte records.
+ * NULL is accepted only at Count zero. The client captures the array after an 8-byte
  * private header and checks 40 * Count + 8 for 32-bit overflow. The member schema is
  * unspecified. The operation is feature-gated and changes compositor state.
  */
@@ -15219,10 +15413,10 @@ typedef enum _WINDOWCOMPOSITIONATTRIB
     WCA_NONCLIENT_RTL_LAYOUT = 6,               // s: BOOL
     WCA_FORCE_ICONIC_REPRESENTATION = 7,        // s: BOOL
     WCA_EXTENDED_FRAME_BOUNDS = 8,              // q: RECT
-    WCA_HAS_ICONIC_BITMAP = 9,                  // q: BOOL
+    WCA_HAS_ICONIC_BITMAP = 9,                  // s: BOOL
     WCA_THEME_ATTRIBUTES = 10,                  // s: ULONG // Forwarded to DWM; value semantics are opaque here.
     WCA_NCRENDERING_EXILED = 11,                // s: BOOL // Updates the non-client rendering exiled state.
-    WCA_NCADORNMENTINFO = 12,                   // q: ULONG // Synchronous DWM query; subfield semantics are undocumented.
+    WCA_NCADORNMENTINFO = 12,                   // q: UCHAR[20] // Synchronous DWM query; subfield semantics are undocumented.
     WCA_EXCLUDED_FROM_LIVEPREVIEW = 13,         // s: BOOL
     WCA_VIDEO_OVERLAY_ACTIVE = 14,              // q: BOOL
     WCA_FORCE_ACTIVEWINDOW_APPEARANCE = 15,     // s: BOOL
@@ -15230,19 +15424,19 @@ typedef enum _WINDOWCOMPOSITIONATTRIB
     WCA_CLOAK = 17,                             // s: ULONG
     WCA_CLOAKED = 18,                           // q: ULONG // DWM_CLOAKED_*
     WCA_ACCENT_POLICY = 19,                     // s: ACCENT_POLICY // since WIN11
-    WCA_FREEZE_REPRESENTATION = 20,             // s: BOOL
+    WCA_FREEZE_REPRESENTATION = 20,             // q; s: BOOL
     WCA_EVER_UNCLOAKED = 21,                    // q: BOOL
     WCA_VISUAL_OWNER = 22,                      // s: HANDLE // Stores the visual-owner handle in composition state.
-    WCA_HOLOGRAPHIC = 23,                       // q: BOOL
-    WCA_EXCLUDED_FROM_DDA = 24,                 // s: BOOL
-    WCA_PASSIVEUPDATEMODE = 25,                 // s: BOOL
-    WCA_USEDARKMODECOLORS = 26,                 // s: BOOL
-    WCA_CORNER_STYLE = 27,                      // s: ULONG // DWM_WINDOW_CORNER_PREFERENCE
+    WCA_HOLOGRAPHIC = 23,                       // s: BOOL // Queries raise a telemetry assert.
+    WCA_EXCLUDED_FROM_DDA = 24,                 // q; s: BOOL
+    WCA_PASSIVEUPDATEMODE = 25,                 // q; s: BOOL
+    WCA_USEDARKMODECOLORS = 26,                 // q; s: BOOL
+    WCA_CORNER_STYLE = 27,                      // q; s: ULONG // DWM_WINDOW_CORNER_PREFERENCE
     WCA_PART_COLOR = 28,                        // s: { ULONG Part; COLORREF Color } // Part 0-2
-    WCA_DISABLE_MOVESIZE_FEEDBACK = 29,         // s: BOOL
-    WCA_SYSTEMBACKDROP_TYPE = 30,               // s: ULONG // DWM_SYSTEMBACKDROP_TYPE
+    WCA_DISABLE_MOVESIZE_FEEDBACK = 29,         // q; s: BOOL
+    WCA_SYSTEMBACKDROP_TYPE = 30,               // q; s: ULONG // DWM_SYSTEMBACKDROP_TYPE
     WCA_SET_TAGGED_WINDOW_RECT = 31,            // s: RECT // Maximize/snap transition start rectangle.
-    WCA_CLEAR_TAGGED_WINDOW_RECT = 32,          // s: RECT // Clears the tagged transition rectangle.
+    WCA_CLEAR_TAGGED_WINDOW_RECT = 32,          // s: void (length 0) // Clears the tagged transition rectangle.
     WCA_REMOTEAPP_POLICY = 33,                  // s: ULONG // since 24H2
     WCA_HAS_ACCENT_POLICY = 34,                 // q: BOOL // Reports whether composition info has an accent policy.
     WCA_REDIRECTIONBITMAP_FILL_COLOR = 35,      // s: ULONG // COLORREF
@@ -15306,6 +15500,7 @@ NtBindCompositionSurface(
     _In_ PVOID SectionInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtCloseCompositionInputSink routine closes a composition input sink handle.
@@ -15320,7 +15515,9 @@ NTAPI
 NtCloseCompositionInputSink(
     _In_ HANDLE Handle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtCompositionSetDropTarget routine sets the OLE/shell drop target for a composition object.
@@ -15339,7 +15536,9 @@ NtCompositionSetDropTarget(
     _In_ PVOID DropTargetInfo,
     _In_opt_ PVOID DropTargetContext
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtConfirmCompositionSurfaceIndependentFlipEntry routine confirms an independent flip entry
@@ -15363,6 +15562,7 @@ NtConfirmCompositionSurfaceIndependentFlipEntry(
     _In_ ULONG Param4,
     _In_ ULONG Param5
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -15463,6 +15663,7 @@ NtDCompositionBeginFrame(
     _Out_ PVOID FrameInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDCompositionBoostCompositorClock routine boosts the DirectComposition compositor clock rate.
@@ -15477,6 +15678,7 @@ NTAPI
 NtDCompositionBoostCompositorClock(
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 // rev
 /**
@@ -15509,6 +15711,7 @@ NtDCompositionCommitChannel(
     _In_ ULONG ResourceCount
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtDCompositionCommitSynchronizationObject routine commits a synchronization object for a DirectComposition channel.
@@ -15523,6 +15726,7 @@ NTAPI
 NtDCompositionCommitSynchronizationObject(
     _In_ PVOID SynchronizationObject
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -15584,6 +15788,7 @@ NtDCompositionCreateAndBindSharedSection(
     _Out_ PHANDLE SectionHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDCompositionCreateBufferCollection routine creates a DirectComposition buffer collection.
@@ -15609,6 +15814,7 @@ NtDCompositionCreateBufferCollection(
     _In_ ULONGLONG CollectionParameter,
     _Out_ PHANDLE BufferCollectionHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -15651,6 +15857,7 @@ NtDCompositionCreateConnection(
     _Out_ PHANDLE Connection
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtDCompositionCreateSharedResourceHandle routine creates a shared resource handle for DirectComposition.
@@ -15667,7 +15874,9 @@ NtDCompositionCreateSharedResourceHandle(
     _In_ ULONG ResourceType,
     _Out_ PHANDLE ResourceHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtDCompositionCreateSynchronizationObject routine creates a DirectComposition synchronization object.
@@ -15682,6 +15891,7 @@ NTAPI
 NtDCompositionCreateSynchronizationObject(
     _Out_ PHANDLE SynchronizationObject
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -15765,6 +15975,7 @@ NtDCompositionEnableMMCSS(
     _In_ LONG Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtDCompositionGetBatchId routine retrieves the current batch identifier for a DirectComposition channel.
@@ -15783,6 +15994,7 @@ NtDCompositionGetBatchId(
     _In_ LONG Flags,
     _Out_ PULONG BatchId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 _Kernel_entry_
@@ -15836,6 +16048,7 @@ NtDCompositionGetDeletedResources(
     _Out_ PVOID DeletedResources
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDCompositionGetFrameId routine retrieves the frame identifier for a given frame type.
@@ -15871,6 +16084,7 @@ NtDCompositionGetFrameIdFromBatchId(
     _In_ ULONG Flags,
     _Out_ COMPOSITION_FRAME_ID* FrameId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 // rev
 /**
@@ -15937,6 +16151,7 @@ NtDCompositionGetFrameSurfaceUpdates(
     _Out_ PULONG MoreUpdates
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDCompositionGetMaterialProperty routine is a historical export for querying a DirectComposition material property.
@@ -15956,7 +16171,9 @@ NtDCompositionGetMaterialProperty(
     _In_ ULONG_PTR Param1,
     _In_ ULONG_PTR Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDCompositionGetStatistics routine queries historical frame statistics and associated composition targets.
@@ -16022,7 +16239,9 @@ NTAPI
 NtDCompositionNotifySuperWetInkWork(
     _In_ ULONG Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtDCompositionProcessChannelBatchBuffer routine processes a batch command buffer on a DirectComposition channel.
@@ -16043,6 +16262,7 @@ NtDCompositionProcessChannelBatchBuffer(
     _In_ PVOID InputBuffer,
     _Out_ PVOID OutputBuffer
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -16149,6 +16369,7 @@ NtDCompositionSendDwmLpcMessage(
     _In_ ULONG_PTR MessageSize
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDCompositionSetBlurredWallpaperSurface routine sets a blurred wallpaper surface for DirectComposition.
@@ -16165,6 +16386,7 @@ NtDCompositionSetBlurredWallpaperSurface(
     _In_ PVOID SurfaceInfo,
     _In_ PVOID WallpaperSurface
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 // rev
 /**
@@ -16186,6 +16408,7 @@ NtDCompositionSetChannelCommitCompletionEvent(
     _In_ LONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDCompositionSetChannelConnectionId routine updates one of two 64-bit connection-ID slots on a composition channel.
@@ -16205,7 +16428,9 @@ NtDCompositionSetChannelConnectionId(
     _In_ BOOL AlternateConnection,
     _In_ ULONGLONG ConnectionId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtDCompositionSetChildRootVisual routine sets the root visual for a child composition tree.
@@ -16222,6 +16447,7 @@ NtDCompositionSetChildRootVisual(
     _In_ LONG_PTR Channel,
     _In_ PVOID RootVisualInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -16240,6 +16466,7 @@ NtDCompositionSetDebugCounter(
     _In_ ULONG_PTR Param2
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtDCompositionSuspendAnimations routine provides the operation described below.
@@ -16258,13 +16485,18 @@ NtDCompositionSuspendAnimations(
     ULONG Param1,
     ULONG Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDCompositionSyncWait routine waits for synchronization within DirectComposition.
  *
- * \param Timeout The timeout duration for synchronization.
+ * \param Timeout Synchronization option, interpreted as a Boolean on the inspected build.
  * \returns NTSTATUS Successful or errant status.
+ * \remarks The inspected synchronization event wait uses a fixed
+ * relative interval of two seconds and unbiased interrupt time. The input is
+ * forwarded as a Boolean to the synchronization helper.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16273,6 +16505,7 @@ NTAPI
 NtDCompositionSyncWait(
     _In_ LONG Timeout
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -16332,8 +16565,10 @@ NtDCompositionUpdatePointerCapture(
  * The NtDCompositionWaitForChannel routine waits for pending work on a DirectComposition channel to complete.
  *
  * \param Channel The DirectComposition channel identifier.
- * \param Timeout The timeout duration for waiting.
+ * \param Timeout Channel wait option, interpreted as a Boolean on the inspected build.
  * \returns NTSTATUS Successful or errant status.
+ * \remarks The second argument is tested as a Boolean. The channel
+ * helper waits for its event with a null dispatcher timeout and has no deadline clock.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -16344,10 +16579,16 @@ NtDCompositionWaitForChannel(
     _In_ LONG Timeout
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
- * The NtDCompositionWaitForCompositorClock routine waits on the compositor clock together with up to 32 caller-supplied handles. The x86
- * wrapper forwards a third 4-byte argument, which is not consumed by the native body. NULL Handles is accepted only when Count is zero.
+ * Waits on the compositor clock and up to 32 caller-supplied handles.
+ *
+ * \param Count Number of caller-supplied handles.
+ * \param Handles Optional array of handles. NULL is accepted when Count is zero.
+ * \param WaitParameter Timeout in milliseconds.
+ * INFINITE supplies no deadline. Finite timeouts become relative dispatcher
+ * intervals and use unbiased interrupt time, which excludes suspend and hibernation.
  *
  * \returns NTSTATUS Successful or errant status.
  */
@@ -16360,6 +16601,7 @@ NtDCompositionWaitForCompositorClock(
     _In_reads_opt_(Count) const HANDLE* Handles,
     _In_ ULONG WaitParameter
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 // rev
 /**
@@ -16380,8 +16622,7 @@ NtDuplicateCompositionInputSink(
 
 // rev
 /**
- * The NtNotifyPresentToCompositionSurface routine notifies the compositor of a present operation to
- * a composition surface.
+ * The NtNotifyPresentToCompositionSurface routine notifies the compositor of a present operation to a composition surface.
  *
  * \param CompositionSurface A handle to the composition surface.
  * \param PresentInfo A pointer to present notification data.
@@ -16417,6 +16658,7 @@ NtOpenCompositionSurfaceDirtyRegion(
     _Out_ PVOID DirtyRegion
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtOpenCompositionSurfaceRealizationInfo routine opens realization information for a composition surface.
@@ -16437,6 +16679,7 @@ NtOpenCompositionSurfaceRealizationInfo(
     _In_ PVOID Param3,
     _Out_ PVOID RealizationInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 // rev
 /**
@@ -16517,8 +16760,7 @@ NtQueryCompositionInputSink(
 
 // rev
 /**
- * The NtQueryCompositionInputSinkLuid routine queries the locally unique identifier (LUID) of a
- * composition input sink.
+ * The NtQueryCompositionInputSinkLuid routine queries the locally unique identifier (LUID) of a composition input sink.
  *
  * \param InputSink A pointer to the input sink.
  * \param Luid A pointer receiving the LUID.
@@ -16569,6 +16811,7 @@ NtQueryCompositionSurfaceBinding(
     _Out_ PVOID Binding
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtQueryCompositionSurfaceFrameRate routine queries the frame rate configuration of a composition surface.
@@ -16585,7 +16828,9 @@ NtQueryCompositionSurfaceFrameRate(
     _In_ HANDLE CompositionSurface,
     _Out_ PVOID FrameRate
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtQueryCompositionSurfaceHDRMetaData routine queries HDR metadata for a buffer of a composition surface. BufferId points to an
@@ -16609,6 +16854,7 @@ NtQueryCompositionSurfaceHDRMetaData(
     _In_ SIZE_T Size,
     _Out_writes_bytes_opt_(Size) PVOID HDRMetaData
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -16662,6 +16908,7 @@ NtSetCompositionSurfaceAnalogExclusive(
     _In_ LONG Enable
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtSetCompositionSurfaceBufferUsage routine sets the buffer usage pattern on a composition surface.
@@ -16684,7 +16931,9 @@ NtSetCompositionSurfaceBufferUsage(
     _In_ LONG Param4,
     _In_ LONG Param5
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtSetCompositionSurfaceDirectFlipState routine sets the DirectFlip state on a composition surface.
@@ -16705,6 +16954,42 @@ NtSetCompositionSurfaceDirectFlipState(
     _In_ LONG Param3,
     _In_ LONG Param4
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
+
+// private
+/**
+ * The COMPOSITION_TARGET_FLIP_AWAY_FENCE structure describes the fence signaled when a buffer is flipped away.
+ */
+typedef struct tagCOMPOSITION_TARGET_FLIP_AWAY_FENCE
+{
+    LUID displayAdapterLuid;
+    HANDLE hFence;
+    ULONG64 fenceId;
+} COMPOSITION_TARGET_FLIP_AWAY_FENCE, *PCOMPOSITION_TARGET_FLIP_AWAY_FENCE;
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
+// rev
+/**
+ * The NtSetCompositionSurfaceFlipAwayFence routine sets the flip away fence for a composition surface buffer.
+ *
+ * \param CompositionSurface A handle to the composition surface.
+ * \param BufferId A pointer to the identifier of the buffer.
+ * \param FlipAwayFence A pointer to the flip away fence.
+ * \param FenceValue The fence value.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks Added by a servicing update and returns STATUS_NOT_SUPPORTED unless the feature is enabled.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtSetCompositionSurfaceFlipAwayFence(
+    _In_ HANDLE CompositionSurface,
+    _In_ PULONG64 BufferId,
+    _In_ const COMPOSITION_TARGET_FLIP_AWAY_FENCE *FlipAwayFence,
+    _In_ ULONG64 FenceValue
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -16795,6 +17080,7 @@ NtUserCompositionInputSinkLuidFromPoint(
     _Out_writes_bytes_opt_(64) PVOID SinkInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserCompositionInputSinkViewInstanceIdFromPoint routine retrieves the view instance
@@ -16812,6 +17098,7 @@ NtUserCompositionInputSinkViewInstanceIdFromPoint(
     _In_ PVOID Point,
     _Out_ PVOID ViewInstanceId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -16834,8 +17121,7 @@ NtUserCreateDCompositionHwndTarget(
 
 // rev
 /**
- * The NtUserDestroyDCompositionHwndTarget routine destroys a DirectComposition target associated
- * with a window.
+ * The NtUserDestroyDCompositionHwndTarget routine destroys a DirectComposition target associated with a window.
  *
  * \param WindowHandle Handle to the window bound to the DirectComposition target.
  * \param TargetType Type or index of the composition target to destroy.
@@ -16850,10 +17136,10 @@ NtUserDestroyDCompositionHwndTarget(
     _In_ ULONG TargetType
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
- * The NtUserGetDCompositionHwndBitmap routine retrieves the shared DirectComposition surface bitmap
- * for a window.
+ * The NtUserGetDCompositionHwndBitmap routine retrieves the shared DirectComposition surface bitmap for a window.
  *
  * \param WindowHandle Handle to the window bound to DirectComposition.
  * \param BitmapHandle Pointer to a variable receiving the GDI/DComposition bitmap handle.
@@ -16867,7 +17153,9 @@ NtUserGetDCompositionHwndBitmap(
     _In_ HWND WindowHandle,
     _Out_ PHANDLE BitmapHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserGetResizeDCompositionSynchronizationObject routine retrieves the DirectComposition
@@ -16885,6 +17173,7 @@ NtUserGetResizeDCompositionSynchronizationObject(
     _In_ HWND WindowHandle,
     _Out_ PHANDLE SynchronizationObject
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -16903,6 +17192,24 @@ NTAPI
 NtUserGetWindowCompositionAttribute(
     _In_ HWND WindowHandle,
     _In_ PWINDOWCOMPOSITIONATTRIBUTEDATA AttributeData
+    );
+
+// rev
+/**
+ * The NtUserGetWindowCompositionInfo routine is a stub in current builds.
+ *
+ * \param WindowHandle A handle to the window.
+ * \param CompositionInfo A pointer that receives the composition information.
+ * \returns BOOL FALSE, with the last error set to ERROR_INVALID_HANDLE.
+ * \remarks The parameters are not read and their names and types are inferred.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+BOOL
+NTAPI
+NtUserGetWindowCompositionInfo(
+    _In_ HWND WindowHandle,
+    _Out_ PVOID CompositionInfo
     );
 
 // rev
@@ -16979,12 +17286,12 @@ LOGICAL
 NTAPI
 NtUserSetWindowCompositionTransition(
     _In_ HWND WindowHandle,
-    _In_ LONG_PTR Param2,
+    _In_ ULONG Param2,
     _In_ LONG_PTR Param3,
-    _In_ PVOID Param4,
-    _In_ ULONG_PTR Param5,
-    _In_ ULONG_PTR Param6,
-    _In_ ULONG_PTR Param7
+    _In_opt_ PVOID Param4,
+    _In_opt_ PVOID Param5,
+    _In_opt_ PVOID Param6,
+    _In_opt_ PVOID Param7
     );
 
 // rev
@@ -17035,6 +17342,7 @@ SetWindowCompositionTransition(
 // FlipObject Presentation Services
 //
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtFlipObjectAddContent routine adds content and its property set to a flip-manager object. ContentId points
@@ -17058,7 +17366,9 @@ NtFlipObjectAddContent(
     _In_ ULONG PropertyCount,
     _Inout_opt_ struct FlipPropertyItem* PropertyItems
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtFlipObjectAddPoolBuffer routine provides the operation described below.
@@ -17082,7 +17392,9 @@ NtFlipObjectAddPoolBuffer(
     _In_ ULONG PropertyCount,
     _In_opt_ struct FlipPropertyItem *Properties
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtFlipObjectConsumerAcquirePresent routine acquires a present frame by a flip object consumer.
@@ -17093,6 +17405,9 @@ NtFlipObjectAddPoolBuffer(
  * \param PresentInfo A pointer receiving present frame information.
  * \param Param5 Fifth parameter.
  * \returns NTSTATUS Successful or errant status.
+ * \remarks On the inspected build, the parameter named Timeout participates in
+ * matching a queued present. The inspected acquire path does not use it to
+ * establish a timed wait.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -17127,8 +17442,7 @@ NtFlipObjectConsumerAdjustUsageReference(
 
 // rev
 /**
- * The NtFlipObjectConsumerBeginProcessPresent routine initiates processing of a present frame by a
- * flip object consumer.
+ * The NtFlipObjectConsumerBeginProcessPresent routine initiates processing of a present frame by a flip object consumer.
  *
  * \param FlipObject A handle to the flip object.
  * \param Param2 Second parameter.
@@ -17147,8 +17461,7 @@ NtFlipObjectConsumerBeginProcessPresent(
 
 // rev
 /**
- * The NtFlipObjectConsumerEndProcessPresent routine finalizes processing of a present frame by a
- * flip object consumer.
+ * The NtFlipObjectConsumerEndProcessPresent routine finalizes processing of a present frame by a flip object consumer.
  *
  * \param FlipObject A handle to the flip object.
  * \returns NTSTATUS Successful or errant status.
@@ -17200,7 +17513,9 @@ NtFlipObjectConsumerQueryBufferInfo(
     _Out_ PVOID BufferInfo,
     _In_ LONG_PTR Param4
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtFlipObjectCreate routine creates a flip presentation object.
@@ -17217,7 +17532,9 @@ NtFlipObjectCreate(
     _In_ LONG_PTR CreateInfo,
     _Out_ PHANDLE FlipObject
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtFlipObjectDisconnectEndpoint routine disconnects an endpoint from a flip presentation object.
@@ -17234,7 +17551,9 @@ NtFlipObjectDisconnectEndpoint(
     _In_ HANDLE FlipObject,
     _In_ LONG Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtFlipObjectEnablePresentStatisticsType routine enables present statistics reporting for a flip object.
@@ -17253,7 +17572,9 @@ NtFlipObjectEnablePresentStatisticsType(
     _In_ ULONG StatisticsType,
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtFlipObjectOpen routine opens an existing flip presentation object.
@@ -17274,7 +17595,9 @@ NtFlipObjectOpen(
     _In_ PVOID Param3,
     _Out_ PVOID FlipObject
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtFlipObjectPresentCancel routine cancels a present operation on a flip presentation object.
@@ -17291,11 +17614,12 @@ NtFlipObjectPresentCancel(
     _In_ HANDLE FlipObject,
     _In_ PVOID Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
- * The NtFlipObjectQueryBufferAvailableEvent routine queries the buffer availability event for a
- * flip presentation object.
+ * The NtFlipObjectQueryBufferAvailableEvent routine queries the buffer availability event for a flip presentation object.
  *
  * \param FlipObject A handle to the flip object.
  * \param Param2 Second parameter.
@@ -17330,7 +17654,9 @@ NtFlipObjectQueryEndpointConnected(
     _In_ LONG Param2,
     _Out_ PVOID Connected
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtFlipObjectQueryLostEvent routine queries the lost event for a flip presentation object.
@@ -17347,7 +17673,9 @@ NtFlipObjectQueryLostEvent(
     _In_ HANDLE FlipObject,
     _Out_ PVOID Event
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtFlipObjectQueryNextMessageToProducer routine queries the next message directed to a flip object producer.
@@ -17400,7 +17728,9 @@ NtFlipObjectRemoveContent(
     _In_ HANDLE FlipObject,
     _In_ PVOID Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtFlipObjectRemovePoolBuffer routine removes a pool buffer from a flip presentation object.
@@ -17417,7 +17747,9 @@ NtFlipObjectRemovePoolBuffer(
     _In_ HANDLE FlipObject,
     _In_ PVOID Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtFlipObjectSetContent routine provides the operation described below.
@@ -17439,11 +17771,13 @@ NtFlipObjectSetContent(
     _In_ ULONG PropertyCount,
     _In_opt_ struct FlipPropertyItem *Properties
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 //
 // Modern Input Transport (MIT)
 //
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtMITAccessibilityTimerNotification routine processes an accessibility timer notification for
@@ -17459,7 +17793,9 @@ NTAPI
 NtMITAccessibilityTimerNotification(
     _In_ ULONG TimerId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtMITActivateInputProcessing routine activates input processing in the Modern Input Transport subsystem.
@@ -17476,7 +17812,9 @@ NtMITActivateInputProcessing(
     _In_ LONG_PTR Context,
     _Out_ PVOID Result
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtMITConfigureVirtualTouchpad routine configures a virtual touchpad device.
@@ -17493,7 +17831,9 @@ NtMITConfigureVirtualTouchpad(
     _Out_ PVOID TouchpadId,
     _In_ PVOID Configuration
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtMITCoreMsgKOpenConnectionTo routine opens a CoreMessaging kernel connection to a target process.
@@ -17538,7 +17878,9 @@ NTAPI
 NtMITDisableMouseIntercept(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtMITDispatchCompletion routine dispatches an input completion notification.
@@ -17552,10 +17894,12 @@ NTSYSCALLAPI
 NTSTATUS
 NTAPI
 NtMITDispatchCompletion(
-    _In_ LONG CompletionType,
-    _In_ ULONG Param2
+    _In_ ULONG_PTR CompletionType,
+    _In_ ULONG_PTR Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtMITEnableMouseIntercept routine enables mouse input interception.
@@ -17570,7 +17914,9 @@ NTAPI
 NtMITEnableMouseIntercept(
     _In_ ULONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtMITGetCursorUpdateHandle routine retrieves an update handle for the system cursor.
@@ -17583,7 +17929,9 @@ NTAPI
 NtMITGetCursorUpdateHandle(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtMITInitMinuserThread routine initializes a minuser input thread.
@@ -17758,7 +18106,9 @@ NTAPI
 NtMITProcessDelegateCapturedPointers(
     _In_ LONG_PTR Param1
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtMITSetInputCallbacks routine registers callback routines for input processing.
@@ -17773,6 +18123,23 @@ NTAPI
 NtMITSetInputCallbacks(
     _In_ PVOID Callbacks
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
+// private
+/**
+ * The INPUTDELEGATION_MODE_FLAGS enumeration lists the input delegation modes (NtMITSetInputDelegationMode Param4).
+ */
+typedef _Enum_is_bitflag_ enum _INPUTDELEGATION_MODE_FLAGS
+{
+    IDLM_OFF            = 0x00000000,
+    IDLM_KEYBOARD       = 0x00000001,
+    IDLM_SPATIAL        = 0x00000002,
+    IDLM_VALID_FLAGS    = 0x00000003,
+    IDLM_INPUTAPP       = 0x00000004,
+    IDLM_VALID_FLAGS_V2 = 0x00000007
+} INPUTDELEGATION_MODE_FLAGS;
+DEFINE_ENUM_FLAG_OPERATORS(INPUTDELEGATION_MODE_FLAGS);
 
 // rev
 /**
@@ -17781,7 +18148,7 @@ NtMITSetInputCallbacks(
  * \param Mode The input delegation mode.
  * \param Param2 Second parameter.
  * \param Param3 Third parameter.
- * \param Param4 Fourth parameter.
+ * \param Param4 The delegated input (INPUTDELEGATION_MODE_FLAGS).
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -17794,7 +18161,9 @@ NtMITSetInputDelegationMode(
     _In_ ULONG Param3,
     _In_ ULONG Param4
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtMITSetInputObservationState routine configures the input observation state.
@@ -17809,11 +18178,13 @@ NTSYSCALLAPI
 NTSTATUS
 NTAPI
 NtMITSetInputObservationState(
-    _In_ LONG_PTR Param1,
+    _In_ ULONG Param1,
     _In_ ULONG State,
     _In_ ULONG Param3
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtMITSetKeyboardInputRoutingPolicy routine sets the routing policy for keyboard input.
@@ -17826,7 +18197,7 @@ NTSYSCALLAPI
 NTSTATUS
 NTAPI
 NtMITSetKeyboardInputRoutingPolicy(
-    _In_ LONG_PTR Policy
+    _In_ ULONG Policy
     );
 
 // rev
@@ -17841,9 +18212,11 @@ NTSYSCALLAPI
 BOOL
 NTAPI
 NtMITSetKeyboardOverriderState(
-    _In_ LONG_PTR State
+    _In_ ULONG State
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtMITSetLastInputRecipient routine sets the last input recipient for Modern Input Transport (MIT).
@@ -17858,7 +18231,9 @@ NTAPI
 NtMITSetLastInputRecipient(
     _In_ ULONG Recipient
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtMITSynthesizeKeyboardInput routine synthesizes keyboard input events via Modern Input Transport (MIT).
@@ -17877,7 +18252,9 @@ NtMITSynthesizeKeyboardInput(
     _In_ PVOID KeyboardInput,
     _Inout_updates_bytes_opt_(256) PVOID KeyStateArray
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtMITSynthesizeMouseInput routine synthesizes mouse input events via Modern Input Transport (MIT).
@@ -17911,7 +18288,9 @@ NTAPI
 NtMITSynthesizeTouchInput(
     _In_ PVOID TouchInput
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtMITUninitMinuserThread routine releases minuser state associated with the calling thread. This entry has no public
@@ -17925,7 +18304,9 @@ NTAPI
 NtMITUninitMinuserThread(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtMITUpdateInputGlobals routine updates global input parameters in Modern Input Transport.
@@ -17948,7 +18329,9 @@ NtMITUpdateInputGlobals(
     _In_ LONG Param4,
     _In_ LONG Param5
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtMinGetInputTransform routine retrieves an input transformation matrix.
@@ -18063,8 +18446,7 @@ NtModerncoreBeginLayoutUpdate(
 
 // rev
 /**
- * The NtModerncoreCreateDCompositionHwndTarget routine creates a DirectComposition HWND target for
- * a moderncore window.
+ * The NtModerncoreCreateDCompositionHwndTarget routine creates a DirectComposition HWND target for a moderncore window.
  *
  * \param WindowHandle A handle to the target window.
  * \param Param2 Second parameter.
@@ -18234,8 +18616,7 @@ NtModerncoreIdleTimerThread(
 
 // rev
 /**
- * The NtModerncoreIsResizeLayoutSynchronizationEnabled routine queries whether resize layout
- * synchronization is enabled.
+ * The NtModerncoreIsResizeLayoutSynchronizationEnabled routine queries whether resize layout synchronization is enabled.
  *
  * \param WindowHandle A handle to the target window.
  * \param Param2 Second parameter.
@@ -18332,6 +18713,7 @@ NtModerncoreUnregisterNavigationWindowHandle(
     _In_ HWND WindowHandle,
     _In_ PVOID Param2
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
@@ -18373,6 +18755,7 @@ NtTokenManagerCreateCompositionTokenHandle(
     _Out_ PHANDLE TokenHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtTokenManagerCreateFlipObjectReturnTokenHandle routine creates a return token handle for a flip object.
@@ -18422,6 +18805,7 @@ NtTokenManagerCreateFlipObjectTokenHandle(
     _In_opt_ PVOID Param8,
     _Out_writes_bytes_(2 * sizeof(PVOID)) PVOID TokenHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -18448,8 +18832,7 @@ NtTokenManagerGetAnalogExclusiveSurfaceUpdates(
 
 // rev
 /**
- * The NtTokenManagerGetAnalogExclusiveTokenEvent routine retrieves the event associated with an
- * analog exclusive token.
+ * The NtTokenManagerGetAnalogExclusiveTokenEvent routine retrieves the event associated with an analog exclusive token.
  *
  * \param Param1 Token parameter.
  * \returns NTSTATUS Successful or errant status.
@@ -18502,6 +18885,7 @@ NtTokenManagerThread(
 // DirectX Graphics Kernel (D3DKMT / Dxgk)
 //
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDxgkCancelPresents routine cancels pending present operations in the DirectX graphics kernel.
@@ -18532,12 +18916,126 @@ NTAPI
 NtDxgkCheckSinglePlaneForMultiPlaneOverlaySupport(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
+// rev
+// SDK d3dkmthk.h owns these graphics request definitions.
+struct _D3DKMT_ACQUIREEXCLUSIVEENGINEACCESS;
+struct _D3DKMT_CHECKENGINEACCESS;
+struct _D3DKMT_GETCONTEXTQOS;
+struct _D3DKMT_SETCONTEXTQOSOVERRIDE;
+
+// rev
+/**
+ * The NtDxgkAcquireExclusiveEngineAccess routine acquires exclusive access to an engine.
+ *
+ * \param Data A pointer to a structure containing operation parameters.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks Added by a servicing update and returns STATUS_NOT_SUPPORTED unless the feature is enabled.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtDxgkAcquireExclusiveEngineAccess(
+    _Inout_ struct _D3DKMT_ACQUIREEXCLUSIVEENGINEACCESS *Data
+    );
+
+// rev
+/**
+ * The NtDxgkCheckEngineAccess routine checks the access state of an engine.
+ *
+ * \param Data A pointer to a structure containing operation parameters.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks Added by a servicing update and returns STATUS_NOT_SUPPORTED unless the feature is enabled.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtDxgkCheckEngineAccess(
+    _Inout_ struct _D3DKMT_CHECKENGINEACCESS *Data
+    );
+
+// rev
+/**
+ * The NtDxgkGetContextQos routine retrieves the quality of service of a context.
+ *
+ * \param Data A pointer to a structure containing operation parameters.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks Added by a servicing update.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtDxgkGetContextQos(
+    _Inout_ struct _D3DKMT_GETCONTEXTQOS *Data
+    );
+
+// rev
+/**
+ * The NtDxgkSetContextQosOverride routine overrides the quality of service of a context.
+ *
+ * \param Data A pointer to a structure containing operation parameters.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks Added by a servicing update.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtDxgkSetContextQosOverride(
+    _In_ const struct _D3DKMT_SETCONTEXTQOSOVERRIDE *Data
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
+// rev
+// SDK d3dkmthk.h owns these graphics request definitions.
+struct _D3DKMT_CREATEHWQUEUEFORUSERMODESUBMISSION;
+struct _D3DKMT_RESIZERINGBUFFER;
+
+// rev
+/**
+ * The NtDxgkCreateHwQueueForUserModeSubmission routine creates a hardware queue for user-mode submission.
+ *
+ * \param Data A pointer to a structure containing operation parameters.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks The prototype follows D3DKMTCreateHwQueueForUserModeSubmission.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtDxgkCreateHwQueueForUserModeSubmission(
+    _Inout_ struct _D3DKMT_CREATEHWQUEUEFORUSERMODESUBMISSION *Data
+    );
+
+// rev
+/**
+ * The NtDxgkResizeRingBuffer routine resizes the ring buffer of a hardware queue.
+ *
+ * \param Data A pointer to a structure containing operation parameters.
+ * \returns NTSTATUS Successful or errant status.
+ * \remarks The prototype follows D3DKMTResizeRingBuffer.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtDxgkResizeRingBuffer(
+    _Inout_ struct _D3DKMT_RESIZERINGBUFFER *Data
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_26H1)
 
 // rev
 struct _D3DKMT_CONNECT_DOORBELL;
 struct _D3DKMT_CREATE_DOORBELL;
 struct _D3DKMT_DESTROY_DOORBELL;
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 /**
  * The NtDxgkConnectDoorbell routine connects the doorbell of an existing hardware queue. The native worker captures an
  * 8-byte handle/flags prefix; flags in that prefix must be zero. Newer SDK records contain
@@ -18585,7 +19083,9 @@ NTAPI
 NtDxgkCreateNativeFence(
     _Inout_ PVOID NativeFenceArguments
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDxgkCreateTrackedWorkload routine creates a tracked GPU workload context.
@@ -18600,7 +19100,9 @@ NTAPI
 NtDxgkCreateTrackedWorkload(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkDDisplayEnum2 routine enumerates direct display devices.
@@ -18615,7 +19117,9 @@ NTAPI
 NtDxgkDDisplayEnum2(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtDxgkDestroyDoorbell routine destroys a caller-owned doorbell using a 4-byte doorbell-handle record. The input
@@ -18630,7 +19134,9 @@ NTAPI
 NtDxgkDestroyDoorbell(
     _In_ const struct _D3DKMT_DESTROY_DOORBELL* Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDxgkDestroyTrackedWorkload routine destroys a tracked GPU workload context.
@@ -18645,13 +19151,14 @@ NTAPI
 NtDxgkDestroyTrackedWorkload(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkDisableProcessDebugBlobCollection routine disables debug-blob collection for the
  * current graphics process. This feature-gated operation changes current-process collection
- * state. There are no public parameters. Internal profiler/session arguments are not API
- * inputs.
+ * state. There are no public parameters. Internal profiler/session arguments are not API inputs.
  * \returns NTSTATUS Successful or errant status.
  */
 _Kernel_entry_
@@ -18661,7 +19168,9 @@ NTAPI
 NtDxgkDisableProcessDebugBlobCollection(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtDxgkDispMgrOperation routine performs display manager operations in the DirectX graphics kernel.
@@ -18676,7 +19185,9 @@ NTAPI
 NtDxgkDispMgrOperation(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkDisplayMuxSwitchExecute routine executes a display multiplexer switch.
@@ -18721,7 +19232,9 @@ NTAPI
 NtDxgkDisplayMuxSwitchPrepare(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtDxgkDisplayPortOperation routine performs DisplayPort operations in the DirectX graphics kernel.
@@ -18751,7 +19264,9 @@ NTAPI
 NtDxgkDuplicateHandle(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkEnableProcessDebugBlobCollection routine enables debug-blob collection for the current graphics process.
@@ -18766,6 +19281,7 @@ NTAPI
 NtDxgkEnableProcessDebugBlobCollection(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 // SDK d3dkmthk.h owns these graphics request and enum definitions.
@@ -18785,6 +19301,7 @@ enum _D3DKMT_SCHEDULINGPRIORITYCLASS;
 #endif
 struct _D3DKMT_ENUMADAPTERS3;
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 /**
  * The NtDxgkEnumAdapters3 routine enumerates graphics adapters using the SDK D3DKMT_ENUMADAPTERS3 request.
  * \param Data Filter, adapter-array capacity and output array. Defined in d3dkmthk.h.
@@ -18805,21 +19322,21 @@ NTAPI
 NtDxgkEnumAdapters3(
     _Inout_ struct _D3DKMT_ENUMADAPTERS3 *Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 struct _D3DKMT_ENUMPROCESSES;
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 /**
- * The NtDxgkEnumProcesses routine enumerates 32-bit process identifiers associated with the
- * specified graphics adapter.
+ * The NtDxgkEnumProcesses routine enumerates 32-bit process identifiers associated with the specified graphics adapter.
  * \param Data Private in/out enumeration request; layout remains opaque in this header.
  * \returns STATUS_SUCCESS, STATUS_INFO_LENGTH_MISMATCH for a NULL or insufficient output
  * array, or STATUS_INVALID_PARAMETER for an invalid adapter or count.
  * \remarks The native x64 request supplies an adapter LUID, a process-ID array, and a 64-bit
  * input/output element count. The input count must not exceed 0x3FFFFFFF. The count is updated
  * on success and STATUS_INFO_LENGTH_MISMATCH; array entries are 4-byte process IDs, not
- * handles. The private request tag is descriptive; its WOW64 marshalling has not been
- * established.
+ * handles. The private request tag is descriptive; its WOW64 marshalling has not been established.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -18828,10 +19345,12 @@ NTAPI
 NtDxgkEnumProcesses(
     _Inout_ struct _D3DKMT_ENUMPROCESSES *Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 // rev
 struct _D3DKMT_GETAVAILABLETRACKEDWORKLOADINDEX;
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 /**
  * The NtDxgkGetAvailableTrackedWorkloadIndex routine retrieves an available index from a
  * tracked-workload object owned by the current graphics process.
@@ -18849,7 +19368,9 @@ NTAPI
 NtDxgkGetAvailableTrackedWorkloadIndex(
     _Inout_ struct _D3DKMT_GETAVAILABLETRACKEDWORKLOADINDEX *Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkGetNativeFenceLogDetail routine queries native-fence log-buffer details for an
@@ -18866,10 +19387,12 @@ NTAPI
 NtDxgkGetNativeFenceLogDetail(
     _Inout_ struct _D3DKMT_GETNATIVEFENCELOGDETAIL* Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 struct _D3DKMT_GETPROCESSLIST;
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 /**
  * The NtDxgkGetProcessList routine opens process handles for eligible processes associated with a graphics adapter.
  * \param Data Private in/out process-list request; layout remains opaque in this header.
@@ -18888,7 +19411,9 @@ NTAPI
 NtDxgkGetProcessList(
     _Inout_ struct _D3DKMT_GETPROCESSLIST *Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDxgkGetProperties routine retrieves properties from the DirectX graphics kernel.
@@ -18903,7 +19428,9 @@ NTAPI
 NtDxgkGetProperties(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDxgkGetTrackedWorkloadStatistics routine retrieves statistics for a tracked GPU workload.
@@ -18918,7 +19445,9 @@ NTAPI
 NtDxgkGetTrackedWorkloadStatistics(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkIsFeatureEnabled routine queries whether an optional graphics kernel feature is enabled.
@@ -18948,12 +19477,13 @@ NTAPI
 NtDxgkMapProcessDebugBlob(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtDxgkNotifyWorkSubmission routine notifies a hardware queue that work was submitted. The native entry reads an 8-byte
- * handle/flags prefix; it does not consume the additional private-data fields present in newer
- * SDK definitions.
+ * handle/flags prefix; it does not consume the additional private-data fields present in newer SDK definitions.
  *
  * \returns NTSTATUS Successful or errant status.
  */
@@ -18981,7 +19511,9 @@ NTAPI
 NtDxgkOpenNativeFenceFromNtHandle(
     _Inout_ struct _D3DKMT_OPENNATIVEFENCEFROMNTHANDLE* Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtDxgkOutputDuplPresentToHwQueue routine presents an output duplication frame to a hardware queue.
@@ -18996,7 +19528,9 @@ NTAPI
 NtDxgkOutputDuplPresentToHwQueue(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtDxgkPinResources routine pins graphics memory resources in physical memory.
@@ -19011,7 +19545,9 @@ NTAPI
 NtDxgkPinResources(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtDxgkRegisterVailProcess routine registers a VAIL process with the graphics kernel.
@@ -19026,7 +19562,9 @@ NTAPI
 NtDxgkRegisterVailProcess(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtDxgkResetTrackedWorkloadStatistics routine resets statistics for a tracked GPU workload.
@@ -19041,7 +19579,9 @@ NTAPI
 NtDxgkResetTrackedWorkloadStatistics(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtDxgkSetProperties routine sets properties in the DirectX graphics kernel.
@@ -19056,7 +19596,9 @@ NTAPI
 NtDxgkSetProperties(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtDxgkSubmitPresentBltToHwQueue routine submits a presentation blit to a hardware queue on implementations supporting this
@@ -19073,7 +19615,9 @@ NTAPI
 NtDxgkSubmitPresentBltToHwQueue(
     _In_ const struct _D3DKMT_SUBMITPRESENTBLTTOHWQUEUE* Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDxgkSubmitPresentToHwQueue routine submits a present operation to a hardware queue.
@@ -19088,7 +19632,9 @@ NTAPI
 NtDxgkSubmitPresentToHwQueue(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtDxgkUnmapProcessDebugBlob routine unmaps a process debug blob in the graphics kernel.
@@ -19103,7 +19649,9 @@ NTAPI
 NtDxgkUnmapProcessDebugBlob(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtDxgkUnpinResources routine unpins graphics memory resources in physical memory.
@@ -19118,7 +19666,9 @@ NTAPI
 NtDxgkUnpinResources(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtDxgkUpdateTrackedWorkload routine updates a tracked GPU workload context.
@@ -19133,7 +19683,9 @@ NTAPI
 NtDxgkUpdateTrackedWorkload(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtDxgkVailConnect routine connects the current graphics process to the VAIL remoting
@@ -19183,6 +19735,7 @@ NtDxgkVailPromoteCompositionSurface(
     _In_ HANDLE CompositionSurface,
     _Out_ PHANDLE PromotedSurface
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -19216,8 +19769,7 @@ NtGdiDdDDIAcquireKeyedMutex(
 
 // rev
 /**
- * The NtGdiDdDDIAcquireKeyedMutex2 routine acquires a keyed mutex synchronization object with
- * private data options.
+ * The NtGdiDdDDIAcquireKeyedMutex2 routine acquires a keyed mutex synchronization object with private data options.
  *
  * \param Data A pointer to a D3DKMT_ACQUIREKEYEDMUTEX2 structure that describes the keyed mutex to acquire.
  * \returns NTSTATUS Successful or errant status.
@@ -19245,6 +19797,7 @@ NtGdiDdDDIAcquireSwapChain(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIAddSurfaceToSwapChain routine adds a rendering surface to an existing swap chain.
@@ -19259,6 +19812,7 @@ NTAPI
 NtGdiDdDDIAddSurfaceToSwapChain(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -19369,6 +19923,7 @@ NtGdiDdDDICheckMultiPlaneOverlaySupport2(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiDdDDICheckMultiPlaneOverlaySupport3 routine checks hardware support for multiplane
@@ -19385,6 +19940,7 @@ NTAPI
 NtGdiDdDDICheckMultiPlaneOverlaySupport3(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -19451,8 +20007,7 @@ NtGdiDdDDICloseAdapter(
 
 // rev
 /**
- * The NtGdiDdDDIConfigureSharedResource routine configures access and synchronization attributes of
- * a shared resource.
+ * The NtGdiDdDDIConfigureSharedResource routine configures access and synchronization attributes of a shared resource.
  *
  * \param Data A pointer to a D3DKMT_CONFIGURESHAREDRESOURCE structure that specifies shared resource configuration.
  * \returns NTSTATUS Successful or errant status.
@@ -19480,10 +20035,10 @@ NtGdiDdDDICreateAllocation(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
- * The NtGdiDdDDICreateBundleObject routine creates a bundled graphics object grouping multiple
- * allocations or states.
+ * The NtGdiDdDDICreateBundleObject routine creates a bundled graphics object grouping multiple allocations or states.
  *
  * \param Data A pointer to a bundle object creation parameters structure.
  * \returns NTSTATUS Successful or errant status.
@@ -19495,6 +20050,7 @@ NTAPI
 NtGdiDdDDICreateBundleObject(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -19562,11 +20118,11 @@ NtGdiDdDDICreateDevice(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDICreateHwContext routine is a hardware-context lifecycle entry. The native export returns STATUS_NOT_IMPLEMENTED
- * (0xC0000002) without processing its request. The WoW64 wrapper must still be considered when
- * supplying input pointers.
+ * (0xC0000002) without processing its request. The WoW64 wrapper must still be considered when supplying input pointers.
  *
  * \param[in,out] Data Supplies and receives the data.
  * \returns NTSTATUS Successful or errant status.
@@ -19594,6 +20150,7 @@ NTAPI
 NtGdiDdDDICreateHwQueue(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -19673,6 +20230,7 @@ NtGdiDdDDICreatePagingQueue(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDICreateProtectedSession routine creates a protected session for DRM and content protection workflows.
@@ -19688,6 +20246,7 @@ NTAPI
 NtGdiDdDDICreateProtectedSession(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -19721,6 +20280,7 @@ NtGdiDdDDICreateSynchronizationObject(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIDDisplayEnum routine enumerates graphics display devices and targets in the DirectX subsystem.
@@ -19735,11 +20295,11 @@ NTAPI
 NtGdiDdDDIDDisplayEnum(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
- * The NtGdiDdDDIDestroyAllocation routine releases allocations of video memory, system memory, or a
- * combination of both.
+ * The NtGdiDdDDIDestroyAllocation routine releases allocations of video memory, system memory, or a combination of both.
  *
  * \param Data A pointer to a D3DKMT_DESTROYALLOCATION structure that describes parameters for releasing allocations.
  * \returns NTSTATUS Successful or errant status.
@@ -19788,8 +20348,7 @@ NtGdiDdDDIDestroyContext(
  * The NtGdiDdDDIDestroyDCFromMemory routine releases the DC/bitmap pair created over caller-owned memory. The input contains two
  * handles, occupying 16 bytes native or 8 bytes on x86. Neither handle may be NULL. It
  * validates that the bitmap owns a secured memory association, deletes the DC then bitmap, and
- * does not clear the input record. Use the matching pair and retain backing memory until the
- * operation completes.
+ * does not clear the input record. Use the matching pair and retain backing memory until the operation completes.
  *
  * \returns NTSTATUS Successful or errant status.
  */
@@ -19817,11 +20376,11 @@ NtGdiDdDDIDestroyDevice(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDIDestroyHwContext routine is a hardware-context lifecycle entry. The native export returns STATUS_NOT_IMPLEMENTED
- * (0xC0000002) without processing its request. The WoW64 wrapper must still be considered when
- * supplying input pointers.
+ * (0xC0000002) without processing its request. The WoW64 wrapper must still be considered when supplying input pointers.
  *
  * \returns NTSTATUS Successful or errant status.
  */
@@ -19847,6 +20406,7 @@ NTAPI
 NtGdiDdDDIDestroyHwQueue(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -19909,6 +20469,7 @@ NtGdiDdDDIDestroyPagingQueue(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIDestroyProtectedSession routine destroys a protected content session.
@@ -19924,6 +20485,7 @@ NTAPI
 NtGdiDdDDIDestroyProtectedSession(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -19942,10 +20504,10 @@ NtGdiDdDDIDestroySynchronizationObject(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
- * The NtGdiDdDDIDispMgrCreate routine creates a display manager instance for managing display
- * topology and modes.
+ * The NtGdiDdDDIDispMgrCreate routine creates a display manager instance for managing display topology and modes.
  *
  * \param Data A pointer to a display manager creation parameter structure.
  * \returns NTSTATUS Successful or errant status.
@@ -19960,8 +20522,7 @@ NtGdiDdDDIDispMgrCreate(
 
 // rev
 /**
- * The NtGdiDdDDIDispMgrSourceOperation routine performs a display manager source operation on a
- * video present source.
+ * The NtGdiDdDDIDispMgrSourceOperation routine performs a display manager source operation on a video present source.
  *
  * \param Data A pointer to a display manager source operation structure.
  * \returns NTSTATUS Successful or errant status.
@@ -19976,8 +20537,7 @@ NtGdiDdDDIDispMgrSourceOperation(
 
 // rev
 /**
- * The NtGdiDdDDIDispMgrTargetOperation routine performs a display manager target operation on a
- * video present target.
+ * The NtGdiDdDDIDispMgrTargetOperation routine performs a display manager target operation on a video present target.
  *
  * \param Data A pointer to a display manager target operation structure.
  * \returns NTSTATUS Successful or errant status.
@@ -19989,6 +20549,7 @@ NTAPI
 NtGdiDdDDIDispMgrTargetOperation(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -20050,6 +20611,7 @@ NtGdiDdDDIEvict(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIExtractBundleObject routine extracts an allocation or sub-object from a graphics bundle object.
@@ -20064,6 +20626,7 @@ NTAPI
 NtGdiDdDDIExtractBundleObject(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -20080,6 +20643,7 @@ NtGdiDdDDIFlipOverlay(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtGdiDdDDIFlushHeapTransitions routine flushes pending video memory heap state transitions.
@@ -20094,11 +20658,11 @@ NTAPI
 NtGdiDdDDIFlushHeapTransitions(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
 // rev
 /**
- * The NtGdiDdDDIFreeGpuVirtualAddress routine releases a range of GPU virtual addresses previously
- * reserved or mapped.
+ * The NtGdiDdDDIFreeGpuVirtualAddress routine releases a range of GPU virtual addresses previously reserved or mapped.
  *
  * \param Data A pointer to a D3DKMT_FREEGPUVIRTUALADDRESS structure that describes the address
  *     range to release.
@@ -20112,10 +20676,10 @@ NtGdiDdDDIFreeGpuVirtualAddress(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
- * The NtGdiDdDDIGetAllocationPriority routine retrieves the eviction priority of a video memory
- * resource or allocation.
+ * The NtGdiDdDDIGetAllocationPriority routine retrieves the eviction priority of a video memory resource or allocation.
  *
  * \param Data A pointer to a D3DKMT_GETALLOCATIONPRIORITY structure that specifies the resource to query.
  * \returns NTSTATUS Successful or errant status.
@@ -20127,11 +20691,11 @@ NTAPI
 NtGdiDdDDIGetAllocationPriority(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
- * The NtGdiDdDDIGetCachedHybridQueryValue routine retrieves cached hybrid GPU discrete and
- * integrated query attributes.
+ * The NtGdiDdDDIGetCachedHybridQueryValue routine retrieves cached hybrid GPU discrete and integrated query attributes.
  *
  * \param Data A pointer to a cached hybrid query value structure.
  * \returns NTSTATUS Successful or errant status.
@@ -20162,8 +20726,7 @@ NtGdiDdDDIGetContextInProcessSchedulingPriority(
 
 // rev
 /**
- * The NtGdiDdDDIGetContextSchedulingPriority routine retrieves the device context scheduling
- * priority across processes.
+ * The NtGdiDdDDIGetContextSchedulingPriority routine retrieves the device context scheduling priority across processes.
  *
  * \param Data A pointer to a D3DKMT_GETCONTEXTSCHEDULINGPRIORITY structure.
  * \returns NTSTATUS Successful or errant status.
@@ -20222,6 +20785,7 @@ NtGdiDdDDIGetDisplayModeList(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDIGetMemoryBudgetTarget routine retrieves the video memory budget target and current
@@ -20253,6 +20817,7 @@ NTAPI
 NtGdiDdDDIGetMultiPlaneOverlayCaps(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -20285,6 +20850,7 @@ NtGdiDdDDIGetOverlayState(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDIGetPostCompositionCaps routine retrieves hardware post-composition transformation
@@ -20300,6 +20866,7 @@ NTAPI
 NtGdiDdDDIGetPostCompositionCaps(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -20320,8 +20887,7 @@ NtGdiDdDDIGetPresentHistory(
 /**
  * The NtGdiDdDDIGetPresentQueueEvent routine queries the event associated with a compositor presentation queue. The native entry
  * requires the current process to be DWM and writes a handle only after success. WoW64 copies
- * its initially NULL temporary handle back even on failure. Use the returned handle only after
- * successful completion.
+ * its initially NULL temporary handle back even on failure. Use the returned handle only after successful completion.
  *
  * \param[out] EventHandle Receives the event handle.
  * \returns NTSTATUS Successful or errant status.
@@ -20335,10 +20901,10 @@ NtGdiDdDDIGetPresentQueueEvent(
     _Out_ PHANDLE EventHandle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
- * The NtGdiDdDDIGetProcessDeviceRemovalSupport routine queries whether a process supports graphics
- * device removal handling.
+ * The NtGdiDdDDIGetProcessDeviceRemovalSupport routine queries whether a process supports graphics device removal handling.
  *
  * \param Data A pointer to a D3DKMT_GETPROCESSDEVICEREMOVALSUPPORT structure that receives support flags.
  * \returns NTSTATUS Successful or errant status.
@@ -20350,7 +20916,9 @@ NTAPI
 NtGdiDdDDIGetProcessDeviceRemovalSupport(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDIGetProcessSchedulingPriorityBand routine retrieves the GPU scheduling priority band
@@ -20366,6 +20934,7 @@ NTAPI
 NtGdiDdDDIGetProcessSchedulingPriorityBand(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -20453,8 +21022,7 @@ NtGdiDdDDIGetSetSwapChainMetadata(
 
 // rev
 /**
- * The NtGdiDdDDIGetSharedPrimaryHandle routine retrieves the shared primary surface handle for a
- * video present source.
+ * The NtGdiDdDDIGetSharedPrimaryHandle routine retrieves the shared primary surface handle for a video present source.
  *
  * \param Data A pointer to a D3DKMT_GETSHAREDPRIMARYHANDLE structure that receives the shared handle.
  * \returns NTSTATUS Successful or errant status.
@@ -20483,6 +21051,7 @@ NtGdiDdDDIGetSharedResourceAdapterLuid(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtGdiDdDDIGetSharedResourceAdapterLuidFlipManager routine retrieves the adapter LUID for a
@@ -20498,7 +21067,9 @@ NTAPI
 NtGdiDdDDIGetSharedResourceAdapterLuidFlipManager(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtGdiDdDDIGetSwapChainSurfacePhysicalAddress routine retrieves the physical address of a swap chain surface.
@@ -20513,7 +21084,9 @@ NTAPI
 NtGdiDdDDIGetSwapChainSurfacePhysicalAddress(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDIGetYieldPercentage routine retrieves GPU compute yield percentage metrics.
@@ -20528,11 +21101,11 @@ NTAPI
 NtGdiDdDDIGetYieldPercentage(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
- * The NtGdiDdDDIInvalidateActiveVidPn routine invalidates the active video present network (VidPN)
- * currently in use.
+ * The NtGdiDdDDIInvalidateActiveVidPn routine invalidates the active video present network (VidPN) currently in use.
  *
  * \param Data A pointer to a D3DKMT_INVALIDATEACTIVEVIDPN structure that describes the VidPN to invalidate.
  * \returns NTSTATUS Successful or errant status.
@@ -20667,8 +21240,7 @@ NtGdiDdDDINetDispGetNextChunkInfo(
 
 // rev
 /**
- * The NtGdiDdDDINetDispQueryMiracastDisplayDeviceStatus routine queries the status of a Miracast
- * wireless display device.
+ * The NtGdiDdDDINetDispQueryMiracastDisplayDeviceStatus routine queries the status of a Miracast wireless display device.
  *
  * \param DeviceName A pointer to a null-terminated Unicode string specifying the device name.
  * \param Status An output pointer that receives the Miracast display device status.
@@ -20792,6 +21364,7 @@ NtGdiDdDDIOpenAdapterFromLuid(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtGdiDdDDIOpenBundleObjectNtHandleFromName routine opens a bundle object NT handle from an object name.
@@ -20806,6 +21379,7 @@ NTAPI
 NtGdiDdDDIOpenBundleObjectNtHandleFromName(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -20837,6 +21411,7 @@ NtGdiDdDDIOpenKeyedMutex2(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtGdiDdDDIOpenKeyedMutexFromNtHandle routine opens a keyed mutex object from an NT handle.
@@ -20851,6 +21426,7 @@ NTAPI
 NtGdiDdDDIOpenKeyedMutexFromNtHandle(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -20867,6 +21443,7 @@ NtGdiDdDDIOpenNtHandleFromName(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIOpenProtectedSessionFromNtHandle routine opens a protected session from an NT handle.
@@ -20881,6 +21458,7 @@ NTAPI
 NtGdiDdDDIOpenProtectedSessionFromNtHandle(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -21124,6 +21702,7 @@ NtGdiDdDDIPresentMultiPlaneOverlay2(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiDdDDIPresentMultiPlaneOverlay3 routine presents multi-plane overlay content with support
@@ -21139,7 +21718,9 @@ NTAPI
 NtGdiDdDDIPresentMultiPlaneOverlay3(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIPresentRedirected routine presents redirected surface content to the display.
@@ -21154,6 +21735,7 @@ NTAPI
 NtGdiDdDDIPresentRedirected(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -21200,6 +21782,7 @@ NtGdiDdDDIQueryClockCalibration(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiDdDDIQueryFSEBlock routine is a legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB)
@@ -21231,7 +21814,9 @@ NTAPI
 NtGdiDdDDIQueryProcessOfferInfo(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIQueryProtectedSessionInfoFromNtHandle routine queries protected session information
@@ -21262,6 +21847,7 @@ NTAPI
 NtGdiDdDDIQueryProtectedSessionStatus(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -21445,6 +22031,7 @@ NtGdiDdDDIReleaseSwapChain(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIRemoveSurfaceFromSwapChain routine removes a surface from a swap chain.
@@ -21459,6 +22046,7 @@ NTAPI
 NtGdiDdDDIRemoveSurfaceFromSwapChain(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -21566,6 +22154,7 @@ NtGdiDdDDISetDodIndirectSwapchain(
     _Inout_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiDdDDISetFSEBlock routine is a legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB)
@@ -21581,6 +22170,7 @@ NTAPI
 NtGdiDdDDISetFSEBlock(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -21597,6 +22187,7 @@ NtGdiDdDDISetGammaRamp(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtGdiDdDDISetHwProtectionTeardownRecovery routine configures teardown recovery for hardware-protected content.
@@ -21611,7 +22202,9 @@ NTAPI
 NtGdiDdDDISetHwProtectionTeardownRecovery(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDISetMemoryBudgetTarget routine sets the memory budget target for a process.
@@ -21626,7 +22219,9 @@ NTAPI
 NtGdiDdDDISetMemoryBudgetTarget(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDISetMonitorColorSpaceTransform routine is a legacy graphics entry. The native export returns STATUS_NOT_SUPPORTED (0xC00000BB)
@@ -21642,7 +22237,9 @@ NTAPI
 NtGdiDdDDISetMonitorColorSpaceTransform(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtGdiDdDDISetProcessDeviceRemovalSupport routine sets whether a process supports graphics device removal.
@@ -21657,7 +22254,9 @@ NTAPI
 NtGdiDdDDISetProcessDeviceRemovalSupport(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDISetProcessSchedulingPriorityBand routine sets the process scheduling priority band.
@@ -21672,6 +22271,7 @@ NTAPI
 NtGdiDdDDISetProcessSchedulingPriorityBand(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -21781,6 +22381,7 @@ NtGdiDdDDISetVidPnSourceOwner(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDISetYieldPercentage routine sets the execution yield percentage for a GPU context.
@@ -21795,6 +22396,7 @@ NTAPI
 NtGdiDdDDISetYieldPercentage(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -21802,8 +22404,7 @@ NtGdiDdDDISetYieldPercentage(
  * pointer to a request. Objects contains 4-byte graphics handles on both architectures; native
  * count validation accepts 1 through 3 before checking the supported object combinations.
  * ObjectAttributes is required. The native handle output is written on success, while WoW64
- * copies its NULL temporary back even on failure. Close a successfully returned NT handle with
- * NtClose.
+ * copies its NULL temporary back even on failure. Close a successfully returned NT handle with NtClose.
  *
  * \param[in] ObjectCount Number of entries in Objects.
  * \param[in] ObjectAttributes Object attributes for the requested object.
@@ -21931,6 +22532,7 @@ NtGdiDdDDISubmitCommand(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtGdiDdDDISubmitCommandToHwQueue routine submits a command buffer to a hardware queue.
@@ -21977,7 +22579,9 @@ NTAPI
 NtGdiDdDDISubmitWaitForSyncObjectsToHwQueue(
     _In_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiDdDDITrimProcessCommitment routine trims video memory allocations committed by a process.
@@ -21992,7 +22596,9 @@ NTAPI
 NtGdiDdDDITrimProcessCommitment(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtGdiDdDDIUnOrderedPresentSwapChain routine presents swap chain buffers in unordered mode.
@@ -22007,6 +22613,7 @@ NTAPI
 NtGdiDdDDIUnOrderedPresentSwapChain(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -22038,6 +22645,7 @@ NtGdiDdDDIUnlock2(
     _In_ PVOID Data
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiDdDDIUpdateAllocationProperty routine updates properties of graphics allocations.
@@ -22052,6 +22660,7 @@ NTAPI
 NtGdiDdDDIUpdateAllocationProperty(
     _Inout_ PVOID Data
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -22100,8 +22709,7 @@ NtGdiDdDDIWaitForIdle(
 
 // rev
 /**
- * The NtGdiDdDDIWaitForSynchronizationObject routine waits for one or more synchronization objects
- * to be signaled.
+ * The NtGdiDdDDIWaitForSynchronizationObject routine waits for one or more synchronization objects to be signaled.
  *
  * \param Data A pointer to a structure containing operation parameters.
  * \returns NTSTATUS Successful or errant status.
@@ -22132,8 +22740,7 @@ NtGdiDdDDIWaitForSynchronizationObjectFromCpu(
 
 // rev
 /**
- * The NtGdiDdDDIWaitForSynchronizationObjectFromGpu routine inserts a wait operation into a GPU
- * context command stream.
+ * The NtGdiDdDDIWaitForSynchronizationObjectFromGpu routine inserts a wait operation into a GPU context command stream.
  *
  * \param Data A pointer to a structure containing operation parameters.
  * \returns NTSTATUS Successful or errant status.
@@ -22400,8 +23007,7 @@ DDCCIGetCapabilitiesStringLength(
 /**
  * The DDCCIGetTimingReport routine queries a packed 9-byte timing report; include the monitor-configuration SDK header
  * for the MC_TIMING_REPORT definition. This GDI32 export forwards directly to
- * NtGdiDDCCIGetTimingReport and returns NTSTATUS, not a Win32 Boolean. Output copies occur only
- * on native success.
+ * NtGdiDDCCIGetTimingReport and returns NTSTATUS, not a Win32 Boolean. Output copies occur only on native success.
  *
  * \param[out] TimingReport Receives the timing report.
  * \returns NTSTATUS Successful or errant status.
@@ -22485,8 +23091,7 @@ DwmCreatedBitmapRemotingOutput(
 // rev
 /**
  * The EnableEUDC routine enables or disables session EUDC font linking. The argument is a 4-byte Boolean
- * forwarded to NtGdiEnableEudc, not an absent parameter. The worker adds or deletes font-link
- * entries.
+ * forwarded to NtGdiEnableEudc, not an absent parameter. The worker adds or deletes font-link entries.
  *
  * \param[in] Enable Nonzero to enable the feature or zero to disable it.
  */
@@ -22997,8 +23602,7 @@ GdiEntry1(
 
 // rev
 /**
- * The GdiEntry10 (DdReenableDirectDrawObject) routine re-enables a DirectDraw object after a
- * display mode change.
+ * The GdiEntry10 (DdReenableDirectDrawObject) routine re-enables a DirectDraw object after a display mode change.
  *
  * \param DirectDrawGlobal Pointer to the DDRAWI_DIRECTDRAW_GBL structure representing the DirectDraw object.
  * \param NewMode Pointer to a boolean receiving whether a mode change occurred.
@@ -23986,8 +24590,7 @@ GdiTrackHDelete(
 /**
  * The GdiValidateHandle routine checks the GDI client handle table for generation and owner compatibility. The result
  * is a 32-bit Boolean, not a pointer-sized status. NULL is accepted as valid by the
- * implementation; the helper is therefore not a general non-NULL resource-validity or
- * post-deletion oracle.
+ * implementation; the helper is therefore not a general non-NULL resource-validity or post-deletion oracle.
  */
 NTSYSAPI
 BOOL
@@ -24080,8 +24683,7 @@ GetBitmapAttributes(
 /**
  * The GetBitmapDpiScaleValue routine retrieves the integer DPI scale associated with a bitmap. The client takes one bitmap
  * argument and returns a 4-byte value. The worker returns one for an invalid bitmap or
- * absent/conversion-failed scaling state, so one is not evidence that the supplied handle is
- * valid.
+ * absent/conversion-failed scaling state, so one is not evidence that the supplied handle is valid.
  *
  * \param[in] Bitmap Handle to the bitmap.
  */
@@ -24285,8 +24887,7 @@ GetStringBitmapA(
  * The GetStringBitmapW routine queries a character bitmap through NtGdiGetStringBitmapW. The ABI has five arguments;
  * CharacterCount counts WCHARs and BufferSize counts bytes. On this build CharacterCount must
  * be exactly one; other counts return zero before reading String. The temporary-buffer limit is
- * 0x2710000 bytes. A nonzero return can report a size exceeding capacity, in which case output
- * is not copied.
+ * 0x2710000 bytes. A nonzero return can report a size exceeding capacity, in which case output is not copied.
  *
  * \param[in] Dc Handle to the device context.
  * \param[in] CharacterCount Number of characters in the associated string.
@@ -24402,8 +25003,7 @@ ModerncoreGdiInit(
 
 // rev
 /**
- * The NtGdiConfigureOPMProtectedOutput routine configures an Output Protection Manager (OPM)
- * protected output object.
+ * The NtGdiConfigureOPMProtectedOutput routine configures an Output Protection Manager (OPM) protected output object.
  *
  * \param ProtectedOutput A pointer to the protected output object.
  * \param Parameters A pointer to an OPM_CONFIGURE_PROTECTED_OUTPUT_PARAMETERS structure.
@@ -24422,6 +25022,7 @@ NtGdiConfigureOPMProtectedOutput(
     _In_reads_bytes_opt_(AdditionalParametersSize) PVOID AdditionalParameters
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtGdiCreateOPMProtectedOutput routine creates an Output Protection Manager (OPM) protected
@@ -24439,11 +25040,11 @@ NtGdiCreateOPMProtectedOutput(
     _In_ PVOID Parameters,
     _Out_ PVOID * ProtectedOutput
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
- * The NtGdiCreateOPMProtectedOutputs routine creates an array of Output Protection Manager (OPM)
- * protected output objects.
+ * The NtGdiCreateOPMProtectedOutputs routine creates an array of Output Protection Manager (OPM) protected output objects.
  *
  * \param Param1 Device context or display adapter context parameter.
  * \param Param2 Output creation options or flags.
@@ -24458,7 +25059,7 @@ NTSTATUS
 NTAPI
 NtGdiCreateOPMProtectedOutputs(
     _In_ PVOID Param1,
-    _In_ LONG_PTR Param2,
+    _In_ ULONG Param2,
     _In_ LONG ArraySize,
     _Inout_ PVOID Param4,
     _Out_ PVOID ProtectedOutputArray
@@ -24681,6 +25282,7 @@ NtGdiGetCertificate(
     _In_ ULONG CertificateLength
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtGdiGetCertificateByHandle routine retrieves an OPM certificate from a protected output object handle.
@@ -24697,10 +25299,11 @@ NTSTATUS
 NTAPI
 NtGdiGetCertificateByHandle(
     _In_ PVOID ProtectedOutput,
-    _In_ ULONG_PTR CertificateType,
+    _In_ ULONG CertificateType,
     _Out_writes_bytes_(CertificateLength) PVOID Certificate,
     _In_ ULONG CertificateLength
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
 // rev
 /**
@@ -24721,6 +25324,7 @@ NtGdiGetCertificateSize(
     _Out_ PULONG CertificateLength
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtGdiGetCertificateSizeByHandle routine retrieves the size in bytes of the OPM certificate
@@ -24737,9 +25341,10 @@ LONG
 NTAPI
 NtGdiGetCertificateSizeByHandle(
     _In_ PVOID ProtectedOutput,
-    _In_ ULONG_PTR CertificateType,
+    _In_ ULONG CertificateType,
     _Out_ PULONG CertificateLength
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
 // rev
 /**
@@ -24822,8 +25427,7 @@ NtGdiGetSuggestedOPMProtectedOutputArraySize(
  * implementation returns zero and sets ERROR_NOT_SUPPORTED (50). It does not initialize a
  * working spooler interface here. The observed x86/WoW64
  * boundary returns zero while preserving the caller last-error value, unlike the native
- * last-error 50. Check each architecture independently; zero remains an unsupported result in
- * both cases.
+ * last-error 50. Check each architecture independently; zero remains an unsupported result in both cases.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -24887,6 +25491,7 @@ NtUserEndPaint(
     _In_ const PAINTSTRUCT* lpPaint
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserEnsureOemBitmapInfoForDpi routine ensures that OEM/system bitmaps are cached and sized
@@ -24902,6 +25507,7 @@ NTAPI
 NtUserEnsureOemBitmapInfoForDpi(
     _In_ USHORT Dpi
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -24961,6 +25567,7 @@ NtUserGetDCEx(
     _In_ ULONG flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtUserGetOemBitmapSize routine returns the current-thread OEM bitmap dimensions as an 8-byte
@@ -24978,6 +25585,7 @@ NtUserGetOemBitmapSize(
     _In_ ULONG OemBitmapIndex,
     _Out_ PSIZE Size
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 /**
  * The NtUserGetWindowDC routine retrieves the device context (DC) for the entire window, including
@@ -25031,6 +25639,7 @@ NtUserRegisterLPK(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserReleaseDC routine releases a device context (DC), freeing it for use by other applications.
@@ -25047,6 +25656,7 @@ NTAPI
 NtUserReleaseDC(
     _In_ HDC Hdc
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -25076,6 +25686,7 @@ NtUserScrollDC(
     _Out_opt_ PRECT UpdateRectangle
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 /**
  * The NtUserWindowFromDC routine returns a handle to the window associated with the specified
  * display device context (DC).
@@ -25092,6 +25703,7 @@ NTAPI
 NtUserWindowFromDC(
     _In_ HDC Hdc
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -25417,8 +26029,7 @@ typedef struct _USERTHREAD_RESTORE_DESKTOP_INFO
 } USERTHREAD_RESTORE_DESKTOP_INFO, *PUSERTHREAD_RESTORE_DESKTOP_INFO;
 
 /**
- * The USERTHREADINFOCLASS enumeration selects the thread information queried or set via the win32k
- * user-thread information calls.
+ * The USERTHREADINFOCLASS enumeration selects the thread information queried or set via the win32k user-thread information calls.
  */
 typedef enum _USERTHREADINFOCLASS
 {
@@ -25528,9 +26139,14 @@ AllowForegroundActivation(
 /** Shutdown UI reason-array owner. Reasons are opaque USER-heap records; Count and Capacity are 32-bit. */
 typedef struct _REASONDATA
 {
-    PVOID *Reasons;
+    PVOID *Reasons; // REASON
     LONG Count;
     LONG Capacity;
+    ULONG ReasonSelect;
+    WCHAR Comment[512]; // MAX_REASON_COMMENT_LEN
+    WCHAR BugID[32]; // MAX_REASON_BUGID_LEN
+    LONG CommentLength;
+    LONG BugIDLength;
 } REASONDATA, *PREASONDATA;
 
 /**
@@ -25552,8 +26168,7 @@ BuildReasonArray(
 
 // rev
 /**
- * The CheckBannedOneCoreTransformApi routine is a compatibility hook that returns immediately without a
- * Boolean result.
+ * The CheckBannedOneCoreTransformApi routine is a compatibility hook that returns immediately without a Boolean result.
  *
  * \param Unused Historical argument ignored by this routine.
  */
@@ -25588,7 +26203,7 @@ NTSYSAPI
 ULONG_PTR
 NTAPI
 CheckProcessSession(
-    _In_ LONG_PTR ProcessId
+    _In_ ULONG ProcessId
     );
 
 // rev
@@ -25737,8 +26352,7 @@ CreateSessionMappedDIBSection(
 // rev
 /**
  * The CreateSystemThreads routine calls NtUserCreateSystemThreads and then returns zero
- * regardless of native result. One historical client argument is ignored; this is not a
- * success-reporting wrapper.
+ * regardless of native result. One historical client argument is ignored; this is not a success-reporting wrapper.
  *
  * \param Unused Historical argument ignored by this routine.
  */
@@ -26058,8 +26672,7 @@ EudcUnloadLinkW(
 // rev
 /**
  * The FreeDDElParam routine releases message-specific storage allocated by PackDDElParam or
- * ReuseDDElParam. Msg must match the packed message kind; this does not release separately
- * referenced payload objects.
+ * ReuseDDElParam. Msg must match the packed message kind; this does not release separately referenced payload objects.
  *
  * \param Msg DDE message identifier.
  * \param LParam Packed DDE message parameter.
@@ -26091,8 +26704,7 @@ GetAppCompatFlags(
 
 // rev
 /**
- * The GetAppCompatFlags2 routine retrieves the second set of application compatibility flags for
- * the specified version.
+ * The GetAppCompatFlags2 routine retrieves the second set of application compatibility flags for the specified version.
  *
  * \param Version Target Windows subsystem version.
  * \returns ULONG Extended compatibility flags.
@@ -26126,8 +26738,7 @@ GetCOPPCompatibleOPMInformation(
 // rev
 /**
  * The GetCertificate routine is a direct client thunk to NtGdiGetCertificate. Argument order
- * and result are forwarded unchanged. Kernel-side behavior is not independently implemented by
- * this client wrapper.
+ * and result are forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param Hdc Device context handle.
  * \param CertificateType Type of certificate requested.
@@ -26714,24 +27325,19 @@ InjectMouseInput(
 /**
  * The InputSpaceRegionFromPoint routine is a direct client thunk to NtInputSpaceRegionFromPoint
  * with five unchanged arguments. The first argument is not a by-value POINT. The native
- * declaration remains the contract reference; complete input-space and transform semantics are
- * not established here.
+ * declaration remains the contract reference; complete input-space and transform semantics are not established here.
  *
- * \param InputSpaceLuid Input-space identifier.
- * \param Point Point to map.
- * \param Region Receives the region for the point.
- * \param Param4 Fourth native argument.
- * \param Param5 Fifth native argument.
+ * \param InputSpaceLuid Locally unique identifier of the input space.
+ * \param Point The point to test.
+ * \param Region A pointer to a buffer of 200 bytes that receives the containing region.
  */
 NTSYSAPI
 LOGICAL
 NTAPI
 InputSpaceRegionFromPoint(
-    _In_ ULONG_PTR InputSpaceLuid,
-    _In_ LONG_PTR Point,
-    _Inout_ PVOID Region,
-    _In_ ULONG_PTR Param4,
-    _In_ ULONG_PTR Param5
+    _In_ LUID InputSpaceLuid,
+    _In_ POINT Point,
+    _Out_writes_bytes_(200) PVOID Region
     );
 
 // rev
@@ -26786,7 +27392,7 @@ NTSYSAPI
 ULONG_PTR
 NTAPI
 IsThreadTSFEventAware(
-    _In_ ULONG_PTR Event
+    _In_ ULONG Event
     );
 
 // rev
@@ -27114,8 +27720,7 @@ MB_GetString(
 
 // rev
 /**
- * The MITSetLastInputRecipient routine designates the recipient thread or window for subsequent
- * modern input delivery.
+ * The MITSetLastInputRecipient routine designates the recipient thread or window for subsequent modern input delivery.
  *
  * \param ThreadId Identifier of the target thread receiving input focus.
  * \returns ULONG_PTR Status code.
@@ -27144,14 +27749,13 @@ MakeThreadTSFEventAware(
 
 // rev
 /**
- * The MapPointsByVisualIdentifier routine maps a set of points from the coordinate space of one
- * visual to another.
+ * The MapPointsByVisualIdentifier routine maps a set of points from the coordinate space of one visual to another.
  *
- * \param SourceVisualId Identifier of the source visual element.
- * \param TargetVisualId Identifier of the target visual element.
- * \param PointCount Number of points in the Points array.
- * \param Points Array of POINT structures to transform.
- * \param Flags Transformation control flags.
+ * \param SourceVisual A pointer to the 8-byte identifier of the source visual.
+ * \param TargetVisual A pointer to the 8-byte identifier of the destination visual.
+ * \param PointCount Number of points in each array.
+ * \param Points A pointer to the array of PointCount points to transform.
+ * \param MappedPoints Receives the PointCount transformed points.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  * \remarks Forwards to the NtUserMapPointsByVisualIdentifier system call.
  */
@@ -27159,24 +27763,22 @@ NTSYSAPI
 LOGICAL
 NTAPI
 MapPointsByVisualIdentifier(
-    _In_ ULONG_PTR SourceVisualId,
-    _In_ ULONG_PTR TargetVisualId,
+    _In_ PVOID SourceVisual,
+    _In_ PVOID TargetVisual,
     _In_ ULONG PointCount,
-    _Inout_updates_(PointCount) PPOINT Points,
-    _In_ ULONG Flags
+    _In_ PVOID Points,
+    _Out_ PVOID MappedPoints
     );
 
 // rev
 /**
  * The MapVisualRelativePoints routine maps points relative to visual elements across DPI or spatial boundaries.
  *
- * \param SourceVisual Identifier of the source visual element.
- * \param TargetVisual Identifier of the target visual element.
- * \param PointCount Number of points in the coordinate array.
- * \param Points In-out array of POINT structures transformed in place.
- * \param SourceDpi DPI awareness context or value of source visual.
- * \param TargetDpi DPI awareness context or value of target visual.
- * \param Flags Mapping flags controlling coordinate scaling and rounding.
+ * \param SourceVisual The 64-bit identifier of the source visual.
+ * \param TargetVisual The 64-bit identifier of the target visual.
+ * \param PointCount The number of points in each array.
+ * \param Points An array of points relative to the source visual.
+ * \param MappedPoints An array that receives the points relative to the target visual.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  * \remarks Forwards to the NtMapVisualRelativePoints system call.
  */
@@ -27184,13 +27786,11 @@ NTSYSAPI
 LOGICAL
 NTAPI
 MapVisualRelativePoints(
-    _In_ ULONG_PTR SourceVisual,
-    _In_ ULONG_PTR TargetVisual,
+    _In_ ULONG64 SourceVisual,
+    _In_ ULONG64 TargetVisual,
     _In_ ULONG PointCount,
-    _Inout_updates_(PointCount) PPOINT Points,
-    _In_ ULONG SourceDpi,
-    _In_ ULONG TargetDpi,
-    _In_ ULONG Flags
+    _In_reads_(PointCount) const POINT* Points,
+    _Out_writes_(PointCount) PPOINT MappedPoints
     );
 
 // rev
@@ -27238,6 +27838,7 @@ NamedEscape(
     _In_ LONG_PTR OutputData
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtConfigureInputSpace routine configures an input space in the windowing subsystem.
@@ -27256,7 +27857,9 @@ NtConfigureInputSpace(
     _In_ PVOID Param2,
     _In_ ULONG Param3
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtEnableOneCoreTransformMode routine enables or disables OneCore coordinate transform mode.
@@ -27271,16 +27874,16 @@ NTAPI
 NtEnableOneCoreTransformMode(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtInputSpaceRegionFromPoint routine retrieves an input space region containing a given point.
  *
  * \param InputSpaceLuid Locally unique identifier of the input space.
  * \param Point The test coordinate point.
- * \param Region A pointer receiving the containing region.
- * \param Param4 Fourth parameter.
- * \param Param5 Fifth parameter.
+ * \param Region A pointer to a buffer of 200 bytes that receives the containing region.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -27288,13 +27891,13 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtInputSpaceRegionFromPoint(
-    _In_ ULONG_PTR InputSpaceLuid,
-    _In_ LONG_PTR Point,
-    _Inout_ PVOID Region,
-    _In_ ULONG_PTR Param4,
-    _In_ ULONG_PTR Param5
+    _In_ LUID InputSpaceLuid,
+    _In_ POINT Point,
+    _Out_writes_bytes_(200) PVOID Region
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtIsOneCoreTransformMode routine queries whether OneCore coordinate transform mode is enabled.
@@ -27309,7 +27912,9 @@ NTAPI
 NtIsOneCoreTransformMode(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtKSTInitialize routine initializes the kernel spatial transform (KST) subsystem.
@@ -27334,6 +27939,8 @@ NtKSTInitialize(
  * \returns A native LOGICAL result; success semantics are not established.
  * \remarks x86 has no argument cleanup. Successful waiting and session thread lifecycle are not
  * established by export presence.
+ * \remarks The blocking KST path passes a null timeout to its I/O
+ * completion dispatcher. This wait has no deadline clock.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -27342,21 +27949,20 @@ NTAPI
 NtKSTWait(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtMapVisualRelativePoints routine maps coordinates relative to composition visuals. It is
  * reached by MapVisualRelativePoints with seven unchanged arguments, including an in-place
- * Points array. Full visual ownership and coordinate semantics are not established by this
- * entry review.
+ * Points array. Full visual ownership and coordinate semantics are not established by this entry review.
  *
- * \param SourceVisual Source composition visual.
- * \param TargetVisual Target composition visual.
- * \param PointCount Number of points in Points.
- * \param Points Array of points updated in place.
- * \param SourceDpi Source DPI value.
- * \param TargetDpi Target DPI value.
- * \param Flags Mapping flags.
+ * \param SourceVisual The 64-bit identifier of the source visual.
+ * \param TargetVisual The 64-bit identifier of the target visual.
+ * \param PointCount The number of points in each array.
+ * \param Points An array of points relative to the source visual.
+ * \param MappedPoints An array that receives the points relative to the target visual.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -27364,14 +27970,13 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtMapVisualRelativePoints(
-    _In_ ULONG_PTR SourceVisual,
-    _In_ ULONG_PTR TargetVisual,
+    _In_ ULONG64 SourceVisual,
+    _In_ ULONG64 TargetVisual,
     _In_ ULONG PointCount,
-    _Inout_updates_(PointCount) PPOINT Points,
-    _In_ ULONG SourceDpi,
-    _In_ ULONG TargetDpi,
-    _In_ ULONG Flags
+    _In_reads_(PointCount) const POINT* Points,
+    _Out_writes_(PointCount) PPOINT MappedPoints
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -27425,6 +28030,7 @@ NtUserActivateKeyboardLayout(
     _In_ ULONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserAddVisualIdentifier routine associates a visual identifier LUID with a composition input sink.
@@ -27441,6 +28047,7 @@ NtUserAddVisualIdentifier(
     _In_ HANDLE CompositionInputSink,
     _In_ PLUID Luid
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -27465,8 +28072,7 @@ NtUserAttachThreadInput(
 
 // rev
 /**
- * The NtUserAutoRotateScreen routine enables or disables automatic display screen rotation based on
- * orientation sensor data.
+ * The NtUserAutoRotateScreen routine enables or disables automatic display screen rotation based on orientation sensor data.
  *
  * \param Enable Non-zero to enable auto-rotation; 0 to disable.
  * \returns LONG The resulting screen rotation, or -1 on failure.
@@ -27517,10 +28123,10 @@ NtUserBlockInput(
     _In_ BOOL BlockInput
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
- * The NtUserBroadcastThemeChangeEvent routine broadcasts a desktop theme change notification event
- * to top-level windows.
+ * The NtUserBroadcastThemeChangeEvent routine broadcasts a desktop theme change notification event to top-level windows.
  *
  * \param wParam Message-specific WPARAM parameter.
  * \param lParam Message-specific LPARAM parameter.
@@ -27534,8 +28140,9 @@ NtUserBroadcastThemeChangeEvent(
     _In_ WPARAM wParam,
     _In_ LPARAM lParam
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtUserCanCurrentThreadChangeForeground routine determines whether the calling thread is
@@ -27550,12 +28157,11 @@ NTAPI
 NtUserCanCurrentThreadChangeForeground(
     VOID
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 // rev
 /**
- * The NtUserCheckProcessSession routine checks a process for the compositor. ProcessId is a 32-bit identifier. The caller must
- * be DWM.
+ * The NtUserCheckProcessSession routine checks a process for the compositor. ProcessId is a 32-bit identifier. The caller must be DWM.
  *
  * \param[in] ProcessId Process identifier.
  */
@@ -27599,6 +28205,7 @@ NtUserClearForeground(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserConfigureActivationObject routine updates the selected state bits of an activation object.
@@ -27623,6 +28230,7 @@ NtUserConfigureActivationObject(
     _In_ ULONG StateMask,
     _In_ ULONG State
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -27660,10 +28268,10 @@ NtUserCreateLocalMemHandle(
     _Out_opt_ PULONG BytesNeeded
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
- * The NtUserCreatePalmRejectionDelayZone routine registers a palm rejection exclusion or delay zone
- * for touch input.
+ * The NtUserCreatePalmRejectionDelayZone routine registers a palm rejection exclusion or delay zone for touch input.
  *
  * \param VisualInputSink Pointer to the input sink of the visual that owns the delay zone.
  * \param DelayZoneRect Pointer to a RECT structure describing the delay zone.
@@ -27686,6 +28294,7 @@ NtUserCreatePalmRejectionDelayZone(
     _In_opt_ PRECT TargetRect,
     _In_ ULONG Delay
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -27746,6 +28355,7 @@ NtUserDdeInitialize(
     _In_ ULONG_PTR ClientContext
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserDestroyActivationObject routine destroys a window activation context object.
@@ -27760,11 +28370,12 @@ NTAPI
 NtUserDestroyActivationObject(
     _In_ PVOID ActivationObject
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
- * The NtUserDestroyPalmRejectionDelayZone routine destroys a previously registered touch palm
- * rejection delay zone.
+ * The NtUserDestroyPalmRejectionDelayZone routine destroys a previously registered touch palm rejection delay zone.
  *
  * \param DelayZoneId Identifier of the palm rejection delay zone to destroy.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -27776,6 +28387,7 @@ NTAPI
 NtUserDestroyPalmRejectionDelayZone(
     _In_ ULONG DelayZoneId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 // rev
 /**
@@ -27824,8 +28436,7 @@ NtUserDrainThreadCoreMessagingCompletions(
 
 // rev
 /**
- * The NtUserDwmGetRemoteSessionOcclusionEvent routine retrieves or triggers the remote session
- * occlusion notification event.
+ * The NtUserDwmGetRemoteSessionOcclusionEvent routine retrieves or triggers the remote session occlusion notification event.
  * \returns HANDLE value.
  */
 _Kernel_entry_
@@ -27850,6 +28461,24 @@ NTAPI
 NtUserDwmGetRemoteSessionOcclusionState(
     VOID
     );
+
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
+// rev
+/**
+ * The NtUserDwmGetThreadDesktopID routine retrieves the identifier of the desktop assigned to a thread.
+ *
+ * \param ThreadId The identifier of the thread.
+ * \returns The desktop identifier, or zero if the call failed.
+ * \remarks Added by a servicing update. Only the Desktop Window Manager process can call this routine.
+ */
+_Kernel_entry_
+NTSYSCALLAPI
+ULONG64
+NTAPI
+NtUserDwmGetThreadDesktopID(
+    _In_ ULONG ThreadId
+    );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -27897,8 +28526,7 @@ NtUserDwmLockScreenUpdates(
 
 // rev
 /**
- * The NtUserEnableIAMAccess routine enables or disables Input Access Manager (IAM) access using a
- * previously acquired key.
+ * The NtUserEnableIAMAccess routine enables or disables Input Access Manager (IAM) access using a previously acquired key.
  *
  * \param AccessInput IAM access key obtained from NtUserAcquireIAMKey.
  * \param Enable TRUE to enable access, FALSE to disable.
@@ -27951,10 +28579,10 @@ NtUserEnsureDpiDepSysMetCacheForPlateau(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserEnsureDpiMetricsForDpi routine ensures that system DPI metrics are initialized for the
- * specified DPI value.
+ * The NtUserEnsureDpiMetricsForDpi routine ensures that system DPI metrics are initialized for the specified DPI value.
  *
  * \param Dpi Dots per inch (DPI) value to ensure metrics for.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -27982,6 +28610,7 @@ NTAPI
 NtUserEnsureDpiServerInfoForDpi(
     _In_ USHORT Dpi
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -28015,6 +28644,7 @@ NtUserForceEnableNumpadTranslation(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserGetActiveProcessesDpis routine queries DPI awareness and scaling settings across active desktop processes.
@@ -28027,6 +28657,7 @@ NTAPI
 NtUserGetActiveProcessesDpis(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
@@ -28101,7 +28732,7 @@ NtUserGetCIMSSM(
 /**
  * The NtUserGetClassInfoEx routine retrieves information about a window class.
  *
- * \param Instance Module instance owning the class, or 0 for system classes.
+ * \param Instance Module instance owning the class, or NULL for system classes.
  * \param ClassName Pointer to a UNICODE_STRING containing the class name or class atom.
  * \param WndClassEx Pointer to a WNDCLASSEX structure receiving class attributes.
  * \param MenuName Pointer to a buffer receiving the menu resource name.
@@ -28113,7 +28744,7 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtUserGetClassInfoEx(
-    _In_ LONG Instance,
+    _In_opt_ HINSTANCE Instance,
     _In_ PUNICODE_STRING ClassName,
     _Out_ PVOID WndClassEx,
     _Out_ PVOID MenuName,
@@ -28149,6 +28780,7 @@ NtUserGetDoubleClickTime(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserGetDpiForCurrentProcess routine retrieves the DPI value associated with the calling process.
@@ -28164,6 +28796,7 @@ NTAPI
 NtUserGetDpiForCurrentProcess(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 /**
  * The NtUserGetGUIThreadInfo routine retrieves information about the active window or a specified GUI thread.
@@ -28201,12 +28834,13 @@ NtUserGetGuiResources(
     _In_ ULONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
- * The NtUserGetHDevName routine retrieves the device name string associated with an HDEV graphics device.
+ * The NtUserGetHDevName routine retrieves the device name string of the graphics device behind a monitor.
  *
- * \param DeviceHandle Handle or identifier of the display device (HDEV).
- * \param DeviceName Pointer to a buffer or UNICODE_STRING receiving the display device name.
+ * \param MonitorHandle A handle to the monitor.
+ * \param DeviceName A pointer to a buffer of 32 characters that receives the display device name.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -28214,20 +28848,20 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtUserGetHDevName(
-    _In_ LONG DeviceHandle,
-    _Out_ PVOID DeviceName
+    _In_ HMONITOR MonitorHandle,
+    _Out_writes_(32) PWSTR DeviceName
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 // rev
 /**
  * The NtUserGetHimetricScaleFactorFromPixelLocation routine calculates HIMETRIC-to-pixel scaling
  * factors for a screen coordinate.
  *
- * \param PointerId Pointer or touch device identifier.
- * \param Point Packed pixel coordinate or point structure.
+ * \param DeviceHandle A handle to the pointer device.
+ * \param Point The pixel location.
  * \param ScaleX Pointer to a variable receiving the horizontal scaling factor.
  * \param ScaleY Pointer to a variable receiving the vertical scaling factor.
- * \param Param5 Additional conversion options or DPI parameter.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -28235,13 +28869,13 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtUserGetHimetricScaleFactorFromPixelLocation(
-    _In_ LONG_PTR PointerId,
-    _In_ LONG_PTR Point,
+    _In_ HANDLE DeviceHandle,
+    _In_ POINT Point,
     _Out_ PULONG ScaleX,
-    _Out_ PULONG ScaleY,
-    _In_ ULONG_PTR Param5
+    _Out_ PULONG ScaleY
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserGetInputContainerId routine retrieves the device container identifier (GUID) for an input device.
@@ -28262,6 +28896,7 @@ NtUserGetInputContainerId(
     _In_ LONG_PTR Param3,
     _Out_ PULONG ContainerId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -28299,6 +28934,7 @@ NtUserGetInputLocaleInfo(
     _Out_ PVOID LocaleInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserGetInteractiveControlDeviceInfo routine retrieves device information for an interactive control device.
@@ -28332,7 +28968,9 @@ NtUserGetInteractiveControlInfo(
     _In_ ULONG ControlId,
     _Out_ PVOID ControlInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserGetInteractiveCtrlSupportedWaveforms routine retrieves the supported haptic waveforms
@@ -28353,6 +28991,7 @@ NtUserGetInteractiveCtrlSupportedWaveforms(
     _Out_opt_ PVOID Buffer,
     _Inout_ PULONG BufferSize
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -28388,10 +29027,10 @@ NtUserGetKeyState(
     _In_ ULONG VirtualKey
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserGetKeyboardInputThreadId routine retrieves the thread ID currently receiving keyboard
- * focus or input.
+ * The NtUserGetKeyboardInputThreadId routine retrieves the thread ID currently receiving keyboard focus or input.
  *
  * \param Param1 Unconfirmed thread or queue query parameter.
  * \returns ULONG The identifier of the thread receiving keyboard input.
@@ -28406,7 +29045,9 @@ NTAPI
 NtUserGetKeyboardInputThreadId(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 // rev
 /**
  * The NtUserGetKeyboardLayout routine retrieves the active input locale identifier (keyboard
@@ -28422,6 +29063,7 @@ NTAPI
 NtUserGetKeyboardLayout(
     _In_ ULONG ThreadId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS5)
 
 // rev
 /**
@@ -28542,8 +29184,7 @@ NtUserGetObjectInformation(
 
 // rev
 /**
- * The NtUserGetPhysicalDeviceRect routine retrieves the physical bounding rectangle for a display
- * or pointer device.
+ * The NtUserGetPhysicalDeviceRect routine retrieves the physical bounding rectangle for a display or pointer device.
  *
  * \param DeviceId Identifier of the physical device.
  * \param Rect Pointer to a RECT structure receiving the physical device bounds.
@@ -28578,6 +29219,7 @@ NtUserGetProcessDefaultLayout(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserGetProcessDpiAwarenessContext routine queries the internal 32-bit DPI-awareness context for a process. ProcessHandle is an
@@ -28595,6 +29237,7 @@ NTAPI
 NtUserGetProcessDpiAwarenessContext(
     _In_opt_ HANDLE ProcessHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 /**
  * The NtUserGetProcessUIContextInformation routine retrieves the UI context and immersive status of a process.
@@ -28613,6 +29256,7 @@ NtUserGetProcessUIContextInformation(
     _Out_ PPROCESS_UICONTEXT_INFORMATION UIContext
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserGetSystemContentRects routine retrieves system content rectangles for layout calculations. Count is required and
@@ -28633,7 +29277,9 @@ NtUserGetSystemContentRects(
     _Inout_ PULONG Count,
     _Out_writes_opt_(*Count) PRECT Rects
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 // rev
 /**
  * The NtUserGetSystemDpiForProcess routine queries stored system DPI for a GUI process. NULL and NtCurrentProcess select the
@@ -28651,6 +29297,7 @@ NTAPI
 NtUserGetSystemDpiForProcess(
     _In_opt_ HANDLE ProcessHandle
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS4)
 
 /**
  * The NtUserGetThreadState routine retrieves state information for the current user thread.
@@ -28666,6 +29313,7 @@ NtUserGetThreadState(
     _In_ ULONG UserThreadState
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserGetUniformSpaceMapping routine retrieves a driver uniform-space mapping for a validated shared USER handle.
@@ -28682,6 +29330,7 @@ NtUserGetUniformSpaceMapping(
     _In_ LONG_PTR Handle,
     _Out_writes_bytes_(16) PVOID Mapping
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -28793,8 +29442,7 @@ NtUserInitialize(
 
 // rev
 /**
- * The NtUserInitializeClientPfnArrays routine registers user32 client dispatch function pointer
- * arrays with win32k.
+ * The NtUserInitializeClientPfnArrays routine registers user32 client dispatch function pointer arrays with win32k.
  *
  * \param ClientProcsA Optional pointer to the ANSI client window procedure dispatch table.
  * \param ClientProcsW Optional pointer to the Unicode client window procedure dispatch table.
@@ -28813,6 +29461,7 @@ NtUserInitializeClientPfnArrays(
     _In_ LONG_PTR Instance
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserInitializeGenericHidInjection routine initializes generic HID input injection for a simulated device.
@@ -28830,6 +29479,7 @@ NtUserInitializeGenericHidInjection(
     _In_ struct _RIMIDE_GENERIC_HID_DEVICE_PROPERTIES* PDeviceProperties,
     _Out_writes_(1) HANDLE* PhDevice
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -28851,6 +29501,7 @@ NtUserInjectDeviceInput(
     _In_ ULONG Count
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserInjectGenericHidInput routine injects a raw HID report into an initialized synthetic HID device.
@@ -28870,6 +29521,7 @@ NtUserInjectGenericHidInput(
     _In_reads_(UlInputReportLength) const PUCHAR PInputReport,
     _In_ ULONG UlInputReportLength
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 // rev
 /**
@@ -28907,6 +29559,7 @@ NtUserInjectMouseInput(
     _In_ ULONG Count
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserInteractiveControlQueryUsage routine queries usage capabilities for an interactive control device.
@@ -28929,7 +29582,9 @@ NtUserInteractiveControlQueryUsage(
     _In_ USHORT Param4,
     _Out_ PULONG Usage
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserInternalToUnicode routine dispatches internal Unicode conversion through the
@@ -28957,6 +29612,7 @@ NtUserInternalToUnicode(
     _In_ LONG_PTR Param5,
     _In_ LONG_PTR Param6
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
@@ -28971,10 +29627,10 @@ NtUserIsMouseInputEnabled(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserIsUtilitySession routine determines whether the current caller is executing in a
- * Windows utility session.
+ * The NtUserIsUtilitySession routine determines whether the current caller is executing in a Windows utility session.
  * \returns BOOLEAN TRUE if the caller is running in a utility session, otherwise FALSE.
  */
 _Kernel_entry_
@@ -28984,6 +29640,7 @@ NTAPI
 NtUserIsUtilitySession(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -29056,6 +29713,7 @@ NtUserMNDragOver(
     _Out_ PVOID DragOverInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserMapPointsByVisualIdentifier routine transforms coordinates between visual spaces
@@ -29079,6 +29737,7 @@ NtUserMapPointsByVisualIdentifier(
     _In_ PVOID Points,
     _Out_ PVOID MappedPoints
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -29098,6 +29757,7 @@ NtUserMapVirtualKeyEx(
     _In_ LONG UseLayout
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
  * The NtUserMinInitialize routine performs minimal user-mode subsystem initialization for a process.
@@ -29112,6 +29772,7 @@ NTAPI
 NtUserMinInitialize(
     _In_ LONG_PTR Param1
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
 // rev
 /**
@@ -29197,8 +29858,7 @@ NtUserPrepareForLogoff(
 
 // rev
 /**
- * The NtUserProcessConnect routine connects a process to the win32k subsystem and establishes
- * shared memory mapping.
+ * The NtUserProcessConnect routine connects a process to the win32k subsystem and establishes shared memory mapping.
  *
  * \param ProcessHandle Handle to the process connecting to win32k.
  * \param ConnectInfoLength Size, in bytes, of the ConnectInfo structure.
@@ -29215,6 +29875,7 @@ NtUserProcessConnect(
     _Inout_ PVOID ConnectInfo
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 // rev
 /**
  * The NtUserProcessInkFeedbackCommand routine processes an inking feedback control command.
@@ -29233,10 +29894,10 @@ NtUserProcessInkFeedbackCommand(
     _In_reads_bytes_(BufferLength) PVOID Buffer,
     _In_ ULONG BufferLength
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS2)
 
 /**
- * The NtUserQueryInformationThread routine queries information about a GUI thread according to the
- * specified information class.
+ * The NtUserQueryInformationThread routine queries information about a GUI thread according to the specified information class.
  *
  * \param ThreadHandle A handle to the target thread.
  * \param ThreadInformationClass The thread information class selector (USERTHREADINFOCLASS).
@@ -29300,6 +29961,7 @@ NtUserRegisterClassExWOW(
     _In_ ULONG_PTR Param7
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserRegisterCoreMessagingEndPoint routine registers a CoreMessaging communications endpoint
@@ -29314,9 +29976,10 @@ NTSYSCALLAPI
 BOOL
 NTAPI
 NtUserRegisterCoreMessagingEndPoint(
-    _In_ LONG_PTR EndPointType,
+    _In_ ULONG EndPointType,
     _In_ PVOID EndPointInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -29376,8 +30039,7 @@ NtUserRegisterServicesProcess(
 
 // rev
 /**
- * The NtUserRegisterSessionPort routine registers an LPC or ALPC communication port for session
- * management and notifications.
+ * The NtUserRegisterSessionPort routine registers an LPC or ALPC communication port for session management and notifications.
  *
  * \param SessionPort A pointer to the session communication port object or handle.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -29443,7 +30105,7 @@ NtUserReleaseDwmHitTestWaiters(
     VOID
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 // rev
 /**
@@ -29463,7 +30125,7 @@ NtUserRemoteConnect(
     _In_ ULONG ConnectFlags,
     _In_ PWSTR DeviceName
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -29575,7 +30237,7 @@ NtUserRemoteReconnect(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10)
 /**
  * The NtUserRemoteRedrawRectangle routine redraws a rectangular region of the remote screen.
  *
@@ -29595,9 +30257,9 @@ NtUserRemoteRedrawRectangle(
     _In_ ULONG Right,
     _In_ ULONG Bottom
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 // rev
 /**
@@ -29611,7 +30273,7 @@ NTAPI
 NtUserRemoteRedrawScreen(
     VOID
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -29712,6 +30374,7 @@ NtUserRemoteThinwireStats(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 // rev
 /**
  * The NtUserRemoveInjectionDevice routine removes a synthetic input injection device handle
@@ -29728,7 +30391,9 @@ NTAPI
 NtUserRemoveInjectionDevice(
     _In_ HANDLE HDevice
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_TH2)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserRemoveVisualIdentifier routine removes an input-visual mapping identified by a captured read-only 8-byte LUID.
@@ -29743,6 +30408,7 @@ NTAPI
 NtUserRemoveVisualIdentifier(
     _In_ const LUID *Luid
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -29843,6 +30509,7 @@ NtUserSendInput(
     _In_ LONG Size
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserSendInteractiveControlHapticsReport routine sends a haptic feedback vibration or
@@ -29862,6 +30529,7 @@ NtUserSendInteractiveControlHapticsReport(
     _In_ LONG DataSize,
     _In_ PVOID FeedbackData
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 // rev
 /**
@@ -29937,6 +30605,7 @@ NtUserSetFeatureReportResponse(
     _In_ ULONG Count
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserSetForegroundRedirectionForActivationObject routine associates an activation-object LUID with a foreground-redirection LUID. Both
@@ -29952,11 +30621,12 @@ NtUserSetForegroundRedirectionForActivationObject(
     _In_ const LUID *ActivationObject,
     _In_ const LUID *RedirectionInfo
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserSetGUISystemInformation routine sets GUI system information; the implementation
- * supports Copilot-key remapping.
+ * The NtUserSetGUISystemInformation routine sets GUI system information; the implementation supports Copilot-key remapping.
  * \param InformationClass Must be zero for Copilot-key remapping.
  * \param Information Pointer to a USHORT containing 0, VK_APPS (93), or VK_RCONTROL (163).
  * \param InformationLength Must be 2 for information class zero.
@@ -29974,10 +30644,10 @@ NtUserSetGUISystemInformation(
     _In_reads_bytes_(InformationLength) const VOID *Information,
     _In_ ULONG InformationLength
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 /**
- * The NtUserSetInformationThread routine sets information for a GUI thread according to the
- * specified information class.
+ * The NtUserSetInformationThread routine sets information for a GUI thread according to the specified information class.
  *
  * \param ThreadHandle A handle to the target thread.
  * \param ThreadInformationClass The thread information class selector (USERTHREADINFOCLASS).
@@ -29996,10 +30666,10 @@ NtUserSetInformationThread(
     _In_ ULONG ThreadInformationLength
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 // rev
 /**
- * The NtUserSetInputServiceState routine sets the operational state and availability flags of the
- * system input service.
+ * The NtUserSetInputServiceState routine sets the operational state and availability flags of the system input service.
  *
  * \param State Input service state identifier or operating mode.
  * \param Enable Nonzero to enable the state; zero to disable.
@@ -30013,7 +30683,9 @@ NtUserSetInputServiceState(
     _In_ ULONG State,
     _In_ LONG Enable
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_20H1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserSetInteractiveControlFocus routine sets input routing focus to a specific interactive
@@ -30057,11 +30729,12 @@ NtUserSetInteractiveCtrlRotationAngle(
     _In_ ULONG Param4,
     _In_ ULONG_PTR Param5
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
- * The NtUserSetJobUILimits routine configures user interface restrictions and permission limits for
- * a job object.
+ * The NtUserSetJobUILimits routine configures user interface restrictions and permission limits for a job object.
  *
  * \param Handle A handle to the job object.
  * \param UIRestrictionsClass UI limit flags (e.g. JOB_OBJECT_UILIMIT_HANDLES, JOB_OBJECT_UILIMIT_READCLIPBOARD).
@@ -30075,6 +30748,7 @@ NtUserSetJobUILimits(
     _In_ HANDLE Handle,
     _In_ ULONG UIRestrictionsClass
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -30132,6 +30806,7 @@ NtUserSetProcessDefaultLayout(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserSetProcessDpiAwarenessContext routine sets the process default DPI awareness context to
@@ -30166,11 +30841,13 @@ NTSYSCALLAPI
 LOGICAL
 NTAPI
 NtUserSetProcessInteractionFlags(
-    _In_ BOOL EnableForegroundBoost,
-    _In_ BOOL EnableEnergyTracking,
-    _In_ BOOL EnableInputRouting
+    _In_ BOOLEAN EnableForegroundBoost,
+    _In_ BOOLEAN EnableEnergyTracking,
+    _In_ BOOLEAN EnableInputRouting
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserSetProcessLaunchForegroundPolicy routine configures foreground activation and window
@@ -30188,7 +30865,9 @@ NtUserSetProcessLaunchForegroundPolicy(
     _In_ ULONG ProcessId,
     _In_ ULONG Policy
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 // rev
 /**
  * The NtUserSetProcessMousewheelRoutingMode routine sets the mouse wheel routing mode for the
@@ -30204,6 +30883,7 @@ NTAPI
 NtUserSetProcessMousewheelRoutingMode(
     _In_ ULONG Mode
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_19H1)
 
 // rev
 /**
@@ -30238,6 +30918,7 @@ NtUserSetProcessUIAccessZorder(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 // rev
 /**
  * The NtUserSetProcessWin32Capabilities routine grants or revokes win32k capabilities for one or more processes.
@@ -30263,6 +30944,7 @@ NtUserSetProcessWin32Capabilities(
     _In_reads_(Count) const USER_PROCESS_CAP_ENTRY* Capabilities,
     _In_ ULONG Count
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -30301,12 +30983,12 @@ NtUserSetSysColors(
     _In_ ULONG Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
  * The NtUserSetSystemContentRects routine replaces system content rectangles used for desktop layout. The entry requires the
  * windowManagementSystem capability, Count in 1..4, and a non-NULL read-only array of 16-byte
- * RECTs. It captures Count * 16 bytes before dispatch. Native alignment is 4 bytes; WoW64
- * accepts byte alignment.
+ * RECTs. It captures Count * 16 bytes before dispatch. Native alignment is 4 bytes; WoW64 accepts byte alignment.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -30316,6 +30998,7 @@ NtUserSetSystemContentRects(
     _In_ ULONG Count,
     _In_reads_(Count) const RECT *Rects
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 
@@ -30337,6 +31020,7 @@ NtUserSetTSFEventState(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
  * The NtUserSetTargetForResourceBrokering routine associates or clears a resource-brokering target thread under restricted process
@@ -30356,8 +31040,9 @@ NtUserSetTargetForResourceBrokering(
     _In_ ULONG Flags,
     _In_ ULONG ThreadId
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 // rev
 /**
@@ -30375,7 +31060,7 @@ NtUserSetThreadInputBlocked(
     _In_ ULONG ThreadId,
     _In_ BOOL InputBlocked
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10)
 
 // rev
 /**
@@ -30412,7 +31097,7 @@ NtUserSetThreadState(
     _In_ LONG Mask
     );
 
-#if (PHNT_VERSION >= PHNT_WINDOWS_11)
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 // rev
 /**
@@ -30443,7 +31128,7 @@ NtUserSetUserObjectCapability(
     _In_ PSID CapabilitySid,
     _In_ BOOL Remove
     );
-#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_24H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -30463,6 +31148,7 @@ NtUserSetWatermarkStrings(
     );
 #endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 // rev
 /**
  * The NtUserShellHandwritingDelegateInput routine delegates shell handwriting input streams to a
@@ -30503,8 +31189,7 @@ NtUserShellHandwritingHandleDelegatedInput(
 
 // rev
 /**
- * The NtUserShellHandwritingUndelegateInput routine revokes handwriting input delegation from the
- * specified target thread.
+ * The NtUserShellHandwritingUndelegateInput routine revokes handwriting input delegation from the specified target thread.
  *
  * \param ThreadId The thread identifier from which handwriting input is undelegated.
  * \param InputType The handwriting input type being revoked.
@@ -30518,6 +31203,7 @@ NtUserShellHandwritingUndelegateInput(
     _In_ ULONG ThreadId,
     _In_ ULONG InputType
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11_22H2)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -30526,6 +31212,9 @@ NtUserShellHandwritingUndelegateInput(
  * \param Timeout The duration in milliseconds to display the startup cursor.
  * \returns TRUE on success, FALSE otherwise.
  * \remarks Previously exposed via NtUserCallOneParam(SFI_SHOWSTARTGLASS).
+ * \remarks The modern feature path returns immediately. The legacy
+ * path adds the argument in milliseconds to the system tick count to set a
+ * cursor-hide deadline. The legacy path does not block until that deadline.
  */
 _Success_(return != 0)
 _Kernel_entry_
@@ -30589,10 +31278,10 @@ NtUserSoundSentry(
     VOID
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 // rev
 /**
- * The NtUserStopAndEndInertia routine terminates active inertia physics calculation processing for
- * a pointer interaction.
+ * The NtUserStopAndEndInertia routine terminates active inertia physics calculation processing for a pointer interaction.
  *
  * \param PointerId The identifier of the pointer interaction.
  * \param Flags Flags specifying inertia stopping behavior.
@@ -30606,6 +31295,7 @@ NtUserStopAndEndInertia(
     _In_ LONG_PTR PointerId,
     _In_ ULONG Flags
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS3)
 
 #if (PHNT_VERSION >= PHNT_WINDOWS_11)
 /**
@@ -30645,14 +31335,14 @@ NtUserSystemParametersInfo(
     _In_ CHAR Flags
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 // rev
 /**
  * The NtUserSystemParametersInfoForDpi routine retrieves DPI-scaled parameter records. The entry accepts actions 41, 31 and 45 with
  * exact UiParam byte sizes 504, 92 and 108 respectively, requires nonzero Dpi and a non-NULL
  * buffer, and reads its initial first ULONG. Action 31 returns LOGFONTW: its first ULONG is
  * lfHeight, not cbSize. The entire local record is copied back even on worker failure. Other
- * actions and wrong sizes fail with ERROR_INVALID_PARAMETER (87). Additional worker behavior is
- * private.
+ * actions and wrong sizes fail with ERROR_INVALID_PARAMETER (87). Additional worker behavior is private.
  *
  * \param[in,out] PvParam Supplies and receives the pv param.
  * \param[in] Flags Operation-specific flags.
@@ -30668,6 +31358,7 @@ NtUserSystemParametersInfoForDpi(
     _In_ LONG_PTR Flags,
     _In_ LONG Dpi
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_10_RS1)
 
 /**
  * The NtUserTestForInteractiveUser routine tests whether the specified logon session belongs to the interactive user.
@@ -30711,10 +31402,10 @@ NtUserToUnicodeEx(
     _In_opt_ HKL KeyboardLayout
     );
 
+#if (PHNT_VERSION >= PHNT_WINDOWS_11)
 // rev
 /**
- * The NtUserTraceLoggingSendMixedModeTelemetry routine emits mixed-mode application telemetry
- * events via TraceLogging.
+ * The NtUserTraceLoggingSendMixedModeTelemetry routine emits mixed-mode application telemetry events via TraceLogging.
  * \returns LOGICAL Non-zero on success, zero otherwise.
  */
 _Kernel_entry_
@@ -30724,12 +31415,12 @@ NTAPI
 NtUserTraceLoggingSendMixedModeTelemetry(
     VOID
     );
+#endif // (PHNT_VERSION >= PHNT_WINDOWS_11)
 
 /**
  * The NtUserTrackMouseEvent routine queries or configures window mouse tracking. Initialize cbSize to
  * sizeof(TRACKMOUSEEVENT): 24 bytes x64 or 16 bytes WoW64. TME_QUERY copies the record back;
- * ordinary registration consumes input. WoW64 copies converted fields back even on native
- * failure.
+ * ordinary registration consumes input. WoW64 copies converted fields back even on native failure.
  *
  * \param[in,out] EventTrack Supplies and receives the event track.
  */
@@ -30794,8 +31485,7 @@ NtUserUnregisterClass(
 
 // rev
 /**
- * The NtUserUnregisterSessionPort routine unregisters the current session DWM port and performs DWM
- * process shutdown cleanup.
+ * The NtUserUnregisterSessionPort routine unregisters the current session DWM port and performs DWM process shutdown cleanup.
  * \returns TRUE on success. Non-DWM callers receive FALSE and ERROR_ACCESS_DENIED.
  * \remarks This routine takes no arguments.
  */
@@ -30902,6 +31592,9 @@ NtUserVkKeyScanEx(
  * \param Timeout The time-out interval, in milliseconds.
  * \param Flags Wait flags or options.
  * \returns ULONG 0 if the process is idle, WAIT_TIMEOUT on time-out, or WAIT_FAILED on failure.
+ * \remarks The inspected poll-and-wait helper uses unbiased interrupt
+ * time for each relative dispatcher wait and tick count for its elapsed budget
+ * across polls.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -30915,9 +31608,10 @@ NtUserWaitForInputIdle(
 
 // rev
 /**
- * The NtUserWaitForRedirectionStartComplete routine waits for visual input redirection subsystem
- * startup to complete.
+ * The NtUserWaitForRedirectionStartComplete routine waits for visual input redirection subsystem startup to complete.
  * \returns BOOL TRUE if successful, FALSE otherwise.
+ * \remarks This passes a null timeout to KeWaitForSingleObject,
+ * so this wait has no deadline clock.
  */
 _Kernel_entry_
 NTSYSCALLAPI
@@ -30977,8 +31671,7 @@ NtVisualCaptureBits(
 // rev
 /**
  * The PackDDElParam routine packs two pointer-sized DDE message values. The message selector is
- * ULONG and payloads are ULONG_PTR. The message determines whether storage is allocated;
- * release through FreeDDElParam.
+ * ULONG and payloads are ULONG_PTR. The message determines whether storage is allocated; release through FreeDDElParam.
  *
  * \param Msg DDE message identifier.
  * \param UiLo Low DDE value.
@@ -31167,8 +31860,7 @@ RemoveInjectionDevice(
 
 // rev
 /**
- * The RemoveThreadTSFEventAwareness routine removes Text Services Framework event awareness from
- * the calling thread.
+ * The RemoveThreadTSFEventAwareness routine removes Text Services Framework event awareness from the calling thread.
  *
  * \param StateFlags State flags to remove.
  * \returns LOGICAL Non-zero on success, zero otherwise.
@@ -31222,8 +31914,7 @@ ReuseDDElParam(
 // rev
 /**
  * The ScaleRgn routine is a direct client thunk to NtGdiScaleRgn. Argument order and result are
- * forwarded unchanged. Kernel-side behavior is not independently implemented by this client
- * wrapper.
+ * forwarded unchanged. Kernel-side behavior is not independently implemented by this client wrapper.
  *
  * \param hdc Device context handle.
  * \param hrgn Region handle to scale.
@@ -31741,8 +32432,7 @@ UspAllocTemp(
  * The UspFreeMem routine frees memory used by Uniscribe.
  *
  * Releases a language-pack allocation by value, not by address of the pointer. NULL returns
- * E_INVALIDARG (0x80070057). Returns HRESULT and does not clear the caller variable; free only
- * allocator-owned storage.
+ * E_INVALIDARG (0x80070057). Returns HRESULT and does not clear the caller variable; free only allocator-owned storage.
  */
 NTSYSAPI
 HRESULT
@@ -31833,8 +32523,7 @@ WaitForRedirectionStartComplete(
 
 // rev
 /**
- * The _UserTestTokenForInteractive routine verifies whether a security token represents an
- * interactive logon session.
+ * The _UserTestTokenForInteractive routine verifies whether a security token represents an interactive logon session.
  *
  * \param TokenHandle Handle to the access token to test.
  * \param InteractiveFlags Pointer receiving interactive session validation flags or attributes.
@@ -31895,23 +32584,24 @@ cGetTTFFromFOT(
 
 // rev
 /**
- * The ftsWordBreak routine performs word break processing on text strings.
+ * The ftsWordBreak routine splits a string into words.
  *
- * \param[in] Param1 First parameter.
- * \param[in] Param2 Second parameter.
- * \param[in,out] Param3 Third parameter.
- * \param[in] Param4 Fourth parameter.
- * \param[in] Param5 Fifth parameter.
+ * \param[in] String The string to analyze.
+ * \param[in] StringLength The number of characters in the string.
+ * \param[out] WordLengths An array that receives the length of each word, ending with zero.
+ * \param[in] WordLengthsCount The number of elements in the array.
+ * \param[in] Charset The character set of the string.
+ * \remarks The parameter names are inferred.
  */
 NTSYSAPI
 LONG_PTR
 NTAPI
 ftsWordBreak(
-    _In_ LONG Param1,
-    _In_ LONG Param2,
-    _Inout_ PVOID Param3,
-    _In_ LONG Param4,
-    _In_ LONG Param5
+    _In_ PCVOID String,
+    _In_ LONG StringLength,
+    _Out_writes_(WordLengthsCount) PUCHAR WordLengths,
+    _In_ LONG WordLengthsCount,
+    _In_ LONG Charset
     );
 
 // rev

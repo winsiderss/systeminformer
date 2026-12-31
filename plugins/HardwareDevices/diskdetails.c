@@ -538,12 +538,12 @@ VOID DiskDeviceQueryFileSystem(
                     if (PhWindowsVersion >= WINDOWS_10)
                     {
                         LARGE_INTEGER frequency;
-                        FLOAT volumeTrimTime;
-                        FLOAT fileTrimTime;
+                        DOUBLE volumeTrimTime;
+                        DOUBLE fileTrimTime;
 
                         PhQueryPerformanceFrequency(&frequency);
-                        volumeTrimTime = (FLOAT)buffer->NtfsStatistics.VolumeTrimTime / (FLOAT)frequency.QuadPart;
-                        fileTrimTime = (FLOAT)buffer->NtfsStatistics.FileLevelTrimTime / (FLOAT)frequency.QuadPart;
+                        volumeTrimTime = (DOUBLE)buffer->NtfsStatistics.VolumeTrimTime / (DOUBLE)frequency.QuadPart;
+                        fileTrimTime = (DOUBLE)buffer->NtfsStatistics.FileLevelTrimTime / (DOUBLE)frequency.QuadPart;
 
                         PhSetListViewSubItem(Context->ListViewHandle, DISKDRIVE_DETAILS_INDEX_VOLUME_TRIM_COUNT, column,
                             PhaFormatUInt64(buffer->NtfsStatistics.VolumeTrimCount, TRUE)->Buffer);

@@ -19,11 +19,11 @@ VOID EtGpuMiniInformationInitializing(
 {
     PH_MINIINFO_LIST_SECTION section;
 
-    memset(&section, 0, sizeof(PH_MINIINFO_LIST_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_MINIINFO_LIST_SECTION));
     section.Callback = EtpGpuListSectionCallback;
     Pointers->CreateListSection(L"GPU", 0, &section);
 
-    memset(&section, 0, sizeof(PH_MINIINFO_LIST_SECTION));
+    RtlZeroMemory(&section, sizeof(PH_MINIINFO_LIST_SECTION));
     section.Callback = EtpGpuMemoryListSectionCallback;
     Pointers->CreateListSection(L"GPU Memory", 0, &section);
 }
@@ -122,7 +122,7 @@ int __cdecl EtpGpuListSectionProcessCompareFunction(
     result = singlecmp(block2->GpuNodeUtilization, block1->GpuNodeUtilization);
 
     if (result == 0)
-        result = uint64cmp(block2->GpuRunningTimeDelta.Value, block1->GpuRunningTimeDelta.Value);
+        result = uint64cmp(block2->GpuRunningTime, block1->GpuRunningTime);
     if (result == 0)
         result = singlecmp(node2->ProcessItem->CpuUsage, node1->ProcessItem->CpuUsage);
 

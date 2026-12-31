@@ -138,7 +138,7 @@ VOID AtpGetDotNetAssemblies(
         return;
     }
 
-    memset(&context, 0, sizeof(AT_ASSEMBLY_CONTEXT));
+    RtlZeroMemory(&context, sizeof(AT_ASSEMBLY_CONTEXT));
     AtInitializeRows(&context.Rows, Call->Arguments);
     context.NameContains = AtGetArgumentString(Call->Arguments, "name_contains");
     context.DynamicOnly = AtJsonGetObjectBoolean(Call->Arguments, "dynamic_only");

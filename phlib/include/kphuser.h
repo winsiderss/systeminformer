@@ -22,6 +22,7 @@ EXTERN_C_START
 #define KPH_SERVICE_NAME TEXT("KSystemInformer")
 #define KPH_OBJECT_NAME  TEXT("\\Driver\\KSystemInformer")
 #define KPH_PORT_NAME    TEXT("\\KSystemInformer")
+#define KPH_ALTITUDE     TEXT("385210.5")
 
 typedef struct _KPH_CONFIG_PARAMETERS
 {

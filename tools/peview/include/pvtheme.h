@@ -167,6 +167,10 @@ EXTERN_C BOOLEAN PvThemeDarkEnabled(
     VOID
     );
 
+EXTERN_C BOOLEAN PvThemeDarkPalette(
+    VOID
+    );
+
 _Ret_notnull_
 EXTERN_C PCPV_THEME_COLORS PvGetThemeColors(
     VOID
@@ -241,10 +245,6 @@ EXTERN_C VOID PvThemeApplyWindowFrame(
 // Custom draw handlers. Each returns a CDRF_* value and is only meaningful while
 // PvThemeEnabled(); the callers fall back to the default painting otherwise.
 
-LRESULT PvThemeDrawListViewGroup(
-    _In_ LPNMLVCUSTOMDRAW DrawInfo
-    );
-
 // Control-level prepaint: paints the rounded card behind every group before the
 // group headers and rows are drawn. Never returns CDRF_SKIPDEFAULT, so the caller
 // must merge the result with the rest of the custom draw chain.
@@ -276,10 +276,6 @@ VOID PvThemeApplyListViewGroupMetrics(
     _In_ HWND ListViewHandle
     );
 
-LRESULT PvThemeDrawButton(
-    _In_ LPNMCUSTOMDRAW DrawInfo
-    );
-
 // Glyph drawn to the left of a command bar button label, in the label color.
 typedef enum _PV_THEME_BUTTON_GLYPH
 {
@@ -298,7 +294,9 @@ VOID PvThemeRemoveButtonGlyph(
     );
 
 LRESULT PvThemeDrawSidebarItem(
-    _In_ LPNMTVCUSTOMDRAW DrawInfo
+    _In_ LPNMTVCUSTOMDRAW DrawInfo,
+    _In_ LONG AccentWidth,
+    _In_ LONG ItemInset
     );
 
 // Extra decoration a page paints on its own background, such as the General page

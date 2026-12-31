@@ -2881,6 +2881,22 @@ FORCEINLINE VOID PhResizingMinimumSize(
     }
 }
 
+FORCEINLINE VOID PhResizingMinimumDialogSize(
+    _In_ HWND WindowHandle,
+    _Inout_ PRECT Rect,
+    _In_ WPARAM Edge,
+    _In_ LONG MinimumWidth,
+    _In_ LONG MinimumHeight
+    )
+{
+    RECT minimumSize;
+
+    PhSetRect(&minimumSize, 0, 0, MinimumWidth, MinimumHeight);
+
+    if (MapDialogRect(WindowHandle, &minimumSize))
+        PhResizingMinimumSize(Rect, Edge, minimumSize.right, minimumSize.bottom);
+}
+
 /**
  * Moves and resizes a control to match another control's window rectangle.
  *
@@ -3107,6 +3123,7 @@ typedef struct _PH_LISTVIEW_CONTEXT
     HWND ListViewHandle;
     IListView* ListViewInterface;
     HANDLE ThreadId;
+    HWND HeaderHandle;
 } PH_LISTVIEW_CONTEXT, *PPH_LISTVIEW_CONTEXT;
 
 PHLIBAPI
@@ -3271,6 +3288,13 @@ PhListView_SetColumnWidth(
     _In_ PPH_LISTVIEW_CONTEXT Context,
     _In_ ULONG ColumnIndex,
     _In_ ULONG Width
+    );
+
+PHLIBAPI
+COLORREF
+NTAPI
+PhListView_GetBackgroundColor(
+    _In_ PPH_LISTVIEW_CONTEXT Context
     );
 
 _Success_(return)
@@ -4477,6 +4501,7 @@ PhGetWindowThemePalette(
 // the WM_PH_FIRST..WM_PH_LAST range (SystemInformer/include/mainwnd.h); consumed
 // by the theme subclass procedure and never forwarded to the original wndproc.
 #define WM_PH_THEME_INIT_DEFERRED (WM_APP + 107)
+#define WM_PH_FONT_ZOOM_CHANGED (WM_APP + 108)
 
 PHLIBAPI
 VOID
@@ -4560,6 +4585,27 @@ PhGetWindowShadowOwnerOccluders(
     );
 
 PHLIBAPI
+NTSTATUS
+PhGetInputMessageSource(
+    _Out_ INPUT_MESSAGE_SOURCE* InputMessageSource
+    );
+
+// Backdrop which fades the monitor behind a window and absorbs mouse input.
+
+PHLIBAPI
+BOOLEAN
+PhCreateWindowBackdrop(
+    _In_ HWND WindowHandle,
+    _In_ BYTE Opacity
+    );
+
+PHLIBAPI
+VOID
+PhDestroyWindowBackdrop(
+    _In_ HWND WindowHandle
+    );
+
+PHLIBAPI
 VOID
 NTAPI
 PhApplyThemeMode(
@@ -4597,6 +4643,12 @@ PhSetWindowThemeAttribute(
     _In_ ULONG AttributeId,
     _In_reads_bytes_(AttributeLength) PVOID Attribute,
     _In_ ULONG AttributeLength
+    );
+
+PHLIBAPI
+BOOLEAN
+PhIsDesktopCompositionEnabled(
+    VOID
     );
 
 PHLIBAPI
@@ -5023,6 +5075,22 @@ VOID PhPaintBufferAddDirtyRect(
     );
 
 // directdraw.cpp
+
+VOID PhDCompositionBoostCompositorClock(
+    _In_ BOOLEAN Enable
+    );
+
+HRESULT PhDCompGetActivationFactory(
+    _In_ PCWSTR RuntimeClass,
+    _In_ REFIID Riid,
+    _Out_ PVOID* Factory
+    );
+
+HRESULT PhDCompActivateInstance(
+    _In_ PCWSTR RuntimeClass,
+    _In_ REFIID Riid,
+    _Out_ PVOID* Instance
+    );
 
 HBITMAP PhCreateBitmapHandle(
     _In_ LONG Width,

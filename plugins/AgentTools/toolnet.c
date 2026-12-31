@@ -193,7 +193,7 @@ VOID AtpLookupIpCountry(
         return;
     }
 
-    memset(&ipAddress, 0, sizeof(PH_IP_ADDRESS));
+    RtlZeroMemory(&ipAddress, sizeof(PH_IP_ADDRESS));
 
     {
         USHORT port = 0;
@@ -437,7 +437,7 @@ VOID AtpListNetworkConnections(
     PVOID structured;
     ULONG i;
 
-    memset(&filter, 0, sizeof(AT_NETWORK_FILTER));
+    RtlZeroMemory(&filter, sizeof(AT_NETWORK_FILTER));
 
     if (Call->Arguments)
     {
@@ -493,7 +493,7 @@ VOID AtpListNetworkConnections(
         PVOID row;
 
         // A cache-shaped view of the live entry, so the filter and the row see one thing.
-        memset(&view, 0, sizeof(PH_NETWORK_ITEM));
+        RtlZeroMemory(&view, sizeof(PH_NETWORK_ITEM));
         view.ProtocolType = connection->ProtocolType;
         view.LocalEndpoint = connection->LocalEndpoint;
         view.RemoteEndpoint = connection->RemoteEndpoint;
