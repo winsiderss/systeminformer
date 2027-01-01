@@ -450,6 +450,35 @@ VOID PhpViewSignerInfo(
 }
 
 /**
+ * Gets the error for a file's embedded signature from state data.
+ *
+ * \param StateData The state data handle.
+ * \return TRUST_E_BAD_DIGEST if the file doesn't match its signature, otherwise TRUST_E_NOSIGNATURE.
+ * \remarks WTD_SAFER_FLAG returns TRUST_E_NOSIGNATURE for invalid signatures as well as unsigned
+ * files, but the original error is still available from the state data.
+ */
+static LONG PhpGetSignatureErrorFromStateData(
+    _In_ HANDLE StateData
+    )
+{
+    PCRYPT_PROVIDER_DATA provData;
+
+    if (!(provData = PhGetCryptProviderDataFromStateData(StateData)))
+        return TRUST_E_NOSIGNATURE;
+
+    if (
+        provData->padwTrustStepErrors &&
+        provData->cdwTrustStepErrors > TRUSTERROR_STEP_FINAL_OBJPROV &&
+        provData->padwTrustStepErrors[TRUSTERROR_STEP_FINAL_OBJPROV] == (ULONG)TRUST_E_BAD_DIGEST
+        )
+    {
+        return TRUST_E_BAD_DIGEST;
+    }
+
+    return TRUST_E_NOSIGNATURE;
+}
+
+/**
  * Verifies a file's digital signature.
  *
  * \param Information The verify file information.
@@ -503,6 +532,9 @@ VERIFY_RESULT PhpVerifyFile(
     if (status == 0 && (Information->Flags & PH_VERIFY_VIEW_PROPERTIES))
         PhpViewSignerInfo(Information, trustData.hWVTStateData);
 
+    if (status == TRUST_E_NOSIGNATURE && UnionChoice == WTD_CHOICE_FILE)
+        status = PhpGetSignatureErrorFromStateData(trustData.hWVTStateData);
+
     // Close the state data.
     trustData.dwStateAction = WTD_STATEACTION_CLOSE;
     WinVerifyTrust_I(INVALID_HANDLE_VALUE, ActionId, &trustData);
@@ -526,11 +558,11 @@ static ULONG PhpVerifyResultSeverity(
         return 5;
     case VrRevoked:
         return 4;
-    case VrBadSignature:
-        return 3;
     case VrSecuritySettings:
-        return 2;
+        return 3;
     case VrExpired:
+        return 2;
+    case VrBadSignature:
         return 1;
     default:
         return 0;
@@ -1023,15 +1055,30 @@ NTSTATUS PhVerifyFileEx(
         &numberOfSignatures
         );
 
-    if (verifyResult == VrNoSignature)
+    if (verifyResult == VrNoSignature || verifyResult == VrBadSignature)
     {
-        PhFreeVerifySignatures(signatures, numberOfSignatures);
+        VERIFY_RESULT catalogResult;
+        PCERT_CONTEXT *catalogSignatures;
+        ULONG numberOfCatalogSignatures;
 
-        verifyResult = PhpVerifyFileFromCatalogs(
+        // A valid catalog signature is enough, even if the embedded ones are invalid.
+        catalogResult = PhpVerifyFileFromCatalogs(
             Information,
-            &signatures,
-            &numberOfSignatures
+            &catalogSignatures,
+            &numberOfCatalogSignatures
             );
+
+        if (catalogResult == VrTrusted || verifyResult == VrNoSignature)
+        {
+            PhFreeVerifySignatures(signatures, numberOfSignatures);
+            verifyResult = catalogResult;
+            signatures = catalogSignatures;
+            numberOfSignatures = numberOfCatalogSignatures;
+        }
+        else
+        {
+            PhFreeVerifySignatures(catalogSignatures, numberOfCatalogSignatures);
+        }
     }
 
     *VerifyResult = verifyResult;
