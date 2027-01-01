@@ -16,6 +16,64 @@
 #include <kphuser.h>
 #include <phintrin.h>
 
+//
+// Keep ISA-specific instructions behind non-inlined call boundaries. MSVC can
+// otherwise move AVX/POPCNT instructions from an optimized branch into a caller
+// that executes before the corresponding runtime feature check.
+//
+#if !defined(_ARM64_)
+static __declspec(noinline) ULONG PhpImageCoherencyPopulationCount32(
+    _In_ ULONG Mask
+    )
+{
+    return PhPopulationCount32(Mask);
+}
+
+static __declspec(noinline) ULONG PhpImageCoherencyCompareBytes256(
+    _In_reads_bytes_(32) const UCHAR* Left,
+    _In_reads_bytes_(32) const UCHAR* Right
+    )
+{
+    ULONG mask = PhMoveMaskINT256by8(PhCompareEqINT256by8(
+        PhLoadINT256U((PVOID)Left),
+        PhLoadINT256U((PVOID)Right)
+        ));
+
+    // POPCNT is not implied by every vector feature level. Keep its use in a
+    // separate no-inline function so it cannot be scheduled before this check.
+    if (PhHasPopulationCount)
+        return PhpImageCoherencyPopulationCount32(mask);
+
+    return PhCountBits(mask);
+}
+
+static __declspec(noinline) VOID PhpImageCoherencyZeroUpper(VOID)
+{
+    PhZeroUpper();
+}
+#endif
+
+#if defined(_WIN64) && !defined(_ARM64_)
+static __declspec(noinline) ULONG64 PhpImageCoherencyCompareMask512(
+    _In_reads_bytes_(64) const UCHAR* Left,
+    _In_reads_bytes_(64) const UCHAR* Right
+    )
+{
+    return (ULONG64)_mm512_cmpeq_epi8_mask(
+        _mm512_loadu_si512((const void*)Left),
+        _mm512_loadu_si512((const void*)Right)
+        );
+}
+
+static __declspec(noinline) ULONG PhpImageCoherencyPopulationCount64(
+    _In_ ULONG64 Mask
+    )
+{
+    return (ULONG)PhPopulationCount64(Mask);
+}
+#endif
+
+
 #define PH_IMGCOHERENCY_NORMAL_SCAN_LIMIT         (40 * (1024 * 1024)) // 40Mib
 #define PH_IMGCOHERENCY_QUICK_SCAN_LIMIT          (PAGE_SIZE * 2)
 #define PH_IMGCOHERENCY_MIN_ENTRY_INSPECT         (PAGE_SIZE * 2)
@@ -876,18 +934,23 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
                     {
 #if defined(_WIN64) && !defined(_ARM64_)
                     case 64:
-                        matched = (ULONG)(PhPopulationCount64(_mm512_cmpeq_epi8_mask(
-                            _mm512_loadu_si512((const void*)(LeftBuffer + i)),
-                            _mm512_loadu_si512((const void*)(RightBuffer + i))
-                            )));
+                        {
+                            const ULONG64 mask = PhpImageCoherencyCompareMask512(
+                                LeftBuffer + i,
+                                RightBuffer + i
+                                );
+                            matched = PhHasPopulationCount
+                                ? PhpImageCoherencyPopulationCount64(mask)
+                                : PhCountBits((ULONG)mask) + PhCountBits((ULONG)(mask >> 32));
+                        }
                         break;
 #endif
 #if !defined(_ARM64_)
                     case 32:
-                        matched = PhPopulationCount32(PhMoveMaskINT256by8(PhCompareEqINT256by8(
-                            PhLoadINT256U(LeftBuffer + i),
-                            PhLoadINT256U(RightBuffer + i)
-                            )));
+                        matched = PhpImageCoherencyCompareBytes256(
+                            LeftBuffer + i,
+                            RightBuffer + i
+                            );
                         break;
 #endif
                     case 16:
@@ -904,7 +967,7 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
                             // instruction, so fall back to PhCountBits on older processors.
                             //
                             if (PhHasPopulationCount)
-                                matched = PhPopulationCount32(mask);
+                                matched = PhpImageCoherencyPopulationCount32(mask);
                             else
                                 matched = PhCountBits(mask);
                         }
@@ -943,7 +1006,7 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
 
 #ifndef _ARM64_
             if (PhHasAVX)
-                PhZeroUpper();
+                PhpImageCoherencyZeroUpper();
 #endif
         }
     }
