@@ -963,13 +963,10 @@ NTSTATUS PhpAnalyzeImageCoherencyInspect(
                                 ));
 
                             //
-                            // The 16-byte path only requires SSE2. POPCNT is an SSE4.2-era
-                            // instruction, so fall back to PhCountBits on older processors.
+                            // This path only requires SSE2. PhCountBits provides a
+                            // software fallback and must be used without a POPCNT check.
                             //
-                            if (PhHasPopulationCount)
-                                matched = PhpImageCoherencyPopulationCount32(mask);
-                            else
-                                matched = PhCountBits(mask);
+                            matched = PhCountBits(mask);
                         }
                         break;
                     default:
