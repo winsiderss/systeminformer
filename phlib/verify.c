@@ -450,6 +450,35 @@ VOID PhpViewSignerInfo(
 }
 
 /**
+ * Gets the error for a file's embedded signature from state data.
+ *
+ * \param StateData The state data handle.
+ * \return TRUST_E_BAD_DIGEST if the file doesn't match its signature, otherwise TRUST_E_NOSIGNATURE.
+ * \remarks WTD_SAFER_FLAG returns TRUST_E_NOSIGNATURE for invalid signatures as well as unsigned
+ * files, but the original error is still available from the state data.
+ */
+static LONG PhpGetSignatureErrorFromStateData(
+    _In_ HANDLE StateData
+    )
+{
+    PCRYPT_PROVIDER_DATA provData;
+
+    if (!(provData = PhGetCryptProviderDataFromStateData(StateData)))
+        return TRUST_E_NOSIGNATURE;
+
+    if (
+        provData->padwTrustStepErrors &&
+        provData->cdwTrustStepErrors > TRUSTERROR_STEP_FINAL_OBJPROV &&
+        provData->padwTrustStepErrors[TRUSTERROR_STEP_FINAL_OBJPROV] == (ULONG)TRUST_E_BAD_DIGEST
+        )
+    {
+        return TRUST_E_BAD_DIGEST;
+    }
+
+    return TRUST_E_NOSIGNATURE;
+}
+
+/**
  * Verifies a file's digital signature.
  *
  * \param Information The verify file information.
@@ -457,6 +486,7 @@ VOID PhpViewSignerInfo(
  * \param UnionData The union data.
  * \param ActionId The action ID.
  * \param PolicyCallbackData Optional policy callback data.
+ * \param SignatureSettings Optional settings which select the embedded signature to verify.
  * \param Signatures A variable which receives a pointer to an array of certificate contexts.
  * \param NumberOfSignatures A variable which receives the number of signatures.
  * \return A VERIFY_RESULT value.
@@ -467,6 +497,7 @@ VERIFY_RESULT PhpVerifyFile(
     _In_ PVOID UnionData,
     _In_ PCGUID ActionId,
     _In_opt_ PVOID PolicyCallbackData,
+    _Inout_opt_ PWINTRUST_SIGNATURE_SETTINGS SignatureSettings,
     _Out_ PCERT_CONTEXT **Signatures,
     _Out_ PULONG NumberOfSignatures
     )
@@ -482,6 +513,7 @@ VERIFY_RESULT PhpVerifyFile(
     trustData.dwUnionChoice = UnionChoice;
     trustData.dwStateAction = WTD_STATEACTION_VERIFY;
     trustData.dwProvFlags = WTD_SAFER_FLAG | WTD_DISABLE_MD2_MD4;
+    trustData.pSignatureSettings = SignatureSettings;
 
     trustData.pFile = UnionData;
 
@@ -500,11 +532,155 @@ VERIFY_RESULT PhpVerifyFile(
     if (status == 0 && (Information->Flags & PH_VERIFY_VIEW_PROPERTIES))
         PhpViewSignerInfo(Information, trustData.hWVTStateData);
 
+    if (status == TRUST_E_NOSIGNATURE && UnionChoice == WTD_CHOICE_FILE)
+        status = PhpGetSignatureErrorFromStateData(trustData.hWVTStateData);
+
     // Close the state data.
     trustData.dwStateAction = WTD_STATEACTION_CLOSE;
     WinVerifyTrust_I(INVALID_HANDLE_VALUE, ActionId, &trustData);
 
     return PhpStatusToVerifyResult(status);
+}
+
+/**
+ * Ranks a verification failure by severity.
+ *
+ * \param VerifyResult The verification result.
+ * \return The severity, where a higher value is more serious.
+ */
+static ULONG PhpVerifyResultSeverity(
+    _In_ VERIFY_RESULT VerifyResult
+    )
+{
+    switch (VerifyResult)
+    {
+    case VrDistrust:
+        return 5;
+    case VrRevoked:
+        return 4;
+    case VrSecuritySettings:
+        return 3;
+    case VrExpired:
+        return 2;
+    case VrBadSignature:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/**
+ * Verifies one of the signatures embedded in a file.
+ *
+ * \param Information The verify file information.
+ * \param Index The index of the signature, where the primary signature is 0.
+ * \param NumberOfSecondarySignatures An optional variable which receives the number of signatures
+ * in the file, excluding the primary signature.
+ * \param Signatures A variable which receives a pointer to an array of certificate contexts.
+ * \param NumberOfSignatures A variable which receives the number of signatures.
+ * \return A VERIFY_RESULT value.
+ */
+static VERIFY_RESULT PhpVerifyFileEmbeddedSignature(
+    _In_ PPH_VERIFY_FILE_INFO Information,
+    _In_ ULONG Index,
+    _Out_opt_ PULONG NumberOfSecondarySignatures,
+    _Out_ PCERT_CONTEXT **Signatures,
+    _Out_ PULONG NumberOfSignatures
+    )
+{
+    VERIFY_RESULT verifyResult;
+    WINTRUST_FILE_INFO fileInfo;
+    WINTRUST_SIGNATURE_SETTINGS signatureSettings;
+
+    memset(&fileInfo, 0, sizeof(WINTRUST_FILE_INFO));
+    fileInfo.cbStruct = sizeof(WINTRUST_FILE_INFO);
+    fileInfo.pgKnownSubject = (PGUID)&WINTRUST_KNOWN_SUBJECT_PE_IMAGE;
+    fileInfo.hFile = Information->FileHandle;
+
+    memset(&signatureSettings, 0, sizeof(WINTRUST_SIGNATURE_SETTINGS));
+    signatureSettings.cbStruct = sizeof(WINTRUST_SIGNATURE_SETTINGS);
+    signatureSettings.dwIndex = Index;
+    signatureSettings.dwFlags = WSS_VERIFY_SPECIFIC;
+
+    if (NumberOfSecondarySignatures)
+        SetFlag(signatureSettings.dwFlags, WSS_GET_SECONDARY_SIG_COUNT);
+
+    verifyResult = PhpVerifyFile(
+        Information,
+        WTD_CHOICE_FILE,
+        &fileInfo,
+        &WinTrustActionGenericVerifyV2,
+        NULL,
+        &signatureSettings,
+        Signatures,
+        NumberOfSignatures
+        );
+
+    if (NumberOfSecondarySignatures)
+        *NumberOfSecondarySignatures = signatureSettings.cSecondarySigs;
+
+    return verifyResult;
+}
+
+/**
+ * Verifies the signatures embedded in a file, stopping at the first valid one.
+ *
+ * \param Information The verify file information.
+ * \param Signatures A variable which receives a pointer to an array of certificate contexts.
+ * \param NumberOfSignatures A variable which receives the number of signatures.
+ * \return VrTrusted if any signature is valid, otherwise the most serious failure.
+ * \remarks A file can have extra signatures that don't chain to an authority on this system, in any
+ * position (e.g. NVIDIA, AMD). When no signature is specified, WTD_SAFER_FLAG was observed to return
+ * the result of the last one, so each signature is verified separately.
+ */
+static VERIFY_RESULT PhpVerifyFileEmbedded(
+    _In_ PPH_VERIFY_FILE_INFO Information,
+    _Out_ PCERT_CONTEXT **Signatures,
+    _Out_ PULONG NumberOfSignatures
+    )
+{
+    VERIFY_RESULT verifyResult;
+    ULONG numberOfSecondarySignatures;
+
+    verifyResult = PhpVerifyFileEmbeddedSignature(
+        Information,
+        0,
+        &numberOfSecondarySignatures,
+        Signatures,
+        NumberOfSignatures
+        );
+
+    for (ULONG i = 1; i <= numberOfSecondarySignatures && verifyResult != VrTrusted; i++)
+    {
+        VERIFY_RESULT secondaryResult;
+        PCERT_CONTEXT *secondarySignatures;
+        ULONG numberOfSignatures;
+
+        secondaryResult = PhpVerifyFileEmbeddedSignature(
+            Information,
+            i,
+            NULL,
+            &secondarySignatures,
+            &numberOfSignatures
+            );
+
+        if (
+            secondaryResult == VrTrusted ||
+            PhpVerifyResultSeverity(secondaryResult) > PhpVerifyResultSeverity(verifyResult)
+            )
+        {
+            PhFreeVerifySignatures(*Signatures, *NumberOfSignatures);
+            verifyResult = secondaryResult;
+            *Signatures = secondarySignatures;
+            *NumberOfSignatures = numberOfSignatures;
+        }
+        else
+        {
+            PhFreeVerifySignatures(secondarySignatures, numberOfSignatures);
+        }
+    }
+
+    return verifyResult;
 }
 
 /**
@@ -755,7 +931,7 @@ VERIFY_RESULT PhpVerifyFileFromCatalog(
             catalogInfo.pbCalculatedFileHash = fileHash;
             catalogInfo.cbCalculatedFileHash = fileHashLength;
             catalogInfo.hCatAdmin = catAdminHandle;
-            verifyResult = PhpVerifyFile(Information, WTD_CHOICE_CATALOG, &catalogInfo, &DriverActionVerify, &verInfo, &signatures, &numberOfSignatures);
+            verifyResult = PhpVerifyFile(Information, WTD_CHOICE_CATALOG, &catalogInfo, &DriverActionVerify, &verInfo, NULL, &signatures, &numberOfSignatures);
 
             if (verInfo.pcSignerCertContext)
                 CertFreeCertificateContext_I(verInfo.pcSignerCertContext);
@@ -780,7 +956,7 @@ VERIFY_RESULT PhpVerifyFileFromCatalog(
             catalogInfo.pbCalculatedFileHash = fileHash;
             catalogInfo.cbCalculatedFileHash = fileHashLength;
             catalogInfo.hCatAdmin = catAdminHandle;
-            verifyResult = PhpVerifyFile(Information, WTD_CHOICE_CATALOG, &catalogInfo, &WinTrustActionGenericVerifyV2, NULL, &signatures, &numberOfSignatures);
+            verifyResult = PhpVerifyFile(Information, WTD_CHOICE_CATALOG, &catalogInfo, &WinTrustActionGenericVerifyV2, NULL, NULL, &signatures, &numberOfSignatures);
 
             if (verifyResult == VrTrusted)
                 break;
@@ -791,6 +967,55 @@ VERIFY_RESULT PhpVerifyFileFromCatalog(
 
     *Signatures = signatures;
     *NumberOfSignatures = numberOfSignatures;
+
+    return verifyResult;
+}
+
+/**
+ * Verifies a file using the catalogs, by its SHA256 hash and then by its SHA1 hash.
+ *
+ * \param Information The verify file information.
+ * \param Signatures A variable which receives a pointer to an array of certificate contexts.
+ * \param NumberOfSignatures A variable which receives the number of signatures.
+ * \return A VERIFY_RESULT value.
+ */
+static VERIFY_RESULT PhpVerifyFileFromCatalogs(
+    _In_ PPH_VERIFY_FILE_INFO Information,
+    _Out_ PCERT_CONTEXT **Signatures,
+    _Out_ PULONG NumberOfSignatures
+    )
+{
+    VERIFY_RESULT verifyResult = VrNoSignature;
+
+    *Signatures = NULL;
+    *NumberOfSignatures = 0;
+
+    if (CryptCATAdminAcquireContext2 && CryptCATAdminCalcHashFromFileHandle2)
+    {
+        verifyResult = PhpVerifyFileFromCatalog(
+            Information,
+            Information->FileHandle,
+            BCRYPT_SHA256_ALGORITHM,
+            Signatures,
+            NumberOfSignatures
+            );
+    }
+
+    if (verifyResult != VrTrusted)
+    {
+        PhFreeVerifySignatures(*Signatures, *NumberOfSignatures);
+
+        verifyResult = PhpVerifyFileFromCatalog(
+            Information,
+            Information->FileHandle,
+            BCRYPT_SHA1_ALGORITHM,
+            Signatures,
+            NumberOfSignatures
+            );
+
+        if (verifyResult == VrUnknown)
+            verifyResult = VrNoSignature;
+    }
 
     return verifyResult;
 }
@@ -814,7 +1039,6 @@ NTSTATUS PhVerifyFileEx(
     VERIFY_RESULT verifyResult;
     PCERT_CONTEXT *signatures;
     ULONG numberOfSignatures;
-    WINTRUST_FILE_INFO fileInfo;
 
     if (PhBeginInitOnce(&PhpVerifyInitOnce))
     {
@@ -825,50 +1049,35 @@ NTSTATUS PhVerifyFileEx(
     if (!PhpVerifyCacheHashTable)
         return STATUS_NOT_SUPPORTED;
 
-    memset(&fileInfo, 0, sizeof(WINTRUST_FILE_INFO));
-    fileInfo.cbStruct = sizeof(WINTRUST_FILE_INFO);
-    fileInfo.pgKnownSubject = (PGUID)&WINTRUST_KNOWN_SUBJECT_PE_IMAGE;
-    fileInfo.hFile = Information->FileHandle;
-
-    verifyResult = PhpVerifyFile(
+    verifyResult = PhpVerifyFileEmbedded(
         Information,
-        WTD_CHOICE_FILE,
-        &fileInfo,
-        &WinTrustActionGenericVerifyV2,
-        NULL,
         &signatures,
         &numberOfSignatures
         );
 
-    if (verifyResult == VrNoSignature)
+    if (verifyResult == VrNoSignature || verifyResult == VrBadSignature)
     {
-        if (CryptCATAdminAcquireContext2 && CryptCATAdminCalcHashFromFileHandle2)
+        VERIFY_RESULT catalogResult;
+        PCERT_CONTEXT *catalogSignatures;
+        ULONG numberOfCatalogSignatures;
+
+        // A valid catalog signature is enough, even if the embedded ones are invalid.
+        catalogResult = PhpVerifyFileFromCatalogs(
+            Information,
+            &catalogSignatures,
+            &numberOfCatalogSignatures
+            );
+
+        if (catalogResult == VrTrusted || verifyResult == VrNoSignature)
         {
             PhFreeVerifySignatures(signatures, numberOfSignatures);
-
-            verifyResult = PhpVerifyFileFromCatalog(
-                Information,
-                Information->FileHandle,
-                BCRYPT_SHA256_ALGORITHM,
-                &signatures,
-                &numberOfSignatures
-                );
+            verifyResult = catalogResult;
+            signatures = catalogSignatures;
+            numberOfSignatures = numberOfCatalogSignatures;
         }
-
-        if (verifyResult != VrTrusted)
+        else
         {
-            PhFreeVerifySignatures(signatures, numberOfSignatures);
-
-            verifyResult = PhpVerifyFileFromCatalog(
-                Information,
-                Information->FileHandle,
-                BCRYPT_SHA1_ALGORITHM,
-                &signatures,
-                &numberOfSignatures
-                );
-
-            if (verifyResult == VrUnknown)
-                verifyResult = VrNoSignature;
+            PhFreeVerifySignatures(catalogSignatures, numberOfCatalogSignatures);
         }
     }
 
@@ -1161,6 +1370,61 @@ VERIFY_RESULT PhVerifyFile(
 }
 
 /**
+ * Determines whether the result of a verification is a valid signature chained to Microsoft.
+ *
+ * \param VerifyResult The verification result.
+ * \param Signatures The array of certificate contexts returned by the verification.
+ * \param NumberOfSignatures The number of signatures.
+ * \return TRUE if the signature is valid and chained to Microsoft, otherwise FALSE.
+ */
+static BOOLEAN PhpIsValidSignatureChainedToMicrosoft(
+    _In_ VERIFY_RESULT VerifyResult,
+    _In_opt_ PCERT_CONTEXT *Signatures,
+    _In_ ULONG NumberOfSignatures
+    )
+{
+    if (VerifyResult != VrTrusted || NumberOfSignatures == 0)
+        return FALSE;
+
+    return PhIsChainedToMicrosoft(Signatures[0], Signatures[0]->hCertStore, FALSE);
+}
+
+/**
+ * Determines whether any valid signature embedded in a file is chained to Microsoft.
+ *
+ * \param Information The verify file information.
+ * \return TRUE if a valid signature is chained to Microsoft, otherwise FALSE.
+ */
+static BOOLEAN PhpVerifyFileEmbeddedIsChainedToMicrosoft(
+    _In_ PPH_VERIFY_FILE_INFO Information
+    )
+{
+    BOOLEAN result = FALSE;
+    ULONG numberOfSecondarySignatures = 0;
+
+    for (ULONG i = 0; i <= numberOfSecondarySignatures && !result; i++)
+    {
+        VERIFY_RESULT verifyResult;
+        PCERT_CONTEXT *signatures;
+        ULONG numberOfSignatures;
+
+        verifyResult = PhpVerifyFileEmbeddedSignature(
+            Information,
+            i,
+            i == 0 ? &numberOfSecondarySignatures : NULL,
+            &signatures,
+            &numberOfSignatures
+            );
+
+        result = PhpIsValidSignatureChainedToMicrosoft(verifyResult, signatures, numberOfSignatures);
+
+        PhFreeVerifySignatures(signatures, numberOfSignatures);
+    }
+
+    return result;
+}
+
+/**
  * Verifies a file's digital signature and checks if it is chained to Microsoft.
  *
  * \param FileName A file name.
@@ -1217,11 +1481,17 @@ BOOLEAN PhVerifyFileIsChainedToMicrosoft(
     {
         if (verifyResult == VrTrusted && numberOfSignatures != 0)
         {
-            result = PhIsChainedToMicrosoft(
-                signatures[0],
-                signatures[0]->hCertStore,
-                FALSE
-                );
+            result = PhpIsValidSignatureChainedToMicrosoft(verifyResult, signatures, numberOfSignatures);
+
+            // The file can have other valid signatures (e.g. signed by both a vendor and Microsoft).
+            if (!result)
+                result = PhpVerifyFileEmbeddedIsChainedToMicrosoft(&info);
+            if (!result)
+            {
+                PhFreeVerifySignatures(signatures, numberOfSignatures);
+                verifyResult = PhpVerifyFileFromCatalogs(&info, &signatures, &numberOfSignatures);
+                result = PhpIsValidSignatureChainedToMicrosoft(verifyResult, signatures, numberOfSignatures);
+            }
         }
 
         PhFreeVerifySignatures(signatures, numberOfSignatures);
